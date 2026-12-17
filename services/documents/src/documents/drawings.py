@@ -562,10 +562,18 @@ def _letter_sections(contents: list[SheetContent]) -> None:
 def _with_letter(
     params: SectionViewParams | None, taken: set[str]
 ) -> dict[str, object] | None:
-    """A new section's stored params, with its letter: the authored one, or the
-    next free one (a datum section from the API or the set-up panel included)."""
+    """A new section's stored params, with its letter: the authored one (a 409
+    when another section has it), or the next free one."""
     if params is None:
         return None
+    if params.label is not None and params.label in taken:
+        # Two sections lettered alike would caption two SECTION A-A views.
+        raise ConflictError(
+            f"Section {params.label} is already on this drawing; pick another "
+            "letter or leave it out for the next free one.",
+            code="section_label_taken",
+            details={"label": params.label},
+        )
     stored = params.model_dump(mode="json")
     if params.label is None:
         stored["label"] = next(

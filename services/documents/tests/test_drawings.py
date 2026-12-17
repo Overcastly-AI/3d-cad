@@ -1057,6 +1057,19 @@ def test_a_new_section_stores_the_next_free_letter(client: TestClient) -> None:
         assert added.status_code == 201, added.text
         stored.append(added.json()["view"]["section_params"]["label"])
     assert stored == ["A", "B"]
+    # A letter already in use is refused rather than captioned twice.
+    third = _add_sheet(client, drawing_id, 4, name="Sheet 3").json()["sheet"]["id"]
+    taken = _add_view(
+        client,
+        drawing_id,
+        third,
+        part,
+        5,
+        projection="section",
+        section_params={"plane": {"kind": "datum_plane", "plane": "XY"}, "label": "B"},
+    )
+    assert taken.status_code == 409, taken.text
+    assert _error(taken.json())["code"] == "section_label_taken"
 
 
 def test_unlabelled_sections_read_with_unique_letters(
@@ -1073,22 +1086,23 @@ def test_unlabelled_sections_read_with_unique_letters(
         for i in range(3)
     ]
     labels: list[str | None] = [None, "A", None]
-    views: list[str] = []
-    for i, (sheet_id, label) in enumerate(zip(sheets, labels, strict=True)):
+    views: dict[int, str] = {}
+    # The authored "A" first: a later explicit "A" would be refused.
+    for n, i in enumerate([1, 0, 2]):
         params: dict[str, Any] = {"plane": {"kind": "datum_plane", "plane": "XY"}}
-        if label is not None:
-            params["label"] = label
+        if labels[i] is not None:
+            params["label"] = labels[i]
         added = _add_view(
             client,
             drawing_id,
-            sheet_id,
+            sheets[i],
             part,
-            3 + i,
+            3 + n,
             projection="section",
             section_params=params,
         )
         assert added.status_code == 201, added.text
-        views.append(added.json()["view"]["id"])
+        views[i] = added.json()["view"]["id"]
     for i, label in enumerate(labels):
         if label is None:
             _unlabel(any_db_url, views[i])  # stored before letters existed
