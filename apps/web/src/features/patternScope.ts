@@ -347,3 +347,42 @@ export function verbHint(verb: ScopeVerb, subject: string | null): string {
     ? "Mirror — reflect the body about a plane and union the copy in (I)"
     : `Mirror ${subject} — reflect it about a plane (I)`;
 }
+
+/**
+ * The features a pattern can name, in tree order: every repeatable row before
+ * `beforeId` (the pattern under edit), or the whole tree for a new pattern.
+ */
+export function scopeCandidates(
+  features: readonly FeatureResponse[],
+  beforeId: string | null,
+): ScopeFeature[] {
+  const end =
+    beforeId === null ? -1 : features.findIndex((f) => f.id === beforeId);
+  const rows = end < 0 ? features : features.slice(0, end);
+  return rows.flatMap((row) => {
+    const entry = scopeFeature(row);
+    return entry === null ? [] : [entry];
+  });
+}
+
+/**
+ * The scope with `feature` ticked in or out, kept in TREE order (the order the
+ * kernel applies them in, so a boss and the pocket inside it land the same way
+ * at every placement). The last one cannot be unticked: an empty list names
+ * nothing, and `This body` is the segment for that.
+ */
+export function toggleScopeFeature(
+  current: readonly ScopeFeature[],
+  feature: ScopeFeature,
+  on: boolean,
+  order: readonly ScopeFeature[],
+): ScopeFeature[] {
+  const held = new Set(current.map((f) => f.id));
+  if (on) held.add(feature.id);
+  else if (held.size > 1) held.delete(feature.id);
+  const known = order.filter((f) => held.has(f.id));
+  const stray = current.filter(
+    (f) => held.has(f.id) && !order.some((o) => o.id === f.id),
+  );
+  return [...known, ...stray];
+}

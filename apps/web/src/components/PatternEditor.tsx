@@ -13,6 +13,7 @@ import {
   CircularPatternIcon,
   type LengthUnit,
   LinearPatternIcon,
+  Checkbox,
   Panel,
   PanelActionCell,
   SegmentedControl,
@@ -28,6 +29,9 @@ import {
   AXIS_PRESETS,
   angleError,
   buildPatternParams,
+  instanceExists,
+  parseAngleDeg,
+  parseCoordMm,
   parseCount,
   parseSpacingMm,
   patternSubmitBlocker,
@@ -36,33 +40,108 @@ import {
   presetVec,
   type PatternForm,
   type PatternKind,
-  spacingError,
 } from "../features/pattern";
+import {
+  linearInstances,
+  type DirectionSpec,
+  type PickedAxis,
+  toggleSkip,
+} from "../features/patternGrid";
+import type { ScopeFeature } from "../features/patternScope";
 import { lengthInputValue } from "../units/length";
 import type { PatternPreviewState } from "../viewport/patternGhost";
 import { EditorCard } from "./EditorCard";
 import { ValueField } from "./ValueField";
 import { ScopeRow } from "./ScopeRow";
+import {
+  PatternAxisPicker,
+  PatternDirectionFields,
+  PatternSkipSummary,
+} from "./PatternLayoutFields";
 import { gaugeWrite, useGaugeFedForm } from "./useGaugeFedForm";
 
+/** One direction of the form as the instance math reads it, or null mid-edit. */
+function directionSpec(
+  form: PatternForm,
+  unit: LengthUnit,
+  which: 1 | 2,
+): DirectionSpec | null {
+  const second = which === 2;
+  const count = parseCount(second ? form.count2Input : form.countInput);
+  const distanceMm = parseSpacingMm(
+    second ? form.spacing2Input : form.spacingInput,
+    unit,
+  );
+  if (count === null || distanceMm === null) return null;
+  return {
+    direction: presetVec(second ? form.direction2 : form.direction),
+    distanceMm,
+    count,
+    distanceType: second ? form.distanceType2 : form.distanceType,
+    flip: second ? form.flip2 : form.flip,
+    symmetric: second ? form.symmetric2 : form.symmetric,
+  };
+}
+
 /**
- * The row the viewport should draw for this form, or `null` when the form is
- * not a row it can draw.
+ * What the viewport should draw for this form, or `null` when a half-typed
+ * number leaves nothing honest to draw.
  *
- * Null for a CIRCULAR pattern as well as for a half-typed number: a ring has no
- * spacing and no direction, so a linear row's instruments cannot describe it
- * (see `PatternGaugeLayer`'s note). Returning the ring's count anyway would put
- * a gauge on screen that means something other than what it shows.
+ * A plain row (spacing, one side, unflipped) also drives the count and spacing
+ * gauges; a grid, an extent, a flipped or symmetric row and a ring are drawn by
+ * their ghosts and instance marks only, because the gauges' single rail would
+ * describe something other than what the form says.
  */
 function patternPreviewState(
   form: PatternForm,
   unit: LengthUnit,
 ): PatternPreviewState | null {
-  if (form.kind !== "linear") return null;
   const count = parseCount(form.countInput);
-  const spacingMm = parseSpacingMm(form.spacingInput, unit);
-  if (count === null || spacingMm === null) return null;
-  return { count, spacingMm, direction: presetVec(form.direction) };
+  if (count === null) return null;
+  if (form.kind === "circular") {
+    const angleDeg = parseAngleDeg(form.angleInput);
+    if (angleDeg === null) return null;
+    let point = form.axisPick?.point ?? null;
+    let direction = form.axisPick?.direction ?? presetVec(form.axisDirection);
+    if (point === null) {
+      const x = parseCoordMm(form.axisPointXInput, unit);
+      const y = parseCoordMm(form.axisPointYInput, unit);
+      const z = parseCoordMm(form.axisPointZInput, unit);
+      if (x === null || y === null || z === null) return null;
+      point = { x, y, z };
+    }
+    if (form.flipAxis) {
+      direction = { x: -direction.x, y: -direction.y, z: -direction.z };
+    }
+    return {
+      count,
+      spacingMm: 0,
+      direction,
+      gauges: false,
+      instances: [],
+      ring: { point, direction, angleDeg, count },
+      skip: form.skip,
+    };
+  }
+  const first = directionSpec(form, unit, 1);
+  if (first === null) return null;
+  const second = form.secondOn ? directionSpec(form, unit, 2) : null;
+  if (form.secondOn && second === null) return null;
+  const instances = linearInstances(first, second, form.skip);
+  if (instances === null) return null;
+  return {
+    count,
+    spacingMm: first.distanceMm,
+    direction: presetVec(form.direction),
+    gauges:
+      !form.secondOn &&
+      !form.flip &&
+      !form.symmetric &&
+      form.distanceType === "spacing",
+    instances,
+    ring: null,
+    skip: form.skip,
+  };
 }
 
 export interface PatternEditorProps {
@@ -97,6 +176,21 @@ export interface PatternEditorProps {
   countOverride?: { n: number } | null;
   /** CONTRACT β, the spacing half — canonical mm, boxed for the same reason. */
   spacingOverride?: { mm: number } | null;
+  /**
+   * The features the scope can name, in tree order (PATTERN-GRID: several
+   * sources in one pattern, SolidWorks' Features to Pattern list).
+   */
+  candidates?: readonly ScopeFeature[];
+  /** An instance mark clicked in the viewport: toggle it in `skip` (boxed). */
+  skipOverride?: { i: number; j: number } | null;
+  /** An axis picked in the viewport (edge or cylindrical face), boxed. */
+  axisOverride?: { pick: PickedAxis } | null;
+  /** The viewport axis pick is armed. */
+  axisArmed?: boolean;
+  /** Arm or disarm the viewport axis pick; absent where no body exists. */
+  onToggleAxisPick?: () => void;
+  /** Why the last axis pick was refused, or null. */
+  axisPickError?: string | null;
 }
 
 const KINDS: ReadonlyArray<SegmentOption<PatternKind>> = [
@@ -128,6 +222,12 @@ export function PatternEditor({
   onPreviewChange,
   countOverride = null,
   spacingOverride = null,
+  candidates = [],
+  skipOverride = null,
+  axisOverride = null,
+  axisArmed = false,
+  onToggleAxisPick,
+  axisPickError = null,
 }: PatternEditorProps) {
   const unit = useDocumentLengthUnit();
   // The viewport's gauges write the fields. A count is a plain integer; a
@@ -151,6 +251,14 @@ export function PatternEditor({
       }),
       unit,
     ),
+    gaugeWrite(skipOverride, (f: PatternForm, o) => ({
+      ...f,
+      skip: toggleSkip(f.skip, o.i, o.j),
+    })),
+    gaugeWrite(axisOverride, (f: PatternForm, o) => ({
+      ...f,
+      axisPick: o.pick,
+    })),
   );
 
   // Feed the live ghosts and gauges: every form/unit change re-projects the
@@ -181,6 +289,11 @@ export function PatternEditor({
       setForm((f) => ({ ...f, [key]: value })),
     [],
   );
+  const patch = useCallback(
+    (update: Partial<PatternForm>) => setForm((f) => ({ ...f, ...update })),
+    [],
+  );
+  const skipped = form.skip.filter((s) => instanceExists(form, s.i, s.j ?? 0));
 
   // ONE computation, two readings (REASON-GATE-1): `canSubmit` is DEFINED as
   // "nothing is blocking", so a grey Save with an empty reason line is
@@ -254,6 +367,8 @@ export function PatternEditor({
               mode={form.scope}
               features={form.scopeFeatures}
               onChange={(scope) => set("scope", scope)}
+              candidates={candidates}
+              onFeaturesChange={(features) => set("scopeFeatures", features)}
             />
 
             <SegmentedControl
@@ -287,81 +402,111 @@ export function PatternEditor({
 
             {form.kind === "linear" ? (
               <>
-                <SelectField
-                  label="Direction"
-                  data-testid="pattern-direction"
-                  value={form.direction}
-                  options={AXIS_OPTIONS}
-                  onChange={(e) =>
-                    set("direction", e.target.value as PatternForm["direction"])
-                  }
-                />
-                <ValueField
-                  label="Spacing"
+                <PatternDirectionFields
+                  which={1}
+                  form={form}
                   unit={unit}
-                  kind="length"
-                  pointer="/pattern/spacing_mm"
-                  data-testid="pattern-spacing"
-                  value={form.spacingInput}
-                  error={spacingError(form.spacingInput, unit)}
-                  onValueChange={(value) => set("spacingInput", value)}
-                  onFocus={(e) => e.currentTarget.select()}
+                  set={patch}
                 />
+                <Checkbox
+                  label="Direction 2"
+                  data-testid="pattern-d2-on"
+                  checked={form.secondOn}
+                  onChange={(secondOn) => patch({ secondOn })}
+                  description="Add a second row direction for a grid."
+                />
+                {form.secondOn ? (
+                  <>
+                    <PatternDirectionFields
+                      which={2}
+                      form={form}
+                      unit={unit}
+                      set={patch}
+                    />
+                    <ValueField
+                      label="Count 2"
+                      kind="int"
+                      pointer="/pattern/direction_2/count"
+                      data-testid="pattern-d2-count"
+                      value={form.count2Input}
+                      error={countError(form.count2Input)}
+                      onValueChange={(value) => set("count2Input", value)}
+                      onFocus={(e) => e.currentTarget.select()}
+                    />
+                  </>
+                ) : null}
               </>
             ) : (
               <>
-                <SelectField
-                  label="Axis"
-                  data-testid="pattern-axis-direction"
-                  value={form.axisDirection}
-                  options={AXIS_OPTIONS}
-                  onChange={(e) =>
-                    set(
-                      "axisDirection",
-                      e.target.value as PatternForm["axisDirection"],
-                    )
-                  }
+                <PatternAxisPicker
+                  form={form}
+                  armed={axisArmed}
+                  error={axisPickError}
+                  onToggle={onToggleAxisPick}
+                  set={patch}
                 />
-                <div className="flex flex-col gap-0.5">
-                  <span className="font-body text-xs text-gauge">
-                    Axis point
-                  </span>
-                  <div className="grid grid-cols-3 gap-2">
-                    <ValueField
-                      label="X"
-                      unit={unit}
-                      kind="length"
-                      pointer="/pattern/axis_point/x"
-                      data-testid="pattern-axis-x"
-                      value={form.axisPointXInput}
-                      error={coordError(form.axisPointXInput, unit)}
-                      onValueChange={(value) => set("axisPointXInput", value)}
-                      onFocus={(e) => e.currentTarget.select()}
+                {form.axisPick !== null ? null : (
+                  <>
+                    <SelectField
+                      label="Axis direction"
+                      data-testid="pattern-axis-direction"
+                      value={form.axisDirection}
+                      options={AXIS_OPTIONS}
+                      onChange={(e) =>
+                        set(
+                          "axisDirection",
+                          e.target.value as PatternForm["axisDirection"],
+                        )
+                      }
                     />
-                    <ValueField
-                      label="Y"
-                      unit={unit}
-                      kind="length"
-                      pointer="/pattern/axis_point/y"
-                      data-testid="pattern-axis-y"
-                      value={form.axisPointYInput}
-                      error={coordError(form.axisPointYInput, unit)}
-                      onValueChange={(value) => set("axisPointYInput", value)}
-                      onFocus={(e) => e.currentTarget.select()}
-                    />
-                    <ValueField
-                      label="Z"
-                      unit={unit}
-                      kind="length"
-                      pointer="/pattern/axis_point/z"
-                      data-testid="pattern-axis-z"
-                      value={form.axisPointZInput}
-                      error={coordError(form.axisPointZInput, unit)}
-                      onValueChange={(value) => set("axisPointZInput", value)}
-                      onFocus={(e) => e.currentTarget.select()}
-                    />
-                  </div>
-                </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="font-body text-xs text-gauge">
+                        Axis point
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        <ValueField
+                          label="X"
+                          unit={unit}
+                          kind="length"
+                          pointer="/pattern/axis_point/x"
+                          data-testid="pattern-axis-x"
+                          value={form.axisPointXInput}
+                          error={coordError(form.axisPointXInput, unit)}
+                          onValueChange={(value) =>
+                            set("axisPointXInput", value)
+                          }
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                        <ValueField
+                          label="Y"
+                          unit={unit}
+                          kind="length"
+                          pointer="/pattern/axis_point/y"
+                          data-testid="pattern-axis-y"
+                          value={form.axisPointYInput}
+                          error={coordError(form.axisPointYInput, unit)}
+                          onValueChange={(value) =>
+                            set("axisPointYInput", value)
+                          }
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                        <ValueField
+                          label="Z"
+                          unit={unit}
+                          kind="length"
+                          pointer="/pattern/axis_point/z"
+                          data-testid="pattern-axis-z"
+                          value={form.axisPointZInput}
+                          error={coordError(form.axisPointZInput, unit)}
+                          onValueChange={(value) =>
+                            set("axisPointZInput", value)
+                          }
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
                 <ValueField
                   label="Angle"
                   unit="°"
@@ -375,6 +520,10 @@ export function PatternEditor({
                 />
               </>
             )}
+            <PatternSkipSummary
+              count={skipped.length}
+              onRestore={() => patch({ skip: [] })}
+            />
           </div>
         </div>
       </Panel>
