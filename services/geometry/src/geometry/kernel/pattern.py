@@ -57,9 +57,10 @@ identical inputs; no unordered iteration participates.
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
-from build123d import Axis, Solid, Vector
+from build123d import Axis, Edge, GeomType, Solid, Vector
 from loft_wire.features import MAX_PATTERN_COUNT
 
 from geometry.kernel.boolean_guard import ChainVolume, guarded_variadic
@@ -95,6 +96,11 @@ class PatternAxisError(ValueError):
 class PatternAngleError(ValueError):
     """The circular sweep angle is outside (0, 360] with more than one
     instance (a zero sweep collapses every copy onto the seed)."""
+
+
+class PatternParallelError(ValueError):
+    """A linear pattern's two directions are parallel, so its grid collapses
+    onto one line and instances coincide (PATTERN-GRID)."""
 
 
 class PatternDisjointError(RuntimeError):
@@ -618,3 +624,238 @@ def fuse_placed_tools(
         PatternError: the OCCT union failed.
     """
     return _fuse_and_finalize(body, placed, count, chain)
+
+
+# --- PATTERN-GRID: placements as data (docs/RESEARCH.md §30) ----------------------
+#
+# A pattern's instances are a list of rigid transforms, one per instance index.
+# :class:`Placement` carries that list (with each instance's ``(i, j)`` index for
+# naming and skipping), so the body path, the cut path, the ``features`` path and
+# the recorded contribution all place copies through ONE function and cannot
+# drift. The single-row, no-skip case enumerates ``k = 1 .. count - 1`` with the
+# same arithmetic as before, so every shipped pattern is byte-identical.
+
+
+@dataclass(frozen=True)
+class LinearDirection:
+    """One direction of a linear pattern, as the kernel reads it.
+
+    ``extent`` reads ``spacing_mm`` as the seed-to-last distance (step =
+    ``spacing_mm / (count - 1)``); ``symmetric`` adds ``count - 1`` instances on
+    the far side; ``flip`` reverses the direction.
+    """
+
+    direction: tuple[float, float, float]
+    spacing_mm: float
+    count: int
+    extent: bool = False
+    flip: bool = False
+    symmetric: bool = False
+
+    def indices(self) -> list[int]:
+        """Instance indices along this direction, seed first: ``0, 1 .. n-1``,
+        then ``-1 .. -(n-1)`` when symmetric."""
+        forward = list(range(self.count))
+        if not self.symmetric:
+            return forward
+        return [*forward, *(-k for k in range(1, self.count))]
+
+    def step(self) -> float:
+        if self.extent and self.count > 1:
+            return self.spacing_mm / (self.count - 1)
+        return self.spacing_mm
+
+
+@dataclass(frozen=True)
+class Placement:
+    """Where a pattern's copies go: one rigid transform per placed instance.
+
+    ``labels`` holds each placed instance's ``(i, j)`` index (the seed ``(0, 0)``
+    and skipped instances are absent); ``total`` is the instance count the user
+    asked for, seed and skipped instances included, for messages.
+    """
+
+    labels: tuple[tuple[int, int], ...]
+    total: int
+    place: Callable[[BodyShape, int], BodyShape]
+
+    def apply(self, sources: Sequence[BodyShape]) -> list[BodyShape]:
+        """Copies of every *source* at every placement, placement-outer and
+        source-inner (the order the shipped helpers always used)."""
+        return [
+            self.place(source, n) for n in range(len(self.labels)) for source in sources
+        ]
+
+
+def instance_label(index: tuple[int, int]) -> str:
+    """The naming label of instance ``(i, j)``: ``i3`` on a single row (the label
+    every shipped pattern already uses), ``i2j1`` on a grid, ``m`` for minus."""
+
+    def number(value: int) -> str:
+        return str(value) if value >= 0 else f"m{-value}"
+
+    i, j = index
+    return f"i{number(i)}" if j == 0 else f"i{number(i)}j{number(j)}"
+
+
+def _check_direction(direction: LinearDirection) -> Vector:
+    """Validate one direction (count, spacing, then direction) to its unit."""
+    _check_count(direction.count)
+    if direction.spacing_mm <= 0.0:
+        raise PatternSpacingError(
+            f"Linear pattern spacing must be > 0, got {direction.spacing_mm} mm; "
+            "instances would coincide."
+        )
+    unit = _linear_unit(direction.direction)
+    return -unit if direction.flip else unit
+
+
+def linear_placement(
+    first: LinearDirection,
+    second: LinearDirection | None = None,
+    skip: frozenset[tuple[int, int]] = frozenset(),
+) -> Placement:
+    """The placements of a linear row or grid, in a fixed order.
+
+    Instances are ``(i, j)`` over the two directions' index lists, ``j`` outer
+    and ``i`` inner, seed and *skip* left out. Instance ``(i, j)`` is translated
+    by ``i`` steps along the first direction plus ``j`` along the second; the
+    ``j == 0`` row uses exactly the pre-grid arithmetic (``unit * (step * i)``).
+
+    Raises:
+        PatternCountError: a direction's count is below 1, or the grid's total
+            is past MAX_PATTERN_COUNT.
+        PatternSpacingError: a direction's spacing is <= 0.
+        PatternDirectionError: a direction vector is (near) zero-length.
+        PatternParallelError: the two directions are parallel.
+    """
+    unit_1 = _check_direction(first)
+    step_1 = first.step()
+    rows = [0]
+    unit_2 = Vector(0.0, 0.0, 0.0)
+    step_2 = 0.0
+    if second is not None:
+        unit_2 = _check_direction(second)
+        if unit_1.cross(unit_2).length <= MIN_DIRECTION_MAGNITUDE:
+            raise PatternParallelError(
+                "The pattern's two directions are parallel, so the second one "
+                "would place instances on top of the first row. Pick a direction "
+                "across the first."
+            )
+        step_2 = second.step()
+        rows = second.indices()
+    columns = first.indices()
+    total = len(columns) * len(rows)
+    _check_count(total)
+    labels = tuple(
+        (i, j) for j in rows for i in columns if (i, j) != (0, 0) and (i, j) not in skip
+    )
+    offsets: list[Vector] = []
+    for i, j in labels:
+        if j == 0:
+            offsets.append(unit_1 * (step_1 * i))
+        elif i == 0:
+            offsets.append(unit_2 * (step_2 * j))
+        else:
+            offsets.append(unit_1 * (step_1 * i) + unit_2 * (step_2 * j))
+    return Placement(labels, total, lambda source, n: source.translate(offsets[n]))
+
+
+def circular_placement(
+    axis_point: tuple[float, float, float],
+    axis_direction: tuple[float, float, float],
+    angle_deg: float,
+    count: int,
+    skip: frozenset[int] = frozenset(),
+) -> Placement:
+    """The placements of a ring: ``k = 1 .. count - 1`` at ``angle_deg / count *
+    k`` about the axis, *skip* left out (the closing position stays exclusive).
+
+    Raises:
+        PatternCountError: ``count`` outside 1 .. MAX_PATTERN_COUNT.
+        PatternAxisError: the axis direction is (near) zero-length.
+        PatternAngleError: ``angle_deg`` outside (0, 360].
+    """
+    _check_count(count)
+    dx, dy, dz = axis_direction
+    magnitude = math.sqrt(dx * dx + dy * dy + dz * dz)
+    if magnitude <= MIN_DIRECTION_MAGNITUDE:
+        raise PatternAxisError(
+            "Circular pattern axis direction is zero-length; it defines no "
+            "axis to rotate about."
+        )
+    if not 0.0 < angle_deg <= 360.0:
+        raise PatternAngleError(
+            f"Circular pattern sweep must be in (0, 360] degrees with more "
+            f"than one instance, got {angle_deg}; a zero sweep collapses every "
+            "copy onto the seed."
+        )
+    axis = Axis(Vector(*axis_point), Vector(dx, dy, dz))
+    step = angle_deg / count
+    labels = tuple((k, 0) for k in range(1, count) if k not in skip)
+    return Placement(
+        labels,
+        count,
+        lambda source, n: source.rotate(axis, step * labels[n][0]),  # pyright: ignore[reportUnknownMemberType]
+    )
+
+
+def pattern_union(
+    body: BodyShape,
+    placement: Placement,
+    *,
+    copies: list[BodyShape] | None = None,
+    chain: ChainVolume | None = None,
+) -> BodyShape:
+    """Fuse whole-body copies of *body* at every placement (the ADD path).
+
+    *body* unchanged when nothing is placed. *copies* receives the placed bodies.
+    """
+    if not placement.labels:
+        return body
+    placed = placement.apply([body])
+    if copies is not None:
+        copies.extend(placed)
+    return _fuse_and_finalize(body, placed, placement.total, chain)
+
+
+def pattern_cut(
+    body: BodyShape,
+    tools: Sequence[Solid],
+    placement: Placement,
+    *,
+    copies: list[BodyShape] | None = None,
+    chain: ChainVolume | None = None,
+) -> BodyShape:
+    """Cut *tools* at every placement, with the VACUOUS-CUT FALLBACK (module
+    docstring): when no placed copy reaches the body, replicate the body."""
+    if not placement.labels:
+        return body
+    placed = placement.apply(tools)
+    if not removal_reaches_body(body, placed):
+        return pattern_union(body, placement, copies=copies, chain=chain)
+    return _cut_and_finalize(body, placed, placement.total, chain)
+
+
+def canonical_axis_sense(direction: Vector) -> Vector:
+    """*direction* turned so its largest-magnitude component is positive.
+
+    The sense of a picked circle's or cylinder's axis is whatever orientation the
+    kernel gave the curve, which an upstream edit can reverse. A stored pick
+    records its sense separately (the feature layer aligns to it); this is the
+    tie-break when it records none."""
+    components = (direction.X, direction.Y, direction.Z)
+    largest = max(components, key=abs)
+    return -direction if largest < 0 else direction
+
+
+def edge_axis(edge: Edge) -> tuple[Vector, Vector] | None:
+    """The axis a picked edge defines: a straight edge's own line, or the line
+    through a circular edge's centre normal to its plane. ``None`` for any other
+    curve (it defines no axis)."""
+    if edge.geom_type == GeomType.LINE:
+        start, end = edge.position_at(0), edge.position_at(1)
+        return Vector(start), Vector(end) - Vector(start)
+    if edge.geom_type == GeomType.CIRCLE:
+        return Vector(edge.arc_center), Vector(edge.normal())
+    return None

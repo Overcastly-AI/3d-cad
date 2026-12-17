@@ -3086,6 +3086,23 @@ export interface components {
             y_mm: number;
         };
         /**
+         * AxisOriginRef
+         * @description ``kind: "origin_axis"`` — a world origin axis (the part's datum axes).
+         */
+        AxisOriginRef: {
+            /**
+             * Axis
+             * @description World axis through the origin to turn about (+X, +Y or +Z).
+             * @enum {string}
+             */
+            axis: "X" | "Y" | "Z";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "origin_axis";
+        };
+        /**
          * AxisParallelEdgesSelector
          * @description Every straight edge parallel to a world axis (e.g. Z = the vertical
          *     edges of an upright prism). Curved edges never match — an arc has no
@@ -3655,15 +3672,30 @@ export interface components {
             /** @description A point on the world-space axis of rotation (mm) */
             axis_point: components["schemas"]["Vec3"];
             /**
+             * Axis Ref
+             * @description The picked axis: an origin axis, a model edge or a cylindrical face, resolved on every rebuild so the ring follows the part. When present it REPLACES `axis_point` / `axis_direction` (which then only record what the pick resolved to when it was made); a pick that no longer resolves is a rebuild error, never a fallback to them.
+             */
+            axis_ref?: (components["schemas"]["AxisOriginRef"] | components["schemas"]["EdgeSubshapeRef"] | components["schemas"]["CylinderFaceAxisRef"]) | null;
+            /**
              * Count
              * @description TOTAL instances INCLUDING the seed; an integer >= 1, at most MAX_PATTERN_COUNT (work bound, audit G2 — over the ceiling is a parse-time 422). `count < 1` is a `pattern_bad_count` rebuild error; `count = 1` is a no-op.
              */
             count: number;
             /**
+             * Flip
+             * @description Turn the other way about the axis (negate its direction). Absent reads false.
+             */
+            flip?: boolean;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "circular";
+            /**
+             * Skip
+             * @description Instances to leave out (SolidWorks' Instances to Skip, Fusion's suppressed instances), by index. Not the seed; each at most once (422s). An index past the current count names no instance and is ignored, so lowering the count never breaks the feature. Absent reads none. Ring instances are `i` = 1 .. count - 1.
+             */
+            skip?: components["schemas"]["PatternInstance"][];
         };
         /**
          * ClashPair
@@ -5032,6 +5064,29 @@ export interface components {
             unpriced_lines: number;
         };
         /**
+         * CylinderFaceAxisRef
+         * @description ``kind: "cylinder_face"`` — the AXIS of a picked cylindrical face.
+         *
+         *     Fusion, SolidWorks and Onshape all take a hole's or shaft's cylindrical face
+         *     as a circular pattern's axis. ``signature`` is the stage-1
+         *     :class:`~loft_wire.signatures.CylindricalFaceSignature` the overlay reports
+         *     for the face, resolved against the body on every rebuild (exactly one match,
+         *     or ``subshape_unresolved`` / ``subshape_ambiguous``). ``anchor`` is the
+         *     body-affecting feature the pick was made on; it joins the dependency graph
+         *     like an edge reference's ``feature_id``.
+         */
+        CylinderFaceAxisRef: {
+            /** @description The body-affecting feature whose body the face was picked on. */
+            anchor: components["schemas"]["FeatureRef"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "cylinder_face";
+            /** @description The picked face's stage-1 cylinder signature (axis, radius, centroid). */
+            signature: components["schemas"]["CylindricalFaceSignature"];
+        };
+        /**
          * CylinderParams
          * @description Right circular cylinder (mm): base disc centred at the origin in the
          *     XY plane, axis along +Z.
@@ -5047,6 +5102,62 @@ export interface components {
              * @description Radius (mm)
              */
             radius: number;
+        };
+        /**
+         * CylindricalFaceSignature
+         * @description §5 stage-1 geometric fingerprint of a CYLINDRICAL face — typed, kernel-free.
+         *
+         *     The bend-provenance sibling of :class:`PlanarFaceSignature`
+         *     (docs/design/sheet-metal.md §5): a sheet-metal **bend region** is a cylindrical
+         *     face, and the planar signature cannot name one — an outward *normal* and an
+         *     in-plane *centroid* are meaningless for a curved surface, so reusing it would
+         *     be a type error, not a DRY win. This additive schema pins the bend's exact
+         *     B-rep geometry to full precision (§7.2 forbids quantizing the stored identity):
+         *     a point on the bend ``axis_origin`` + the unit ``axis_dir`` + the ``radius_mm``
+         *     + the area ``centroid`` (all world mm). The geometry service EMITS it off a
+         *     cylindrical face at edge-flange construction time
+         *     (:func:`geometry.sheet_metal.resolve.cylindrical_face_signature`) and MATCHES
+         *     it back to the bend face on a rebuilt body
+         *     (:func:`geometry.sheet_metal.resolve.resolve_cylindrical_face`,
+         *     nearest-within-tolerance, exactly one or an honest ``subshape_unresolved`` —
+         *     the same best-effort stage-1 posture as the planar/edge signatures) so the
+         *     unfold pass finds the bend by PROVENANCE, never blind geometric detection
+         *     (§2.2 recognition-vs-provenance).
+         *
+         *     ``surface`` is the ``"cylinder"`` discriminator mirroring
+         *     :class:`PlanarFaceSignature`'s structurally-inert ``surface: "plane"`` — the
+         *     seam §5 anticipates for a future ``SelectorV1.signature`` widening to a
+         *     ``Field(discriminator="surface")`` union. v1 keeps the shared planar
+         *     ``SubshapeRef``/``Selector`` machinery unchanged (no feature persists a
+         *     cylindrical SubshapeRef yet — the signature is geometry-internal unfold
+         *     provenance), so this schema is a pure additive sibling: it destabilises no
+         *     persisted planar face reference (DRY — extract the union member on the second
+         *     real consumer, not the first imagined one).
+         */
+        CylindricalFaceSignature: {
+            /** @description Unit vector along the bend axis (full precision) */
+            axis_dir: components["schemas"]["Vec3"];
+            /** @description A point on the bend axis line, world mm (full precision) */
+            axis_origin: components["schemas"]["Vec3"];
+            /** @description Area centroid of the cylindrical face, world mm (full precision) */
+            centroid: components["schemas"]["Vec3"];
+            /**
+             * Radius Mm
+             * @description Cylinder radius (mm) — the bend's inner radius, full precision
+             */
+            radius_mm: number;
+            /**
+             * Subshape Type
+             * @default face
+             * @constant
+             */
+            subshape_type: "face";
+            /**
+             * Surface
+             * @default cylinder
+             * @constant
+             */
+            surface: "cylinder";
         };
         /**
          * DatumAlongPathParams
@@ -9416,6 +9527,46 @@ export interface components {
             type: "linear";
         };
         /**
+         * LinearPatternDirection
+         * @description A linear pattern's SECOND direction (SolidWorks' Direction 2, the second
+         *     axis of Fusion's Rectangular Pattern).
+         *
+         *     The same fields as the first direction. Instances are the product of the two
+         *     directions' instance sets: instance ``(i, j)`` sits at ``i`` steps along
+         *     direction 1 plus ``j`` steps along this one. The total instance count (both
+         *     directions, symmetric sides included) is capped at MAX_PATTERN_COUNT.
+         */
+        LinearPatternDirection: {
+            /**
+             * Count
+             * @description Instances along this direction INCLUDING the seed's row; >= 1 (a `pattern_bad_count` rebuild error otherwise).
+             */
+            count: number;
+            /** @description World-space direction of the second row; only its DIRECTION is used (a zero-length vector is a `pattern_bad_direction` rebuild error). It may be any direction not parallel to direction 1. */
+            direction: components["schemas"]["Vec3"];
+            /**
+             * Distance Type
+             * @description How `spacing_mm` is read: `spacing` (the default) is the step between neighbouring instances; `extent` is the distance from the seed to the last instance on one side, so the step is `spacing_mm / (count - 1)`.
+             * @enum {string}
+             */
+            distance_type?: "spacing" | "extent";
+            /**
+             * Flip
+             * @description Reverse the direction (the copies go the other way). Absent reads false.
+             */
+            flip?: boolean;
+            /**
+             * Spacing Mm
+             * @description The spacing or extent along this direction (mm), per `distance_type`; must be > 0 (a `pattern_bad_spacing` rebuild error).
+             */
+            spacing_mm: number;
+            /**
+             * Symmetric
+             * @description Place `count - 1` copies on EACH side of the seed (2 * count - 1 instances along this direction), Fusion's Symmetric direction type; `spacing_mm` is then per side. Absent reads false.
+             */
+            symmetric?: boolean;
+        };
+        /**
          * LinearPatternParamsV1
          * @description A linear (row/grid-line) pattern along a world-space direction.
          *
@@ -9433,16 +9584,39 @@ export interface components {
             count: number;
             /** @description World-space direction of the row; only its DIRECTION is used (magnitude ignored; a zero-length vector is a `pattern_bad_direction` rebuild error) */
             direction: components["schemas"]["Vec3"];
+            /** @description A second direction, making a 2D grid (SolidWorks' Direction 2, Fusion's Rectangular Pattern). Absent reads a single row. */
+            direction_2?: components["schemas"]["LinearPatternDirection"] | null;
+            /**
+             * Distance Type
+             * @description How `spacing_mm` is read: `spacing` (the default) is the step between neighbouring instances; `extent` is the distance from the seed to the last instance on one side, so the step is `spacing_mm / (count - 1)`.
+             * @enum {string}
+             */
+            distance_type?: "spacing" | "extent";
+            /**
+             * Flip
+             * @description Reverse the direction (the copies go the other way). Absent reads false.
+             */
+            flip?: boolean;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "linear";
             /**
+             * Skip
+             * @description Instances to leave out (SolidWorks' Instances to Skip, Fusion's suppressed instances), by index. Not the seed; each at most once (422s). An index past the current count names no instance and is ignored, so lowering the count never breaks the feature. Absent reads none.
+             */
+            skip?: components["schemas"]["PatternInstance"][];
+            /**
              * Spacing Mm
              * @description Centre-to-centre step between consecutive instances along `direction` (mm); must be > 0 (a `pattern_bad_spacing` rebuild error otherwise). Validated at rebuild, not at parse (see module note).
              */
             spacing_mm: number;
+            /**
+             * Symmetric
+             * @description Place `count - 1` copies on EACH side of the seed (2 * count - 1 instances along this direction), Fusion's Symmetric direction type; `spacing_mm` is then per side. Absent reads false.
+             */
+            symmetric?: boolean;
         };
         /**
          * ListInput
@@ -10872,6 +11046,8 @@ export interface components {
          *     index — topological naming, feature-tree design §2.4).
          */
         OverlayFace: {
+            /** @description Axis, radius and centroid of a CYLINDRICAL face (a hole wall, a shaft), null for any other face. Echo it into a circular pattern's `cylinder_face` axis reference to turn about this face's axis (PATTERN-GRID). */
+            cylinder?: components["schemas"]["CylindricalFaceSignature"] | null;
             /**
              * Feature Id
              * @description Feature that OWNS this face (created it, or last modified it into its current form) — the tree feature id (FeatureResult.feature_id / the evaluate request's feature.id), for feature-localized selection highlighting (FINDINGS #9). Map a selected feature id to its faces by collecting every OverlayFace whose feature_id equals it; each face's `index` is its body.faces() ordinal (== the GLB primitive ordinal, one glTF primitive per B-rep face), so those indices are the mesh face set to highlight. Best-effort provenance for RENDERING (a cylindrical hole wall attributes to the hole, the untouched base faces to the extrude); NOT a rebuild-surviving reference (that is the signature). Null when the server did not compute attribution: an older payload, a body with no body-affecting feature, or a body past MAX_PROVENANCE_FACES (work bound, audit H4 — attribution degrades to null rather than pinning a worker; clients must handle null and fall back to whole-body selection).
@@ -11457,6 +11633,26 @@ export interface components {
              * @enum {string}
              */
             kind: "features";
+        };
+        /**
+         * PatternInstance
+         * @description One instance of a pattern by its indices, for ``skip``.
+         *
+         *     ``i`` counts steps along direction 1 (a circular pattern's ``k``), ``j``
+         *     along direction 2. A symmetric direction's far side has negative indices.
+         *     ``(0, 0)`` is the seed, which cannot be skipped.
+         */
+        PatternInstance: {
+            /**
+             * I
+             * @description Steps along direction 1 (or around the ring).
+             */
+            i: number;
+            /**
+             * J
+             * @description Steps along direction 2; absent reads 0.
+             */
+            j?: number;
         };
         /**
          * PatternMutationResponse

@@ -4438,3 +4438,57 @@ same holds for a mirror of a mirror or of a pattern: naming the inner
 feature alone now reflects its seed too. Persisted documents that named an
 inner pattern or mirror without its seed change geometry; that is the fix.
 Golden: `pattern-of-pattern-boss-grid-2x2-60x40x10`.
+
+**Two directions (a grid).** A linear pattern takes an optional
+`direction_2` with the same fields as the first direction, as SolidWorks'
+Linear Pattern (Direction 2) and Fusion's Rectangular Pattern do. Instance
+`(i, j)` sits `i` steps along direction 1 plus `j` along direction 2. Per
+direction:
+
+- `distance_type`: `spacing` (the step between neighbours, the default) or
+  `extent` (seed to last instance, step = extent / (count - 1)); Fusion's
+  Distance Type.
+- `flip`: reverse the direction.
+- `symmetric`: `count - 1` copies on each side of the seed (2 count - 1
+  along that direction), with the spacing or extent per side. Fusion's
+  Symmetric direction type reads Quantity and Distance per side the same
+  way.
+
+Parallel directions are `pattern_bad_direction` (the grid would collapse
+onto a row). The work bound is the product of both directions' instance
+counts (symmetric sides included), a parse-time 422 past 500.
+
+**Skip instances.** `skip` lists `(i, j)` indices to leave out (SolidWorks'
+Instances to Skip, Fusion's suppressed instances in the preview). The seed
+`(0, 0)` and duplicates are 422s; an index past the current count names no
+instance and is ignored, so lowering a count never breaks the feature.
+Circular patterns take `skip` by `i` alone.
+
+**Picked circular axis.** `axis_ref` names the axis by a pick: an origin
+axis, a model edge (a straight edge's line, or a circular edge's centre and
+plane normal) or a cylindrical face's axis, as Fusion, SolidWorks and
+Onshape all allow. It is resolved on every rebuild, so the ring follows the
+part, and it replaces `axis_point`. The LINE comes from the pick; the SENSE
+(which way a partial ring turns) comes from the stored `axis_direction`,
+which the dialog writes from the pick, because a circle's or cylinder's
+kernel orientation can reverse on an upstream edit. A cylindrical face is
+matched by its axis line alone (parallel within 1e-9, coincident within the
+kernel's 1e-4 mm), not its radius or centroid: a diameter or depth edit
+keeps the pick, and coaxial faces name the same axis, so matches are never
+ambiguous. A pick that no longer resolves is `subshape_unresolved`, never a
+fallback to the typed axis. The overlay reports each cylindrical face's
+signature for the dialog to store.
+
+**Placements as data.** The kernel builds one `Placement` (an ordered list
+of rigid transforms with their `(i, j)` labels) and every path places
+through it: the body add and cut paths, the `features` path and the
+recorded contribution. A single row with no skip enumerates `k = 1 .. n-1`
+with the old arithmetic and labels (`i<k>`), so every shipped pattern is
+byte-identical; grid copies are labelled `i<i>j<j>` (`m` for minus).
+
+All of it is additive on the wire (defaults that read as before, omitted
+from the stored params while they hold the default), so stored patterns load
+and re-serialize unchanged with no `param_version` bump. Goldens:
+`pattern-grid-holes-4x3-skip-2-100x80x10`,
+`pattern-grid-bosses-flip-extent-symmetric-100x60x10`,
+`pattern-circular-axis-cylinder-face-270-60x60x10`.

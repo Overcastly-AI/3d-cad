@@ -40,6 +40,7 @@ from loft_wire.signatures import EdgeSignature
 from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.GCPnts import GCPnts_QuasiUniformDeflection
 
+from geometry.kernel.cylinder_axis import cylinder_face_signature
 from geometry.kernel.edges import annotated_edge_signatures
 from geometry.kernel.faces import face_signature_dto
 from geometry.kernel.naming import EdgeEnds
@@ -172,6 +173,11 @@ def selection_overlay(
                 index=index,
                 planar=signature is not None,
                 signature=signature,
+                cylinder=(
+                    None
+                    if signature is not None
+                    else cylinder_face_signature(faces_list[index])
+                ),
                 feature_id=feature_id,
             )
         )

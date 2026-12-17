@@ -66,7 +66,6 @@ from loft_wire.geometry import (
     MIN_LINEAR_DEFLECTION,
     ExportFormat,
     ShapeProperties,
-    Vec3,
 )
 from loft_wire.hole_params import HoleBlindDepth as HoleBlindDepth
 from loft_wire.hole_params import HoleCounterbore as HoleCounterbore
@@ -83,6 +82,23 @@ from loft_wire.merge_field import MERGE_FIELD as MERGE_FIELD
 from loft_wire.names import FEATURE_NAME_MAX_LENGTH as FEATURE_NAME_MAX_LENGTH
 from loft_wire.names import FeatureName as FeatureName
 from loft_wire.names import StoredFeatureName as StoredFeatureName
+from loft_wire.pattern_params import MAX_PATTERN_COUNT as MAX_PATTERN_COUNT
+from loft_wire.pattern_params import (
+    MAX_PATTERN_SCOPE_FEATURES as MAX_PATTERN_SCOPE_FEATURES,
+)
+from loft_wire.pattern_params import AxisOriginRef as AxisOriginRef
+from loft_wire.pattern_params import CircularPatternParamsV1 as CircularPatternParamsV1
+from loft_wire.pattern_params import CylinderFaceAxisRef as CylinderFaceAxisRef
+from loft_wire.pattern_params import LinearPatternDirection as LinearPatternDirection
+from loft_wire.pattern_params import LinearPatternParamsV1 as LinearPatternParamsV1
+from loft_wire.pattern_params import PatternAxisRef as PatternAxisRef
+from loft_wire.pattern_params import PatternBodyScope as PatternBodyScope
+from loft_wire.pattern_params import PatternDistanceType as PatternDistanceType
+from loft_wire.pattern_params import PatternFeaturesScope as PatternFeaturesScope
+from loft_wire.pattern_params import PatternGeometry as PatternGeometry
+from loft_wire.pattern_params import PatternInstance as PatternInstance
+from loft_wire.pattern_params import PatternParamsV1 as PatternParamsV1
+from loft_wire.pattern_params import PatternScope as PatternScope
 from loft_wire.pipe import DatumAlongPathParams as DatumAlongPathParams
 from loft_wire.pipe import PathSegment as PathSegment
 from loft_wire.pipe import PathSketchCurve as PathSketchCurve
@@ -187,19 +203,6 @@ MAX_INLINE_STEP_CHARS = 16 * 1024 * 1024
 # cannot OOM or monopolize a geometry worker with one request. Over-bound is a
 # typed 422 at parse (contract-visible), never a kernel blow-up.
 
-#: Ceiling on a pattern's TOTAL instance count (seed included). Every instance
-#: past the seed is a rigid kernel copy feeding one variadic boolean fuse/cut —
-#: unbounded ``count`` loops the kernel millions of times in one feature (audit
-#: G2 hole 2). 500 matches the MAX_IMPORT_ASSEMBLY_PRODUCTS scale (one bounded
-#: "instances per request" posture across the service) and dwarfs any real
-#: bolt-circle / perforation array. v1 patterns are SINGLE-direction (no grid
-#: variant), so the request total == ``count``; a future grid variant must cap
-#: the PRODUCT of its per-direction counts at this same ceiling, not each
-#: factor. The lower bound (count >= 1) deliberately stays a rebuild-time
-#: ``pattern_bad_count`` (see the pattern module note); only the DoS ceiling is
-#: parse-time.
-MAX_PATTERN_COUNT = 500
-
 #: Ceiling on loft sections. Each section is a profile-face build + a skin
 #: constraint in ONE OCCT loft; real lofts use a handful of sections, so 100 is
 #: generous while keeping a single loft feature bounded.
@@ -218,14 +221,6 @@ MAX_SELECTOR_REFS = 500
 #: (a whole part is tens of features) while keeping one mirror's kernel fan-out
 #: bounded. Over the ceiling is a parse-time 422, never a kernel blow-up.
 MAX_MIRROR_SCOPE_FEATURES = 500
-
-#: Ceiling on the features one `features`-scope PATTERN may name
-#: (docs/design/pattern-scope.md §2). The mirror's twin, and deliberately the same
-#: number: each selected feature costs `count - 1` rigid placements plus one
-#: boolean at rebuild, so a pattern's fan-out is ALREADY bounded by
-#: MAX_PATTERN_COUNT on the other axis and this bounds the product's second
-#: factor. Over the ceiling is a parse-time 422, never a kernel blow-up.
-MAX_PATTERN_SCOPE_FEATURES = 500
 
 #: A JSON object — the shape of a stored params payload before validation.
 JsonObject = dict[str, Any]
@@ -1075,291 +1070,6 @@ class DraftParamsV1(BaseModel):
         description="The fixed plane the picked faces rotate about; its normal is "
         "the pull direction (:class:`DraftNeutralPlaneV1`)."
     )
-
-
-# --- Pattern params (linear / circular) -----------------------------------------
-#
-# DESIGN DECISION (v1, BACKLOG #7 — recorded in docs/GEOMETRY-QA.md 2026-07-12):
-# a pattern replicates the CURRENT evaluated body — everything modelled so far —
-# and BOOLEAN-UNIONS the copies into the single body chain (design §7.6). This is
-# option (B): "pattern the current body", NOT (A) "replicate an isolated source
-# feature's solid delta". Instance 0 is the existing body (never double-counted);
-# instances 1..count-1 are rigid copies transformed to each placement and fused
-# in. A pattern operates on WHOLE features by tree position, never on picked
-# sub-geometry, so — like revolve's axis — it is independent of topological
-# naming (#1).
-#
-# Why (B): for the common case where the body IS the thing to array (a bare
-# boss/prism), option (B) is a pure rigid transform + fuse — EXACT, with zero
-# hidden inaccuracy (no solid-delta subtraction, which (A) needs and which can
-# leave slivers). Its honest limitations (stated plainly, GEOMETRY-QA):
-#   * it arrays the WHOLE body-so-far — any base is dragged to each placement.
-#     Feature-scoped ADD patterning (replicating only one chosen boss's tool
-#     solid onto a fixed base) needs per-feature tool tracking and is future
-#     work (#7 follow-up), NOT this version.
-#   * the copies must merge into ONE connected solid (§7.6 single body chain);
-#     a pattern whose instances are disjoint is a per-feature `pattern_disjoint`
-#     rebuild error until multi-body parts land.
-#
-# CUT-ARRAY EXTENSION (BACKLOG #3 / showcase F1 — recorded in docs/GEOMETRY-QA.md
-# 2026-07-13, option (a)): a pattern also arrays a CUT (bolt-circle / lightening
-# holes). NO schema change — the mode is INFERRED at rebuild from the
-# immediately-preceding body-affecting feature (this envelope carries no
-# FeatureRef; the dependency is tree order). When that source is an extrude-cut,
-# the geometry service reconstructs its tool and REMOVES a copy at each
-# placement, so one hole-cut + a pattern drills N holes. The DTO is unchanged;
-# the whole decision lives in the geometry evaluator (geometry.features.evaluate)
-# and geometry.kernel.pattern, keeping this boundary model add/cut-agnostic.
-#
-# All pattern VALUE validation (count, spacing, direction/axis magnitude, angle)
-# lives at rebuild in geometry.kernel.pattern, surfacing as per-feature
-# `pattern_*` errors under the strict-prefix rule — NOT as pydantic Field
-# constraints. This is a deliberate departure from the extrude/revolve
-# gt=0-at-parse idiom: pattern validity is partly CROSS-FIELD (a zero sweep is
-# only wrong when count > 1; direction is a free vector whose magnitude no
-# single-field bound can check), so v1 centralizes every check in one place for
-# one uniform, legible per-feature error surface rather than splitting
-# single-field checks to 422s and cross-field checks to rebuild errors. (A
-# non-integer count is still a parse-time type error — `count` is typed ``int``.)
-#
-# ONE carve-out (engineering audit 2026-07-24 G2): the `count` DoS CEILING
-# (`le=MAX_PATTERN_COUNT`) IS a parse-time 422. It is not a semantic validity
-# check but a per-request work bound — an attacker's count=10_000_000 must be
-# rejected before the kernel loops, exactly like the deflection floors — and it
-# is single-field, so the cross-field rationale above does not apply. The
-# kernel's `_check_count` re-checks the same ceiling as defense-in-depth for
-# direct kernel callers.
-
-
-class LinearPatternParamsV1(BaseModel):
-    """A linear (row/grid-line) pattern along a world-space direction.
-
-    ``count`` INCLUDES the seed (instance 0 = the existing body), so a row of
-    N total bodies is ``count = N``; ``count = 1`` is a no-op (seed only).
-    Copies are placed at ``spacing_mm * k`` along the unit ``direction`` for
-    ``k = 1..count-1``. See the module design note above for what "the body"
-    means and the connected-solid requirement.
-    """
-
-    kind: Literal["linear"] = "linear"
-    direction: Vec3 = Field(
-        description="World-space direction of the row; only its DIRECTION is "
-        "used (magnitude ignored; a zero-length vector is a `pattern_bad_"
-        "direction` rebuild error)"
-    )
-    spacing_mm: float = Field(
-        description="Centre-to-centre step between consecutive instances along "
-        "`direction` (mm); must be > 0 (a `pattern_bad_spacing` rebuild error "
-        "otherwise). Validated at rebuild, not at parse (see module note)."
-    )
-    count: int = Field(
-        le=MAX_PATTERN_COUNT,
-        description="TOTAL instances INCLUDING the seed (instance 0); an "
-        "integer >= 1, at most MAX_PATTERN_COUNT (work bound, audit G2 — over "
-        "the ceiling is a parse-time 422). `count < 1` is a "
-        "`pattern_bad_count` rebuild error; `count = 1` is a no-op (the body "
-        "is unchanged).",
-    )
-
-
-class CircularPatternParamsV1(BaseModel):
-    """A circular (ring) pattern about a world-space axis.
-
-    ``count`` INCLUDES the seed. Instances are placed every ``angle_deg /
-    count`` degrees about the axis for ``k = 1..count-1``, so the closing
-    position at ``angle_deg`` is EXCLUSIVE (omitted): ``angle_deg = 360`` with
-    ``count = 4`` yields a clean 4-up ring at 0/90/180/270° with no overlapping
-    twin at 360° ≡ 0°. To place N instances INCLUSIVELY across a partial arc of
-    ``a`` degrees (both ends occupied), set ``angle_deg = a * count / (count -
-    1)``. See the module design note above for the connected-solid requirement.
-    """
-
-    kind: Literal["circular"] = "circular"
-    axis_point: Vec3 = Field(
-        description="A point on the world-space axis of rotation (mm)"
-    )
-    axis_direction: Vec3 = Field(
-        description="Direction of the axis of rotation; only its DIRECTION is "
-        "used (magnitude ignored; a zero-length vector is a `pattern_bad_axis` "
-        "rebuild error)"
-    )
-    angle_deg: float = Field(
-        description="TOTAL sweep about the axis (degrees). Instances are spaced "
-        "`angle_deg / count`, so `angle_deg = 360` is a full ring; the closing "
-        "instance at `angle_deg` is EXCLUSIVE. Must be in (0, 360] when count "
-        "> 1 (a `pattern_bad_angle` rebuild error otherwise)."
-    )
-    count: int = Field(
-        le=MAX_PATTERN_COUNT,
-        description="TOTAL instances INCLUDING the seed; an integer >= 1, at "
-        "most MAX_PATTERN_COUNT (work bound, audit G2 — over the ceiling is a "
-        "parse-time 422). `count < 1` is a `pattern_bad_count` rebuild error; "
-        "`count = 1` is a no-op.",
-    )
-
-
-#: Discriminated pattern-geometry union (linear vs circular), the RevolveAxis
-#: `kind`-discriminator idiom: a future `path`/`mirror` variant joins additively
-#: without a `param_version` bump.
-PatternGeometry = Annotated[
-    LinearPatternParamsV1 | CircularPatternParamsV1, Field(discriminator="kind")
-]
-
-
-# v2 — THE SCOPE (docs/design/pattern-scope.md, 2026-08-26). The v1 contract is ONE
-# field (`pattern`) and the SEED is INFERRED from the body chain, in two places:
-# `_pattern_cut_tools` (array the previous feature's removal tool only if that cut
-# is the IMMEDIATE predecessor) and the kernel's VACUOUS-CUT FALLBACK (array the
-# whole body when no placed tool copy can reach it). Each rule is individually
-# defensible; together they mean the same dialog with the same numbers in it
-# produces two different KINDS of result and reports `ok` either way. §1 of that
-# design measures both flips: an unrelated fillet between the hole and the pattern
-# turns 28984.0710 (three holes) into 50040.1770 (three PLATES, bbox X 40 -> 64),
-# and moving `spacing_mm` from 8 to 12 on a hole near the +X face turns
-# 30798.1512 into 40594.6904. Three product-audit passes have reported this.
-#
-# The ambiguity is in the INPUT, so `scope` removes it there — the SAME two-member
-# `kind`-discriminated union :data:`MirrorScope` uses, with the words changed:
-# `body` (the v1 reading, now NAMED) and `features` (an explicit, non-empty,
-# TREE-ORDERED selection). SolidWorks ("Features to Pattern"), Fusion (Pattern ->
-# Type: Features) and Onshape all ask exactly this question.
-#
-# Additive under feature-tree §1.4 (`param_version` stays 1): a persisted pattern
-# with no `scope` key normalises to `{"kind": "body"}` through
-# :meth:`PatternParamsV1._legacy_body_scope`, so every existing row and all four
-# shipped pattern goldens validate AND evaluate on the unchanged v1 code path.
-# There is deliberately NO "default to the tip" in the DTO (§2.2): the tip is not
-# knowable here, and a default that rewrote the meaning of persisted rows would
-# reintroduce the very property this removes. Pre-selecting the tip is the DIALOG's
-# job, and the dialog sends `scope` explicitly.
-
-
-class PatternBodyScope(BaseModel):
-    """``scope: {"kind": "body"}`` — repeat the CURRENT BODY (the v1 reading).
-
-    The v1 semantic, NAMED rather than implied (design §2): both inference rules
-    above run verbatim, on the same code path, producing the same bytes — so the
-    shipped pattern goldens' byte identity is STRUCTURAL, not measured. This scope
-    still flips as §1 measures; that is what "additive" costs, and the flip is now a
-    documented property of a legacy reading the UI never authors rather than the
-    only available spelling.
-    """
-
-    kind: Literal["body"] = "body"
-
-
-class PatternFeaturesScope(BaseModel):
-    """``scope: {"kind": "features", "features": [...]}`` — repeat these features.
-
-    The v2 reading (design §2/§3): each selected feature's RECORDED RIGID TOOL
-    SOLID(S) are PLACED at the pattern's ``k = 1 .. count-1`` placements and that
-    feature's OWN operation (``fuse``/``cut``) is re-applied to the active body, in
-    TREE order — never array order (§6: array order is UI-incidental, so honouring
-    it would make identical models tessellate to different bytes). The placements
-    come from the SAME kernel helpers the ``body`` path calls, so what a selection
-    repeats can never drift from what a pattern applies.
-
-    ``features`` names :class:`FeatureRef`s rather than bare UUIDs so each selection
-    materialises into ``feature_dependencies`` for free (feature-tree §2.3): deleting
-    a patterned feature is a 409-with-dependents, a reorder re-checks the
-    strict-backward rule, and a forward/self reference is a write-time 422. A
-    non-body-affecting or non-repeatable kind (``sketch``/``datum``, and every
-    MODIFIER — fillet/chamfer/shell/draft and the sheet-metal family, which have a
-    RESULT and no tool) is refused with the typed per-feature
-    ``pattern_feature_unsupported`` at rebuild.
-
-    ``min_length=1`` because an empty selection is authoring nonsense, not a no-op
-    pattern, and duplicate ids are a 422 rather than silently deduplicated — naming
-    a feature twice leaves the intent (twice? once?) unstated, which is the mistake
-    v1 made.
-    """
-
-    kind: Literal["features"]
-    features: list[FeatureRef] = Field(
-        min_length=1,
-        max_length=MAX_PATTERN_SCOPE_FEATURES,
-        description="The features to repeat, each a `FeatureRef` to an earlier "
-        "body-affecting feature of this tree. Applied in TREE order (the array "
-        "order is ignored — design §6); at least one, at most "
-        "MAX_PATTERN_SCOPE_FEATURES (work bound); duplicates are a 422.",
-    )
-
-    @model_validator(mode="after")
-    def _reject_duplicate_features(self) -> Self:
-        """Duplicate selected ids are a 422 (design §2), never deduplicated."""
-        seen: set[uuid.UUID] = set()
-        for ref in self.features:
-            if ref.feature_id in seen:
-                raise ValueError(
-                    f"Pattern scope names feature {ref.feature_id} more than once; "
-                    "a feature is repeated exactly once per instance, so a "
-                    "duplicate leaves the intent unstated. Remove the repeat."
-                )
-            seen.add(ref.feature_id)
-        return self
-
-
-#: The pattern's SCOPE union (design §2), discriminated on ``kind``: `body` (v1) or
-#: `features` (v2) — the :data:`MirrorScope` idiom, and a discriminated union rather
-#: than ``features: list[FeatureRef] | None`` for the same reason: ``None`` and
-#: "repeat the body" would be two spellings of one meaning, the exact smell that
-#: made v1's semantic implicit. A future third reading (``kind: "bodies"``,
-#: multi-body selection) joins additively with no ``param_version`` bump.
-PatternScope = Annotated[
-    PatternBodyScope | PatternFeaturesScope, Field(discriminator="kind")
-]
-
-
-class PatternParamsV1(BaseModel):
-    """Repeat the current single body into a linear row or circular ring.
-
-    Wraps the discriminated :data:`PatternGeometry` under ``pattern`` (the
-    nested-discriminator idiom of :class:`RevolveParamsV1`'s ``axis``). In the
-    ``body`` scope a pattern carries NO ``FeatureRef``: it operates on the implicit
-    single body chain that exists at its point in the tree (design §7.6), so its
-    dependency on the prior body-affecting feature is tree order, not a reference.
-    See the module-level DESIGN DECISION note for the v1 "pattern the whole body +
-    union" semantics and its stated limitations.
-
-    ``scope`` (v2, docs/design/pattern-scope.md) states WHAT is repeated — the whole
-    ``body`` (the reading above, kept verbatim) or an explicit selection of
-    ``features``, which DOES materialise ``feature_dependencies``. It defaults to
-    ``body`` and a persisted params blob with no ``scope`` key reads as ``body``
-    (:meth:`_legacy_body_scope`), so every pattern authored before v2 evaluates on
-    unchanged code.
-    """
-
-    pattern: PatternGeometry = Field(
-        description="Linear or circular pattern geometry (discriminated on `kind`)"
-    )
-    scope: PatternScope = Field(
-        default_factory=PatternBodyScope,
-        description="WHAT to repeat (discriminated on `kind`): `body` repeats the "
-        "current body (the v1 reading — cut-aware, with the vacuous-cut fallback), "
-        "`features` places the recorded tool solids of an explicit tree-ordered "
-        "selection and re-applies each feature's own boolean. Absent reads `body`, "
-        "so pre-v2 patterns are unchanged (design §2.1).",
-        json_schema_extra=_drop_schema_default,
-    )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _legacy_body_scope(cls, data: Any) -> Any:
-        """Read a scope-less (or explicitly null) params blob as the ``body`` scope.
-
-        The v2 additive migration (design §2.1), the SAME idiom
-        :meth:`MirrorParamsV1._legacy_body_scope` uses: params persisted before
-        ``scope`` existed carry only ``{pattern}``, so normalising the missing key to
-        ``{"kind": "body"}`` keeps them valid with NO stored-shape change and NO
-        ``param_version`` bump. ``scope: null`` is normalised too, so a client that
-        round-trips an omitted optional as an explicit null is not a 422.
-        """
-        if not isinstance(data, dict):
-            return data
-        fields = cast("dict[str, Any]", data)
-        if fields.get("scope") is not None:
-            return fields
-        return {**fields, "scope": {"kind": "body"}}
 
 
 # --- Mirror params — reflect the current body about a plane + union it -----------
@@ -2731,6 +2441,26 @@ def feature_references(feature: FeatureEnvelope) -> tuple[FeatureReference, ...]
                             BODY_AFFECTING_FEATURE_TYPES,
                         )
                     )
+            # PATTERN-GRID: a picked circular axis (an edge or a cylindrical face)
+            # depends on the body-affecting feature it was picked on.
+            pattern = feature.params.pattern
+            axis = (
+                pattern.axis_ref
+                if isinstance(pattern, CircularPatternParamsV1)
+                else None
+            )
+            if isinstance(axis, EdgeSubshapeRef):
+                references.append(
+                    FeatureReference(
+                        "pattern.axis_ref", axis, BODY_AFFECTING_FEATURE_TYPES
+                    )
+                )
+            elif isinstance(axis, CylinderFaceAxisRef):
+                references.append(
+                    FeatureReference(
+                        "pattern.axis_ref", axis.anchor, BODY_AFFECTING_FEATURE_TYPES
+                    )
+                )
         case MirrorFeature():
             # A mirror reflects the implicit body about a plane and unions it
             # (design §7.6) — no source FeatureRef, tree order is its dependency

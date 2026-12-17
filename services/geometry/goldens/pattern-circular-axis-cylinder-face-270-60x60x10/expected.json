@@ -1,0 +1,27 @@
+{
+  "description": "CIRCULAR PATTERN ABOUT A PICKED CYLINDRICAL FACE (PATTERN-GRID, RESEARCH §30; December benchmark shaft note 8: the axis was a direction dropdown and a typed point). A 60 x 60 x 10 plate, an r10 x 10 boss on top at (30, 30), an r3 through hole at (30, 48), then a circular pattern of features [hole] whose axis_ref is the boss's cylindrical face. The typed axis_point is deliberately the WORLD origin: about it the copies leave the plate (an error), so the result proves the picked axis replaced it. A PARTIAL ring (270 degrees, count 3: 0, 90, 180) so the sense matters: axis_direction +Z turns the hole counter-clockwise to (12, 30) and (30, 12); the reversed sense would put one at (48, 30) instead (centroid x 29.867 rather than 30.133).",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values (geometry-gates skill).",
+    "plate: 60 x 60 x 10 = 36000 mm^3, centroid (30, 30, 5). boss: r10 circle at (30, 30) on a datum 10 up, extruded 10: 1000 pi mm^3, centroid (30, 30, 15). hole: r3 circle at (30, 48), extrude-CUT 10 through the plate: 90 pi mm^3.",
+    "axis: the boss's cylinder axis, the line x = 30, y = 30, sensed +Z by axis_direction. Step = 270 / 3 = 90 degrees; k = 1, 2. (0, 18) from the axis turned +90 -> (-18, 0) -> (12, 30); +180 -> (0, -18) -> (30, 12). Three holes, 18 mm from the boss axis (r10 boss, r3 holes: 5 mm clear) and 9 mm from the plate edges.",
+    "volume = 36000 + 1000 pi - 270 pi = 36000 + 730 pi = 38293.36263712055 mm^3.",
+    "surface_area = 9600 (plate) + 200 pi (boss wall; its top disc replaces the 100 pi it covers) + 3 * (60 pi - 18 pi) (each hole: wall 2 pi 3 * 10, minus two r3 discs) = 9600 + 326 pi = 10624.159205070273 mm^2.",
+    "centroid: x = (36000*30 + 1000 pi*30 - 90 pi*(30 + 12 + 30))/V = (1080000 + 23520 pi)/V = 30.132905019259972; y = (1080000 + 30000 pi - 90 pi*(48 + 30 + 12))/V = 30.0; z = (180000 + 15000 pi - 270 pi*5)/V = 5.820401353456596.",
+    "bounding_box = [0,0,0]..[60,60,20].",
+    "topology: 11 faces = 6 plate + boss wall + boss top + 3 hole walls; 24 edges = 12 plate + boss (top circle, bottom circle, seam) + 3 x 3 for the holes; 1 shell.",
+    "mesh (the boltcircle rule; r10 at 126 segments sags 0.003 mm, under the 0.1 deflection): boss wall 254 / 252, boss top 126 / 124; plate top 4 + 4*126 = 508 nodes with 4 inner loops -> 514 triangles; plate bottom 4 + 3*126 = 382 with 3 holes -> 386; three hole walls 762 / 756; sides 16 / 8. Totals 2048 vertices, 2040 triangles."
+  ],
+  "tolerance": 1e-8,
+  "tolerance_rationale": "CURVED + ROTATED-CUT tier, reused verbatim from pattern-cut-6hole-boltcircle-60x60x10. Measured 2026-12-17: volume 1.5e-11, surface_area 0.0, centroid.x 2.5e-14, centroid.z 2e-15, bounds exactly 0. Topology and mesh counts are exact-match.",
+  "properties": {
+    "volume": 38293.36263712055,
+    "surface_area": 10624.159205070273,
+    "centroid": { "x": 30.132905019259972, "y": 30.0, "z": 5.820401353456596 },
+    "bounding_box": {
+      "min": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "max": { "x": 60.0, "y": 60.0, "z": 20.0 }
+    }
+  },
+  "topology": { "faces": 11, "edges": 24, "shells": 1 },
+  "mesh": { "vertices": 2048, "triangles": 2040 }
+}
