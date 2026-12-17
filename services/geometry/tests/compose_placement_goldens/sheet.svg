@@ -52,7 +52,7 @@
           <text data-testid="drawing-dimension-value" x="105.7166" y="127.1530" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">90°</text>
         </g>
       </g>
-      <text data-testid="drawing-view-label" x="113.5190" y="175.8506" text-anchor="middle" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4" letter-spacing="0.6">FRONT</text>
+      <text data-testid="drawing-view-label" x="113.5190" y="147.3506" text-anchor="middle" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4" letter-spacing="0.6">FRONT</text>
     </g>
     <g data-testid="drawing-view" data-view="top" data-view-error="false">
       <line x1="93.5190" y1="105.3506" x2="93.5190" y2="80.3506" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>

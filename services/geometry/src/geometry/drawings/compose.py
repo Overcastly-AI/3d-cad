@@ -77,9 +77,6 @@ from geometry.drawings.dimensioning import (
     stack_dimension_errors,
 )
 from geometry.drawings.dimensioning import (
-    _annotation_bounds as dimension_bounds,
-)
-from geometry.drawings.dimensioning import (
     _annotation_text_rect as dimension_text_rect,
 )
 from geometry.drawings.dxf import (
@@ -294,13 +291,14 @@ def _compose_view(
                 ink += [(Vec2(ln.x1, ln.y1), Vec2(ln.x2, ln.y2)) for ln in dim.lines]
         # The caption steps under a dimension printed where it would sit
         # (DRAWINGS-DRAFTER): a value placed below the part pushes "FRONT" down
-        # rather than being printed through it. Only one the caption actually
-        # meets moves it: a value dragged far below (onto another view) does not
-        # drag the caption, and with it this view's frame, across that view.
+        # rather than being printed through it. Only a VALUE the caption meets
+        # moves it (a witness line may cross a caption): a value dragged far
+        # below (onto another view) does not drag the caption, and with it this
+        # view's frame, across that view.
         caption_half = view_caption_half_width(VIEW_LABEL[projection].upper())
         boxes = sorted(
             (
-                dimension_bounds(d)
+                dimension_text_rect(d)
                 for d in dims
                 if isinstance(d, ComposedMeasuredDimension)
             ),
