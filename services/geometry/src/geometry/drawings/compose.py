@@ -77,6 +77,9 @@ from geometry.drawings.dimensioning import (
     stack_dimension_errors,
 )
 from geometry.drawings.dimensioning import (
+    _annotation_bounds as dimension_bounds,
+)
+from geometry.drawings.dimensioning import (
     _annotation_text_rect as dimension_text_rect,
 )
 from geometry.drawings.dxf import (
@@ -105,6 +108,7 @@ from geometry.drawings.layout import (
     _TITLE_BLOCK_H,
     _TITLE_BLOCK_W,
     _VIEW_LABEL_DY,
+    _VIEW_LABEL_MM,
     FLAT_PATTERN_PROJECTION,
     MIN_VIEW_CLEARANCE_MM,
     SECTION_PROJECTION,
@@ -211,6 +215,10 @@ __all__ = [
 # ---------------------------------------------------------------------------------
 # place_sheet — the composition entry point (mirrors DrawingSheet.tsx placement).
 # ---------------------------------------------------------------------------------
+#: Clear paper (mm) between the lowest dimension under a view and its caption.
+_CAPTION_GAP_MM = 1.5
+
+
 def _compose_view(
     projection: ViewProjection,
     anchor: Vec2,
@@ -286,6 +294,20 @@ def _compose_view(
                 ink += [
                     (Vec2(ln.x1, ln.y1), Vec2(ln.x2, ln.y2)) for ln in dim.lines
                 ]
+        # The caption goes under everything the view carries (DRAWINGS-DRAFTER): a
+        # dimension placed below the part pushes "FRONT" down rather than being
+        # printed through it.
+        caption_half = view_caption_half_width(VIEW_LABEL[projection].upper())
+        for dim in dims:
+            if not isinstance(dim, ComposedMeasuredDimension):
+                continue
+            box = dimension_bounds(dim)
+            if (
+                box.max_y > anchor_svg_y + below_mm
+                and box.min_x < anchor_svg_x + caption_half
+                and box.max_x > anchor_svg_x - caption_half
+            ):
+                label_y = max(label_y, box.max_y + _VIEW_LABEL_MM + _CAPTION_GAP_MM)
         # Lost / unplaceable dimensions fall back to the view centre; stack them so
         # their captions never print over one another (QA-DRAWING-DIMS-DURABLE).
         dims = stack_dimension_errors(dims)

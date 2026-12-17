@@ -579,8 +579,10 @@ def _place_linear_between(
 #: Spacing (sheet mm) between parallel dimension lines stacked outward: ISO 129-1
 #: asks at least 7 mm between successive dimension lines (ASME Y14.5 shows 6).
 _LANE = 7.0
-#: How many lanes outward a dimension may step to clear its view's ink.
+#: How many lanes outward a dimension may step to clear its view's ink, and how
+#: many it tries on its preferred side before crossing to the other.
 _MAX_LANES = 8
+_NEAR_LANES = 3
 
 
 def _clear_of_ink(
@@ -608,12 +610,16 @@ def _clear_of_ink(
     preferred = at(away, 0.0)
     if clear(preferred):
         return preferred
-    for lane in range(_MAX_LANES + 1):
-        sides = (_neg(away),) if lane == 0 else (away, _neg(away))
-        for n in sides:
-            candidate = at(n, lane * _LANE)
-            if clear(candidate):
-                return candidate
+    # Stepping out on the preferred side beats crossing the part to the other:
+    # a few lanes there first, then the other side, then further out on both.
+    order = [(away, k) for k in range(1, _NEAR_LANES + 1)]
+    order += [(_neg(away), k) for k in range(_NEAR_LANES + 1)]
+    for k in range(_NEAR_LANES + 1, _MAX_LANES + 1):
+        order += [(away, k), (_neg(away), k)]
+    for n, lane in order:
+        candidate = at(n, lane * _LANE)
+        if clear(candidate):
+            return candidate
     return _choose_by_penalty(preferred, at(_neg(away), 0.0), obstacles, sheet)
 
 
