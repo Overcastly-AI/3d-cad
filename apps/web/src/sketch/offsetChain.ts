@@ -40,14 +40,28 @@ export function offsetCopyIds(
   return new Set(constraints.filter(isOffset).flatMap((c) => c.entities));
 }
 
-/** The sketch with a previewed offset committed: its copies and constraint. */
+/**
+ * The sketch with a previewed offset committed: its copies and constraint.
+ * `baseConstruction` turns the chain itself into construction geometry
+ * (SolidWorks' "Construction geometry: Base geometry"), so the copy, not the
+ * chain, bounds the profile: the lip case, offsetting a projected rim.
+ */
 export function commitOffset(
   entities: readonly SketchEntity[],
   constraints: readonly SketchConstraint[],
   result: ChainOffsetResult,
+  baseConstruction = false,
 ): { entities: SketchEntity[]; constraints: SketchConstraint[] } {
+  const chain = new Set(baseConstruction ? result.constraint.source : []);
   return {
-    entities: [...entities, ...(result.entities as SketchEntity[])],
+    entities: [
+      ...entities.map((e) =>
+        chain.has(e.id) && e.kind !== "point"
+          ? { ...e, construction: true }
+          : e,
+      ),
+      ...(result.entities as SketchEntity[]),
+    ],
     constraints: [...constraints, result.constraint],
   };
 }

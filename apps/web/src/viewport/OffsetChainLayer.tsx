@@ -85,6 +85,7 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
 
   const [text, setText] = useState("");
   const [flip, setFlip] = useState(false);
+  const [baseConstruction, setBaseConstruction] = useState(false);
   /** The last preview, with the distance and side it was built at. */
   const [preview, setPreview] = useState<Built | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +99,7 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
         : lengthInputValue(startMm, unit),
     );
     setFlip(existing?.flip ?? false);
+    setBaseConstruction(false);
     setPreview(null);
     setError(null);
     // Only a new panel resets the fields, never a re-render of this one.
@@ -172,7 +174,12 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
       .then(({ result }) => {
         const state = useSketchStore.getState();
         if (state.offsetDraft !== draft) return;
-        const next = commitOffset(state.entities, state.constraints, result);
+        const next = commitOffset(
+          state.entities,
+          state.constraints,
+          result,
+          baseConstruction,
+        );
         apply(
           next.entities,
           next.constraints,
@@ -220,6 +227,19 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
               data-testid="offset-input"
               aria-label={`Offset distance (${lengthUnitLabel(unit)})`}
             />
+            {existing === null ? (
+              <label className="mt-1 flex items-center gap-2 font-body text-2xs text-gauge">
+                <input
+                  type="checkbox"
+                  checked={baseConstruction}
+                  onChange={(event) =>
+                    setBaseConstruction(event.target.checked)
+                  }
+                  data-testid="offset-base-construction"
+                />
+                Make the chain construction
+              </label>
+            ) : null}
             <p
               className="mt-1 font-body text-2xs text-gauge"
               data-testid="offset-status"
