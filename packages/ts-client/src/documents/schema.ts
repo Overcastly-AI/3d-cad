@@ -1165,6 +1165,11 @@ export interface paths {
          *     that re-lays what the feature built) for its own decision, skips a
          *     feature whose update is refused with every row it touched restored, and
          *     lists both in ``skipped_updates``; the rest update.
+         *
+         *     The expansion runs off the event loop in the bounded expansion lane, and
+         *     an update that would commit past the gateway's timeout is refused with
+         *     nothing written, 503 ``documents_over_budget`` (PLUGIN-UPDATE-OFFLOOP):
+         *     the client never sees a timeout for an update that happened.
          */
         post: operations["update_plugin_features_api_v1_parts__part_id__features_plugin_updates_post"];
         delete?: never;
