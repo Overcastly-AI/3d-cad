@@ -20,7 +20,6 @@ with the price columns and a Total row.
 
 import asyncio
 import uuid
-from urllib.parse import quote
 
 from fastapi import APIRouter, Request, Response, status
 from loft_wire.assemblies import MAX_ASSEMBLY_INSTANCES, AssemblyGraphResponse
@@ -43,6 +42,7 @@ from gateway.affinity import forward_geometry
 from gateway.assemblies import get_assembly_bom
 from gateway.auth import CurrentUser
 from gateway.db import User
+from gateway.disposition import attachment_disposition
 from gateway.parts import forward_documents
 from gateway.price_book import caller_price_book
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
@@ -179,11 +179,7 @@ def _csv(cut_list: CutListResponse) -> Response:
     return Response(
         content=cut_list_csv(cut_list).encode("utf-8"),
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": "attachment; "
-            f'filename="{filename.encode("ascii", "replace").decode()}"; '
-            f"filename*=UTF-8''{quote(filename)}"
-        },
+        headers={"Content-Disposition": attachment_disposition(filename)},
     )
 
 

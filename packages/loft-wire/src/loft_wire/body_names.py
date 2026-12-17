@@ -19,12 +19,13 @@ A name is display metadata, never an input to geometry: renaming a body
 changes no shape and leaves the part's last evaluate current.
 """
 
-import unicodedata
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+
+from loft_wire.names import clean_name, has_unsafe_name_chars
 
 #: The longest body name: a feature name (200), the separator, a role title
 #: and a number, with room to spare. A user's rename is held to the same.
@@ -41,9 +42,10 @@ BODY_NAME_SEPARATOR = " · "
 
 
 def _no_control_characters(name: str) -> str:
-    """Refuse a control character (a tab, a newline, NUL...): a body name is
-    one line, and it is written into a STEP file."""
-    if any(unicodedata.category(c) == "Cc" for c in name):
+    """Refuse a control character (a tab, a newline, NUL...), a line separator
+    or a bidi override: a body name is one line, and it is written into a STEP
+    file (the names rule, :mod:`loft_wire.names`)."""
+    if has_unsafe_name_chars(name):
         raise ValueError("a body name may not hold a control character")
     return name
 
@@ -97,7 +99,10 @@ def member_body_name(feature_name: str, title: str, place: int, count: int) -> s
     """A plugin member's body name: ``"<feature> · <title> <place + 1>"``, the
     number left out when *count*, the members sharing the title, is one."""
     label = f"{title} {place + 1}" if count > 1 else title
-    return f"{feature_name}{BODY_NAME_SEPARATOR}{label}"[:BODY_NAME_MAX_LENGTH]
+    # The feature name is a STORED name, so it is cleaned, not refused: a
+    # feature named before the names rule must not fail the body names.
+    name = f"{clean_name(feature_name)}{BODY_NAME_SEPARATOR}{clean_name(label)}"
+    return name[:BODY_NAME_MAX_LENGTH]
 
 
 def member_body_names(

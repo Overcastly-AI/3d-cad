@@ -80,6 +80,7 @@ from loft_wire.hole_params import IsoMetricThread as IsoMetricThread
 from loft_wire.instrument import notify_feature_error
 from loft_wire.materials import MaterialAssignment, MaterialKey
 from loft_wire.merge_field import MERGE_FIELD as MERGE_FIELD
+from loft_wire.names import CLEAN_UNSAFE_NAME_CHARS, REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.pipe import DatumAlongPathParams as DatumAlongPathParams
 from loft_wire.pipe import PathSegment as PathSegment
 from loft_wire.pipe import PathSketchCurve as PathSketchCurve
@@ -227,12 +228,23 @@ MAX_MIRROR_SCOPE_FEATURES = 500
 #: factor. Over the ceiling is a parse-time 422, never a kernel blow-up.
 MAX_PATTERN_SCOPE_FEATURES = 500
 
-#: Non-empty (post-strip), bounded feature name.
+#: Non-empty (post-strip), bounded feature name, as a user sets it: a control,
+#: bidi or line-separator character is refused (:mod:`loft_wire.names`).
 FeatureName = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=FEATURE_NAME_MAX_LENGTH
     ),
+    REFUSE_UNSAFE_NAME_CHARS,
+]
+
+#: A feature name read back (a ``.loft`` tree): those characters are cleaned.
+StoredFeatureName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=FEATURE_NAME_MAX_LENGTH
+    ),
+    CLEAN_UNSAFE_NAME_CHARS,
 ]
 
 #: A JSON object — the shape of a stored params payload before validation.

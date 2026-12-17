@@ -25,6 +25,7 @@ from loft_wire.cut_list_csv import (
 from loft_wire.drawing_house import YARD_ORDER_COLUMNS, YardOrder, YardOrderLine
 from loft_wire.feet_inches import feet_inches
 from loft_wire.materials import MATERIALS_BY_KEY
+from loft_wire.names import is_unsafe_name_char
 from loft_wire.stock import splice_label
 from loft_wire.units import LengthUnit
 
@@ -158,6 +159,12 @@ def yard_order_csv(order: YardOrder) -> str:
 
 
 def yard_order_filename(name: str) -> str:
-    """``<name> materials.csv``, with path and quote characters dropped."""
-    safe = "".join(c for c in name if c not in '\\/:*?"<>|\r\n').strip() or "materials"
+    """``<name> materials.csv``, with path and quote characters dropped, and
+    the characters no name may hold (:mod:`loft_wire.names`)."""
+    safe = (
+        "".join(
+            c for c in name if c not in '\\/:*?"<>|' and not is_unsafe_name_char(c)
+        ).strip()
+        or "materials"
+    )
     return f"{safe} materials.csv"

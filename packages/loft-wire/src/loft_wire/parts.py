@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 from loft_wire.body_names import BodyName, BodyNameList
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
 from loft_wire.materials import EMPTY_MATERIAL_ASSIGNMENT, MaterialAssignment
+from loft_wire.names import CLEAN_UNSAFE_NAME_CHARS, REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.units import DEFAULT_LENGTH_UNIT, LengthUnit
 
 #: Internal header carrying the authenticated user id (gateway → documents).
@@ -158,12 +159,23 @@ def derive_part_eval_scope(
 #: Upper bound for a part name — generous for humans, hostile to blobs.
 PART_NAME_MAX_LENGTH = 200
 
-#: Non-empty (post-strip), bounded part name.
+#: Non-empty (post-strip), bounded part name, as a user sets it: a control,
+#: bidi or line-separator character is refused (:mod:`loft_wire.names`).
 PartName = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=PART_NAME_MAX_LENGTH
     ),
+    REFUSE_UNSAFE_NAME_CHARS,
+]
+
+#: A part name read back (a ``.loft`` tree): those characters are cleaned.
+StoredPartName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=PART_NAME_MAX_LENGTH
+    ),
+    CLEAN_UNSAFE_NAME_CHARS,
 ]
 
 

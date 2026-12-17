@@ -20,7 +20,6 @@ plus its members) and threads:
 
 import uuid
 from typing import Annotated, NamedTuple
-from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Request, Response, status
 from loft_wire.cut_list import CutListPartRequest
@@ -32,6 +31,7 @@ from py_kit.errors import NotFoundError, ValidationApiError
 from gateway.auth import CurrentUser
 from gateway.cut_list import part_cut_list, part_cut_list_request
 from gateway.db import User
+from gateway.disposition import attachment_disposition
 from gateway.parts import forward_documents
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
 from gateway.upstream import raise_upstream_error
@@ -145,9 +145,5 @@ async def get_drawing_materials_csv(
     return Response(
         content=yard_order_csv(order).encode("utf-8"),
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": "attachment; "
-            f'filename="{filename.encode("ascii", "replace").decode()}"; '
-            f"filename*=UTF-8''{quote(filename)}"
-        },
+        headers={"Content-Disposition": attachment_disposition(filename)},
     )

@@ -72,6 +72,7 @@ from loft_wire.features import (
     document_slug,
 )
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
+from loft_wire.names import REFUSE_UNSAFE_NAME_CHARS
 
 #: Upper bound for a user-facing drawing name ("Bracket — Detail").
 DRAWING_NAME_MAX_LENGTH = 200
@@ -119,6 +120,7 @@ DrawingName = Annotated[
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=DRAWING_NAME_MAX_LENGTH
     ),
+    REFUSE_UNSAFE_NAME_CHARS,
 ]
 
 #: Non-empty (post-strip), bounded sheet name.

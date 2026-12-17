@@ -9,6 +9,8 @@ from typing import Annotated
 
 from pydantic import StringConstraints
 
+from loft_wire.names import CLEAN_UNSAFE_NAME_CHARS
+
 #: Upper bound for a document name carried on an export request (matches
 #: ``PartName`` / ``AssemblyName``, which is where these values come from).
 EXPORT_DOCUMENT_NAME_MAX_LENGTH = 200
@@ -32,6 +34,9 @@ DocumentName = Annotated[
         min_length=1,
         max_length=EXPORT_DOCUMENT_NAME_MAX_LENGTH,
     ),
+    # Carried from a STORED name, so cleaned rather than refused: a part named
+    # before the rule existed still exports (:mod:`loft_wire.names`).
+    CLEAN_UNSAFE_NAME_CHARS,
 ]
 
 

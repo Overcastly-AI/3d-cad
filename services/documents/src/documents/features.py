@@ -52,6 +52,7 @@ from loft_wire.legacy_twist import (
     authors_extrude_twist,
 )
 from loft_wire.materials import MaterialAssignment, with_member_materials
+from loft_wire.names import clean_name
 from loft_wire.parts import EVALUATE_BEFORE_DESCRIPTION
 from loft_wire.plugin_update import PluginUpdateResponse
 from loft_wire.ref_names import carry_ref_names
@@ -440,7 +441,12 @@ def part_materials(part: db.Part) -> MaterialAssignment | None:
 def part_body_names(part: db.Part) -> list[BodyName]:
     """The part's stored body renames (BODY-NAMES), ``[]`` when it has none:
     the one read of the ``parts.body_names`` column."""
-    return [BodyName.model_validate(entry) for entry in part.body_names or []]
+    return [
+        # Cleaned, not refused: a rename stored before the names rule
+        # (loft_wire.names) must not fail every read of the part.
+        BodyName.model_validate({**entry, "name": clean_name(str(entry["name"]))})
+        for entry in part.body_names or []
+    ]
 
 
 def evaluation_materials(part: db.Part, sent: SentMembers) -> MaterialAssignment | None:
