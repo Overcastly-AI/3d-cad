@@ -654,7 +654,7 @@ for (const unit of UNITS) {
       expect(saved).not.toHaveProperty("cut_bodies");
     });
 
-    it("hole: type and thread", () => {
+    it("hole: type, thread and more drill points", () => {
       const stored: HoleParams = {
         face: faceSubshapeRef(BODY, FACE),
         position: { x: 1, y: 2, z: 20 },
@@ -669,6 +669,7 @@ for (const unit of UNITS) {
         face_x_mm: 1,
         face_y_mm: 2,
         scope_bodies: [{ kind: "feature", feature_id: "b2" }],
+        extra_positions: [{ x: 6, y: 2, z: 20 }],
       };
       expectOptionalKeysKept(stored, "HoleParamsV1", (row) =>
         buildHoleParams(formFromHoleParams(row, unit), unit),
