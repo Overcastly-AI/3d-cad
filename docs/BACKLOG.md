@@ -192,7 +192,7 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       `extrude-multi-region-4-bosses-4-ribs-plate-100x80x8`).
 - [x] **EXTRUDE-EXTENTS**: Through All and Through All - Both (cut only),
       To Next and To Face (a picked face, datum or origin plane), measured
-      at every rebuild (RESEARCH §31; four goldens).
+      at every rebuild (RESEARCH §31; five goldens).
 - [x] **EDGE-LOOP-SELECT** (selection-face-loop.spec): select a face's edges or a loop for fillet and
       chamfer (one pick already rounds its tangent chain). _Accept:_ one
       gesture selects all the edges of a face or loop; an e2e test covers it.
@@ -380,6 +380,9 @@ One line each. The founder triages weekly; most are closed without work.
 - REGION-BODY-REFS: a New Body multi-region extrude's bodies after the first are not features, so Objects To Cut lists, Boolean operands and body renames (all keyed by a feature id) cannot name them yet; `cut_bodies: "all"` still cuts them.
 - REGION-BODY-MIRROR: a features-scope mirror of a New Body multi-region extrude reflects nothing (its tool record names one body).
 - REGION-SPLIT: crossing or touching sketch loops are refused for an add; Fusion splits them into their smaller closed areas.
+- EXTRUDE-REGION-SELECT: an extrude cannot pick some of a sketch's regions; every closed region extrudes (Fusion picks profiles one by one).
+- ISLAND-IN-HOLE: a closed loop inside a hole of another region is refused rather than extruded as its own region.
+- TO-NEXT-SCOPED-CUT: a To Next cut with narrowed Objects To Cut still stops at bodies outside that scope.
 - EXTENT-TRIM-NAMES: a To Face or To Next extrude whose end is tilted or curved trims its prism and names none of its faces yet (a square end keeps the blind extrude's names).
 - EXTENT-NEXT-MULTI-FACE: To Next refuses a profile whose next faces are at different depths (several steps under one profile); SolidWorks ends each part of it on its own face.
 - EXTENT-PREVIEW: the Extrude ghost and depth gauge are hidden for Through All, To Next and To Face (the kernel measures those ends against the bodies); Fusion previews them.

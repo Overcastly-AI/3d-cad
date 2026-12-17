@@ -1,0 +1,30 @@
+{
+  "description": "TO NEXT ONTO A FACE TILTED ABOUT THE DIAGONAL (EXTRUDE-EXTENTS regression). A 120 x 120 slab hangs from z = 160 down To Face to a datum through the line x + y = 0 at z = 100, turned 30 degrees from XY, so its bottom face rises toward the (+x, +y) corner. A 100 x 100 square on XY, centred, then extrudes To Next (add, Join) up to that bottom face. The face is highest over the profile's CORNER (50, 50), a point no ray sample sits on: before the fix the prism was sized from the sampled hits, stopped short of that corner and left a flat cap patch (12 faces, volume 1863999.9974). Locks that a tilted planar To Next end is reached at every point of the profile.",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values.",
+    "Datum: the diagonal line runs along d = (1, -1, 0)/sqrt 2 at z = 100; turning the XY normal +Z right-handed about d by 30 degrees gives n = (-sin 30/sqrt 2, -sin 30/sqrt 2, cos 30), so the plane is z = 100 + s (x + y) with s = tan 30 / sqrt 2 = 0.4082482904638631. Over the slab (|x|, |y| <= 60) it runs from z = 51.01 to 148.99, wholly below z = 160 and above XY.",
+    "volume: both heights are linear in (x, y) and the squares are centred, so each volume is its area times the height at the centre. Slab 14400 * (160 - 100) = 864000; post 10000 * 100 = 1e6; they share the post's top. V = 1864000 mm^3",
+    "surface_area: slab top 14400; slab bottom 14400 / cos 30; slab walls: opposite walls have mean heights 60 -/+ 60 s, so each pair is 2 * 60 * 120 and the four 28800. Post bottom 10000; post walls likewise 4 * 100 * 100 = 40000. The post's top (10000 / cos 30) is shared, removed from both. A = 93200 + 4400 / cos 30 = 93200 + 8800 / sqrt 3 = 98280.6823688687 mm^2",
+    "centroid: with I_L = L^4 / 12 the second moment of a centred L-square, integral x h dA = -s I_120 for the slab (h = 60 - s (x + y)) and +s I_100 for the post (h = 100 + s (x + y)): x = y = s (I_100 - I_120) / V = -1.959474984987497. z = [(160^2 * 14400 - (1e4 * 14400 + 2 s^2 I_120)) + (1e4 * 10000 + 2 s^2 I_100)] / (2 V) = 86.28159275154984",
+    "bounding_box: x, y in [-60, 60], z in [0, 160].",
+    "topology: slab 6 faces, post bottom + 4 walls = 5 (its top merges into the slab's bottom) = 11 faces; 24 edges; 1 shell (Join).",
+    "mesh: MEASURED: 48 vertices / 28 triangles (all planar), identical on every rebuild (determinism gates)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Measured first, then set (geometry-gates skill), 2026-12-17, build123d 0.11.1 / OCCT 7.9: volume +4.7e-10 mm^3 (two ulps of 1.86e6), area +3e-11 mm^2, centroid <= 4e-14 mm, AABB <= 2e-14 mm. All faces are planar, so the tight default holds. The volume is kept near 1e6 on purpose: a first draft at 9e6 mm^3 moved by one ulp (1.9e-9) when the Join's boolean path changed, below what a 1e-9 bound can resolve there.",
+  "properties": {
+    "volume": 1864000.0,
+    "surface_area": 98280.6823688687,
+    "centroid": {
+      "x": -1.959474984987497,
+      "y": -1.959474984987497,
+      "z": 86.28159275154984
+    },
+    "bounding_box": {
+      "min": { "x": -60.0, "y": -60.0, "z": 0.0 },
+      "max": { "x": 60.0, "y": 60.0, "z": 160.0 }
+    }
+  },
+  "topology": { "faces": 11, "edges": 24, "shells": 1 },
+  "mesh": { "vertices": 48, "triangles": 28 }
+}

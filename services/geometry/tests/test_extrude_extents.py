@@ -23,10 +23,21 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from build123d import Box, Cylinder, Keep, Location, Plane, Solid, Vector
+from build123d import (
+    Box,
+    Cylinder,
+    Keep,
+    Location,
+    Plane,
+    Rectangle,
+    Solid,
+    Sphere,
+    Vector,
+)
 from geometry.features import evaluate_tree
 from geometry.harness import load_model_request
 from geometry.kernel import measure_shape
+from geometry.kernel.extrude_until import UntilSolid, to_next, to_plane
 from loft_wire.features import EvaluateTreeRequest, ExtrudeParamsV1
 from pydantic import ValidationError
 
@@ -500,3 +511,51 @@ def _precise_volume(shape: Any) -> float:
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape.wrapped, props, 1e-9)
     return float(props.Mass())
+
+
+@pytest.mark.parametrize("angle_deg", [30.0, 40.0])
+def test_to_next_reaches_a_plane_rising_toward_the_profile_corner(
+    angle_deg: float,
+) -> None:
+    """A 100 x 100 profile To Next up to a face tilted about the DIAGONAL: the
+    face is highest over the corner (50, 50), where no ray sample sits. The
+    prism must reach it there too: one tilted top, z max 100 + 50 sqrt 2 tan a,
+    volume 1e6 (linear height over a centred square), exactly as To Face on
+    the same plane. Sized from the sampled hits it stopped short (a flat cap
+    patch: 7 faces, z max 140.687 at 30 degrees)."""
+    t = math.radians(angle_deg)
+    rise = Vector(1, 1, 0).normalized()
+    down = Vector(-rise.X * math.sin(t), -rise.Y * math.sin(t), -math.cos(t))
+    end = Plane(origin=(0, 0, 100), z_dir=down)
+    slab = Box(2000, 2000, 2000).moved(Location((0, 0, 1000)))
+    slab = slab.split(end, keep=Keep.BOTTOM).solids()[0]
+    slab = slab.cut(Box(3000, 3000, 10).moved(Location((0, 0, -4)))).solids()[0]
+    face = Rectangle(100, 100).faces()[0]
+    expected_top = 100 + 50 * math.sqrt(2) * math.tan(t)
+    for result in (
+        to_next(face, Plane.XY, False, [slab], leaving=False),
+        to_plane(face, Plane.XY, end),
+    ):
+        assert isinstance(result, UntilSolid)
+        solid = result.solid
+        assert len(solid.faces()) == 6
+        assert pytest.approx(expected_top, abs=1e-6) == solid.bounding_box().max.Z
+        assert _precise_volume(solid) == pytest.approx(1e6, abs=1e-3)
+
+
+def test_to_next_reaches_a_curved_face_rising_toward_the_profile_corner() -> None:
+    """A 10 x 10 profile To Next up to the underside of a sphere r7.1 centred
+    at z = 20: the underside is highest over the corners (r = 5 sqrt 2), past
+    every ray sample by ~1.9 mm, more than the old margin. The result is the
+    box z 0..20 with the sphere taken away, which the sphere's equator at z =
+    20 (r 7.1 > 7.07) leaves as one solid."""
+    sphere = Sphere(7.1).moved(Location((0, 0, 20)))
+    face = Rectangle(10, 10).faces()[0]
+    result = to_next(face, Plane.XY, False, [sphere], leaving=False)
+    assert isinstance(result, UntilSolid)
+    twin = Box(10, 10, 20).moved(Location((0, 0, 10))).cut(sphere).solids()
+    assert len(twin) == 1
+    assert _precise_volume(result.solid) == pytest.approx(
+        _precise_volume(twin[0]), abs=1e-6
+    )
+    assert _precise_volume(result.solid.cut(twin[0])) <= 1e-6
