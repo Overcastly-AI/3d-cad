@@ -390,7 +390,11 @@ def _pattern_contribution(
     ``test_recorded_pattern_contribution_reproduces_the_pattern``.
     """
     if _total_count(geometry) == 1:
-        return RecordedToolGroup("fuse", [])
+        # Empty, but under the boolean the seed is read from: with a predecessor
+        # cut the no-op pattern "repeats" that cut, and `_body_pattern_seed`
+        # keys the seed off this op. A `fuse` here once made a count-1 pattern
+        # of a hole seed the WHOLE body (review, PATTERN-GRID).
+        return RecordedToolGroup("cut" if tools else "fuse", [])
     if tools is not None:
         cut_copies = _pattern_placements(list(tools), geometry, placement)
         if cut_copies and removal_reaches_body(body, cut_copies):
