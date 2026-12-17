@@ -267,14 +267,14 @@ def _hole_tree(depth: dict[str, Any], kind: dict[str, Any]) -> list[dict[str, An
     return [*block, hole]
 
 
-def _feature_callout(features: list[dict[str, Any]], z: float) -> str:
+def _feature_callout(features: list[dict[str, Any]], z: float, r: float = _R) -> str:
     request, evaluation = _evaluate(features)
     body = evaluation.body
     rim = next(
         e
         for e in body.edges()
         if e.geom_type == GeomType.CIRCLE
-        and abs(e.radius - _R) < 1e-6
+        and abs(e.radius - r) < 1e-6
         and abs(e.arc_center.Z - z) < 1e-6
     )
     hole = measure_hole(
@@ -291,7 +291,7 @@ def test_a_counterbored_blind_hole_feature_reads_its_own_depth() -> None:
         {"kind": "blind", "depth_mm": 10.0},
         {"kind": "counterbore", "cbore_diameter_mm": 11.0, "cbore_depth_mm": 4.0},
     )
-    assert _feature_callout(features, 16.0) == "Ø6 x 10 DEEP"
+    assert _feature_callout(features, 16.0) == "Ø6 x 10 DEEP, CBORE Ø11 x 4 DEEP"
     _, evaluation = _evaluate(features)
     rim = next(
         e
@@ -320,3 +320,47 @@ def test_a_through_hole_feature_a_later_feature_closed_is_refused() -> None:
     )
     with pytest.raises(HoleNotReadableError):
         _feature_callout([*features, *plate], 20.0)
+
+
+# --- re-review 2: an end is open only when the whole wall gets out ------------------
+def test_a_counterbore_made_by_cuts_reads_its_floor_not_thru() -> None:
+    """Ø10 x 10 counterbore over a Ø6 through hole in a 20 mm block: the
+    centreline under the Ø10 is clear (the Ø6 runs on), but its floor stops the
+    wall, so the Ø10 is 10 deep, never "Ø10 THRU". The Ø6 is THRU."""
+    body = (_block() - Pos(0, 0, 5) * Cylinder(5, 10) - Cylinder(_R, _H)).solid()
+    assert _callout(body, _H / 2, 5.0) == "Ø10 x 10 DEEP"
+    assert _callout(body, 0.0, 5.0) == "Ø10 x 10 DEEP"
+    assert _callout(body, -_H / 2) == "Ø6 THRU"
+
+
+def test_a_step_down_to_a_smaller_hole_is_the_bigger_hole_s_floor() -> None:
+    """Ø6 x 10 from the top, then Ø4 on through: the Ø6 stops at the step
+    (Ø6 x 10 DEEP, it read "Ø6 THRU"); the Ø4 runs out of the bottom."""
+    body = (
+        _block() - Pos(0, 0, 5) * Cylinder(_R, 10) - Pos(0, 0, -5) * Cylinder(2, 10)
+    ).solid()
+    assert _callout(body, _H / 2) == "Ø6 x 10 DEEP"
+    assert _callout(body, -_H / 2, 2.0) == "Ø4 THRU"
+
+
+@pytest.mark.parametrize(("z", "r"), [(20.0, 5.5), (16.0, 5.5), (16.0, _R), (0.0, _R)])
+def test_a_counterbored_through_hole_feature_reads_the_cbore_from_any_rim(
+    z: float, r: float
+) -> None:
+    """A through-all Ø6 under a Ø11 x 4 counterbore: either counterbore rim
+    (named by the feature, not a `:wall`) and either bore rim read the Hole
+    Wizard callout, never "Ø11 THRU"."""
+    features = _hole_tree(
+        {"kind": "through_all"},
+        {"kind": "counterbore", "cbore_diameter_mm": 11.0, "cbore_depth_mm": 4.0},
+    )
+    assert _feature_callout(features, z, r) == "Ø6 THRU, CBORE Ø11 x 4 DEEP"
+
+
+def test_a_countersunk_hole_feature_reads_the_csk_from_its_mouth() -> None:
+    features = _hole_tree(
+        {"kind": "through_all"},
+        {"kind": "countersink", "csink_diameter_mm": 12.0, "csink_angle_deg": 90.0},
+    )
+    assert _feature_callout(features, 20.0, 6.0) == "Ø6 THRU, CSK Ø12 x 90°"
+    assert _feature_callout(features, 0.0) == "Ø6 THRU, CSK Ø12 x 90°"

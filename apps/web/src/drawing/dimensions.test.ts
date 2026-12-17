@@ -58,6 +58,24 @@ describe("formatDimensionLabel", () => {
         depth_mm: 5,
       }),
     ).toBe("Ø6.6 x 5 DEEP");
+    expect(
+      formatHoleCallout({
+        count: 4,
+        diameter_mm: 6.6,
+        thru: true,
+        cbore_diameter_mm: 11,
+        cbore_depth_mm: 6.4,
+      }),
+    ).toBe("4X Ø6.6 THRU, CBORE Ø11 x 6.4 DEEP");
+    expect(
+      formatHoleCallout({
+        count: 1,
+        diameter_mm: 6,
+        thru: true,
+        csink_diameter_mm: 12,
+        csink_angle_deg: 90,
+      }),
+    ).toBe("Ø6 THRU, CSK Ø12 x 90°");
   });
 });
 

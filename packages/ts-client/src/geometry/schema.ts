@@ -5170,14 +5170,36 @@ export interface components {
          *     ``count`` is how many holes in the part share this hole's diameter, axis
          *     direction and depth (the ``4X``); ``thru`` is true when the bore runs out of
          *     the material at both ends, and ``depth_mm`` (null when ``thru``) is the
-         *     bore's length along its axis otherwise.
+         *     bore's length along its axis otherwise (a Hole feature's depth from its
+         *     face). A Hole feature's counterbore or countersink rides along, so the
+         *     callout reads as the Hole Wizard's does.
          */
         HoleCallout: {
+            /**
+             * Cbore Depth Mm
+             * @description Counterbore depth from the face (mm), or null
+             */
+            cbore_depth_mm?: number | null;
+            /**
+             * Cbore Diameter Mm
+             * @description Counterbore diameter (mm) of a Hole feature's counterbore; null when the hole has none
+             */
+            cbore_diameter_mm?: number | null;
             /**
              * Count
              * @description Identical holes in the part (the 'NX')
              */
             count: number;
+            /**
+             * Csink Angle Deg
+             * @description Countersink included angle (degrees), or null
+             */
+            csink_angle_deg?: number | null;
+            /**
+             * Csink Diameter Mm
+             * @description Countersink mouth diameter (mm) of a Hole feature's countersink; null when the hole has none
+             */
+            csink_diameter_mm?: number | null;
             /**
              * Depth Mm
              * @description Bore depth along its axis (mm); null when THRU

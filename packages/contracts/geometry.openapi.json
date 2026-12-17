@@ -6071,13 +6071,61 @@
         "type": "object"
       },
       "HoleCallout": {
-        "description": "What a hole callout measured off the body (the stamped text's facts).\n\n``count`` is how many holes in the part share this hole's diameter, axis\ndirection and depth (the ``4X``); ``thru`` is true when the bore runs out of\nthe material at both ends, and ``depth_mm`` (null when ``thru``) is the\nbore's length along its axis otherwise.",
+        "description": "What a hole callout measured off the body (the stamped text's facts).\n\n``count`` is how many holes in the part share this hole's diameter, axis\ndirection and depth (the ``4X``); ``thru`` is true when the bore runs out of\nthe material at both ends, and ``depth_mm`` (null when ``thru``) is the\nbore's length along its axis otherwise (a Hole feature's depth from its\nface). A Hole feature's counterbore or countersink rides along, so the\ncallout reads as the Hole Wizard's does.",
         "properties": {
+          "cbore_depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Counterbore depth from the face (mm), or null",
+            "title": "Cbore Depth Mm"
+          },
+          "cbore_diameter_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Counterbore diameter (mm) of a Hole feature's counterbore; null when the hole has none",
+            "title": "Cbore Diameter Mm"
+          },
           "count": {
             "description": "Identical holes in the part (the 'NX')",
             "minimum": 1.0,
             "title": "Count",
             "type": "integer"
+          },
+          "csink_angle_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Countersink included angle (degrees), or null",
+            "title": "Csink Angle Deg"
+          },
+          "csink_diameter_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Countersink mouth diameter (mm) of a Hole feature's countersink; null when the hole has none",
+            "title": "Csink Diameter Mm"
           },
           "depth_mm": {
             "anyOf": [

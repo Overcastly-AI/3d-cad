@@ -106,7 +106,9 @@ class HoleCallout(BaseModel):
     ``count`` is how many holes in the part share this hole's diameter, axis
     direction and depth (the ``4X``); ``thru`` is true when the bore runs out of
     the material at both ends, and ``depth_mm`` (null when ``thru``) is the
-    bore's length along its axis otherwise.
+    bore's length along its axis otherwise (a Hole feature's depth from its
+    face). A Hole feature's counterbore or countersink rides along, so the
+    callout reads as the Hole Wizard's does.
     """
 
     count: int = Field(ge=1, description="Identical holes in the part (the 'NX')")
@@ -114,4 +116,20 @@ class HoleCallout(BaseModel):
     thru: bool = Field(description="True when the bore runs through the material")
     depth_mm: float | None = Field(
         default=None, description="Bore depth along its axis (mm); null when THRU"
+    )
+    cbore_diameter_mm: float | None = Field(
+        default=None,
+        description="Counterbore diameter (mm) of a Hole feature's counterbore; "
+        "null when the hole has none",
+    )
+    cbore_depth_mm: float | None = Field(
+        default=None, description="Counterbore depth from the face (mm), or null"
+    )
+    csink_diameter_mm: float | None = Field(
+        default=None,
+        description="Countersink mouth diameter (mm) of a Hole feature's "
+        "countersink; null when the hole has none",
+    )
+    csink_angle_deg: float | None = Field(
+        default=None, description="Countersink included angle (degrees), or null"
     )

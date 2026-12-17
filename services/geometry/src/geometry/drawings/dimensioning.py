@@ -248,7 +248,9 @@ def format_dimension_label(
 
 
 def format_hole_callout(hole: HoleCallout, precision: Precision = None) -> str:
-    """A hole callout's text: ``4X Ø9 THRU`` / ``Ø6.6 x 10 DEEP``.
+    """A hole callout's text: ``4X Ø9 THRU`` / ``Ø6.6 x 10 DEEP``, then a Hole
+    feature's recess: ``, CBORE Ø11 x 6.4 DEEP`` / ``, CSK Ø12 x 90°`` (the
+    ASME words, on one line).
 
     Callouts are newer than precision, so none was stored without one: a null
     precision means the drafting default here, never three places.
@@ -261,9 +263,19 @@ def format_hole_callout(hole: HoleCallout, precision: Precision = None) -> str:
     precision = "auto" if precision is None else precision
     dia = dimension_number_text(hole.diameter_mm, "mm", precision)
     if hole.thru or hole.depth_mm is None:
-        return f"{count}Ø{dia} THRU"
-    depth = dimension_number_text(hole.depth_mm, "mm", precision)
-    return f"{count}Ø{dia} x {depth} DEEP"
+        text = f"{count}Ø{dia} THRU"
+    else:
+        depth = dimension_number_text(hole.depth_mm, "mm", precision)
+        text = f"{count}Ø{dia} x {depth} DEEP"
+    if hole.cbore_diameter_mm is not None and hole.cbore_depth_mm is not None:
+        cbore = dimension_number_text(hole.cbore_diameter_mm, "mm", precision)
+        cdepth = dimension_number_text(hole.cbore_depth_mm, "mm", precision)
+        text += f", CBORE Ø{cbore} x {cdepth} DEEP"
+    if hole.csink_diameter_mm is not None and hole.csink_angle_deg is not None:
+        csink = dimension_number_text(hole.csink_diameter_mm, "mm", precision)
+        angle = dimension_number_text(hole.csink_angle_deg, "deg", precision)
+        text += f", CSK Ø{csink} x {angle}°"
+    return text
 
 
 #: Plain-language sheet phrase per typed dimension-failure code (audit N1). A machinist

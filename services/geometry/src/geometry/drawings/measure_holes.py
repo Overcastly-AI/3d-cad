@@ -57,7 +57,12 @@ from dataclasses import dataclass, field
 from build123d import Edge, Face, GeomType, Vector
 from loft_wire.drawings import HoleCallout
 from loft_wire.features import EvaluatedFeatureInput, HoleFeature
-from loft_wire.hole_params import HoleCounterbore, HoleCountersink, HoleParamsV1
+from loft_wire.hole_params import (
+    HoleCounterbore,
+    HoleCountersink,
+    HoleParamsV1,
+    HoleSimple,
+)
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.BRepTools import BRepTools
@@ -86,6 +91,11 @@ _V = tuple[float, float, float]
 #: of a pattern / mirror copy's ``<copy id>:<label>:<source name>`` chain.
 _HOLE_WALL = re.compile(
     r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):hole:\d+:wall$"
+)
+#: A Hole feature's counterbore wall or countersink cone (the recess at the face).
+_HOLE_RECESS = re.compile(
+    r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):hole:\d+:"
+    r"(cbore_wall|csink_cone)$"
 )
 
 
@@ -136,6 +146,7 @@ class _End:
 class _Reading:
     thru: bool
     depth: float | None
+    recess: HoleCounterbore | HoleCountersink | None = None
 
 
 def _sub(a: _V, b: _V) -> _V:
@@ -416,10 +427,76 @@ def _end(body: _Body, bore: _Bore, sense: float) -> _End | None:
     lo, hi = bore.t_min + _TOUCH_MM, bore.t_max - _TOUCH_MM
     if any(a < hi and b > lo for a, b in spans):
         return None  # material on the axis inside the bore: not a plain bore
+    step = _shoulder(body, bore, sense)
+    if step is not None:
+        return step  # a flat floor, a counterbore floor, a step down
     t_hit = _first_material(bore, spans, sense)
     if t_hit is None:
-        return _End(open=True)
+        return _End(open=True) if _rim_clear(body, bore, sense) else None
     return _closure(body, bore, sense, t_hit)
+
+
+#: Lines parallel to the axis just inside the wall that must also leave the part
+#: for an end to be open: a counterbore floor or a step-down shoulder leaves the
+#: centreline clear but stops the wall.
+_RIM_PROBES = 8
+_RIM_FRACTION = 0.99
+
+
+def _rim_clear(body: _Body, bore: _Bore, sense: float) -> bool:
+    """Do lines just inside the wall, all round, meet no material past the end?"""
+    end = bore.t_max if sense > 0 else bore.t_min
+    d = bore.direction
+    seed: _V = (1.0, 0.0, 0.0) if abs(d[0]) < 0.9 else (0.0, 1.0, 0.0)
+    u = _cross(d, seed)
+    u = (u[0] / _norm(u), u[1] / _norm(u), u[2] / _norm(u))
+    w = _cross(d, u)
+    r = _RIM_FRACTION * bore.radius
+    for k in range(_RIM_PROBES):
+        angle = 2.0 * math.pi * k / _RIM_PROBES
+        ca, sa = math.cos(angle) * r, math.sin(angle) * r
+        origin = (
+            bore.origin[0] + u[0] * ca + w[0] * sa,
+            bore.origin[1] + u[1] * ca + w[1] * sa,
+            bore.origin[2] + u[2] * ca + w[2] * sa,
+        )
+        for a, b in body.material(origin, d):
+            if (b > end + _TOUCH_MM) if sense > 0 else (a < end - _TOUCH_MM):
+                return False
+    return True
+
+
+def _shoulder(body: _Body, bore: _Bore, sense: float) -> _End | None:
+    """A flat step that stops the wall while the centreline runs on (a
+    counterbore floor, a step down to a smaller drill): every wall edge at the
+    end is a circle square to the axis on a plane square to the axis facing
+    back up the bore. The depth is to the step; anything else is unproven."""
+    end = bore.t_max if sense > 0 else bore.t_min
+    found = False
+    for i in bore.walls:
+        for edge in body.faces[i].edges():
+            ts = _edge_ts(edge, bore.origin, bore.direction)
+            if all(abs(t - end) > _TOUCH_MM for t in ts) or _along_axis(edge, bore):
+                continue
+            if edge.geom_type != GeomType.CIRCLE or any(
+                abs(t - end) > _TOUCH_MM for t in ts
+            ):
+                return None
+            for j in body.faces_across(edge):
+                if j in bore.walls:
+                    continue
+                face = body.faces[j]
+                normal = _plane_normal(face)
+                if (
+                    normal is None
+                    or _norm(_cross(normal, bore.direction)) > _PARALLEL_SIN
+                ):
+                    return None
+                outward = _v(face.normal_at(edge.position_at(0.5)))
+                if _dot(outward, bore.direction) * sense >= 0.0:
+                    return None  # faces out of the bore: an exit, not a step
+                found = True
+    return _End(open=False, depth_at=end) if found else None
 
 
 def _along_axis(edge: Edge, bore: _Bore) -> bool:
@@ -524,7 +601,7 @@ def _read(
                 "This hole runs through the part, but its Hole feature is blind: "
                 "a later feature changed it. Dimension it by hand."
             )
-        return _Reading(thru=True, depth=None)
+        return _Reading(thru=True, depth=None, recess=_recess(params))
     ends = [(e, s) for e, s in ((low, -1.0), (high, 1.0)) if e is not None]
     opened = [s for e, s in ends if e.open]
     closed = [e for e, _ in ends if not e.open]
@@ -543,7 +620,7 @@ def _read(
                 "This hole no longer matches its Hole feature (a later feature "
                 "changed its depth). Dimension it by hand."
             )
-        return _Reading(thru=False, depth=params.depth.depth_mm)
+        return _Reading(thru=False, depth=params.depth.depth_mm, recess=_recess(params))
     if not _plain_mouth(body, bore, opened[0]):
         raise HoleNotReadableError(
             "This blind hole starts in a recess, chamfer or slanted face, so its "
@@ -552,7 +629,15 @@ def _read(
     return _Reading(thru=False, depth=wall_depth)
 
 
+def _recess(params: HoleParamsV1 | None) -> HoleCounterbore | HoleCountersink | None:
+    if params is None or isinstance(params.type, HoleSimple):
+        return None
+    return params.type
+
+
 def _same(a: _Reading, b: _Reading) -> bool:
+    if a.recess != b.recess:
+        return False
     if a.thru or b.thru:
         return a.thru == b.thru
     assert a.depth is not None and b.depth is not None
@@ -580,6 +665,11 @@ def measure_hole(
     radius = float(rim.radius)
     solid = _Body(body)
     bores = _bores(solid)
+    recess_bore = _recess_rim_bore(solid, bores, rim, face_names, holes)
+    if recess_bore is not None:
+        # A counterbore / countersink rim of a Hole feature: the callout is
+        # the hole's, read off its bore (the Hole Wizard callout).
+        return _callout(solid, bores, recess_bore, face_names, holes)
 
     def bounds(bore: _Bore) -> bool:
         if abs(bore.radius - radius) > _SAME_MM:
@@ -600,24 +690,76 @@ def measure_hole(
         raise HoleNotReadableError(
             "This rim is shared by two holes on one axis. Dimension it by hand."
         )
-    reading = _read(solid, mine[0], face_names, holes)
+    return _callout(solid, bores, mine[0], face_names, holes)
+
+
+def _recess_rim_bore(
+    body: _Body,
+    bores: list[_Bore],
+    rim: Edge,
+    face_names: Sequence[str | None] | None,
+    holes: HoleFeatures | None,
+) -> _Bore | None:
+    """The bore of the Hole feature whose counterbore or countersink *rim*
+    bounds (``None``: not a recess rim of a Hole feature)."""
+    if not face_names or not holes or len(face_names) != len(body.faces):
+        return None
+    for i in body.faces_across(rim):
+        name = face_names[i]
+        match = _HOLE_RECESS.search(name) if name is not None else None
+        if name is None or match is None:
+            continue
+        params = holes.get(uuid.UUID(match.group(1)))
+        recess = None if params is None else params.type
+        if isinstance(recess, HoleCounterbore):
+            size = recess.cbore_diameter_mm
+        elif isinstance(recess, HoleCountersink):
+            size = recess.csink_diameter_mm
+        else:
+            continue
+        if abs(size / 2.0 - float(rim.radius)) > _SAME_MM:
+            continue  # the countersink's bore-sized rim: the bore's own rim
+        wall = name[: match.start(2)] + "wall"
+        found = [b for b in bores if all(face_names[j] == wall for j in b.walls)]
+        if len(found) != 1:
+            raise HoleNotReadableError(
+                "This counterbore or countersink's hole could not be found in the "
+                "part. Dimension it by hand."
+            )
+        return found[0]
+    return None
+
+
+def _callout(
+    body: _Body,
+    bores: list[_Bore],
+    mine: _Bore,
+    face_names: Sequence[str | None] | None,
+    holes: HoleFeatures | None,
+) -> HoleCallout:
+    """*mine*'s callout, counting the bores that read the same."""
+    reading = _read(body, mine, face_names, holes)
     count = 0
     for bore in bores:
-        if abs(bore.radius - radius) > _SAME_MM:
+        if abs(bore.radius - mine.radius) > _SAME_MM:
             continue
-        if _norm(_cross(bore.direction, mine[0].direction)) > _PARALLEL_SIN:
+        if _norm(_cross(bore.direction, mine.direction)) > _PARALLEL_SIN:
             continue
         try:
-            other = (
-                reading if bore is mine[0] else _read(solid, bore, face_names, holes)
-            )
+            other = reading if bore is mine else _read(body, bore, face_names, holes)
         except HoleNotReadableError:
             continue
         if _same(other, reading):
             count += 1
+    cbore = reading.recess if isinstance(reading.recess, HoleCounterbore) else None
+    csink = reading.recess if isinstance(reading.recess, HoleCountersink) else None
     return HoleCallout(
         count=max(count, 1),
-        diameter_mm=2.0 * radius,
+        diameter_mm=2.0 * mine.radius,
         thru=reading.thru,
         depth_mm=reading.depth,
+        cbore_diameter_mm=None if cbore is None else cbore.cbore_diameter_mm,
+        cbore_depth_mm=None if cbore is None else cbore.cbore_depth_mm,
+        csink_diameter_mm=None if csink is None else csink.csink_diameter_mm,
+        csink_angle_deg=None if csink is None else csink.csink_angle_deg,
     )

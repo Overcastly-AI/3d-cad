@@ -59,9 +59,16 @@ export interface HoleCalloutValue {
   diameter_mm: number;
   thru: boolean;
   depth_mm?: number | null;
+  cbore_diameter_mm?: number | null;
+  cbore_depth_mm?: number | null;
+  csink_diameter_mm?: number | null;
+  csink_angle_deg?: number | null;
 }
 
-/** `4X Ø9 THRU` / `Ø6.6 x 5 DEEP` — mirrors the server's `format_hole_callout`. */
+/**
+ * `4X Ø9 THRU` / `Ø6.6 x 5 DEEP`, then a Hole feature's `, CBORE Ø11 x 6.4 DEEP`
+ * or `, CSK Ø12 x 90°` — mirrors the server's `format_hole_callout`.
+ */
 export function formatHoleCallout(
   hole: HoleCalloutValue,
   precision?: DimensionPrecision,
@@ -70,11 +77,24 @@ export function formatHoleCallout(
   precision = precision ?? "auto";
   const count = hole.count > 1 ? `${hole.count}X ` : "";
   const dia = dimensionNumberText(hole.diameter_mm, "mm", precision);
+  let text: string;
   if (hole.thru || hole.depth_mm === null || hole.depth_mm === undefined) {
-    return `${count}Ø${dia} THRU`;
+    text = `${count}Ø${dia} THRU`;
+  } else {
+    const depth = dimensionNumberText(hole.depth_mm, "mm", precision);
+    text = `${count}Ø${dia} x ${depth} DEEP`;
   }
-  const depth = dimensionNumberText(hole.depth_mm, "mm", precision);
-  return `${count}Ø${dia} x ${depth} DEEP`;
+  if (hole.cbore_diameter_mm != null && hole.cbore_depth_mm != null) {
+    const cbore = dimensionNumberText(hole.cbore_diameter_mm, "mm", precision);
+    const cdepth = dimensionNumberText(hole.cbore_depth_mm, "mm", precision);
+    text += `, CBORE Ø${cbore} x ${cdepth} DEEP`;
+  }
+  if (hole.csink_diameter_mm != null && hole.csink_angle_deg != null) {
+    const csink = dimensionNumberText(hole.csink_diameter_mm, "mm", precision);
+    const angle = dimensionNumberText(hole.csink_angle_deg, "deg", precision);
+    text += `, CSK Ø${csink} x ${angle}°`;
+  }
+  return text;
 }
 
 /**
