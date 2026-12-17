@@ -870,6 +870,38 @@ export function CreateStrip({
       disabled: locked || !cornerReliefReady,
       onSelect: () => onNewCornerRelief?.(),
     },
+    // Hem and the flat DXF follow Corner relief into the menu so the Inspect
+    // group's Section view fits ahead of Export (36 Tab stops) at 1280. Hem is
+    // a finishing fold, reached once a part; Flat pattern keeps its button.
+    {
+      key: "hem",
+      icon: <VerbGlyph verb="sheet_metal_hem" />,
+      label: "Hem",
+      "data-testid": "new-hem",
+      "aria-label": hemReady
+        ? "Hem — fold a straight edge of the sheet 180° back onto itself (closed or open)"
+        : "Hem — add a base flange first",
+      available: hemReady,
+      requires: "a base flange",
+      disabled: locked || !hemReady,
+      onSelect: () => onNewHem?.(),
+    },
+    // The deliverable of a flat pattern is a CUT path (AUDIT-PRODUCT F-2a):
+    // the profile-only 1:1 DXF, not a drawing with its border deleted by hand.
+    // In this group, not EXPORT, because the Export cells all write the solid.
+    {
+      key: "flat-dxf",
+      icon: <VerbGlyph verb="flat_pattern" />,
+      label: exportingFlatDxf ? "Writing flat DXF…" : "Flat DXF",
+      "data-testid": "export-flat-dxf",
+      "aria-label": canFlatPattern
+        ? "Flat DXF — download the flat pattern as a 1:1 DXF cut path (outline and fold lines only)"
+        : "Flat DXF — add a base flange first",
+      available: flatDxfReady,
+      requires: "a base flange",
+      disabled: locked || !flatDxfReady,
+      onSelect: () => onExportFlatDxf?.(),
+    },
   ];
 
   return (
@@ -1341,20 +1373,6 @@ export function CreateStrip({
             onClick={onNewEdgeFlange}
           />
           <ToolButton
-            icon={<VerbGlyph verb="sheet_metal_hem" />}
-            showLabel
-            label="Hem"
-            data-testid="new-hem"
-            aria-label={
-              hemReady
-                ? "Hem — fold a straight edge of the sheet 180° back onto itself (closed or open)"
-                : "Hem — add a base flange first"
-            }
-            caption={captionFor(hemReady, "Add a base flange first")}
-            disabled={locked || !hemReady}
-            onClick={onNewHem}
-          />
-          <ToolButton
             icon={<VerbGlyph verb="flat_pattern" />}
             showLabel
             label="Flat pattern"
@@ -1370,38 +1388,6 @@ export function CreateStrip({
             )}
             disabled={locked || !flatPatternReady}
             onClick={onFlatPattern}
-          />
-          {/*
-            The deliverable, next to the thing it delivers (AUDIT-PRODUCT F-2a).
-            A flat pattern exists to be CUT, so the step after seeing the blank is
-            sending it to a vendor — this writes the profile-only DXF cut path
-            directly, instead of the old route of authoring a drawing, exporting
-            it as DXF, and deleting the A4 border and title block by hand.
-
-            Here rather than in the Export group because a flat pattern is a
-            sheet-metal deliverable, not another format of the 3-D body: the
-            Export cells all write the solid, and dropping a 2-D cut path among
-            them would make that group mean two different things. It carries the
-            flat-pattern glyph for the same reason it carries that gate — same
-            subject, different verb, and the label says which.
-          */}
-          <ToolButton
-            icon={<VerbGlyph verb="flat_pattern" />}
-            showLabel
-            label="Flat DXF"
-            data-testid="export-flat-dxf"
-            aria-label={
-              canFlatPattern
-                ? "Flat DXF — download the flat pattern as a 1:1 DXF cut path (outline and fold lines only)"
-                : "Flat DXF — add a base flange first"
-            }
-            aria-busy={exportingFlatDxf}
-            caption={captionFor(
-              flatDxfReady,
-              exportingFlatDxf ? "Writing…" : "Add a base flange first",
-            )}
-            disabled={locked || !flatDxfReady}
-            onClick={onExportFlatDxf}
           />
         </ToolGroup>
 
