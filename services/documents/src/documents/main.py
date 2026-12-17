@@ -35,6 +35,7 @@ from documents.drawings import router as drawings_router
 from documents.duplicate import assemblies_router as duplicate_assemblies_router
 from documents.duplicate import drawings_router as duplicate_drawings_router
 from documents.duplicate import parts_router as duplicate_parts_router
+from documents.expansion import ExpansionContext, ExpansionLane
 from documents.features import router as features_router
 from documents.folders import assemblies_router as folder_assemblies_router
 from documents.folders import drawings_router as folder_drawings_router
@@ -103,6 +104,11 @@ def build_app(settings: DocumentsSettings | None = None) -> FastAPI:
         ),
         lifespan=lifespan,
     )
+    # Plugin expansion runs in bounded worker threads, never on the event
+    # loop, and no write commits past the gateway's timeout
+    # (PLUGIN-UPDATE-OFFLOOP, :mod:`documents.expansion`).
+    app.state.expansion_lane = ExpansionLane()
+    app.add_middleware(ExpansionContext, lane=app.state.expansion_lane)
     app.include_router(parts_router)
     app.include_router(features_router)
     app.include_router(materials_router)
