@@ -305,8 +305,9 @@ export function EdgePickOverlay() {
 
   /**
    * The hover draw: the edge under the pointer, or every edge of the face
-   * under it (what a click there would take). Edges already picked keep their
-   * selected brass.
+   * under it (what a click there would take). Drawn OVER the picked brass, so
+   * hovering a picked edge (or its chip in the dialog) says which one a click
+   * would remove.
    */
   const hoveredPositions = useMemo(() => {
     const indices =
@@ -317,14 +318,10 @@ export function EdgePickOverlay() {
           : [];
     return concatPositions(
       offered
-        .filter(
-          ({ index, edge }) =>
-            indices.includes(index) &&
-            !pickedKeys.has(edgeSignatureKey(edge.signature)),
-        )
+        .filter(({ index }) => indices.includes(index))
         .map(({ edge }) => polylineSegments(edge.polyline)),
     );
-  }, [offered, hoverEdge, faceHover, hoverFaceEdges, pickedKeys]);
+  }, [offered, hoverEdge, faceHover, hoverFaceEdges]);
 
   if (overlay === null) return null;
 
@@ -345,19 +342,20 @@ export function EdgePickOverlay() {
         <FaceTrace geometry={pickGeometry} faceOrdinals={hoverFaceSet} fill />
       ) : null}
 
-      {/* Highlights (hover under selection), brass token — one palette. */}
-      <HighlightLines
-        positions={hoveredPositions}
-        color={measure.edgeHover}
-        widthPx={measure.edgeWidthPx}
-        xrayOpacity={measure.edgeXrayOpacity}
-      />
+      {/* Highlights (hover over selection), brass token — one palette. */}
       <HighlightLines
         positions={selectedPositions}
         color={measure.edgeSelected}
         widthPx={measure.edgeWidthPx}
         xrayOpacity={measure.edgeXrayOpacity}
         renderOrder={2}
+      />
+      <HighlightLines
+        positions={hoveredPositions}
+        color={measure.edgeHover}
+        widthPx={measure.edgeWidthPx}
+        xrayOpacity={measure.edgeXrayOpacity}
+        renderOrder={3}
       />
 
       {/* Pickable edges — a diamond mark at the point of each edge the band

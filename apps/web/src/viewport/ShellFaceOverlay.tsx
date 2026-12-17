@@ -173,6 +173,7 @@ export function ShellFaceOverlay({
             hoverFace === face.index ? (
               <FacePatch
                 signature={face.signature}
+                ordinal={face.index}
                 selected={pickedKeys.has(faceSignatureKey(face.signature))}
               />
             ) : null}

@@ -13,6 +13,14 @@
  * topology highlight at all, and a raycast with no hover feedback is worse than
  * a dot — the dot at least told you where the target was. So the patch ships
  * with each conversion, from one implementation rather than three.
+ *
+ * THE REAL FACE WHEN IT CAN (selection pass, 2026-12). A disc of the right
+ * area is not the right shape — MATE-1 found that for the mate pick and moved
+ * it to `FaceTrace`. Given the face's `ordinal`, the patch now washes and
+ * traces the face's own triangles from the part's pick mesh, so the sketch,
+ * datum, hole, shell and draft picks pre-highlight the face exactly as it is
+ * drawn. The disc remains the fallback where there is no part pick mesh (or
+ * the ordinal is not in it).
  */
 import { viewport } from "@loft/design/tokens";
 import { useMemo } from "react";
@@ -20,6 +28,9 @@ import { DoubleSide, Quaternion, Vector3 } from "three";
 
 import type { PlanarFaceSignature } from "../api/parts";
 import { occtToScene } from "../measure/geometry";
+import { FaceTrace } from "./faceTrace";
+import { faceCount } from "./glbGeometry";
+import { usePartViewStore } from "./partView";
 
 /** +Z (a circle's rest normal) → the face's scene-space normal. */
 const REST_NORMAL = new Vector3(0, 0, 1);
@@ -28,10 +39,42 @@ export interface FacePatchProps {
   signature: PlanarFaceSignature;
   /** Armed/picked (brass fill) rather than merely hovered. */
   selected: boolean;
+  /** The face's B-rep ordinal in the part's pick mesh, to draw it exactly. */
+  ordinal?: number;
 }
 
 /** A translucent disc laid on a planar face's plane — the topology highlight. */
-export function FacePatch({ signature, selected }: FacePatchProps) {
+export function FacePatch({ signature, selected, ordinal }: FacePatchProps) {
+  const geometry = usePartViewStore((state) => state.pickGeometry);
+  const ordinals = useMemo(
+    () =>
+      ordinal === undefined ||
+      geometry === null ||
+      ordinal >= faceCount(geometry)
+        ? null
+        : new Set([ordinal]),
+    [ordinal, geometry],
+  );
+  if (ordinals !== null) {
+    // Named so a spec can tell the real-face path from the disc fallback.
+    return (
+      <group name="face-patch-trace">
+        <FaceTrace
+          geometry={geometry}
+          faceOrdinals={ordinals}
+          selected={selected}
+          fill
+        />
+      </group>
+    );
+  }
+  return <FaceDisc signature={signature} selected={selected} />;
+}
+
+function FaceDisc({
+  signature,
+  selected,
+}: Pick<FacePatchProps, "signature" | "selected">) {
   const { position, quaternion, radius } = useMemo(() => {
     const pos = occtToScene(signature.centroid);
     // The normal is a DIRECTION — the OCCT→scene map is a pure rotation, so the
@@ -52,7 +95,7 @@ export function FacePatch({ signature, selected }: FacePatchProps) {
   }, [signature]);
 
   return (
-    <mesh position={position} quaternion={quaternion}>
+    <mesh name="face-patch-disc" position={position} quaternion={quaternion}>
       <circleGeometry args={[radius, 48]} />
       <meshBasicMaterial
         color={selected ? viewport.facePick.selected : viewport.facePick.hover}
