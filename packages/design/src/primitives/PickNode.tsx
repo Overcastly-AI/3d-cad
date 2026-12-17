@@ -98,16 +98,19 @@ export function PickNode({
       // there took the click too: a Project mark click also projected the face
       // under that corner. Stopped here, once, for every overlay.
       //
-      // A POINTER CLICK HANDS FOCUS BACK (benchmark 2026-12, item 13). A click
-      // on a canvas leaves the body focused, but a click on a mark focused the
-      // mark, so Enter after a mark pick pressed the mark again (re-picking a
-      // face, un-picking an edge) instead of reaching the open command's OK.
-      // `detail > 0` is a pointer click; Enter or Space on a focused mark
-      // (`detail === 0`) keeps focus, so the keyboard route is unchanged.
+      // A POINTER CLICK HANDS FOCUS BACK when the mark has no Enter of its own
+      // (benchmark 2026-12, item 13). A click on a canvas leaves the body
+      // focused, but a click on a mark focused the mark, so Enter after a face
+      // pick pressed the mark again instead of reaching the open command's OK.
+      // A mark given `onEnterKey` keeps focus: its Enter already commits, and
+      // Space toggles the pick it just made. `detail > 0` is a pointer click;
+      // Enter or Space on a focused mark (`detail === 0`) keeps focus.
       onClick={(event) => {
         event.stopPropagation();
         onClick?.(event);
-        if (event.detail > 0) event.currentTarget.blur();
+        if (event.detail > 0 && onEnterKey === undefined) {
+          event.currentTarget.blur();
+        }
       }}
       onDoubleClick={(event) => {
         event.stopPropagation();

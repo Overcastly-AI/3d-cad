@@ -210,4 +210,18 @@ describe("PickNode — a pointer click hands focus back (benchmark item 13)", ()
     fireEvent.click(mark, { detail: 0 });
     expect(document.activeElement).toBe(mark);
   });
+
+  it("keeps focus when the mark commits on Enter itself, so Space toggles", () => {
+    render(
+      <PickNode
+        aria-label="Edge at 10, 0, 20 mm"
+        shape="edge"
+        onEnterKey={() => undefined}
+      />,
+    );
+    const mark = screen.getByRole("button");
+    mark.focus();
+    fireEvent.click(mark, { detail: 1 });
+    expect(document.activeElement).toBe(mark);
+  });
 });
