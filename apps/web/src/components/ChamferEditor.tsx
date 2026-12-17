@@ -290,8 +290,9 @@ export function ChamferEditor({
                       : `${picked.length} edges picked`}
                 </p>
                 <p className="font-body text-xs text-gauge">
-                  Click edges in the view to bevel just those. A large upstream
-                  change can move a picked edge.
+                  Click an edge, or a face for all its edges. Double-click an
+                  edge for its loop. A large upstream change can move a picked
+                  edge.
                 </p>
                 {overlayError ? (
                   <p

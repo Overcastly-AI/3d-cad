@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { EdgeSignature } from "../api/parts";
 import {
+  addEdges,
   edgeSignatureKey,
   edgeSubshapeRef,
   isEdgePicked,
   pickedEdgesSelector,
   toggleEdge,
+  toggleEdgeSet,
 } from "./edge";
 
 const SIG_A: EdgeSignature = {
@@ -90,5 +92,33 @@ describe("isEdgePicked", () => {
   it("reports membership by signature identity", () => {
     expect(isEdgePicked([SIG_A], { ...SIG_A })).toBe(true);
     expect(isEdgePicked([SIG_A], SIG_B)).toBe(false);
+  });
+});
+
+const SIG_C: EdgeSignature = { ...SIG_A, midpoint: { x: 10, y: 1, z: 20 } };
+
+describe("addEdges (a loop)", () => {
+  it("adds only what is missing, in order", () => {
+    expect(addEdges([SIG_B], [SIG_A, SIG_B, SIG_C])).toEqual([
+      SIG_B,
+      SIG_A,
+      SIG_C,
+    ]);
+  });
+});
+
+describe("toggleEdgeSet (a face)", () => {
+  it("adds the face's missing edges when any is unpicked", () => {
+    expect(toggleEdgeSet([SIG_A], [SIG_A, SIG_B])).toEqual([SIG_A, SIG_B]);
+  });
+
+  it("removes them all when every one is picked", () => {
+    expect(toggleEdgeSet([SIG_C, SIG_A, SIG_B], [SIG_A, SIG_B])).toEqual([
+      SIG_C,
+    ]);
+  });
+
+  it("an empty face changes nothing", () => {
+    expect(toggleEdgeSet([SIG_A], [])).toEqual([SIG_A]);
   });
 });
