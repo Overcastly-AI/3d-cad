@@ -364,6 +364,14 @@ One line each. The founder triages weekly; most are closed without work.
 - TYPED-180-DRIFT: a typed 180° continuation of a slanted segment records no collinear/parallel, so it can drift when other dimensions change.
 - TYPED-ANGLE-HV: a relative typed angle that lands on an axis is stored as H/V, so editing the reference segment later doesn't carry the new line with it.
 - TAP-EDIT-SAFARI: `editsOnClick` reads `pointerType` on the click event; browsers that deliver click as a plain MouseEvent (older Safari) make a tap select only.
+- OFFSET-SELF-CROSS: an inward offset deep enough that two non-neighbouring offset curves cross (a thin U) is built, not refused; SolidWorks reports it. Check offset curves pairwise for crossings.
+- OFFSET-EXPRESSION-WEB: the Offset panel takes a length, not an expression; the kernel evaluates `expression` on an offset (named and referenced like any dimension), so the panel could take `wall/2`.
+- OFFSET-DRAG: an offset copy is fixed by the solve but can still be dragged in the sketcher (the next solve puts it back); refuse the drag as for projected entities.
+- OFFSET-BIDIRECTIONAL: SolidWorks' Bi-directional and Cap ends options are not offered.
+- PROJECT-FACE-GROWS: a projected face is stored as its edges, so an edge added to the face later (a fillet on the rim) is not projected; Fusion re-derives a projected face's loops.
+- PROJECT-THIN-FACE: a 2 mm rim is narrower than the two edge pick corridors at fit zoom, so a face pick on it needs a zoom in; a face pick could win over edges where the pointer is on the face between two edges.
+- LOFT-SCRIPT-OFFSET: loft-script's sketch API has no offset() for the new constraint.
+
 - NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.
 - NAMES-MORE-TYPES: InstanceName, FolderName, SheetName and VersionName do not refuse the names rule's characters yet (stored ones are already cleaned on read by `documents.db.StoredName`).
 - NAMES-LOFT-HASH: a named version whose stored tree holds a pre-rule name exports cleaned, so re-importing that .loft reports the version as hand-edited (tree_sha256 differs).

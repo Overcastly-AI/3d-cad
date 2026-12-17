@@ -873,6 +873,61 @@ live open-end marks (`openEnds.ts`, no kernel round trip) never flag a
 projected curve's end but still let it meet a sketch end. Golden
 `extrude-cut-projected-edges-2holes-40x25x10`.
 
+**Project a face, offset a chain (SKETCH-OFFSET-CHAIN, 2026-12-17).** The
+December benchmark's enclosure lip needed a hand-drawn sketch (top-15 item 4,
+enclosure note 3); SolidWorks does it with Convert Entities + Offset
+Entities, Fusion 360 with Project + Offset. Decisions:
+- *A face projects as its edges.* Clicking a face in Project projects the
+  edges of its loops, outer and inner (a prompt toggle keeps the outer loop
+  only); a double-clicked edge projects its loop. Each edge is the existing
+  per-edge projection (one `SketchProjection` per entity, the picked-edge
+  matcher, sick when lost and never moved), which is what SolidWorks'
+  Convert Entities does with a face: one On Edge relation per converted
+  edge. No face reference is stored, so a loop that later GAINS an edge (a
+  new fillet on the rim) does not grow the sketch; the lost edges go sick.
+  The pick is one undoable edit. Onto an offset plane the projection is the
+  same normal projection as before.
+- *An offset is a constraint: `OffsetConstraint` (kind `offset`).* It is a
+  `LinearDimensionConstraint` (driving, named, expression-capable; a driven
+  offset is refused) holding the ordered `source` chain, one copy per source
+  curve in `entities`, and `flip`. Like SolidWorks' offset relation plus its
+  dimension, it lives in the sketch and survives rebuilds. The copies are
+  held FIXED by planegcs (0 DOF, like projected entities); the solver never
+  sees the relation. `solve_with_offsets` places the copies from the chain,
+  solves, places them again from the solved chain, and re-solves while they
+  move (at most 4 solves; a chain of fixed curves, the projected rim,
+  settles in one). Rejected: offset as planegcs constraints (parallel plus
+  distance per line, concentric plus a radius DIFFERENCE per arc, which
+  planegcs has no constraint for, and the join topology would have to be
+  encoded and could change with the distance).
+- *Sides and joins follow SolidWorks and Fusion.* A closed chain offsets
+  outward by default, an open one to the left of its direction (the clicked
+  curve's own direction); Flip takes the other side. Tangent joins meet as
+  computed; a sharp corner is extended or trimmed to where the two offset
+  supports (an infinite line, a full circle) cross, the crossing nearest the
+  two loose ends, so a rectangle stays a rectangle; an arc stays concentric.
+  We do not insert arcs at convex corners: SolidWorks, Fusion, Onshape and
+  AutoCAD all keep the sharp corner. One copy per source curve keeps the
+  association 1:1.
+- *Sick, never moved.* A collapsed arc or segment (radius or length to zero,
+  or reversed), two offsets that no longer meet, a chain no longer joined
+  end to end, or a copy of a different kind leaves every copy at its stored
+  coordinates, the sketch `ok`, and `SolvedSketch.offsets` (absent when the
+  sketch has no offset, so every existing payload is byte-identical) says
+  why. A deleted source or copy drops the constraint (the web's reconcile),
+  leaving free curves.
+- *One computation.* `POST /sketch/offset-chain` (the Offset tool's live
+  preview and its commit) and every solve call the same
+  `geometry.sketch.offset_chain.offset_curves`. The chain a click selects is
+  every curve of the clicked one's construction flag joined end to end
+  (1e-4 mm, the profile wire tolerance), stopping where three or more ends
+  meet. "Make the chain construction" on commit is SolidWorks' "Construction
+  geometry: Base geometry".
+Golden `revise-width-lip-offset-projected-rim-130x80x35`: the rim's 16 edges
+projected, the outer 8 as construction and offset 1 mm inward, extruded
+1.5 mm, then only the base width retyped 120 -> 130; the closed form agrees
+to 2e-10 mm^3 and an independent build123d `offset_2d` build to the same.
+
 **Hole names (HOLE-NAMES, 2026-10-08).** EDGE-REF-CONCENTRIC left a
 resized hole's chamfered rim with no tier that could follow it: the geometric
 tiers keep a circle's radius and Hole faces had no name. Fusion 360 keeps a
