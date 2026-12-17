@@ -360,6 +360,11 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.
+- NAMES-MORE-TYPES: InstanceName, FolderName, SheetName and VersionName do not refuse the names rule's characters yet (stored ones are already cleaned on read by `documents.db.StoredName`).
+- NAMES-LOFT-HASH: a named version whose stored tree holds a pre-rule name exports cleaned, so re-importing that .loft reports the version as hand-edited (tree_sha256 differs).
+- BODY-CAP-ASSEMBLY-DEDUPE: an assembly request repeats each part's tree per instance, so 500 instances of a part with a 1 MiB imported STEP exceed the 64 MiB body cap; sending each part_key's tree once would make the cap a per-part bound.
+- BODY-CAP-REVOKED-TOKEN: the 64 MiB tree tier checks the bearer token's signature and expiry before the body, not the session; a logged-out token can send one large body before its 401 (at most JWT_TTL_S after logout).
 - CEILING-REORDER-NONSTRICT: a reorder that puts a `loft.ceiling` above an Interior wall keeps the wall's stale members until rebuild, which then flags them with CEILING-ORDER's refusal; the reorder itself is not refused (reorders re-expand non-strictly).
 - CEILING-STAGGER: B7's ceiling has every course's end joint on the one joist at X 145.5 (the only joint two 4x12s across 277 in can share); GA-216 staggers end joints a joist apart where the room allows.
 - CEILING-SYSTEM: ceiling board lists under Walls with the wall gypsum (one Drywall group would read better, as a quote groups it); its product is its own line.
