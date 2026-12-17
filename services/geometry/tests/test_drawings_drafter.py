@@ -52,7 +52,13 @@ from geometry.drawings import evaluate_drawing_views, place_sheet
 from geometry.drawings.compose import serialize_dxf, serialize_pdf, serialize_svg
 from geometry.drawings.dimension_leaders import hits_ink
 from geometry.drawings.dimensioning import _annotation_text_rect
-from geometry.drawings.layout import SvgRect, Vec2
+from geometry.drawings.layout import (
+    SvgRect,
+    Vec2,
+    _free_slot_anchor,
+    _yup_rect,
+    _YUpRect,
+)
 from geometry.features import evaluate_tree
 from geometry.kernel.faces import face_signature_dto
 from loft_wire.drawings import (
@@ -547,6 +553,22 @@ def test_the_cutting_line_is_drawn_on_the_top_view_with_letters() -> None:
     for arrow, shaft in zip(drawn.arrows, drawn.shafts, strict=True):
         assert arrow[0].y < shaft.y1
     assert _view(sheet, "section").label == "SECTION A-A"
+
+
+def test_the_section_lands_clear_of_the_title_block() -> None:
+    """Benchmark e2e regression: on an A4 whose four views fill the left and top,
+    the free-slot search dropped SECTION A-A centred below them, straight onto
+    the title block. Below, flush with the views' left edge, is clear."""
+    a4 = Vec2(297.0, 210.0)
+    views = [_YUpRect(40.0, 60.0, 245.0, 175.0)]
+    half = Vec2(50.0, 5.0)
+    centre = _free_slot_anchor(half, views, a4)
+    rect = _yup_rect(centre, half)
+    block_left = 297.0 - 10.0 - 96.0
+    block_top = 10.0 + 34.0
+    assert rect.max_x <= block_left or rect.min_y >= block_top
+    assert rect.max_y <= views[0].min_y and rect.min_x >= 10.0
+    assert centre == Vec2(90.0, 31.0)
 
 
 def test_a_line_snapped_through_the_bore_follows_its_centre() -> None:
