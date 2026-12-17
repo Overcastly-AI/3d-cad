@@ -158,7 +158,7 @@ test.describe("pattern grid, skip and picked axis", () => {
       rectangle(0, 0, 100, 80),
       "add",
     );
-    seeded = await extrude(
+    await extrude(
       page,
       account.token,
       seeded,
@@ -240,14 +240,7 @@ test.describe("pattern grid, skip and picked axis", () => {
       rectangle(10, 10, 10, 10),
       "cut",
     );
-    seeded = await extrude(
-      page,
-      account.token,
-      seeded,
-      3,
-      circle(15, 50, 5),
-      "cut",
-    );
+    await extrude(page, account.token, seeded, 3, circle(15, 50, 5), "cut");
     await page.goto(`/parts/${part.id}`);
     await solved(page);
 
@@ -293,7 +286,7 @@ test.describe("pattern grid, skip and picked axis", () => {
       circle(50, 40, 10),
       "cut",
     );
-    seeded = await extrude(
+    await extrude(
       page,
       account.token,
       seeded,
