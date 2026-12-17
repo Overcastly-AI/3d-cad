@@ -30,6 +30,8 @@ import { NavCue } from "../components/NavCue";
 import { ViewBar } from "../components/ViewBar";
 import { VisibilityStamp } from "../components/VisibilityStamp";
 import { AdaptiveGrid } from "./AdaptiveGrid";
+import { useEdgePickStore } from "../features/edgePickStore";
+import { armedPickStore } from "./armedPicks";
 import { BenchBackdrop } from "./BenchBackdrop";
 import { cameraEaseStep } from "./cameraEase";
 import { publishViewQuaternion } from "./cameraOrientation";
@@ -669,6 +671,11 @@ function CameraRig({
       // taken it by hand — the two ways a refit here would be a THEFT rather
       // than a courtesy.
       if (!owns || userMoved.current) return;
+      // Nor while a pick is ARMED: the modeller is aiming, and a pick that
+      // adds a chip grows the dialog, which used to re-frame the view under
+      // the second click (benchmark 2026-12, bracket note 11). Fusion and
+      // SolidWorks never move the camera because you picked something.
+      if (armedPickStore.getState().marks > 0) return;
       chromeFit.current = true;
       useViewCommandStore.getState().request("fit");
     };
@@ -748,6 +755,19 @@ function CameraRig({
     if (moved || justReleased) refitDue.current = true;
     if (!refitDue.current) return;
     if (handed || movedSinceProposal.current) return;
+    // NO RE-FRAME WHILE PICKING EDGES (benchmark 2026-12, bracket note 11). A
+    // fillet or chamfer preview appears with the FIRST pick, and its box joined
+    // to the body overran a zoomed-in frame, so the view pulled back and the
+    // second click, aimed from the old framing, took a different edge. That
+    // preview lies ON the edges the modeller just clicked, so it is in view by
+    // construction; the framing is theirs. (A pattern's copies are not, and
+    // keep their re-fit.) The debt is dropped, not held, so the camera does
+    // not lurch the moment the pick ends either.
+    const edgePick = useEdgePickStore.getState();
+    if (edgePick.active && edgePick.picking) {
+      refitDue.current = false;
+      return;
+    }
     // A pose is in flight: decide once it lands. Returning WITHOUT clearing
     // the debt is the point — the change was recorded above, so dropping it
     // here left a proposal that grew during any ease out of frame for good.
@@ -1741,7 +1761,11 @@ export function Viewport({
         <OrbitControls
           ref={orbitRef}
           makeDefault
-          enableDamping={!reducedMotion}
+          // NO ORBIT INERTIA. The camera stops when the hand stops, as in
+          // Fusion 360, SolidWorks and Onshape: a coasting view moved the model
+          // under a click made just after a drag, and the click took whatever
+          // had drifted under the cursor (benchmark 2026-12, enclosure note 2).
+          enableDamping={false}
           // Always enabled — `enableRotate` gates the rotate MOVE handler as
           // well as the press, so the lock lives in `mouseButtons` instead
           // (see above), where it can move orbit to another button rather
