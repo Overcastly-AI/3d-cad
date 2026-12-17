@@ -1234,11 +1234,11 @@ PAIR_EXPECTATIONS: dict[tuple[str, str], ExpectedError] = {
         "OCCT refuses. Honest typed error, not a silently thin wall.",
     ),
     ("shell", "extrude_add"): ExpectedError(
-        "boolean_failed",
+        "join_off_body",
         "The boss sits entirely over the shelled cavity, so the union lands "
         "DISJOINT and would take the body from 1 lump to 2. An in-chain add "
-        "must preserve the lump count (design §7.6/§MB-4) — start a second body "
-        "with merge=False instead.",
+        "must preserve the lump count (design §7.6/§MB-4): join_off_body, "
+        "start a second body with merge=False instead.",
     ),
     ("shell", "hole_counterbore"): ExpectedError(
         "hole_too_deep",
