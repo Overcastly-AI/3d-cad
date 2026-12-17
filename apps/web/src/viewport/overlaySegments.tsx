@@ -41,7 +41,12 @@ export interface SegmentsProps {
    * the one component that needed it.
    */
   opacity?: number;
+  /** False: the line takes no raycast, so it cannot catch a pick or a probe. */
+  raycastable?: boolean;
 }
+
+/** A raycast that hits nothing (three's `Object3D.raycast` contract). */
+function noRaycast(): void {}
 
 /** One un-tonemapped line layer with GPU-resource disposal. */
 export function Segments({
@@ -50,6 +55,7 @@ export function Segments({
   depthTest = true,
   renderOrder = 0,
   opacity = 1,
+  raycastable = true,
 }: SegmentsProps) {
   const geometry = useMemo(() => {
     const g = new BufferGeometry();
@@ -63,6 +69,7 @@ export function Segments({
       geometry={geometry}
       frustumCulled={false}
       renderOrder={renderOrder}
+      {...(raycastable ? {} : { raycast: noRaycast })}
     >
       <lineBasicMaterial
         color={color}
@@ -109,6 +116,11 @@ export interface HighlightLinesProps {
   xrayOpacity: number;
   /** Base draw order; the two passes sit at this and this + 1. */
   renderOrder?: number;
+  /**
+   * False for a display-only highlight (the fillet edge preview): neither
+   * pass takes a raycast, so it cannot catch a pick or a gauge probe.
+   */
+  raycastable?: boolean;
 }
 
 /**
@@ -149,6 +161,7 @@ export function HighlightLines({
   widthPx,
   xrayOpacity,
   renderOrder = 0,
+  raycastable = true,
 }: HighlightLinesProps) {
   const points = useMemo(() => segmentPoints(positions), [positions]);
   if (points === null) return null;
@@ -160,6 +173,7 @@ export function HighlightLines({
         depthTest={false}
         opacity={xrayOpacity}
         renderOrder={renderOrder}
+        raycastable={raycastable}
       />
       <Line
         points={points}
@@ -172,6 +186,7 @@ export function HighlightLines({
         polygonOffsetFactor={-4}
         polygonOffsetUnits={-4}
         renderOrder={renderOrder + 1}
+        {...(raycastable ? {} : { raycast: noRaycast })}
       />
     </group>
   );

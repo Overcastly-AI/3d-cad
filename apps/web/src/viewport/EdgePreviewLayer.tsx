@@ -46,6 +46,7 @@ export function EdgePreviewLayer() {
         widthPx={measure.edgeWidthPx}
         xrayOpacity={measure.edgeXrayOpacity}
         renderOrder={2}
+        raycastable={false}
       />
       <HighlightLines
         positions={chained}
@@ -53,6 +54,7 @@ export function EdgePreviewLayer() {
         widthPx={measure.edgeWidthPx}
         xrayOpacity={measure.edgeXrayOpacity}
         renderOrder={2}
+        raycastable={false}
       />
     </group>
   );
