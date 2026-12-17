@@ -9,7 +9,10 @@
 import { useCallback, useState } from "react";
 
 import { createView, type SectionCutLine } from "../../api/drawings";
-import { nextSectionLabel } from "../../drawing/sectionLine";
+import {
+  nextSectionLabel,
+  takenSectionLabels,
+} from "../../drawing/sectionLine";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
 export function useSectionLine(
@@ -44,13 +47,7 @@ export function useSectionLine(
       if (busy || sheet === null || draftedSourceId === null) return;
       const parentView = views.find((view) => view.projection === line.parent);
       if (parentView === undefined) return;
-      const taken: string[] = [];
-      for (const s of tree?.sheets ?? []) {
-        for (const view of s.views) {
-          const label = view.section_params?.label;
-          if (label) taken.push(label);
-        }
-      }
+      const taken = takenSectionLabels(tree);
       setBusy(true);
       setActionError(null);
       void (async () => {

@@ -998,10 +998,74 @@ def test_duplicate_projection_on_one_sheet_is_422(client: TestClient) -> None:
     assert len(tree["sheets"][0]["views"]) == 1
 
 
-def test_unlabelled_sections_read_with_unique_letters(client: TestClient) -> None:
+def _unlabel(url: str, view_id: str) -> None:
+    """Drop a stored section's letter, as rows saved before labels existed are."""
+
+    async def run() -> None:
+        engine = create_async_engine(async_dsn(url))
+        try:
+            async with engine.begin() as connection:
+                key = uuid.UUID(view_id)
+                stored = (
+                    await connection.execute(
+                        sa.select(db.View.section_params).where(db.View.id == key)
+                    )
+                ).scalar_one()
+                assert stored is not None
+                params = {k: v for k, v in stored.items() if k != "label"}
+                await connection.execute(
+                    sa.update(db.View)
+                    .where(db.View.id == key)
+                    .values(section_params=params)
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
+
+
+def _section_letters(client: TestClient, drawing_id: str) -> list[str | None]:
+    tree = client.get(f"/api/v1/drawings/{drawing_id}", headers=_headers()).json()
+    return [
+        view["section_params"]["label"]
+        for sheet in tree["sheets"]
+        for view in sheet["views"]
+        if view["section_params"] is not None
+    ]
+
+
+def test_a_new_section_stores_the_next_free_letter(client: TestClient) -> None:
+    """DRAWINGS-DRAFTER: a section created without a letter (a datum section
+    from the set-up panel, or the API) stores the next free one."""
+    part = _create_part(client, "sectioned")
+    drawing_id = _create_drawing(client, "stored")
+    sheets = [
+        _add_sheet(client, drawing_id, i, name=f"Sheet {i + 1}").json()["sheet"]["id"]
+        for i in range(2)
+    ]
+    stored: list[str] = []
+    for i, sheet_id in enumerate(sheets):
+        added = _add_view(
+            client,
+            drawing_id,
+            sheet_id,
+            part,
+            2 + i,
+            projection="section",
+            section_params={"plane": {"kind": "datum_plane", "plane": "XY"}},
+        )
+        assert added.status_code == 201, added.text
+        stored.append(added.json()["view"]["section_params"]["label"])
+    assert stored == ["A", "B"]
+
+
+def test_unlabelled_sections_read_with_unique_letters(
+    client: TestClient, any_db_url: str
+) -> None:
     """DRAWINGS-DRAFTER: sections stored without a letter all read as "A" before,
     so two sheets each captioned SECTION A-A. They now take the next free letter
-    in sheet order, skipping one a section was given explicitly."""
+    in sheet order, skipping one a section was given explicitly, and the next
+    save stores those letters: deleting a section never re-letters the rest."""
     part = _create_part(client, "sectioned")
     drawing_id = _create_drawing(client, "lettered")
     sheets = [
@@ -1009,6 +1073,7 @@ def test_unlabelled_sections_read_with_unique_letters(client: TestClient) -> Non
         for i in range(3)
     ]
     labels: list[str | None] = [None, "A", None]
+    views: list[str] = []
     for i, (sheet_id, label) in enumerate(zip(sheets, labels, strict=True)):
         params: dict[str, Any] = {"plane": {"kind": "datum_plane", "plane": "XY"}}
         if label is not None:
@@ -1023,9 +1088,18 @@ def test_unlabelled_sections_read_with_unique_letters(client: TestClient) -> Non
             section_params=params,
         )
         assert added.status_code == 201, added.text
-    tree = client.get(f"/api/v1/drawings/{drawing_id}", headers=_headers()).json()
-    read = [s["views"][0]["section_params"]["label"] for s in tree["sheets"]]
-    assert read == ["B", "A", "C"]
+        views.append(added.json()["view"]["id"])
+    for i, label in enumerate(labels):
+        if label is None:
+            _unlabel(any_db_url, views[i])  # stored before letters existed
+    assert _section_letters(client, drawing_id) == ["B", "A", "C"]
+    deleted = client.delete(
+        f"/api/v1/drawings/{drawing_id}/views/{views[0]}",
+        params={"expected_version": 6},
+        headers=_headers(),
+    )
+    assert deleted.status_code == 200, deleted.text
+    assert _section_letters(client, drawing_id) == ["A", "C"]
 
 
 def test_duplicate_projection_on_another_sheet_is_allowed(client: TestClient) -> None:

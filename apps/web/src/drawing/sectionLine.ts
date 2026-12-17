@@ -199,3 +199,26 @@ export function nextSectionLabel(taken: readonly string[]): string {
   }
   return "AA";
 }
+
+/** The letters the drawing's sections already show (documents returns an
+ * unlabelled one with the letter it reads as), across every sheet. */
+export function takenSectionLabels(
+  tree:
+    | {
+        sheets: readonly {
+          views: readonly {
+            section_params?: { label?: string | null } | null;
+          }[];
+        }[];
+      }
+    | undefined,
+): string[] {
+  const taken: string[] = [];
+  for (const sheet of tree?.sheets ?? []) {
+    for (const view of sheet.views) {
+      const label = view.section_params?.label;
+      if (label) taken.push(label);
+    }
+  }
+  return taken;
+}
