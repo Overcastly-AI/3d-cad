@@ -26,3 +26,18 @@ export const EMPTY_RADIUS = 200 * FIT_FACTOR;
  * the number would be two framings that drift apart.
  */
 export const CAMERA_FOV_DEG = 40;
+
+/** The viewport `<Canvas>`'s fixed props: render on demand, the boot camera,
+ * and the WebGL context. `stencil`: the section view's cap is a stencil cap
+ * (SectionCap.tsx), and three's renderer no longer asks for one by default. */
+export const CANVAS_PROPS = {
+  frameloop: "demand" as const,
+  dpr: [1, 2] as [number, number],
+  gl: {
+    antialias: true,
+    preserveDrawingBuffer: true,
+    alpha: true,
+    stencil: true,
+  },
+  camera: { fov: CAMERA_FOV_DEG, position: BOOT_CAMERA_POSITION },
+};

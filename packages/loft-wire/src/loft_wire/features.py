@@ -50,6 +50,7 @@ from loft_wire.export_names import (
 )
 from loft_wire.export_names import DocumentName as DocumentName
 from loft_wire.export_names import document_slug as document_slug
+from loft_wire.export_names import export_tree_filename as export_tree_filename
 from loft_wire.feature_expressions import (
     EXPRESSIONS_FIELD,
     STRIP_EXPRESSIONS,
@@ -3054,19 +3055,6 @@ class ExportTreeRequest(EvaluateTreeRequest):
         "colour. EXPORT-only, like `body_names`: a colour is never an input to "
         "geometry.",
     )
-
-
-def export_tree_filename(request: ExportTreeRequest) -> str:
-    """Deterministic download filename for a tree export (Content-Disposition).
-
-    Named after the PART (``motor-mount-bracket.step``) when the request carries
-    the document name, so what lands in Downloads is what a vendor can read
-    (audit N4). Falls back to ``part-<id>.<format>`` when it does not — still
-    unique, never a collision. Byte-stable for identical requests either way
-    (determinism is a feature, RESEARCH §9).
-    """
-    slug = document_slug(request.name) if request.name is not None else ""
-    return f"{slug or f'part-{request.part_id}'}.{request.format}"
 
 
 # CONSTRUCTING A ``FeatureError`` IS INSTRUMENTED (see ``model_post_init`` below:

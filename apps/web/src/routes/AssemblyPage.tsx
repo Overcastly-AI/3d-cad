@@ -34,12 +34,7 @@ import {
 import type { ExportFormat } from "../api/exportPart";
 import { fetchAssemblyBom } from "../api/bom";
 import { MeshNotFoundError, fetchBodyMesh } from "../api/mesh";
-import type { MaterialAssignment } from "../api/materials";
-import {
-  fetchFeatureTree,
-  fetchPart,
-  type FeatureTreeResponse,
-} from "../api/parts";
+import type { FeatureTreeResponse } from "../api/parts";
 import { AddInstancePanel } from "../components/AddInstancePanel";
 import { AssemblyCommandBand } from "../components/AssemblyCommandBand";
 import {
@@ -111,7 +106,7 @@ import {
   solveFacts,
 } from "../features/assemblyExport";
 import { deriveAssemblySolve } from "../features/assemblySolve";
-import { instanceTint } from "../features/appearances";
+import { fetchAssemblyPartDocs } from "../features/assemblyPartDocs";
 import { FloatingPanel } from "../components/FloatingPanel";
 import { executeHistoryStep, signedInUserId } from "../lib/historyStep";
 import { isTypingTarget } from "../lib/isTypingTarget";
@@ -197,29 +192,7 @@ export function AssemblyPage() {
   const partDocsQuery = useQuery({
     queryKey: ["assembly-part-docs", assemblyId, docVersion, partDocKey],
     enabled: partDocIds.length > 0,
-    queryFn: async () => {
-      const entries = await Promise.all(
-        partDocIds.map(
-          async (id) =>
-            [id, await fetchFeatureTree(id), await fetchPart(id)] as const,
-        ),
-      );
-      return {
-        trees: new Map<string, FeatureTreeResponse>(
-          entries.map(([id, tree]) => [id, tree]),
-        ),
-        materials: new Map<string, MaterialAssignment | null>(
-          entries.map(([id, , part]) => [id, part.materials ?? null]),
-        ),
-        // APPEARANCE: each part draws in its own colour, as in Fusion.
-        tints: new Map<string, string | null>(
-          entries.map(([id, , part]) => [id, instanceTint(part.appearances)]),
-        ),
-        stamp: entries
-          .map(([id, , part]) => `${id}@${part.tree_version}`)
-          .join("|"),
-      };
-    },
+    queryFn: () => fetchAssemblyPartDocs(partDocIds),
     staleTime: 30_000,
   });
   // An assembly of sub-assemblies only has no part rows to wait for.
