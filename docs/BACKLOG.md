@@ -364,13 +364,16 @@ One line each. The founder triages weekly; most are closed without work.
 - TYPED-180-DRIFT: a typed 180° continuation of a slanted segment records no collinear/parallel, so it can drift when other dimensions change.
 - TYPED-ANGLE-HV: a relative typed angle that lands on an axis is stored as H/V, so editing the reference segment later doesn't carry the new line with it.
 - TAP-EDIT-SAFARI: `editsOnClick` reads `pointerType` on the click event; browsers that deliver click as a plain MouseEvent (older Safari) make a tap select only.
-- OFFSET-SELF-CROSS: an inward offset deep enough that two non-neighbouring offset curves cross (a thin U) is built, not refused; SolidWorks reports it. Check offset curves pairwise for crossings.
+- OFFSET-SELF-CROSS: an inward offset deep enough that two non-neighbouring offset curves cross (a thin U) is built, not refused; SolidWorks reports it. Check offset curves pairwise for crossings. Review: also outward (a spiral polygon offset 1.6-2.5 mm crosses); only the post-extrude body check catches it.
 - OFFSET-EXPRESSION-WEB: the Offset panel takes a length, not an expression; the kernel evaluates `expression` on an offset (named and referenced like any dimension), so the panel could take `wall/2`.
 - OFFSET-DRAG: an offset copy is fixed by the solve but can still be dragged in the sketcher (the next solve puts it back); refuse the drag as for projected entities.
 - OFFSET-BIDIRECTIONAL: SolidWorks' Bi-directional and Cap ends options are not offered.
 - PROJECT-FACE-GROWS: a projected face is stored as its edges, so an edge added to the face later (a fillet on the rim) is not projected; Fusion re-derives a projected face's loops.
 - PROJECT-THIN-FACE: a 2 mm rim is narrower than the two edge pick corridors at fit zoom, so a face pick on it needs a zoom in; a face pick could win over edges where the pointer is on the face between two edges.
-- OFFSET-LIP-TOPOLOGY: the lip built in the app (face pick, seed on the right side) evaluates at 130 to the golden's exact volume but 32 faces / 81 edges against the golden's 36 / 88; find which seam merges differently before topology naming depends on it.
+- OFFSET-LIP-TOPOLOGY: the lip's face/edge count (32/81 to 36/88, same volume, each deterministic) depends on the rim sketch's entity order and direction: how many inner lip sides merge with the shell wall below (LIP-SEAM-UNIFY). In the 36/88 form a fillet can pick the extra seam edges at z=35, and topology names change when entities are reordered.
+- OFFSET-CHAIN-INDEX: `chain_from_seed` scans every curve per step (`offset_chain.py:184-213`), about 2.7 s at the 2000-curve cap; index the curve ends.
+- OFFSET-STALE-SOURCE: an offset of a projected source that went broken follows the stale coordinates and reports ok; only the projection warns.
+- OFFSET-OPEN-SIDE: an open chain offsets to the left of the clicked curve's stored direction, not to the cursor's side as in Fusion (Flip and the preview cover it).
 - OFFSET-PANEL-HUD: the offset panel opens at the picked curve and can sit under the bottom HUD (coordinates, snap), where Flip cannot be clicked; clamp it inside the free viewport.
 - FIT-2X-SLOW: at deviceScaleFactor 2 under a loaded runner a fit in the sketch never settled in 20 s; the 2x shot refresh of the lip spec times out before its fifth shot.
 - LOFT-SCRIPT-OFFSET: loft-script's sketch API has no offset() for the new constraint.
