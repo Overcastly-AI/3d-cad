@@ -136,7 +136,7 @@ test.describe("Deck — the B1 deck from one feature", () => {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/deck-b1.png` });
 
     // The spec's edit: width 16 -> 20 ft regenerates every member.
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     await expect(editor).toContainText("Edit Deck");
     const width = page.getByTestId("plugin-input-width_mm");
     await expect(width).toHaveValue("192");

@@ -777,6 +777,16 @@ POST_GEOMETRY_SKETCH_OFFSET: Final = Operation(
     required_query=(),
 )
 
+POST_GEOMETRY_SKETCH_OFFSET_CHAIN: Final = Operation(
+    operation_id="sketch_offset_chain_api_v1_geometry_sketch_offset_chain_post",
+    method="POST",
+    path="/api/v1/geometry/sketch/offset-chain",
+    request_model="SketchChainOffsetRequest",
+    response_model="SketchChainOffsetResult",
+    path_params=(),
+    required_query=(),
+)
+
 POST_GEOMETRY_SKETCH_TRIM: Final = Operation(
     operation_id="sketch_trim_api_v1_geometry_sketch_trim_post",
     method="POST",
@@ -1268,6 +1278,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "sketch_fillet_api_v1_geometry_sketch_fillet_post": POST_GEOMETRY_SKETCH_FILLET,
         "sketch_mirror_api_v1_geometry_sketch_mirror_post": POST_GEOMETRY_SKETCH_MIRROR,
         "sketch_offset_api_v1_geometry_sketch_offset_post": POST_GEOMETRY_SKETCH_OFFSET,
+        "sketch_offset_chain_api_v1_geometry_sketch_offset_chain_post": POST_GEOMETRY_SKETCH_OFFSET_CHAIN,
         "sketch_trim_api_v1_geometry_sketch_trim_post": POST_GEOMETRY_SKETCH_TRIM,
         "tessellate_api_v1_geometry_tessellate_post": POST_GEOMETRY_TESSELLATE,
         "tessellate_meta_api_v1_geometry_tessellate_meta_post": POST_GEOMETRY_TESSELLATE_META,

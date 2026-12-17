@@ -773,6 +773,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sketch/offset-chain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sketch Offset Chain
+         * @description Offset a chain associatively (SKETCH-OFFSET-CHAIN): the Offset tool's
+         *     preview and commit, SolidWorks' Offset Entities with "Select chain".
+         *
+         *     **Stateless**: the chain joined to ``seed`` (or ``seed`` alone) offset by
+         *     ``distance_mm`` to its default side (left of an open chain, outward for a
+         *     closed one) or, with ``flip``, the other; the response is the new curves
+         *     and the ``offset`` constraint that keeps them on the chain through every
+         *     solve. The same kernel function places them on a rebuild. Errors are 422s:
+         *     ``sketch_target_not_found``, ``sketch_unsupported_entity`` (a point or a
+         *     spline), ``sketch_degenerate_result`` (the distance collapses a curve or
+         *     two offsets never meet).
+         */
+        post: operations["sketch_offset_chain_api_v1_sketch_offset_chain_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sketch/trim": {
         parameters: {
             query?: never;
@@ -1155,6 +1185,23 @@ export interface components {
             x_mm: number;
             /** Y Mm */
             y_mm: number;
+        };
+        /**
+         * AxisOriginRef
+         * @description ``kind: "origin_axis"`` — a world origin axis (the part's datum axes).
+         */
+        AxisOriginRef: {
+            /**
+             * Axis
+             * @description World axis through the origin to turn about (+X, +Y or +Z).
+             * @enum {string}
+             */
+            axis: "X" | "Y" | "Z";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "origin_axis";
         };
         /**
          * AxisParallelEdgesSelector
@@ -1659,15 +1706,30 @@ export interface components {
             /** @description A point on the world-space axis of rotation (mm) */
             axis_point: components["schemas"]["Vec3"];
             /**
+             * Axis Ref
+             * @description The picked axis: an origin axis, a model edge or a cylindrical face, resolved on every rebuild so the ring follows the part. When present it REPLACES `axis_point` / `axis_direction` (which then only record what the pick resolved to when it was made); a pick that no longer resolves is a rebuild error, never a fallback to them.
+             */
+            axis_ref?: (components["schemas"]["AxisOriginRef"] | components["schemas"]["EdgeSubshapeRef"] | components["schemas"]["CylinderFaceAxisRef"]) | null;
+            /**
              * Count
              * @description TOTAL instances INCLUDING the seed; an integer >= 1, at most MAX_PATTERN_COUNT (work bound, audit G2 — over the ceiling is a parse-time 422). `count < 1` is a `pattern_bad_count` rebuild error; `count = 1` is a no-op.
              */
             count: number;
             /**
+             * Flip
+             * @description Turn the other way about the axis (negate its direction). Absent reads false.
+             */
+            flip?: boolean;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "circular";
+            /**
+             * Skip
+             * @description Instances to leave out (SolidWorks' Instances to Skip, Fusion's suppressed instances), by index. Not the seed; each at most once (422s). An index past the current count names no instance and is ignored, so lowering the count never breaks the feature. Absent reads none. Ring instances are `i` = 1 .. count - 1.
+             */
+            skip?: components["schemas"]["PatternInstance"][];
         };
         /**
          * ClashPair
@@ -2743,6 +2805,29 @@ export interface components {
             type: "concentric";
         };
         /**
+         * CylinderFaceAxisRef
+         * @description ``kind: "cylinder_face"`` — the AXIS of a picked cylindrical face.
+         *
+         *     Fusion, SolidWorks and Onshape all take a hole's or shaft's cylindrical face
+         *     as a circular pattern's axis. ``signature`` is the stage-1
+         *     :class:`~loft_wire.signatures.CylindricalFaceSignature` the overlay reports
+         *     for the face, resolved against the body on every rebuild (exactly one match,
+         *     or ``subshape_unresolved`` / ``subshape_ambiguous``). ``anchor`` is the
+         *     body-affecting feature the pick was made on; it joins the dependency graph
+         *     like an edge reference's ``feature_id``.
+         */
+        CylinderFaceAxisRef: {
+            /** @description The body-affecting feature whose body the face was picked on. */
+            anchor: components["schemas"]["FeatureRef"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "cylinder_face";
+            /** @description The picked face's stage-1 cylinder signature (axis, radius, centroid). */
+            signature: components["schemas"]["CylindricalFaceSignature"];
+        };
+        /**
          * CylinderParams
          * @description Right circular cylinder (mm): base disc centred at the origin in the
          *     XY plane, axis along +Z.
@@ -2758,6 +2843,62 @@ export interface components {
              * @description Radius (mm)
              */
             radius: number;
+        };
+        /**
+         * CylindricalFaceSignature
+         * @description §5 stage-1 geometric fingerprint of a CYLINDRICAL face — typed, kernel-free.
+         *
+         *     The bend-provenance sibling of :class:`PlanarFaceSignature`
+         *     (docs/design/sheet-metal.md §5): a sheet-metal **bend region** is a cylindrical
+         *     face, and the planar signature cannot name one — an outward *normal* and an
+         *     in-plane *centroid* are meaningless for a curved surface, so reusing it would
+         *     be a type error, not a DRY win. This additive schema pins the bend's exact
+         *     B-rep geometry to full precision (§7.2 forbids quantizing the stored identity):
+         *     a point on the bend ``axis_origin`` + the unit ``axis_dir`` + the ``radius_mm``
+         *     + the area ``centroid`` (all world mm). The geometry service EMITS it off a
+         *     cylindrical face at edge-flange construction time
+         *     (:func:`geometry.sheet_metal.resolve.cylindrical_face_signature`) and MATCHES
+         *     it back to the bend face on a rebuilt body
+         *     (:func:`geometry.sheet_metal.resolve.resolve_cylindrical_face`,
+         *     nearest-within-tolerance, exactly one or an honest ``subshape_unresolved`` —
+         *     the same best-effort stage-1 posture as the planar/edge signatures) so the
+         *     unfold pass finds the bend by PROVENANCE, never blind geometric detection
+         *     (§2.2 recognition-vs-provenance).
+         *
+         *     ``surface`` is the ``"cylinder"`` discriminator mirroring
+         *     :class:`PlanarFaceSignature`'s structurally-inert ``surface: "plane"`` — the
+         *     seam §5 anticipates for a future ``SelectorV1.signature`` widening to a
+         *     ``Field(discriminator="surface")`` union. v1 keeps the shared planar
+         *     ``SubshapeRef``/``Selector`` machinery unchanged (no feature persists a
+         *     cylindrical SubshapeRef yet — the signature is geometry-internal unfold
+         *     provenance), so this schema is a pure additive sibling: it destabilises no
+         *     persisted planar face reference (DRY — extract the union member on the second
+         *     real consumer, not the first imagined one).
+         */
+        CylindricalFaceSignature: {
+            /** @description Unit vector along the bend axis (full precision) */
+            axis_dir: components["schemas"]["Vec3"];
+            /** @description A point on the bend axis line, world mm (full precision) */
+            axis_origin: components["schemas"]["Vec3"];
+            /** @description Area centroid of the cylindrical face, world mm (full precision) */
+            centroid: components["schemas"]["Vec3"];
+            /**
+             * Radius Mm
+             * @description Cylinder radius (mm) — the bend's inner radius, full precision
+             */
+            radius_mm: number;
+            /**
+             * Subshape Type
+             * @default face
+             * @constant
+             */
+            subshape_type: "face";
+            /**
+             * Surface
+             * @default cylinder
+             * @constant
+             */
+            surface: "cylinder";
         };
         /**
          * DatumAlongPathParams
@@ -4682,10 +4823,10 @@ export interface components {
             distance_mm: number;
             /**
              * Extent
-             * @description How far the extrude reaches on each side of the sketch plane. `one_side` (absent; every extrude stored before the field existed) sweeps `distance_mm` along `direction`. `symmetric` sweeps `distance_mm / 2` each way, so the distance is the WHOLE length (SolidWorks Mid Plane, Onshape and Fusion Symmetric); `direction` then changes no geometry, only which cap is `start` and which `end` (as one-sided). Applies to add and cut. Not combinable with the legacy twist (422). `one_side` is not serialized, so stored rows stay byte-identical.
+             * @description How far the extrude reaches on each side of the sketch plane. `one_side` (absent; every extrude stored before the field existed) sweeps `distance_mm` along `direction`. `symmetric` sweeps `distance_mm / 2` each way, so the distance is the WHOLE length (SolidWorks Mid Plane, Onshape and Fusion Symmetric); `direction` then changes no geometry, only which cap is `start` and which `end` (as one-sided). `through_all` (cut only) cuts along `direction` through every body, `through_all_both` (cut only) through everything on both sides, both measured from the bodies at every rebuild; `to_next` runs along `direction` to the next face (an add stops on reaching a body, a cut on leaving material: `extent_no_next` when there is none); `to_face` runs to the plane of `to_face`, toward the side it lies on (`extent_face_unreachable` when the plane crosses the profile or is parallel to the extrusion). `distance_mm` is kept but unused by the last four. Not combinable with the legacy twist (422). `one_side` is not serialized, so stored rows stay byte-identical.
              * @enum {string}
              */
-            extent?: "one_side" | "symmetric";
+            extent?: "one_side" | "symmetric" | "through_all" | "through_all_both" | "to_next" | "to_face";
             /**
              * Merge
              * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behaviour / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
@@ -4699,6 +4840,11 @@ export interface components {
             operation: "add" | "cut";
             /** @description Must resolve to an EARLIER sketch feature (design §2.2) */
             profile: components["schemas"]["FeatureRef"];
+            /**
+             * To Face
+             * @description With `extent: "to_face"` (required then, refused otherwise): the plane the extrude runs to, as an origin datum plane, an earlier `datum` feature or a picked planar face (the midplane side's forms). A picked face is taken as its whole plane, as Fusion extends faces and Onshape takes a planar face's plane. Absent is not serialized.
+             */
+            to_face?: (components["schemas"]["DatumPlaneRef"] | components["schemas"]["FeatureRef"] | components["schemas"]["SubshapeRef"]) | null;
             /**
              * Twist Angle Deg
              * @description DEPRECATED, read-only legacy: kept so stored extrudes load and rebuild unchanged; creating or changing it is refused with `extrude_twist_deprecated` (use a Sweep's `twist_angle_deg`). Twist over the whole extrusion distance (degrees). The profile rotates uniformly about the twist axis as it travels, a true helical sweep. Positive is RIGHT-HANDED about the extrusion direction (a right-hand helix whichever way `direction` points); negative is left-handed. None (the default), 0, or any |twist| below 1e-9 deg is NO twist: it is normalised to absent, and the extrude is a plain prism, byte-identical to one with no twist. A twist too tight for the profile, or with too many turns for it to build in reasonable time, is a `twist_failed` rebuild error.
@@ -5871,6 +6017,46 @@ export interface components {
             type: "linear";
         };
         /**
+         * LinearPatternDirection
+         * @description A linear pattern's SECOND direction (SolidWorks' Direction 2, the second
+         *     axis of Fusion's Rectangular Pattern).
+         *
+         *     The same fields as the first direction. Instances are the product of the two
+         *     directions' instance sets: instance ``(i, j)`` sits at ``i`` steps along
+         *     direction 1 plus ``j`` steps along this one. The total instance count (both
+         *     directions, symmetric sides included) is capped at MAX_PATTERN_COUNT.
+         */
+        LinearPatternDirection: {
+            /**
+             * Count
+             * @description Instances along this direction INCLUDING the seed's row; >= 1 (a `pattern_bad_count` rebuild error otherwise).
+             */
+            count: number;
+            /** @description World-space direction of the second row; only its DIRECTION is used (a zero-length vector is a `pattern_bad_direction` rebuild error). It may be any direction not parallel to direction 1. */
+            direction: components["schemas"]["Vec3"];
+            /**
+             * Distance Type
+             * @description How `spacing_mm` is read: `spacing` (the default) is the step between neighbouring instances; `extent` is the distance from the seed to the last instance on one side, so the step is `spacing_mm / (count - 1)`.
+             * @enum {string}
+             */
+            distance_type?: "spacing" | "extent";
+            /**
+             * Flip
+             * @description Reverse the direction (the copies go the other way). Absent reads false.
+             */
+            flip?: boolean;
+            /**
+             * Spacing Mm
+             * @description The spacing or extent along this direction (mm), per `distance_type`; must be > 0 (a `pattern_bad_spacing` rebuild error).
+             */
+            spacing_mm: number;
+            /**
+             * Symmetric
+             * @description Place `count - 1` copies on EACH side of the seed (2 * count - 1 instances along this direction), Fusion's Symmetric direction type; `spacing_mm` is then per side. Absent reads false.
+             */
+            symmetric?: boolean;
+        };
+        /**
          * LinearPatternParamsV1
          * @description A linear (row/grid-line) pattern along a world-space direction.
          *
@@ -5888,16 +6074,39 @@ export interface components {
             count: number;
             /** @description World-space direction of the row; only its DIRECTION is used (magnitude ignored; a zero-length vector is a `pattern_bad_direction` rebuild error) */
             direction: components["schemas"]["Vec3"];
+            /** @description A second direction, making a 2D grid (SolidWorks' Direction 2, Fusion's Rectangular Pattern). Absent reads a single row. */
+            direction_2?: components["schemas"]["LinearPatternDirection"] | null;
+            /**
+             * Distance Type
+             * @description How `spacing_mm` is read: `spacing` (the default) is the step between neighbouring instances; `extent` is the distance from the seed to the last instance on one side, so the step is `spacing_mm / (count - 1)`.
+             * @enum {string}
+             */
+            distance_type?: "spacing" | "extent";
+            /**
+             * Flip
+             * @description Reverse the direction (the copies go the other way). Absent reads false.
+             */
+            flip?: boolean;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "linear";
             /**
+             * Skip
+             * @description Instances to leave out (SolidWorks' Instances to Skip, Fusion's suppressed instances), by index. Not the seed; each at most once (422s). An index past the current count names no instance and is ignored, so lowering the count never breaks the feature. Absent reads none.
+             */
+            skip?: components["schemas"]["PatternInstance"][];
+            /**
              * Spacing Mm
              * @description Centre-to-centre step between consecutive instances along `direction` (mm); must be > 0 (a `pattern_bad_spacing` rebuild error otherwise). Validated at rebuild, not at parse (see module note).
              */
             spacing_mm: number;
+            /**
+             * Symmetric
+             * @description Place `count - 1` copies on EACH side of the seed (2 * count - 1 instances along this direction), Fusion's Symmetric direction type; `spacing_mm` is then per side. Absent reads false.
+             */
+            symmetric?: boolean;
         };
         /**
          * LockMate
@@ -6588,6 +6797,77 @@ export interface components {
             type: "note";
         };
         /**
+         * OffsetConstraint
+         * @description An ASSOCIATIVE offset of a chain of curves (SKETCH-OFFSET-CHAIN).
+         *
+         *     SolidWorks' Offset Entities and Fusion 360's Offset: ``entities`` are
+         *     parallel copies of the chain ``source`` at the distance ``value_mm`` (a
+         *     driving dimension: it takes an expression and a name like any other), one
+         *     per source curve in the same order, and they follow the chain on every
+         *     solve. The offset entities are held fixed by the solver (0 DOF), like a
+         *     projected entity; the offset pass places them from the solved chain. A
+         *     source may be a projected entity (the lip case: project the rim, offset
+         *     it).
+         *
+         *     ``source`` is the chain in order, each curve joined end to end to the next
+         *     (and the last to the first when the chain is closed; a lone circle is a
+         *     closed chain of one). Lines, arcs and circles only.
+         *
+         *     Sides: an OPEN chain offsets to the left of its direction (the first
+         *     source curve's direction as it runs into the second; a lone line or arc
+         *     its own start to end); a CLOSED chain offsets OUTWARD. ``flip`` takes the
+         *     other side. Joins follow SolidWorks and Fusion 360: where two curves meet
+         *     tangent their offsets still meet; at a sharp corner both offsets are
+         *     extended or trimmed to where they cross, so a rectangle offsets to a
+         *     rectangle; an arc offsets to a concentric arc. When the offset cannot be
+         *     built (an arc or a segment collapses, two offsets never meet, the chain is
+         *     no longer joined) the offset entities keep their last positions and the
+         *     solved payload's ``offsets`` says why: the sketch never fails for it.
+         */
+        OffsetConstraint: {
+            /**
+             * Driving
+             * @description Driving/driven flag. None (absent, the default) or True = DRIVING: the value is fed to the solver. False = DRIVEN: excluded from the constraint system; the value is measured back from the solved geometry for display (read-only, never fed as a constraint, so a driven dimension cannot over-constrain). Nullable+None-default (rather than a bare `bool`) keeps it an ADDITIVE optional field: a sketch persisted before it reads as None = driving, and the generated TS client leaves it optional. Read it through `is_driving`, never the raw tri-state.
+             */
+            driving?: boolean | null;
+            /**
+             * Entities
+             * @description The offset curves, one per source curve, in the same order.
+             */
+            entities: string[];
+            /**
+             * Expression
+             * @description Optional math expression over other dimension NAMES (`+ - * / ( )`, unary minus, decimals), e.g. `"width/2"`. When present it SUPERSEDES `value_mm` and the geometry service re-evaluates it each solve. A bare literal dimension leaves this None. Only *driving* dimensions may be referenced; a bad expression / unknown or driven reference / cycle / division-by-zero is a clean `sketch_invalid` error, never a crash. Capped at 256 chars: an expression is a short formula over dimension names (`(width+gap)/2`), never prose, and the cap bounds parser paren-depth (<=128) and evaluator AST-depth (<=128) well under Python's recursion limit, so a hostile deeply-nested / very-long string 422s at request validation BEFORE the recursive-descent parser runs — it can never reach the kernel as an uncaught RecursionError. The parser also carries its own depth guard (defense in depth) should this cap ever be raised.
+             */
+            expression?: string | null;
+            /**
+             * Flip
+             * @description Offset to the other side: right of an open chain, inward for a closed one.
+             * @default false
+             */
+            flip: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "offset";
+            /**
+             * Name
+             * @description Optional stable name so another dimension's `expression` can reference this one. Unique within a sketch (enforced on SketchDefinition). None = unnamed: still solves, just not referenceable.
+             */
+            name?: string | null;
+            /**
+             * Source
+             * @description The chain to offset, in chain order.
+             */
+            source: string[];
+            /**
+             * Value Mm
+             * @description Resolved dimension value (mm). The literal value when `expression` is None; otherwise the last solved/resolved value (the expression supersedes it on the next solve, but a positive placeholder is still required so a pre-solve read has a value).
+             */
+            value_mm: number;
+        };
+        /**
          * OmittedOccurrences
          * @description The occurrences an assembly's export or drawing leaves out, by part.
          */
@@ -6748,6 +7028,8 @@ export interface components {
          *     index — topological naming, feature-tree design §2.4).
          */
         OverlayFace: {
+            /** @description Axis, radius and centroid of a CYLINDRICAL face (a hole wall, a shaft), null for any other face. Echo it into a circular pattern's `cylinder_face` axis reference to turn about this face's axis (PATTERN-GRID). */
+            cylinder?: components["schemas"]["CylindricalFaceSignature"] | null;
             /**
              * Feature Id
              * @description Feature that OWNS this face (created it, or last modified it into its current form) — the tree feature id (FeatureResult.feature_id / the evaluate request's feature.id), for feature-localized selection highlighting (FINDINGS #9). Map a selected feature id to its faces by collecting every OverlayFace whose feature_id equals it; each face's `index` is its body.faces() ordinal (== the GLB primitive ordinal, one glTF primitive per B-rep face), so those indices are the mesh face set to highlight. Best-effort provenance for RENDERING (a cylindrical hole wall attributes to the hole, the untouched base faces to the extrude); NOT a rebuild-surviving reference (that is the signature). Null when the server did not compute attribution: an older payload, a body with no body-affecting feature, or a body past MAX_PROVENANCE_FACES (work bound, audit H4 — attribution degrades to null rather than pinning a worker; clients must handle null and fall back to whole-body selection).
@@ -6999,6 +7281,26 @@ export interface components {
              * @enum {string}
              */
             kind: "features";
+        };
+        /**
+         * PatternInstance
+         * @description One instance of a pattern by its indices, for ``skip``.
+         *
+         *     ``i`` counts steps along direction 1 (a circular pattern's ``k``), ``j``
+         *     along direction 2. A symmetric direction's far side has negative indices.
+         *     ``(0, 0)`` is the seed, which cannot be skipped.
+         */
+        PatternInstance: {
+            /**
+             * I
+             * @description Steps along direction 1 (or around the ring).
+             */
+            i: number;
+            /**
+             * J
+             * @description Steps along direction 2; absent reads 0.
+             */
+            j?: number;
         };
         /**
          * PatternParamsV1
@@ -8677,6 +8979,61 @@ export interface components {
             start: components["schemas"]["Point2D"];
         };
         /**
+         * SketchChainOffsetRequest
+         * @description Preview (and commit) an associative offset of a chain.
+         *
+         *     ``seed`` is the clicked curve; with ``chain`` (the default) the whole chain
+         *     joined to it is offset, otherwise ``seed`` alone. ``distance_mm`` is the
+         *     positive offset distance; ``flip`` takes the other side (see
+         *     :class:`OffsetConstraint` for the sides).
+         */
+        SketchChainOffsetRequest: {
+            /**
+             * Chain
+             * @description Offset the whole chain joined to `seed`.
+             * @default true
+             */
+            chain: boolean;
+            /**
+             * Distance Mm
+             * @description Offset distance (mm).
+             */
+            distance_mm: number;
+            /**
+             * Entities
+             * @description The whole sketch's entities (the offset ADDS to them), bounded by MAX_SKETCH_ENTITIES.
+             */
+            entities: (components["schemas"]["SketchPoint"] | components["schemas"]["SketchLine"] | components["schemas"]["SketchCircle"] | components["schemas"]["SketchArc"] | components["schemas"]["SketchSpline"])[];
+            /**
+             * Flip
+             * @description Offset to the other side.
+             * @default false
+             */
+            flip: boolean;
+            /**
+             * Seed
+             * @description The clicked curve; must be in `entities`.
+             */
+            seed: string;
+        };
+        /**
+         * SketchChainOffsetResult
+         * @description The new offset curves and the constraint that keeps them associative.
+         *
+         *     Append both to the sketch to commit. Ids are fresh and deterministic
+         *     (``f"{source}.{n}"``, the single-entity offset's rule), construction
+         *     inherited from each source.
+         */
+        SketchChainOffsetResult: {
+            /** @description The offset constraint: the ordered chain, the new curves, the distance and the side. */
+            constraint: components["schemas"]["OffsetConstraint"];
+            /**
+             * Entities
+             * @description The offset curves, one per chain curve, in chain order.
+             */
+            entities: (components["schemas"]["SketchPoint"] | components["schemas"]["SketchLine"] | components["schemas"]["SketchCircle"] | components["schemas"]["SketchArc"] | components["schemas"]["SketchSpline"])[];
+        };
+        /**
          * SketchChamferRequest
          * @description Input for a sketch **chamfer** (bevel a corner with a straight line).
          *
@@ -9105,6 +9462,30 @@ export interface components {
             entities: (components["schemas"]["SketchPoint"] | components["schemas"]["SketchLine"] | components["schemas"]["SketchCircle"] | components["schemas"]["SketchArc"] | components["schemas"]["SketchSpline"])[];
         };
         /**
+         * SketchOffsetStatus
+         * @description How one offset (an :class:`OffsetConstraint`) followed its chain.
+         *
+         *     ``sick`` mirrors a sick projection: the offset curves keep their stored
+         *     coordinates, the sketch stays solved, and ``reason`` says why.
+         */
+        SketchOffsetStatus: {
+            /**
+             * Constraint Index
+             * @description Index of the offset constraint in the sketch's constraints.
+             */
+            constraint_index: number;
+            /**
+             * Reason
+             * @description Why the offset is sick; None when ok.
+             */
+            reason?: ("collapsed" | "no_corner" | "not_a_chain" | "unsupported" | "not_converged") | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "sick";
+        };
+        /**
          * SketchParamsV1
          * @description Sketch on a plane — an origin datum, or a ``datum`` feature (design §2.1).
          *
@@ -9127,7 +9508,7 @@ export interface components {
              * Constraints
              * @description The sketch's constraints, bounded by MAX_SKETCH_CONSTRAINTS (work bound, audit G2)
              */
-            constraints: (components["schemas"]["CoincidentConstraint"] | components["schemas"]["HorizontalConstraint"] | components["schemas"]["VerticalConstraint"] | components["schemas"]["DistanceConstraint"] | components["schemas"]["PointDistanceConstraint"] | components["schemas"]["PointLineDistanceConstraint"] | components["schemas"]["RadiusConstraint"] | components["schemas"]["DiameterConstraint"] | components["schemas"]["AngleConstraint"] | components["schemas"]["FixedConstraint"] | components["schemas"]["ParallelConstraint"] | components["schemas"]["PerpendicularConstraint"] | components["schemas"]["TangentConstraint"] | components["schemas"]["EqualConstraint"] | components["schemas"]["SymmetricConstraint"] | components["schemas"]["SymmetricLinesConstraint"] | components["schemas"]["ConcentricConstraint"] | components["schemas"]["MidpointConstraint"] | components["schemas"]["CollinearConstraint"])[];
+            constraints: (components["schemas"]["CoincidentConstraint"] | components["schemas"]["HorizontalConstraint"] | components["schemas"]["VerticalConstraint"] | components["schemas"]["DistanceConstraint"] | components["schemas"]["PointDistanceConstraint"] | components["schemas"]["PointLineDistanceConstraint"] | components["schemas"]["RadiusConstraint"] | components["schemas"]["DiameterConstraint"] | components["schemas"]["AngleConstraint"] | components["schemas"]["FixedConstraint"] | components["schemas"]["ParallelConstraint"] | components["schemas"]["PerpendicularConstraint"] | components["schemas"]["TangentConstraint"] | components["schemas"]["EqualConstraint"] | components["schemas"]["SymmetricConstraint"] | components["schemas"]["SymmetricLinesConstraint"] | components["schemas"]["ConcentricConstraint"] | components["schemas"]["MidpointConstraint"] | components["schemas"]["CollinearConstraint"] | components["schemas"]["OffsetConstraint"])[];
             /**
              * Entities
              * @description The sketch's entities, bounded by MAX_SKETCH_ENTITIES (work bound, audit G2)
@@ -9433,6 +9814,11 @@ export interface components {
              * @enum {string}
              */
             kind: "solved_sketch";
+            /**
+             * Offsets
+             * @description One status per offset constraint, in constraint order: whether its curves followed the chain on this solve, and why not when sick. Absent for a sketch with no offsets.
+             */
+            offsets?: components["schemas"]["SketchOffsetStatus"][];
             /**
              * Profile Entities
              * @description Ids of the curves that bound the sketch's profile, in entity order: the exact selection every body feature (extrude, revolve, sweep, loft) builds its profile from, so a live preview stitches the same curves the commit will. Construction entities and points are never in it; a projected curve is in it only where it helps close a region (Fusion 360's rule, QA-PROJECTED-PROFILE).
@@ -10951,6 +11337,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SketchOffsetResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sketch_offset_chain_api_v1_sketch_offset_chain_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SketchChainOffsetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SketchChainOffsetResult"];
                 };
             };
             /** @description Validation Error */

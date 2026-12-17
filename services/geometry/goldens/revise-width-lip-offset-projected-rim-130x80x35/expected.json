@@ -1,0 +1,44 @@
+{
+  "description": "SKETCH-OFFSET-CHAIN, Convert Entities + Offset (benchmark 2026-12, top-15 item 4 and enclosure note 3): the enclosure lip from projected rim edges and an ASSOCIATIVE chain offset. The same 120x80x35 R5 box, 2 mm shell open at the top and on_face rim datum as revise-width-lip-projected-rim-130x80x35. The rim sketch projects all 16 rim edges (what a face pick on the rim projects: outer and inner loop), keeps the 8 outer ones as CONSTRUCTION, and carries ONE offset constraint: the outer chain (4 lines + 4 R5 arcs, in loop order) offset 1 mm (half the wall), flipped inward. The 8 offset curves are held fixed by the solver and placed from the chain by the offset pass; DOF 0. The profile is that offset loop around the projected inner loop, extruded 1.5 mm: a 1 mm lip on the inner half of the rim. Picks and stored coordinates at width 120 (tests/_lip_builder.py offset), then ONLY the base width retyped to 130: the projected edges move 5 mm out and the offset follows them with no constraint but itself.",
+  "derivation": [
+    "Closed form, k = 4 - pi: Ao = 130*80 - 25k (outer R5 footprint), Al = 128*78 - 16k (the lip's outer boundary: the outer rim offset 1 mm in, R4), Ai = 126*76 - 9k (the R3 cavity). volume = 35 Ao + 1.5 (Al - Ai) - 33 Ai = 48098.8272766376 mm^3. Harness 48098.82727663743 (-1.7e-10). crosscheck.py (pure build123d: make_box, fillet, offset; the lip is the rim's outer wire offset_2d by -1 around the rim's inner wire, extruded 1.5 mm and fused; no Loft code, no sketch, no solver, no offset pass) gives 48098.8272766376.",
+    "surface_area = 35 (380 + 10 pi) + (Ao - Al) [the 1 mm ledge left at z=35] + 1.5 (380 + 8 pi) [lip outer sides] + (Al - Ai) [lip top] + 34.5 (380 + 6 pi) [inner walls from the floor up the lip] + Ao + Ai = 49524.64585257208; harness 49524.64585257207, cross-check 49524.64585257209.",
+    "centroid: x and y are 0 by symmetry (harness ~5e-15); z = (35 Ao * 17.5 + 1.5 (Al - Ai) * 35.75 - 33 Ai * 18.5) / V = 11.164116932142052, harness 11.164116932142015 (-3.7e-14).",
+    "bounding_box = [-65,-40,0]..[65,40,36.5].",
+    "topology: 36 faces / 88 edges / 1 shell, the inset variant's count (the same lip by a different sketch): the shell's 19 faces + the lip's 8 outer sides, 8 inner sides and top. The inner lip sides are not unified with the flush inner wall below them (BACKLOG LIP-SEAM-UNIFY); the cross-check's fuse unifies 3 of them (33/83). Volume, area and bounds are unaffected.",
+    "An offset left at the authored 120 mm width would be a 118 mm loop around a 126 mm inner rim: the two loops cross and no lip profile exists, so the volume cannot match unless the offset followed the rim.",
+    "mesh counts are the harness's at linear 0.1 mm (asserted exactly). GLB byte size is deliberately not pinned."
+  ],
+  "tolerance": 1e-6,
+  "tolerance_rationale": "Curved (cylindrical rounds) plus shell offset geometry, as revise-width-lip-projected-rim-130x80x35. The harness agrees with the closed form to 2e-10 mm^3. Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
+  "properties": {
+    "volume": 48098.82727663743,
+    "surface_area": 49524.64585257207,
+    "centroid": {
+      "x": 4.793399755328826e-15,
+      "y": 5.444574130374729e-15,
+      "z": 11.164116932142015
+    },
+    "bounding_box": {
+      "min": {
+        "x": -65.0,
+        "y": -40.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 65.0,
+        "y": 40.0,
+        "z": 36.5
+      }
+    }
+  },
+  "topology": {
+    "faces": 36,
+    "edges": 88,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 1912,
+    "triangles": 1844
+  }
+}

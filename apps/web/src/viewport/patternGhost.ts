@@ -51,7 +51,8 @@
  */
 import type { Vec3 } from "@loft/design";
 
-import type { Vec3 as WireVec3 } from "../api/parts";
+import type { PatternInstance, Vec3 as WireVec3 } from "../api/parts";
+import type { InstancePlacement } from "../features/patternGrid";
 
 /**
  * What the open pattern editor is currently describing, projected for the
@@ -63,12 +64,30 @@ import type { Vec3 as WireVec3 } from "../api/parts";
  * nothing rather than to guess.
  */
 export interface PatternPreviewState {
-  /** TOTAL instances INCLUDING the seed, as the form means it. */
+  /** TOTAL instances INCLUDING the seed, as the form means it (direction 1). */
   count: number;
-  /** Step between copies, canonical mm. */
+  /** Step between copies, canonical mm (0 for a ring). */
   spacingMm: number;
-  /** Row direction in the KERNEL's world frame (Z-up), as authored. */
+  /** Row direction (a ring's axis) in the KERNEL's world frame (Z-up). */
   direction: WireVec3;
+  /**
+   * The count and spacing gauges can drive this row: a plain single row read
+   * by spacing, unflipped and one-sided. A grid, an extent, a flipped or
+   * symmetric row or a ring is previewed by its ghosts and instance markers
+   * only, because the gauges' one rail cannot describe it (PATTERN-GRID).
+   */
+  gauges: boolean;
+  /** Linear: every placed instance but the seed, kernel mm. Empty for a ring. */
+  instances: InstancePlacement[];
+  /** Circular: the ring the markers are laid on, or null for a row. */
+  ring: {
+    point: WireVec3;
+    direction: WireVec3;
+    angleDeg: number;
+    count: number;
+  } | null;
+  /** The instances picked to leave out (the markers' pressed state). */
+  skip: PatternInstance[];
 }
 
 /**

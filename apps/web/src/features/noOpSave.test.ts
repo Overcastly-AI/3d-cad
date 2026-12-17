@@ -483,7 +483,7 @@ for (const unit of UNITS) {
           );
         },
         // An add carries no Objects To Cut (the wire refuses one there).
-        ["extent", "cut_bodies"],
+        ["extent", "to_face", "cut_bodies"],
       );
     });
 
@@ -507,7 +507,36 @@ for (const unit of UNITS) {
             extrudeDistanceMm(form, unit) as number,
           );
         },
-        ["merge", "twist_angle_deg", "twist_center"],
+        ["merge", "twist_angle_deg", "twist_center", "to_face"],
+      );
+    });
+
+    it("extrude: To Face and its picked face (EXTRUDE-EXTENTS)", () => {
+      const stored: ExtrudeParams = {
+        profile: { kind: "feature", feature_id: "sk" },
+        distance_mm: A,
+        operation: "add",
+        direction: "reverse",
+        extent: "to_face",
+        to_face: {
+          kind: "subshape",
+          feature_id: "ex1",
+          subshape_type: "face",
+          selector: { selector_version: 1, signature: FACE },
+        },
+        merge: false,
+      };
+      expectOptionalKeysKept(
+        stored,
+        "ExtrudeParamsV1",
+        (row) => {
+          const form = formFromParams(row, unit);
+          return extrudeParamsFromForm(
+            form,
+            extrudeDistanceMm(form, unit) as number,
+          );
+        },
+        ["twist_angle_deg", "twist_center", "cut_bodies"],
       );
     });
 

@@ -168,7 +168,7 @@ test.describe("Window and Door — hosted openings framed by B2's walls", () => 
     await page.screenshot({ path: `${SCREENSHOT_DIR}/window-door-b2.png` });
 
     // The spec's edit: the door 24 in along its wall regenerates the wall.
-    await page.getByTestId("feature-select-4").click();
+    await page.getByTestId("feature-select-4").dblclick();
     await expect(editor).toContainText("Edit Door");
     const offset = page.getByTestId("plugin-input-offset_mm");
     await expect(offset).toHaveValue("72");

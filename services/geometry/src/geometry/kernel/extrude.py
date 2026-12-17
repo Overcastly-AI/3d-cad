@@ -53,6 +53,9 @@ from loft_wire.sketch import (
 from OCP.BRepClass import (  # pyright: ignore[reportMissingTypeStubs]
     BRepClass_FaceClassifier,  # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType]
 )
+from OCP.BRepExtrema import (  # pyright: ignore[reportMissingTypeStubs]
+    BRepExtrema_DistShapeShape,  # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType]
+)
 from OCP.BRepPrimAPI import (  # pyright: ignore[reportMissingTypeStubs]
     BRepPrimAPI_MakePrism,  # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType]
 )
@@ -79,6 +82,12 @@ from geometry.kernel.healing import (
     measured_solid,
     shape_volume,
 )
+from geometry.kernel.local_boolean import (
+    LocalBoolean,
+    local_boolean,
+    local_enabled,
+    merged_solids,
+)
 from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.profile_edges import profile_entities
@@ -100,6 +109,15 @@ class ProfileUnsupportedError(ValueError):
     """The profile's loops are all closed but their arrangement is outside v1
     support: disjoint outer boundaries (a multi-region / multi-body sketch), a
     hole that crosses the outer boundary, or holes that overlap or nest."""
+
+
+class DisjointAddError(BooleanError):
+    """An in-chain ``add`` whose tool lands clear of the body: fusing it would
+    leave it floating as an extra lump (MULTI-PROFILE-EXTRUDE).
+
+    A :class:`BooleanError` subclass, so every caller that already maps
+    ``BooleanError`` to ``boolean_failed`` keeps doing so; the extrude names the
+    region (``join_off_body``)."""
 
 
 class CutRemovedNothingError(BooleanError):
@@ -530,6 +548,44 @@ def build_profile_faces(plane: Plane, entities: Sequence[SketchEntity]) -> list[
     return [_region_face(outer, holes) for outer, holes in _group_regions(wires)]
 
 
+def check_regions_apart(faces: Sequence[Face]) -> None:
+    """Refuse profile regions that cross or touch (MULTI-PROFILE-EXTRUDE).
+
+    :func:`_group_regions` makes every loop that no other loop strictly
+    contains a region root, so two loops that CROSS (or meet at a point or
+    along an edge) come out as two regions. A cut of both removes their union
+    and is harmless, but an ADD would build two overlapping or touching
+    solids: two bodies that share material (New Body) or a fuse that depends
+    on the order (Join). Fusion 360 splits such a sketch into its smaller
+    closed areas; that is a sketch-region feature of its own, so until then the
+    add refuses it with a message, never a wrong solid.
+
+    Pairs are tested in the given (deterministic) order by the exact OCCT
+    distance between the outer wires: a distance within
+    :data:`PROFILE_WIRE_TOLERANCE` is a touch or a crossing.
+
+    Raises:
+        ProfileUnsupportedError: two regions cross or touch.
+    """
+    outers = [face.outer_wire() for face in faces]
+    for i, a in enumerate(outers):
+        for j in range(i + 1, len(outers)):
+            b = outers[j]
+            measure = BRepExtrema_DistShapeShape(a.wrapped, b.wrapped)  # pyright: ignore[reportUnknownVariableType]
+            if not measure.IsDone():  # pyright: ignore[reportUnknownMemberType]
+                raise ProfileUnsupportedError(
+                    "Two profile regions could not be measured apart; redraw "
+                    "them so they are clearly separate."
+                )
+            if measure.Value() <= PROFILE_WIRE_TOLERANCE:  # pyright: ignore[reportUnknownMemberType]
+                raise ProfileUnsupportedError(
+                    f"Profile regions {i + 1} and {j + 1} of {len(faces)} cross "
+                    "or touch. An extrude that adds material needs separate "
+                    "closed regions: move them apart, or merge them into one "
+                    "outline (a cut accepts overlapping regions)."
+                )
+
+
 def extrude_face(
     face: Face,
     plane: Plane,
@@ -615,6 +671,8 @@ def combine_body_measured(
     *,
     reaches: bool | None = None,
     body_volume: float | None = None,
+    local: LocalBoolean | None = None,
+    try_local: bool = True,
 ) -> MeasuredBody:
     """Boolean *tool* against *body*; returns the new body, LUMP-COUNT-PRESERVING.
 
@@ -656,6 +714,15 @@ def combine_body_measured(
     returned :class:`~geometry.kernel.boolean_guard.MeasuredBody` carries the
     result's, for the next boolean.
 
+    A single-solid body is first tried LOCALLY
+    (:func:`~geometry.kernel.local_boolean.local_boolean`, PERF-REBUILD-LOCAL):
+    only the faces near the tool go through OCCT's General Fuse, and the result
+    is merged as build123d's boolean merges. Any case that is not the plain one
+    falls back to the whole-body boolean below, unchanged. *local* is that
+    result when the caller already computed it (the Hole, which measures its
+    pocket from it); *try_local* ``False`` skips the attempt (the caller's own
+    attempt already fell back).
+
     Raises:
         BooleanError: the kernel boolean failed, produced no solid (e.g. a cut
             that consumed the whole body), or changed the lump count (an add that
@@ -668,8 +735,19 @@ def combine_body_measured(
         assert operation == "add", "cut without a body is handled by the caller"
         return MeasuredBody(tool, shape_volume(tool))
 
+    lump_count = len(body.solids())
+    if (
+        local is None
+        and try_local
+        and lump_count == 1
+        and isinstance(body, Solid)
+        and local_enabled()
+    ):
+        local = local_boolean(body, tool, "fuse" if operation == "add" else "cut")
     if reaches is None and operation == "cut":
-        reaches = removal_reaches_body(body, [tool])
+        # A local cut exists only where the tool's pieces bound material it
+        # removes (the common holds a solid); otherwise ask as before.
+        reaches = local is not None or removal_reaches_body(body, [tool])
     if operation == "cut" and not reaches:
         raise CutRemovedNothingError(
             "This cut removed no material: the profile lies off the body (beside "
@@ -678,13 +756,14 @@ def combine_body_measured(
             "resize the profile so it overlaps the body."
         )
 
-    lump_count = len(body.solids())
     guarded = "union" if operation == "add" else "subtract"
 
     def attempt(fuzzy: float | None) -> tuple[BodyShape, BodyReading]:
         try:
             if fuzzy is not None:
                 solids = fuzzy_boolean_solids(body, tool, guarded, fuzzy)
+            elif local is not None:
+                solids = merged_solids(local)
             else:
                 # fuse/cut signatures carry Shape[Unknown] type params upstream
                 # (same gap tessellate.py documents for export_gltf) — scoped
@@ -706,6 +785,12 @@ def combine_body_measured(
             raise BooleanError(
                 f"Boolean {operation} left no material — the cut consumed the "
                 "entire body."
+            )
+        if operation == "add" and len(solids) > lump_count:
+            raise DisjointAddError(
+                f"Boolean add produced {len(solids)} lumps from a "
+                f"{lump_count}-lump body: the added solid does not touch the "
+                "body (start a new body with merge=False instead)."
             )
         if len(solids) != lump_count:
             raise BooleanError(

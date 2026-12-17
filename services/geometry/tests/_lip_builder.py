@@ -15,6 +15,11 @@ generator of the two goldens' ``model.json``:
 
     uv run python services/geometry/tests/_lip_builder.py full > model.json
     uv run python services/geometry/tests/_lip_builder.py inset > model.json
+    uv run python services/geometry/tests/_lip_builder.py offset > model.json
+
+The OFFSET variant (SKETCH-OFFSET-CHAIN) is the Convert Entities + Offset
+lip: the rim's 16 edges projected (a face pick), the outer 8 as construction,
+and an associative offset of that outer chain 1 mm inward, extruded 1.5 mm.
 
 The stored entity coordinates are computed HERE from the picked signatures (a
 line's ends, an arc's circumcentre and counter-clockwise ends), as the web
@@ -366,7 +371,55 @@ def _inset_loop(width_mm: float) -> tuple[list[Any], list[Any]]:
     return entities, constraints
 
 
-def authored_tree(width_mm: float, *, inset: bool = False) -> list[dict[str, Any]]:
+#: The outer rim loop in chain order (SKETCH-OFFSET-CHAIN): a side, then the
+#: corner after it, round the loop.
+OUTER_CHAIN = tuple(
+    name
+    for side, corner in zip(_SIDES, _CORNERS, strict=True)
+    for name in (side, corner)
+)
+#: The OFFSET variant's lip height: the benchmark enclosure's 1.5 mm lip.
+OFFSET_LIP_H = 1.5
+
+
+def _offset_loop(projected: list[Any], width_mm: float) -> tuple[list[Any], Any]:
+    """The offset variant's copies of the outer rim chain, 1 mm in, and the
+    offset constraint that keeps them there (the Offset tool's commit).
+
+    The copies' stored coordinates are the closed-form inset loop at
+    *width_mm* (the same numbers ``_inset_loop`` derives), oriented like their
+    sources, as the Offset tool stores them; the solve re-places them.
+    """
+    loop, _ = _inset_loop(width_mm)
+    inset = {e["id"][1:]: e for e in loop}
+    by_id = {e["id"]: e for e in projected}
+    copies: list[Any] = []
+    for name in OUTER_CHAIN:
+        source = by_id[f"o{name}"]
+        copy_ = {k: v for k, v in inset[name].items() if k != "id"}
+        copy_["id"] = f"o{name}.2"
+        if source["kind"] == "line":
+            sx = source["end"]["x"] - source["start"]["x"]
+            sy = source["end"]["y"] - source["start"]["y"]
+            cx = copy_["end"]["x"] - copy_["start"]["x"]
+            cy = copy_["end"]["y"] - copy_["start"]["y"]
+            if sx * cx + sy * cy < 0:
+                copy_["start"], copy_["end"] = copy_["end"], copy_["start"]
+        copies.append(copy_)
+    constraint = {
+        "kind": "offset",
+        "source": [f"o{name}" for name in OUTER_CHAIN],
+        "entities": [c["id"] for c in copies],
+        "value_mm": INSET,
+        # A closed chain offsets outward by default; the lip goes in.
+        "flip": True,
+    }
+    return copies, constraint
+
+
+def authored_tree(
+    width_mm: float, *, inset: bool = False, offset: bool = False
+) -> list[dict[str, Any]]:
     """The lip built at *width_mm*, every pick captured from the overlay of
     the features before it (exactly how the product captures a pick)."""
     tree: list[dict[str, Any]] = [
@@ -385,8 +438,15 @@ def authored_tree(width_mm: float, *, inset: bool = False) -> list[dict[str, Any
                 entity["construction"] = True
         free, constraints = _inset_loop(width_mm)
         projected += free
+    if offset:
+        for entity in projected:
+            if entity["id"].startswith("o"):
+                entity["construction"] = True
+        copies, constraint = _offset_loop(projected, width_mm)
+        projected += copies
+        constraints = [constraint]
     tree.append(_rim_sketch(projected, constraints))
-    tree.append(extrude(LIP_ID, RIM_SKETCH_ID, LIP_H))
+    tree.append(extrude(LIP_ID, RIM_SKETCH_ID, OFFSET_LIP_H if offset else LIP_H))
     return tree
 
 
@@ -420,11 +480,17 @@ def statuses(evaluation: Any) -> list[tuple[str, str, str | None]]:
     ]
 
 
-def golden_model(*, inset: bool) -> dict[str, Any]:
+def golden_model(*, inset: bool, offset: bool = False) -> dict[str, Any]:
     """A golden's request: authored at 120, then the width retyped to 130."""
-    return _request(revised(authored_tree(AUTHORED_W, inset=inset), REVISED_W), 2)
+    tree = authored_tree(AUTHORED_W, inset=inset, offset=offset)
+    return _request(revised(tree, REVISED_W), 2)
 
 
 if __name__ == "__main__":
-    json.dump(golden_model(inset=sys.argv[1:] == ["inset"]), sys.stdout, indent=2)
+    variant = sys.argv[1:]
+    json.dump(
+        golden_model(inset=variant == ["inset"], offset=variant == ["offset"]),
+        sys.stdout,
+        indent=2,
+    )
     sys.stdout.write("\n")

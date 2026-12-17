@@ -1,0 +1,26 @@
+{
+  "description": "TO FACE ON A PICKED FACE (EXTRUDE-EXTENTS): a 20 x 20 x 30 block (x, y in 0..20) and, beside it, an r5 post at (40, 10) on XY extruded as a New Body with `extent: \"to_face\"` up to the block's TOP face, picked as a subshape ref (signature: normal +Z, centroid (10, 10, 30), 400 mm^2). The row's distance_mm is 1 and is not used. The post lies wholly outside the picked face's outline, so it locks that a picked face is taken as its whole plane (Fusion's extend-faces, Onshape's planar-face plane), and it is the tree golden that puts a picked reference on an extrude for the subshape-resolution census.",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values.",
+    "The picked face is the plane z = 30, above the XY sketch, so the post runs up 30 mm: a cylinder r5, h30, disjoint from the block (x in 35..45 against 0..20), hence merge false and two bodies.",
+    "volume: block 20 * 20 * 30 = 12000; post 25 pi * 30 = 750 pi. V = 12000 + 750 pi = 14356.194490192345 mm^3",
+    "surface_area: block 2 * 400 + 4 * 600 = 3200; post 2 * 25 pi + 2 pi * 5 * 30 = 350 pi. A = 3200 + 350 pi = 4299.557428756428 mm^2",
+    "centroid: x = (12000 * 10 + 750 pi * 40) / V = 14.923716710167199; y = 10 (both at y = 10); z = 15 (both span 0..30).",
+    "bounding_box: x 0..45, y 0..20 (the post's y 5..15 is inside), z 0..30.",
+    "topology: block 6 faces / 12 edges, post 3 faces / 3 edges (two circles and the seam) = 9 / 15; 2 shells (two bodies).",
+    "mesh: MEASURED (linear deflection 0.1): 530 vertices / 512 triangles, identical on every rebuild (determinism gates)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Measured first, then set (geometry-gates skill), 2026-12-17, build123d 0.11.1 / OCCT 7.9: volume and centroid exact to the printed digit, area -9.1e-13 mm^2, AABB exact. A square prism and a box: no trimmed surface, so the tight default holds.",
+  "properties": {
+    "volume": 14356.194490192345,
+    "surface_area": 4299.557428756428,
+    "centroid": { "x": 14.923716710167199, "y": 10.0, "z": 15.0 },
+    "bounding_box": {
+      "min": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "max": { "x": 45.0, "y": 20.0, "z": 30.0 }
+    }
+  },
+  "topology": { "faces": 9, "edges": 15, "shells": 2 },
+  "mesh": { "vertices": 530, "triangles": 512 }
+}

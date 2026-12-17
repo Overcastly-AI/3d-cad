@@ -22,7 +22,8 @@ import {
   type DimensionPointRef,
 } from "./pointDimension";
 import type { Point2D } from "./plane";
-import type { SketchSet, SketchState } from "./store";
+import type { SketchSet } from "./history";
+import type { SketchState } from "./store";
 import type { SketchEntity } from "./tools";
 
 /** The two verbs that open a value editor, hence the two that can be ARMED. */

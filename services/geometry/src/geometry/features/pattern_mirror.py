@@ -11,9 +11,12 @@ docs/design/pattern-scope.md).
 import uuid
 from collections.abc import Sequence
 
-from build123d import Face, Plane, Solid
+from build123d import Face, Plane, Solid, Vector
 from loft_wire.features import (
+    AxisOriginRef,
     CircularPatternParamsV1,
+    CylinderFaceAxisRef,
+    EdgeSubshapeRef,
     EvaluatedFeatureInput,
     FeatureError,
     FeatureRef,
@@ -24,11 +27,13 @@ from loft_wire.features import (
     PatternFeaturesScope,
     PatternGeometry,
 )
+from loft_wire.geometry import Vec3
 
 from geometry.features.datum_sketch import (
     resolve_sketch_plane,
 )
 from geometry.features.naming_hooks import body_copy_names, placed_names
+from geometry.features.owner import edge_owner_body_id
 from geometry.features.state import (
     EvaluationState,
     RecordedToolGroup,
@@ -45,23 +50,33 @@ from geometry.kernel import (
     PatternSpacingError,
     PatternUnreachableError,
     check_pattern_count,
-    circular_pattern,
-    circular_pattern_cut,
-    circular_pattern_placements,
     cut_placed_tools,
     cut_reflected_tools,
     fuse_placed_tools,
     fuse_reflected_tools,
-    linear_pattern,
-    linear_pattern_cut,
-    linear_pattern_placements,
     mirror_cut,
     mirror_union,
     reflect_tools,
     removal_reaches_body,
 )
 from geometry.kernel.boolean_guard import ChainVolume
+from geometry.kernel.cylinder_axis import resolve_cylinder_axis
+from geometry.kernel.edges import resolve_edge_durable
+from geometry.kernel.faces import SubshapeAmbiguousError, SubshapeUnresolvedError
 from geometry.kernel.naming import NameHook, copied_names
+from geometry.kernel.pattern import (
+    MIN_DIRECTION_MAGNITUDE,
+    LinearDirection,
+    PatternParallelError,
+    Placement,
+    canonical_axis_sense,
+    circular_placement,
+    edge_axis,
+    instance_label,
+    linear_placement,
+    pattern_cut,
+    pattern_union,
+)
 from geometry.kernel.types import BodyShape
 
 
@@ -139,88 +154,223 @@ def _mirror_cut_tools(state: EvaluationState) -> list[Solid] | None:
     return _recorded_cut_tools(state)
 
 
+#: A resolved circular axis: a point on it and its direction (world mm).
+_Axis = tuple[tuple[float, float, float], tuple[float, float, float]]
+
+
+def _vec(v: Vec3) -> tuple[float, float, float]:
+    return (v.x, v.y, v.z)
+
+
+def _linear_direction(
+    direction: Vec3,
+    spacing_mm: float,
+    count: int,
+    extent: bool,
+    flip: bool,
+    symmetric: bool,
+) -> LinearDirection:
+    return LinearDirection(_vec(direction), spacing_mm, count, extent, flip, symmetric)
+
+
+def _placement(geometry: PatternGeometry, axis: _Axis | None = None) -> Placement:
+    """The kernel :class:`Placement` of a pattern's params (PATTERN-GRID).
+
+    *axis* is the resolved picked axis of a circular pattern
+    (:func:`_resolve_axis`); without one the typed ``axis_point`` /
+    ``axis_direction`` are the axis. Raises the kernel's ``Pattern*Error``s, which
+    :func:`_evaluate_pattern` maps to ``pattern_*`` codes.
+    """
+    if isinstance(geometry, LinearPatternParamsV1):
+        first = _linear_direction(
+            geometry.direction,
+            geometry.spacing_mm,
+            geometry.count,
+            geometry.distance_type == "extent",
+            geometry.flip,
+            geometry.symmetric,
+        )
+        second = geometry.direction_2
+        return linear_placement(
+            first,
+            None
+            if second is None
+            else _linear_direction(
+                second.direction,
+                second.spacing_mm,
+                second.count,
+                second.distance_type == "extent",
+                second.flip,
+                second.symmetric,
+            ),
+            frozenset((s.i, s.j) for s in geometry.skip),
+        )
+    assert isinstance(geometry, CircularPatternParamsV1)  # closed union
+    point, direction = (
+        axis
+        if axis is not None
+        else (_vec(geometry.axis_point), _vec(geometry.axis_direction))
+    )
+    if geometry.flip:
+        direction = (-direction[0], -direction[1], -direction[2])
+    return circular_placement(
+        point,
+        direction,
+        geometry.angle_deg,
+        geometry.count,
+        frozenset(s.i for s in geometry.skip),
+    )
+
+
+def _total_count(geometry: PatternGeometry) -> int:
+    """Every instance the params ask for, seed and skipped ones included."""
+    if isinstance(geometry, CircularPatternParamsV1):
+        return geometry.count
+    total = 2 * geometry.count - 1 if geometry.symmetric else geometry.count
+    second = geometry.direction_2
+    if second is not None:
+        total *= 2 * second.count - 1 if second.symmetric else second.count
+    return total
+
+
+#: World direction of each origin axis.
+_ORIGIN_AXES: dict[str, Vector] = {
+    "X": Vector(1.0, 0.0, 0.0),
+    "Y": Vector(0.0, 1.0, 0.0),
+    "Z": Vector(0.0, 0.0, 1.0),
+}
+
+
+def _axis_error(code: str, message: str, upstream: uuid.UUID | None) -> FeatureError:
+    return FeatureError(code=code, message=message, upstream_feature_id=upstream)
+
+
+def _picked_axis_line(
+    ref: AxisOriginRef | EdgeSubshapeRef | CylinderFaceAxisRef,
+    state: EvaluationState,
+) -> tuple[Vector, Vector] | FeatureError:
+    """The LINE a picked axis names, resolved against this rebuild's bodies."""
+    if isinstance(ref, AxisOriginRef):
+        return Vector(0.0, 0.0, 0.0), _ORIGIN_AXES[ref.axis]
+    if isinstance(ref, EdgeSubshapeRef):
+        owner = edge_owner_body_id(ref, state)
+        if isinstance(owner, FeatureError):
+            return owner
+        if owner is None:
+            return _axis_error(
+                "subshape_unresolved",
+                "The pattern's axis is a model edge, but no body precedes it.",
+                ref.feature_id,
+            )
+        try:
+            resolved = resolve_edge_durable(
+                state.bodies[owner],
+                ref.selector.signature,
+                tally=state.subshape_tally,
+                face_names=state.body_face_names(owner),
+            )
+        except SubshapeUnresolvedError as exc:
+            return _axis_error("subshape_unresolved", str(exc), ref.feature_id)
+        except SubshapeAmbiguousError as exc:
+            return _axis_error("subshape_ambiguous", str(exc), ref.feature_id)
+        line = edge_axis(resolved.edge)
+        if line is None:
+            return _axis_error(
+                "pattern_bad_axis",
+                "The pattern's axis edge is neither straight nor circular, so it "
+                "defines no axis. Pick a straight edge, a circular edge or a "
+                "cylindrical face.",
+                ref.feature_id,
+            )
+        return line
+    body = state.active_body
+    if body is None:
+        return _axis_error(
+            "subshape_unresolved",
+            "The pattern's axis is a cylindrical face, but there is no body.",
+            ref.anchor.feature_id,
+        )
+    try:
+        return resolve_cylinder_axis(body, ref.signature)
+    except SubshapeUnresolvedError as exc:
+        return _axis_error("subshape_unresolved", str(exc), ref.anchor.feature_id)
+
+
+def _resolve_axis(
+    geometry: PatternGeometry, state: EvaluationState
+) -> _Axis | FeatureError | None:
+    """A circular pattern's picked axis as ``(point, direction)``, or ``None``
+    when it has none (the typed ``axis_point`` / ``axis_direction`` are the axis).
+
+    The pick gives the LINE; its SENSE (which way the ring turns) follows the
+    stored ``axis_direction``, which the dialog writes from the pick, so a
+    circle or cylinder whose kernel orientation flips on rebuild cannot reverse
+    a partial ring. With no usable stored direction the sense is canonical
+    (:func:`~geometry.kernel.pattern.canonical_axis_sense`).
+    """
+    if not isinstance(geometry, CircularPatternParamsV1) or geometry.axis_ref is None:
+        return None
+    line = _picked_axis_line(geometry.axis_ref, state)
+    if isinstance(line, FeatureError):
+        return line
+    point, direction = line
+    if direction.length <= MIN_DIRECTION_MAGNITUDE:
+        return _axis_error("pattern_bad_axis", "The picked axis has no length.", None)
+    direction = direction.normalized()
+    stored = Vector(*_vec(geometry.axis_direction))
+    if (
+        stored.length > MIN_DIRECTION_MAGNITUDE
+        and abs(direction.dot(stored.normalized())) > MIN_DIRECTION_MAGNITUDE
+    ):
+        if direction.dot(stored) < 0:
+            direction = -direction
+    else:
+        direction = canonical_axis_sense(direction)
+    return (point.X, point.Y, point.Z), (direction.X, direction.Y, direction.Z)
+
+
 def _apply_pattern(
     body: BodyShape,
     geometry: PatternGeometry,
     tools: list[Solid] | None,
     copies: list[BodyShape] | None = None,
     chain: ChainVolume | None = None,
+    placement: Placement | None = None,
 ) -> BodyShape:
-    """Dispatch one pattern to its kernel op (linear/circular x union/cut).
+    """Dispatch one ``body``-scope pattern to its kernel op (union or cut).
 
-    ``tools is None`` selects the ADD (union whole-body copies) path — the
-    original behavior, byte-identical; a tool list selects the CUT path
-    (BACKLOG #3). Kept as one funnel so both geometry kinds share the one
-    ``pattern_*`` error mapping in :func:`_evaluate_pattern`.
+    ``tools is None`` selects the ADD (union whole-body copies) path; a tool list
+    selects the CUT path with its vacuous-cut fallback (BACKLOG #3). *placement*
+    defaults to the params' own (no picked axis). A count of 1 is checked before
+    anything else is validated, so a one-instance pattern stays the no-op it
+    always was.
     """
-    if isinstance(geometry, LinearPatternParamsV1):
-        direction = (geometry.direction.x, geometry.direction.y, geometry.direction.z)
-        if tools is not None:
-            return linear_pattern_cut(
-                body, tools, direction, geometry.spacing_mm, geometry.count, chain=chain
-            )
-        return linear_pattern(
-            body,
-            direction,
-            geometry.spacing_mm,
-            geometry.count,
-            copies=copies,
-            chain=chain,
-        )
-
-    assert isinstance(geometry, CircularPatternParamsV1)  # closed union
-    axis_point = (geometry.axis_point.x, geometry.axis_point.y, geometry.axis_point.z)
-    axis_direction = (
-        geometry.axis_direction.x,
-        geometry.axis_direction.y,
-        geometry.axis_direction.z,
-    )
+    check_pattern_count(geometry.count)
+    if _total_count(geometry) == 1:
+        return body
+    where = placement if placement is not None else _placement(geometry)
     if tools is not None:
-        return circular_pattern_cut(
-            body,
-            tools,
-            axis_point,
-            axis_direction,
-            geometry.angle_deg,
-            geometry.count,
-            chain=chain,
-        )
-    return circular_pattern(
-        body,
-        axis_point,
-        axis_direction,
-        geometry.angle_deg,
-        geometry.count,
-        copies=copies,
-        chain=chain,
-    )
+        return pattern_cut(body, tools, where, chain=chain)
+    return pattern_union(body, where, copies=copies, chain=chain)
 
 
 def _pattern_placements(
-    sources: list[BodyShape], geometry: PatternGeometry
+    sources: list[BodyShape],
+    geometry: PatternGeometry,
+    placement: Placement | None = None,
 ) -> list[BodyShape]:
-    """The ``k = 1..count-1`` placements of *sources* — the SAME kernel helpers
-    :func:`_apply_pattern`'s ops use internally (CLAUDE.md DRY), so a recorded
-    contribution can never drift from what the pattern applied."""
-    if isinstance(geometry, LinearPatternParamsV1):
-        direction = (geometry.direction.x, geometry.direction.y, geometry.direction.z)
-        return linear_pattern_placements(
-            sources, direction, geometry.spacing_mm, geometry.count
-        )
-    assert isinstance(geometry, CircularPatternParamsV1)  # closed union
-    axis_point = (geometry.axis_point.x, geometry.axis_point.y, geometry.axis_point.z)
-    axis_direction = (
-        geometry.axis_direction.x,
-        geometry.axis_direction.y,
-        geometry.axis_direction.z,
-    )
-    return circular_pattern_placements(
-        sources, axis_point, axis_direction, geometry.angle_deg, geometry.count
-    )
+    """The placed copies of *sources* — through the SAME :class:`Placement` the
+    ops use (CLAUDE.md DRY), so a recorded contribution can never drift from
+    what the pattern applied."""
+    where = placement if placement is not None else _placement(geometry)
+    return where.apply(sources)
 
 
 def _pattern_contribution(
-    body: BodyShape, geometry: PatternGeometry, tools: list[Solid] | None
+    body: BodyShape,
+    geometry: PatternGeometry,
+    tools: list[Solid] | None,
+    placement: Placement | None = None,
 ) -> RecordedToolGroup:
     """What a SUCCEEDED pattern contributed, as one reflectable group (§4.5).
 
@@ -239,20 +389,39 @@ def _pattern_contribution(
     placement helpers cannot raise here. Locked against drift by
     ``test_recorded_pattern_contribution_reproduces_the_pattern``.
     """
+    if _total_count(geometry) == 1:
+        # Empty, but under the boolean the seed is read from: with a predecessor
+        # cut the no-op pattern "repeats" that cut, and `_body_pattern_seed`
+        # keys the seed off this op. A `fuse` here once made a count-1 pattern
+        # of a hole seed the WHOLE body (review, PATTERN-GRID).
+        return RecordedToolGroup("cut" if tools else "fuse", [])
     if tools is not None:
-        cut_copies = _pattern_placements(list(tools), geometry)
+        cut_copies = _pattern_placements(list(tools), geometry, placement)
         if cut_copies and removal_reaches_body(body, cut_copies):
             return RecordedToolGroup("cut", cut_copies)
-    return RecordedToolGroup("fuse", _pattern_placements([body], geometry))
+    return RecordedToolGroup("fuse", _pattern_placements([body], geometry, placement))
 
 
-def _pattern_count(geometry: PatternGeometry) -> int:
-    """The pattern's TOTAL instance count, whichever geometry kind it is.
+def _body_pattern_seed(
+    state: EvaluationState,
+    body: BodyShape,
+    contribution: RecordedToolGroup,
+    tools: list[Solid] | None,
+    pattern_id: uuid.UUID,
+) -> RecordedToolGroup:
+    """The seed a ``body``-scope pattern repeated, as a group (RESEARCH, PATTERN-GRID).
 
-    Only the error messages of :func:`cut_placed_tools` / :func:`fuse_placed_tools`
-    need it; both members carry ``count``, so this is the one place that says so.
+    The cut path's seed is the predecessor cut's tools, stamped with THAT feature's
+    origin so a selection naming both it and this pattern applies it once. The add
+    path (and the vacuous-cut fallback, which is the add path) repeated the whole
+    pre-pattern body, so the body is the seed.
     """
-    return geometry.count
+    cut_feature = state.last_cut_feature_id
+    if contribution.op == "cut" and tools is not None and cut_feature is not None:
+        source = state.feature_tools.get(cut_feature)
+        names = source.groups[0].names if source and source.groups else []
+        return RecordedToolGroup("cut", list(tools), names, origin=(cut_feature, 0))
+    return RecordedToolGroup("fuse", [body], origin=(pattern_id, -1))
 
 
 def _evaluate_pattern_features(
@@ -261,6 +430,7 @@ def _evaluate_pattern_features(
     active: BodyShape,
     geometry: PatternGeometry,
     pattern_id: uuid.UUID,
+    axis: _Axis | None,
 ) -> FeatureError | list[RecordedToolGroup]:
     """Repeat the RECORDED TOOLS of an explicit feature selection (v2, §3).
 
@@ -298,8 +468,10 @@ def _evaluate_pattern_features(
     group list with the body untouched rather than the "not evaluated" refusal — it
     is a no-op pattern, not an empty selection.
 
-    Returns the PLACED groups it applied (in application order) so the caller can
-    record them for an outer ``features``-scope mirror or pattern to repeat in turn.
+    Returns the SEED groups it repeated followed by the PLACED groups it applied
+    (application order), so an outer ``features``-scope mirror or pattern repeats the
+    whole pattern, seed included, rather than only its copies (RESEARCH,
+    PATTERN-GRID — the December benchmark's 3-of-4 boss grid).
     The active body is replaced only after EVERY selected feature applied, so a
     mid-sequence failure leaves the last-good body untouched (§4.3).
     """
@@ -315,10 +487,14 @@ def _evaluate_pattern_features(
                 upstream_feature_id=ref.feature_id,
             )
 
-    count = _pattern_count(geometry)
-    check_pattern_count(count)
+    check_pattern_count(geometry.count)
+    placement = _placement(geometry, axis)
+    count = placement.total
+    labels = [instance_label(label) for label in placement.labels]
+    seeds: list[RecordedToolGroup] = []
     applied: list[RecordedToolGroup] = []
     generated: list[tuple[Face, str | None]] = []
+    seen: set[tuple[uuid.UUID, int]] = set()
     body = active
     chain = _active_chain(state)
     for feature_id in _selection_in_tree_order(scope.features, state):
@@ -346,10 +522,9 @@ def _evaluate_pattern_features(
                 ),
                 upstream_feature_id=feature_id,
             )
-        for group in record.groups:
-            if not group.tools:
-                continue
-            placed = _pattern_placements(list(group.tools), geometry)
+        for group in _unseen_groups(record.groups, seen):
+            seeds.append(group)
+            placed = placement.apply(list(group.tools))
             if not placed:
                 continue  # count == 1 — the documented no-op, not a refusal
             try:
@@ -378,15 +553,15 @@ def _evaluate_pattern_features(
                     message=str(exc),
                     upstream_feature_id=feature_id,
                 )
-            # The PLACED solids, not the sources: a nested pattern/mirror repeats
-            # what THIS one placed, never the inner feature's own tool.
-            names = placed_names(pattern_id, group, placed)
+            # The PLACED solids are recorded after the seeds: an outer pattern or
+            # mirror repeats the seed AND what this one placed (PATTERN-GRID).
+            names = placed_names(pattern_id, group, placed, labels)
             generated.extend(pair for hook in names for pair in hook)
             applied.append(
                 RecordedToolGroup(group.op, placed, [_names(h) for h in names])
             )
 
-    if count > 1 and not applied:
+    if placement.labels and not applied:
         return FeatureError(
             code="pattern_feature_not_evaluated",
             message=(
@@ -398,7 +573,31 @@ def _evaluate_pattern_features(
 
     if applied:
         state.set_active_body(body, generated, volume=chain.volume)
-    return applied
+    return [*seeds, *applied]
+
+
+def _unseen_groups(
+    groups: Sequence[RecordedToolGroup], seen: set[tuple[uuid.UUID, int]]
+) -> list[RecordedToolGroup]:
+    """The non-empty *groups* not already repeated by this feature, marking them seen.
+
+    A pattern or mirror records its seed groups ahead of its own (RESEARCH,
+    PATTERN-GRID), so a selection that names both a feature and a pattern of it —
+    ``[Hole1, Pattern1]``, the spelling that worked before the seed was recorded —
+    reaches Hole1's group twice. Applying it twice would fuse or cut a coincident
+    copy (a no-op at best, a kernel failure on coincident faces at worst), so each
+    group is applied once, keyed by the ``origin`` its first recorder stamped on it.
+    """
+    fresh: list[RecordedToolGroup] = []
+    for group in groups:
+        if not group.tools:
+            continue
+        if group.origin is not None:
+            if group.origin in seen:
+                continue
+            seen.add(group.origin)
+        fresh.append(group)
+    return fresh
 
 
 def _evaluate_pattern(
@@ -453,13 +652,18 @@ def _evaluate_pattern(
         )
 
     scope = feature.params.scope
+    geometry = feature.params.pattern
+    axis = _resolve_axis(geometry, state)
+    if isinstance(axis, FeatureError):
+        return axis
     tools = (
         None if isinstance(scope, PatternFeaturesScope) else _pattern_cut_tools(state)
     )
+    placement: Placement | None = None
     try:
         if isinstance(scope, PatternFeaturesScope):
             applied = _evaluate_pattern_features(
-                scope, state, active, feature.params.pattern, item.id
+                scope, state, active, geometry, item.id, axis
             )
             if isinstance(applied, FeatureError):
                 return applied
@@ -469,12 +673,15 @@ def _evaluate_pattern(
             return None
         copies: list[BodyShape] = []
         chain = _active_chain(state)
-        patterned = _apply_pattern(active, feature.params.pattern, tools, copies, chain)
+        check_pattern_count(geometry.count)
+        if _total_count(geometry) > 1:
+            placement = _placement(geometry, axis)
+        patterned = _apply_pattern(active, geometry, tools, copies, chain, placement)
     except PatternCountError as exc:
         return FeatureError(code="pattern_bad_count", message=str(exc))
     except PatternSpacingError as exc:
         return FeatureError(code="pattern_bad_spacing", message=str(exc))
-    except PatternDirectionError as exc:
+    except (PatternDirectionError, PatternParallelError) as exc:
         return FeatureError(code="pattern_bad_direction", message=str(exc))
     except PatternAxisError as exc:
         return FeatureError(code="pattern_bad_axis", message=str(exc))
@@ -488,13 +695,19 @@ def _evaluate_pattern(
     # PRE-pattern body (the source the placements were made from), exactly as a cut
     # records its tools from the pre-cut body (FINDINGS #1/#3). Opt-in, so an
     # unreferenced pattern pays neither the placement rebuild nor the retention.
+    labels: tuple[tuple[int, int], ...] = () if placement is None else placement.labels
     generated = body_copy_names(
-        item.id, [f"i{k}" for k in range(1, len(copies) + 1)], state, active, copies
+        item.id,
+        [instance_label(label) for label in labels[: len(copies)]],
+        state,
+        active,
+        copies,
     )
     if item.id in state.tool_scope_ids:
-        contribution = _pattern_contribution(active, feature.params.pattern, tools)
+        contribution = _pattern_contribution(active, geometry, tools, placement)
+        seed = _body_pattern_seed(state, active, contribution, tools, item.id)
         state.set_active_body(patterned, generated, volume=chain.volume)
-        state.record_feature_tool_groups(item.id, [contribution])
+        state.record_feature_tool_groups(item.id, [seed, contribution])
         return None
     state.set_active_body(patterned, generated, volume=chain.volume)
     return None
@@ -589,8 +802,9 @@ def _evaluate_mirror_features(
       feature, so the mirror would be a silent no-op (the no-silent-no-op rule that
       also motivates ``min_length=1``).
 
-    Returns the REFLECTED groups it applied (in application order) so the caller can
-    record them for an OUTER mirror to reflect in turn — a composition of two
+    Returns the SEED groups it reflected followed by the REFLECTED groups it applied
+    (in application order) so the caller can record them for an OUTER mirror to
+    reflect in turn (seed included since PATTERN-GRID) — a composition of two
     reflections is an exact isometry, so ``features: [base, hole, mirror1]`` populates
     all four quadrants exactly (§4.6). The active body is replaced only after EVERY
     selected feature applied, so a mid-sequence failure leaves the last-good body
@@ -608,8 +822,10 @@ def _evaluate_mirror_features(
                 upstream_feature_id=ref.feature_id,
             )
 
+    seeds: list[RecordedToolGroup] = []
     applied: list[RecordedToolGroup] = []
     generated: list[tuple[Face, str | None]] = []
+    seen: set[tuple[uuid.UUID, int]] = set()
     body = active
     chain = _active_chain(state)
     for feature_id in _selection_in_tree_order(scope.features, state):
@@ -637,9 +853,8 @@ def _evaluate_mirror_features(
                 ),
                 upstream_feature_id=feature_id,
             )
-        for group in record.groups:
-            if not group.tools:
-                continue
+        for group in _unseen_groups(record.groups, seen):
+            seeds.append(group)
             try:
                 reflected = reflect_tools(group.tools, plane)
                 if group.op == "cut":
@@ -661,9 +876,9 @@ def _evaluate_mirror_features(
                     message=str(exc),
                     upstream_feature_id=feature_id,
                 )
-            # The REFLECTED solids, not the sources: a nested mirror reflects what
-            # this one placed (§4.6). Retained only when some outer mirror named this
-            # feature — the caller checks the opt-in set before using them.
+            # The REFLECTED solids, recorded after the seeds: a nested mirror
+            # reflects the seed and what this one placed (§4.6, PATTERN-GRID).
+            # Retained only when some outer verb named this feature.
             names = [
                 copied_names(mirror_id, "m", tool, group.names_of(i), image)
                 for i, (tool, image) in enumerate(
@@ -686,7 +901,7 @@ def _evaluate_mirror_features(
         )
 
     state.set_active_body(body, generated, volume=chain.volume)
-    return applied
+    return [*seeds, *applied]
 
 
 def _evaluate_mirror(

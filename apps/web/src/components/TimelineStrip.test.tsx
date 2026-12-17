@@ -125,6 +125,7 @@ interface Options {
 function renderStrip(options: Options = {}) {
   const onMoveRollback = vi.fn();
   const onSelectFeature = vi.fn();
+  const onEditFeature = vi.fn();
   const props = {
     tree:
       options.loading === true
@@ -133,6 +134,7 @@ function renderStrip(options: Options = {}) {
     evaluation: options.evaluation,
     selectedFeatureId: options.selectedFeatureId ?? null,
     onSelectFeature,
+    onEditFeature,
     onMoveRollback,
     busy: options.busy ?? false,
     previewing: options.previewing ?? false,
@@ -140,7 +142,13 @@ function renderStrip(options: Options = {}) {
   const view = render(<TimelineStrip {...props} />);
   const rerender = (next: Partial<typeof props>) =>
     view.rerender(<TimelineStrip {...props} {...next} />);
-  return { ...view, rerender, onMoveRollback, onSelectFeature };
+  return {
+    ...view,
+    rerender,
+    onMoveRollback,
+    onSelectFeature,
+    onEditFeature,
+  };
 }
 
 describe("TimelineStrip — the way", () => {
@@ -220,8 +228,22 @@ describe("TimelineStrip — the way", () => {
 
   it("selecting a chip hands the feature up (it is not a second selection model)", () => {
     const { onSelectFeature } = renderStrip();
-    fireEvent.click(screen.getByTestId("timeline-chip-1"));
+    fireEvent.click(screen.getByTestId("timeline-chip-1"), { detail: 1 });
     expect(onSelectFeature).toHaveBeenCalledWith(FEATURES[1]);
+  });
+
+  it("one click selects, a double-click or the keyboard edits (Fusion's timeline)", () => {
+    const { onSelectFeature, onEditFeature } = renderStrip();
+    const chip = screen.getByTestId("timeline-chip-1");
+    fireEvent.click(chip, { detail: 1 });
+    expect(onEditFeature).not.toHaveBeenCalled();
+    fireEvent.doubleClick(chip);
+    expect(onEditFeature).toHaveBeenCalledWith(FEATURES[1]);
+    onEditFeature.mockClear();
+    onSelectFeature.mockClear();
+    fireEvent.click(chip, { detail: 0 });
+    expect(onEditFeature).toHaveBeenCalledWith(FEATURES[1]);
+    expect(onSelectFeature).not.toHaveBeenCalled();
   });
 
   it("flags an errored feature and strikes a suppressed one", () => {

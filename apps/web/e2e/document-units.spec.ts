@@ -146,7 +146,7 @@ test.describe("document units — inch entry stores canonical mm", () => {
     expect(await persistedDistanceMm(page, partId, token)).toBeCloseTo(50.8, 3);
 
     // Re-open the extrude: its length re-seeds in the document unit → reads "2".
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue("2");
 
     // Founder shot: the document unit selector reads "in" and the extrude length
@@ -164,7 +164,7 @@ test.describe("document units — inch entry stores canonical mm", () => {
       .poll(() => persistedDistanceMm(page, partId, token), { timeout: 30_000 })
       .toBeCloseTo(25.4, 3);
 
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue("1");
 
     // The unit choice persists across a reload (it lives on the document).
@@ -248,7 +248,7 @@ test.describe("document units — inch entry stores canonical mm", () => {
     await unitSelect.selectOption("cm");
     await expect(unitSelect).toHaveValue("cm");
     expect(await persistedDistanceMm(page, partId, token)).toBeCloseTo(10, 3);
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue("1");
 
     await unitSelect.selectOption("in");

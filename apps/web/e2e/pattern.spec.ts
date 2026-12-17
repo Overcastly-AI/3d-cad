@@ -169,7 +169,7 @@ test.describe("pattern founder screenshots", () => {
       });
       await expectRenderedBody(page);
       // Re-open the pattern to show the form, body, and tree in one frame.
-      await page.getByTestId("feature-select-2").click();
+      await page.getByTestId("feature-select-2").dblclick();
       await expect(page.getByTestId("pattern-editor")).toBeVisible();
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/pattern-ui-after-${name}.png`,

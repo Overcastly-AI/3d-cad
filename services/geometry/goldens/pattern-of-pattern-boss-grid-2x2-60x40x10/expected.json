@@ -1,0 +1,29 @@
+{
+  "description": "PATTERN OF A PATTERN KEEPS ITS SEED (December benchmark, enclosure note 5 / top-15 item 7; RESEARCH §30). A 60 x 40 x 10 plate, one 8 x 8 x 5 boss (Extrude) at x,y in [6,14], Pattern1 = features [boss] along +X (spacing 40, count 2), then Pattern2 = features [Pattern1] ALONE along +Y (spacing 20, count 2). Four bosses on a 2 x 2 grid. Before the fix Pattern2 repeated only Pattern1's COPY, so the tree built THREE bosses (the seed boss was not carried to y + 20): volume 24960, every feature ok. That is the exact tree the benchmark built for its four screw bosses.",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values, not recorded harness output (geometry-gates skill). All-planar, so the planar tolerance tier applies.",
+    "plate: 60 x 40 rectangle on XY, extruded 10 = 24000 mm^3, centroid (30, 20, 5).",
+    "boss: 8 x 8 square at x,y in [6,14] on a datum 10 mm above XY (the plate's top), extruded 5 and fused: 320 mm^3, centroid (10, 10, 12.5).",
+    "Pattern1 (features [boss], +X, 40, count 2): a second boss at x in [46,54], y in [6,14].",
+    "Pattern2 (features [Pattern1], +Y, 20, count 2): Pattern1's contribution is its seed (the boss) plus its copy, so BOTH are placed at +20: bosses at y in [26,34] over x in [6,14] and [46,54]. All four are interior to the top face and 32 mm / 12 mm clear of each other.",
+    "volume = 24000 + 4 * 320 = 25280.0 mm^3. The defect's three bosses give 24960.0.",
+    "surface_area = 6800 (plate: 2*2400 + 2*600 + 2*400) + 4 * 160 (each boss adds 4 walls of 8 x 5; its top replaces the 64 mm^2 of top face it covers) = 7440.0 mm^2.",
+    "centroid: x = (24000*30 + 320*(10+50+10+50))/25280 = 30.0; y = (24000*20 + 320*(10+10+30+30))/25280 = 20.0; z = (24000*5 + 1280*12.5)/25280 = 136000/25280 = 5.379746835443038. The defect's body has y = (480000 + 320*(10+10+30))/24960 = 19.871794871794872, which is what moves.",
+    "bounding_box = [0,0,0]..[60,40,15].",
+    "topology: 26 faces = 6 plate + 4 bosses x 5 (4 walls + top). 60 edges = 12 plate + 4 x 12 (4 footprint edges as an inner wire of the top cap, 4 vertical, 4 on the boss top). 1 shell.",
+    "mesh (all-planar): top cap = 4 outer + 16 footprint vertices with 4 holes -> 20 - 2 + 2*4 = 26 triangles; bottom 4 / 2; plate sides 16 / 8; four bosses at (16 + 4) / (8 + 2) each = 80 / 40. Totals 20 + 4 + 16 + 80 = 120 vertices, 26 + 2 + 8 + 40 = 76 triangles."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "ALL-PLANAR tier, reused verbatim from the shipped pattern goldens; no new epsilon. Measured 2026-12-17 (build123d 0.11.1 / OCCT 7.9): volume 3.6e-12, surface_area 0.0, centroid.x 3.6e-15, centroid.y 1.1e-14, centroid.z 8.9e-16, bounds exactly 0.0. Topology and mesh counts are exact-match.",
+  "properties": {
+    "volume": 25280.0,
+    "surface_area": 7440.0,
+    "centroid": { "x": 30.0, "y": 20.0, "z": 5.379746835443038 },
+    "bounding_box": {
+      "min": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "max": { "x": 60.0, "y": 40.0, "z": 15.0 }
+    }
+  },
+  "topology": { "faces": 26, "edges": 60, "shells": 1 },
+  "mesh": { "vertices": 120, "triangles": 76 }
+}

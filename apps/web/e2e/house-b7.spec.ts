@@ -240,7 +240,7 @@ async function edit(
   index: number,
   fields: Record<string, string>,
 ): Promise<void> {
-  await page.getByTestId(`feature-select-${index}`).click();
+  await page.getByTestId(`feature-select-${index}`).dblclick();
   await expect(page.getByTestId("plugin-editor")).toContainText("Edit");
   for (const [name, value] of Object.entries(fields)) {
     const input = page.getByTestId(`plugin-input-${name}`);

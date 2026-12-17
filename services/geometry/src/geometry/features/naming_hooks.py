@@ -114,6 +114,31 @@ def prism_names(
     return hook
 
 
+def region_rank(
+    face: Face, plane: Plane, entities: Sequence[SketchEntity]
+) -> tuple[int, str | None]:
+    """Where one profile region sits in its sketch, for the body it makes
+    (MULTI-PROFILE-EXTRUDE): ``(index, key)``.
+
+    *index* is the smallest sketch-entity index on the region's OUTER boundary
+    (entity-list order, :func:`profile_entities`), so the region drawn first
+    ranks first; *key* is the smallest entity id there (the cap names' rule,
+    :func:`prism_names`). Both ignore the region's holes, so adding a hole
+    changes no body's identity, and both survive a dimension edit, where an
+    area or position order would silently re-point a body when a region
+    grows past another. A boundary edge no entity claims leaves *key*
+    ``None`` and *index* past the end.
+    """
+    order = {
+        entity.id: index for index, entity in enumerate(profile_entities(entities))
+    }
+    ids = _entity_ids(face.outer_wire().edges(), plane, entities)
+    named = [eid for eid in ids if eid is not None]
+    if not named or len(named) != len(ids):
+        return (len(order), None)
+    return (min(order[eid] for eid in named), min(named))
+
+
 def swept_names(
     feature_id: uuid.UUID,
     history: OpHistory,
@@ -222,15 +247,18 @@ def tilted_face_names(history: OpHistory, sources: ShapeNames) -> NameHook:
 
 
 def placed_names(
-    feature_id: uuid.UUID, group: RecordedToolGroup, placed: Sequence[BodyShape]
+    feature_id: uuid.UUID,
+    group: RecordedToolGroup,
+    placed: Sequence[BodyShape],
+    labels: Sequence[str],
 ) -> list[NameHook]:
     """Names for a ``features``-scope pattern's placed tool copies, one hook per
-    copy: ``i<k>:<source face name>``, *k* the instance (1 .. count - 1).
+    copy: ``<label>:<source face name>``, the label naming the instance (``i3``
+    on a row, ``i2j1`` on a grid — :func:`~geometry.kernel.pattern.instance_label`).
 
     *placed* is placement-outer, source-inner (the order
-    :func:`~geometry.kernel.pattern.linear_pattern_placements` and its circular
-    sibling return), so copy *i* is instance ``i // len(tools) + 1`` of tool
-    ``i % len(tools)``.
+    :meth:`~geometry.kernel.pattern.Placement.apply` returns), so copy *i* is
+    instance ``labels[i // len(tools)]`` of tool ``i % len(tools)``.
     """
     tools = group.tools
     if not tools:
@@ -238,7 +266,7 @@ def placed_names(
     return [
         copied_names(
             feature_id,
-            f"i{index // len(tools) + 1}",
+            labels[index // len(tools)],
             tools[index % len(tools)],
             group.names_of(index % len(tools)),
             copy,

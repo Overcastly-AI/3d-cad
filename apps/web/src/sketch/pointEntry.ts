@@ -27,10 +27,19 @@ export interface PointEntryOpening {
   target: EntityPointRef | null;
 }
 
-/** The tools whose every point is a POINT (not a size): typed at any step. */
+/**
+ * The tools whose every point is a POINT (not a size): typed at any step.
+ *
+ * The LINE is not one of them (BENCH-12 shaft note 1). Its first point is a
+ * position, but every later point is the next SEGMENT, and a segment is typed
+ * as its length and angle, in the same L / ∠ cells whether it is the first
+ * segment or the ninth, as Fusion's and SolidWorks' heads-up boxes are. It
+ * used to switch to absolute X / Y after the first segment, which turned
+ * "10 Tab 90 Enter" into a jump to (10, 90). The L / ∠ cells are
+ * `DrawDimensionTag`'s (`dragSizing`).
+ */
 const SEQUENCE_TOOLS: ReadonlySet<SketchTool> = new Set<SketchTool>([
   "point",
-  "line",
   "arc",
   "spline",
 ]);
@@ -38,6 +47,7 @@ const SEQUENCE_TOOLS: ReadonlySet<SketchTool> = new Set<SketchTool>([
 /** The tools that place points at all. */
 const PLACING_TOOLS: ReadonlySet<SketchTool> = new Set<SketchTool>([
   ...SEQUENCE_TOOLS,
+  "line",
   "rect",
   "circle",
 ]);
@@ -46,9 +56,9 @@ const PLACING_TOOLS: ReadonlySet<SketchTool> = new Set<SketchTool>([
  * May a typed coordinate open now, and for what?
  *
  *  - PLACING: a point-placing tool is live. Its first point always; the next
- *    point of a line, arc or spline too. A rectangle's or circle's second
- *    point is its SIZE, which the draw-time size cells own (FB-16), so it is
- *    not offered here.
+ *    point of an arc or spline too. A rectangle's or circle's second point is
+ *    its SIZE, and a line's is its next segment's length and angle: the
+ *    draw-time size cells own those (FB-16), so they are not offered here.
  *  - MOVING: the Select tool holds exactly one point pick that is not the
  *    sketch's own frame nor projected geometry. The cells open on that point.
  *

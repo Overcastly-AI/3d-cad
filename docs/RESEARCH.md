@@ -873,6 +873,61 @@ live open-end marks (`openEnds.ts`, no kernel round trip) never flag a
 projected curve's end but still let it meet a sketch end. Golden
 `extrude-cut-projected-edges-2holes-40x25x10`.
 
+**Project a face, offset a chain (SKETCH-OFFSET-CHAIN, 2026-12-17).** The
+December benchmark's enclosure lip needed a hand-drawn sketch (top-15 item 4,
+enclosure note 3); SolidWorks does it with Convert Entities + Offset
+Entities, Fusion 360 with Project + Offset. Decisions:
+- *A face projects as its edges.* Clicking a face in Project projects the
+  edges of its loops, outer and inner (a prompt toggle keeps the outer loop
+  only); a double-clicked edge projects its loop. Each edge is the existing
+  per-edge projection (one `SketchProjection` per entity, the picked-edge
+  matcher, sick when lost and never moved), which is what SolidWorks'
+  Convert Entities does with a face: one On Edge relation per converted
+  edge. No face reference is stored, so a loop that later GAINS an edge (a
+  new fillet on the rim) does not grow the sketch; the lost edges go sick.
+  The pick is one undoable edit. Onto an offset plane the projection is the
+  same normal projection as before.
+- *An offset is a constraint: `OffsetConstraint` (kind `offset`).* It is a
+  `LinearDimensionConstraint` (driving, named, expression-capable; a driven
+  offset is refused) holding the ordered `source` chain, one copy per source
+  curve in `entities`, and `flip`. Like SolidWorks' offset relation plus its
+  dimension, it lives in the sketch and survives rebuilds. The copies are
+  held FIXED by planegcs (0 DOF, like projected entities); the solver never
+  sees the relation. `solve_with_offsets` places the copies from the chain,
+  solves, places them again from the solved chain, and re-solves while they
+  move (at most 4 solves; a chain of fixed curves, the projected rim,
+  settles in one). Rejected: offset as planegcs constraints (parallel plus
+  distance per line, concentric plus a radius DIFFERENCE per arc, which
+  planegcs has no constraint for, and the join topology would have to be
+  encoded and could change with the distance).
+- *Sides and joins follow SolidWorks and Fusion.* A closed chain offsets
+  outward by default, an open one to the left of its direction (the clicked
+  curve's own direction); Flip takes the other side. Tangent joins meet as
+  computed; a sharp corner is extended or trimmed to where the two offset
+  supports (an infinite line, a full circle) cross, the crossing nearest the
+  two loose ends, so a rectangle stays a rectangle; an arc stays concentric.
+  We do not insert arcs at convex corners: SolidWorks, Fusion, Onshape and
+  AutoCAD all keep the sharp corner. One copy per source curve keeps the
+  association 1:1.
+- *Sick, never moved.* A collapsed arc or segment (radius or length to zero,
+  or reversed), two offsets that no longer meet, a chain no longer joined
+  end to end, or a copy of a different kind leaves every copy at its stored
+  coordinates, the sketch `ok`, and `SolvedSketch.offsets` (absent when the
+  sketch has no offset, so every existing payload is byte-identical) says
+  why. A deleted source or copy drops the constraint (the web's reconcile),
+  leaving free curves.
+- *One computation.* `POST /sketch/offset-chain` (the Offset tool's live
+  preview and its commit) and every solve call the same
+  `geometry.sketch.offset_chain.offset_curves`. The chain a click selects is
+  every curve of the clicked one's construction flag joined end to end
+  (1e-4 mm, the profile wire tolerance), stopping where three or more ends
+  meet. "Make the chain construction" on commit is SolidWorks' "Construction
+  geometry: Base geometry".
+Golden `revise-width-lip-offset-projected-rim-130x80x35`: the rim's 16 edges
+projected, the outer 8 as construction and offset 1 mm inward, extruded
+1.5 mm, then only the base width retyped 120 -> 130; the closed form agrees
+to 2e-10 mm^3 and an independent build123d `offset_2d` build to the same.
+
 **Hole names (HOLE-NAMES, 2026-10-08).** EDGE-REF-CONCENTRIC left a
 resized hole's chamfered rim with no tier that could follow it: the geometric
 tiers keep a circle's radius and Hole faces had no name. Fusion 360 keeps a
@@ -1224,6 +1279,116 @@ flange and corner relief still merge twice (BACKLOG note).
 
 Step 1 bought 3.7 s at N=200 (12.6 %), against the ~15 % estimated. The
 remaining target is PERF-REBUILD-LOCAL's (step 4, under 10 s).
+
+### 15b. PERF-REBUILD-LOCAL: a local boolean instead of BRepFeat (2026-12-17)
+
+Step 4 planned `BRepFeat_MakeCylindricalHole` and `BRepFeat_MakePrism`. The
+benchmark is now committed (`services/geometry/bench/rebuild_bench.py`: one
+child process per sample, `--mode warm|fresh`, `--against PYTHONPATH` for an
+interleaved A/B). A profile of `housing_tree(200)` decided against the plan.
+
+- **Why not BRepFeat.** On the 442-face tray at N=200 a whole-body cut costs
+  ~88 ms. Its pave filler (the intersection) is only ~11 ms. The rest is
+  `BOPAlgo_Builder`'s build phase (`FillImagesSolids`, `BuildSplitSolids`),
+  which walks every face of the body. `BRepFeat_MakeCylindricalHole` measured
+  96 ms on the same hole: `BRepFeat_Form` ends in the same whole-solid builder,
+  so it costs O(faces) too and the plan would not have bought anything.
+- **What was built: `kernel/local_boolean.py`.** For one tool solid against a
+  one-shell body, it picks the body faces whose bounding box (no
+  triangulation, 1e-3 mm margin) meets the tool's box. When that is at most
+  half the body, it runs General Fuse on those faces and the tool only. Each
+  split piece is classified by an interior point (`PointInFace`) against the
+  other solid (`BRepClass3d_SolidClassifier`, 1e-7). Same-domain pieces are
+  found by `IsSame` between body and tool images and kept or dropped by
+  orientation, as `BOPAlgo_BOP` does. The kept pieces and the untouched faces
+  are sewn back by shared edges into one shell. The shell must pass
+  `BRepCheck_Shell` (closed, oriented), every edge must have exactly two face
+  uses, and the faces must form one connected set. The merge is the same
+  `UnifySameDomain(True, True, True)` with internal edges off that build123d
+  runs. A Hole's pocket (the material it removed) comes from the removed body
+  pieces plus the tool pieces inside the body, so the hole needs no second
+  `common`.
+- **Soundness: it refuses rather than guesses.** It returns None, and the
+  caller runs the old whole-body path, when any of these hold: no face
+  touched; more than half touched; the body or tool has more than one shell
+  (a void); General Fuse reports an error or a warning; a cut removes nothing;
+  the result is not one closed, oriented, two-manifold connected shell (a
+  severing cut, a tool that swallows the body, face-only contact); or any
+  exception. Faces whose box misses the tool's box cannot meet the tool, so
+  they pass through unchanged, as they do in the whole-body boolean.
+  `tests/test_local_boolean.py` checks 11 shapes and a seeded sweep of 40
+  random tools against the whole-body boolean: face, edge and solid counts,
+  and volume, area and centroid at rel 1e-9. It also checks the 7 refusal
+  cases and determinism. `LOFT_LOCAL_BOOLEAN=0` turns the path off.
+- **Where it runs.** `combine_body_measured` (the in-chain add and cut of
+  extrude, revolve and friends) and `hole._cut_drill`, for single-lump tools
+  on a `Solid` body. The `boolean` feature, mirror and pattern keep the
+  whole-body path. The `removal_reaches_body` probe (a whole-body `common`) is
+  skipped when the local path answered, because a local cut that removed
+  something reaches the body by construction.
+- **Stored picks.** The local result keeps the whole-body result's topology,
+  so face and edge names resolve as before. 197 goldens were fingerprinted
+  against the base (glb and json sha, volume, topology, statuses), plus
+  `housing_tree` 29/100/200 and `heat_sink_tree` 32/128. 0 topology or
+  status changes. 40 change GLB or JSON bytes only,
+  with volumes equal to 6e-16 relative, except
+  `revise-hub-d44-blade-root-fillet` at 5.6e-13. The bytes move because the
+  shell's face order moves: the local result keeps the body's face order and
+  appends the new faces, where OCCT's whole-body builder reorders the shell.
+  Face order is not a contract (picks resolve by signature and name, and a tie
+  is refused rather than taken by index); one test that picked "the first
+  face over 5000 mm²" now picks by normal. No `expected.json` was re-recorded
+  and no tolerance was touched.
+- **The 50x rotate that never finished.** This was ours. A body-scope
+  `circular_pattern` copies the whole body, and an axisymmetric hub's copies
+  coincide with the body face for face. OCCT's union handles N coincident
+  copies of the same faces as N² same-domain pairs: 24 copies took 5.6 s, 50
+  took 90.4 s (0.98 s in features scope). Fusing one copy at a time is no
+  better (7.3 s at 24). The fix (`pattern._trimmed`) cuts each copy by the
+  body before the union. B ∪ C = B ∪ (C \ B), so the result is the same set;
+  only the leftover blade reaches the union. 50 copies now take 2.2 s with the
+  same 203 faces and the hand-derived volume
+  400π·10 + 50·6·(82 − (√399 + 400·asin(0.05))) = 25171.37249 mm³
+  (`tests/test_rebuild_local_tripwire.py`). The trimmed union changed bytes
+  only on `pattern-linear-3x-bar` and `revise-hub-d44-blade-root-fillet`, with
+  identical volumes.
+- **The 24x loft-cut gear, 3.6-19 s.** This is not a bug of ours. Reproduced
+  in process: with 2 sections it takes 6.1 s and with 5 sections 11.1 s (load
+  ~8), and the faces go from 146 to 506. ~41 % is OCCT's variadic B-spline cut
+  and 25-29 % is the final adaptive `volume_properties` at
+  `VOLUME_EPS = 1e-10` (a deliberate accuracy choice, §15). Admission is
+  ~10 % and naming ~9 %. The range is the section count times host load.
+- **Measured.** `rebuild_bench.py`, base a68d32c8 (its sources by
+  `git archive`, same venv) and this change interleaved, 3 runs each. Warm =
+  a running service, fresh = a new process. The host was shared with other
+  builders. The first A/B ran before the pattern trim at load ~9. The final
+  one ran at load 18-25 with memory pressure, so its outliers (76 s, 303 s)
+  are the host, not the code:
+
+| median (min..max)  | base, load ~9        | local, load ~9       | base, load ~20        | final, load ~20       |
+| ------------------ | -------------------- | -------------------- | --------------------- | --------------------- |
+| N=100 warm         | 4.54 (4.53..5.75) s  | 4.38 (4.27..5.09) s  | 11.39 (11.15..12.19) s | 9.12 (6.94..76.84) s  |
+| N=200 warm         | 21.79 (15.80..24.15) s | 15.68 (12.95..16.84) s | 45.31 (37.11..46.62) s | 33.84 (27.35..36.68) s |
+| N=100 fresh        |                      |                      | 20.40 (17.13..22.77) s | 18.57 (15.10..19.85) s |
+| N=200 fresh        |                      |                      | 53.23 (42.16..125.98) s | 46.56 (43.85..303.55) s |
+
+  On an idle host the base took 7.26 s (7.15..7.35) at N=100 and 18.93 s
+  (17.66..19.39) at N=200 fresh. At N=200 the change saves about a quarter
+  (warm 21.8 -> 15.7 s at load 9, 45.3 -> 33.8 s at load 20); at N=100 it is
+  within the spread. Neither 10 s at N=200 nor 3 s at N=100 is reached.
+- **What stands in the way of 10 s / 3 s.** Every feature still pays several
+  whole-body O(faces) passes that the local boolean does not touch. At N=200,
+  with the local path, a hole costs ~114 ms: General Fuse 32 %, the whole-body
+  `UnifySameDomain` 19 % (not idempotent, so it cannot be limited to the
+  touched faces, §15a), face resolve 25 % (`_planar_cores` integrates every
+  planar face) and admission 11 %. A fillet costs ~226 ms (edge enumeration,
+  `clean_shape`, admission, isolation). Pattern costs 110 ms and mirror 97 ms.
+  Rung forks cost 0.84 s and publish (tessellation, the adaptive volume) about
+  1.8 s. At N=100 the shell is 0.28 s, 6 fillets 0.8 s and publish 0.56 s, and
+  a fresh process adds about 3 s of first-call cost (blend server spawn, lazy
+  imports). Reaching 3 s at N=100 would need incremental face naming,
+  admission and merging scoped to the touched faces, which means re-proving
+  that the result equals OCCT's whole-body answer for each one.
 
 ## 16. Shell corners: sharp by default, rounded where stored
 
@@ -4307,3 +4472,172 @@ reads what it opened with (ValueField's session seed, the dimension box's
 stored expression, the parameter row's stored text, the pattern's
 `spacingSeed`); a pattern spacing written out reopens looking as typed
 (`11 15/32 mm`), and is still sent as stored. No wire change.
+
+## 30. Feature patterns: the seed, two directions, picked axes (PATTERN-GRID)
+
+From the December 2026 benchmark (top-15 item 7, enclosure note 5, shaft
+note 8).
+
+**A pattern of a pattern includes the seed.** `Pattern2 = features
+[Pattern1]` used to repeat only Pattern1's copies, so a 2 x 2 boss grid
+came out with three bosses and every feature `ok` (wrong geometry, blocking).
+A pattern's or mirror's recorded contribution is now its seed groups (the
+groups of the features it repeated, unplaced) followed by its own placed
+groups. A `body`-scope pattern's seed is the predecessor cut's tool on the
+cut path and the pre-pattern body on the add path. Each group carries an
+`origin` (the feature that first applied it, and its index there), and a
+pattern or mirror applies each origin once, so `[Hole1, Pattern1]`, the
+spelling Fusion users learn ("select the seed and the pattern"), gives the
+same body as `[Pattern1]` alone instead of cutting a coincident copy. The
+same holds for a mirror of a mirror or of a pattern: naming the inner
+feature alone now reflects its seed too. Persisted documents that named an
+inner pattern or mirror without its seed change geometry; that is the fix.
+Golden: `pattern-of-pattern-boss-grid-2x2-60x40x10`.
+
+**Two directions (a grid).** A linear pattern takes an optional
+`direction_2` with the same fields as the first direction, as SolidWorks'
+Linear Pattern (Direction 2) and Fusion's Rectangular Pattern do. Instance
+`(i, j)` sits `i` steps along direction 1 plus `j` along direction 2. Per
+direction:
+
+- `distance_type`: `spacing` (the step between neighbours, the default) or
+  `extent` (seed to last instance, step = extent / (count - 1)); Fusion's
+  Distance Type.
+- `flip`: reverse the direction.
+- `symmetric`: `count - 1` copies on each side of the seed (2 count - 1
+  along that direction), with the spacing or extent per side. Fusion's
+  Symmetric direction type reads Quantity and Distance per side the same
+  way.
+
+Parallel directions are `pattern_bad_direction` (the grid would collapse
+onto a row). The work bound is the product of both directions' instance
+counts (symmetric sides included), a parse-time 422 past 500.
+
+**Skip instances.** `skip` lists `(i, j)` indices to leave out (SolidWorks'
+Instances to Skip, Fusion's suppressed instances in the preview). The seed
+`(0, 0)` and duplicates are 422s; an index past the current count names no
+instance and is ignored, so lowering a count never breaks the feature.
+Circular patterns take `skip` by `i` alone.
+
+**Picked circular axis.** `axis_ref` names the axis by a pick: an origin
+axis, a model edge (a straight edge's line, or a circular edge's centre and
+plane normal) or a cylindrical face's axis, as Fusion, SolidWorks and
+Onshape all allow. It is resolved on every rebuild, so the ring follows the
+part, and it replaces `axis_point`. The LINE comes from the pick; the SENSE
+(which way a partial ring turns) comes from the stored `axis_direction`,
+which the dialog writes from the pick, because a circle's or cylinder's
+kernel orientation can reverse on an upstream edit. A cylindrical face is
+matched by its axis line alone (parallel within 1e-9, coincident within the
+kernel's 1e-4 mm), not its radius or centroid: a diameter or depth edit
+keeps the pick, and coaxial faces name the same axis, so matches are never
+ambiguous. A pick that no longer resolves is `subshape_unresolved`, never a
+fallback to the typed axis. The overlay reports each cylindrical face's
+signature for the dialog to store.
+
+**Placements as data.** The kernel builds one `Placement` (an ordered list
+of rigid transforms with their `(i, j)` labels) and every path places
+through it: the body add and cut paths, the `features` path and the
+recorded contribution. A single row with no skip enumerates `k = 1 .. n-1`
+with the old arithmetic and labels (`i<k>`), so every shipped pattern is
+byte-identical; grid copies are labelled `i<i>j<j>` (`m` for minus).
+
+All of it is additive on the wire (defaults that read as before, omitted
+from the stored params while they hold the default), so stored patterns load
+and re-serialize unchanged with no `param_version` bump. Goldens:
+`pattern-grid-holes-4x3-skip-2-100x80x10`,
+`pattern-grid-bosses-flip-extent-symmetric-100x60x10`,
+`pattern-circular-axis-cylinder-face-270-60x60x10`.
+## 30. Extrude: several regions in one feature (MULTI-PROFILE-EXTRUDE)
+
+Fusion 360 and SolidWorks let one extrude take several closed areas of a
+sketch (Fusion's multi-profile selection, SolidWorks' Selected Contours).
+Loft's cut already took them (§4.3, a ring of lightening holes); the add
+refused them as `profile_unsupported`. The decisions:
+
+- **Regions.** A region is one outer loop and the loops strictly inside it
+  (its holes), found by the cut's existing partition
+  (`geometry.kernel.extrude._group_regions`). One region builds exactly as
+  before: every extrude golden's GLB is byte-identical (71 checked).
+- **Join** fuses each region into the active body, in the order the regions
+  were drawn. A region that lands clear of the body would float as a second
+  lump, which the in-chain add has always refused; it is now its own code,
+  `join_off_body`, naming the region ("Region 2 of 8"). Fusion would quietly
+  make it a new body; Loft asks the user to say so (New Body), so a Join
+  never changes the body count.
+- **New Body**, and the first body of a part whatever the operation, makes
+  ONE BODY PER REGION, as Fusion and SolidWorks do. Body identity (§MB-0) is
+  the creating feature's id, so the region drawn first (the smallest
+  sketch-entity index on its outer loop) keeps the feature id, and each other
+  region is `uuid5(feature id, "region:" + its smallest entity id)`. Both keys
+  survive dimension edits, a new region and a new hole; an area or position
+  order would re-point a body (and its rename and material) when one region
+  grows past another. A one-region extrude's body id is unchanged.
+- **Crossing or touching regions** are refused for an add
+  (`profile_unsupported`, "cross or touch", exact OCCT wire distance against
+  the profile wire tolerance): they would make overlapping bodies, or a Join
+  whose result depends on the order. Fusion splits such a sketch into its
+  smaller areas; that is a sketch-region feature of its own. A cut still takes
+  them (it removes their union).
+- **Cut** keeps its rule: every region must remove material
+  (`cut_removed_nothing`).
+- Known limits (BACKLOG notes): a region body after the first is not a
+  feature, so Objects To Cut lists, Boolean operands and body renames, which
+  key a body by a feature id, cannot name it yet ("all" still cuts it); a
+  features-scope mirror of a New Body multi-region extrude reflects nothing.
+
+## 31. Extrude end conditions (EXTRUDE-EXTENTS)
+
+`ExtrudeParamsV1.extent` gains four values, following SolidWorks' End
+Conditions and Fusion 360's Extent types; `distance_mm` stays on the row,
+unused, so switching back restores it. Stored rows dump unchanged: the default
+extent and an absent `to_face` are not serialized. The kernel is
+`geometry.kernel.extrude_until`.
+
+- **`through_all`, `through_all_both`: cut only** (an add has nothing to go
+  through; Fusion offers All for cuts, SolidWorks Through All likewise). The
+  prism runs from the sketch plane (Both: from behind every body) past the box
+  of every current body plus a margin (1 mm + 1 % of the box diagonal). The
+  depth is measured at every rebuild, never stored, so a cut stays through
+  when the part grows. The margin cannot change a result: the cap lies outside
+  all material. Through All into empty space is `cut_removed_nothing`.
+- **`to_next`** (SolidWorks Up To Next): along `direction` to the next face.
+  An add stops where the profile first ENTERS a body, a cut where it first
+  LEAVES material, so a cut sketched outside a tube opens the near wall only.
+  The end is found by casting rays (OCCT `BRepIntCurveSurface_Inter`) from
+  sample points of the profile (a 5 x 5 UV grid of its interior and 8 points
+  per boundary edge moved 1e-3 mm inside), classifying each crossing by the
+  face's oriented normal. The whole profile must meet one end: faces on one
+  plane (a square plane makes a plain prism of the exact depth; a tilted one
+  trims a longer prism), or a single curved face (the prism is split by it,
+  keeping the piece that holds the profile). The rays only choose the end;
+  they never size the prism. The samples miss the profile's corners, so a
+  tilted plane is reached at the depth of the profile box's farthest corner
+  (as To Face measures it), and the prism split by a curved face runs past the
+  box of the profile and that face together. Sizing from the sampled hits
+  left a flat cap patch where a plane rose toward a corner (golden
+  `extrude-to-next-diagonal-tilt-30deg-square-100`). Anything else, or a
+  sample that meets nothing, is `extent_no_next`. Limit: a feature thinner than the sample
+  spacing can be missed; SolidWorks has the same "intercepts the entire
+  profile" rule.
+- **`to_face`**: to the plane of `to_face`, a picked planar face, a datum or an
+  origin plane, resolved through the midplane side's funnel (the stable-
+  reference path; a face pick carries its signature and history name). A face
+  is taken as its whole plane (Onshape's planar Up To Face; Fusion's To Object
+  with faces extended). The extrude goes toward whichever side the plane lies
+  on (Fusion's To Object), so `direction` changes no geometry, and a picked
+  face smaller than the profile is extended to its plane rather than refused
+  (product call, following Fusion; golden
+  `extrude-to-face-picked-top-block-20x20x30-post-r5` puts the profile wholly
+  outside the picked face). A plane parallel
+  to the extrusion, or one that meets the profile itself (OCCT section of
+  face and plane), is `extent_face_unreachable`.
+- Every extent applies per region, so a multi-region extrude (§30) takes
+  them too. The legacy twist stays one-sided only (422).
+- A trimmed (tilted or curved) end has no face names yet; a plain prism
+  keeps the blind extrude's names (`side:<entity>`, `start`, `end`).
+- Measured accuracy: the To Face golden's elliptical top re-integrates
+  -1.56e-7 mm^2 through STEP, as a plain build123d prism split by the plane
+  does; its round-trip bound is 1e-6. On faces bounded by a cylinder-cylinder
+  intersection, build123d's default volume rule is off by about 5e-3 mm^3
+  (the precise rule agrees with the analytic value to 1e-7), which is why the
+  curved To Next test integrates with `BRepGProp` at 1e-9.

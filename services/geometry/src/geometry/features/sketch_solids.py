@@ -13,6 +13,7 @@ active body for a cut stored without ``cut_bodies``).
 import uuid
 
 from build123d import Face, Plane, Solid, Vertex, Wire
+from loft_wire.extrude_extent import UNTIL_EXTENTS
 from loft_wire.features import (
     EvaluatedFeatureInput,
     ExtrudeFeature,
@@ -29,13 +30,15 @@ from loft_wire.sketch import Point2D
 from geometry.features.cut_scope import cut_one_tool, cut_scoped_bodies
 from geometry.features.datum_sketch import (
     _profile_build_error,
+    _resolve_plane_side,
     _resolve_profile_face,
     _resolve_profile_faces,
     _resolve_solved_profile,
 )
-from geometry.features.naming_hooks import prism_names, swept_names
+from geometry.features.naming_hooks import prism_names, region_rank, swept_names
 from geometry.features.state import (
     EvaluationState,
+    InvalidBodyError,
     _add_body,
 )
 from geometry.kernel import (
@@ -43,6 +46,7 @@ from geometry.kernel import (
     AxisNotInSketchPlaneError,
     BooleanError,
     CutRemovedNothingError,
+    DisjointAddError,
     LoftError,
     NoAxisError,
     PathCornerError,
@@ -58,6 +62,7 @@ from geometry.kernel import (
     build_path_wire,
     build_revolve_profile_face,
     check_axis_clears_profile,
+    check_regions_apart,
     combine_body_measured,
     extrude_face,
     loft_sections,
@@ -67,6 +72,14 @@ from geometry.kernel import (
     symmetric_start,
     twisted_extrude_face,
     twisted_sweep_face,
+)
+from geometry.kernel.extrude_until import (
+    ExtentFaceUnreachableError,
+    ExtentNoNextError,
+    UntilSolid,
+    through_all,
+    to_next,
+    to_plane,
 )
 from geometry.kernel.naming import NameHook, OpHistory
 from geometry.kernel.sweep_check import SweepSelfIntersectingError
@@ -86,32 +99,245 @@ def _evaluate_extrude(
     feature = item.feature
     assert isinstance(feature, ExtrudeFeature), "registry dispatches on type='extrude'"
     params = feature.params
-    # A symmetric extrude starts half its depth behind the sweep and runs the
-    # whole depth in the row's own sense (`symmetric_start`): the same solid
-    # either way, with `start`/`end` on the sides `direction` names.
-    symmetric = params.extent == "symmetric"
     reverse = params.direction == "reverse"
 
     if params.operation == "cut":
         return _evaluate_extrude_cut(item.id, params, state, reverse)
 
-    # ADD: a single closed region (one loop, or one outer boundary + interior
-    # holes). N disjoint loops would be N separate solids — multi-body, which
-    # Loft does NOT support — so build_profile_face keeps rejecting them as
-    # ``profile_unsupported``; the multi-region relaxation is CUT-only below.
-    resolved = _resolve_profile_face(params.profile, state)
+    # ADD: one closed region (one loop, or one outer boundary + interior
+    # holes) takes the single-region path, unchanged; several disjoint regions
+    # take _evaluate_extrude_regions (MULTI-PROFILE-EXTRUDE).
+    resolved = _resolve_profile_faces(params.profile, state)
     if isinstance(resolved, FeatureError):
         return resolved
-    face, plane, solved = resolved
-    if symmetric:
-        face, plane = symmetric_start(face, plane, params.distance_mm, reverse)
-
-    history = OpHistory()
-    tool = _extrude_tool(face, plane, params, reverse, history)
-    if isinstance(tool, FeatureError):
-        return tool
-    generated = prism_names(item.id, history, plane, solved.entities, region=False)
+    faces, plane = resolved
+    if len(faces) > 1:
+        return _evaluate_extrude_regions(item.id, params, state, faces, plane, reverse)
+    built = _region_tools(item.id, params, state, faces, plane, reverse, region=False)
+    if isinstance(built, FeatureError):
+        return built
+    (tool,), (generated,) = built
     return _add_body(item, state, tool, merge=params.merge, generated=generated)
+
+
+def _region_tools(
+    feature_id: uuid.UUID,
+    params: ExtrudeParamsV1,
+    state: EvaluationState,
+    faces: list[Face],
+    plane: Plane,
+    reverse: bool,
+    *,
+    region: bool,
+) -> tuple[list[Solid], list[NameHook]] | FeatureError:
+    """The solid each profile region sweeps to under the row's ``extent``, and
+    its naming hook, in the order of *faces*.
+
+    THE one extent switch for the add, the multi-region add and the cut.
+    ``one_side`` and ``symmetric`` build exactly as before (a symmetric
+    extrude starts half its depth behind the sweep and runs the whole depth
+    in the row's own sense, :func:`symmetric_start`). The other four
+    (EXTRUDE-EXTENTS) ask :mod:`geometry.kernel.extrude_until` per region: a
+    plain prism keeps a blind extrude's names, a trimmed one has none yet.
+    """
+    solved = state.solved_sketches[params.profile.feature_id]
+    if params.extent in UNTIL_EXTENTS:
+        return _until_tools(feature_id, params, state, faces, plane, reverse, region)
+    if params.extent == "symmetric":
+        # Every region slides by the same half depth; `plane` slides once, last.
+        faces = [
+            symmetric_start(f, plane, params.distance_mm, reverse)[0] for f in faces
+        ]
+        half = params.distance_mm / 2.0
+        plane = plane.offset(half if reverse else -half)
+    tools: list[Solid] = []
+    hooks: list[NameHook] = []
+    for face in faces:
+        history = OpHistory()
+        tool = _extrude_tool(face, plane, params, reverse, history)
+        if isinstance(tool, FeatureError):
+            return tool
+        tools.append(tool)
+        hooks.append(
+            prism_names(feature_id, history, plane, solved.entities, region=region)
+        )
+    return tools, hooks
+
+
+def _until_tools(
+    feature_id: uuid.UUID,
+    params: ExtrudeParamsV1,
+    state: EvaluationState,
+    faces: list[Face],
+    plane: Plane,
+    reverse: bool,
+    region: bool,
+) -> tuple[list[Solid], list[NameHook]] | FeatureError:
+    """:func:`_region_tools` for Through All, To Next and To Face.
+
+    Through All and To Next measure against every current body (Fusion's All
+    goes through the whole part); To Face resolves its target through the
+    midplane side's funnel (:func:`_resolve_plane_side`: an origin plane, a
+    datum, or a picked planar face by its stable reference)."""
+    solved = state.solved_sketches[params.profile.feature_id]
+    bodies = list(state.bodies.values())
+    target: Plane | None = None
+    if params.extent == "to_face":
+        assert params.to_face is not None  # the wire requires it with to_face
+        resolved = _resolve_plane_side(params.to_face, state, role="To Face")
+        if isinstance(resolved, FeatureError):
+            return resolved
+        target = resolved
+    elif params.extent == "to_next" and not bodies:
+        return FeatureError(
+            code="extent_no_next",
+            message="To Next needs a body to extrude up to; there is none yet.",
+        )
+    tools: list[Solid] = []
+    hooks: list[NameHook] = []
+    for face in faces:
+        try:
+            if params.extent == "to_face":
+                assert target is not None
+                until = to_plane(face, plane, target)
+            elif params.extent == "to_next":
+                until = to_next(
+                    face, plane, reverse, bodies, leaving=params.operation == "cut"
+                )
+            else:
+                both = params.extent == "through_all_both"
+                until = through_all(face, plane, reverse, bodies, both=both)
+        except ExtentNoNextError as exc:
+            return FeatureError(code="extent_no_next", message=str(exc))
+        except ExtentFaceUnreachableError as exc:
+            return FeatureError(code="extent_face_unreachable", message=str(exc))
+        if isinstance(until, UntilSolid):
+            tools.append(until.solid)
+            hooks.append(())
+            continue
+        history = OpHistory()
+        tools.append(
+            extrude_face(
+                until.face, until.plane, until.distance, until.reverse, history=history
+            )
+        )
+        hooks.append(
+            prism_names(
+                feature_id, history, until.plane, solved.entities, region=region
+            )
+        )
+    return tools, hooks
+
+
+def region_body_id(feature_id: uuid.UUID, key: str | None, place: int) -> uuid.UUID:
+    """The body id of a NEW BODY extrude's region after the first.
+
+    The first region (the one drawn first, :func:`region_rank`) keeps the
+    feature's own id, so a one-region extrude's body, and the body a user had
+    before drawing a second region, keep their identity, renames and material.
+    Each other region is a UUIDv5 of the feature and its smallest entity id:
+    the same sketch gives the same ids on every rebuild and server, and an
+    edit that keeps the region's entities keeps its body (and its name). A
+    region with an unclaimed edge falls back to its place in that order.
+    """
+    tag = f"region:{key}" if key is not None else f"region#{place}"
+    return uuid.uuid5(feature_id, tag)
+
+
+def _evaluate_extrude_regions(
+    feature_id: uuid.UUID,
+    params: ExtrudeParamsV1,
+    state: EvaluationState,
+    faces: list[Face],
+    plane: Plane,
+    reverse: bool,
+) -> FeatureError | None:
+    """ADD several disjoint profile regions in one extrude (MULTI-PROFILE-EXTRUDE).
+
+    Fusion 360 and SolidWorks pick several closed areas for one extrude:
+
+    * **Join** (``merge`` with an active body) fuses every region into the
+      active body. Each region must meet the body: one that lands clear of it
+      would float as a separate lump, so it is ``join_off_body`` naming the
+      region (Fusion makes such a region a new body; the user should say so).
+    * **New Body** (``merge=False``), or the first body of the part, makes ONE
+      BODY PER REGION, as both do. Bodies are created in the order the regions
+      were drawn; ids per :func:`region_body_id`. The first stays active.
+
+    Regions that cross or touch are refused (:func:`check_regions_apart`).
+    The state changes only once every region succeeded (§4.3).
+    """
+    solved = state.solved_sketches[params.profile.feature_id]
+    try:
+        check_regions_apart(faces)
+    except ProfileUnsupportedError as exc:
+        return _profile_build_error(exc, params.profile.feature_id)
+    ranks = [region_rank(face, plane, solved.entities) for face in faces]
+    order = sorted(range(len(faces)), key=lambda i: (ranks[i][0], i))
+    built = _region_tools(
+        feature_id,
+        params,
+        state,
+        [faces[i] for i in order],
+        plane,
+        reverse,
+        region=True,
+    )
+    if isinstance(built, FeatureError):
+        return built
+    tools, hooks = built
+    generated = [pair for hook in hooks for pair in hook]
+
+    body_id = state.active_body_id
+    if params.merge and body_id is not None:
+        body = state.active_body
+        assert body is not None
+        volume = state.body_volume(body_id)
+        for place, tool in enumerate(tools):
+            try:
+                fused = combine_body_measured(body, tool, "add", body_volume=volume)
+            except DisjointAddError:
+                return FeatureError(
+                    code="join_off_body",
+                    message=(
+                        f"Region {place + 1} of {len(tools)} does not touch the "
+                        "body, so Join would leave it floating. Move it onto the "
+                        "body, or extrude the regions as New Bodies."
+                    ),
+                )
+            except BooleanError as exc:
+                return FeatureError(code="boolean_failed", message=str(exc))
+            body, volume = fused.shape, fused.volume
+        state.set_active_body(body, generated, volume=volume)
+        state.record_feature_tools(feature_id, "fuse", list(tools), generated)
+        return None
+
+    ids = [
+        feature_id if place == 0 else region_body_id(feature_id, ranks[i][1], place)
+        for place, i in enumerate(order)
+    ]
+    saved = (
+        dict(state.bodies),
+        dict(state.topo_names),
+        dict(state.body_volumes),
+        state.active_body_id,
+    )
+    try:
+        for body, tool, hook in zip(ids, tools, hooks, strict=True):
+            state.start_body(body, tool, hook)
+    except InvalidBodyError:
+        state.bodies, state.topo_names, state.body_volumes = (
+            saved[0],
+            saved[1],
+            saved[2],
+        )
+        state.active_body_id = saved[3]
+        raise
+    state.active_body_id = feature_id
+    # Not recorded for a features-scope mirror: its record names ONE body, and
+    # these tools landed in several (BACKLOG). The mirror reports it reflected
+    # nothing rather than fusing them into one body.
+    return None
 
 
 def _extrude_tool(
@@ -176,15 +402,6 @@ def _evaluate_extrude_cut(
     if isinstance(resolved, FeatureError):
         return resolved
     faces, plane = resolved
-    solved = state.solved_sketches[params.profile.feature_id]
-    if params.extent == "symmetric":
-        # Every region slides by the same half depth; `plane` slides once, last.
-        faces = [
-            symmetric_start(f, plane, params.distance_mm, reverse)[0] for f in faces
-        ]
-        half = params.distance_mm / 2.0
-        plane = plane.offset(half if reverse else -half)
-
     body = state.active_body
     if body is None:
         return FeatureError(
@@ -195,19 +412,15 @@ def _evaluate_extrude_cut(
             ),
         )
 
-    tools: list[Solid] = []
-    generated: list[tuple[Face, str | None]] = []
-    for face in faces:
-        history = OpHistory()
-        tool = _extrude_tool(face, plane, params, reverse, history)
-        if isinstance(tool, FeatureError):
-            return tool
-        tools.append(tool)
-        generated.extend(
-            prism_names(
-                feature_id, history, plane, solved.entities, region=len(faces) > 1
-            )
-        )
+    built = _region_tools(
+        feature_id, params, state, faces, plane, reverse, region=len(faces) > 1
+    )
+    if isinstance(built, FeatureError):
+        return built
+    tools = built[0]
+    generated: list[tuple[Face, str | None]] = [
+        pair for hook in built[1] for pair in hook
+    ]
     if params.cut_bodies is not None:
         # Objects To Cut (CUT-OBJECTS-TO-CUT): every body met, or the listed
         # ones. A cut stored without the field takes the active-body loop below.

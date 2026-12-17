@@ -185,6 +185,16 @@ export type LinearPatternParams =
   components["schemas"]["LinearPatternParamsV1"];
 export type CircularPatternParams =
   components["schemas"]["CircularPatternParamsV1"];
+/** A linear pattern's second direction (PATTERN-GRID). */
+export type LinearPatternDirection =
+  components["schemas"]["LinearPatternDirection"];
+/** One pattern instance by its `(i, j)` index, for `skip`. */
+export type PatternInstance = components["schemas"]["PatternInstance"];
+/** A circular pattern's picked axis: origin axis, model edge or cylinder face. */
+export type PatternAxisRef = NonNullable<CircularPatternParams["axis_ref"]>;
+/** The overlay's signature of a cylindrical face (a circular pattern's axis). */
+export type CylindricalFaceSignature =
+  components["schemas"]["CylindricalFaceSignature"];
 export type Vec3 = components["schemas"]["Vec3"];
 
 export type PartCreate = components["schemas"]["PartCreate"];

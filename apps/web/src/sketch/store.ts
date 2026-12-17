@@ -32,7 +32,7 @@
  * same debounced save + re-solve as any other edit — undo is not a UI-only
  * rewind that the server never hears about.
  */
-import { create, type StateCreator } from "zustand";
+import { create } from "zustand";
 
 import {
   applyConstraintAction,
@@ -87,6 +87,13 @@ import {
   type DrawShape,
 } from "./drawDimensions";
 import { commitDraft, placedDraft } from "./drawCommit";
+import {
+  redoTransition,
+  undoTransition,
+  withSketchHistory,
+  type SketchSet,
+  type SketchSnapshot,
+} from "./history";
 import { mirrorAxisFor, toggleMirrorTarget, type MirrorAxis } from "./mirror";
 import { originIdentity } from "./origin";
 import { typedJoin, withNamedPointAt } from "./pointEntry";
@@ -149,53 +156,14 @@ export interface DrawDimensionDraft {
    * SolidWorks' typed sketch input (TYPED-COORD-HIJACK).
    */
   typed: boolean;
+  /**
+   * The `revision` the placement that drew this shape produced. Committing
+   * the cells while the sketch is still at it MERGES into that history step,
+   * so one Ctrl+Z takes back the typed shape whole, as Fusion's does
+   * (benchmark 2026-12, bracket note 3), not its dimensions first.
+   */
+  revision?: number;
 }
-
-/**
- * One reversible sketch edit: everything an edit can change, and nothing else.
- * Selection, tool and cursor are deliberately absent — restoring them would
- * make undo move the user's hands as well as their geometry.
- */
-export interface SketchSnapshot {
-  entities: SketchEntity[];
-  constraints: SketchConstraint[];
-  nextIdIndex: number;
-}
-
-/** Deepest history the sketcher keeps (entity buffers are small; this is ample). */
-export const SKETCH_HISTORY_LIMIT = 200;
-
-const snapshotOf = (state: SketchState): SketchSnapshot => ({
-  entities: state.entities,
-  constraints: state.constraints,
-  nextIdIndex: state.nextIdIndex,
-});
-
-/**
- * What an undo/redo hands back besides the geometry: every transient draft that
- * addressed the state being replaced. A pending placement anchored to an entity
- * that just left, or size cells describing a shape that no longer exists, would
- * be a live editor pointing at nothing.
- */
-const CLEARED_BY_HISTORY = {
-  pending: [] as Point2D[],
-  // The anchors belong to the pending sequence that is being thrown away with
-  // them; kept, they would bind the NEXT shape to a target the user aimed at
-  // before the undo.
-  snapAnchors: [] as SnapAnchor[],
-  selection: [] as SketchPick[],
-  hoverPick: null,
-  selectedConstraint: null,
-  dimensionEdit: null,
-  dimensionPick: null,
-  dimensionOperands: [] as DimensionPointRef[],
-  dimensionPlace: null,
-  drawDimension: null,
-  pointEntry: null,
-  drawDimensionFocus: null,
-  offsetDraft: null,
-  hint: null,
-} as const;
 
 export interface SketchState {
   mode: SketchMode;
@@ -322,6 +290,13 @@ export interface SketchState {
    */
   dimensionOperands: DimensionPointRef[];
   /**
+   * The Dimension TOOL that armed `dimensionPick`, kept while it is the tool:
+   * after a value is typed (or its editor cancelled) it re-arms, as Smart
+   * Dimension and Fusion's Sketch Dimension stay armed (benchmark 2026-12,
+   * shaft note 4). Escape at the armed rung or another tool ends it.
+   */
+  dimensionTool: DimensionPickAction | null;
+  /**
    * Two points held, the label not yet placed: the click that drops it
    * decides aligned / horizontal / vertical (`placementDirection`), and the
    * editor opens there. Null otherwise.
@@ -364,6 +339,13 @@ export interface SketchState {
   /** Latest solve feedback for the bound feature (DRO + diagnostics). */
   solve: SolveInfo | null;
   /**
+   * The `revision` that `solve` describes, or null before the first solve.
+   * The solve trails every edit by a save and an evaluate, so "the sketch is
+   * fully defined" is only true of the buffer when the two match: a line just
+   * drawn into a DOF 0 sketch must not borrow the old verdict (BENCH-12).
+   */
+  solveRevision: number | null;
+  /**
    * Per-dimension solve readouts from the last evaluate, keyed off
    * `constraint_index` (a driving dim's evaluated value / a driven dim's
    * measured value). Empty until the first solve; drives the glyph labels so an
@@ -399,18 +381,11 @@ export interface SketchState {
   /** Transient confirmation after an edit ("Trimmed. 2 constraints removed."). */
   editNote: string | null;
   /**
-   * The target whose signed offset distance the inline editor is collecting.
-   * Set when the Offset tool clicks a curve; cleared when the editor arms the
-   * request (`armOffset`) or is dismissed (`cancelOffset`).
+   * The open Offset panel (SKETCH-OFFSET-CHAIN): the clicked curve whose chain
+   * it offsets, or with `edit` the index of the offset constraint it edits.
+   * The panel (`OffsetChainLayer`) owns the preview; Escape closes it.
    */
-  offsetDraft: { target: string } | null;
-  /**
-   * A pending offset the editor armed once the user confirmed a distance;
-   * PartPage owns the network effect that consumes it (the store stays
-   * side-effect-free). The `nonce` lets that effect fire exactly once. Unlike
-   * `edit`, offset ADDS geometry — the result is APPENDED, never swapped.
-   */
-  offset: { target: string; distance: number; nonce: number } | null;
+  offsetDraft: { target: string; edit?: number } | null;
   /**
    * The Mirror tool's two-phase draft: first collect the entities to reflect
    * (`targets`), then pick the axis line. Null unless the Mirror tool is armed.
@@ -556,14 +531,14 @@ export interface SketchState {
    * `target` null means the click missed every curve — a hint, no editor.
    */
   beginOffset: (target: string | null) => void;
-  /** Confirm the offset editor with a validated signed distance (mm). */
-  armOffset: (distanceMm: number) => void;
-  /** Dismiss the offset editor without offsetting. */
+  /** Dismiss the offset panel without offsetting. */
   cancelOffset: () => void;
-  /** Apply an offset result: APPEND the new offset entity/entities, re-solve. */
-  applyOffsetResult: (entities: readonly SketchEntity[]) => void;
-  /** Fail the in-flight offset with a surfaced message. */
-  failOffset: (message: string) => void;
+  /** Commit the offset panel: the sketch's new entities and constraints. */
+  applyOffsetResult: (
+    entities: readonly SketchEntity[],
+    constraints: readonly SketchConstraint[],
+    note: string,
+  ) => void;
   /**
    * Toggle an entity into/out of the mirror target set (targets phase).
    * `id` null means the click missed every curve — a hint, no change.
@@ -638,7 +613,7 @@ export interface SketchState {
   /** Redo the last undone sketch edit (cleared the moment you draw again). */
   redo: () => void;
   /** Project a picked body edge (anchored at its body feature) into the sketch. */
-  projectEdge: (edge: OverlayEdge, anchorFeatureId: string) => void;
+  projectEdge: (edge: OverlayEdge | readonly OverlayEdge[], at: string) => void;
   /** BREAK LINK on the selected projected entities: geometry kept, link gone. */
   breakLink: () => void;
   /** Bind the session to its persisted feature (first save). */
@@ -704,6 +679,7 @@ const INITIAL = {
   dimensionEdit: null,
   dimensionPick: null,
   dimensionOperands: [],
+  dimensionTool: null,
   dimensionPlace: null,
   drawDimension: null,
   pointEntry: null,
@@ -713,6 +689,7 @@ const INITIAL = {
   past: [],
   future: [],
   solve: null,
+  solveRevision: null,
   solvedDimensions: [],
   solvedAngles: [],
   projections: [],
@@ -721,7 +698,6 @@ const INITIAL = {
   editBusy: false,
   editNote: null,
   offsetDraft: null,
-  offset: null,
   mirror: null,
   mirrorRequest: null,
   corner: null,
@@ -781,49 +757,22 @@ function resolveAim(
   });
 }
 
-/** The `set` signature every action in this store uses (no `replace`). */
-export type SketchSet = (
-  partial:
-    Partial<SketchState> | ((state: SketchState) => Partial<SketchState>),
-) => void;
-
 /**
- * History recorder. Wraps the store's `set` so that any transition which BUMPS
- * `revision` — the existing, already-load-bearing definition of "a sketch edit
- * the server needs to hear about" — pushes the pre-edit state onto `past`.
- *
- * Derived rather than hand-rolled in each of the fifteen mutating actions: a
- * new action becomes undoable by construction, and a transient one (selection,
- * tool, cursor, `adoptSolved`) can never become a history step by accident.
- *
- * Two transitions are NOT edits and are skipped:
- *   · `revision` unchanged or RESET — `exit` / the Escape cascade zero the
- *     counter through `freshSession`, which is the opposite of an edit;
- *   · a set that rewrites `past`/`future` itself — that IS the history move
- *     (undo/redo), and recording it would push a step per undo, leaving a stack
- *     that can never empty.
+ * Re-arm the Dimension tool after its value is typed or its editor closed,
+ * when the tool armed it (`dimensionTool`); nothing otherwise. The prompt is
+ * restated by `withArmedPrompt`.
  */
-const withSketchHistory =
-  (
-    creator: (set: SketchSet, get: () => SketchState) => SketchState,
-  ): StateCreator<SketchState> =>
-  (rawSet, get) =>
-    creator((partial) => {
-      const before = get();
-      rawSet(partial);
-      const after = get();
-      if (after.revision <= before.revision) return;
-      if (after.past !== before.past || after.future !== before.future) return;
-      const past = [...before.past, snapshotOf(before)];
-      rawSet({
-        past:
-          past.length > SKETCH_HISTORY_LIMIT
-            ? past.slice(past.length - SKETCH_HISTORY_LIMIT)
-            : past,
-        // A new edit forks the timeline: what was undone is unreachable now.
-        future: [],
-      });
-    }, get);
+const rearmDimensionTool = (
+  state: Pick<SketchState, "dimensionTool">,
+): Partial<SketchState> =>
+  state.dimensionTool === null
+    ? {}
+    : {
+        dimensionPick: state.dimensionTool,
+        dimensionOperands: [],
+        dimensionPlace: null,
+        hint: null,
+      };
 
 /**
  * The nonce every network request the store arms carries (trim/extend, offset,
@@ -890,6 +839,7 @@ const createSketchState = (
       // way it abandons a mirror or corner draft.
       dimensionPick: null,
       dimensionOperands: [],
+      dimensionTool: null,
       dimensionPlace: null,
       drawDimension: null,
       pointEntry: null,
@@ -1092,15 +1042,25 @@ const createSketchState = (
       ...(drawn ? { hint: axisInferenceHint(axis) } : {}),
       drawDimension:
         drawn && shape !== null && from !== undefined
-          ? placedDraft(shape, from, point, result.entities, angleFrom)
+          ? {
+              ...placedDraft(shape, from, point, result.entities, angleFrom),
+              revision: revision + 1,
+            }
           : null,
       drawDimensionFocus: null,
     });
   },
 
   commitDrawDimensions: (values, expressions) => {
-    const { drawDimension, entities, constraints, revision, tool, pending } =
-      get();
+    const {
+      drawDimension,
+      entities,
+      constraints,
+      revision,
+      tool,
+      pending,
+      past,
+    } = get();
     if (drawDimension === null) return;
     const done = commitDraft(
       drawDimension,
@@ -1120,6 +1080,9 @@ const createSketchState = (
       // A typed size IS the user constraining the sketch.
       userConstrained: true,
       revision: revision + 1,
+      // Typed straight after the draw: one history step with it (a fresh
+      // `past` array tells `withSketchHistory` this set wrote history itself).
+      ...(drawDimension.revision === revision ? { past: [...past] } : {}),
       drawDimension: null,
       drawDimensionFocus: null,
       hint: null,
@@ -1141,7 +1104,8 @@ const createSketchState = (
   closePointEntry: () => set({ pointEntry: null }),
 
   commitPointEntry: (at) => {
-    const { pointEntry, snapSuppressed, axisLock } = get();
+    const { pointEntry, snapSuppressed, axisLock, aimRaw, aimToleranceMm } =
+      get();
     if (pointEntry === null) return;
     set({ pointEntry: null });
     const target = pointEntry.target;
@@ -1161,6 +1125,14 @@ const createSketchState = (
         axisLock,
         ...(drawn === null ? {} : { drawDimension: { ...drawn, typed: true } }),
       });
+      // The rubber band runs from the typed point to the POINTER, which has
+      // not moved (BENCH-12): a line's next segment turns toward the hand.
+      if (aimRaw !== null && get().pending.length > 0) {
+        get().aim(aimRaw, aimToleranceMm, {
+          suppressed: snapSuppressed,
+          axisLock,
+        });
+      }
       return;
     }
     const { entities, revision } = get();
@@ -1411,6 +1383,7 @@ const createSketchState = (
               : [];
           set({
             dimensionPick: action,
+            dimensionTool: action,
             dimensionOperands: first,
             tool: "select",
             pending: [],
@@ -1549,52 +1522,18 @@ const createSketchState = (
     });
   },
 
-  armOffset: (distanceMm) => {
-    const { offsetDraft } = get();
-    // Guard the sign convention at the store edge too: zero collapses the
-    // request to the backend's `sketch_offset_zero_distance` — reject it here.
-    if (
-      offsetDraft === null ||
-      !Number.isFinite(distanceMm) ||
-      distanceMm === 0
-    ) {
-      return;
-    }
-    set({
-      offset: {
-        target: offsetDraft.target,
-        distance: distanceMm,
-        nonce: nextRequestNonce(),
-      },
-      offsetDraft: null,
-      editBusy: true,
-      hint: null,
-      editNote: null,
-    });
-  },
-
   cancelOffset: () => set({ offsetDraft: null }),
 
-  applyOffsetResult: (added) => {
-    const { offset, entities, revision } = get();
-    if (offset === null) return;
-    // Offset ADDS: append the new offset entity/entities (fresh backend ids,
-    // source unchanged). No constraint reconciliation — nothing was deleted or
-    // split, so no existing reference can dangle. The revision bump re-solves.
-    const count = added.length;
-    set({
-      entities: [...entities, ...added],
-      revision: revision + 1,
-      offset: null,
-      editBusy: false,
-      editNote:
-        count === 1 ? "Offset added." : `Offset added. ${count} entities.`,
+  applyOffsetResult: (entities, constraints, editNote) =>
+    set((state) => ({
+      entities: [...entities],
+      constraints: [...constraints],
+      userConstrained: true,
+      revision: state.revision + 1,
+      offsetDraft: null,
+      editNote,
       hoverPick: null,
-    });
-  },
-
-  failOffset: (message) =>
-    set({ offset: null, offsetDraft: null, editBusy: false, hint: message }),
+    })),
 
   toggleMirrorTarget: (id) => {
     const { mirror } = get();
@@ -1835,10 +1774,13 @@ const createSketchState = (
       dimensionEdit: null,
       selection: [],
       hint: null,
+      // The Dimension tool stays armed for the next one.
+      ...rearmDimensionTool(get()),
     });
   },
 
-  cancelDimension: () => set({ dimensionEdit: null }),
+  cancelDimension: () =>
+    set({ dimensionEdit: null, ...rearmDimensionTool(get()) }),
 
   selectConstraint: (selectedConstraint) =>
     set({ selectedConstraint, selection: [], hint: null }),
@@ -1860,46 +1802,18 @@ const createSketchState = (
   },
 
   undo: () => {
-    const state = get();
-    const previous = state.past[state.past.length - 1];
-    // A trim/offset/mirror/corner in flight will land on the CURRENT entity set
-    // when it returns; rewinding underneath it would apply its result to a
-    // sketch it never saw. The button holds for the same reason.
-    if (previous === undefined || state.editBusy) return;
-    set({
-      ...previous,
-      past: state.past.slice(0, -1),
-      future: [...state.future, snapshotOf(state)],
-      // A restored sketch is a change like any other: bump so it saves and
-      // re-solves. Undo is not a local rewind the server never hears about.
-      revision: state.revision + 1,
-      ...CLEARED_BY_HISTORY,
-      // Multi-phase tools stay armed but drop picks, which may name entities
-      // the restored state no longer holds — the same rung their own Escape
-      // cascade stops at.
-      mirror: state.mirror === null ? null : { phase: "targets", targets: [] },
-      corner: state.corner === null ? null : { op: state.corner.op, picks: [] },
-    });
+    const step = undoTransition(get());
+    if (step !== null) set(step);
   },
 
   redo: () => {
-    const state = get();
-    const next = state.future[state.future.length - 1];
-    if (next === undefined || state.editBusy) return;
-    set({
-      ...next,
-      past: [...state.past, snapshotOf(state)],
-      future: state.future.slice(0, -1),
-      revision: state.revision + 1,
-      ...CLEARED_BY_HISTORY,
-      mirror: state.mirror === null ? null : { phase: "targets", targets: [] },
-      corner: state.corner === null ? null : { op: state.corner.op, picks: [] },
-    });
+    const step = redoTransition(get());
+    if (step !== null) set(step);
   },
 
   projectEdge: (edge, anchorFeatureId) => {
     const next = projectEdgeTransition(get(), edge, anchorFeatureId);
-    if (next !== null) set({ hint: null, ...next });
+    if (next !== null) set({ ...next });
   },
   breakLink: () => set({ hint: null, ...breakLinkTransition(get()) }),
 
@@ -1926,12 +1840,17 @@ const createSketchState = (
     const safe = (state: SketchState): SolveInfo | null =>
       solve === null ? null : datumSafeSolve(solve, state.constraints);
     if (entities === null) {
-      set((state) => ({ solve: safe(state), ...dims }));
+      set((state) => ({
+        solve: safe(state),
+        solveRevision: state.revision,
+        ...dims,
+      }));
       return;
     }
     const solvedById = new Map(entities.map((e) => [e.id, e]));
     set((state) => ({
       solve: safe(state),
+      solveRevision: state.revision,
       ...dims,
       entities: state.entities.map((e) => solvedById.get(e.id) ?? e),
     }));
@@ -1980,7 +1899,12 @@ const createSketchState = (
     // next click, so it must be what the next Escape gives back. Without this
     // the cascade would fall through to "nothing to lose" and exit the sketch.
     if (dimensionPick !== null && dimensionEdit === null) {
-      set({ dimensionPick: null, dimensionOperands: [], hint: null });
+      set({
+        dimensionPick: null,
+        dimensionOperands: [],
+        dimensionTool: null,
+        hint: null,
+      });
       return;
     }
     // Corner's own cascade, most-local first: an open editor / any picks →

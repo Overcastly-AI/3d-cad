@@ -1,5 +1,6 @@
 /**
- * The sketcher's network hops (trim/extend, offset, mirror, corner) and the
+ * The sketcher's network hops (trim/extend, mirror, corner; the Offset panel
+ * owns its own, `OffsetChainLayer`) and the
  * workspace teardown of sketch + measure.
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
@@ -10,7 +11,6 @@ import {
   cornerSketch,
   editSketch,
   mirrorSketch,
-  offsetSketch,
   SketchEditError,
 } from "../../api/sketchEdit";
 import { useMeasureStore } from "../../measure/store";
@@ -19,13 +19,12 @@ import type { PartDocument } from "./usePartDocument";
 
 type SketchEditRequestsParams = Pick<
   PartDocument,
-  "mode" | "edit" | "offset" | "mirrorRequest" | "cornerRequest"
+  "mode" | "edit" | "mirrorRequest" | "cornerRequest"
 >;
 
 export function useSketchEditRequests({
   mode,
   edit,
-  offset,
   mirrorRequest,
   cornerRequest,
 }: SketchEditRequestsParams) {
@@ -60,37 +59,6 @@ export function useSketchEditRequests({
       }
     })();
   }, [edit]);
-
-  // Offset: the scene arms a signed-distance offset once the inline editor
-  // confirms; this effect owns the one network hop and APPENDS the returned
-  // offset entity/entities (source unchanged — offset adds, never rewrites).
-  // The revision bump then re-solves through the live loop for a bound sketch;
-  // an unbound buffer just re-renders locally. The nonce guards a double fire.
-  const offsetNonceRef = useRef(0);
-  useEffect(() => {
-    if (offset === null || offset.nonce === offsetNonceRef.current) return;
-    offsetNonceRef.current = offset.nonce;
-    const { target, distance } = offset;
-    void (async () => {
-      try {
-        const result = await offsetSketch({
-          entities: useSketchStore.getState().entities,
-          target,
-          distance,
-        });
-        const store = useSketchStore.getState();
-        if (store.mode === "draw") store.applyOffsetResult(result.entities);
-      } catch (error) {
-        useSketchStore
-          .getState()
-          .failOffset(
-            error instanceof SketchEditError
-              ? error.message
-              : "The offset could not be applied — try a different distance.",
-          );
-      }
-    })();
-  }, [offset]);
 
   // Mirror: the axis pick arms a mirror request; this effect owns the one
   // network hop and APPENDS the reflected copies (sources unchanged — mirror

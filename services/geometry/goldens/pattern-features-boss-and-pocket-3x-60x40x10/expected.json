@@ -1,0 +1,27 @@
+{
+  "description": "ONE PATTERN, TWO SOURCE FEATURES (PATTERN-GRID, RESEARCH §30; December benchmark top-15 item 7: 'a pattern takes one source'). A 60 x 40 x 10 plate, an 8 x 8 x 5 BOSS on top and a 4 x 4 x 3 POCKET cut up from the bottom under it, then ONE linear pattern with scope features [pocket, boss] (array order deliberately not tree order), +X, spacing 20, count 3. Each instance re-applies each feature's own boolean, the boss fused and the pocket cut, in tree order: three bosses and three pockets.",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values. All-planar, so the planar tier applies.",
+    "plate: 60 x 40 x 10 = 24000 mm^3, centroid (30, 20, 5). boss: x 6..14, y 16..24 on a datum 10 up, extruded 5: +320 mm^3 at (10, 20, 12.5). pocket: x 8..12, y 18..22 on XY, extrude-CUT 3 along +Z: -48 mm^3 at (10, 20, 1.5).",
+    "pattern +X, 20, count 3: both features again at x + 20 and x + 40 (centres x = 10, 30, 50); every copy is interior and 12 mm from its neighbour.",
+    "volume = 24000 + 3*320 - 3*48 = 24816.0 mm^3. Repeating only the boss gives 24912; only the pocket 23856.",
+    "surface_area = 6800 (plate) + 3*160 (boss walls) + 3*48 (pocket walls 4 x 4 x 3; its ceiling replaces the bottom area it opens) = 7424.0 mm^2.",
+    "centroid: symmetric about x = 30, y = 20; z = (24000*5 + 960*12.5 - 144*1.5)/24816 = 131784/24816 = 5.310444874274662.",
+    "bounding_box = [0,0,0]..[60,40,15].",
+    "topology: 36 faces = 6 + 3 x 5 (boss) + 3 x 5 (pocket walls + ceiling); 84 edges = 12 + 3 x 12 + 3 x 12; 1 shell.",
+    "mesh (all-planar): top cap 16 nodes with 3 holes -> 20 triangles; bottom cap the same 16 / 20; plate sides 16 / 8; bosses 3 x (20 / 10); pockets 3 x (20 / 10). Totals 168 vertices, 108 triangles."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "ALL-PLANAR tier, reused verbatim from the shipped pattern goldens. Measured 2026-12-17: volume 1.1e-11, surface_area 0.0, centroid 1.4e-14, bounds exactly 0. Topology and mesh counts are exact-match.",
+  "properties": {
+    "volume": 24816.0,
+    "surface_area": 7424.0,
+    "centroid": { "x": 30.0, "y": 20.0, "z": 5.310444874274662 },
+    "bounding_box": {
+      "min": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "max": { "x": 60.0, "y": 40.0, "z": 15.0 }
+    }
+  },
+  "topology": { "faces": 36, "edges": 84, "shells": 1 },
+  "mesh": { "vertices": 168, "triangles": 108 }
+}

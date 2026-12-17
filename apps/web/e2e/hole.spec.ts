@@ -376,7 +376,7 @@ test.describe("hole — a TAPPED hole in the UI", () => {
     ).toContainText("M10x1.5");
 
     // Re-opening the hole seeds the editor from the stored thread.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(page.getByTestId("hole-thread-designation")).toHaveText(
       "M10x1.5",
     );

@@ -163,7 +163,7 @@ test.describe("Siding and trim — B7's exterior finish", () => {
     await openBuildTool(page, "loft.wall", "Wall");
     const outlineInput = page.getByTestId("plugin-input-outline");
     await expect(outlineInput).toHaveAttribute("data-armed", "true");
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     await expect(outlineInput).toHaveValue(sketch.feature.id);
     await expect(page.getByTestId("plugin-editor")).toContainText("New Wall");
     await page
@@ -271,7 +271,7 @@ test.describe("Siding and trim — B7's exterior finish", () => {
     await shot(page, "siding-cut-list");
 
     // Vinyl: the same faces, bought by the square.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(page.getByTestId("plugin-editor")).toContainText("Edit Wall");
     await page
       .getByTestId("plugin-input-exterior_finish")

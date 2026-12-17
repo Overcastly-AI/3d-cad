@@ -82,7 +82,13 @@ export interface DatumFace {
  * clicked face is folded into that slot.
  */
 export type DatumFaceSlot =
-  "on_face" | "midplane-a" | "midplane-b" | "angle-reference";
+  | "on_face"
+  | "midplane-a"
+  | "midplane-b"
+  | "angle-reference"
+  // The extrude's To Face target (EXTRUDE-EXTENTS): the same face pick, so
+  // the same overlay and anchor rules.
+  | "extrude-to-face";
 
 /**
  * A face delivered from the viewport pick into the editor, tagged with its

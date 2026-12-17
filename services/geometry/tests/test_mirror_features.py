@@ -1156,20 +1156,46 @@ def test_a_reflected_cut_that_removes_nothing_is_an_honest_error() -> None:
     assert upstream == F_PA
 
 
-def test_a_selection_that_contributes_nothing_is_not_a_silent_no_op() -> None:
-    """§8.2 — a ``count == 1`` pattern places no instances, so a mirror naming only
-    it would do nothing. That degrades to ``mirror_feature_not_evaluated``, never a
-    successful no-op (the same no-silent-no-op rule as ``min_length=1``)."""
-    code, _upstream = error_of(
+def test_a_count_one_pattern_contributes_its_seed() -> None:
+    """RESEARCH PATTERN-GRID — a pattern's contribution includes its SEED, so a count-1
+    pattern still names material: mirroring a count-1 pattern of a hole reflects
+    the hole. (Before the seed was recorded it contributed nothing and this was the
+    ``mirror_feature_not_evaluated`` refusal; the seed was the missing part.)"""
+    f_pattern = _fid(56)
+    pattern = linear_pattern(f_pattern, (0.0, 1.0, 0.0), 12.0, 1)
+    pattern["feature"]["params"]["scope"] = {
+        "kind": "features",
+        "features": [{"kind": "feature", "feature_id": str(F_HOLE)}],
+    }
+    volume = volume_of(
         [
             *PLATE,
-            circular_pattern(F_PATTERN, (20.0, 20.0, 0.0), (0.0, 0.0, 1.0), 90.0, 1),
+            hole(F_HOLE, TOP, (8.0, 8.0, 20.0), 8.0),
+            pattern,
             MIDPLANE,
-            mirror(F_MIRROR, MIDPLANE_REF, [F_PATTERN]),
+            mirror(F_MIRROR, MIDPLANE_REF, [f_pattern]),
         ],
         "count-1 pattern selection",
     )
-    assert code == "mirror_feature_not_evaluated"
+    assert volume == pytest.approx(PLATE_VOLUME - 2 * BORE_DV, abs=CURVED_TOL)
+
+
+def test_a_mirror_of_a_mirror_alone_populates_all_four_quadrants() -> None:
+    """RESEARCH PATTERN-GRID — naming only ``mirror1`` reflects its seed too, so
+    ``features: [mirror1]`` and ``features: [hole, mirror1]`` give the same four
+    bores (27978.7614), not three. The hole is applied once either way."""
+    tree = [
+        *PLATE,
+        hole(F_HOLE, TOP, (10.0, 10.0, 20.0), 8.0),
+        MIDPLANE,
+        mirror(F_MIRROR, MIDPLANE_REF, [F_HOLE]),
+        datum_offset(D_XZ_MID, "XZ", -20.0),
+    ]
+    xz_ref = {"kind": "feature", "feature_id": str(D_XZ_MID)}
+    alone = volume_of([*tree, mirror(F_MIRROR2, xz_ref, [F_MIRROR])], "alone")
+    both = volume_of([*tree, mirror(F_MIRROR2, xz_ref, [F_HOLE, F_MIRROR])], "both")
+    assert alone == pytest.approx(PLATE_VOLUME - 4 * BORE_DV, abs=CURVED_TOL)
+    assert both == pytest.approx(alone, abs=CURVED_TOL)
 
 
 def test_material_never_crosses_between_bodies() -> None:

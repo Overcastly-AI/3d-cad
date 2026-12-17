@@ -148,7 +148,7 @@ test.describe("Deck footings — B1 on piers", () => {
     });
 
     // The spec's edit, 16 -> 20 ft: a fourth post, so a fourth pier.
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     await expect(editor).toContainText("Edit Deck");
     await page.getByTestId("plugin-input-width_mm").fill("20 ft");
     await submit(page);
@@ -161,7 +161,7 @@ test.describe("Deck footings — B1 on piers", () => {
 
     // Ready-mix instead: SLAB's takeoff, 0.21 x 1.05 up to 0.25 yd³ (the
     // book prices no ready-mix, so the line stays blank).
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     await page.getByTestId("plugin-input-footing_concrete-ready_mix").click();
     await submit(page);
     await openCutList(page);

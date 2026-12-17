@@ -27,7 +27,6 @@ export function usePartDocument() {
 
   const mode = useSketchStore((state) => state.mode);
   const edit = useSketchStore((state) => state.edit);
-  const offset = useSketchStore((state) => state.offset);
   const mirrorRequest = useSketchStore((state) => state.mirrorRequest);
   const cornerRequest = useSketchStore((state) => state.cornerRequest);
   const revision = useSketchStore((state) => state.revision);
@@ -97,7 +96,6 @@ export function usePartDocument() {
     queryClient,
     mode,
     edit,
-    offset,
     mirrorRequest,
     cornerRequest,
     revision,

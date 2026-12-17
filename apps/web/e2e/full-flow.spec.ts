@@ -283,7 +283,7 @@ async function runFullFlow(
   expect(await bodyDepth(page)).toBeCloseTo(10, 3);
 
   // 6) Edit the extrude param live: 10 → 20 mm; the body deepens.
-  await page.getByTestId("feature-select-1").click();
+  await page.getByTestId("feature-select-1").dblclick();
   await expect(page.getByTestId("extrude-distance")).toHaveValue("10");
   await page.getByTestId("extrude-distance").fill("20");
   await page.getByTestId("extrude-distance").press("Enter");

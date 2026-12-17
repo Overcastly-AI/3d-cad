@@ -17,8 +17,10 @@ Also home to :func:`entity_point_names`, the one enumeration of an entity's
 points that the solver's settle and its targets share.
 """
 
+from collections.abc import Sequence
 from typing import assert_never
 
+from loft_wire.sketch import OffsetConstraint, SketchConstraint
 from planegcs import ArcId, PointId
 from planegcs import ConstraintTag as GcsConstraintTag
 from planegcs import Sketch as GcsSystem
@@ -34,9 +36,17 @@ from geometry.sketch.schemas import (
 )
 
 
-def projected_ids(entities: list[SketchEntity]) -> frozenset[str]:
-    """Ids of the entities linked to a body edge: fixed, and never settled."""
-    return frozenset(entity.id for entity in entities if entity.projection)
+def projected_ids(
+    entities: list[SketchEntity], constraints: Sequence[SketchConstraint] = ()
+) -> frozenset[str]:
+    """Ids of the entities the solver holds fixed and never settles: those
+    linked to a body edge, and every offset curve (SKETCH-OFFSET-CHAIN), which
+    the offset pass places from its chain."""
+    fixed = {entity.id for entity in entities if entity.projection}
+    for constraint in constraints:
+        if isinstance(constraint, OffsetConstraint):
+            fixed.update(constraint.entities)
+    return frozenset(fixed)
 
 
 def add_fixed_point(gcs: GcsSystem, point: Point2D) -> PointId:

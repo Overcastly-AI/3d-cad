@@ -1,0 +1,122 @@
+/**
+ * BENCH-12 shaft note 1 and 2: a typed line chain is typed in ONE vocabulary.
+ * After the chain's first point, every segment takes length and angle (the
+ * angle from the X axis for the first segment, from the segment before it
+ * for the rest), and a segment typed along an axis is Horizontal / Vertical.
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { pointEntryOpening } from "./pointEntry";
+import { placeSized } from "./placeSized";
+import type { Point2D } from "./plane";
+import { useSketchStore } from "./store";
+import type { SketchEntity } from "./tools";
+
+const store = useSketchStore.getState;
+
+const click = (at: Point2D) =>
+  store().placeAt(store().aim(at, 0.5, { suppressed: false, axisLock: false }));
+
+/** The pointer resting at `at`, without a click. */
+const hover = (at: Point2D) =>
+  store().aim(at, 0.5, { suppressed: false, axisLock: false });
+
+const lines = () =>
+  store().entities.filter(
+    (e): e is Extract<SketchEntity, { kind: "line" }> => e.kind === "line",
+  );
+
+const axisOf = (id: string) =>
+  store()
+    .constraints.filter(
+      (c) =>
+        (c.kind === "horizontal" || c.kind === "vertical") && c.entity === id,
+    )
+    .map((c) => c.kind);
+
+describe("typed line segments after the first point", () => {
+  beforeEach(() => {
+    store().exit();
+    store().begin();
+    store().choosePlane("XY");
+    store().setTool("line");
+  });
+
+  it("never opens absolute X / Y once the chain has a point", () => {
+    click({ x: 0, y: 0 });
+    expect(pointEntryOpening(store())).toBeNull();
+  });
+
+  it("types a staircase as length and angle, each segment relative", () => {
+    click({ x: 0, y: 0 });
+    // First segment: 10 at 90° from the X axis, the pointer above.
+    hover({ x: 1, y: 7 });
+    placeSized({ length: 10, angle: 90 }, {});
+    // Second: 15 at 90° to the first, toward the pointer on the right.
+    hover({ x: 9, y: 11 });
+    placeSized({ length: 15, angle: 90 }, {});
+    // Third: 4 at 90° to the second, toward the pointer below.
+    hover({ x: 15.5, y: 5 });
+    placeSized({ length: 4, angle: 90 }, {});
+
+    const [a, b, c] = lines();
+    expect(lines()).toHaveLength(3);
+    expect(a?.start).toEqual({ x: 0, y: 0 });
+    expect(a?.end.x).toBeCloseTo(0, 9);
+    expect(a?.end.y).toBeCloseTo(10, 9);
+    expect(b?.end.x).toBeCloseTo(15, 9);
+    expect(b?.end.y).toBeCloseTo(10, 9);
+    expect(c?.end.x).toBeCloseTo(15, 9);
+    expect(c?.end.y).toBeCloseTo(6, 9);
+    // Each typed along an axis says so, and records no angle dimension.
+    expect(axisOf(a!.id)).toEqual(["vertical"]);
+    expect(axisOf(b!.id)).toEqual(["horizontal"]);
+    expect(axisOf(c!.id)).toEqual(["vertical"]);
+    expect(store().constraints.some((k) => k.kind === "angle")).toBe(false);
+    // The lengths are dimensions, and the chain is joined.
+    const lengths = store()
+      .constraints.filter((k) => k.kind === "distance")
+      .map((k) => (k.kind === "distance" ? k.value_mm : 0));
+    expect(lengths).toEqual([10, 15, 4]);
+    expect(store().pending).toHaveLength(1);
+  });
+
+  it("takes 0 as horizontal, and keeps a slanted angle as a dimension", () => {
+    click({ x: 0, y: 0 });
+    hover({ x: 6, y: 1 });
+    placeSized({ length: 20, angle: 0 }, {});
+    hover({ x: 30, y: 8 });
+    placeSized({ length: 10, angle: 135 }, {});
+    const [a, b] = lines();
+    expect(a?.end).toEqual({ x: 20, y: 0 });
+    expect(axisOf(a!.id)).toEqual(["horizontal"]);
+    expect(axisOf(b!.id)).toEqual([]);
+    expect(b?.end.x).toBeCloseTo(20 + 10 * Math.SQRT1_2, 9);
+    expect(b?.end.y).toBeCloseTo(10 * Math.SQRT1_2, 9);
+    expect(
+      store().constraints.some(
+        (k) => k.kind === "angle" && k.a === a!.id && k.value_deg === 135,
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("a typed closed profile", () => {
+  beforeEach(() => {
+    store().exit();
+    store().begin();
+    store().choosePlane("XY");
+    store().setTool("line");
+  });
+
+  it("closes onto its first corner with a coincident, and ends the chain", () => {
+    click({ x: 10, y: 0 });
+    for (let side = 0; side < 4; side++)
+      placeSized({ length: 20, angle: 90 }, {});
+    expect(lines()).toHaveLength(4);
+    expect(store().pending).toHaveLength(0);
+    expect(
+      store().constraints.filter((c) => c.kind === "coincident"),
+    ).toHaveLength(4);
+  });
+});

@@ -45,6 +45,8 @@ import type { HolePicking } from "./useHolePicking";
 import type { PickSessions } from "./usePickSessions";
 import type { ActionFlags } from "./useActionFlags";
 import type { DatumFacePicking } from "./useDatumFacePicking";
+import type { PatternPicking } from "./usePatternPicking";
+import { scopeCandidates } from "../../features/patternScope";
 
 export function FeatureEditorSeat({
   partDocument,
@@ -65,6 +67,7 @@ export function FeatureEditorSeat({
   pluginCatalog,
   submitCustom,
   updatePlugins,
+  patternPicking,
 }: {
   editorFormulas: Pick<EditorFormulas, "formulaSession" | "editorInputError">;
   partDocument: Pick<PartDocument, "mode" | "evaluation">;
@@ -170,6 +173,8 @@ export function FeatureEditorSeat({
   submitCustom?: (write: CustomFeatureWrite) => void;
   /** Update features to their newer releases (OPENING-UPDATE). */
   updatePlugins?: (featureIds: readonly string[] | null) => void;
+  /** The pattern editor's viewport picks (PATTERN-GRID). */
+  patternPicking?: PatternPicking;
 }) {
   const { mode, evaluation } = partDocument;
   const solved3d = useMemo(
@@ -295,6 +300,16 @@ export function FeatureEditorSeat({
             error={seatError}
             onPreviewChange={setExtrudePreview}
             depthOverride={extrudeDepthOverride}
+            // To Face (EXTRUDE-EXTENTS): the datum editor's face pick and
+            // datum list, slot `extrude-to-face`.
+            datumRefs={datumEditorRefs}
+            canPickFace={hasBody}
+            activeFacePickSlot={
+              datumPickRefusal === null ? datumFacePick : null
+            }
+            onToggleFacePick={toggleDatumFacePick}
+            facePick={datumFacePicked}
+            facePickError={datumFacePickError ?? null}
           />
         ) : editor.kind === "revolve" ? (
           <RevolveEditor
@@ -389,6 +404,12 @@ export function FeatureEditorSeat({
             onPreviewChange={setPatternPreview}
             countOverride={patternCountOverride}
             spacingOverride={patternSpacingOverride}
+            candidates={scopeCandidates(features, editor.featureId ?? null)}
+            skipOverride={patternPicking?.skipToggle ?? null}
+            axisOverride={patternPicking?.axisPicked ?? null}
+            axisArmed={patternPicking?.axisArmed ?? false}
+            onToggleAxisPick={patternPicking?.toggleAxisPick}
+            axisPickError={patternPicking?.axisPickError ?? null}
           />
         ) : editor.kind === "fillet" ? (
           <FilletEditor

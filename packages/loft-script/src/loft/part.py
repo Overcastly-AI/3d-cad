@@ -524,6 +524,7 @@ class Part:
         operation: Literal["add", "cut"] = "add",
         direction: Literal["normal", "reverse"] = "normal",
         extent: ExtrudeExtent = "one_side",
+        to_face: ReferenceLike | None = None,
         merge: bool = True,
         cut_bodies: BodiesToCut = "all",
         name: str = "Extrude",
@@ -543,6 +544,19 @@ class Part:
         Plane, Onshape and Fusion Symmetric); ``direction`` then only names
         which cap is ``start`` and which ``end``, as one-sided.
         It works for add and cut.
+
+        The other extents end at geometry rather than a length (RESEARCH §31),
+        and ``distance_mm`` is then stored but unused:
+
+        - ``"through_all"`` / ``"through_all_both"`` (cut only) go past every
+          body, one side or both, measured from the bodies at each rebuild;
+        - ``"to_next"`` stops at the first body face the profile reaches;
+        - ``"to_face"`` stops at ``to_face``, an origin plane name (``"XY"``),
+          a datum feature's ref, or a body face's ``SubshapeRef``. The
+          direction is the side that face lies on.
+
+        A ``to_face`` with any other extent, or a cut-only extent on an add, is
+        a ``ValueError`` from the shared DTO before anything is sent.
 
         A cut removes material from every body the tool meets (``cut_bodies``
         ``"all"``, Fusion 360's Objects To Cut default); a sequence of bodies,
@@ -582,6 +596,9 @@ class Part:
                     operation=operation,
                     direction=direction,
                     extent=extent,
+                    to_face=resolve_plane(to_face)
+                    if isinstance(to_face, str)
+                    else to_face,
                     merge=merge,
                     cut_bodies=cut_scope(operation, cut_bodies),
                 ),

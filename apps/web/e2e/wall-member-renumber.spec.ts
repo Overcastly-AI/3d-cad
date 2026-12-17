@@ -169,7 +169,7 @@ async function seedWall(
 
 /** Open the door's editor and type its offset; the caller saves. */
 async function moveDoor(page: Page, offset: string): Promise<void> {
-  await page.getByTestId("feature-select-1").click();
+  await page.getByTestId("feature-select-1").dblclick();
   const editor = page.getByTestId("plugin-editor");
   await expect(editor).toContainText("Edit Door");
   const field = page.getByTestId("plugin-input-offset_mm");

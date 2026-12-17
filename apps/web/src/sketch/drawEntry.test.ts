@@ -95,9 +95,9 @@ describe("one-cell box after Tab (LINE-LENGTH-TAB)", () => {
     expect(secondValueTyped("", "450.469")).toBe(false);
   });
 
-  it("names the one value, and for a line how to type the end point", () => {
+  it("names the one value, and for a line where the angle goes", () => {
     expect(oneValueMessage({ key: "length", name: "Length" })).toBe(
-      "This box takes one value, the length. To place the end point, type X Tab Y before you click.",
+      "This box takes one value, the length. Tab to the angle cell, or press Enter for the length alone.",
     );
     expect(oneValueMessage({ key: "diameter", name: "Diameter" })).toBe(
       "This box takes one value, the diameter.",

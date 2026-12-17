@@ -135,7 +135,7 @@ test.describe("feature-localized selection (FINDINGS #9)", () => {
 
     // Select the Hole row (sketch=0, extrude=1, hole=2). The body warms, then
     // localizes to the hole's faces once the overlay's per-face provenance lands.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(viewport).toHaveAttribute("data-body-highlight", "feature", {
       timeout: 15_000,
     });
@@ -150,7 +150,7 @@ test.describe("feature-localized selection (FINDINGS #9)", () => {
 
     // The localized highlight TRACKS the selection: switching to the base
     // extrude lights a DIFFERENT face set (its own faces), still a subset.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(viewport).toHaveAttribute("data-body-highlight", "feature", {
       timeout: 15_000,
     });
@@ -178,7 +178,7 @@ test.describe("feature-localized selection (FINDINGS #9)", () => {
     const viewport = page.getByTestId("viewport");
     // The base extrude of a plain box owns all six faces → the whole-body state,
     // visually distinct from a feature-localized subset.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(viewport).toHaveAttribute("data-body-highlight", "selected");
     await expect
       .poll(
@@ -214,7 +214,7 @@ async function captureSelectionStates(
   await drillTopFaceHole(page);
   await page.keyboard.press("Escape");
   const viewport = page.getByTestId("viewport");
-  await page.getByTestId("feature-select-2").click();
+  await page.getByTestId("feature-select-2").dblclick();
   await expect(viewport).toHaveAttribute("data-body-highlight", "feature", {
     timeout: 15_000,
   });
@@ -229,7 +229,7 @@ async function captureSelectionStates(
   const box = await createPartViaApi(page, account.token, "Shot: whole body");
   await page.goto(`/parts/${box.id}`);
   await buildBaseBox(page);
-  await page.getByTestId("feature-select-1").click();
+  await page.getByTestId("feature-select-1").dblclick();
   await expect(viewport).toHaveAttribute("data-body-highlight", "selected");
   await expect(page.getByTestId("body-status")).toHaveText("Up to date", {
     timeout: 30_000,

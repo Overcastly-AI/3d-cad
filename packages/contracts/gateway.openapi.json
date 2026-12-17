@@ -919,6 +919,32 @@
         "title": "AutoDimensionPoint",
         "type": "object"
       },
+      "AxisOriginRef": {
+        "description": "``kind: \"origin_axis\"`` \u2014 a world origin axis (the part's datum axes).",
+        "properties": {
+          "axis": {
+            "description": "World axis through the origin to turn about (+X, +Y or +Z).",
+            "enum": [
+              "X",
+              "Y",
+              "Z"
+            ],
+            "title": "Axis",
+            "type": "string"
+          },
+          "kind": {
+            "const": "origin_axis",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "axis"
+        ],
+        "title": "AxisOriginRef",
+        "type": "object"
+      },
       "AxisParallelEdgesSelector": {
         "description": "Every straight edge parallel to a world axis (e.g. Z = the vertical\nedges of an upright prism). Curved edges never match \u2014 an arc has no\nsingle direction. Deterministic and rebuild-stable: a geometric predicate,\nnot a stored edge id.",
         "properties": {
@@ -1757,17 +1783,61 @@
             "$ref": "#/components/schemas/Vec3",
             "description": "A point on the world-space axis of rotation (mm)"
           },
+          "axis_ref": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "cylinder_face": "#/components/schemas/CylinderFaceAxisRef",
+                    "origin_axis": "#/components/schemas/AxisOriginRef",
+                    "subshape": "#/components/schemas/EdgeSubshapeRef"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AxisOriginRef"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EdgeSubshapeRef"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CylinderFaceAxisRef"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The picked axis: an origin axis, a model edge or a cylindrical face, resolved on every rebuild so the ring follows the part. When present it REPLACES `axis_point` / `axis_direction` (which then only record what the pick resolved to when it was made); a pick that no longer resolves is a rebuild error, never a fallback to them.",
+            "title": "Axis Ref"
+          },
           "count": {
             "description": "TOTAL instances INCLUDING the seed; an integer >= 1, at most MAX_PATTERN_COUNT (work bound, audit G2 \u2014 over the ceiling is a parse-time 422). `count < 1` is a `pattern_bad_count` rebuild error; `count = 1` is a no-op.",
             "maximum": 500.0,
             "title": "Count",
             "type": "integer"
           },
+          "flip": {
+            "description": "Turn the other way about the axis (negate its direction). Absent reads false.",
+            "title": "Flip",
+            "type": "boolean"
+          },
           "kind": {
             "const": "circular",
             "default": "circular",
             "title": "Kind",
             "type": "string"
+          },
+          "skip": {
+            "description": "Instances to leave out (SolidWorks' Instances to Skip, Fusion's suppressed instances), by index. Not the seed; each at most once (422s). An index past the current count names no instance and is ignored, so lowering the count never breaks the feature. Absent reads none. Ring instances are `i` = 1 .. count - 1.",
+            "items": {
+              "$ref": "#/components/schemas/PatternInstance"
+            },
+            "maxItems": 500,
+            "title": "Skip",
+            "type": "array"
           }
         },
         "required": [
@@ -4117,6 +4187,31 @@
         "title": "CutListResponse",
         "type": "object"
       },
+      "CylinderFaceAxisRef": {
+        "description": "``kind: \"cylinder_face\"`` \u2014 the AXIS of a picked cylindrical face.\n\nFusion, SolidWorks and Onshape all take a hole's or shaft's cylindrical face\nas a circular pattern's axis. ``signature`` is the stage-1\n:class:`~loft_wire.signatures.CylindricalFaceSignature` the overlay reports\nfor the face, resolved against the body on every rebuild (exactly one match,\nor ``subshape_unresolved`` / ``subshape_ambiguous``). ``anchor`` is the\nbody-affecting feature the pick was made on; it joins the dependency graph\nlike an edge reference's ``feature_id``.",
+        "properties": {
+          "anchor": {
+            "$ref": "#/components/schemas/FeatureRef",
+            "description": "The body-affecting feature whose body the face was picked on."
+          },
+          "kind": {
+            "const": "cylinder_face",
+            "title": "Kind",
+            "type": "string"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/CylindricalFaceSignature",
+            "description": "The picked face's stage-1 cylinder signature (axis, radius, centroid)."
+          }
+        },
+        "required": [
+          "kind",
+          "anchor",
+          "signature"
+        ],
+        "title": "CylinderFaceAxisRef",
+        "type": "object"
+      },
       "CylinderParams": {
         "description": "Right circular cylinder (mm): base disc centred at the origin in the\nXY plane, axis along +Z.",
         "properties": {
@@ -4138,6 +4233,49 @@
           "height"
         ],
         "title": "CylinderParams",
+        "type": "object"
+      },
+      "CylindricalFaceSignature": {
+        "description": "\u00a75 stage-1 geometric fingerprint of a CYLINDRICAL face \u2014 typed, kernel-free.\n\nThe bend-provenance sibling of :class:`PlanarFaceSignature`\n(docs/design/sheet-metal.md \u00a75): a sheet-metal **bend region** is a cylindrical\nface, and the planar signature cannot name one \u2014 an outward *normal* and an\nin-plane *centroid* are meaningless for a curved surface, so reusing it would\nbe a type error, not a DRY win. This additive schema pins the bend's exact\nB-rep geometry to full precision (\u00a77.2 forbids quantizing the stored identity):\na point on the bend ``axis_origin`` + the unit ``axis_dir`` + the ``radius_mm``\n+ the area ``centroid`` (all world mm). The geometry service EMITS it off a\ncylindrical face at edge-flange construction time\n(:func:`geometry.sheet_metal.resolve.cylindrical_face_signature`) and MATCHES\nit back to the bend face on a rebuilt body\n(:func:`geometry.sheet_metal.resolve.resolve_cylindrical_face`,\nnearest-within-tolerance, exactly one or an honest ``subshape_unresolved`` \u2014\nthe same best-effort stage-1 posture as the planar/edge signatures) so the\nunfold pass finds the bend by PROVENANCE, never blind geometric detection\n(\u00a72.2 recognition-vs-provenance).\n\n``surface`` is the ``\"cylinder\"`` discriminator mirroring\n:class:`PlanarFaceSignature`'s structurally-inert ``surface: \"plane\"`` \u2014 the\nseam \u00a75 anticipates for a future ``SelectorV1.signature`` widening to a\n``Field(discriminator=\"surface\")`` union. v1 keeps the shared planar\n``SubshapeRef``/``Selector`` machinery unchanged (no feature persists a\ncylindrical SubshapeRef yet \u2014 the signature is geometry-internal unfold\nprovenance), so this schema is a pure additive sibling: it destabilises no\npersisted planar face reference (DRY \u2014 extract the union member on the second\nreal consumer, not the first imagined one).",
+        "properties": {
+          "axis_dir": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "Unit vector along the bend axis (full precision)"
+          },
+          "axis_origin": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "A point on the bend axis line, world mm (full precision)"
+          },
+          "centroid": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "Area centroid of the cylindrical face, world mm (full precision)"
+          },
+          "radius_mm": {
+            "description": "Cylinder radius (mm) \u2014 the bend's inner radius, full precision",
+            "exclusiveMinimum": 0.0,
+            "title": "Radius Mm",
+            "type": "number"
+          },
+          "subshape_type": {
+            "const": "face",
+            "default": "face",
+            "title": "Subshape Type",
+            "type": "string"
+          },
+          "surface": {
+            "const": "cylinder",
+            "default": "cylinder",
+            "title": "Surface",
+            "type": "string"
+          }
+        },
+        "required": [
+          "axis_origin",
+          "axis_dir",
+          "radius_mm",
+          "centroid"
+        ],
+        "title": "CylindricalFaceSignature",
         "type": "object"
       },
       "DatumAlongPathParams": {
@@ -7551,10 +7689,14 @@
             "type": "number"
           },
           "extent": {
-            "description": "How far the extrude reaches on each side of the sketch plane. `one_side` (absent; every extrude stored before the field existed) sweeps `distance_mm` along `direction`. `symmetric` sweeps `distance_mm / 2` each way, so the distance is the WHOLE length (SolidWorks Mid Plane, Onshape and Fusion Symmetric); `direction` then changes no geometry, only which cap is `start` and which `end` (as one-sided). Applies to add and cut. Not combinable with the legacy twist (422). `one_side` is not serialized, so stored rows stay byte-identical.",
+            "description": "How far the extrude reaches on each side of the sketch plane. `one_side` (absent; every extrude stored before the field existed) sweeps `distance_mm` along `direction`. `symmetric` sweeps `distance_mm / 2` each way, so the distance is the WHOLE length (SolidWorks Mid Plane, Onshape and Fusion Symmetric); `direction` then changes no geometry, only which cap is `start` and which `end` (as one-sided). `through_all` (cut only) cuts along `direction` through every body, `through_all_both` (cut only) through everything on both sides, both measured from the bodies at every rebuild; `to_next` runs along `direction` to the next face (an add stops on reaching a body, a cut on leaving material: `extent_no_next` when there is none); `to_face` runs to the plane of `to_face`, toward the side it lies on (`extent_face_unreachable` when the plane crosses the profile or is parallel to the extrusion). `distance_mm` is kept but unused by the last four. Not combinable with the legacy twist (422). `one_side` is not serialized, so stored rows stay byte-identical.",
             "enum": [
               "one_side",
-              "symmetric"
+              "symmetric",
+              "through_all",
+              "through_all_both",
+              "to_next",
+              "to_face"
             ],
             "title": "Extent",
             "type": "string"
@@ -7576,6 +7718,36 @@
           "profile": {
             "$ref": "#/components/schemas/FeatureRef",
             "description": "Must resolve to an EARLIER sketch feature (design \u00a72.2)"
+          },
+          "to_face": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "datum_plane": "#/components/schemas/DatumPlaneRef",
+                    "feature": "#/components/schemas/FeatureRef",
+                    "subshape": "#/components/schemas/SubshapeRef"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DatumPlaneRef"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FeatureRef"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SubshapeRef"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `extent: \"to_face\"` (required then, refused otherwise): the plane the extrude runs to, as an origin datum plane, an earlier `datum` feature or a picked planar face (the midplane side's forms). A picked face is taken as its whole plane, as Fusion extends faces and Onshape takes a planar face's plane. Absent is not serialized.",
+            "title": "To Face"
           },
           "twist_angle_deg": {
             "anyOf": [
@@ -11136,6 +11308,52 @@
         "title": "LinearDimensionParams",
         "type": "object"
       },
+      "LinearPatternDirection": {
+        "description": "A linear pattern's SECOND direction (SolidWorks' Direction 2, the second\naxis of Fusion's Rectangular Pattern).\n\nThe same fields as the first direction. Instances are the product of the two\ndirections' instance sets: instance ``(i, j)`` sits at ``i`` steps along\ndirection 1 plus ``j`` steps along this one. The total instance count (both\ndirections, symmetric sides included) is capped at MAX_PATTERN_COUNT.",
+        "properties": {
+          "count": {
+            "description": "Instances along this direction INCLUDING the seed's row; >= 1 (a `pattern_bad_count` rebuild error otherwise).",
+            "maximum": 500.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "World-space direction of the second row; only its DIRECTION is used (a zero-length vector is a `pattern_bad_direction` rebuild error). It may be any direction not parallel to direction 1."
+          },
+          "distance_type": {
+            "description": "How `spacing_mm` is read: `spacing` (the default) is the step between neighbouring instances; `extent` is the distance from the seed to the last instance on one side, so the step is `spacing_mm / (count - 1)`.",
+            "enum": [
+              "spacing",
+              "extent"
+            ],
+            "title": "Distance Type",
+            "type": "string"
+          },
+          "flip": {
+            "description": "Reverse the direction (the copies go the other way). Absent reads false.",
+            "title": "Flip",
+            "type": "boolean"
+          },
+          "spacing_mm": {
+            "description": "The spacing or extent along this direction (mm), per `distance_type`; must be > 0 (a `pattern_bad_spacing` rebuild error).",
+            "title": "Spacing Mm",
+            "type": "number"
+          },
+          "symmetric": {
+            "description": "Place `count - 1` copies on EACH side of the seed (2 * count - 1 instances along this direction), Fusion's Symmetric direction type; `spacing_mm` is then per side. Absent reads false.",
+            "title": "Symmetric",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "direction",
+          "spacing_mm",
+          "count"
+        ],
+        "title": "LinearPatternDirection",
+        "type": "object"
+      },
       "LinearPatternParamsV1": {
         "description": "A linear (row/grid-line) pattern along a world-space direction.\n\n``count`` INCLUDES the seed (instance 0 = the existing body), so a row of\nN total bodies is ``count = N``; ``count = 1`` is a no-op (seed only).\nCopies are placed at ``spacing_mm * k`` along the unit ``direction`` for\n``k = 1..count-1``. See the module design note above for what \"the body\"\nmeans and the connected-solid requirement.",
         "properties": {
@@ -11149,16 +11367,55 @@
             "$ref": "#/components/schemas/Vec3",
             "description": "World-space direction of the row; only its DIRECTION is used (magnitude ignored; a zero-length vector is a `pattern_bad_direction` rebuild error)"
           },
+          "direction_2": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinearPatternDirection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A second direction, making a 2D grid (SolidWorks' Direction 2, Fusion's Rectangular Pattern). Absent reads a single row."
+          },
+          "distance_type": {
+            "description": "How `spacing_mm` is read: `spacing` (the default) is the step between neighbouring instances; `extent` is the distance from the seed to the last instance on one side, so the step is `spacing_mm / (count - 1)`.",
+            "enum": [
+              "spacing",
+              "extent"
+            ],
+            "title": "Distance Type",
+            "type": "string"
+          },
+          "flip": {
+            "description": "Reverse the direction (the copies go the other way). Absent reads false.",
+            "title": "Flip",
+            "type": "boolean"
+          },
           "kind": {
             "const": "linear",
             "default": "linear",
             "title": "Kind",
             "type": "string"
           },
+          "skip": {
+            "description": "Instances to leave out (SolidWorks' Instances to Skip, Fusion's suppressed instances), by index. Not the seed; each at most once (422s). An index past the current count names no instance and is ignored, so lowering the count never breaks the feature. Absent reads none.",
+            "items": {
+              "$ref": "#/components/schemas/PatternInstance"
+            },
+            "maxItems": 500,
+            "title": "Skip",
+            "type": "array"
+          },
           "spacing_mm": {
             "description": "Centre-to-centre step between consecutive instances along `direction` (mm); must be > 0 (a `pattern_bad_spacing` rebuild error otherwise). Validated at rebuild, not at parse (see module note).",
             "title": "Spacing Mm",
             "type": "number"
+          },
+          "symmetric": {
+            "description": "Place `count - 1` copies on EACH side of the seed (2 * count - 1 instances along this direction), Fusion's Symmetric direction type; `spacing_mm` is then per side. Absent reads false.",
+            "title": "Symmetric",
+            "type": "boolean"
           }
         },
         "required": [
@@ -13200,6 +13457,99 @@
         "title": "NoteAnnotationParams",
         "type": "object"
       },
+      "OffsetConstraint": {
+        "description": "An ASSOCIATIVE offset of a chain of curves (SKETCH-OFFSET-CHAIN).\n\nSolidWorks' Offset Entities and Fusion 360's Offset: ``entities`` are\nparallel copies of the chain ``source`` at the distance ``value_mm`` (a\ndriving dimension: it takes an expression and a name like any other), one\nper source curve in the same order, and they follow the chain on every\nsolve. The offset entities are held fixed by the solver (0 DOF), like a\nprojected entity; the offset pass places them from the solved chain. A\nsource may be a projected entity (the lip case: project the rim, offset\nit).\n\n``source`` is the chain in order, each curve joined end to end to the next\n(and the last to the first when the chain is closed; a lone circle is a\nclosed chain of one). Lines, arcs and circles only.\n\nSides: an OPEN chain offsets to the left of its direction (the first\nsource curve's direction as it runs into the second; a lone line or arc\nits own start to end); a CLOSED chain offsets OUTWARD. ``flip`` takes the\nother side. Joins follow SolidWorks and Fusion 360: where two curves meet\ntangent their offsets still meet; at a sharp corner both offsets are\nextended or trimmed to where they cross, so a rectangle offsets to a\nrectangle; an arc offsets to a concentric arc. When the offset cannot be\nbuilt (an arc or a segment collapses, two offsets never meet, the chain is\nno longer joined) the offset entities keep their last positions and the\nsolved payload's ``offsets`` says why: the sketch never fails for it.",
+        "properties": {
+          "driving": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Driving/driven flag. None (absent, the default) or True = DRIVING: the value is fed to the solver. False = DRIVEN: excluded from the constraint system; the value is measured back from the solved geometry for display (read-only, never fed as a constraint, so a driven dimension cannot over-constrain). Nullable+None-default (rather than a bare `bool`) keeps it an ADDITIVE optional field: a sketch persisted before it reads as None = driving, and the generated TS client leaves it optional. Read it through `is_driving`, never the raw tri-state.",
+            "title": "Driving"
+          },
+          "entities": {
+            "description": "The offset curves, one per source curve, in the same order.",
+            "items": {
+              "description": "Sketch-local entity id, e.g. 'e1'",
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Entities",
+            "type": "array"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional math expression over other dimension NAMES (`+ - * / ( )`, unary minus, decimals), e.g. `\"width/2\"`. When present it SUPERSEDES `value_mm` and the geometry service re-evaluates it each solve. A bare literal dimension leaves this None. Only *driving* dimensions may be referenced; a bad expression / unknown or driven reference / cycle / division-by-zero is a clean `sketch_invalid` error, never a crash. Capped at 256 chars: an expression is a short formula over dimension names (`(width+gap)/2`), never prose, and the cap bounds parser paren-depth (<=128) and evaluator AST-depth (<=128) well under Python's recursion limit, so a hostile deeply-nested / very-long string 422s at request validation BEFORE the recursive-descent parser runs \u2014 it can never reach the kernel as an uncaught RecursionError. The parser also carries its own depth guard (defense in depth) should this cap ever be raised.",
+            "title": "Expression"
+          },
+          "flip": {
+            "default": false,
+            "description": "Offset to the other side: right of an open chain, inward for a closed one.",
+            "title": "Flip",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "offset",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "description": "Dimension reference name: identifier-like, unique per sketch.",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional stable name so another dimension's `expression` can reference this one. Unique within a sketch (enforced on SketchDefinition). None = unnamed: still solves, just not referenceable.",
+            "title": "Name"
+          },
+          "source": {
+            "description": "The chain to offset, in chain order.",
+            "items": {
+              "description": "Sketch-local entity id, e.g. 'e1'",
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Source",
+            "type": "array"
+          },
+          "value_mm": {
+            "description": "Resolved dimension value (mm). The literal value when `expression` is None; otherwise the last solved/resolved value (the expression supersedes it on the next solve, but a positive placeholder is still required so a pre-solve read has a value).",
+            "exclusiveMinimum": 0.0,
+            "title": "Value Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value_mm",
+          "kind",
+          "source",
+          "entities"
+        ],
+        "title": "OffsetConstraint",
+        "type": "object"
+      },
       "OmittedOccurrences": {
         "description": "The occurrences an assembly's export or drawing leaves out, by part.",
         "properties": {
@@ -13495,6 +13845,17 @@
       "OverlayFace": {
         "description": "One face of the evaluated body \u2014 pickable for a sketch datum-on-a-face.\n\nA PLANAR face carries a stage-1\n:class:`~loft_wire.features.PlanarFaceSignature` \u2014 the SAME fingerprint\na datum-on-face ``SubshapeRef`` stores and the geometry resolver matches\nagainst (one enumeration: the pick side and the resolve side share\n``geometry.kernel.faces.planar_faces``; an order-equality gate proves it). To\nplace a sketch on a face, echo its ``signature`` into a ``SubshapeRef`` \u2014 the\nsame round-trip a vertex makes into a ``PointTarget``. A NON-planar face has\n``signature = null`` and is not sketchable in v1 (topological naming's face\nsignatures are planar-only until edge/curved-surface support lands).\n\n``index`` is TRANSIENT \u2014 the ``body.faces()`` position for THIS tree only,\nnot stable across edits (the persisted reference is the signature, never the\nindex \u2014 topological naming, feature-tree design \u00a72.4).",
         "properties": {
+          "cylinder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CylindricalFaceSignature"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Axis, radius and centroid of a CYLINDRICAL face (a hole wall, a shaft), null for any other face. Echo it into a circular pattern's `cylinder_face` axis reference to turn about this face's axis (PATTERN-GRID)."
+          },
           "feature_id": {
             "anyOf": [
               {
@@ -14458,6 +14819,26 @@
           "features"
         ],
         "title": "PatternFeaturesScope",
+        "type": "object"
+      },
+      "PatternInstance": {
+        "description": "One instance of a pattern by its indices, for ``skip``.\n\n``i`` counts steps along direction 1 (a circular pattern's ``k``), ``j``\nalong direction 2. A symmetric direction's far side has negative indices.\n``(0, 0)`` is the seed, which cannot be skipped.",
+        "properties": {
+          "i": {
+            "description": "Steps along direction 1 (or around the ring).",
+            "title": "I",
+            "type": "integer"
+          },
+          "j": {
+            "description": "Steps along direction 2; absent reads 0.",
+            "title": "J",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "i"
+        ],
+        "title": "PatternInstance",
         "type": "object"
       },
       "PatternMutationResponse": {
@@ -18492,6 +18873,126 @@
         "title": "SketchArc",
         "type": "object"
       },
+      "SketchChainOffsetRequest": {
+        "description": "Preview (and commit) an associative offset of a chain.\n\n``seed`` is the clicked curve; with ``chain`` (the default) the whole chain\njoined to it is offset, otherwise ``seed`` alone. ``distance_mm`` is the\npositive offset distance; ``flip`` takes the other side (see\n:class:`OffsetConstraint` for the sides).",
+        "properties": {
+          "chain": {
+            "default": true,
+            "description": "Offset the whole chain joined to `seed`.",
+            "title": "Chain",
+            "type": "boolean"
+          },
+          "distance_mm": {
+            "description": "Offset distance (mm).",
+            "exclusiveMinimum": 0.0,
+            "title": "Distance Mm",
+            "type": "number"
+          },
+          "entities": {
+            "description": "The whole sketch's entities (the offset ADDS to them), bounded by MAX_SKETCH_ENTITIES.",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "arc": "#/components/schemas/SketchArc",
+                  "circle": "#/components/schemas/SketchCircle",
+                  "line": "#/components/schemas/SketchLine",
+                  "point": "#/components/schemas/SketchPoint",
+                  "spline": "#/components/schemas/SketchSpline"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SketchPoint"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchLine"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchCircle"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchArc"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchSpline"
+                }
+              ]
+            },
+            "maxItems": 2000,
+            "title": "Entities",
+            "type": "array"
+          },
+          "flip": {
+            "default": false,
+            "description": "Offset to the other side.",
+            "title": "Flip",
+            "type": "boolean"
+          },
+          "seed": {
+            "description": "The clicked curve; must be in `entities`.",
+            "minLength": 1,
+            "title": "Seed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entities",
+          "seed",
+          "distance_mm"
+        ],
+        "title": "SketchChainOffsetRequest",
+        "type": "object"
+      },
+      "SketchChainOffsetResult": {
+        "description": "The new offset curves and the constraint that keeps them associative.\n\nAppend both to the sketch to commit. Ids are fresh and deterministic\n(``f\"{source}.{n}\"``, the single-entity offset's rule), construction\ninherited from each source.",
+        "properties": {
+          "constraint": {
+            "$ref": "#/components/schemas/OffsetConstraint",
+            "description": "The offset constraint: the ordered chain, the new curves, the distance and the side."
+          },
+          "entities": {
+            "description": "The offset curves, one per chain curve, in chain order.",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "arc": "#/components/schemas/SketchArc",
+                  "circle": "#/components/schemas/SketchCircle",
+                  "line": "#/components/schemas/SketchLine",
+                  "point": "#/components/schemas/SketchPoint",
+                  "spline": "#/components/schemas/SketchSpline"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SketchPoint"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchLine"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchCircle"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchArc"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchSpline"
+                }
+              ]
+            },
+            "title": "Entities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entities",
+          "constraint"
+        ],
+        "title": "SketchChainOffsetResult",
+        "type": "object"
+      },
       "SketchChamferRequest": {
         "description": "Input for a sketch **chamfer** (bevel a corner with a straight line).\n\nSame corner contract as :class:`SketchFilletRequest` (``a``/``b`` two\ndistinct line curves present in ``entities``). ``distance`` is the equal\nsetback (mm) measured along each leg from the corner; strictly positive and\nfinite. Both lines are trimmed to their setback points and a straight\nchamfer line is added between them. Errors are the same 422 codes as fillet\n(``sketch_corner_not_found``, ``sketch_corner_too_large`` when ``distance``\nexceeds a leg's available length, ``sketch_degenerate_result``,\n``sketch_target_not_found``, ``sketch_unsupported_entity``).",
         "properties": {
@@ -19223,6 +19724,49 @@
         "title": "SketchOffsetResult",
         "type": "object"
       },
+      "SketchOffsetStatus": {
+        "description": "How one offset (an :class:`OffsetConstraint`) followed its chain.\n\n``sick`` mirrors a sick projection: the offset curves keep their stored\ncoordinates, the sketch stays solved, and ``reason`` says why.",
+        "properties": {
+          "constraint_index": {
+            "description": "Index of the offset constraint in the sketch's constraints.",
+            "title": "Constraint Index",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "collapsed",
+                  "no_corner",
+                  "not_a_chain",
+                  "unsupported",
+                  "not_converged"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the offset is sick; None when ok.",
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "sick"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "constraint_index",
+          "state"
+        ],
+        "title": "SketchOffsetStatus",
+        "type": "object"
+      },
       "SketchParamsV1": {
         "description": "Sketch on a plane \u2014 an origin datum, or a ``datum`` feature (design \u00a72.1).\n\n``plane`` is a :data:`GeomRef`: a :class:`DatumPlaneRef` names one of the\nthree origin datums (XY/XZ/YZ), or a :class:`FeatureRef` points at an earlier\n``datum`` feature (an offset/parallel plane \u2014 docs/design/datum-planes.md).\nThe ``FeatureRef`` variant is now accepted when it resolves to a ``datum``\nfeature (widened in :func:`feature_references` from no acceptable target to\n``{datum}``); the stored shape is unchanged, so this is purely additive \u2014 no\n``param_version`` bump.\n\nExtends :class:`loft_wire.sketch.SketchDefinition` (typed\n``entities``/``constraints`` \u2014 the \u00a71.4 placeholder finalized by the\n\"Sketch model + solver API\" item), so a persisted sketch's params ARE\nvalid solver input: same validation (unique sketch-local entity ids per\ndesign \u00a72.4) on the documents write path and the geometry request path.",
         "properties": {
@@ -19241,6 +19785,7 @@
                   "fixed": "#/components/schemas/FixedConstraint",
                   "horizontal": "#/components/schemas/HorizontalConstraint",
                   "midpoint": "#/components/schemas/MidpointConstraint",
+                  "offset": "#/components/schemas/OffsetConstraint",
                   "parallel": "#/components/schemas/ParallelConstraint",
                   "perpendicular": "#/components/schemas/PerpendicularConstraint",
                   "point_distance": "#/components/schemas/PointDistanceConstraint",
@@ -19310,6 +19855,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/CollinearConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/OffsetConstraint"
                 }
               ]
             },
@@ -19865,6 +20413,14 @@
             "default": "solved_sketch",
             "title": "Kind",
             "type": "string"
+          },
+          "offsets": {
+            "description": "One status per offset constraint, in constraint order: whether its curves followed the chain on this solve, and why not when sick. Absent for a sketch with no offsets.",
+            "items": {
+              "$ref": "#/components/schemas/SketchOffsetStatus"
+            },
+            "title": "Offsets",
+            "type": "array"
           },
           "profile_entities": {
             "description": "Ids of the curves that bound the sketch's profile, in entity order: the exact selection every body feature (extrude, revolve, sweep, loft) builds its profile from, so a live preview stitches the same curves the commit will. Construction entities and points are never in it; a projected curve is in it only where it helps close a region (Fusion 360's rule, QA-PROJECTED-PROFILE).",
@@ -25305,6 +25861,53 @@
           }
         ],
         "summary": "Sketch Offset",
+        "tags": [
+          "geometry"
+        ]
+      }
+    },
+    "/api/v1/geometry/sketch/offset-chain": {
+      "post": {
+        "description": "Proxy the Offset tool's associative chain offset (SKETCH-OFFSET-CHAIN).\n\nAuth-protected and identity-free upstream (same posture as ``sketch/trim``);\nupstream envelopes are re-surfaced verbatim.",
+        "operationId": "sketch_offset_chain_api_v1_geometry_sketch_offset_chain_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SketchChainOffsetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SketchChainOffsetResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sketch Offset Chain",
         "tags": [
           "geometry"
         ]

@@ -192,7 +192,7 @@ for (const size of [
     if (SHOT_TAG === "before") {
       // The old tree has no notice to follow: open the fillet the plain way,
       // to show what its editor said about the moved edge (nothing).
-      await page.getByTestId(`feature-select-${FILLET}`).click();
+      await page.getByTestId(`feature-select-${FILLET}`).dblclick();
       await expect(page.getByTestId("fillet-editor")).toBeVisible();
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/edge-resolve-warn-editor-${size.width}-${SHOT_TAG}.png`,
@@ -253,6 +253,6 @@ test("the notice can be dismissed, and stays dismissed for that edit", async ({
   await page.getByTestId(`feature-resolution-dismiss-${FILLET}`).click();
   await expect(notice).toHaveCount(0);
   // Selecting another row re-renders the tree; the dismissal holds.
-  await page.getByTestId("feature-select-1").click();
+  await page.getByTestId("feature-select-1").dblclick();
   await expect(notice).toHaveCount(0);
 });

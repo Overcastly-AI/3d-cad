@@ -186,11 +186,13 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       Fusion keeps the edges that still resolve and warns about the rest.
       _Accept:_ the fillet builds on the resolved edges with a per-edge
       warning; nothing resolves to an unpicked edge.
-- [ ] **MULTI-PROFILE-EXTRUDE**: one sketch with 4 boss circles and 4 rib
-      rectangles is refused PROFILE_UNSUPPORTED ("8 closed loops not enclosed
-      by a single outer boundary"). Fusion extrudes every selected profile.
-      _Accept:_ disjoint closed regions extrude in one feature and fuse into
-      the body.
+- [x] **MULTI-PROFILE-EXTRUDE**: disjoint closed regions extrude in one
+      feature: Join fuses each, Cut cuts each, New Body makes one body per
+      region with stable ids (RESEARCH §30; golden
+      `extrude-multi-region-4-bosses-4-ribs-plate-100x80x8`).
+- [x] **EXTRUDE-EXTENTS**: Through All and Through All - Both (cut only),
+      To Next and To Face (a picked face, datum or origin plane), measured
+      at every rebuild (RESEARCH §31; five goldens).
 - [x] **EDGE-LOOP-SELECT** (selection-face-loop.spec): select a face's edges or a loop for fillet and
       chamfer (one pick already rounds its tangent chain). _Accept:_ one
       gesture selects all the edges of a face or loop; an e2e test covers it.
@@ -212,14 +214,14 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 - [ ] **EMPTY-SKETCH-SAVE**: undoing the last entity of a saved sketch shows
       an empty sheet while the server keeps the old geometry. _Accept:_ an
       empty bound sketch saves as empty.
-- [ ] **PERF-REBUILD-LOCAL** (RESEARCH §15a step 4, step 1 done; takes over
-      BIG-PATTERN-COST): holes as `BRepFeat_MakeCylindricalHole` and pockets
-      as `BRepFeat_MakePrism`, costing the faces they touch rather than the
-      whole body; also explain why a 50x mirror/rotate never finished and a
-      24x loft-cut pattern takes 3.6-19 s. _Accept:_ 200 features rebuild
-      cold in under 10 s and 100 in under 3 s; face splits change, so each
-      re-recorded golden gets a reviewed volume and STEP check, no tolerance
-      loosened.
+- [ ] **PERF-REBUILD-LOCAL** (RESEARCH §15a step 4, §15b; takes over
+      BIG-PATTERN-COST): the local boolean (holes, in-chain add and cut) and
+      the trimmed body-scope pattern landed; BRepFeat measured no cheaper
+      than a whole-body cut. The 50x rotate is fixed (2.2 s); the 24x
+      loft-cut gear is OCCT's B-spline cut and the adaptive volume. What is
+      left is the per-feature whole-body passes (merge, face resolve,
+      admission, fillet, publish). _Accept:_ 200 features rebuild cold in
+      under 10 s and 100 in under 3 s (measured: see §15b).
 - [ ] **MCP-SERVER**: an MCP server over `loft-script`. _Accept:_ an agent
       creates a sketch, extrudes it, reads mass properties and exports STEP.
 
@@ -360,6 +362,32 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- TYPED-RECT-OVERCONSTRAINED: a typed closed profile (four sides of 20 at 90°) stores a length on the closing side on top of the closing coincident, so a plain typed rectangle solves but shows the over-constrained warning; skip the closing side's length when the close lands on the start point.
+- TYPED-180-DRIFT: a typed 180° continuation of a slanted segment records no collinear/parallel, so it can drift when other dimensions change.
+- TYPED-ANGLE-HV: a relative typed angle that lands on an axis is stored as H/V, so editing the reference segment later doesn't carry the new line with it.
+- TAP-EDIT-SAFARI: `editsOnClick` reads `pointerType` on the click event; browsers that deliver click as a plain MouseEvent (older Safari) make a tap select only.
+- OFFSET-SELF-CROSS: an inward offset deep enough that two non-neighbouring offset curves cross (a thin U) is built, not refused; SolidWorks reports it. Check offset curves pairwise for crossings. Review: also outward (a spiral polygon offset 1.6-2.5 mm crosses); only the post-extrude body check catches it.
+- OFFSET-EXPRESSION-WEB: the Offset panel takes a length, not an expression; the kernel evaluates `expression` on an offset (named and referenced like any dimension), so the panel could take `wall/2`.
+- OFFSET-DRAG: an offset copy is fixed by the solve but can still be dragged in the sketcher (the next solve puts it back); refuse the drag as for projected entities.
+- OFFSET-BIDIRECTIONAL: SolidWorks' Bi-directional and Cap ends options are not offered.
+- PROJECT-FACE-GROWS: a projected face is stored as its edges, so an edge added to the face later (a fillet on the rim) is not projected; Fusion re-derives a projected face's loops.
+- PROJECT-THIN-FACE: a 2 mm rim is narrower than the two edge pick corridors at fit zoom, so a face pick on it needs a zoom in; a face pick could win over edges where the pointer is on the face between two edges.
+- OFFSET-LIP-TOPOLOGY: the lip's face/edge count (32/81 to 36/88, same volume, each deterministic) depends on the rim sketch's entity order and direction: how many inner lip sides merge with the shell wall below (LIP-SEAM-UNIFY). In the 36/88 form a fillet can pick the extra seam edges at z=35, and topology names change when entities are reordered.
+- OFFSET-CHAIN-INDEX: `chain_from_seed` scans every curve per step (`offset_chain.py:184-213`), about 2.7 s at the 2000-curve cap; index the curve ends.
+- OFFSET-STALE-SOURCE: an offset of a projected source that went broken follows the stale coordinates and reports ok; only the projection warns.
+- OFFSET-OPEN-SIDE: an open chain offsets to the left of the clicked curve's stored direction, not to the cursor's side as in Fusion (Flip and the preview cover it).
+- OFFSET-PANEL-HUD: the offset panel opens at the picked curve and can sit under the bottom HUD (coordinates, snap), where Flip cannot be clicked; clamp it inside the free viewport.
+- FIT-2X-SLOW: at deviceScaleFactor 2 under a loaded runner a fit in the sketch never settled in 20 s; the 2x shot refresh of the lip spec times out before its fifth shot.
+- LOFT-SCRIPT-OFFSET: loft-script's sketch API has no offset() for the new constraint.
+
+- PATTERN-GRID-SOURCES: a pattern's sources are features only; bodies and faces as sources (SolidWorks' Bodies to Pattern / Faces to Pattern) need a kernel tool-recording path first.
+- PATTERN-GRID-GHOSTS: a `features`-scoped grid still ghosts the whole BODY's silhouette at each instance (the CRAFT-11 known limit); the instance marks are right, the outlines are not.
+- PATTERN-GRID-RING-GHOSTS: a circular pattern has marks but no ghosts; a rotated silhouette is the missing piece.
+- PATTERN-GRID-CYL-SIG: a `cylinder_face` axis ref matches on axis line + radius; editing the bore's diameter re-resolves, moving the bore makes the pattern `subshape_unresolved` (no adjacency tier like edges have).
+- PATTERN-SEED-NOTICE: saved docs with a pattern/mirror of a pattern/mirror now rebuild with the seed added, silently; a one-time notice on open is wanted.
+- PATTERN-SKIP-INDEX: skip is keyed by index, so a skip past the count is ignored and flip/symmetric moves a skipped instance to the other side; the dialog should say so.
+- PATTERN-AXIS-OWNER: a `cylinder_face` axis resolves against the active body, while an edge axis resolves against its owner body.
+- PATTERN-NESTED-CAP: nested features-scope patterns compound their placed tools per level; cap the total placed tools, not only each level's count.
 - NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.
 - NAMES-MORE-TYPES: InstanceName, FolderName, SheetName and VersionName do not refuse the names rule's characters yet (stored ones are already cleaned on read by `documents.db.StoredName`).
 - NAMES-LOFT-HASH: a named version whose stored tree holds a pre-rule name exports cleaned, so re-importing that .loft reports the version as hand-edited (tree_sha256 differs).
@@ -371,6 +399,15 @@ One line each. The founder triages weekly; most are closed without work.
 - PLUGIN-UPDATE-OFFLOOP-POOL: each request queued for an expansion thread keeps its DB connection and FOR UPDATE lock, so a burst of 34 waiting or running can exhaust SQLAlchemy's pool (15) and turn ordinary GETs into pool-timeout 500s instead of a clean 503.
 - PLUGIN-UPDATE-OFFLOOP-HOSTS: Update all re-frames a host once per opening it updates (B7's front wall 3 times, with its roof each time), most of B7's 2 s; re-framing each host once after its openings would need the per-opening refusal kept.
 - PLUGIN-UPDATE-OFFLOOP-JOB: an Update all that cannot finish in 8.5 s is refused (503 `documents_over_budget`, nothing written) rather than run as a job with progress; if a real house hits it, make it a polled job as Fusion shows Compute All.
+- REGION-BODY-REFS: a New Body multi-region extrude's bodies after the first are not features, so Objects To Cut lists, Boolean operands and body renames (all keyed by a feature id) cannot name them yet; `cut_bodies: "all"` still cuts them.
+- REGION-BODY-MIRROR: a features-scope mirror of a New Body multi-region extrude reflects nothing (its tool record names one body).
+- REGION-SPLIT: crossing or touching sketch loops are refused for an add; Fusion splits them into their smaller closed areas.
+- EXTRUDE-REGION-SELECT: an extrude cannot pick some of a sketch's regions; every closed region extrudes (Fusion picks profiles one by one).
+- ISLAND-IN-HOLE: a closed loop inside a hole of another region is refused rather than extruded as its own region.
+- TO-NEXT-SCOPED-CUT: a To Next cut with narrowed Objects To Cut still stops at bodies outside that scope.
+- EXTENT-TRIM-NAMES: a To Face or To Next extrude whose end is tilted or curved trims its prism and names none of its faces yet (a square end keeps the blind extrude's names).
+- EXTENT-NEXT-MULTI-FACE: To Next refuses a profile whose next faces are at different depths (several steps under one profile); SolidWorks ends each part of it on its own face.
+- EXTENT-PREVIEW: the Extrude ghost and depth gauge are hidden for Through All, To Next and To Face (the kernel measures those ends against the bodies); Fusion previews them.
 - CEILING-REORDER-NONSTRICT: a reorder that puts a `loft.ceiling` above an Interior wall keeps the wall's stale members until rebuild, which then flags them with CEILING-ORDER's refusal; the reorder itself is not refused (reorders re-expand non-strictly).
 - CEILING-STAGGER: B7's ceiling has every course's end joint on the one joist at X 145.5 (the only joint two 4x12s across 277 in can share); GA-216 staggers end joints a joist apart where the room allows.
 - CEILING-SYSTEM: ceiling board lists under Walls with the wall gypsum (one Drywall group would read better, as a quote groups it); its product is its own line.
@@ -861,3 +898,10 @@ One line each. The founder triages weekly; most are closed without work.
 - B7-OPENING-UNITS-PRICE (QA-B7): the door and the four windows are not cut-list or price-book lines, so a house's price leaves out its doors and windows. Chief's materials list prices them.
 - B7-OPENING-SIZES (QA-B7): Window defaults to 24 x 36 and has no size list, so each of B7's three 36 x 48 windows has two fields retyped. Chief and Revit pick from a catalogue (3048, 2436).
 - B7-TREE-STATUS-DASH (QA-B7, seen once): after editing Wall 1's start and length on a solved B7, the tree showed "—" instead of OK for Wall 4 and Window 5 until the next edit.
+- PERF-LOCAL-REMAINING: at N=200 a local hole still costs ~114 ms, a quarter of it face resolve (`_planar_cores` integrates every planar face) and a fifth the whole-body `UnifySameDomain`; fillets ~226 ms, rung forks 0.84 s, publish ~1.8 s (RESEARCH §15b).
+- PERF-LOCAL-SCOPE: the `boolean` feature, mirror and pattern still take the whole-body boolean; only extrude/revolve add and cut and Hole try the local path.
+- PERF-LOCAL-HOLE-POCKET: `hole.py` measures the pocket from the local faces even when the guard then forces the fuzzy retry, so pocket and body can come from different booleans.
+- PERF-LOCAL-TRIPWIRE: the local boolean's only runtime check is its volume bounds; a CI tripwire comparing local and whole-body volumes on a fixed set would catch drift on an OCCT upgrade (also fix `pattern.py`'s docstring: an emptied trimmed copy is dropped, not passed through).
+- GEAR-LOFT-CUT-COST: the 24x ruled helical gear's 3.6-19 s is section count times host load; ~41 % OCCT's B-spline cut and ~27 % the final adaptive volume at VOLUME_EPS 1e-10 (not a bug; RESEARCH §15b).
+- SKETCH-DOF-PER-ENTITY (benchmark 2026-12): fully-defined ink is whole-sketch only (free = blue, DOF 0 = scribe white) because the solver reports total DOF; per-entity black/blue as in SolidWorks and Fusion needs per-entity freedom from the solver.
+- E2E-LOAD-TIMEOUTS: under load average ~20 some craft9c, fillet-chamfer and constraints specs time out in fixture setup or at `fillet-mode-pick`; traces show setup waits, not assertion failures.

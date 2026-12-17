@@ -12,6 +12,7 @@ import { formatSolveCell, solveDiagnostic } from "./solveFeedback";
 import { datumFrame } from "./datum";
 import { shapeRigidity } from "./drawDimensions";
 import { DIMENSION_PICK_HINT } from "./dimensionPick";
+import { commitOffset } from "./offsetChain";
 import { useSketchStore } from "./store";
 import type { Point2D } from "./plane";
 import type { SketchEntity } from "./tools";
@@ -1441,63 +1442,41 @@ describe("offset — appends a parallel copy, no reconciliation", () => {
     expect(store().hint).toBeNull();
   });
 
-  it("armOffset arms one request; rejects a zero distance", () => {
-    rectangleAt();
-    const store = useSketchStore.getState;
-    store().beginOffset("e1");
-    store().armOffset(0); // zero → sketch_offset_zero_distance; refused here
-    expect(store().offset).toBeNull();
-    expect(store().offsetDraft).toEqual({ target: "e1" });
-
-    store().armOffset(-3);
-    expect(store().offset).toMatchObject({
-      target: "e1",
-      distance: -3,
-      nonce: expect.any(Number),
-    });
-    expect(store().offsetDraft).toBeNull();
-    expect(store().editBusy).toBe(true);
-  });
-
-  it("applyOffsetResult APPENDS the new entity, bumps revision, keeps constraints", () => {
+  it("applyOffsetResult commits the chain's copies and its constraint as one edit", () => {
     rectangleAt();
     const store = useSketchStore.getState;
     authorEqual(EDGE_BOTTOM, EDGE_TOP);
-    expect(authored()).toHaveLength(1);
     const before = store().entities.length;
-
     store().beginOffset("e1");
-    store().armOffset(2);
     const revision = store().revision;
-    // Backend returns ONLY the new offset entity (fresh id, source untouched).
+    const past = store().past.length;
+    // The service returns the copies and the offset constraint.
     const added: SketchEntity = {
-      id: "e1.1",
+      id: "e1.2",
       kind: "line",
       start: { x: 0, y: 2 },
       end: { x: 40, y: 2 },
       construction: false,
     };
-    store().applyOffsetResult([added]);
+    const next = commitOffset(store().entities, store().constraints, {
+      entities: [added],
+      constraint: {
+        kind: "offset",
+        source: ["e1"],
+        entities: ["e1.2"],
+        value_mm: 2,
+        flip: false,
+      },
+    });
+    store().applyOffsetResult(next.entities, next.constraints, "Offset added.");
 
     expect(store().entities).toHaveLength(before + 1);
     expect(store().entities.at(-1)).toEqual(added);
-    // Nothing was deleted — the source's constraint survives untouched.
-    expect(authored()).toEqual([{ kind: "equal", a: "e1", b: "e3" }]);
+    expect(store().constraints.at(-1)).toMatchObject({ kind: "offset" });
     expect(store().revision).toBe(revision + 1);
-    expect(store().editBusy).toBe(false);
-    expect(store().offset).toBeNull();
+    expect(store().past.length).toBe(past + 1); // one undo takes it back
+    expect(store().offsetDraft).toBeNull();
     expect(store().editNote).toMatch(/offset added/i);
-  });
-
-  it("failOffset clears the request and surfaces the degenerate message", () => {
-    rectangleAt();
-    const store = useSketchStore.getState;
-    store().beginOffset("e1");
-    store().armOffset(2);
-    store().failOffset("Offset radius collapses to zero or less.");
-    expect(store().offset).toBeNull();
-    expect(store().editBusy).toBe(false);
-    expect(store().hint).toMatch(/collapses/i);
   });
 
   it("Escape closes the offset editor before resetting the tool", () => {

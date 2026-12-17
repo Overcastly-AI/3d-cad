@@ -2,6 +2,10 @@ import { ContextMenu } from "@loft/design";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { useMeasureStore } from "../measure/store";
+import { CommandSearchHost } from "../components/CommandSearch";
+import { partCommands } from "./part/partCommands";
+import { useShortcutSheetStore } from "../shortcuts/sheetStore";
+import { useViewCommandStore } from "../viewport/viewCommands";
 import { MeasureReadout } from "../components/MeasureReadout";
 import { AuthoringViewCube } from "../components/AuthoringViewCube";
 import { type FeatureResponse } from "../api/parts";
@@ -79,6 +83,7 @@ import { useFeatureSubmit } from "./part/useFeatureSubmit";
 import { useTreeActions } from "./part/useTreeActions";
 import { useSketchEntry } from "./part/useSketchEntry";
 import { useDatumFacePicking } from "./part/useDatumFacePicking";
+import { usePatternPicking } from "./part/usePatternPicking";
 import { useHolePicking } from "./part/useHolePicking";
 import { useTimelineHistory } from "./part/useTimelineHistory";
 import { usePartVersions } from "./part/usePartVersions";
@@ -106,7 +111,6 @@ export function PartPage() {
     queryClient,
     mode,
     edit,
-    offset,
     mirrorRequest,
     cornerRequest,
     revision,
@@ -295,7 +299,7 @@ export function PartPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mode, setTool, toggleSnap, facePicking]);
-  useSketchEditRequests({ mode, edit, offset, mirrorRequest, cornerRequest });
+  useSketchEditRequests({ mode, edit, mirrorRequest, cornerRequest });
   const featureCatalog = useFeatureCatalog({
     partId,
     tree,
@@ -589,6 +593,18 @@ export function PartPage() {
     // shown by feature NAME, which only the tree can supply.
     [features, lengthUnit, specFromPlaneRef],
   );
+  /**
+   * A single click on a tree row or timeline chip: SELECT, never edit
+   * (benchmark 2026-12, enclosure note 6). Edit is the double-click and the
+   * context menu's Edit, both of which run `selectFeature` above.
+   */
+  const pickFeature = useCallback(
+    (feature: FeatureResponse) => {
+      if (pickFromTree(feature)) return;
+      setSelectedFeatureId(feature.id);
+    },
+    [setSelectedFeatureId],
+  );
   const editorRepick = useEditorRepick({
     evaluation,
     editor,
@@ -726,6 +742,16 @@ export function PartPage() {
     acceptSketchProposal,
     acceptExtrudeProposal,
   } = sketchEntry;
+  const patternPicking = usePatternPicking({
+    partId,
+    mode,
+    tree,
+    treeVersion,
+    editor,
+    meshGlbId,
+    pickAnchorFeatureId,
+    scopedFeatureIds,
+  });
   const datumFacePicking = useDatumFacePicking({
     editor,
     datumFacePick,
@@ -928,6 +954,69 @@ export function PartPage() {
     openCreateMirror,
   ]);
 
+  // COMMAND SEARCH (benchmark 2026-12, item 14): the same openers and the
+  // same gates as the accelerators above, and locked the same way while a
+  // command is open or a sketch is being drawn.
+  const searchCommands = useMemo(
+    () =>
+      mode !== "off" || editor !== null
+        ? null
+        : partCommands({
+            hasBody,
+            hasSolvedSketch,
+            canSweep,
+            canLoft,
+            bodyCount: bodies.length,
+            openers: {
+              sketch: startSketch,
+              extrude: openCreateExtrude,
+              revolve: openCreateRevolve,
+              sweep: openCreateSweep,
+              loft: openCreateLoft,
+              fillet: openCreateFillet,
+              chamfer: openCreateChamfer,
+              pattern: openCreatePattern,
+              shell: openCreateShell,
+              draft: openCreateDraft,
+              hole: openCreateHole,
+              mirror: openCreateMirror,
+              combine: openCreateCombine,
+            },
+            measure: toggleMeasure,
+            parameters: partParameters.togglePanel,
+            saveVersion: partVersions.openSave,
+            view: (kind) => useViewCommandStore.getState().request(kind),
+            toggleProjection: () =>
+              useViewCommandStore.getState().toggleProjection(),
+            shortcutSheet: () => useShortcutSheetStore.getState().setOpen(true),
+          }),
+    [
+      mode,
+      editor,
+      hasBody,
+      hasSolvedSketch,
+      canSweep,
+      canLoft,
+      bodies.length,
+      startSketch,
+      openCreateExtrude,
+      openCreateRevolve,
+      openCreateSweep,
+      openCreateLoft,
+      openCreateFillet,
+      openCreateChamfer,
+      openCreatePattern,
+      openCreateShell,
+      openCreateDraft,
+      openCreateHole,
+      openCreateMirror,
+      openCreateCombine,
+      toggleMeasure,
+      partParameters.togglePanel,
+      partVersions.openSave,
+    ],
+  );
+
   // Undo/redo keyboard grammar: Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y — model idle
   // only. Sketch mode owns its own buffer (sketch-internal undo is a later,
   // finer-grained layer — docs/design/undo-redo.md "out of v1"), and an open
@@ -1116,6 +1205,7 @@ export function PartPage() {
                     (FLOW-B1). It proposes; the click, the letter or Enter
                     disposes — and at most one note is ever on screen, with the
                     pointer-addressed one winning. */}
+                  <CommandSearchHost commands={searchCommands} />
                   <ProposalNote
                     enabled={proposalContext}
                     face={proposedFace}
@@ -1179,6 +1269,7 @@ export function PartPage() {
                     pluginCatalog={pluginCatalog}
                     submitCustom={pluginFeature.submitCustom}
                     updatePlugins={treeActions.updatePlugins}
+                    patternPicking={patternPicking}
                   />
                   <ActionNotices
                     actionFlags={actionFlags}
@@ -1225,6 +1316,7 @@ export function PartPage() {
                 sketchEntry={sketchEntry}
                 datumFacePicking={datumFacePicking}
                 holePicking={holePicking}
+                patternPicking={patternPicking}
               />
             </Viewport>
             <FeatureTreeRail
@@ -1235,6 +1327,7 @@ export function PartPage() {
               editorRepick={editorRepick}
               featureCatalog={featureCatalog}
               selectFeature={selectFeature}
+              pickFeature={pickFeature}
             />
             <InspectorRail
               viewportState={viewportState}
@@ -1310,7 +1403,8 @@ export function PartPage() {
           evaluation={evaluation.data}
           selectedFeatureId={selectedFeatureId}
           scopedFeatureIds={scopedFeatureIds ?? undefined}
-          onSelectFeature={selectFeature}
+          onSelectFeature={pickFeature}
+          onEditFeature={selectFeature}
           onMoveRollback={moveRollback}
           // The stop also holds while a history step is restoring (the mutual
           // exclusion's visible half — runHistoryStep guards it).

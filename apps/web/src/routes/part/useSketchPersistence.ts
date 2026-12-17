@@ -21,6 +21,7 @@ import {
 } from "../../features/fieldFormulas";
 import { type SolveInfo } from "../../sketch/solveFeedback";
 import { planeRefFromSpec } from "../../sketch/plane";
+import { useOffsetStatusStore } from "../../sketch/offsetStatus";
 import { useSketchStore } from "../../sketch/store";
 import {
   clearSketchDraft,
@@ -493,6 +494,8 @@ export function useSketchPersistence({
         // Which projected entities followed their edge, and which went sick.
         result.data.projections ?? [],
       );
+      // And which offsets followed their chain (SKETCH-OFFSET-CHAIN).
+      useOffsetStatusStore.getState().setStatuses(result.data.offsets ?? []);
       return;
     }
     if (result.status === "error" && result.error != null) {

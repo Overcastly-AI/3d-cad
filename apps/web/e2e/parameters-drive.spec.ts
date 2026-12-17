@@ -161,7 +161,7 @@ test.describe("parameters drive the model", () => {
     expect(extrude?.feature.params.distance_mm).toBe(10);
 
     // Re-opened, the field shows the formula, not the number.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue("H/2");
     await page.getByTestId("extrude-cancel").click();
     await expect(page.getByTestId("extrude-editor")).toHaveCount(0);
@@ -220,7 +220,7 @@ test.describe("parameters drive the model", () => {
     await page.getByTestId("parameters-close").click();
 
     // An unknown name is refused on the field, and Save stays shut.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     const field = page.getByTestId("extrude-distance");
     await expect(field).toHaveValue("H/2");
     await field.fill("Q/2");

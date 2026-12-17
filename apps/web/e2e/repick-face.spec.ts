@@ -280,7 +280,7 @@ test.describe("re-pick repair — a lost face reference is re-attachable", () =>
 
     // Reopening the feature shows the values survived the write, which is how
     // the audit confirmed the loss in the first place.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(page.getByTestId("hole-editor")).toBeVisible();
     await expect(page.getByTestId("hole-position-x")).toHaveValue("14.5");
     await expect(page.getByTestId("hole-position-y")).toHaveValue("5.5");

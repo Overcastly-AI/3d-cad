@@ -36,6 +36,8 @@ export interface EdgePickOptions {
   purpose?: EdgePickPurpose;
   /** `project` only: what a click on an edge does. */
   onProject?: (edge: OverlayEdge) => void;
+  /** `project` only: what a FACE or LOOP pick does (one edit for them all). */
+  onProjectMany?: (edges: OverlayEdge[]) => void;
 }
 
 export interface EdgePickState {
@@ -45,6 +47,15 @@ export interface EdgePickState {
   purpose: EdgePickPurpose;
   /** `project` only: the sketcher's handler for a picked edge. */
   onProject: ((edge: OverlayEdge) => void) | null;
+  /** `project` only: the handler for a face's or a loop's edges. */
+  onProjectMany: ((edges: OverlayEdge[]) => void) | null;
+  /**
+   * `project` only: a FACE pick takes its inner loops (the rims of its holes,
+   * the inner rim of a shell) as well as its outer loop. On by default, as
+   * SolidWorks' Convert Entities and Fusion's Project take a face.
+   */
+  projectInner: boolean;
+  setProjectInner: (on: boolean) => void;
   /** "Pick edges" mode is armed — the overlay is shown + hittable. */
   picking: boolean;
   /**
@@ -123,6 +134,8 @@ export const useEdgePickStore = create<EdgePickState>((set, get) => ({
   active: false,
   purpose: "edges",
   onProject: null,
+  onProjectMany: null,
+  projectInner: true,
   picking: false,
   singleSelect: false,
   overlay: null,
@@ -141,6 +154,7 @@ export const useEdgePickStore = create<EdgePickState>((set, get) => ({
       singleSelect: opts.singleSelect ?? false,
       purpose: opts.purpose ?? "edges",
       onProject: opts.onProject ?? null,
+      onProjectMany: opts.onProjectMany ?? null,
       picked: [...picked],
       overlay: null,
       overlayError: null,
@@ -156,6 +170,7 @@ export const useEdgePickStore = create<EdgePickState>((set, get) => ({
       singleSelect: false,
       purpose: "edges",
       onProject: null,
+      onProjectMany: null,
       overlay: null,
       overlayError: null,
       picked: [],
@@ -208,11 +223,34 @@ export const useEdgePickStore = create<EdgePickState>((set, get) => ({
     ),
   setHoverEdge: (hoverEdge) => set({ hoverEdge }),
   setHoverFace: (hoverFace) => set({ hoverFace }),
-  toggleMany: (signatures) =>
-    set((state) => ({ picked: toggleEdgeSet(state.picked, signatures) })),
-  addMany: (signatures) =>
-    set((state) => ({ picked: addEdges(state.picked, signatures) })),
+  toggleMany: (signatures) => {
+    if (projectMany(get(), signatures)) return;
+    set((state) => ({ picked: toggleEdgeSet(state.picked, signatures) }));
+  },
+  addMany: (signatures) => {
+    if (projectMany(get(), signatures)) return;
+    set((state) => ({ picked: addEdges(state.picked, signatures) }));
+  },
+  setProjectInner: (projectInner) => set({ projectInner }),
 }));
+
+/**
+ * A face or loop pick in a Project session: hand the edges to the sketcher
+ * (which skips the ones already projected) instead of toggling picks. True
+ * when it was one.
+ */
+function projectMany(
+  state: EdgePickState,
+  signatures: readonly EdgeSignature[],
+): boolean {
+  if (state.purpose !== "project") return false;
+  const keys = new Set(signatures.map(edgeSignatureKey));
+  const edges = (state.overlay?.edges ?? []).filter((edge) =>
+    keys.has(edgeSignatureKey(edge.signature)),
+  );
+  if (edges.length > 0) state.onProjectMany?.(edges);
+  return true;
+}
 
 /** The picks that are still edges of `overlay`'s body, in pick order. */
 function stillOnBody(

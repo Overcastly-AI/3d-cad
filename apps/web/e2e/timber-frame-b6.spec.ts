@@ -248,7 +248,7 @@ test.describe("Timber frame — B6 from one feature", () => {
     });
 
     // buildings.md B6's edit: width 12 -> 14 ft.
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     await expect(editor).toContainText("Edit Timber frame");
     await page.getByTestId("plugin-input-width_mm").fill("14 ft");
     await page.getByTestId("plugin-submit").click();

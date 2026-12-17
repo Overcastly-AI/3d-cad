@@ -9,7 +9,13 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from loft_wire.sketch import MAX_SKETCH_ENTITIES, EntityId, Point2D, SketchEntity
+from loft_wire.sketch import (
+    MAX_SKETCH_ENTITIES,
+    EntityId,
+    OffsetConstraint,
+    Point2D,
+    SketchEntity,
+)
 
 # ---------------------------------------------------------------------------
 # Sketch editing — offset (BACKLOG #3, backend)
@@ -114,6 +120,66 @@ class SketchOffsetResult(BaseModel):
                 raise ValueError(f"Duplicate sketch entity id: {entity.id!r}")
             seen.add(entity.id)
         return self
+
+
+# ---------------------------------------------------------------------------
+# Sketch editing — associative chain offset (SKETCH-OFFSET-CHAIN)
+# ---------------------------------------------------------------------------
+#
+# The Offset tool's preview and commit: SolidWorks' Offset Entities with
+# "Select chain" on, Fusion 360's Offset. One click names a curve; the chain is
+# every curve joined to it end to end (stopping where three or more ends meet),
+# and the result is the offset copies plus the :class:`OffsetConstraint` that
+# keeps them associative. The same kernel code places them on every solve, so
+# the preview, the commit and the rebuild are one computation.
+
+
+class SketchChainOffsetRequest(BaseModel):
+    """Preview (and commit) an associative offset of a chain.
+
+    ``seed`` is the clicked curve; with ``chain`` (the default) the whole chain
+    joined to it is offset, otherwise ``seed`` alone. ``distance_mm`` is the
+    positive offset distance; ``flip`` takes the other side (see
+    :class:`OffsetConstraint` for the sides).
+    """
+
+    entities: list[SketchEntity] = Field(
+        max_length=MAX_SKETCH_ENTITIES,
+        description="The whole sketch's entities (the offset ADDS to them), "
+        "bounded by MAX_SKETCH_ENTITIES.",
+    )
+    seed: EntityId = Field(description="The clicked curve; must be in `entities`.")
+    chain: bool = Field(
+        default=True, description="Offset the whole chain joined to `seed`."
+    )
+    distance_mm: float = Field(gt=0, description="Offset distance (mm).")
+    flip: bool = Field(default=False, description="Offset to the other side.")
+
+    @model_validator(mode="after")
+    def _unique_entity_ids(self) -> "SketchChainOffsetRequest":
+        seen: set[str] = set()
+        for entity in self.entities:
+            if entity.id in seen:
+                raise ValueError(f"Duplicate sketch entity id: {entity.id!r}")
+            seen.add(entity.id)
+        return self
+
+
+class SketchChainOffsetResult(BaseModel):
+    """The new offset curves and the constraint that keeps them associative.
+
+    Append both to the sketch to commit. Ids are fresh and deterministic
+    (``f"{source}.{n}"``, the single-entity offset's rule), construction
+    inherited from each source.
+    """
+
+    entities: list[SketchEntity] = Field(
+        description="The offset curves, one per chain curve, in chain order."
+    )
+    constraint: OffsetConstraint = Field(
+        description="The offset constraint: the ordered chain, the new curves, "
+        "the distance and the side."
+    )
 
 
 # ---------------------------------------------------------------------------

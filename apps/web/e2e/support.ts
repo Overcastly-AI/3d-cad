@@ -382,16 +382,26 @@ export async function openRowActions(
  * thing it was counting. `part-visibility.spec.ts` had already worked around it
  * with a local exact-hex probe; this makes the shared helper honest instead.
  *
- * It now counts the two scribe tokens exactly (`sketch.scribe` for the sketch
- * being drawn, `sketch.scribeSolved` for a persisted one). Sketch materials
+ * It now counts the sketch inks exactly (`sketch.underDefinedInk` and
+ * `sketch.definedInk` for the sketch being drawn, `sketch.scribeSolved` for a
+ * persisted one). Sketch materials
  * render un-tonemapped, so a token lands on the canvas at its literal hex and
  * nothing shaded can be mistaken for it.
  */
 export async function countSketchInkPixels(page: Page): Promise<number> {
+  // BENCH-12: the sketch being drawn is in `sketch.underDefinedInk` until the
+  // solver pins it at DOF 0, then in `sketch.definedInk` (the scribe).
+  const free = await countTokenPixels(page, LIVE_FREE_INK);
   const live = await countTokenPixels(page, "#E9F1F8");
   const solved = await countTokenPixels(page, "#C4D2DE");
-  return live + solved;
+  return free + live + solved;
 }
+
+/**
+ * `sketch.underDefinedInk`: the live sketch's ink while it can still move,
+ * which is every sketch a spec has just drawn and not fully dimensioned.
+ */
+export const LIVE_FREE_INK = "#7EC3FF";
 
 /** A CSS-pixel rectangle of the viewport canvas to restrict a census to. */
 export interface CanvasBox {

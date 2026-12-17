@@ -139,18 +139,12 @@ test.describe("Extrude Extent: Symmetric (EXTRUDE-SYMMETRIC)", () => {
       .selectOption({ label: "Pocket profile" });
 
     // One side is the default; the direction toggle is there.
-    await expect(page.getByTestId("extrude-extent-one-side")).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(page.getByTestId("extrude-extent")).toHaveValue("one_side");
     await expect(page.getByTestId("extrude-dir-normal")).toBeVisible();
 
     await page.getByTestId("extrude-op-cut").click();
-    await page.getByTestId("extrude-extent-symmetric").click();
-    await expect(page.getByTestId("extrude-extent-symmetric")).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await page.getByTestId("extrude-extent").selectOption("symmetric");
+    await expect(page.getByTestId("extrude-extent")).toHaveValue("symmetric");
     // Nothing to flip while symmetric, so the toggle leaves; the note says why.
     await expect(page.getByTestId("extrude-dir-normal")).toHaveCount(0);
     await expect(page.getByTestId("extrude-direction-hint")).toContainText(

@@ -190,7 +190,7 @@ test.describe("plugin UI: the twisted prism", () => {
     });
 
     // Edit it like any feature: the angle takes a formula over `twist`.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(editor).toContainText("Edit Twisted prism");
     const twist = page.getByTestId("plugin-input-twist_angle_deg");
     await twist.fill("twist*2");
@@ -217,7 +217,7 @@ test.describe("plugin UI: the twisted prism", () => {
     await page.reload();
     await expect(rows).toHaveCount(2);
     await expectSolved(page);
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("plugin-input-twist_angle_deg")).toHaveValue(
       "twist*2",
     );
@@ -286,7 +286,7 @@ test.describe("plugin UI: the twisted prism", () => {
     await expect(badge).toContainText("Read-only");
     await expect(badge).toContainText("v1.0.0");
 
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("plugin-read-only")).toBeVisible();
     await expect(page.getByTestId("plugin-missing")).toContainText(
       `${PLUGIN} v1.0.0 is not installed`,

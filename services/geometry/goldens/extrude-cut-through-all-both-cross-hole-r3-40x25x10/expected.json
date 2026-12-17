@@ -1,0 +1,26 @@
+{
+  "description": "THROUGH ALL - BOTH GOLDEN (EXTRUDE-EXTENTS): a 40 x 25 x 10 block (x in [0,40], y in [0,25], z in [0,10]) with a cross hole r3 along Y, cut by ONE extrude CUT with `extent: \"through_all_both\"` from a circle sketched on a datum XZ offset -12.5 (the plane y = 12.5, INSIDE the block). The row's distance_mm is 1 and is not used. Locks that Through All - Both runs from the mid-plane out through BOTH faces (a one-sided 1 mm cut would remove 9 pi; a one-sided Through All only half the bore), that the depth is measured from the body, and that the tool is one prism (one bore face and one seam, no face across the sketch plane).",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values, then cross-checked against an independent plain-build123d build (tests/test_extrude_extents.py::test_cross_hole_golden_matches_an_independent_build: a Box minus a Cylinder along Y).",
+    "Datum: Plane.XZ.offset(-12.5) has origin (0, 12.5, 0) (XZ's normal is -Y), x_dir (1,0,0), y_dir (0,0,1): sketch (u, v) -> world (u, 12.5, v). The circle at (20, 5) r3 is the bore axis x = 20, z = 5, on the block's centre line.",
+    "volume = 40 * 25 * 10 - pi * 3^2 * 25 = 10000 - 225 pi = 9293.141652942297 mm^3",
+    "surface_area = block 2 * (40*25 + 40*10 + 25*10) = 3300; each y face loses a disc 9 pi (-18 pi); the bore wall adds 2 pi 3 * 25 = 150 pi. Area = 3300 + 132 pi = 3714.6902302738526 mm^2",
+    "centroid: the bore lies on the block's centre line, so (20, 12.5, 5).",
+    "bounding_box: the block's, [0,0,0]..[40,25,10].",
+    "topology: 6 block faces + 1 bore face = 7; edges 12 + 2 bore circles + 1 seam = 15; 1 shell.",
+    "mesh: MEASURED (linear deflection 0.1 on the bore): 530 vertices / 520 triangles, identical on every rebuild (determinism gates)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Measured first, then set (geometry-gates skill), 2026-12-17, build123d 0.11.1 / OCCT 7.9: volume -2e-12 mm^3, area 0, centroid <= 7e-15 mm, AABB exactly 0. A right cylinder from a box, which GProp integrates exactly; 1e-9 is the planar/cylinder extrude goldens' bound.",
+  "properties": {
+    "volume": 9293.141652942297,
+    "surface_area": 3714.6902302738526,
+    "centroid": { "x": 20.0, "y": 12.5, "z": 5.0 },
+    "bounding_box": {
+      "min": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "max": { "x": 40.0, "y": 25.0, "z": 10.0 }
+    }
+  },
+  "topology": { "faces": 7, "edges": 15, "shells": 1 },
+  "mesh": { "vertices": 530, "triangles": 520 }
+}

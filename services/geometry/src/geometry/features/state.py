@@ -28,6 +28,7 @@ from loft_wire.sketch_3d import SolvedSketch3DData
 from geometry.kernel import (
     BooleanError,
     CutRemovedNothingError,
+    DisjointAddError,
     combine_body_measured,
 )
 from geometry.kernel.clean_history import MergedFaces
@@ -87,6 +88,14 @@ class RecordedToolGroup:
     records the concatenation of the groups it itself applied, in application
     order, so a nested (4-fold quadrant) mirror reflects them per group —
     mirror-semantics §4.6, the "op = per tool" row of §4.7.
+
+    A ``features``-scope pattern or mirror records its SEED groups (the groups of
+    the features it repeated, unplaced) ahead of its own placed groups, so an outer
+    pattern of it repeats the seed too (RESEARCH, PATTERN-GRID: a pattern of a
+    pattern is the whole pattern, not its copies). ``origin`` names the feature
+    that first applied a group and its index there, so a group reached twice —
+    ``[Hole1, Pattern1]``, where Pattern1's record already carries Hole1's group as
+    its seed — is applied once.
     """
 
     op: ToolOp
@@ -97,6 +106,9 @@ class RecordedToolGroup:
     names: list[list[str | None] | None] = field(
         default_factory=list[list[str | None] | None]
     )
+    #: ``(feature id, group index)`` of the feature that first applied this group;
+    #: set by :meth:`EvaluationState.record_feature_tool_groups` when absent.
+    origin: tuple[uuid.UUID, int] | None = None
 
     def names_of(self, index: int) -> list[str | None] | None:
         """The face names of tool *index*, or ``None``."""
@@ -407,8 +419,14 @@ class EvaluationState:
         """
         if feature_id not in self.tool_scope_ids:
             return
+        stamped = [
+            group
+            if group.origin is not None
+            else dataclasses.replace(group, origin=(feature_id, index))
+            for index, group in enumerate(groups)
+        ]
         self.feature_tools[feature_id] = RecordedFeatureTools(
-            body_id=self.active_body_id, groups=groups
+            body_id=self.active_body_id, groups=stamped
         )
 
     @property
@@ -655,7 +673,7 @@ class EvaluationState:
                 feature_id: RecordedFeatureTools(
                     body_id=recorded.body_id,
                     groups=[
-                        RecordedToolGroup(group.op, list(group.tools), group.names)
+                        dataclasses.replace(group, tools=list(group.tools))
                         for group in recorded.groups
                     ],
                 )
@@ -703,6 +721,15 @@ class EvaluationState:
 FeatureHandler = Callable[[EvaluatedFeatureInput, EvaluationState], FeatureError | None]
 
 
+#: ``join_off_body``: an additive feature set to Join whose solid lands clear
+#: of the active body (MULTI-PROFILE-EXTRUDE). Fusing it would leave a floating
+#: lump, which the in-chain add has always refused.
+JOIN_OFF_BODY = (
+    "This feature does not touch the body, so Join would leave it floating as a "
+    "separate piece. Move it onto the body, or make it a New Body."
+)
+
+
 def _add_body(
     item: EvaluatedFeatureInput,
     state: EvaluationState,
@@ -732,6 +759,8 @@ def _add_body(
             fused = combine_body_measured(
                 active, tool, "add", body_volume=state.body_volume(state.active_body_id)
             )
+        except DisjointAddError:
+            return FeatureError(code="join_off_body", message=JOIN_OFF_BODY)
         except BooleanError as exc:
             return FeatureError(code="boolean_failed", message=str(exc))
         state.set_active_body(fused.shape, generated, volume=fused.volume)

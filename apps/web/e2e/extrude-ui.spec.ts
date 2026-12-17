@@ -98,7 +98,7 @@ test.describe("extrude authoring", () => {
     const volume10 = await bodyVolume(page);
 
     // Edit the extrude: select its tree row, retarget the editor, 10 → 25.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(editor).toBeVisible();
     await expect(page.getByTestId("extrude-distance")).toHaveValue("10");
     await page.getByTestId("extrude-distance").fill("25");
@@ -193,7 +193,7 @@ test.describe("extrude authoring", () => {
     await expectRenderedBody(page);
     // Re-open the editor on the extrude so the form, the body, and the tree's
     // rollback bar are all in one frame.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/extrude-ui-desktop.png` });
   });
@@ -227,7 +227,7 @@ test.describe("extrude authoring small laptop (1280×800)", () => {
     const box = await page.getByTestId("viewport").boundingBox();
     expect(box?.width ?? 0).toBeGreaterThan(560);
 
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/extrude-ui-laptop.png` });
   });

@@ -18,6 +18,7 @@ import { Profiler } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ExtrudeParams } from "../api/parts";
+import type { DatumFacePick, DatumFaceSlot, DatumRef } from "../features/datum";
 import {
   defaultExtrudeForm,
   describeExtrudeDirection,
@@ -44,34 +45,47 @@ const MIXED_PROFILES: ProfileOption[] = [
   { id: "sk2", name: "Sketch on face", provenance: "face" },
 ];
 
-function renderEditor(
-  overrides: {
-    unit?: LengthUnit;
-    onPreviewChange?: (p: ExtrudePreviewState | null) => void;
-    onSubmit?: (p: ExtrudeParams) => void;
-    error?: string | null;
-    profiles?: ProfileOption[];
-    initial?: ExtrudeForm;
-  } = {},
-) {
+interface EditorOverrides {
+  unit?: LengthUnit;
+  onPreviewChange?: (p: ExtrudePreviewState | null) => void;
+  onSubmit?: (p: ExtrudeParams) => void;
+  error?: string | null;
+  profiles?: ProfileOption[];
+  initial?: ExtrudeForm;
+  datumRefs?: DatumRef[];
+  canPickFace?: boolean;
+  onToggleFacePick?: (slot: DatumFaceSlot) => void;
+  facePick?: DatumFacePick | null;
+}
+
+function renderEditor(overrides: EditorOverrides = {}) {
   const onPreviewChange = overrides.onPreviewChange ?? vi.fn();
   const onSubmit = overrides.onSubmit ?? vi.fn();
   const onCancel = vi.fn();
-  const view = render(
-    <DocumentUnitProvider unit={overrides.unit ?? "mm"}>
-      <ExtrudeEditor
-        mode="create"
-        profiles={overrides.profiles ?? PROFILES}
-        initial={overrides.initial ?? defaultExtrudeForm("sk1")}
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-        saving={false}
-        error={overrides.error ?? null}
-        onPreviewChange={onPreviewChange}
-      />
-    </DocumentUnitProvider>,
-  );
-  return { ...view, onPreviewChange, onSubmit, onCancel };
+  const initial = overrides.initial ?? defaultExtrudeForm("sk1");
+  const element = (more: EditorOverrides = {}) => {
+    const props = { ...overrides, ...more };
+    return (
+      <DocumentUnitProvider unit={props.unit ?? "mm"}>
+        <ExtrudeEditor
+          mode="create"
+          profiles={props.profiles ?? PROFILES}
+          initial={initial}
+          onSubmit={onSubmit}
+          onCancel={onCancel}
+          saving={false}
+          error={props.error ?? null}
+          onPreviewChange={onPreviewChange}
+          datumRefs={props.datumRefs}
+          canPickFace={props.canPickFace}
+          onToggleFacePick={props.onToggleFacePick}
+          facePick={props.facePick}
+        />
+      </DocumentUnitProvider>
+    );
+  };
+  const view = render(element());
+  return { ...view, element, onPreviewChange, onSubmit, onCancel };
 }
 
 /** The last non-null preview the editor published. */
@@ -579,7 +593,9 @@ describe("ExtrudeEditor — the Symmetric extent (EXTRUDE-SYMMETRIC)", () => {
     const onPreviewChange = vi.fn();
     renderEditor({ onSubmit, onPreviewChange });
     expect(screen.getByTestId("extrude-dir-normal")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("extrude-extent-symmetric"));
+    fireEvent.change(screen.getByTestId("extrude-extent"), {
+      target: { value: "symmetric" },
+    });
     expect(screen.queryByTestId("extrude-dir-normal")).toBeNull();
     expect(lastPreview(onPreviewChange)?.extent).toBe("symmetric");
     fireEvent.click(screen.getByTestId("extrude-submit"));
@@ -594,7 +610,9 @@ describe("ExtrudeEditor — the Symmetric extent (EXTRUDE-SYMMETRIC)", () => {
       profiles: [{ id: "sk1", name: "Sketch on face", provenance: "face" }],
     });
     fireEvent.click(screen.getByTestId("extrude-op-cut"));
-    fireEvent.click(screen.getByTestId("extrude-extent-symmetric"));
+    fireEvent.change(screen.getByTestId("extrude-extent"), {
+      target: { value: "symmetric" },
+    });
     expect(sweepRemovesNothing("cut", "normal", "face", "symmetric")).toBe(
       false,
     );
@@ -620,6 +638,169 @@ describe("ExtrudeEditor — the Symmetric extent (EXTRUDE-SYMMETRIC)", () => {
       twist_angle_deg: 30,
     };
     renderEditor({ initial: formFromParams(twisted, "mm") });
-    expect(screen.queryByTestId("extrude-extent-symmetric")).toBeNull();
+    expect(screen.queryByTestId("extrude-extent")).toBeNull();
+  });
+});
+
+describe("ExtrudeEditor — end conditions (EXTRUDE-EXTENTS)", () => {
+  const extentValues = () =>
+    Array.from(
+      (screen.getByTestId("extrude-extent") as HTMLSelectElement).options,
+    ).map((option) => option.value);
+  const choose = (value: string) =>
+    fireEvent.change(screen.getByTestId("extrude-extent"), {
+      target: { value },
+    });
+
+  it("offers Fusion's list, with Through All on a cut only", () => {
+    renderEditor({});
+    expect(extentValues()).toEqual([
+      "one_side",
+      "symmetric",
+      "to_next",
+      "to_face",
+    ]);
+    fireEvent.click(screen.getByTestId("extrude-op-cut"));
+    expect(extentValues()).toEqual([
+      "one_side",
+      "symmetric",
+      "through_all",
+      "through_all_both",
+      "to_next",
+      "to_face",
+    ]);
+  });
+
+  it("Through All hides the distance, keeps it on the wire, and has no ghost", () => {
+    const onSubmit = vi.fn();
+    const onPreviewChange = vi.fn();
+    renderEditor({ onSubmit, onPreviewChange });
+    fireEvent.click(screen.getByTestId("extrude-op-cut"));
+    choose("through_all");
+    expect(screen.queryByTestId("extrude-distance")).toBeNull();
+    expect(screen.getByTestId("extrude-dir-normal")).toBeInTheDocument();
+    expect(onPreviewChange.mock.calls.at(-1)?.[0]).toBeNull();
+    fireEvent.click(screen.getByTestId("extrude-submit"));
+    const params = onSubmit.mock.calls[0]?.[0] as ExtrudeParams;
+    expect(params).toMatchObject({
+      operation: "cut",
+      extent: "through_all",
+      distance_mm: 10,
+    });
+    expect(params).not.toHaveProperty("to_face");
+  });
+
+  it("a cut-only extent clears when Cut switches to Add", () => {
+    const onSubmit = vi.fn();
+    renderEditor({ onSubmit });
+    fireEvent.click(screen.getByTestId("extrude-op-cut"));
+    choose("through_all_both");
+    fireEvent.click(screen.getByTestId("extrude-op-add"));
+    expect(
+      (screen.getByTestId("extrude-extent") as HTMLSelectElement).value,
+    ).toBe("one_side");
+    expect(screen.getByTestId("extrude-distance")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("extrude-submit"));
+    expect(onSubmit.mock.calls[0]?.[0]).not.toHaveProperty("extent");
+  });
+
+  it("To Face waits for a plane, then sends it", () => {
+    const onSubmit = vi.fn();
+    renderEditor({ onSubmit });
+    choose("to_face");
+    expect(screen.queryByTestId("extrude-dir-normal")).toBeNull();
+    expectGated(screen.getByTestId("extrude-submit"));
+    expect(
+      screen.getByText("Choose a face or plane to extrude to."),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("extrude-to-face"), {
+      target: { value: "origin:XZ" },
+    });
+    fireEvent.click(screen.getByTestId("extrude-submit"));
+    const params = onSubmit.mock.calls[0]?.[0] as ExtrudeParams;
+    expect(params).toMatchObject({
+      extent: "to_face",
+      to_face: { kind: "datum_plane", plane: "XZ" },
+    });
+  });
+
+  it("To Face folds a picked face in once, as a stable face reference", () => {
+    const onSubmit = vi.fn();
+    const onToggleFacePick = vi.fn();
+    const signature = {
+      normal: { x: 0, y: 0, z: 1 },
+      centroid: { x: 1, y: 2, z: 10 },
+      area_mm2: 100,
+      subshape_type: "face" as const,
+      surface: "plane" as const,
+    };
+    const view = renderEditor({
+      onSubmit,
+      canPickFace: true,
+      onToggleFacePick,
+    });
+    choose("to_face");
+    fireEvent.click(screen.getByTestId("extrude-to-face-pick"));
+    expect(onToggleFacePick).toHaveBeenCalledWith("extrude-to-face");
+    view.rerender(
+      view.element({
+        onSubmit,
+        canPickFace: true,
+        onToggleFacePick,
+        facePick: {
+          nonce: 1,
+          slot: "extrude-to-face",
+          face: { signature, anchorId: "ex1" },
+        },
+      }),
+    );
+    expect(screen.getByTestId("extrude-to-face-face")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("extrude-submit"));
+    const params = onSubmit.mock.calls[0]?.[0] as ExtrudeParams;
+    expect(params.to_face).toMatchObject({
+      kind: "subshape",
+      feature_id: "ex1",
+      subshape_type: "face",
+    });
+  });
+
+  it("an edited To Face extrude re-sends its stored target unchanged", () => {
+    const stored: ExtrudeParams = {
+      profile: { kind: "feature", feature_id: "sk1" },
+      distance_mm: 7,
+      operation: "add",
+      direction: "normal",
+      merge: true,
+      extent: "to_face",
+      to_face: { kind: "feature", feature_id: "dt1" },
+    };
+    const onSubmit = vi.fn();
+    renderEditor({
+      onSubmit,
+      initial: formFromParams(stored, "mm"),
+      datumRefs: [{ id: "dt1", name: "Datum 1" }],
+    });
+    fireEvent.click(screen.getByTestId("extrude-submit"));
+    expect(onSubmit.mock.calls[0]?.[0]).toEqual(stored);
+  });
+
+  it("switching away from To Face drops the target", () => {
+    const stored: ExtrudeParams = {
+      profile: { kind: "feature", feature_id: "sk1" },
+      distance_mm: 7,
+      operation: "add",
+      direction: "normal",
+      merge: true,
+      extent: "to_face",
+      to_face: { kind: "datum_plane", plane: "XY" },
+    };
+    const onSubmit = vi.fn();
+    renderEditor({ onSubmit, initial: formFromParams(stored, "mm") });
+    choose("one_side");
+    fireEvent.click(screen.getByTestId("extrude-submit"));
+    const params = onSubmit.mock.calls[0]?.[0] as ExtrudeParams;
+    expect(params).not.toHaveProperty("to_face");
+    expect(params).not.toHaveProperty("extent");
+    expect(params.distance_mm).toBe(7);
   });
 });

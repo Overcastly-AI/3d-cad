@@ -65,11 +65,8 @@ import { useGlobalKeys } from "../lib/modalGate";
 import {
   drawDimensionFields,
   drawShapeOf,
-  resizedTo,
-  type DrawDimensionExpressions,
   type DrawDimensionField,
   type DrawDimensionKey,
-  type DrawDimensionValues,
 } from "../sketch/drawDimensions";
 import {
   drawCellsOk,
@@ -78,6 +75,7 @@ import {
   secondValueTyped,
 } from "../sketch/drawEntry";
 import { chainAngleReference } from "../sketch/lineChain";
+import { placeSized } from "../sketch/placeSized";
 import { planeToWorld, type PlaneBasis, type Point2D } from "../sketch/plane";
 import { useSketchStore, type SketchState } from "../sketch/store";
 import { useDocumentLengthUnit } from "../units/documentUnit";
@@ -113,8 +111,12 @@ function tagTransform(from: Point2D, to: Point2D): string {
 
 /**
  * The gesture whose size box takes typing MID-DRAG, as an identity, or null:
- * a rectangle or circle with its first point down. A line's next point is
- * typed as X / Y (G2), so it is not one of these.
+ * a rectangle, circle or line with its first point down.
+ *
+ * The LINE is one of these at EVERY segment (BENCH-12 shaft note 1): the
+ * rubber band's L / ∠ cells take `10 Tab 90 Enter` for the first segment and
+ * for each one the chain continues with, so a typed profile is typed in one
+ * vocabulary, as in Fusion. Only the chain's first point is an X / Y.
  */
 function dragSizing(
   state: Pick<
@@ -126,31 +128,8 @@ function dragSizing(
   if (state.dimensionEdit !== null || state.pending.length !== 1) return null;
   const shape = drawShapeOf(state.tool);
   const from = state.pending[0];
-  if ((shape !== "rect" && shape !== "circle") || from === undefined) {
-    return null;
-  }
+  if (shape === null || from === undefined) return null;
   return `live:${shape}:${from.x},${from.y}`;
-}
-
-/**
- * Place the shape being dragged at the typed size, along the drag, and record
- * the dimensions: the click's own path (`aim`, `placeAt`) with snaps held off,
- * because the corner is where the numbers put it, not where the pointer is.
- */
-function placeSized(
-  values: DrawDimensionValues,
-  expressions: DrawDimensionExpressions,
-): void {
-  const state = useSketchStore.getState();
-  const shape = drawShapeOf(state.tool);
-  const from = state.pending[0];
-  if (shape === null || from === undefined) return;
-  const end = resizedTo(shape, from, state.cursor ?? from, values);
-  const { snapSuppressed, axisLock } = state;
-  state.aim(end, 0, { suppressed: true, axisLock: false });
-  useSketchStore.getState().placeAt(end);
-  useSketchStore.setState({ snapSuppressed, axisLock });
-  useSketchStore.getState().commitDrawDimensions(values, expressions);
 }
 
 interface TagState {
@@ -378,7 +357,11 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
           draftId,
           fieldCount: fields.length,
           shiftKey: event.shiftKey,
-          formula: live === null ? "always" : "started",
+          // A line's next segment does NOT own the keyboard outright: the
+          // chain is open for as long as the tool is, and `r`, `c`, `d` must
+          // still switch tools mid-chain. A digit starts its value.
+          formula:
+            live === null && store.tool !== "line" ? "always" : "started",
         });
         if (outcome.kind === "ignored") return;
         event.preventDefault();
@@ -415,7 +398,7 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
         return;
       }
       const opens =
-        live === null
+        live === null && store.tool !== "line"
           ? startsAFormula(event.key)
           : STARTS_A_VALUE.test(event.key);
       if (!opens && event.key !== "Tab") return;

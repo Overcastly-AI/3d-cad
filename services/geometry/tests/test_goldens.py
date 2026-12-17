@@ -220,6 +220,11 @@ ROUNDTRIP_TOLERANCE_OVERRIDES: frozenset[str] = frozenset(
         # the well (SECOND-FLOOR): b7-outline's class, -3.6e-4 measured (the
         # twin -3.8e-4); floor 2 and its split subfloor are boxes.
         "b7-second-floor",
+        # A post extruded To Face up to a 30 deg datum (EXTRUDE-EXTENTS): the
+        # circle prism's wall trimmed by the ellipse re-integrates -1.56e-7
+        # mm^2 through STEP; a plain build123d prism split the same drifts the
+        # same -1.56e-7 (expected.json).
+        "extrude-to-face-datum-angle-30deg-post-r5",
     }
 )
 

@@ -362,7 +362,7 @@ test.describe("shell — hollow a body", () => {
     });
 
     // Edit: the stored choice shows, and Rounded rounds the inside corner.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(page.getByTestId("shell-editor")).toBeVisible();
     await expect(page.getByTestId("shell-corners-sharp")).toHaveAttribute(
       "aria-pressed",

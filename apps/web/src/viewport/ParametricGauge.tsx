@@ -64,8 +64,10 @@
  * fraction a drag left behind, and the value it announces is the same one the
  * field shows. `Tab` goes to the tag's cell and `Shift+Tab` comes back, so the
  * precision path is one key from the grip rather than 800 px away in the rail.
- * Typing a digit anywhere opens that cell with the character already in it —
- * the same promise the sketcher makes while drawing. `Enter` commits, from
+ * Typing a digit while the grip has the keyboard (it was grabbed, clicked or
+ * tabbed to) opens that cell with the character already in it. A digit typed
+ * anywhere else is not the gauge's: with focus on the canvas it is a view key
+ * (benchmark 2026-12, item 10). `Enter` commits, from
  * anywhere, through the one existing submit. `Escape` undoes the innermost
  * thing you are doing and never more than one level of it. Nothing here is
  * reachable only by pointer.
@@ -123,6 +125,7 @@ import {
 import { useCommandActionStore } from "../features/commandActions";
 import { useCancelKey, useGlobalKeys } from "../lib/modalGate";
 import { attachBand } from "./gaugeBands";
+import { claimGaugeDigit } from "./gaugeDigits";
 import { gaugePose, projectedSpineLength, spineLength } from "./gaugePose";
 import {
   ANNOTATION_LAYER,
@@ -244,9 +247,6 @@ const SCALE_EPSILON = 0.02;
 function toVector3(v: Vec3): Vector3 {
   return new Vector3(v[0], v[1], v[2]);
 }
-
-/** The character that opens the tag's cell: a digit or a decimal point. */
-const VALUE_CHARACTER = /^[0-9.]$/;
 
 /**
  * How far the ladder dims while the snap is suppressed (Ctrl/Cmd).
@@ -623,6 +623,11 @@ export function ParametricGauge({
         };
       }
       setGrabbed(true);
+      // A grab ADDRESSES the gauge: the keyboard follows the hand, so a number
+      // typed next goes into this tag (the digit handoff above) and not to
+      // whatever had focus before. The press is `preventDefault`ed below,
+      // which would otherwise leave focus where it was.
+      gripRef.current?.focus({ preventScroll: true });
       // The camera must not reframe under a live manipulator — the track is
       // projected in SCREEN space, so moving the camera moves the ruler under
       // the hand. See `instruments.ts`.
@@ -863,23 +868,7 @@ export function ParametricGauge({
     tag === "none"
       ? null
       : (event: KeyboardEvent) => {
-          if (event.altKey || event.ctrlKey || event.metaKey) return;
-          if (!VALUE_CHARACTER.test(event.key)) return;
-          event.preventDefault();
-          // STOP IT HERE. `0`-`4` are the VIEW SHORTCUTS (front/top/right/iso
-          // and fit) and `5` toggles the projection, registered by
-          // `useViewHotkeys` as a raw window listener that predates the seam —
-          // so it does not read `defaultPrevented` and would steer the camera
-          // as well as take the digit. MEASURED before this line: a `2` pressed
-          // on the focused grip arrived at window capture unprevented and left
-          // window bubble prevented, and the view jumped to TOP.
-          //
-          // The live gauge wins, which is the cancel cascade's rule applied to
-          // a different key: the innermost surface owns it. A number typed
-          // while a dimension is on screen is that dimension — and the view
-          // vocabulary is still one click away in the rail and on the cube,
-          // whereas the depth would have nowhere else to be typed.
-          event.stopPropagation();
+          if (!claimGaugeDigit(event, gripRef.current)) return;
           // APPEND rather than re-open when the cell is already up. Reaching
           // here with a cell open means the CARET HAS NOT ARRIVED YET: drei
           // `Html` commits its children in a separate React root, so between

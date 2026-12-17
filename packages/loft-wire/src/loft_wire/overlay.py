@@ -37,6 +37,7 @@ from loft_wire.features import (
     PlanarFaceSignature,
 )
 from loft_wire.geometry import Vec3
+from loft_wire.signatures import CylindricalFaceSignature
 
 # --- Per-request work bound (engineering audit 2026-07-25 H4) --------------------
 #
@@ -166,6 +167,13 @@ class OverlayFace(BaseModel):
         description="Stage-1 face signature (normal/centroid/area) for a planar "
         "face; null for a non-planar face. Echo it into a SubshapeRef to place a "
         "datum-on-a-face sketch here.",
+    )
+    cylinder: CylindricalFaceSignature | None = Field(
+        default=None,
+        description="Axis, radius and centroid of a CYLINDRICAL face (a hole "
+        "wall, a shaft), null for any other face. Echo it into a circular "
+        "pattern's `cylinder_face` axis reference to turn about this face's axis "
+        "(PATTERN-GRID).",
     )
     feature_id: UUID | None = Field(
         default=None,

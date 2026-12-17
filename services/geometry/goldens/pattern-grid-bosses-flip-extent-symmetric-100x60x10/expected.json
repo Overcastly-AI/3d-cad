@@ -1,0 +1,27 @@
+{
+  "description": "FLIP, EXTENT AND SYMMETRIC (PATTERN-GRID, RESEARCH §30). A 100 x 60 x 10 plate with one 6 x 6 x 5 boss centred at (20, 30) on its top, then ONE linear pattern of features [boss]: direction 1 given as -X WITH flip (so +X), distance_type EXTENT 60 over count 4 (step 20); direction 2 +Y, spacing 20, count 2, SYMMETRIC (one copy each side). Twelve bosses, x = 20/40/60/80, y = 10/30/50. Each option is load-bearing: without flip the row runs off the plate (-40..20, a pattern_disjoint error), reading 60 as a spacing puts it at 140 and 200, and without symmetric the y = 10 row is missing (eight bosses, 61440).",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values. All-planar, so the planar tier applies.",
+    "plate: 100 x 60 x 10 = 60000 mm^3, centroid (50, 30, 5). boss: 6 x 6 square at x 17..23, y 27..33 on a datum 10 mm up, extruded 5: 180 mm^3, centroid (20, 30, 12.5).",
+    "direction 1: (-1,0,0) flipped = +X; extent 60 over count 4 -> step 60/3 = 20: i = 0..3 at x = 20, 40, 60, 80. direction 2: +Y spacing 20, count 2, symmetric -> j = 0, 1, -1 at y = 30, 50, 10. 4 x 3 = 12 bosses, all on the plate (x 17..83, y 7..53) and 14 mm apart.",
+    "volume = 60000 + 12 * 180 = 62160.0 mm^3.",
+    "surface_area = 15200 (plate: 2*6000 + 2*1000 + 2*600) + 12 * 120 (each boss adds 4 walls of 6 x 5; its top replaces the 36 mm^2 it covers) = 16640.0 mm^2.",
+    "centroid: the bosses are symmetric about x = 50 and y = 30, so x = 50, y = 30; z = (60000*5 + 2160*12.5)/62160 = 327000/62160 = 5.260617760617761.",
+    "bounding_box = [0,0,0]..[100,60,15].",
+    "topology: 66 faces = 6 + 12 x 5; 156 edges = 12 + 12 x 12; 1 shell.",
+    "mesh (all-planar): top cap 4 + 48 = 52 vertices with 12 holes -> 52 - 2 + 24 = 74 triangles; bottom 4 / 2; plate sides 16 / 8; 12 bosses x (20 / 10) = 240 / 120. Totals 312 vertices, 204 triangles."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "ALL-PLANAR tier, reused verbatim from the shipped pattern goldens. Measured 2026-12-17: volume 2.2e-11, surface_area 0.0, centroid 6.2e-15, bounds exactly 0. Topology and mesh counts are exact-match.",
+  "properties": {
+    "volume": 62160.0,
+    "surface_area": 16640.0,
+    "centroid": { "x": 50.0, "y": 30.0, "z": 5.260617760617761 },
+    "bounding_box": {
+      "min": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "max": { "x": 100.0, "y": 60.0, "z": 15.0 }
+    }
+  },
+  "topology": { "faces": 66, "edges": 156, "shells": 1 },
+  "mesh": { "vertices": 312, "triangles": 204 }
+}
