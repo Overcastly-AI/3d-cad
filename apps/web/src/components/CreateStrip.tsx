@@ -807,7 +807,51 @@ export function CreateStrip({
       disabled: locked || !combineReady,
       onSelect: () => onCombine?.(),
     },
+    // Fusion's Appearance sits under MODIFY: colour a body, not what it is
+    // made of. Reached a few times per part, so a menu row, not a band cell.
+    ...(onToggleAppearance === undefined
+      ? []
+      : [
+          {
+            key: "appearance",
+            icon: <VerbGlyph verb="appearance" />,
+            label: "Appearance",
+            checked: appearanceOpen,
+            "data-testid": "appearance-tool",
+            "aria-label":
+              "Appearance — colour the bodies with a finish or a custom colour",
+            available: canMeasure,
+            requires: "a body",
+            disabled: locked || !canMeasure,
+            onSelect: onToggleAppearance,
+          },
+        ]),
   ];
+  /**
+   * INSPECT ▾ — Section view (Fusion's Section Analysis, SolidWorks' Section
+   * View): a VIEW of the body cut by a plane, never a feature. Measure stays
+   * the group's button, as in Fusion's INSPECT; the eyebrow lights while the
+   * section is on, so a view switched on from the menu stays visible.
+   */
+  const inspectMore: FlyoutItem[] =
+    onToggleSection === undefined
+      ? []
+      : [
+          {
+            key: "section",
+            icon: <VerbGlyph verb="section" />,
+            label: "Section view",
+            checked: sectionActive,
+            "data-testid": "section-tool",
+            "aria-label": sectionActive
+              ? "Section view — turn the section view off"
+              : "Section view — cut the view of the body by a plane (view only)",
+            available: canMeasure,
+            requires: "a body",
+            disabled: locked || !canMeasure,
+            onSelect: onToggleSection,
+          },
+        ];
 
   // Corner relief is the sheet's least-used verb (it needs two edge flanges
   // meeting at a corner), so it gives Draft its seat on the Modify row at the
@@ -1126,6 +1170,7 @@ export function CreateStrip({
           labelPriority={LABEL_PRIORITY.modify}
           more={modifyMore}
           moreTestId="modify-more"
+          moreActive={appearanceOpen}
         >
           <ToolButton
             {...withNextStep(
@@ -1362,7 +1407,13 @@ export function CreateStrip({
 
         {buildGroup}
 
-        <ToolGroup eyebrow="Inspect" labelPriority={LABEL_PRIORITY.inspect}>
+        <ToolGroup
+          eyebrow="Inspect"
+          labelPriority={LABEL_PRIORITY.inspect}
+          more={inspectMore}
+          moreTestId="inspect-more"
+          moreActive={sectionActive}
+        >
           <ToolButton
             icon={<VerbGlyph verb="measure" />}
             showLabel
@@ -1382,45 +1433,6 @@ export function CreateStrip({
             disabled={locked || !canMeasure || onToggleMeasure === undefined}
             onClick={onToggleMeasure}
           />
-          {/* Fusion's Section Analysis / SolidWorks' Section View: a VIEW of
-              the body cut by a plane, never a feature. */}
-          {onToggleSection !== undefined ? (
-            <ToolButton
-              icon={<VerbGlyph verb="section" />}
-              showLabel
-              label="Section"
-              active={sectionActive}
-              data-testid="section-tool"
-              aria-label={
-                canMeasure
-                  ? sectionActive
-                    ? "Section — turn the section view off"
-                    : "Section — cut the view of the body by a plane (view only)"
-                  : "Section — create a body first"
-              }
-              caption={captionFor(canMeasure, "Create a body first")}
-              disabled={locked || !canMeasure}
-              onClick={onToggleSection}
-            />
-          ) : null}
-          {/* Fusion's Appearance: colour a body, not what it is made of. */}
-          {onToggleAppearance !== undefined ? (
-            <ToolButton
-              icon={<VerbGlyph verb="appearance" />}
-              showLabel
-              label="Appearance"
-              active={appearanceOpen}
-              data-testid="appearance-tool"
-              aria-label={
-                canMeasure
-                  ? "Appearance — colour the bodies with a finish or a custom colour"
-                  : "Appearance — create a body first"
-              }
-              caption={captionFor(canMeasure, "Create a body first")}
-              disabled={locked || !canMeasure}
-              onClick={onToggleAppearance}
-            />
-          ) : null}
           {/* SolidWorks keeps the cut list beside the bodies it lists; here it
               is an Inspect panel, like Measure a reading of the body. */}
           <ToolButton

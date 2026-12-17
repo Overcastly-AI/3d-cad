@@ -278,6 +278,7 @@ test("the enclosure is sectioned through its ribs, capped, and still picks", asy
 
   // Section on the front (XZ) plane, through the middle of the ribs. The XZ
   // normal is kernel -Y, so y = 30 is an offset of -30.
+  await page.getByTestId("inspect-more").click();
   await page.getByTestId("section-tool").click();
   await expect(page.getByTestId("section-panel")).toBeVisible();
   await page.getByTestId("section-plane-XZ").click();
@@ -405,6 +406,7 @@ test("nothing the section removed can be picked by a fillet", async ({
   await expect(page.getByTestId("fillet-editor")).toBeHidden();
 
   // Section through the middle (removes kernel y < 30, the front half).
+  await page.getByTestId("inspect-more").click();
   await page.getByTestId("section-tool").click();
   await page.getByTestId("section-plane-XZ").click();
   const offset = page.getByTestId("section-offset");
@@ -459,6 +461,7 @@ test("the enclosure and a bolt keep their appearances into the bracket assembly"
   expect(await huePixels(page, "blue")).toBeLessThan(200);
 
   // Plastic on the enclosure, from the Appearance panel.
+  await page.getByTestId("modify-more").click();
   await page.getByTestId("appearance-tool").click();
   await expect(page.getByTestId("appearance-panel")).toBeVisible();
   await page.getByTestId("appearance-finish-plastic").click();
@@ -491,6 +494,7 @@ test("the enclosure and a bolt keep their appearances into the bracket assembly"
 
   // A custom colour on the bolt.
   await openPart(page, bolt.id);
+  await page.getByTestId("modify-more").click();
   await page.getByTestId("appearance-tool").click();
   await page.getByTestId("appearance-swatch-c2552e").click();
   await expect(page.getByTestId("appearance-swatch-c2552e")).toHaveAttribute(
