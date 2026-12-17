@@ -863,4 +863,6 @@ One line each. The founder triages weekly; most are closed without work.
 - B7-TREE-STATUS-DASH (QA-B7, seen once): after editing Wall 1's start and length on a solved B7, the tree showed "—" instead of OK for Wall 4 and Window 5 until the next edit.
 - PERF-LOCAL-REMAINING: at N=200 a local hole still costs ~114 ms, a quarter of it face resolve (`_planar_cores` integrates every planar face) and a fifth the whole-body `UnifySameDomain`; fillets ~226 ms, rung forks 0.84 s, publish ~1.8 s (RESEARCH §15b).
 - PERF-LOCAL-SCOPE: the `boolean` feature, mirror and pattern still take the whole-body boolean; only extrude/revolve add and cut and Hole try the local path.
+- PERF-LOCAL-HOLE-POCKET: `hole.py` measures the pocket from the local faces even when the guard then forces the fuzzy retry, so pocket and body can come from different booleans.
+- PERF-LOCAL-TRIPWIRE: the local boolean's only runtime check is its volume bounds; a CI tripwire comparing local and whole-body volumes on a fixed set would catch drift on an OCCT upgrade (also fix `pattern.py`'s docstring: an emptied trimmed copy is dropped, not passed through).
 - GEAR-LOFT-CUT-COST: the 24x ruled helical gear's 3.6-19 s is section count times host load; ~41 % OCCT's B-spline cut and ~27 % the final adaptive volume at VOLUME_EPS 1e-10 (not a bug; RESEARCH §15b).
