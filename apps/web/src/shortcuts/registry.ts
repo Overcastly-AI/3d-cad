@@ -401,8 +401,11 @@ export function shortcutGroups(): ShortcutGroup[] {
           action,
           when,
         })),
-        { keys: KEY_COMMAND_SEARCH, action: "Search and run any command" },
-        { keys: CHORD_COMMAND_SEARCH, action: "The same search" },
+        {
+          // One row for both keys, on one line: the card has to fit 1280x800.
+          keys: KEY_COMMAND_SEARCH,
+          action: `Search commands (or ${CHORD_COMMAND_SEARCH})`,
+        },
         { keys: KEY_MEASURE.toUpperCase(), action: "Measure" },
         { keys: KEY_PARAMETERS, action: "Parameters" },
         {
