@@ -362,6 +362,11 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- FILLET-RULES-LOOP: a loop (double-click) is stored as its picked edges, not as a loop rule, so a loop that gains an edge upstream is not re-taken; Fusion stores loops as a rule.
+- FILLET-RULES-FACE-PLANAR: a rule side takes planar faces only (the shared face-pick overlay); a cylindrical boss wall must be named through its feature.
+- FILLET-RULES-TANGENT-OFF: "Tangent chain" off cannot stop OCCT's own propagation along G1 edges (kink < 0.1 rad), so the preview shows those chained edges in the hover brass; a truly unchained blend needs a split edge.
+- FILLET-RULES-PATTERN: faces made by a pattern belong to the pattern, so "ribs x floor" misses patterned rib copies unless the pattern feature is named too.
+- FILLET-RULES-CARD-HEIGHT: at 1280x800 the rule section scrolls inside the card (two feature lists); a compact feature picker would keep the preview count above the fold.
 - TYPED-RECT-OVERCONSTRAINED: a typed closed profile (four sides of 20 at 90°) stores a length on the closing side on top of the closing coincident, so a plain typed rectangle solves but shows the over-constrained warning; skip the closing side's length when the close lands on the start point.
 - TYPED-180-DRIFT: a typed 180° continuation of a slanted segment records no collinear/parallel, so it can drift when other dimensions change.
 - TYPED-ANGLE-HV: a relative typed angle that lands on an axis is stored as H/V, so editing the reference segment later doesn't carry the new line with it.
