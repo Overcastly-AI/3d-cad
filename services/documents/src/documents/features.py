@@ -19,10 +19,10 @@ with :mod:`documents.parts`; feature routes authorize against the OWNING part
 (§1.2) — features carry no ACLs of their own.
 """
 
-import copy
 import uuid
-from collections.abc import Sequence
-from typing import Annotated
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, status
 from loft_plugins import PLUGIN_UPDATE_UNAVAILABLE
@@ -79,12 +79,15 @@ from documents.custom_features import (
     plugin_update_of,
     plugin_warnings,
     prepare_custom_write,
+    publish_effects,
     reexpand_hosts,
     reexpand_pickers,
     reexpand_reordered,
+    staged_effects,
     stored_host_id,
     updated_envelope,
 )
+from documents.expansion import check_budget, check_deadline, deadline, off_loop
 from documents.feature_expressions import (
     enter_units,
     evaluation_features,
@@ -310,10 +313,11 @@ async def _reframe_hosts(
     the tree as written; refuses the write when a host cannot frame it
     (:func:`documents.custom_features.reexpand_hosts`)."""
     if any(host is not None for host in hosts):
-        reexpand_hosts(part, await _ordered_features(session, part.id), hosts)
+        rows = await _ordered_features(session, part.id)
+        await off_loop(reexpand_hosts, part, rows, hosts)
 
 
-def _bar_index(part: db.Part, features: list[db.Feature]) -> int | None:
+def _bar_index(part: db.Part, features: Sequence[db.Feature]) -> int | None:
     """The rollback bar's ``order_index``, or None when the bar is at the tip."""
     if part.rollback_feature_id is None:
         return None
@@ -353,10 +357,12 @@ def _to_response(
     )
 
 
-async def tree_response(session: AsyncSession, part: db.Part) -> FeatureTreeResponse:
-    features = await _ordered_features(session, part.id)
+def _tree_of(
+    part: db.Part, features: Sequence[db.Feature], can_undo: bool, can_redo: bool
+) -> FeatureTreeResponse:
+    """The tree response of the loaded *features*: each row's offer is a dry
+    run (:func:`plugin_update_of`), so this runs off the loop."""
     bar_index = _bar_index(part, features)
-    can_undo, can_redo = await history.PART_HISTORY.availability(session, part)
     return FeatureTreeResponse(
         part_id=part.id,
         tree_version=part.tree_version,
@@ -367,6 +373,55 @@ async def tree_response(session: AsyncSession, part: db.Part) -> FeatureTreeResp
         can_undo=can_undo,
         can_redo=can_redo,
     )
+
+
+def _staged[**P, T](
+    build: Callable[P, T], *args: P.args, **kwargs: P.kwargs
+) -> tuple[T, dict[Any, Any]]:
+    """*build* with its dry runs staged (:func:`staged_effects`): for a
+    response read before its commit."""
+    with staged_effects() as staged:
+        return build(*args, **kwargs), staged
+
+
+async def tree_response(session: AsyncSession, part: db.Part) -> FeatureTreeResponse:
+    features = await _ordered_features(session, part.id)
+    can_undo, can_redo = await history.PART_HISTORY.availability(session, part)
+    return await off_loop(_tree_of, part, features, can_undo, can_redo)
+
+
+async def commit_with_tree(
+    session: AsyncSession,
+    part: db.Part,
+    what: str,
+    instead: str = "Try again in a moment.",
+) -> FeatureTreeResponse:
+    """Commit a write and answer with its tree, the tree read BEFORE the
+    commit (in the same transaction, so the same rows) and the commit
+    refused past the request's budget (PLUGIN-UPDATE-OFFLOOP): once a write
+    commits, nothing slow is left before its answer, so the gateway never
+    times out on work that was done."""
+    features = await _ordered_features(session, part.id)
+    can_undo, can_redo = await history.PART_HISTORY.availability(session, part)
+    tree, staged = await off_loop(_staged, _tree_of, part, features, can_undo, can_redo)
+    check_budget(what, instead)
+    await session.commit()
+    publish_effects(staged)
+    return tree
+
+
+async def commit_with_feature(
+    session: AsyncSession, part: db.Part, feature: db.Feature, what: str
+) -> FeatureMutationResponse:
+    """:func:`commit_with_tree` for a write that answers with one feature."""
+    rows = await _ordered_features(session, part.id)
+    response, staged = await off_loop(
+        _staged, _to_response, feature, _bar_index(part, rows), part, rows
+    )
+    check_budget(what)
+    await session.commit()
+    publish_effects(staged)
+    return FeatureMutationResponse(feature=response, tree_version=part.tree_version)
 
 
 # --- routes -----------------------------------------------------------------------
@@ -411,8 +466,10 @@ async def evaluation_prefix(
             raise NotFoundError("Feature not found.", code="feature_not_found")
         bar_index = stop.order_index - 1
     # Every formula is resolved against the part's parameters here, once, so
-    # geometry receives numbers only (PART-PARAMETERS, RESEARCH §20).
-    return evaluation_features(
+    # geometry receives numbers only (PART-PARAMETERS, RESEARCH §20). Each
+    # custom feature is expanded: off the loop.
+    return await off_loop(
+        evaluation_features,
         part,
         [
             feature
@@ -502,7 +559,9 @@ async def get_feature(
     part = await get_owned_part(session, owner_id, part_id)
     feature = await _get_feature(session, part, feature_id)
     features = await _ordered_features(session, part.id)
-    return _to_response(feature, _bar_index(part, features), part, features)
+    return await off_loop(
+        _to_response, feature, _bar_index(part, features), part, features
+    )
 
 
 @router.post("/{part_id}/features", status_code=status.HTTP_201_CREATED)
@@ -535,7 +594,9 @@ async def create_feature(
     if isinstance(envelope, CustomFeature):
         # Inputs name real, earlier features before the plugin reads them.
         validate_references(envelope, position, features_by_id)
-        envelope = prepare_custom_write(part, envelope, feature_id, position, features)
+        envelope = await off_loop(
+            prepare_custom_write, part, envelope, feature_id, position, features
+        )
     else:
         envelope = resolve_for_write(part, envelope)
     reject_import_with_prior_body(envelope, position, features)
@@ -566,7 +627,7 @@ async def create_feature(
         part.rollback_feature_id = feature.id  # bar follows the insert (§3)
     part.tree_version += 1
     await history.PART_HISTORY.record(session, part, pre_op)
-    await session.commit()
+    response = await commit_with_feature(session, part, feature, "Adding the feature")
     _logger.info(
         "feature_created",
         part_id=str(part.id),
@@ -575,11 +636,7 @@ async def create_feature(
         order_index=feature.order_index,
         tree_version=part.tree_version,
     )
-    rows = await _ordered_features(session, part.id)
-    return FeatureMutationResponse(
-        feature=_to_response(feature, _bar_index(part, rows), part, rows),
-        tree_version=part.tree_version,
-    )
+    return response
 
 
 @router.patch("/{part_id}/features/{feature_id}")
@@ -611,8 +668,14 @@ async def update_feature(
         envelope: AuthoredEnvelope = enter_units(part, request.feature, feature)
         if isinstance(envelope, CustomFeature):
             validate_references(envelope, feature.order_index, features_by_id)
-            envelope = prepare_custom_write(
-                part, envelope, feature.id, feature.order_index, features, feature
+            envelope = await off_loop(
+                prepare_custom_write,
+                part,
+                envelope,
+                feature.id,
+                feature.order_index,
+                features,
+                feature,
             )
         else:
             envelope = resolve_for_write(part, envelope)
@@ -644,35 +707,37 @@ async def update_feature(
         await _reframe_hosts(session, part, [hosts_before, host_id(envelope)])
         # A roof on its walls re-lays when a picked wall changes: refused
         # if that drops, or renumbers, a member a later feature references.
-        reexpand_pickers(part, await _ordered_features(session, part.id), feature.id)
+        rows = await _ordered_features(session, part.id)
+        await off_loop(reexpand_pickers, part, rows, feature.id)
     if request.name is not None:
         feature.name = request.name
 
     part.tree_version += 1
     await history.PART_HISTORY.record(session, part, pre_op)
-    await session.commit()
+    response = await commit_with_feature(session, part, feature, "Saving the feature")
     _logger.info(
         "feature_updated",
         part_id=str(part.id),
         feature_id=str(feature.id),
         tree_version=part.tree_version,
     )
-    rows = await _ordered_features(session, part.id)
-    return FeatureMutationResponse(
-        feature=_to_response(feature, _bar_index(part, rows), part, rows),
-        tree_version=part.tree_version,
-    )
+    return response
 
 
-async def _update_plugin_feature(
-    session: AsyncSession, part: db.Part, row: db.Feature
-) -> None:
+def _apply_plugin_update(
+    part: db.Part, features: Sequence[db.Feature], row: db.Feature
+) -> list[uuid.UUID]:
     """Re-pin *row* to its update's release (OPENING-UPDATE) as an edit of
     its params would: the inputs carried by the update's map, re-expanded
-    against the tree as it now stands, its edges rewritten, then its hosts
-    (a door's wall) and the features that pick it (a wall's roof) re-laid.
-    Refused (422/409) exactly as that edit would be."""
-    features = await _ordered_features(session, part.id)
+    against the tree as it now stands, then its hosts (a door's wall) and
+    the features that pick it (a wall's roof) re-laid. Refused (422/409)
+    exactly as that edit would be. Returns the row's new dependency edges,
+    for the caller to write.
+
+    Runs in the expansion lane (:func:`documents.expansion.off_loop`): it
+    reads and writes the loaded *features* only, never the session. The
+    tree's order cannot change during an update, so *features* is the tree
+    as it now stands throughout."""
     features_by_id = {feature.id: feature for feature in features}
     hosts_before = stored_host_id(row)
     envelope: AuthoredEnvelope = updated_envelope(part, row, features)
@@ -685,38 +750,39 @@ async def _update_plugin_feature(
     row.param_version = envelope.version
     row.expressions = envelope.expressions
     row.params = envelope.params.model_dump(mode="json")
-    await _rewrite_edges(session, part.id, row.id, target_ids)
-    await _reframe_hosts(session, part, [hosts_before, host_id(envelope)])
-    reexpand_pickers(part, await _ordered_features(session, part.id), row.id)
+    hosts = [hosts_before, host_id(envelope)]
+    if any(host is not None for host in hosts):
+        reexpand_hosts(part, features, hosts)
+    reexpand_pickers(part, features, row.id)
+    return target_ids
 
 
-@router.post("/{part_id}/features/plugin-updates")
-async def update_plugin_features(
-    part_id: uuid.UUID,
-    request: PluginUpdateRequest,
-    owner_id: Principal,
-    session: SessionDep,
-) -> PluginUpdateResponse:
-    """Update custom features to their newest releases (OPENING-UPDATE,
-    PLUGIN-UPDATE-ALL): the named ones, or with ``feature_ids`` null every
-    one with ``plugin_update`` ("Update all", as Onshape updates a Part
-    Studio's custom features). Each is re-pinned with its inputs carried by
-    its plugin's explicit map and re-expanded, in tree order, with its hosts
-    and pickers. The whole update is ONE edit: one ``tree_version`` bump and
-    one history step, so one Undo restores every feature as it was.
+@dataclass(frozen=True)
+class _UpdatePlan:
+    """What :func:`_plan_plugin_updates` did to the loaded rows: the rows it
+    updated, in tree order, each with its new dependency edges, and what
+    Update all left (None for named features)."""
 
-    Named features are all or nothing: one without an update, or a refusal
-    of any, writes nothing. Update all omits and warns, never refuses on one
-    feature (VISION, 2026-10-29): it leaves each ``separate`` update (one
-    that re-lays what the feature built) for its own decision, skips a
-    feature whose update is refused with every row it touched restored, and
-    lists both in ``skipped_updates``; the rest update."""
-    part = await get_owned_part(session, owner_id, part_id, for_update=True)
-    ensure_fresh(part, request.expected_tree_version)
-    pre_op = await history.PART_HISTORY.baseline_state(session, part)
-    features = await _ordered_features(session, part.id)
+    updated: list[tuple[db.Feature, list[uuid.UUID]]]
+    skipped: list[SkippedPluginUpdate] | None
+
+
+#: What an Update all past the budget asks the user to do instead.
+_UPDATE_FEWER = "Update the features a few at a time."
+
+
+def _plan_plugin_updates(
+    part: db.Part,
+    features: Sequence[db.Feature],
+    feature_ids: Sequence[uuid.UUID] | None,
+    until: float | None,
+) -> _UpdatePlan:
+    """The body of :func:`update_plugin_features` that expands plugins, in
+    the expansion lane: the targets chosen, then each updated in tree order
+    on the loaded rows. Refused past *until* (the request's commit budget)
+    between features, with nothing written: the caller has not flushed."""
     skipped: list[SkippedPluginUpdate] | None = None
-    if request.feature_ids is None:
+    if feature_ids is None:
         offered = [
             (row, offer)
             for row in features
@@ -740,7 +806,7 @@ async def update_plugin_features(
         targets = [row for row, offer in offered if not offer.separate]
     else:
         by_id = {row.id: row for row in features}
-        missing = [str(i) for i in request.feature_ids if i not in by_id]
+        missing = [str(i) for i in feature_ids if i not in by_id]
         if missing:
             raise NotFoundError(
                 "Feature not found.",
@@ -748,75 +814,104 @@ async def update_plugin_features(
                 details={"feature_ids": missing},
             )
         targets = sorted(
-            {by_id[i] for i in request.feature_ids}, key=lambda row: row.order_index
+            {by_id[i] for i in feature_ids}, key=lambda row: row.order_index
         )
-    updated: list[str] = []
+    what = "Update all" if feature_ids is None else "The update"
+    updated: list[tuple[db.Feature, list[uuid.UUID]]] = []
     for row in targets:
+        check_deadline(until, what, _UPDATE_FEWER)
         if skipped is None:
-            await _update_plugin_feature(session, part, row)
-        else:
-            refusal = await _try_update_plugin_feature(session, part, row)
-            if refusal is not None:
-                skipped.append(
-                    SkippedPluginUpdate(
-                        feature_id=row.id,
-                        name=row.name[:200],
-                        reason="refused",
-                        code=refusal.code[:80],
-                        message=refusal.message[:1000],
-                    )
+            updated.append((row, _apply_plugin_update(part, features, row)))
+            continue
+        refusal, edges = _try_plugin_update(part, features, row)
+        if refusal is not None:
+            skipped.append(
+                SkippedPluginUpdate(
+                    feature_id=row.id,
+                    name=row.name[:200],
+                    reason="refused",
+                    code=refusal.code[:80],
+                    message=refusal.message[:1000],
                 )
-                continue
-        updated.append(str(row.id))
-    if updated:
+            )
+            continue
+        updated.append((row, edges))
+    return _UpdatePlan(updated=updated, skipped=skipped)
+
+
+def _try_plugin_update(
+    part: db.Part, features: Sequence[db.Feature], row: db.Feature
+) -> tuple[ApiError | None, list[uuid.UUID]]:
+    """:func:`_apply_plugin_update`, or its refusal with every row it
+    touched restored (the params of each row: its hosts' and pickers'
+    re-expansions), so Update all can go on past it. A write always
+    REPLACES a row's params (a JSON column is never mutated in place), so
+    the stored values are restored by reference."""
+    saved = {r.id: (r.params, r.expressions, r.param_version) for r in features}
+    try:
+        return None, _apply_plugin_update(part, features, row)
+    except (ValidationApiError, ConflictError) as exc:
+        for r in features:
+            params, expressions, version = saved[r.id]
+            if r.params is not params:
+                r.params = params
+            if r.expressions is not expressions:
+                r.expressions = expressions
+            if r.param_version != version:
+                r.param_version = version
+        return exc, []
+
+
+@router.post("/{part_id}/features/plugin-updates")
+async def update_plugin_features(
+    part_id: uuid.UUID,
+    request: PluginUpdateRequest,
+    owner_id: Principal,
+    session: SessionDep,
+) -> PluginUpdateResponse:
+    """Update custom features to their newest releases (OPENING-UPDATE,
+    PLUGIN-UPDATE-ALL): the named ones, or with ``feature_ids`` null every
+    one with ``plugin_update`` ("Update all", as Onshape updates a Part
+    Studio's custom features). Each is re-pinned with its inputs carried by
+    its plugin's explicit map and re-expanded, in tree order, with its hosts
+    and pickers. The whole update is ONE edit: one ``tree_version`` bump and
+    one history step, so one Undo restores every feature as it was.
+
+    Named features are all or nothing: one without an update, or a refusal
+    of any, writes nothing. Update all omits and warns, never refuses on one
+    feature (VISION, 2026-10-29): it leaves each ``separate`` update (one
+    that re-lays what the feature built) for its own decision, skips a
+    feature whose update is refused with every row it touched restored, and
+    lists both in ``skipped_updates``; the rest update.
+
+    The expansion runs off the event loop in the bounded expansion lane, and
+    an update that would commit past the gateway's timeout is refused with
+    nothing written, 503 ``documents_over_budget`` (PLUGIN-UPDATE-OFFLOOP):
+    the client never sees a timeout for an update that happened."""
+    part = await get_owned_part(session, owner_id, part_id, for_update=True)
+    ensure_fresh(part, request.expected_tree_version)
+    pre_op = await history.PART_HISTORY.baseline_state(session, part)
+    features = await _ordered_features(session, part.id)
+    plan = await off_loop(
+        _plan_plugin_updates, part, features, request.feature_ids, deadline()
+    )
+    if plan.updated:
+        for row, target_ids in plan.updated:
+            await _rewrite_edges(session, part.id, row.id, target_ids)
         part.tree_version += 1
         await history.PART_HISTORY.record(session, part, pre_op)
-        await session.commit()
+        what = "Update all" if request.feature_ids is None else "The update"
+        tree = await commit_with_tree(session, part, what, _UPDATE_FEWER)
+    else:
+        tree = await tree_response(session, part)
     _logger.info(
         "plugin_features_updated",
         part_id=str(part.id),
-        feature_ids=updated,
-        skipped=[str(s.feature_id) for s in skipped or []],
+        feature_ids=[str(row.id) for row, _ in plan.updated],
+        skipped=[str(s.feature_id) for s in plan.skipped or []],
         tree_version=part.tree_version,
     )
-    tree = await tree_response(session, part)
-    return PluginUpdateResponse(**dict(tree), skipped_updates=skipped or None)
-
-
-async def _try_update_plugin_feature(
-    session: AsyncSession, part: db.Part, row: db.Feature
-) -> ApiError | None:
-    """:func:`_update_plugin_feature`, or its refusal with every row it
-    touched restored: the params of each row (its hosts' and pickers'
-    re-expansions) and its own dependency edges, so Update all can go on
-    past it."""
-    rows = await _ordered_features(session, part.id)
-    saved = {
-        r.id: (copy.deepcopy(r.params), copy.deepcopy(r.expressions), r.param_version)
-        for r in rows
-    }
-    edges = list(
-        (
-            await session.execute(
-                select(db.FeatureDependency.references_feature_id).where(
-                    db.FeatureDependency.feature_id == row.id
-                )
-            )
-        ).scalars()
-    )
-    try:
-        await _update_plugin_feature(session, part, row)
-    except (ValidationApiError, ConflictError) as exc:
-        for r in rows:
-            params, expressions, version = saved[r.id]
-            if r.params != params:
-                r.params = params
-            if r.expressions != expressions:
-                r.expressions = expressions
-            r.param_version = version
-        await _rewrite_edges(session, part.id, row.id, edges)
-        return exc
-    return None
+    return PluginUpdateResponse(**dict(tree), skipped_updates=plan.skipped or None)
 
 
 @router.patch("/{part_id}/features/{feature_id}/suppress")
@@ -848,7 +943,8 @@ async def suppress_feature(
     await _reframe_hosts(session, part, [stored_host_id(feature)])
     part.tree_version += 1
     await history.PART_HISTORY.record(session, part, pre_op)
-    await session.commit()
+    what = "Suppressing" if feature.suppressed else "Unsuppressing"
+    response = await commit_with_feature(session, part, feature, f"{what} the feature")
     _logger.info(
         "feature_suppress_toggled",
         part_id=str(part.id),
@@ -856,11 +952,7 @@ async def suppress_feature(
         suppressed=feature.suppressed,
         tree_version=part.tree_version,
     )
-    rows = await _ordered_features(session, part.id)
-    return FeatureMutationResponse(
-        feature=_to_response(feature, _bar_index(part, rows), part, rows),
-        tree_version=part.tree_version,
-    )
+    return response
 
 
 async def feature_dependents(
@@ -994,14 +1086,14 @@ async def delete_feature(
     await _reframe_hosts(session, part, [host])
     part.tree_version += 1
     await history.PART_HISTORY.record(session, part, pre_op)
-    await session.commit()
+    tree = await commit_with_tree(session, part, "Deleting the feature")
     _logger.info(
         "feature_deleted",
         part_id=str(part.id),
         feature_id=str(feature_id),
         tree_version=part.tree_version,
     )
-    return await tree_response(session, part)
+    return tree
 
 
 @router.put("/{part_id}/features/order")
@@ -1072,16 +1164,16 @@ async def reorder_features(
     # A custom feature's expansion can depend on tree order (a wall frames
     # its doors in order): refused if that drops, or renumbers, a member a
     # later feature references (WALL-/ROOF-MEMBER-RENUMBER).
-    reexpand_reordered(part, await _ordered_features(session, part.id))
+    await off_loop(reexpand_reordered, part, await _ordered_features(session, part.id))
     part.tree_version += 1
     await history.PART_HISTORY.record(session, part, pre_op)
-    await session.commit()
+    tree = await commit_with_tree(session, part, "Reordering the features")
     _logger.info(
         "features_reordered",
         part_id=str(part.id),
         tree_version=part.tree_version,
     )
-    return await tree_response(session, part)
+    return tree
 
 
 @router.put("/{part_id}/rollback")
@@ -1106,14 +1198,14 @@ async def move_rollback_bar(
             )
     part.rollback_feature_id = request.rollback_feature_id
     part.tree_version += 1  # changes what an evaluation means (§3)
-    await session.commit()
+    tree = await commit_with_tree(session, part, "Moving the rollback bar")
     _logger.info(
         "rollback_bar_moved",
         part_id=str(part.id),
         rollback_feature_id=str(request.rollback_feature_id),
         tree_version=part.tree_version,
     )
-    return await tree_response(session, part)
+    return tree
 
 
 async def reject_restore_feature_orphans(
@@ -1191,7 +1283,8 @@ async def _restore_history_step(
     if await history.PART_HISTORY.restore_adjacent(session, part, direction):
         await reject_restore_feature_orphans(session, owner_id, part)
         part.tree_version += 1
-        await session.commit()
+        what = "Undo" if direction == "undo" else "Redo"
+        tree = await commit_with_tree(session, part, what)
         _logger.info(
             "history_restored",
             part_id=str(part.id),
@@ -1199,6 +1292,7 @@ async def _restore_history_step(
             history_cursor=part.history_cursor,
             tree_version=part.tree_version,
         )
+        return tree
     return await tree_response(session, part)
 
 

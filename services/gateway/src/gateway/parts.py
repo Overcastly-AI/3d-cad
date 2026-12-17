@@ -23,6 +23,7 @@ from loft_wire.parts import (
     PartUpdate,
 )
 from loft_wire.workspace import DependencyConflictEnvelope
+from py_kit.budgets import DOCUMENTS_TIMEOUT_S as DOCUMENTS_UPSTREAM_TIMEOUT_S
 
 from gateway.auth import CurrentUser
 from gateway.db import User
@@ -33,8 +34,10 @@ from gateway.upstream import (
     raise_upstream_error,
 )
 
-#: Upstream call budget — documents queries are cheap OLTP round-trips.
-DOCUMENTS_TIMEOUT_S = 10.0
+#: Upstream call budget — documents queries are cheap OLTP round-trips, and
+#: documents refuses to commit a write it cannot answer inside it
+#: (:mod:`py_kit.budgets`).
+DOCUMENTS_TIMEOUT_S = DOCUMENTS_UPSTREAM_TIMEOUT_S
 
 #: The documented 409 of every document delete that can be refused over
 #: references (parts, assemblies — a drawing is a leaf and has none).

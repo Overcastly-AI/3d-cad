@@ -23,9 +23,12 @@ may reference a member (a pick on generated geometry), and its dependency
 edge is materialised to the custom feature's row.
 """
 
+import contextvars
+import threading
 import uuid
 from collections import OrderedDict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Generator, Iterable, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -1258,14 +1261,45 @@ class _Refused:
     reason: str
 
 
+type _EffectKey = tuple[uuid.UUID, int, uuid.UUID]
+type _Effect = UpdateEffect | _Refused | None
+
 #: What each out-of-date row's update would do, by (part, tree version,
 #: row): a dry run re-expands the row and its host, so the tree's every read
 #: does not repeat it. Every write bumps the tree version, so an entry can
-#: never outlive the tree it was read from.
-_EFFECTS: OrderedDict[
-    tuple[uuid.UUID, int, uuid.UUID], UpdateEffect | _Refused | None
-] = OrderedDict()
+#: never outlive the tree it was read from. Read and written from the
+#: expansion lane's threads (:mod:`documents.expansion`), under the lock.
+_EFFECTS: OrderedDict[_EffectKey, _Effect] = OrderedDict()
 _EFFECTS_MAX = 2048
+_EFFECTS_LOCK = threading.Lock()
+
+#: Effects read on a tree not yet committed (a write building its response
+#: before its commit, PLUGIN-UPDATE-OFFLOOP), kept apart: published to
+#: :data:`_EFFECTS` only once the commit succeeds, as a failed commit's
+#: tree version is the next write's.
+_STAGED: contextvars.ContextVar[dict[_EffectKey, _Effect] | None] = (
+    contextvars.ContextVar("documents_staged_effects", default=None)
+)
+
+
+@contextmanager
+def staged_effects() -> Generator[dict[_EffectKey, _Effect]]:
+    """Within it, dry runs are read and kept in the returned dict, not in
+    the shared cache; :func:`publish_effects` it after the commit."""
+    staged: dict[_EffectKey, _Effect] = {}
+    token = _STAGED.set(staged)
+    try:
+        yield staged
+    finally:
+        _STAGED.reset(token)
+
+
+def publish_effects(staged: Mapping[_EffectKey, _Effect]) -> None:
+    """Share the dry runs of a committed tree (:func:`staged_effects`)."""
+    with _EFFECTS_LOCK:
+        _EFFECTS.update(staged)
+        while len(_EFFECTS) > _EFFECTS_MAX:
+            _EFFECTS.popitem(last=False)
 
 
 def _cannot_preview(refused: _Refused | None) -> str:
@@ -1287,13 +1321,17 @@ def _update_effect(
     row is suppressed (it builds nothing); :class:`_Refused`, with the
     refusal's message, when the dry run is refused."""
     key = (part.id, part.tree_version, row.id)
-    if key in _EFFECTS:
-        _EFFECTS.move_to_end(key)
-        return _EFFECTS[key]
+    staged = _STAGED.get()
+    if staged is not None:
+        if key not in staged:
+            staged[key] = None if row.suppressed else _dry_run(part, row, rows)
+        return staged[key]
+    with _EFFECTS_LOCK:
+        if key in _EFFECTS:
+            _EFFECTS.move_to_end(key)
+            return _EFFECTS[key]
     effect = None if row.suppressed else _dry_run(part, row, rows)
-    _EFFECTS[key] = effect
-    while len(_EFFECTS) > _EFFECTS_MAX:
-        _EFFECTS.popitem(last=False)
+    publish_effects({key: effect})
     return effect
 
 
@@ -1484,12 +1522,14 @@ __all__ = [
     "plugin_update_of",
     "plugin_warnings",
     "prepare_custom_write",
+    "publish_effects",
     "reexpand_hosts",
     "reexpand_pickers",
     "reexpand_reordered",
     "refresh_expansions",
     "remap_member_name",
     "router",
+    "staged_effects",
     "stored_host_id",
     "updated_envelope",
 ]
