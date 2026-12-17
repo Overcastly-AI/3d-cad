@@ -35,6 +35,7 @@ import {
   radiusError,
   type SelectionMode,
 } from "../features/modify";
+import { EdgePickChips } from "./EdgePickChips";
 import { EditorCard } from "./EditorCard";
 import { ValueField } from "./ValueField";
 import { gaugeWrite, useGaugeFedForm } from "./useGaugeFedForm";
@@ -300,6 +301,7 @@ export function FilletEditor({
                       ? "1 edge picked"
                       : `${picked.length} edges picked`}
                 </p>
+                <EdgePickChips unit={unit} data-testid="fillet-pick-chips" />
                 <p className="font-body text-xs text-gauge">
                   Click an edge, or a face for all its edges. Double-click an
                   edge for its loop. A large upstream change can move a picked

@@ -189,6 +189,7 @@ export function FacePickOverlay({
             {pendingIndex === face.index || hovered === face.index ? (
               <FacePatch
                 signature={face.signature}
+                ordinal={face.index}
                 selected={pendingIndex === face.index}
               />
             ) : null}

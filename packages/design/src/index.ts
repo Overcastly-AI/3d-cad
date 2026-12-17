@@ -193,6 +193,11 @@ export {
   type SelectionFieldProps,
   type SelectionOption,
 } from "./primitives/SelectionField";
+export {
+  PickChips,
+  type PickChip,
+  type PickChipsProps,
+} from "./primitives/PickChips";
 export { Disclosure, type DisclosureProps } from "./primitives/Disclosure";
 export {
   ScrollRegion,
