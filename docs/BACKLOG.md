@@ -33,7 +33,7 @@ In flight (not re-planned; the Notes and Next items they close are removed there
 - ROOF-SHED and HOUSE-DRAWINGS-2 (specs at the end of Now); roofing on hips and valleys (ROOFING-HIP), ROOF-RAKE-OVERHANG, ceiling joists lapped and on hips (CEILING-JOISTS-LAP, CEILING-JOISTS-HIP).
 - Floor hangers, rim OSB and the stair reading its stairwell (FLOOR-HANGERS, SIDING-RIM-OSB, STAIRS-HEADROOM-DEFAULT); B7's deck nested on 20 sheets (DECK-NESTING-HAND).
 - INSULATION; the far-origin classifier (FACE-IS-INSIDE-FAR); the timber frame.
-- Security: a request body-size cap, Update all off the event loop, control characters in names.
+- Security: a request body-size cap, control characters in names (Update all off the event loop: PLUGIN-UPDATE-OFFLOOP).
 - The test-shard reprice, a two-storey house QA journey, and the `docs/BUILDINGS.md` guide.
 
 1. [ ] **FRAMING-PLANS** (kernel-architect for members drawn in plan per
@@ -360,6 +360,8 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- PLUGIN-UPDATE-OFFLOOP-MEMO: a tree read still validates every custom row several times (once per `_to_response`, per dry run, per warning); a per-request load cache would cut the remaining cost of a cold Update all (2.7 s for 15 decks, profiled) roughly in half, but loaded envelopes are mutable pydantic models, so it needs a frozen copy or proof nothing mutates them.
+- PLUGIN-UPDATE-OFFLOOP-JOB: an Update all that cannot finish in 7 s is refused (503 `documents_over_budget`, nothing written) rather than run as a job with progress; if a real house hits it, make it a polled job as Fusion shows Compute All.
 - CEILING-REORDER-NONSTRICT: a reorder that puts a `loft.ceiling` above an Interior wall keeps the wall's stale members until rebuild, which then flags them with CEILING-ORDER's refusal; the reorder itself is not refused (reorders re-expand non-strictly).
 - CEILING-STAGGER: B7's ceiling has every course's end joint on the one joist at X 145.5 (the only joint two 4x12s across 277 in can share); GA-216 staggers end joints a joist apart where the room allows.
 - CEILING-SYSTEM: ceiling board lists under Walls with the wall gypsum (one Drywall group would read better, as a quote groups it); its product is its own line.
