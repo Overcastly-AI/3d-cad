@@ -1760,16 +1760,7 @@
           "constraints": [
             {
               "kind": "offset",
-              "source": [
-                "ob",
-                "obr",
-                "or",
-                "otr",
-                "ot",
-                "otl",
-                "ol",
-                "obl"
-              ],
+              "source": ["ob", "obr", "or", "otr", "ot", "otl", "ol", "obl"],
               "entities": [
                 "ob.2",
                 "obr.2",
