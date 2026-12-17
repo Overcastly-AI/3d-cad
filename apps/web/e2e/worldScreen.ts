@@ -5,7 +5,7 @@
  * Reads the live part camera through the scene probe (`installSceneProbe`
  * before `page.goto`). The part scene is the one whose canvas sits in the
  * `viewport` test id, and of the scenes the probe saw it is the largest graph
- * (the view cube is its own, smaller scene).
+ * (the view cube is its own, smaller scene, on its own smaller canvas).
  */
 import type { Page } from "./fixtures";
 
@@ -45,7 +45,19 @@ export async function screenOfOcct(
         });
         if (best === null || size > best.size) best = { camera, size };
       }
-      const canvas = document.querySelector('[data-testid="viewport"] canvas');
+      // The largest canvas: in sketch mode the authoring view cube adds its
+      // own, and it can come first in the DOM.
+      let canvas: Element | null = null;
+      let area = 0;
+      for (const node of document.querySelectorAll(
+        '[data-testid="viewport"] canvas',
+      )) {
+        const r = node.getBoundingClientRect();
+        if (r.width * r.height > area) {
+          area = r.width * r.height;
+          canvas = node;
+        }
+      }
       if (best === null || canvas === null) return null;
       const apply = (m: number[], v: number[]): number[] =>
         [0, 1, 2, 3].map(

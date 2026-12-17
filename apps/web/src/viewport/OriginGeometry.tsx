@@ -399,13 +399,20 @@ export interface OriginGeometryProps {
  * draws exactly one of the two states, never both, so the toggle keeps a
  * visible job.
  */
+/**
+ * The size of a working sheet laid out around `bounds` — the origin sheets
+ * and the authored datum sheets (DATUM-PLANE-VISIBLE) share it, so a datum is
+ * drawn at the size the origin planes are.
+ */
+export function sheetExtentMm(bounds: Box3 | null): number {
+  if (bounds === null || bounds.isEmpty()) return EMPTY_EXTENT_MM;
+  const diagonal = bounds.getSize(new Vector3()).length();
+  return Math.max(diagonal * EXTENT_OF_DIAGONAL, EMPTY_EXTENT_MM / 2);
+}
+
 export function OriginGeometry({ bounds }: OriginGeometryProps) {
   const view = usePartViewStore((state) => state.view);
-  const extentMm = useMemo(() => {
-    if (bounds === null || bounds.isEmpty()) return EMPTY_EXTENT_MM;
-    const diagonal = bounds.getSize(new Vector3()).length();
-    return Math.max(diagonal * EXTENT_OF_DIAGONAL, EMPTY_EXTENT_MM / 2);
-  }, [bounds]);
+  const extentMm = useMemo(() => sheetExtentMm(bounds), [bounds]);
   const planes = ORIGIN_PLANES.filter((plane) =>
     entityIsDrawn(view, originPlaneKey(plane)),
   );
