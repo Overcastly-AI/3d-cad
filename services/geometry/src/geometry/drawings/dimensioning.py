@@ -601,6 +601,7 @@ def _clear_of_ink(
     a drafter stacks a second dimension outside the first; when nothing is clear,
     the cleaner of the two token placements (the pre-DRAWINGS-DRAFTER rule).
     """
+
     def clear(anno: ComposedMeasuredDimension) -> bool:
         return (
             not _text_on_ink(anno, ink)

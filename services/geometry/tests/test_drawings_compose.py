@@ -46,7 +46,6 @@ from geometry.drawings.compose import (
     ViewBounds,
     bounds_aware_layout,
     build_dimension_annotation,
-    format_dimension_label,
     measure_sheet_issues,
     measure_sheet_overflow,
     pinned_position_center,
@@ -498,47 +497,6 @@ def test_parity_point_to_point_missing_edge_is_a_stamped_marker() -> None:
     assert isinstance(a, ComposedDimensionError)
     assert a.code == "dimension_not_placeable"
     assert a.message == "LINEAR DIM: CANNOT BE PLACED IN THIS VIEW - RE-PICK IT"
-
-
-@pytest.mark.parametrize(
-    ("dim_type", "value", "unit", "expected"),
-    [
-        # Dyadic ties: JS `toFixed` rounds half-UP, Python default rounds
-        # half-to-even — the explicit-precision path must match the screen.
-        ("linear", 0.0625, "mm", "0.063"),  # even→odd (half-even would give 0.062)
-        ("diameter", 2.0625, "mm", "Ø2.063"),
-        ("radius", 12.0625, "mm", "R12.063"),
-    ],
-)
-def test_explicit_precision_rounds_half_up_like_tofixed(
-    dim_type: str, value: float, unit: str, expected: str
-) -> None:
-    """An explicit precision stamps exactly that many places, half-up."""
-    assert format_dimension_label(dim_type, value, unit, 3) == expected
-
-
-@pytest.mark.parametrize(
-    ("dim_type", "value", "unit", "precision", "expected"),
-    [
-        # The drafting default (ISO 129-1): 2 places, trailing zeros dropped.
-        ("linear", 100.0, "mm", None, "100"),
-        ("linear", 90.0000000001, "mm", None, "90"),
-        ("diameter", 6.6, "mm", None, "Ø6.6"),
-        ("radius", 2.125, "mm", None, "R2.13"),  # half-up at the 2nd place
-        ("linear", 41.231056256, "mm", None, "41.23"),
-        ("angular", 90.0, "deg", None, "90°"),
-        ("angular", 22.25, "deg", None, "22.3°"),  # 1-dp tie, half-up
-        ("linear", 0.004, "mm", None, "0"),
-        # An explicit precision keeps its zeros (a toleranced size reads 100.00).
-        ("linear", 100.0, "mm", 2, "100.00"),
-        ("linear", 100.0, "mm", 0, "100"),
-        ("angular", 90.0, "deg", 1, "90.0°"),
-    ],
-)
-def test_drafting_default_precision(
-    dim_type: str, value: float, unit: str, precision: int | None, expected: str
-) -> None:
-    assert format_dimension_label(dim_type, value, unit, precision) == expected
 
 
 def test_radius_runs_out_from_the_centre_to_a_shoulder() -> None:

@@ -49,7 +49,8 @@ from loft_wire.drawings import (
 from loft_wire.feet_inches import feet_inches
 from loft_wire.units import LengthUnit
 
-from geometry.drawings.dimensioning import _number_text, _svg_line
+from geometry.drawings.dimension_leaders import svg_line as _svg_line
+from geometry.drawings.dimensioning import _number_text
 from geometry.drawings.house import ELEVATION_DIRECTIONS, MATERIALS_VIEW, PLAN_VIEW
 from geometry.drawings.layout import (
     _GAP,

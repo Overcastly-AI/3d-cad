@@ -51,7 +51,10 @@ from ezdxf.filemanagement import read as read_dxf
 from geometry.drawings import evaluate_drawing_views, place_sheet
 from geometry.drawings.compose import serialize_dxf, serialize_pdf, serialize_svg
 from geometry.drawings.dimension_leaders import hits_ink
-from geometry.drawings.dimensioning import _annotation_text_rect
+from geometry.drawings.dimensioning import (
+    _annotation_text_rect,
+    format_dimension_label,
+)
 from geometry.drawings.layout import (
     SvgRect,
     Vec2,
@@ -668,3 +671,45 @@ def test_golden_sheet_is_byte_identical(fmt: str) -> None:
         assert serialize_pdf(sheet) == (_GOLDEN / "sheet.pdf").read_bytes()
     else:
         assert serialize_dxf(sheet) == (_GOLDEN / "sheet.dxf").read_bytes()
+
+
+# --- number text (ISO 129-1 default; moved from test_drawings_compose) ----------
+@pytest.mark.parametrize(
+    ("dim_type", "value", "unit", "expected"),
+    [
+        # Dyadic ties: JS `toFixed` rounds half-UP, Python default rounds
+        # half-to-even — the explicit-precision path must match the screen.
+        ("linear", 0.0625, "mm", "0.063"),  # even→odd (half-even would give 0.062)
+        ("diameter", 2.0625, "mm", "Ø2.063"),
+        ("radius", 12.0625, "mm", "R12.063"),
+    ],
+)
+def test_explicit_precision_rounds_half_up_like_tofixed(
+    dim_type: str, value: float, unit: str, expected: str
+) -> None:
+    """An explicit precision stamps exactly that many places, half-up."""
+    assert format_dimension_label(dim_type, value, unit, 3) == expected
+
+
+@pytest.mark.parametrize(
+    ("dim_type", "value", "unit", "precision", "expected"),
+    [
+        # The drafting default (ISO 129-1): 2 places, trailing zeros dropped.
+        ("linear", 100.0, "mm", None, "100"),
+        ("linear", 90.0000000001, "mm", None, "90"),
+        ("diameter", 6.6, "mm", None, "Ø6.6"),
+        ("radius", 2.125, "mm", None, "R2.13"),  # half-up at the 2nd place
+        ("linear", 41.231056256, "mm", None, "41.23"),
+        ("angular", 90.0, "deg", None, "90°"),
+        ("angular", 22.25, "deg", None, "22.3°"),  # 1-dp tie, half-up
+        ("linear", 0.004, "mm", None, "0"),
+        # An explicit precision keeps its zeros (a toleranced size reads 100.00).
+        ("linear", 100.0, "mm", 2, "100.00"),
+        ("linear", 100.0, "mm", 0, "100"),
+        ("angular", 90.0, "deg", 1, "90.0°"),
+    ],
+)
+def test_drafting_default_precision(
+    dim_type: str, value: float, unit: str, precision: int | None, expected: str
+) -> None:
+    assert format_dimension_label(dim_type, value, unit, precision) == expected

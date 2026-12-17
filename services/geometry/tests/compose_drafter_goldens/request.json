@@ -410,13 +410,7 @@
       }
     }
   ],
-  "views": [
-    "front",
-    "top",
-    "right",
-    "iso",
-    "section"
-  ],
+  "views": ["front", "top", "right", "iso", "section"],
   "scale": {
     "numerator": 1,
     "denominator": 1
