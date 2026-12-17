@@ -1303,7 +1303,24 @@ interleaved A/B). A profile of `housing_tree(200)` decided against the plan.
   and 25-29 % is the final adaptive `volume_properties` at
   `VOLUME_EPS = 1e-10` (a deliberate accuracy choice, §15). Admission is
   ~10 % and naming ~9 %. The range is the section count times host load.
-- **Measured.** See the table below.
+- **Measured.** `rebuild_bench.py`, base a68d32c8 (its sources by
+  `git archive`, same venv) and this change interleaved, 3 runs each. Warm =
+  a running service, fresh = a new process. The host was shared with other
+  builders. The first A/B ran before the pattern trim at load ~9. The final
+  one ran at load 18-25 with memory pressure, so its outliers (76 s, 303 s)
+  are the host, not the code:
+
+| median (min..max)  | base, load ~9        | local, load ~9       | base, load ~20        | final, load ~20       |
+| ------------------ | -------------------- | -------------------- | --------------------- | --------------------- |
+| N=100 warm         | 4.54 (4.53..5.75) s  | 4.38 (4.27..5.09) s  | 11.39 (11.15..12.19) s | 9.12 (6.94..76.84) s  |
+| N=200 warm         | 21.79 (15.80..24.15) s | 15.68 (12.95..16.84) s | 45.31 (37.11..46.62) s | 33.84 (27.35..36.68) s |
+| N=100 fresh        |                      |                      | 20.40 (17.13..22.77) s | 18.57 (15.10..19.85) s |
+| N=200 fresh        |                      |                      | 53.23 (42.16..125.98) s | 46.56 (43.85..303.55) s |
+
+  On an idle host the base took 7.26 s (7.15..7.35) at N=100 and 18.93 s
+  (17.66..19.39) at N=200 fresh. At N=200 the change saves about a quarter
+  (warm 21.8 -> 15.7 s at load 9, 45.3 -> 33.8 s at load 20); at N=100 it is
+  within the spread. Neither 10 s at N=200 nor 3 s at N=100 is reached.
 - **What stands in the way of 10 s / 3 s.** Every feature still pays several
   whole-body O(faces) passes that the local boolean does not touch. At N=200,
   with the local path, a hole costs ~114 ms: General Fuse 32 %, the whole-body
