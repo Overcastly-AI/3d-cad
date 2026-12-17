@@ -217,3 +217,52 @@ def test_a_duplicate_and_a_loft_round_trip_keep_the_appearances(
     looks = _part(client, imported.json()["id"]).appearances
     assert [(a.finish, a.color) for a in looks] == [("aluminium", "#a8aeb6")]
     assert str(looks[0].base_feature_id) != extrude
+
+
+def test_restoring_a_version_restores_its_appearances(client: TestClient) -> None:
+    """A version captures the body colours with the tree, so restoring it gives
+    back the whole part as it was, colours included."""
+    part_id, extrude = _seeded(client)
+    _colour(
+        client,
+        part_id,
+        [{"base_feature_id": extrude, "finish": "plastic", "color": "#2e6db4"}],
+    )
+    saved = client.post(
+        f"/api/v1/parts/{part_id}/versions", json={"name": "Blue"}, headers=HEADERS
+    )
+    assert saved.status_code == 201, saved.text
+    _colour(
+        client,
+        part_id,
+        [{"base_feature_id": extrude, "finish": "rubber", "color": "#2a2d31"}],
+    )
+    restored = client.post(
+        f"/api/v1/parts/{part_id}/versions/{saved.json()['seq']}/restore",
+        json={"expected_tree_version": _part(client, part_id).tree_version},
+        headers=HEADERS,
+    )
+    assert restored.status_code == 200, restored.text
+    assert [
+        (str(a.base_feature_id), a.finish, a.color)
+        for a in _part(client, part_id).appearances
+    ] == [(extrude, "plastic", "#2e6db4")]
+
+    # A version saved uncoloured restores to the default grey.
+    _colour(client, part_id, [])
+    bare = client.post(
+        f"/api/v1/parts/{part_id}/versions", json={"name": "Grey"}, headers=HEADERS
+    )
+    assert bare.status_code == 201, bare.text
+    _colour(
+        client,
+        part_id,
+        [{"base_feature_id": extrude, "finish": "steel", "color": "#6e7680"}],
+    )
+    restored = client.post(
+        f"/api/v1/parts/{part_id}/versions/{bare.json()['seq']}/restore",
+        json={"expected_tree_version": _part(client, part_id).tree_version},
+        headers=HEADERS,
+    )
+    assert restored.status_code == 200, restored.text
+    assert _part(client, part_id).appearances == []
