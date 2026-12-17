@@ -103,6 +103,7 @@
     "fillet-chamfer.spec.ts": 27.8,
     "fillet-edge-pick.spec.ts": 28.5,
     "fillet-edit-repick.spec.ts": 141.9,
+    "fillet-rules.spec.ts": 60.0,
     "findings-p2-shots.spec.ts": 44.3,
     "findings-ux-shots.spec.ts": 55.2,
     "first-impression.spec.ts": 25.2,
