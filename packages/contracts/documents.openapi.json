@@ -4422,10 +4422,14 @@
             "type": "number"
           },
           "extent": {
-            "description": "How far the extrude reaches on each side of the sketch plane. `one_side` (absent; every extrude stored before the field existed) sweeps `distance_mm` along `direction`. `symmetric` sweeps `distance_mm / 2` each way, so the distance is the WHOLE length (SolidWorks Mid Plane, Onshape and Fusion Symmetric); `direction` then changes no geometry, only which cap is `start` and which `end` (as one-sided). Applies to add and cut. Not combinable with the legacy twist (422). `one_side` is not serialized, so stored rows stay byte-identical.",
+            "description": "How far the extrude reaches on each side of the sketch plane. `one_side` (absent; every extrude stored before the field existed) sweeps `distance_mm` along `direction`. `symmetric` sweeps `distance_mm / 2` each way, so the distance is the WHOLE length (SolidWorks Mid Plane, Onshape and Fusion Symmetric); `direction` then changes no geometry, only which cap is `start` and which `end` (as one-sided). `through_all` (cut only) cuts along `direction` through every body, `through_all_both` (cut only) through everything on both sides, both measured from the bodies at every rebuild; `to_next` runs along `direction` to the next face (an add stops on reaching a body, a cut on leaving material: `extent_no_next` when there is none); `to_face` runs to the plane of `to_face`, toward the side it lies on (`extent_face_unreachable` when the plane crosses the profile or is parallel to the extrusion). `distance_mm` is kept but unused by the last four. Not combinable with the legacy twist (422). `one_side` is not serialized, so stored rows stay byte-identical.",
             "enum": [
               "one_side",
-              "symmetric"
+              "symmetric",
+              "through_all",
+              "through_all_both",
+              "to_next",
+              "to_face"
             ],
             "title": "Extent",
             "type": "string"
@@ -4447,6 +4451,36 @@
           "profile": {
             "$ref": "#/components/schemas/FeatureRef",
             "description": "Must resolve to an EARLIER sketch feature (design \u00a72.2)"
+          },
+          "to_face": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "datum_plane": "#/components/schemas/DatumPlaneRef",
+                    "feature": "#/components/schemas/FeatureRef",
+                    "subshape": "#/components/schemas/SubshapeRef"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DatumPlaneRef"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FeatureRef"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SubshapeRef"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `extent: \"to_face\"` (required then, refused otherwise): the plane the extrude runs to, as an origin datum plane, an earlier `datum` feature or a picked planar face (the midplane side's forms). A picked face is taken as its whole plane, as Fusion extends faces and Onshape takes a planar face's plane. Absent is not serialized.",
+            "title": "To Face"
           },
           "twist_angle_deg": {
             "anyOf": [

@@ -166,6 +166,16 @@ def _every_slot_tree() -> list[dict[str, Any]]:
             {"edge": _edge(4), "flange_length_mm": 10.0, "bend_angle_deg": 90.0},
         ),
         _feature(
+            "extrude",
+            {
+                "profile": {"kind": "feature", "feature_id": ANCHOR},
+                "distance_mm": 5.0,
+                "operation": "add",
+                "extent": "to_face",
+                "to_face": _face(9),
+            },
+        ),
+        _feature(
             "sheet_metal_hem",
             {"edge": _edge(5), "hem_type": "closed", "length_mm": 5.0},
         ),
@@ -206,7 +216,7 @@ def test_the_walk_yields_exactly_the_subshape_refs_iter_feature_refs_yields() ->
         ]
         assert [id(r) for r in walked] == [id(r) for r in expected]
         total += len(walked)
-    assert total == 18
+    assert total == 19
 
 
 def test_every_pointer_lands_on_its_ref_in_the_stored_json() -> None:
@@ -257,6 +267,7 @@ _KNOWN_SLOTS = {
     ("SheetMetalEdgeFlangeParamsV1", "edge"),
     ("SheetMetalHemParamsV1", "edge"),
     ("SketchProjection", "edge"),
+    ("ExtrudeParamsV1", "to_face"),
 }
 
 

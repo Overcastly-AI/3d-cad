@@ -232,6 +232,9 @@ REVIEWED_OVERRIDE: dict[str, float] = {
     # B7 with a second storey and a stair through its well (SECOND-FLOOR):
     # b7-outline's class, measured -3.6e-4 mm^3 (the twin -3.8e-4).
     "b7-second-floor": 1e-3,
+    # A post To Face on a 30 deg datum (EXTRUDE-EXTENTS): -1.56e-7 mm^2,
+    # the same as a plain build123d prism split by the plane (expected.json).
+    "extrude-to-face-datum-angle-30deg-post-r5": 1e-6,
 }
 
 #: The second case: the golden's shape class, other numbers. Its spline's
