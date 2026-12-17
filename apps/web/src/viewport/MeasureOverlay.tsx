@@ -35,6 +35,7 @@ import { useMeasureStore } from "../measure/store";
 import { BuriedMark } from "./BuriedMark";
 import { ANNOTATION_LAYER } from "./instruments";
 import { EdgeBandLayer } from "./EdgeBandLayer";
+import { useFilterOn, useSelectionFilterScope } from "./selectionFilter";
 import type { EdgeBandInput } from "./edgeBand";
 import { useHiddenPicks } from "./hiddenPicks";
 import { PickMark } from "./PickMark";
@@ -104,6 +105,13 @@ export function MeasureOverlay() {
    * two consumers.
    */
   const [anchors, setAnchors] = useState<readonly EdgeMarkAnchor[]>([]);
+
+  /** Measure takes edges and vertices; the filter bar narrows them. */
+  useSelectionFilterScope(
+    active && overlay !== null ? ["edges", "vertices"] : null,
+  );
+  const edgesOn = useFilterOn("edges");
+  const verticesOn = useFilterOn("vertices");
 
   /** QA hook: which edge the measurement is addressing (SEL-4 / A2). */
   useViewportPickStamp("measureEdgeHover", active ? hoverEdge : null);
@@ -226,6 +234,7 @@ export function MeasureOverlay() {
       {/* The hit-test: a 24 px screen-space corridor along every edge. */}
       <EdgeBandLayer
         edges={bandEdges}
+        edgesLive={edgesOn}
         onHover={setHoverEdge}
         onPick={pickEdge}
         onAnchors={setAnchors}
@@ -261,7 +270,7 @@ export function MeasureOverlay() {
           the band cannot steal it. The `VERTEX_Z_RANGE` / `EDGE_Z_RANGE` split
           still settles edge-mark versus vertex-mark, which is a DOM-to-DOM
           contest. Asserted in `pick-affordance.spec.ts`, not assumed. */}
-      {offeredEdges.map(({ edge, index }, slot) => {
+      {(edgesOn ? offeredEdges : []).map(({ edge, index }, slot) => {
         const hidden = anchors[slot]?.buried === true;
         // Board item #76: a buried mark is DRAWN as a hidden line rather
         // than erased.
@@ -306,7 +315,7 @@ export function MeasureOverlay() {
           SOLE hit-test here. Dimming it would dim the aim affordance itself,
           which is the exact trade A7 refuses (`PickNode.tsx`'s opacity block
           states the same rule from the primitive's side). */}
-      {offeredVertices.map(({ vertex, index }) => (
+      {(verticesOn ? offeredVertices : []).map(({ vertex, index }) => (
         <PickMark
           key={`v${index}`}
           position={occtToScene(vertex)}

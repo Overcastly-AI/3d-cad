@@ -89,6 +89,12 @@ export interface EdgeBandLayerProps {
   /** The pickable edges, each with the index a hit should report. */
   edges: readonly EdgeBandInput[];
   /**
+   * Edges may be addressed (default). False when the selection filter has
+   * edges off: the pointer then addresses only faces, and the mark seats are
+   * still computed (the band stays the occlusion oracle).
+   */
+  edgesLive?: boolean;
+  /**
    * Explicit raycast surface for the occlusion test. Omit in the part
    * workspace and the mesh `ModelMesh` publishes is used.
    */
@@ -133,6 +139,7 @@ const HOLD_SLOP_PX = 5;
 
 export function EdgeBandLayer({
   edges,
+  edgesLive = true,
   geometry,
   onHover,
   onPick,
@@ -303,22 +310,29 @@ export function EdgeBandLayer({
     onAnchors?.(anchors);
   }, [anchors, onAnchors]);
 
+  /** What the POINTER addresses: the hit-test, unless edges are filtered out. */
+  const pointerAt = useCallback(
+    (ndcX: number, ndcY: number): number | null =>
+      edgesLive ? resolveAt(ndcX, ndcY) : null,
+    [edgesLive, resolveAt],
+  );
+
   const handleMove = useCallback(
     (event: { pointer: Vector2 }) => {
-      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const index = pointerAt(event.pointer.x, event.pointer.y);
       onHover(index);
       if (index !== null) onFaceHover?.(null);
     },
-    [resolveAt, onHover, onFaceHover],
+    [pointerAt, onHover, onFaceHover],
   );
 
   const handleSurfaceMove = useCallback(
     (ordinal: number | null, event: { pointer: Vector2 }) => {
-      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const index = pointerAt(event.pointer.x, event.pointer.y);
       onHover(index);
       onFaceHover?.(index === null ? ordinal : null);
     },
-    [resolveAt, onHover, onFaceHover],
+    [pointerAt, onHover, onFaceHover],
   );
 
   const handleOut = useCallback(() => {
@@ -328,18 +342,18 @@ export function EdgeBandLayer({
 
   const handleClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
-      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const index = pointerAt(event.pointer.x, event.pointer.y);
       if (index === null) return;
       event.stopPropagation();
       onPick?.(index);
     },
-    [resolveAt, onPick],
+    [pointerAt, onPick],
   );
 
   /** A click on the surface: an edge when one's band is there, else the face. */
   const handleSurfaceClick = useCallback(
     (ordinal: number | null, event: ThreeEvent<MouseEvent>) => {
-      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const index = pointerAt(event.pointer.x, event.pointer.y);
       if (index !== null) {
         event.stopPropagation();
         onPick?.(index);
@@ -349,7 +363,7 @@ export function EdgeBandLayer({
       event.stopPropagation();
       onFacePick(ordinal);
     },
-    [resolveAt, onPick, onFacePick],
+    [pointerAt, onPick, onFacePick],
   );
 
   /** The face the double-click's ray struck on the pick surface, if any. */
@@ -366,7 +380,7 @@ export function EdgeBandLayer({
 
   const handleDoubleClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
-      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const index = pointerAt(event.pointer.x, event.pointer.y);
       const ordinal = surfaceOrdinalOf(event);
       if (index !== null) {
         if (onEdgeDoublePick === undefined) return;
@@ -378,7 +392,7 @@ export function EdgeBandLayer({
       event.stopPropagation();
       onFaceDoublePick(ordinal);
     },
-    [resolveAt, onEdgeDoublePick, onFaceDoublePick, surfaceOrdinalOf],
+    [pointerAt, onEdgeDoublePick, onFaceDoublePick, surfaceOrdinalOf],
   );
 
   return (

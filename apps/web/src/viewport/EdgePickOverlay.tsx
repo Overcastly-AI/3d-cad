@@ -63,6 +63,7 @@ import { concatPositions, HighlightLines } from "./overlaySegments";
 import { useViewportPickStamp } from "./pickStamp";
 import type { StackEntry } from "./edgeBandProbe";
 import { useSelectOtherStore, type SelectOtherEntry } from "./selectOther";
+import { useFilterOn, useSelectionFilterScope } from "./selectionFilter";
 import type { EdgeMarkAnchor } from "./useEdgeMarkAnchors";
 
 /** Edge marks sit just under the HUD strips (same band as measurement edges). */
@@ -113,12 +114,24 @@ export function EdgePickOverlay() {
    * body the edges came from: its face count must match the overlay's, or an
    * ordinal would name some other face.
    */
-  const facesLive =
+  const facesOffered =
     (purpose === "edges" || purpose === "project") &&
     !singleSelect &&
     overlay !== null &&
     pickGeometry !== null &&
     faceCount(pickGeometry) === overlay.faces.length;
+  /**
+   * THE SELECTION FILTER (benchmark 2026-12, top-15 item 1). This pick takes
+   * edges, and faces (for their edges) where faces are on offer; the bar and
+   * X / E narrow it. Edges off: a click near an edge takes the face under it.
+   */
+  useSelectionFilterScope(
+    overlay === null ? null : facesOffered ? ["faces", "edges"] : ["edges"],
+    purpose !== "project",
+  );
+  const edgesOn = useFilterOn("edges");
+  const facesOn = useFilterOn("faces");
+  const facesLive = facesOffered && facesOn;
   const faceHover = facesLive ? hoverFace : null;
   useViewportPickStamp("edgePickFaceHover", faceHover);
 
@@ -380,6 +393,7 @@ export function EdgePickOverlay() {
       const entries: SelectOtherEntry[] = stack.flatMap(
         (entry): SelectOtherEntry[] => {
           if (entry.kind === "edge") {
+            if (!edgesOn) return [];
             const edge = overlay.edges[entry.index];
             if (edge === undefined || !offeredIndices.has(entry.index))
               return [];
@@ -431,6 +445,7 @@ export function EdgePickOverlay() {
       offeredIndices,
       pickedKeys,
       facesLive,
+      edgesOn,
       edgesOfFace,
       setHoverEdge,
       setHoverFace,
@@ -449,6 +464,7 @@ export function EdgePickOverlay() {
       {/* The hit-test: a 24 px screen-space corridor along every edge. */}
       <EdgeBandLayer
         edges={bandEdges}
+        edgesLive={edgesOn}
         onHover={setHoverEdge}
         onPick={pickBandEdge}
         onAnchors={setAnchors}
@@ -483,7 +499,7 @@ export function EdgePickOverlay() {
           answers with (PICKMARK-OCCLUDE-1). The accessible NAME still carries
           the true mid-span, because the name describes the EDGE and not where
           its mark happens to be reachable from this camera. */}
-      {offered.map(({ edge, index }, slot) => {
+      {(edgesOn ? offered : []).map(({ edge, index }, slot) => {
         const midpoint = polylineMidpoint(edge.polyline);
         const anchor = anchors[slot];
         const hidden = anchor?.buried === true;

@@ -27,6 +27,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { navigationControls, usePreferences } from "../settings/preferences";
 import { NavCue } from "../components/NavCue";
+import { SelectionFilterBar } from "../components/SelectionFilterBar";
 import { ViewBar } from "../components/ViewBar";
 import { VisibilityStamp } from "../components/VisibilityStamp";
 import { AdaptiveGrid } from "./AdaptiveGrid";
@@ -70,6 +71,7 @@ import {
 import { OriginGeometry } from "./OriginGeometry";
 import { MateColumnStrip } from "./MateColumnStrip";
 import { SelectOtherMenu } from "./SelectOtherMenu";
+import { useSelectionFilterKeys } from "./selectionFilter";
 import { ViewCube } from "./ViewCube";
 import { RenderProbe } from "./RenderProbe";
 import {
@@ -1274,6 +1276,8 @@ export function Viewport({
   groundShadow = true,
 }: ViewportProps) {
   const reducedMotion = useReducedMotion();
+  // The selection filter keys (X faces, E edges) while a pick is armed.
+  useSelectionFilterKeys();
   // The user's navigation preferences (#58) — orbit/pan/zoom sensitivity and
   // the scroll-direction flip, which is carried by the SIGN of `zoomSpeed`
   // (see `navigationControls`). Read here, applied to the one orbit rig that
@@ -1803,6 +1807,8 @@ export function Viewport({
         {/* Select Other (Alt-click / click-and-hold while picking): draws
             nothing until opened. */}
         <SelectOtherMenu />
+        {/* Faces / edges / vertices filter, while a pick is armed. */}
+        <SelectionFilterBar />
         {viewNav ? <ViewCube /> : null}
         {viewNav ? <ViewBar /> : null}
         {sketchFitShown ? <SketchViewBar onFit={requestSketchFit} /> : null}
