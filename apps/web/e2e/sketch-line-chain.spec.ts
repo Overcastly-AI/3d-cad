@@ -15,8 +15,8 @@ import {
  * took 24 clicks: every line started from scratch. Now each click ends one
  * segment and starts the next at that end, every joint carries a coincident,
  * and a click on the chain's first point closes the loop. Escape ends an open
- * chain with the tool still armed; a second Escape drops it. A typed point
- * (and a typed length) continues the chain.
+ * chain with the tool still armed; a second Escape drops it. A typed length
+ * (and a typed segment, length and angle) continues the chain.
  *
  * Every step is real browser input at calibrated millimetre coordinates; the
  * stored params are read back from the API, because the pixels of a chained
@@ -192,7 +192,7 @@ test("the hub's 12-segment section is 13 clicks, closes on its start, and revolv
   expect(volume).toBeLessThan(HUB_VOLUME * 1.005);
 });
 
-test("clicks, a typed length and a typed point make one chain, closed by a click", async ({
+test("clicks, a typed length and a typed segment make one chain, closed by a click", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -210,11 +210,14 @@ test("clicks, a typed length and a typed point make one chain, closed by a click
   );
   await type(page, "30");
   await page.keyboard.press("Enter");
-  // ...and the chain goes on from where that end now is, so the typed point
-  // is the second segment's end.
-  await type(page, "40");
+  // ...and the chain goes on from where that end now is: the next segment is
+  // typed as length and angle (BENCH-12), 20 at 90° to the first, toward the
+  // pointer resting above.
+  const above = at({ x: 45, y: 25 });
+  await page.mouse.move(above.x, above.y);
+  await type(page, "20");
   await page.keyboard.press("Tab");
-  await type(page, "30");
+  await type(page, "90");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("point-entry")).toHaveCount(0);
   // (No entity count from here: the typed length bound the sketch, and a

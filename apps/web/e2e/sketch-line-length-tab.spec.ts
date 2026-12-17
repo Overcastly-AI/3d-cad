@@ -8,8 +8,9 @@ import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
  * bike's path sketch, a tester drew a line from the origin and typed the end
  * point "426.562 Tab 450.469 Enter". The stored line was (0,0)-(450.469, 0).
  *
- * Reproduced: typed BEFORE the end is clicked, those keys open the X / Y
- * cells and the end lands exactly (both on XY and on an angled datum). Typed
+ * Reproduced: typed BEFORE the end is clicked, those keys opened the X / Y
+ * cells and the end landed exactly; since BENCH-12 a line's segment is typed
+ * as length and angle there too (one vocabulary for every segment). Typed
  * AFTER the end is clicked, they go to the drawn line's one-cell LENGTH box:
  * Tab left the box for the next focusable button (the Horizontal glyph), and
  * the second number was then appended to the first ("426.562450.469"), a
@@ -18,8 +19,8 @@ import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
  *
  * Now, as Fusion's draw boxes do, Tab never leaves the box. Since
  * SKETCH-LINE-ANGLE the line's box is Length and Angle, so Tab walks to the
- * angle cell; a Y typed there is past 180°, and Enter refuses it and says how
- * to type an end point instead.
+ * angle cell; a Y typed there is past 180°, and Enter refuses it and says
+ * which way the line turns.
  */
 
 interface PersistedLine {
@@ -75,7 +76,7 @@ async function saveAndReadLines(
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
-test("x Tab y in a drawn line's box applies nothing and says how to type a point", async ({
+test("x Tab y in a drawn line's box applies nothing and says why", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -108,7 +109,7 @@ test("x Tab y in a drawn line's box applies nothing and says how to type a point
   await press(page, "450.469");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("draw-dimensions-error")).toContainText(
-    "type X Tab Y before you click",
+    "The line turns toward the pointer",
   );
   await expect(angle).toBeFocused();
   await page.screenshot({ path: `${SCREENSHOT_DIR}/line-entry-after.png` });
@@ -126,7 +127,7 @@ test("x Tab y in a drawn line's box applies nothing and says how to type a point
   expect(lines[0]?.end?.y).toBeCloseTo(0, 9);
 });
 
-test("on an angled datum, x Tab y typed before the click places the end exactly", async ({
+test("on an angled datum, a typed start and a typed length and angle place the line exactly", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -166,9 +167,11 @@ test("on an angled datum, x Tab y typed before the click places the end exactly"
 
   await page.keyboard.press("l");
   await page.mouse.move(1000, 250);
+  // The start as X / Y, then the segment as length and angle (BENCH-12):
+  // 90° off the sketch X axis, toward the pointer's side.
   for (const [x, y] of [
     ["0", "0"],
-    ["426.562", "450.469"],
+    ["426.562", "90"],
   ] as const) {
     await press(page, x);
     await page.keyboard.press("Tab");
@@ -180,5 +183,6 @@ test("on an angled datum, x Tab y typed before the click places the end exactly"
   const lines = await saveAndReadLines(page, token, part.id);
   expect(lines, JSON.stringify(lines)).toHaveLength(1);
   expect(lines[0]?.start).toEqual({ x: 0, y: 0 });
-  expect(lines[0]?.end).toEqual({ x: 426.562, y: 450.469 });
+  expect(lines[0]?.end?.x).toBeCloseTo(0, 6);
+  expect(Math.abs(lines[0]?.end?.y ?? 0)).toBeCloseTo(426.562, 6);
 });

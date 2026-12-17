@@ -480,21 +480,24 @@ export function sizeDraft(
   const typed: DrawDimensionValues = {};
   for (const field of draft.fields) {
     const value = values[field.key];
-    if (value === undefined || !Number.isFinite(value) || !(value > 0)) {
-      continue;
-    }
-    // An angle dimension lies strictly within (0, 180) (`AngleConstraint`).
-    if (field.kind === "angle" && !(value < 180)) continue;
+    if (value === undefined || !Number.isFinite(value)) continue;
+    if (!(value > 0) && !(field.kind === "angle" && value === 0)) continue;
+    // An angle is a direction from 0 to 180 (`resolveAngleEntry`); the ends
+    // become Horizontal / Vertical in `commitDraft`, not an angle dimension.
+    if (field.kind === "angle" && !(value <= 180)) continue;
     typed[field.key] = value;
   }
   const { shape, ids, fields } = draft;
+  // 0° and 180° are directions, not dimensions `AngleConstraint` can hold:
+  // they are `typed` (the line turns to them) and `commitDraft` records them
+  // as Horizontal / Vertical where they land on an axis.
   const added = drawDimensionConstraints(
     shape,
     ids,
     fields,
     typed,
     expressions,
-  );
+  ).filter((c) => c.kind !== "angle" || (c.value_deg > 0 && c.value_deg < 180));
   return { typed, added };
 }
 

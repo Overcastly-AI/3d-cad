@@ -82,24 +82,27 @@ export function resolveDrawEntry(
 }
 
 /**
- * The message for an angle typed outside (0, 180). A number past 180 is most
- * often the Y of an end point typed into the line's box after the click (the
- * LINE-LENGTH-TAB mistake, now landing in the angle cell), so it says how to
- * type a point instead.
+ * The message for an angle typed outside [0, 180]. The cell is unsigned (the
+ * number `AngleConstraint` holds), so the side the line turns to is the side
+ * the pointer is on, and the message says so: a number past 180 is most
+ * often a direction the user meant on the other side.
  */
 export function angleRangeMessage(deg: number, expression: string | null) {
-  const range = "An angle must be above 0° and below 180°.";
+  const range = "An angle must be from 0° to 180°.";
   const said =
     expression === null ? range : `${expression} comes to ${deg}°. ${range}`;
   return deg > 180
-    ? `${said} To place the end point, type X Tab Y before you click.`
+    ? `${said} The line turns toward the pointer: aim to the other side.`
     : said;
 }
 
 /**
  * Resolve a line's ANGLE cell (SKETCH-LINE-ANGLE): degrees, whatever the
  * document's length unit (a bare number is degrees, `30 deg` and `A/2` are
- * formulas), strictly within (0, 180) as `AngleConstraint` requires.
+ * formulas), from 0 to 180. The ends of that range are directions too (a
+ * horizontal line is 0° from the X axis, a straight continuation 180° from the
+ * segment before it); `commitDraft` records those as Horizontal / Vertical,
+ * not as an angle `AngleConstraint` cannot hold.
  */
 export function resolveAngleEntry(
   text: string,
@@ -120,7 +123,7 @@ export function resolveAngleEntry(
   if (!Number.isFinite(deg)) {
     return { kind: "error", message: "Enter a number." };
   }
-  if (!(deg > 0 && deg < 180)) {
+  if (!(deg >= 0 && deg <= 180)) {
     return { kind: "error", message: angleRangeMessage(deg, expression) };
   }
   return { kind: "value", value: deg, expression };
@@ -179,7 +182,7 @@ export function oneValueMessage(
 ): string {
   const what = `This box takes one value, the ${field.name.toLowerCase()}.`;
   return field.key === "length"
-    ? `${what} To place the end point, type X Tab Y before you click.`
+    ? `${what} Tab to the angle cell, or press Enter for the length alone.`
     : what;
 }
 

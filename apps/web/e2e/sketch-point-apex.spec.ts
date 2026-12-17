@@ -11,8 +11,8 @@ import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
  * XZ plane's vertical axis (world (0, 0, 30)): a right square pyramid of
  * exactly a^2 * h / 3 = 4000 mm^3. The loft editor has always advertised "a
  * single point as an apex", but the sketcher had no Point tool, so nobody could
- * author that apex. Here every step is the user's: the square typed point by
- * point with the Line tool, the apex placed by W and a typed X / Y, picked and
+ * author that apex. Here every step is the user's: the square typed side by
+ * side with the Line tool, the apex placed by W and a typed X / Y, picked and
  * Fixed (X) as the golden's apex is, then Loft through the two sketches.
  */
 
@@ -58,14 +58,17 @@ test("a square lofted to a Point-tool apex is the pyramid golden", async ({
   // Section 1: the 20 mm square on XY, every corner typed, the chain closed
   // back onto its first point.
   await enterSketch(page, "XY");
+  const xy = await calibratePlane(page, { x: 560, y: 420 }, { x: 760, y: 300 });
   await page.keyboard.press("l");
-  await page.mouse.move(1000, 300);
+  // The pointer rests at the square's centre: every typed side turns toward
+  // it (BENCH-12, a segment is typed as length and angle).
+  const centre = xy({ x: 0, y: 0 });
+  await page.mouse.move(centre.x + 2, centre.y);
+  await page.mouse.move(centre.x, centre.y);
   await typePoint(page, "-10", "-10");
-  await typePoint(page, "10", "-10");
-  await typePoint(page, "10", "10");
-  await typePoint(page, "-10", "10");
-  await typePoint(page, "-10", "-10");
-  await expect(page.getByTestId("sketch-save")).toContainText("4 entities");
+  for (let side = 0; side < 4; side++) await typePoint(page, "20", "90");
+  // (No entity count: the typed lengths bound the sketch, and a bound
+  // sketch's save chip says "edits save live". The loft's volume says it.)
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await saveSketch(page);

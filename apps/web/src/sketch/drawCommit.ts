@@ -49,6 +49,12 @@ export interface CommittedDraft {
  * and keeping both over-constrains it. An angle to the X axis grounds the
  * axis (the same call a picked axis makes), so the solver has a fixed line to
  * measure it from.
+ *
+ * EXCEPT WHEN THE TYPED DIRECTION IS AN AXIS (BENCH-12 shaft note 2). A line
+ * typed at 0° or 90° to the X axis, or at 90° to a horizontal segment it
+ * continues, gets Horizontal / Vertical instead of the angle, as SolidWorks
+ * and Fusion infer on a line typed along an axis: the relation the drawing
+ * means, the glyph the user expects, and no datum grounded to hold it.
  */
 export function commitDraft(
   draft: {
@@ -65,8 +71,10 @@ export function commitDraft(
   expressions?: DrawDimensionExpressions,
 ): CommittedDraft | null {
   const { shape, ids, from, to } = draft;
-  const { typed, added } = sizeDraft(draft, values, expressions);
-  if (added.length === 0) return null;
+  const sized = sizeDraft(draft, values, expressions);
+  const { typed } = sized;
+  let { added } = sized;
+  if (Object.keys(typed).length === 0) return null;
   const reference = draft.fields.find((f) => f.reference !== undefined);
   const resized = resizeDrawn(
     shape,
@@ -77,6 +85,19 @@ export function commitDraft(
     typed,
     reference?.reference,
   );
+  if (typed.angle !== undefined) {
+    const line = resized.find((entity) => entity.id === ids[0]);
+    const axis = line?.kind === "line" ? exactAxis(line.start, line.end) : null;
+    // (An angle of 0° or 180° that lands off an axis, against a slanted
+    // segment, has no dimension that can hold it: `sizeDraft` left it out, so
+    // the line is placed where it was typed and its direction stays free.)
+    if (axis !== null && line !== undefined) {
+      added = [
+        ...added.filter((constraint) => constraint.kind !== "angle"),
+        { kind: axis, entity: line.id },
+      ];
+    }
+  }
   const kept =
     typed.angle === undefined
       ? constraints
@@ -96,4 +117,23 @@ export function commitDraft(
     entities: grounded.entities,
     constraints: [...kept, ...added, ...grounded.constraints],
   };
+}
+
+/**
+ * Horizontal or vertical when a typed segment lies EXACTLY along an axis (to
+ * the trigonometry's last bits: `cos 90°` is 6e-17, not 0), else null. Not
+ * the draw-time inference's 3° tolerance: a typed number is the intent, and
+ * 89.9 typed means 89.9.
+ */
+export function exactAxis(
+  start: Point2D,
+  end: Point2D,
+): "horizontal" | "vertical" | null {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return null;
+  if (Math.abs(dy) <= length * 1e-9) return "horizontal";
+  if (Math.abs(dx) <= length * 1e-9) return "vertical";
+  return null;
 }

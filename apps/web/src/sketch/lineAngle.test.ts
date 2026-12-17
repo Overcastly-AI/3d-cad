@@ -142,10 +142,13 @@ describe("the angle dimension it records", () => {
     ]);
   });
 
-  it("applies no angle at or past 180°", () => {
+  it("turns to 0° and 180° but records no angle dimension there", () => {
     const draft = { shape: "line" as const, ids: ["e1"], fields };
     expect(sizeDraft(draft, { angle: 180 }).added).toEqual([]);
+    expect(sizeDraft(draft, { angle: 180 }).typed).toEqual({ angle: 180 });
     expect(sizeDraft(draft, { angle: 0 }).added).toEqual([]);
+    expect(sizeDraft(draft, { angle: 0 }).typed).toEqual({ angle: 0 });
+    expect(sizeDraft(draft, { angle: 180.5 }).typed).toEqual({});
     expect(sizeDraft(draft, { angle: 179.5 }).typed).toEqual({ angle: 179.5 });
   });
 });
@@ -176,17 +179,20 @@ describe("the angle cell's text", () => {
     });
   });
 
-  it("refuses 0 and 180, and says a Y typed there is a point", () => {
-    const zero = resolveAngleEntry("0", NO_NAMES);
-    expect(zero).toMatchObject({ kind: "error" });
-    expect(zero.kind === "error" && zero.message).toBe(
-      "An angle must be above 0° and below 180°.",
-    );
-    const y = resolveAngleEntry("450.469", NO_NAMES);
-    expect(y.kind === "error" && y.message).toContain(
-      "type X Tab Y before you click",
-    );
+  it("takes 0 and 180 (directions), refuses past 180 and says why", () => {
+    expect(resolveAngleEntry("0", NO_NAMES)).toMatchObject({
+      kind: "value",
+      value: 0,
+    });
     expect(resolveAngleEntry("180", NO_NAMES)).toMatchObject({
+      kind: "value",
+      value: 180,
+    });
+    const past = resolveAngleEntry("450.469", NO_NAMES);
+    expect(past.kind === "error" && past.message).toBe(
+      "An angle must be from 0° to 180°. The line turns toward the pointer: aim to the other side.",
+    );
+    expect(resolveAngleEntry("-5", NO_NAMES)).toMatchObject({
       kind: "error",
     });
   });
