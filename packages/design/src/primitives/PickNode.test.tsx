@@ -171,3 +171,25 @@ describe("PickNode — Enter belongs to the command (PICK-ENTER-UNPICKS)", () =>
     ).toBe(true);
   });
 });
+
+describe("PickNode — the mark's click stays the mark's (PICK-CLICK-LEAK)", () => {
+  it("handles click and double-click without bubbling to the viewport", () => {
+    const seen: string[] = [];
+    render(
+      <div
+        onClick={() => seen.push("parent click")}
+        onDoubleClick={() => seen.push("parent dblclick")}
+      >
+        <PickNode
+          aria-label="Edge 1"
+          onClick={() => seen.push("click")}
+          onDoubleClick={() => seen.push("dblclick")}
+        />
+      </div>,
+    );
+    const mark = screen.getByRole("button", { name: "Edge 1" });
+    fireEvent.click(mark);
+    fireEvent.doubleClick(mark);
+    expect(seen).toEqual(["click", "dblclick"]);
+  });
+});

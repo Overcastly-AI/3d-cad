@@ -81,6 +81,8 @@ export function PickNode({
   occluded = false,
   onEnterKey,
   onKeyDown,
+  onClick,
+  onDoubleClick,
   className,
   type,
   ...rest
@@ -89,6 +91,20 @@ export function PickNode({
     <button
       type={type ?? "button"}
       aria-pressed={selected}
+      // THE MARK'S CLICK IS THE MARK'S (PICK-CLICK-LEAK). The mark lives in a
+      // DOM layer inside the r3f event source, so its click bubbles on to r3f,
+      // which raycasts at `offsetX/Y` — measured against THIS 24px button, so
+      // the ray lands near the canvas's top-left corner. Whatever surface sits
+      // there took the click too: a Project mark click also projected the face
+      // under that corner. Stopped here, once, for every overlay.
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick?.(event);
+      }}
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+        onDoubleClick?.(event);
+      }}
       onKeyDown={(event) => {
         onKeyDown?.(event);
         if (
