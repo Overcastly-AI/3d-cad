@@ -27,6 +27,7 @@ from loft_wire.drawings import (
     EvaluateDrawingViewsRequest,
     EvaluateDrawingViewsResult,
 )
+from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult
 from loft_wire.features import (
     EvaluateTreeRequest,
     PrefetchRequest,
@@ -634,6 +635,22 @@ async def overlay(
     if upstream.status_code != 200:
         _raise_upstream_error(upstream)
     return OverlayResult.model_validate_json(upstream.content)
+
+
+@router.post("/edge-preview", dependencies=[COMPUTE_RATE_LIMIT])
+async def edge_preview(
+    request: EdgePreviewRequest, user: CurrentUser, http_request: Request
+) -> EdgePreviewResult:
+    """Proxy a stateless fillet/chamfer edge-selection preview to geometry.
+
+    Auth-protected and identity-free upstream, as the overlay proxy is. The
+    shared :class:`EdgePreviewRequest` DTO validates here; upstream envelopes
+    (``tree_overlay_failed``, ``edge_preview_failed``) are re-surfaced verbatim.
+    """
+    upstream = await _forward(http_request, user, "/api/v1/edge-preview", request)
+    if upstream.status_code != 200:
+        _raise_upstream_error(upstream)
+    return EdgePreviewResult.model_validate_json(upstream.content)
 
 
 @router.post("/sketch/trim", dependencies=[COMPUTE_RATE_LIMIT])

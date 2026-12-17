@@ -65,6 +65,7 @@ from loft_wire.drawings import (
     artifact_filename,
     flat_pattern_filename,
 )
+from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult
 from loft_wire.features import (
     EvaluateTreeRequest,
     EvaluateTreeResult,
@@ -142,6 +143,7 @@ from geometry.drawings import (
     serialize_svg,
     thread_schedule_rows,
 )
+from geometry.edge_preview import evaluate_edge_preview
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
 from geometry.features.evaluate import tree_has_twist
@@ -910,6 +912,26 @@ def overlay(request: OverlayRequest) -> OverlayResult:
     envelope. See :mod:`loft_wire.overlay` for the full contract.
     """
     return evaluate_overlay(request)
+
+
+@router.post(
+    "/edge-preview",
+    tags=["geometry"],
+    dependencies=[ADMISSION_CONTROL],
+)
+def edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
+    """The edges a fillet/chamfer selector takes, before Apply.
+
+    **Stateless**: recomputes ``request.tree`` and resolves ``request.edges`` on
+    its last-good body exactly as the fillet/chamfer evaluators do (same
+    resolver, same per-face feature attribution, same face names), returning
+    each edge's transient ``body.edges()`` index and polyline. Edges the blend
+    adds along a tangent chain come back marked ``chained``. A selector that
+    cannot be resolved is a 200 with ``error``; a rule that finds nothing a 200
+    with the feature's ``rule_no_edges`` warning. See
+    :mod:`loft_wire.edge_preview`.
+    """
+    return evaluate_edge_preview(request)
 
 
 _SketchEdit = Callable[[list[SketchEntity], str, Point2D], list[SketchEntity]]

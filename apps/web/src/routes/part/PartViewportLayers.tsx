@@ -8,6 +8,7 @@ import { MeasureOverlay } from "../../viewport/MeasureOverlay";
 import { BendHighlightOverlay } from "../../viewport/BendHighlightOverlay";
 import { FlangeSpanOverlay } from "../../viewport/FlangeSpanOverlay";
 import { EdgePickOverlay } from "../../viewport/EdgePickOverlay";
+import { EdgePreviewLayer } from "../../viewport/EdgePreviewLayer";
 import { OutlinePickOverlay } from "../../viewport/OutlinePickOverlay";
 import { useEdgePickStore } from "../../features/edgePickStore";
 import { ShellFaceOverlay } from "../../viewport/ShellFaceOverlay";
@@ -262,6 +263,12 @@ export function PartViewportLayers({
       {edgePicking && (mode === "off" || (mode === "draw" && projecting)) ? (
         <EdgePickOverlay />
       ) : null}
+      {/* What the fillet/chamfer dialog's selector takes, before Apply
+          (FILLET-RULES): the rule's edges, and the tangent chain's. */}
+      {mode === "off" &&
+      (editor?.kind === "fillet" || editor?.kind === "chamfer") ? (
+        <EdgePreviewLayer />
+      ) : null}
       {/* A custom feature's Outline and side picks (BUILDING-OUTLINE): the
           dialog publishes what may be picked; nothing draws until it does. */}
       {mode === "off" && editor?.kind === "custom" ? (
@@ -302,7 +309,13 @@ export function PartViewportLayers({
       ) : null}
       {mode === "off" && shellPicking ? (
         <ShellFaceOverlay
-          testIdPrefix={editor?.kind === "draft" ? "draft-face" : "shell-face"}
+          testIdPrefix={
+            editor?.kind === "draft"
+              ? "draft-face"
+              : editor?.kind === "fillet" || editor?.kind === "chamfer"
+                ? "rule-face"
+                : "shell-face"
+          }
         />
       ) : null}
       {/* THE SHELL GAUGE stands on the face you last opened — so it

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { FeatureResponse, FeatureResult } from "../api/parts";
-import { PROJECTION_LOST_LABEL, projectionWarning } from "./subshapeResolution";
+import {
+  featureWarning,
+  PROJECTION_LOST_LABEL,
+  projectionWarning,
+  RULE_NO_EDGES_LABEL,
+} from "./subshapeResolution";
 
 const SKETCH = {
   id: "sk2",
@@ -94,5 +99,41 @@ describe("projectionWarning — the tree's 'Projection lost'", () => {
       solved([{ entity: "e2", state: "sick", reason: "unresolved" }]),
     );
     expect(one?.key).not.toBe(other?.key);
+  });
+});
+
+describe("featureWarning — a rule fillet that took no edge (FILLET-RULES)", () => {
+  const FILLET = {
+    ...SKETCH,
+    id: "f1",
+    name: "Fillet1",
+    feature: { type: "fillet", version: 1, params: {} },
+  } as unknown as FeatureResponse;
+  const message =
+    "This rule found no edge to round on this rebuild, so the body is unchanged.";
+
+  it("states the kernel's warning, stamped, on a row that built", () => {
+    const warning = featureWarning(FILLET, {
+      feature_id: "f1",
+      status: "ok",
+      warning: { code: "rule_no_edges", message },
+    } as unknown as FeatureResult);
+    expect(warning?.label).toBe(RULE_NO_EDGES_LABEL);
+    expect(warning?.sentence).toBe(message);
+  });
+
+  it("says nothing without a warning, and defers to a lost projection", () => {
+    expect(
+      featureWarning(FILLET, {
+        feature_id: "f1",
+        status: "ok",
+      } as unknown as FeatureResult),
+    ).toBeNull();
+    expect(
+      featureWarning(
+        SKETCH,
+        solved([{ entity: "e1", state: "sick", reason: "unresolved" }]),
+      )?.label,
+    ).toBe(PROJECTION_LOST_LABEL);
   });
 });

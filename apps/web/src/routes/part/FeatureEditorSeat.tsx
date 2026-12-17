@@ -47,6 +47,7 @@ import type { ActionFlags } from "./useActionFlags";
 import type { DatumFacePicking } from "./useDatumFacePicking";
 import type { PatternPicking } from "./usePatternPicking";
 import { scopeCandidates } from "../../features/patternScope";
+import { ruleCandidates } from "../../features/modify";
 
 export function FeatureEditorSeat({
   partDocument,
@@ -417,6 +418,7 @@ export function FeatureEditorSeat({
             movedEdge={editorMovedEdge}
             initial={editor.initial}
             bodyFeatureId={pickAnchorFeatureId}
+            candidates={ruleCandidates(features, editor.featureId ?? null)}
             onSubmit={submitFillet}
             onCancel={closeEditor}
             saving={editorSaving}
@@ -430,6 +432,7 @@ export function FeatureEditorSeat({
             movedEdge={editorMovedEdge}
             initial={editor.initial}
             bodyFeatureId={pickAnchorFeatureId}
+            candidates={ruleCandidates(features, editor.featureId ?? null)}
             onSubmit={submitChamfer}
             onCancel={closeEditor}
             saving={editorSaving}

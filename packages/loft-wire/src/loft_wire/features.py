@@ -45,6 +45,19 @@ from loft_wire.datum_angle import DatumAngleLine as DatumAngleLine
 from loft_wire.datum_angle import DatumAngleParams as DatumAngleParams
 from loft_wire.datum_angle import DatumOriginAxisRef as DatumOriginAxisRef
 from loft_wire.datum_angle import DatumSketchLineRef as DatumSketchLineRef
+from loft_wire.edge_selectors import MAX_SELECTOR_REFS as MAX_SELECTOR_REFS
+from loft_wire.edge_selectors import AllEdgesSelector as AllEdgesSelector
+from loft_wire.edge_selectors import (
+    AxisParallelEdgesSelector as AxisParallelEdgesSelector,
+)
+from loft_wire.edge_selectors import BetweenEdgesSelector as BetweenEdgesSelector
+from loft_wire.edge_selectors import EdgeConvexity as EdgeConvexity
+from loft_wire.edge_selectors import EdgeRuleSelector as EdgeRuleSelector
+from loft_wire.edge_selectors import EdgeRuleSide as EdgeRuleSide
+from loft_wire.edge_selectors import EdgeSelector as EdgeSelector
+from loft_wire.edge_selectors import FeatureEdgesSelector as FeatureEdgesSelector
+from loft_wire.edge_selectors import FeatureWarning as FeatureWarning
+from loft_wire.edge_selectors import PickedEdgesSelector as PickedEdgesSelector
 from loft_wire.export_names import (
     EXPORT_DOCUMENT_NAME_MAX_LENGTH as EXPORT_DOCUMENT_NAME_MAX_LENGTH,
 )
@@ -210,12 +223,6 @@ MAX_INLINE_STEP_CHARS = 16 * 1024 * 1024
 #: generous while keeping a single loft feature bounded.
 MAX_LOFT_SECTIONS = 100
 
-#: Ceiling on picked-subshape refs in one edge/face selector. Each ref is one
-#: signature resolution against the current body plus one edge/face fed to a
-#: single fillet/chamfer/shell — 500 picked edges is beyond any real selection
-#: while bounding the resolve + kernel-op fan-out of one feature.
-MAX_SELECTOR_REFS = 500
-
 #: Ceiling on the features one `features`-scope mirror may name
 #: (docs/design/mirror-semantics.md §3.1/§9). Each selected feature costs one
 #: exact reflection plus one boolean at rebuild, so the bound is the same shape
@@ -245,70 +252,7 @@ def _drop_schema_default(schema: dict[str, Any]) -> None:
     schema.pop("default", None)
 
 
-# --- §2.4 EdgeSelector — deterministic edge selection (predicate + picked) ---
-#
-# Body-modifying features (fillet, chamfer) must name edges of the CURRENT body
-# chain. v1 topological naming (design §2.4 ``SubshapeRef``) is a Phase 2 item,
-# so v1 selects edges by a DETERMINISTIC GEOMETRIC PREDICATE over the body,
-# never by an opaque per-feature subshape id. Two honest, rebuild-stable
-# consequences a UI can drive today:
-#
-#   * the predicate is evaluated against whatever body exists at the feature's
-#     point in the tree, so it survives rebuilds without a name map; and
-#   * it is a real limitation, not naming: "the edge I clicked" is Phase 2.
-#     When ``SubshapeRef`` lands it becomes an additive ``kind: "subshape"``
-#     variant of this union (design §2.4 — discriminated on ``kind``, so no
-#     persisted selector changes shape and no ``param_version`` bump is forced).
-
-
-class AllEdgesSelector(BaseModel):
-    """Every edge of the target body (the whole-body round-over)."""
-
-    kind: Literal["all_edges"]
-
-
-class AxisParallelEdgesSelector(BaseModel):
-    """Every straight edge parallel to a world axis (e.g. Z = the vertical
-    edges of an upright prism). Curved edges never match — an arc has no
-    single direction. Deterministic and rebuild-stable: a geometric predicate,
-    not a stored edge id."""
-
-    kind: Literal["axis_parallel"]
-    axis: Literal["X", "Y", "Z"]
-
-
-class PickedEdgesSelector(BaseModel):
-    """SPECIFIC picked edges, named by stage-1 :class:`EdgeSignature` refs.
-
-    The topological-naming variant (design §2.4/§10) — the "the edge I clicked"
-    selection the predicates (``all_edges`` / ``axis_parallel``) structurally
-    cannot express: an engineer rounds ONE edge and leaves its neighbour sharp.
-    Each ref is an :class:`EdgeSubshapeRef` carrying an :class:`EdgeSignature`
-    the geometry service resolves against the current body — nearest-within-
-    tolerance, exactly one or an honest error. At least one ref (``min_length=1``
-    — an empty picked-edge selection is a request-validation 422, never a silent
-    no-op). Added BESIDE the predicates (design §7.6), not replacing them:
-    ``all_edges``/``axis_parallel`` remain the right tool for SET selections.
-    """
-
-    kind: Literal["edges"]
-    refs: list[EdgeSubshapeRef] = Field(
-        min_length=1,
-        max_length=MAX_SELECTOR_REFS,
-        description="The specific picked edges (>= 1, bounded by "
-        "MAX_SELECTOR_REFS — work bound, audit G2), each a stage-1 "
-        "EdgeSignature reference resolved against the current body",
-    )
-
-
-#: Discriminated edge-selection union for body-modifying features. The
-#: ``edges`` (picked, topological-naming) member is ADDITIVE beside the two
-#: predicates — existing ``all_edges``/``axis_parallel`` selectors validate and
-#: evaluate byte-identically, so fillet/chamfer ``param_version`` stays 1.
-EdgeSelector = Annotated[
-    AllEdgesSelector | AxisParallelEdgesSelector | PickedEdgesSelector,
-    Field(discriminator="kind"),
-]
+# --- §2.4 EdgeSelector: predicates, picks and rules (loft_wire.edge_selectors) ---
 
 
 # --- FACE selection — the picked-face sibling of the edge selector (§2.4/§10) ---
@@ -2210,6 +2154,25 @@ def _path_references(path: list[PathSegment]) -> list[FeatureReference]:
     ]
 
 
+def _edge_rule_references(selector: EdgeSelector) -> list[FeatureReference]:
+    """A fillet/chamfer rule's feature and face refs, each body-affecting."""
+    match selector:
+        case FeatureEdgesSelector():
+            sides = [("source", selector.source)]
+        case BetweenEdgesSelector():
+            sides = [("a", selector.a), ("b", selector.b)]
+        case _:
+            return []
+    return [
+        FeatureReference(
+            f"edges.{name}.{slot}[{index}]", ref, BODY_AFFECTING_FEATURE_TYPES
+        )
+        for name, side in sides
+        for slot, refs in (("features", side.features), ("faces", side.faces))
+        for index, ref in enumerate(refs)
+    ]
+
+
 def feature_references(feature: FeatureEnvelope) -> tuple[FeatureReference, ...]:
     """All feature references of *feature* with their slot type rules.
 
@@ -2368,6 +2331,9 @@ def feature_references(feature: FeatureEnvelope) -> tuple[FeatureReference, ...]
                             f"edges[{index}]", ref, BODY_AFFECTING_FEATURE_TYPES
                         )
                     )
+            # A RULE names whole features and picked faces (edge_selectors): each
+            # is a body-affecting dependency, as a picked edge's anchor is.
+            references.extend(_edge_rule_references(feature.params.edges))
         case ShellFeature():
             # Shell hollows the implicit single body chain (design §7.6) and
             # names the faces to REMOVE (leave open) as picked faces. Each
@@ -3218,6 +3184,13 @@ class FeatureResult(BaseModel):
         "(by base feature id, tree order) it removed material from on this "
         "rebuild, which the dialog's Objects To Cut list shows. Absent for "
         "every other feature.",
+    )
+    warning: FeatureWarning | None = Field(
+        default=None,
+        exclude_if=_is_none,
+        description="A non-fatal finding on an ok feature: today a fillet or "
+        "chamfer RULE that found no edge on this rebuild and left the body "
+        "unchanged (rule_no_edges). Absent when there is nothing to say.",
     )
 
 
