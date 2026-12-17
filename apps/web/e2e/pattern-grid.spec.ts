@@ -211,8 +211,9 @@ test.describe("pattern grid, skip and picked axis", () => {
       path: `${SCREENSHOT_DIR}/pattern-grid/grid-skip-result.png`,
     });
 
-    // Re-open: the grid and the skip come back as authored.
-    await page.getByTestId("feature-select-4").click();
+    // Re-open: the grid and the skip come back as authored. A double-click
+    // edits; a single click only selects.
+    await page.getByTestId("feature-select-4").dblclick();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
     await expect(page.getByTestId("pattern-d2-count")).toHaveValue("2");
     await expect(page.getByTestId("pattern-skip-note")).toHaveText(

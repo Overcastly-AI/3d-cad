@@ -58,10 +58,13 @@ test("a saved fillet re-opens at its stored radius, not at the last drag", async
     timeout: 60_000,
   });
 
-  // Re-open the SAVED feature from the tree. This is the first re-entry — the
-  // audit's second open was already correct, because cancelling had cleared the
-  // box on the way out.
-  await page.getByTestId("feature-row").filter({ hasText: "Fillet1" }).click();
+  // Re-open the SAVED feature from the tree: a double-click edits, a single
+  // click only selects. This is the first re-entry — the audit's second open
+  // was already correct, because cancelling had cleared the box on the way out.
+  await page
+    .getByTestId("feature-row")
+    .filter({ hasText: "Fillet1" })
+    .dblclick();
   await expect(page.getByTestId("fillet-editor")).toBeVisible();
   await expect(radius).toHaveValue("8");
 });
