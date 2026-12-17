@@ -83,6 +83,7 @@ import { useFeatureSubmit } from "./part/useFeatureSubmit";
 import { useTreeActions } from "./part/useTreeActions";
 import { useSketchEntry } from "./part/useSketchEntry";
 import { useDatumFacePicking } from "./part/useDatumFacePicking";
+import { usePatternPicking } from "./part/usePatternPicking";
 import { useHolePicking } from "./part/useHolePicking";
 import { useTimelineHistory } from "./part/useTimelineHistory";
 import { usePartVersions } from "./part/usePartVersions";
@@ -742,6 +743,16 @@ export function PartPage() {
     acceptSketchProposal,
     acceptExtrudeProposal,
   } = sketchEntry;
+  const patternPicking = usePatternPicking({
+    partId,
+    mode,
+    tree,
+    treeVersion,
+    editor,
+    meshGlbId,
+    pickAnchorFeatureId,
+    scopedFeatureIds,
+  });
   const datumFacePicking = useDatumFacePicking({
     editor,
     datumFacePick,
@@ -1259,6 +1270,7 @@ export function PartPage() {
                     pluginCatalog={pluginCatalog}
                     submitCustom={pluginFeature.submitCustom}
                     updatePlugins={treeActions.updatePlugins}
+                    patternPicking={patternPicking}
                   />
                   <ActionNotices
                     actionFlags={actionFlags}
@@ -1305,6 +1317,7 @@ export function PartPage() {
                 sketchEntry={sketchEntry}
                 datumFacePicking={datumFacePicking}
                 holePicking={holePicking}
+                patternPicking={patternPicking}
               />
             </Viewport>
             <FeatureTreeRail

@@ -49,7 +49,12 @@
  * it — so it is never disposed from this file, which is why the outline node
  * carries `dispose={null}` rather than being left to r3f's automatic teardown.
  */
-import { formatLength, steppedTrack, linearTrack } from "@loft/design";
+import {
+  formatLength,
+  steppedTrack,
+  linearTrack,
+  type Vec3,
+} from "@loft/design";
 import { viewport } from "@loft/design/tokens";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
@@ -124,6 +129,14 @@ export interface PatternGaugeLayerProps {
    * copy — see `PatternPreviewState.scope`.
    */
   bodyGeometry: BufferGeometry | null;
+  /**
+   * Where the ghosts go, scene mm, when the form is more than a plain row (a
+   * grid, a flipped, symmetric or extent row, skipped instances). Absent, the
+   * ghosts stand on the count gauge's rungs as before.
+   */
+  instanceOffsets?: readonly Vec3[];
+  /** Mount the count and spacing gauges (a plain row only; see the preview). */
+  gauges?: boolean;
 }
 
 export function PatternGaugeLayer({
@@ -133,6 +146,8 @@ export function PatternGaugeLayer({
   onCountChange,
   onSpacingChange,
   bodyGeometry,
+  instanceOffsets,
+  gauges = true,
 }: PatternGaugeLayerProps) {
   const invalidate = useThree((state) => state.invalidate);
   // Read here rather than injected, as `ExtrudePreview` reads it: the document
@@ -169,8 +184,9 @@ export function PatternGaugeLayer({
   );
 
   const offsets = useMemo(
-    () => patternInstanceOffsets(count, spacingMm, anchor.dir),
-    [count, spacingMm, anchor.dir],
+    () =>
+      instanceOffsets ?? patternInstanceOffsets(count, spacingMm, anchor.dir),
+    [instanceOffsets, count, spacingMm, anchor.dir],
   );
 
   const ghostMaterial = useMemo(() => {
@@ -269,30 +285,34 @@ export function PatternGaugeLayer({
           dispose={null}
         />
       )}
-      {/* THE COUNT GAUGE — far rail, silent tag. Its rungs are the ghosts. */}
-      <ParametricGauge
-        label="Pattern count"
-        tagLabel="N"
-        tag="none"
-        gaugeId="pattern-count-gauge"
-        value={count}
-        onChange={onCountChange}
-        track={countTrack}
-        min={MIN_PATTERN_COUNT}
-        max={MAX_PATTERN_COUNT}
-      />
-      {/* THE SPACING GAUGE — near rail, and the one that speaks. */}
-      <ParametricGauge
-        label="Pattern spacing"
-        tagLabel="S"
-        gaugeId="pattern-spacing-gauge"
-        value={spacingMm}
-        onChange={onSpacingChange}
-        track={spacingTrack}
-        min={MIN_SPACING_MM}
-        max={MAX_SPACING_MM}
-        tagUnit={unit}
-      />
+      {gauges ? (
+        <>
+          {/* THE COUNT GAUGE — far rail, silent tag. Its rungs are the ghosts. */}
+          <ParametricGauge
+            label="Pattern count"
+            tagLabel="N"
+            tag="none"
+            gaugeId="pattern-count-gauge"
+            value={count}
+            onChange={onCountChange}
+            track={countTrack}
+            min={MIN_PATTERN_COUNT}
+            max={MAX_PATTERN_COUNT}
+          />
+          {/* THE SPACING GAUGE — near rail, and the one that speaks. */}
+          <ParametricGauge
+            label="Pattern spacing"
+            tagLabel="S"
+            gaugeId="pattern-spacing-gauge"
+            value={spacingMm}
+            onChange={onSpacingChange}
+            track={spacingTrack}
+            min={MIN_SPACING_MM}
+            max={MAX_SPACING_MM}
+            tagUnit={unit}
+          />
+        </>
+      ) : null}
     </>
   );
 }
