@@ -25,6 +25,7 @@ from loft_wire.sketch import (
     DiameterConstraint,
     DimensionConstraint,
     DistanceConstraint,
+    OffsetConstraint,
     PointDistanceConstraint,
     PointLineDistanceConstraint,
     RadiusConstraint,
@@ -171,6 +172,10 @@ def measure_dimension(
                 f"Driven 'diameter' dimension requires a circle or arc entity; "
                 f"{constraint.entity!r} is neither"
             )
+        case OffsetConstraint():
+            from geometry.sketch.offset_chain import measure_offset
+
+            return measure_offset(constraint, entities_by_id)
         case _:
             raise SketchDefinitionError(
                 f"Cannot measure driven dimension of kind {constraint!r}"

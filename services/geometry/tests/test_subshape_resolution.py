@@ -498,6 +498,7 @@ _NOT_EXACT: dict[tuple[str, str], str] = {
         for golden in (
             "revise-width-lip-projected-rim-130x80x35",
             "revise-width-lip-inset-projected-rim-130x80x35",
+            "revise-width-lip-offset-projected-rim-130x80x35",
         )
         for kind in ("fillet", "shell", "datum", "sketch")
     },

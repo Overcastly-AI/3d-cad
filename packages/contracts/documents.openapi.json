@@ -9486,6 +9486,99 @@
         "title": "NoteAnnotationParams",
         "type": "object"
       },
+      "OffsetConstraint": {
+        "description": "An ASSOCIATIVE offset of a chain of curves (SKETCH-OFFSET-CHAIN).\n\nSolidWorks' Offset Entities and Fusion 360's Offset: ``entities`` are\nparallel copies of the chain ``source`` at the distance ``value_mm`` (a\ndriving dimension: it takes an expression and a name like any other), one\nper source curve in the same order, and they follow the chain on every\nsolve. The offset entities are held fixed by the solver (0 DOF), like a\nprojected entity; the offset pass places them from the solved chain. A\nsource may be a projected entity (the lip case: project the rim, offset\nit).\n\n``source`` is the chain in order, each curve joined end to end to the next\n(and the last to the first when the chain is closed; a lone circle is a\nclosed chain of one). Lines, arcs and circles only.\n\nSides: an OPEN chain offsets to the left of its direction (the first\nsource curve's direction as it runs into the second; a lone line or arc\nits own start to end); a CLOSED chain offsets OUTWARD. ``flip`` takes the\nother side. Joins follow SolidWorks and Fusion 360: where two curves meet\ntangent their offsets still meet; at a sharp corner both offsets are\nextended or trimmed to where they cross, so a rectangle offsets to a\nrectangle; an arc offsets to a concentric arc. When the offset cannot be\nbuilt (an arc or a segment collapses, two offsets never meet, the chain is\nno longer joined) the offset entities keep their last positions and the\nsolved payload's ``offsets`` says why: the sketch never fails for it.",
+        "properties": {
+          "driving": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Driving/driven flag. None (absent, the default) or True = DRIVING: the value is fed to the solver. False = DRIVEN: excluded from the constraint system; the value is measured back from the solved geometry for display (read-only, never fed as a constraint, so a driven dimension cannot over-constrain). Nullable+None-default (rather than a bare `bool`) keeps it an ADDITIVE optional field: a sketch persisted before it reads as None = driving, and the generated TS client leaves it optional. Read it through `is_driving`, never the raw tri-state.",
+            "title": "Driving"
+          },
+          "entities": {
+            "description": "The offset curves, one per source curve, in the same order.",
+            "items": {
+              "description": "Sketch-local entity id, e.g. 'e1'",
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Entities",
+            "type": "array"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional math expression over other dimension NAMES (`+ - * / ( )`, unary minus, decimals), e.g. `\"width/2\"`. When present it SUPERSEDES `value_mm` and the geometry service re-evaluates it each solve. A bare literal dimension leaves this None. Only *driving* dimensions may be referenced; a bad expression / unknown or driven reference / cycle / division-by-zero is a clean `sketch_invalid` error, never a crash. Capped at 256 chars: an expression is a short formula over dimension names (`(width+gap)/2`), never prose, and the cap bounds parser paren-depth (<=128) and evaluator AST-depth (<=128) well under Python's recursion limit, so a hostile deeply-nested / very-long string 422s at request validation BEFORE the recursive-descent parser runs \u2014 it can never reach the kernel as an uncaught RecursionError. The parser also carries its own depth guard (defense in depth) should this cap ever be raised.",
+            "title": "Expression"
+          },
+          "flip": {
+            "default": false,
+            "description": "Offset to the other side: right of an open chain, inward for a closed one.",
+            "title": "Flip",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "offset",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "description": "Dimension reference name: identifier-like, unique per sketch.",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional stable name so another dimension's `expression` can reference this one. Unique within a sketch (enforced on SketchDefinition). None = unnamed: still solves, just not referenceable.",
+            "title": "Name"
+          },
+          "source": {
+            "description": "The chain to offset, in chain order.",
+            "items": {
+              "description": "Sketch-local entity id, e.g. 'e1'",
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Source",
+            "type": "array"
+          },
+          "value_mm": {
+            "description": "Resolved dimension value (mm). The literal value when `expression` is None; otherwise the last solved/resolved value (the expression supersedes it on the next solve, but a positive placeholder is still required so a pre-solve read has a value).",
+            "exclusiveMinimum": 0.0,
+            "title": "Value Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value_mm",
+          "kind",
+          "source",
+          "entities"
+        ],
+        "title": "OffsetConstraint",
+        "type": "object"
+      },
       "OpeningUnitPart": {
         "description": "A member that is part of a bought unit (``MemberMetadata.unit``): the\ncut list lists the unit once, as an Each line, on its ``counted`` body\n(the frame), and skips its other bodies (glazing, a door's slab).",
         "properties": {
@@ -14879,6 +14972,7 @@
                   "fixed": "#/components/schemas/FixedConstraint",
                   "horizontal": "#/components/schemas/HorizontalConstraint",
                   "midpoint": "#/components/schemas/MidpointConstraint",
+                  "offset": "#/components/schemas/OffsetConstraint",
                   "parallel": "#/components/schemas/ParallelConstraint",
                   "perpendicular": "#/components/schemas/PerpendicularConstraint",
                   "point_distance": "#/components/schemas/PointDistanceConstraint",
@@ -14948,6 +15042,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/CollinearConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/OffsetConstraint"
                 }
               ]
             },

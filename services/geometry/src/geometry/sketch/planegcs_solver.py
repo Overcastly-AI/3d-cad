@@ -129,9 +129,7 @@ the restart is taken on 2 of the 38 collapses and refused on 36; solvable
 
 import math
 from collections.abc import Callable
-from typing import assert_never
 
-from loft_wire.sketch import spline_fit_index
 from planegcs import ArcId, CircleId, LineId, PointId
 from planegcs import ConstraintTag as GcsConstraintTag
 from planegcs import Sketch as GcsSystem
@@ -154,9 +152,9 @@ from geometry.sketch.degenerate import (
     shippable_arc_points as _shippable_arc_points,
 )
 from geometry.sketch.degenerate import shippable_radius as _shippable_radius
-from geometry.sketch.expression import (
-    evaluate_driving_dimensions,
-)
+from geometry.sketch.expression import evaluate_driving_dimensions
+from geometry.sketch.fit_points import referenced_fit_points
+from geometry.sketch.offset_chain import solve_with_offsets
 from geometry.sketch.point_distance import (
     add_point_dimension,
     allocate_aux,
@@ -183,6 +181,7 @@ from geometry.sketch.schemas import (
     FixedConstraint,
     HorizontalConstraint,
     MidpointConstraint,
+    OffsetConstraint,
     ParallelConstraint,
     PerpendicularConstraint,
     Point2D,
@@ -191,7 +190,6 @@ from geometry.sketch.schemas import (
     RadiusConstraint,
     SketchArc,
     SketchCircle,
-    SketchConstraint,
     SketchDefinition,
     SketchEntity,
     SketchLine,
@@ -261,6 +259,11 @@ class PlanegcsSketchSolver:
     """
 
     def solve(self, sketch: SketchDefinition) -> SolvedSketch:
+        # Offsets (SKETCH-OFFSET-CHAIN) are placed around the solve; a sketch
+        # without one is solved once, exactly as before.
+        return solve_with_offsets(sketch, self._solve_once)
+
+    def _solve_once(self, sketch: SketchDefinition) -> SolvedSketch:
         # Resolve dimension expressions FIRST (input prep): driving dimensions
         # get a concrete value (literal or evaluated expression); a bad
         # expression / unknown-or-driven ref / cycle / div-zero raises
@@ -400,62 +403,6 @@ def _map_status(
     if dof > 0:
         return "underconstrained"
     return "converged"
-
-
-def _constraint_point_refs(constraint: SketchConstraint) -> tuple[EntityPointRef, ...]:
-    """The ``EntityPointRef``s a constraint carries (empty for entity-only ones).
-
-    Only these three constraint kinds address individual points; the rest relate
-    whole entities by id. Used to discover which spline fit points a sketch
-    actually constrains (so only *those* enter the solver — an unconstrained
-    fit point contributes no DOF, matching the pre-v1.1 pass-through).
-
-    The entity-only kinds are enumerated EXPLICITLY (not a ``case _`` wildcard)
-    with an ``assert_never`` tail: if a future constraint kind grows an
-    ``EntityPointRef``, pyright fails here until it is classified, rather than a
-    wildcard silently dropping its point refs (whose fit points would then never
-    register and the valid constraint would surface a misleading error).
-    """
-    match constraint:
-        case CoincidentConstraint() | SymmetricConstraint():
-            return (constraint.a, constraint.b)
-        case FixedConstraint() | MidpointConstraint() | PointLineDistanceConstraint():
-            return (constraint.point,)
-        case PointDistanceConstraint():
-            return (constraint.a, constraint.b)
-        case (
-            HorizontalConstraint()
-            | VerticalConstraint()
-            | DistanceConstraint()
-            | RadiusConstraint()
-            | DiameterConstraint()
-            | AngleConstraint()
-            | ParallelConstraint()
-            | PerpendicularConstraint()
-            | TangentConstraint()
-            | EqualConstraint()
-            | ConcentricConstraint()
-            | CollinearConstraint()
-            | SymmetricLinesConstraint()
-        ):
-            return ()
-        case _:
-            assert_never(constraint)
-
-
-def _referenced_fit_points(constraints: list[SketchConstraint]) -> set[tuple[str, str]]:
-    """``(entity_id, "fitN")`` pairs some constraint references, in the sketch.
-
-    A fit reference to a NON-spline entity (or an out-of-range index) is still
-    collected here; it simply never matches a registered spline fit point and so
-    surfaces later as a clean malformed-reference error at constraint time.
-    """
-    referenced: set[tuple[str, str]] = set()
-    for constraint in constraints:
-        for ref in _constraint_point_refs(constraint):
-            if spline_fit_index(ref.point) is not None:
-                referenced.add((ref.entity, ref.point))
-    return referenced
 
 
 def _directions(entities: list[SketchEntity]) -> dict[str, tuple[float, float]]:
@@ -665,7 +612,7 @@ class _GcsBuild:
         #: ``(spline id, "fitN")`` pairs some constraint references. Only these
         #: spline fit points are added to the constraint system; unreferenced fit
         #: points stay out of it (zero DOF, preserved bitwise).
-        self._referenced_fit_points = _referenced_fit_points(sketch.constraints)
+        self._referenced_fit_points = referenced_fit_points(sketch.constraints)
         #: constraint index -> the angle convention that constraint was authored
         #: under (:mod:`geometry.sketch.angles`). Derived ONCE, from the
         #: SUBMITTED coordinates, because it records the angle the author drew:
@@ -677,7 +624,7 @@ class _GcsBuild:
         #: planegcs constraint tag → index into ``sketch.constraints``.
         self.tag_to_index: dict[int, int] = {}
         #: Entities linked to a body edge: built fixed, never settled.
-        self._projected = projected_ids(sketch.entities)
+        self._projected = projected_ids(sketch.entities, sketch.constraints)
         # ``start`` is the STARTING GUESS and nothing else (ARC-BRANCH-1): the
         # same entities by id, kind and order, at different coordinates. DogLeg
         # walks from wherever the parameters begin, so this is the only seam a
@@ -1041,6 +988,8 @@ class _GcsBuild:
                 return
             case ConcentricConstraint():
                 tag = self._add_concentric(constraint)
+            case OffsetConstraint():
+                return  # placed by the offset pass; its curves are held fixed
             case _:  # pragma: no cover — unreachable via the DTO union
                 raise SketchDefinitionError(f"Unsupported constraint: {constraint!r}")
         self.tag_to_index[tag] = index

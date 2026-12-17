@@ -60,6 +60,8 @@ from loft_wire.sketch_corner import (
     SketchFilletRequest,
 )
 from loft_wire.sketch_offset_mirror import (
+    SketchChainOffsetRequest,
+    SketchChainOffsetResult,
     SketchMirrorRequest,
     SketchMirrorResult,
     SketchOffsetRequest,
@@ -688,6 +690,23 @@ async def sketch_offset(
     if upstream.status_code != 200:
         _raise_upstream_error(upstream)
     return SketchOffsetResult.model_validate_json(upstream.content)
+
+
+@router.post("/sketch/offset-chain", dependencies=[COMPUTE_RATE_LIMIT])
+async def sketch_offset_chain(
+    request: SketchChainOffsetRequest, user: CurrentUser, http_request: Request
+) -> SketchChainOffsetResult:
+    """Proxy the Offset tool's associative chain offset (SKETCH-OFFSET-CHAIN).
+
+    Auth-protected and identity-free upstream (same posture as ``sketch/trim``);
+    upstream envelopes are re-surfaced verbatim.
+    """
+    upstream = await _forward(
+        http_request, user, "/api/v1/sketch/offset-chain", request
+    )
+    if upstream.status_code != 200:
+        _raise_upstream_error(upstream)
+    return SketchChainOffsetResult.model_validate_json(upstream.content)
 
 
 @router.post("/sketch/mirror", dependencies=[COMPUTE_RATE_LIMIT])
