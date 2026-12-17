@@ -14,7 +14,7 @@
  * pattern and a mirror ask the user the identical question and must not ask it
  * two different ways (docs/design/pattern-scope.md §2).
  */
-import { SegmentedControl, type SegmentOption } from "@loft/design";
+import { Checkbox, SegmentedControl, type SegmentOption } from "@loft/design";
 import { useMemo } from "react";
 
 import { usePublishedScope } from "../features/commandActions";
@@ -25,6 +25,7 @@ import {
   scopeNote,
   scopeRefusal,
   scopeSubject,
+  toggleScopeFeature,
 } from "../features/patternScope";
 
 export interface ScopeRowProps {
@@ -39,9 +40,24 @@ export interface ScopeRowProps {
    */
   features: readonly ScopeFeature[];
   onChange: (mode: ScopeMode) => void;
+  /**
+   * The features this verb could name, in tree order. Given (with
+   * `onFeaturesChange`), the `features` reading lists them as ticks so one
+   * feature can repeat several sources at once (PATTERN-GRID; SolidWorks'
+   * Features to Pattern). Absent, the row names the one seeded subject.
+   */
+  candidates?: readonly ScopeFeature[];
+  onFeaturesChange?: (features: ScopeFeature[]) => void;
 }
 
-export function ScopeRow({ verb, mode, features, onChange }: ScopeRowProps) {
+export function ScopeRow({
+  verb,
+  mode,
+  features,
+  onChange,
+  candidates,
+  onFeaturesChange,
+}: ScopeRowProps) {
   // ECHO THE SUBJECT WHERE THE USER IS LOOKING (REACH-2-FLOW P1-2). This row
   // names `HOLE1` in a panel at the edge of the frame; on a plate with two
   // identical holes that name settles nothing on its own. Publishing the LIVE
@@ -97,6 +113,31 @@ export function ScopeRow({ verb, mode, features, onChange }: ScopeRowProps) {
       >
         {nameable ? scopeNote(verb, mode, features) : scopeRefusal()}
       </p>
+      {mode === "features" &&
+      onFeaturesChange !== undefined &&
+      candidates !== undefined &&
+      candidates.length > 1 ? (
+        <ul
+          aria-label={`Features to ${verb}`}
+          data-testid={`${verb}-scope-list`}
+          className="flex max-h-[8rem] min-w-0 flex-col overflow-y-auto"
+        >
+          {candidates.map((candidate) => (
+            <li key={candidate.id}>
+              <Checkbox
+                label={candidate.name}
+                data-testid={`${verb}-scope-feature-${candidate.name}`}
+                checked={scopedIds.includes(candidate.id)}
+                onChange={(on) =>
+                  onFeaturesChange(
+                    toggleScopeFeature(features, candidate, on, candidates),
+                  )
+                }
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
