@@ -400,7 +400,8 @@ export function PartViewportLayers({
           vertices={holeOverlayVertices}
           edges={holeOverlayEdges}
           position={holePreview.position}
-          armed={holePick === "point"}
+          extraPositions={holePreview.extraPositions}
+          armed={holePick === "point" || holePick === "add"}
           onPick={pickHolePoint}
         />
       ) : null}

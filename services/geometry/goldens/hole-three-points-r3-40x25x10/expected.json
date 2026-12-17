@@ -1,0 +1,26 @@
+{
+  "description": "A 40x25x10 mm block drilled by ONE HoleFeature with three positions (SolidWorks Hole Wizard positions): `position` (10, 12.5) plus `extra_positions` (20, 12.5) and (30, 12.5) on the top (+Z) face, each a through-all Ø6 bore. Locks that every point of a multi-point hole is drilled with the feature's one diameter and depth, and that the result equals three single-point Hole features at the same points (independently cross-checked: identical volume, area, topology and mesh).",
+  "derivation": [
+    "Block: 40 x 25 x 10 = 10000 mm^3.",
+    "Each through-hole removes pi * r^2 * h = pi * 3^2 * 10 = 90*pi; three of them remove 270*pi = 848.230016469244 mm^3.",
+    "Volume = 10000 - 270*pi = 9151.769983530756 mm^3.",
+    "Surface area: block faces 2*(40*25 + 40*10 + 25*10) = 3300 mm^2; each bore takes a disc pi*r^2 = 9*pi from the top and the bottom (-18*pi) and adds a wall 2*pi*r*h = 60*pi, so +42*pi per hole, +126*pi for three. Area = 3300 + 126*pi = 3695.8406743523137 mm^2.",
+    "Centroid: the three bores are symmetric about x = 20 and centred on y = 12.5, so the centroid stays at the block centre (20, 12.5, 5).",
+    "AABB unchanged: every bore is interior to the envelope, so (0,0,0)-(40,25,10).",
+    "Topology: 6 block planar faces + 3 cylindrical bore faces = 9 faces; 12 block edges + 3 x (2 rim circles + 1 seam) = 21 edges; 1 shell.",
+    "Mesh (linear_deflection 0.1): 1542 vertices / 1536 triangles, identical to the same block drilled by three separate single-point Hole features at the same points (the cross-check that the counts encode the geometry, not the multi-point path)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Three pure boolean cuts of right cylinders from a box; GProp integrates the analytic quadrics exactly (observed deviation ~1e-12). The same 1e-9 ceiling as hole-through-r5-40x25x10.",
+  "properties": {
+    "volume": 9151.769983530756,
+    "surface_area": 3695.8406743523137,
+    "centroid": { "x": 20.0, "y": 12.5, "z": 5.0 },
+    "bounding_box": {
+      "min": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "max": { "x": 40.0, "y": 25.0, "z": 10.0 }
+    }
+  },
+  "topology": { "faces": 9, "edges": 21, "shells": 1 },
+  "mesh": { "vertices": 1542, "triangles": 1536 }
+}

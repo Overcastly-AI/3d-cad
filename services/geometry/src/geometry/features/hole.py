@@ -9,7 +9,7 @@ the body that owns that face (plus any bodies in its Feature Scope).
 
 import uuid
 
-from build123d import Compound, Plane, Solid
+from build123d import Compound, Face, Plane, Solid
 from loft_wire.features import (
     EvaluatedFeatureInput,
     FeatureError,
@@ -169,46 +169,56 @@ def _evaluate_hole(
     depth_mm = (
         params.depth.depth_mm if isinstance(params.depth, HoleBlindDepth) else None
     )
-    point = (params.position.x, params.position.y, params.position.z)
-    # The faces the cuts make, by role (``hole:0:wall``...): a resize keeps
-    # every name, so a chamfered rim follows it (DESIGN-INTENT-REFS).
-    history = OpHistory()
+    hole_type = params.type
+    # Every drill point (``position``, then ``extra_positions``: SolidWorks
+    # Hole Wizard positions), cut one after another into the owner. Point *i*
+    # names its faces ``hole:<i>:<role>`` (DESIGN-INTENT-REFS), so a resize
+    # keeps every name and a moved point keeps its own.
+    points = [(p.x, p.y, p.z) for p in params.positions()]
+    drilled: MeasuredBody | None = None
+    shape: BodyShape = active
+    volume = state.body_volume(active_id)
+    names: list[tuple[Face, str | None]] = []
     try:
-        drilled = bore_hole_measured(
-            active,
-            plane,
-            point,
-            params.diameter_mm,
-            through_all=not blind,
-            depth_mm=depth_mm,
-            body_volume=state.body_volume(active_id),
-            history=history,
-        )
-        # Slice 2: sink the optional coaxial recess (counterbore / countersink) at
-        # the face, cut ALONGSIDE the bore (design: HoleType additive member).
-        hole_type = params.type
-        if isinstance(hole_type, HoleCounterbore):
-            drilled = cut_counterbore_measured(
-                drilled.shape,
+        for instance, point in enumerate(points):
+            history = OpHistory()
+            drilled = bore_hole_measured(
+                shape,
                 plane,
                 point,
-                bore_diameter_mm=params.diameter_mm,
-                cbore_diameter_mm=hole_type.cbore_diameter_mm,
-                cbore_depth_mm=hole_type.cbore_depth_mm,
+                params.diameter_mm,
+                through_all=not blind,
+                depth_mm=depth_mm,
+                body_volume=volume,
                 history=history,
-                body_volume=drilled.volume,
             )
-        elif isinstance(hole_type, HoleCountersink):
-            drilled = cut_countersink_measured(
-                drilled.shape,
-                plane,
-                point,
-                bore_diameter_mm=params.diameter_mm,
-                csink_diameter_mm=hole_type.csink_diameter_mm,
-                csink_angle_deg=hole_type.csink_angle_deg,
-                history=history,
-                body_volume=drilled.volume,
-            )
+            # Slice 2: sink the optional coaxial recess (counterbore /
+            # countersink) at the face, cut ALONGSIDE the bore.
+            if isinstance(hole_type, HoleCounterbore):
+                drilled = cut_counterbore_measured(
+                    drilled.shape,
+                    plane,
+                    point,
+                    bore_diameter_mm=params.diameter_mm,
+                    cbore_diameter_mm=hole_type.cbore_diameter_mm,
+                    cbore_depth_mm=hole_type.cbore_depth_mm,
+                    history=history,
+                    body_volume=drilled.volume,
+                )
+            elif isinstance(hole_type, HoleCountersink):
+                drilled = cut_countersink_measured(
+                    drilled.shape,
+                    plane,
+                    point,
+                    bore_diameter_mm=params.diameter_mm,
+                    csink_diameter_mm=hole_type.csink_diameter_mm,
+                    csink_angle_deg=hole_type.csink_angle_deg,
+                    history=history,
+                    body_volume=drilled.volume,
+                )
+            names.extend(hole_names(item.id, history, instance))
+            shape = drilled.shape
+            volume = drilled.volume
     except HoleInvalidDiameterError as exc:
         # Unreachable from the API (HoleParamsV1.diameter_mm is Field(gt=0)); the
         # typed guard keeps a script/pattern path from surfacing a raw OCCT raise
@@ -227,14 +237,13 @@ def _evaluate_hole(
         return FeatureError(code="hole_too_deep", message=str(exc))
     except BooleanError as exc:
         return FeatureError(code="boolean_failed", message=str(exc))
-    scoped_cuts = _cut_scope(item, state, active, plane, point, scoped)
+    assert drilled is not None, "a hole has at least one point"
+    scoped_cuts = _cut_scope(item, state, active, plane, points, scoped)
     if isinstance(scoped_cuts, FeatureError):
         return scoped_cuts
-    state.set_body(
-        owner_id, drilled.shape, hole_names(item.id, history), volume=drilled.volume
-    )
-    for body_id, (cut, names) in scoped_cuts.items():
-        state.set_body(body_id, cut.shape, names, volume=cut.volume)
+    state.set_body(owner_id, drilled.shape, names, volume=drilled.volume)
+    for body_id, (cut, scope_names) in scoped_cuts.items():
+        state.set_body(body_id, cut.shape, scope_names, volume=cut.volume)
     # The drilled body becomes the active one — the body the last feature
     # touched, as a boolean's result or a new body does — so a following
     # pattern / mirror of this hole repeats it in the body it was drilled in.
@@ -244,8 +253,10 @@ def _evaluate_hole(
     # every tool is byte-identical to what was removed; the recess builders reuse the
     # already-validated params (a bore diagonal is invariant to the seed bore, so the
     # recess span matches). Pure geometry — the cut already succeeded above.
-    tools: list[Solid] = [
-        bore_tool(
+    tools: list[Solid] = []
+    tool_names: list[tuple[Face, str | None]] = []
+    for instance, point in enumerate(points):
+        bore = bore_tool(
             active,
             plane,
             point,
@@ -253,10 +264,13 @@ def _evaluate_hole(
             through_all=not blind,
             depth_mm=depth_mm,
         )
-    ]
-    if isinstance(hole_type, HoleCounterbore):
-        tools.append(
-            counterbore_tool(
+        # The recorded tools are labelled the same way, so a features-scope
+        # pattern or mirror of this hole names each copy's faces after these.
+        labelled = OpHistory()
+        label_hole_tool(labelled, bore, plane, "wall", "floor" if blind else None)
+        tools.append(bore)
+        if isinstance(hole_type, HoleCounterbore):
+            recess = counterbore_tool(
                 active,
                 plane,
                 point,
@@ -264,10 +278,10 @@ def _evaluate_hole(
                 cbore_diameter_mm=hole_type.cbore_diameter_mm,
                 cbore_depth_mm=hole_type.cbore_depth_mm,
             )
-        )
-    elif isinstance(hole_type, HoleCountersink):
-        tools.append(
-            countersink_tool(
+            label_hole_tool(labelled, recess, plane, "cbore_wall", "cbore_floor")
+            tools.append(recess)
+        elif isinstance(hole_type, HoleCountersink):
+            recess = countersink_tool(
                 active,
                 plane,
                 point,
@@ -275,19 +289,11 @@ def _evaluate_hole(
                 csink_diameter_mm=hole_type.csink_diameter_mm,
                 csink_angle_deg=hole_type.csink_angle_deg,
             )
-        )
+            label_hole_tool(labelled, recess, plane, "csink_cone", None)
+            tools.append(recess)
+        tool_names.extend(hole_names(item.id, labelled, instance))
     state.record_cut_tools(item.id, tools)
-    # The recorded tools are labelled the same way, so a features-scope pattern
-    # or mirror of this hole names each copy's faces after these.
-    labelled = OpHistory()
-    label_hole_tool(labelled, tools[0], plane, "wall", "floor" if blind else None)
-    if isinstance(hole_type, HoleCounterbore):
-        label_hole_tool(labelled, tools[1], plane, "cbore_wall", "cbore_floor")
-    elif isinstance(hole_type, HoleCountersink):
-        label_hole_tool(labelled, tools[1], plane, "csink_cone", None)
-    state.record_feature_tools(
-        item.id, "cut", list(tools), hole_names(item.id, labelled)
-    )
+    state.record_feature_tools(item.id, "cut", list(tools), tool_names)
     return None
 
 
@@ -296,7 +302,7 @@ def _cut_scope(
     state: EvaluationState,
     owner: BodyShape,
     plane: Plane,
-    point: tuple[float, float, float],
+    points: list[tuple[float, float, float]],
     scoped: list[tuple[uuid.UUID, BodyShape]],
 ) -> dict[uuid.UUID, tuple[MeasuredBody, NameHook]] | FeatureError:
     """Cut the through-all bore from each FURTHER body of the hole's Feature
@@ -314,28 +320,37 @@ def _cut_scope(
     if not scoped:
         return {}
     reach = Compound(children=[owner, *(body for _, body in scoped)])
-    tool = bore_tool(
-        reach,
-        plane,
-        point,
-        feature.params.diameter_mm,
-        through_all=True,
-        depth_mm=None,
-    )
-    labelled = OpHistory()
-    label_hole_tool(labelled, tool, plane, "wall", None)
-    names = hole_names(item.id, labelled)
+    # One coaxial tool per drill point, each labelled as its own instance.
+    tools: list[Solid] = []
+    names: list[tuple[Face, str | None]] = []
+    for instance, point in enumerate(points):
+        tool = bore_tool(
+            reach,
+            plane,
+            point,
+            feature.params.diameter_mm,
+            through_all=True,
+            depth_mm=None,
+        )
+        labelled = OpHistory()
+        label_hole_tool(labelled, tool, plane, "wall", None)
+        names.extend(hole_names(item.id, labelled, instance))
+        tools.append(tool)
     cuts: dict[uuid.UUID, tuple[MeasuredBody, NameHook]] = {}
     for body_id, body in scoped:
         try:
-            cut = cut_scoped_bore_measured(
-                body, tool, body_volume=state.body_volume(body_id)
-            )
+            cut: MeasuredBody | None = None
+            shape: BodyShape = body
+            volume = state.body_volume(body_id)
+            for tool in tools:
+                cut = cut_scoped_bore_measured(shape, tool, body_volume=volume)
+                shape, volume = cut.shape, cut.volume
         except HoleOffBodyError as exc:
             return FeatureError(
                 code="hole_off_body", message=str(exc), upstream_feature_id=body_id
             )
         except BooleanError as exc:
             return FeatureError(code="boolean_failed", message=str(exc))
+        assert cut is not None, "a hole has at least one point"
         cuts[body_id] = (cut, names)
     return cuts

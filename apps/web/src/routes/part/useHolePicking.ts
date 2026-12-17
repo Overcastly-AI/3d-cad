@@ -105,11 +105,21 @@ export function useHolePicking({
     [pickAnchorFeatureId, bodyFeatureId],
   );
 
-  const pickHolePoint = useCallback((point: Vec3) => {
-    holePickNonce.current += 1;
-    setHolePointPicked({ nonce: holePickNonce.current, position: point });
-    setHolePick(null);
-  }, []);
+  // The `add` pick (more holes, SolidWorks Hole Wizard positions) stays armed:
+  // each click on the face is another hole, until Enter creates or Esc stops.
+  const pickHolePoint = useCallback(
+    (point: Vec3) => {
+      holePickNonce.current += 1;
+      const add = holePick === "add";
+      setHolePointPicked({
+        nonce: holePickNonce.current,
+        position: point,
+        add,
+      });
+      if (!add) setHolePick(null);
+    },
+    [holePick],
+  );
 
   const onHolePreviewChange = useCallback(
     (preview: HolePreview | null) => setHolePreview(preview),

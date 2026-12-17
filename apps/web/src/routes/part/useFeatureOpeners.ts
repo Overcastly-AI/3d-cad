@@ -44,6 +44,7 @@ import { defaultChamferForm, defaultFilletForm } from "../../features/modify";
 import { defaultShellForm } from "../../features/shell";
 import { defaultDraftForm } from "../../features/draft";
 import { defaultHoleForm } from "../../features/hole";
+import { rememberedHoleSettings } from "../../features/holeSettings";
 import {
   preselectedEdges,
   preselectedFace,
@@ -55,7 +56,10 @@ import type { PickState } from "./usePickState";
 import type { EditorSeat } from "./useEditorSeat";
 import type { PickOverlays } from "./usePickOverlays";
 
-type FeatureOpenersParams = Pick<PartDocument, "lengthUnit" | "tree"> &
+type FeatureOpenersParams = Pick<
+  PartDocument,
+  "lengthUnit" | "tree" | "partId"
+> &
   Pick<PickState, "setHolePick" | "setHolePickError"> &
   Pick<
     EditorSeat,
@@ -64,6 +68,7 @@ type FeatureOpenersParams = Pick<PartDocument, "lengthUnit" | "tree"> &
   Pick<PickOverlays, "bodyFeatureId">;
 
 export function useFeatureOpeners({
+  partId,
   lengthUnit,
   tree,
   setHolePick,
@@ -347,11 +352,16 @@ export function useFeatureOpeners({
     setEditor({
       kind: "hole",
       mode: "create",
-      initial: defaultHoleForm(seed, lengthUnit),
+      // Reopens on the last hole written in this part (enclosure 7).
+      initial: defaultHoleForm(
+        seed,
+        lengthUnit,
+        rememberedHoleSettings(partId),
+      ),
     });
     setHolePickError(null);
     setHolePick(seed === null ? "face" : null);
-  }, [bodyFeatureId, lengthUnit]);
+  }, [bodyFeatureId, lengthUnit, partId]);
 
   // A mirror, like pattern/fillet/shell, reflects the current BODY about a
   // plane (no sketch profile) — it only needs a solid to exist (canModify), so

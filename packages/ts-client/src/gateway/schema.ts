@@ -8608,6 +8608,11 @@ export interface components {
              * @description Hole diameter (mm)
              */
             diameter_mm: number;
+            /**
+             * Extra Positions
+             * @description Further drill points on the same face (SolidWorks Hole Wizard positions): world mm, each projected onto the face plane like `position`, each drilled with the same diameter, depth, type and thread. `null`/omitted is a single hole at `position`. Each point is checked on its own: a point off the body is `hole_off_body`
+             */
+            extra_positions?: components["schemas"]["Vec3"][] | null;
             /** @description Planar face of an earlier body-affecting feature to drill into (the SAME stage-1 signature reference the on_face datum uses) */
             face: components["schemas"]["SubshapeRef"];
             /**

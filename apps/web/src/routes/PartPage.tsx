@@ -488,6 +488,7 @@ export function PartPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mode, editor, hasBody]);
   const featureOpeners = useFeatureOpeners({
+    partId,
     lengthUnit,
     tree,
     setHolePick,

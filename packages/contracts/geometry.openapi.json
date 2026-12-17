@@ -6114,6 +6114,22 @@
             "title": "Diameter Mm",
             "type": "number"
           },
+          "extra_positions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Vec3"
+                },
+                "maxItems": 63,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Further drill points on the same face (SolidWorks Hole Wizard positions): world mm, each projected onto the face plane like `position`, each drilled with the same diameter, depth, type and thread. `null`/omitted is a single hole at `position`. Each point is checked on its own: a point off the body is `hole_off_body`",
+            "title": "Extra Positions"
+          },
           "face": {
             "$ref": "#/components/schemas/SubshapeRef",
             "description": "Planar face of an earlier body-affecting feature to drill into (the SAME stage-1 signature reference the on_face datum uses)"
