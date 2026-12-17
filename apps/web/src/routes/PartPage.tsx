@@ -1,5 +1,5 @@
 import { ContextMenu } from "@loft/design";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useMeasureStore } from "../measure/store";
 import { CommandSearchHost } from "../components/CommandSearch";
@@ -62,6 +62,10 @@ import { usePartDocument } from "./part/usePartDocument";
 import { usePartBody } from "./part/usePartBody";
 import { usePickState } from "./part/usePickState";
 import { useEditorEnter } from "./part/useEditorEnter";
+import { useSettlingFlags } from "./part/useSettlingFlags";
+import { typeIntoFocusedField } from "./part/typeAhead";
+import { useGlobalKeys } from "../lib/modalGate";
+import type { OpenEditor } from "./part/openEditor";
 import { useMeasureSession } from "./part/useMeasureSession";
 import { useSketchPersistence } from "./part/useSketchPersistence";
 import { useSolvedSketches } from "./part/useSolvedSketches";
@@ -858,7 +862,19 @@ export function PartPage() {
     lastSavedFeatureId,
     rebuildNoticeDismissed,
   });
-  const { hasSolvedSketch, canSweep, canLoft } = rebuildNotices;
+  // The verbs' gates hold still while a write settles, so a shortcut pressed
+  // right after a create opens its command (benchmark item 13).
+  const verbFlags = useSettlingFlags(
+    {
+      hasBody: partBody.hasBody,
+      hasSolvedSketch: rebuildNotices.hasSolvedSketch,
+      canSweep: rebuildNotices.canSweep,
+      canLoft: rebuildNotices.canLoft,
+    },
+    treeWrite.pending > 0 || evaluation.isFetching || body.isFetching,
+  );
+  const { hasSolvedSketch, canSweep, canLoft } = verbFlags;
+  const hasVerbBody = verbFlags.hasBody;
 
   // Sketch mode owns the viewport; leaving/entering it dismisses the editor.
   useEffect(() => {
@@ -887,6 +903,42 @@ export function PartPage() {
   // open command owns the picks, and firing another opener would `setEditor(...)`
   // over the top, silently discarding the in-progress selection (the keyboard
   // twin of the fillet→extrude pick-loss the pointer lock closes).
+  const createOpeners = useMemo<
+    Record<string, { open: () => void; enabled: boolean }>
+  >(
+    () => ({
+      k: { open: startSketch, enabled: true },
+      e: { open: openCreateExtrude, enabled: hasSolvedSketch },
+      r: { open: openCreateRevolve, enabled: hasSolvedSketch },
+      f: { open: openCreateFillet, enabled: hasVerbBody },
+      c: { open: openCreateChamfer, enabled: hasVerbBody },
+      p: { open: openCreatePattern, enabled: hasVerbBody },
+      s: { open: openCreateSweep, enabled: canSweep },
+      l: { open: openCreateLoft, enabled: canLoft },
+      h: { open: openCreateShell, enabled: hasVerbBody },
+      d: { open: openCreateDraft, enabled: hasVerbBody },
+      o: { open: openCreateHole, enabled: hasVerbBody },
+      i: { open: openCreateMirror, enabled: hasVerbBody },
+    }),
+    [
+      hasVerbBody,
+      hasSolvedSketch,
+      canSweep,
+      canLoft,
+      startSketch,
+      openCreateExtrude,
+      openCreateRevolve,
+      openCreateFillet,
+      openCreateChamfer,
+      openCreatePattern,
+      openCreateSweep,
+      openCreateLoft,
+      openCreateShell,
+      openCreateDraft,
+      openCreateHole,
+      openCreateMirror,
+    ],
+  );
   useEffect(() => {
     if (mode !== "off" || editor !== null) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -913,20 +965,7 @@ export function PartPage() {
       // Each row's `enabled` is the condition the band's own button uses for
       // the same verb, so the keyboard and the pointer can never disagree about
       // whether a verb is available.
-      const openers: Record<string, { open: () => void; enabled: boolean }> = {
-        k: { open: startSketch, enabled: true },
-        e: { open: openCreateExtrude, enabled: hasSolvedSketch },
-        r: { open: openCreateRevolve, enabled: hasSolvedSketch },
-        f: { open: openCreateFillet, enabled: hasBody },
-        c: { open: openCreateChamfer, enabled: hasBody },
-        p: { open: openCreatePattern, enabled: hasBody },
-        s: { open: openCreateSweep, enabled: canSweep },
-        l: { open: openCreateLoft, enabled: canLoft },
-        h: { open: openCreateShell, enabled: hasBody },
-        d: { open: openCreateDraft, enabled: hasBody },
-        o: { open: openCreateHole, enabled: hasBody },
-        i: { open: openCreateMirror, enabled: hasBody },
-      };
+      const openers = createOpeners;
       const opener = PART_CREATE_SHORTCUTS.some((entry) => entry.key === key)
         ? openers[key]
         : undefined;
@@ -937,26 +976,65 @@ export function PartPage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    mode,
-    editor,
-    hasBody,
-    hasSolvedSketch,
-    canSweep,
-    canLoft,
-    startSketch,
-    openCreateExtrude,
-    openCreateRevolve,
-    openCreateFillet,
-    openCreateChamfer,
-    openCreatePattern,
-    openCreateSweep,
-    openCreateLoft,
-    openCreateShell,
-    openCreateDraft,
-    openCreateHole,
-    openCreateMirror,
-  ]);
+  }, [mode, editor, createOpeners]);
+
+  // A SHORTCUT PRESSED WHILE THE COMMAND BEFORE IT IS STILL SAVING (benchmark
+  // item 13). Enter-to-create keeps the editor open until the write returns,
+  // and the accelerators above are locked behind an open editor, so O pressed
+  // straight after Enter was dropped and the "2.5" typed next went to the view
+  // shortcuts. The letter is held and opens its command the moment the editor
+  // closes; the value characters typed after it are held too, and typed into
+  // the new command's focused field. A failed save keeps the editor open and
+  // drops what was held, since the user now has an error to read.
+  const heldCreate = useRef<{ key: string; typed: string } | null>(null);
+  const editorSaving = editorSeat.editorSaving;
+  // WHICH editor is saving. The seat's saving flag outlives the editor it was
+  // raised for (it drops after the body refresh), so a command opened in that
+  // tail would otherwise have its own typing taken for shortcuts.
+  const [savingEditor, setSavingEditor] = useState<OpenEditor | null>(null);
+  useEffect(() => {
+    setSavingEditor(editorSaving ? (prev) => prev ?? editor : null);
+    // `editor` is read only at the edge where saving starts.
+  }, [editorSaving]);
+  useGlobalKeys(
+    "a create shortcut held while a command saves",
+    mode === "off" && editor !== null && editor === savingEditor
+      ? (event: KeyboardEvent) => {
+          if (event.metaKey || event.ctrlKey || event.altKey) return;
+          const held = heldCreate.current;
+          if (held === null) {
+            const key = event.key.toLowerCase();
+            if (!PART_CREATE_SHORTCUTS.some((entry) => entry.key === key)) {
+              return;
+            }
+            heldCreate.current = { key, typed: "" };
+          } else if (/^[0-9.,-]$/.test(event.key)) {
+            held.typed += event.key;
+          } else {
+            return;
+          }
+          // Capture phase, and immediate: the view digits must not see it.
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      : null,
+    // While saving, the open form is already written: a key that lands in one
+    // of its fields means nothing there, so the held shortcut takes it.
+    { capture: true, whileTyping: true },
+  );
+  useEffect(() => {
+    const held = heldCreate.current;
+    if (held === null) return;
+    if (editor !== null) {
+      if (!editorSaving) heldCreate.current = null;
+      return;
+    }
+    heldCreate.current = null;
+    const opener = createOpeners[held.key];
+    if (opener === undefined || !opener.enabled || mode !== "off") return;
+    opener.open();
+    if (held.typed !== "") typeIntoFocusedField(held.typed);
+  }, [editor, editorSaving, createOpeners, mode]);
 
   // COMMAND SEARCH (benchmark 2026-12, item 14): the same openers and the
   // same gates as the accelerators above, and locked the same way while a
@@ -966,7 +1044,7 @@ export function PartPage() {
       mode !== "off" || editor !== null
         ? null
         : partCommands({
-            hasBody,
+            hasBody: hasVerbBody,
             hasSolvedSketch,
             canSweep,
             canLoft,
@@ -997,7 +1075,7 @@ export function PartPage() {
     [
       mode,
       editor,
-      hasBody,
+      hasVerbBody,
       hasSolvedSketch,
       canSweep,
       canLoft,
@@ -1134,8 +1212,8 @@ export function PartPage() {
             actionFlags={actionFlags}
             workspaceActions={workspaceActions}
             featureOpeners={featureOpeners}
-            rebuildNotices={rebuildNotices}
-            partBody={partBody}
+            rebuildNotices={{ ...rebuildNotices, ...verbFlags }}
+            partBody={{ ...partBody, hasBody: hasVerbBody }}
             featureCatalog={featureCatalog}
             flatPatternExport={flatPatternExport}
             measureSession={measureSession}
