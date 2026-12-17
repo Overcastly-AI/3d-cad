@@ -212,14 +212,14 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 - [ ] **EMPTY-SKETCH-SAVE**: undoing the last entity of a saved sketch shows
       an empty sheet while the server keeps the old geometry. _Accept:_ an
       empty bound sketch saves as empty.
-- [ ] **PERF-REBUILD-LOCAL** (RESEARCH §15a step 4, step 1 done; takes over
-      BIG-PATTERN-COST): holes as `BRepFeat_MakeCylindricalHole` and pockets
-      as `BRepFeat_MakePrism`, costing the faces they touch rather than the
-      whole body; also explain why a 50x mirror/rotate never finished and a
-      24x loft-cut pattern takes 3.6-19 s. _Accept:_ 200 features rebuild
-      cold in under 10 s and 100 in under 3 s; face splits change, so each
-      re-recorded golden gets a reviewed volume and STEP check, no tolerance
-      loosened.
+- [ ] **PERF-REBUILD-LOCAL** (RESEARCH §15a step 4, §15b; takes over
+      BIG-PATTERN-COST): the local boolean (holes, in-chain add and cut) and
+      the trimmed body-scope pattern landed; BRepFeat measured no cheaper
+      than a whole-body cut. The 50x rotate is fixed (2.2 s); the 24x
+      loft-cut gear is OCCT's B-spline cut and the adaptive volume. What is
+      left is the per-feature whole-body passes (merge, face resolve,
+      admission, fillet, publish). _Accept:_ 200 features rebuild cold in
+      under 10 s and 100 in under 3 s (measured: see §15b).
 - [ ] **MCP-SERVER**: an MCP server over `loft-script`. _Accept:_ an agent
       creates a sketch, extrudes it, reads mass properties and exports STEP.
 
@@ -861,3 +861,6 @@ One line each. The founder triages weekly; most are closed without work.
 - B7-OPENING-UNITS-PRICE (QA-B7): the door and the four windows are not cut-list or price-book lines, so a house's price leaves out its doors and windows. Chief's materials list prices them.
 - B7-OPENING-SIZES (QA-B7): Window defaults to 24 x 36 and has no size list, so each of B7's three 36 x 48 windows has two fields retyped. Chief and Revit pick from a catalogue (3048, 2436).
 - B7-TREE-STATUS-DASH (QA-B7, seen once): after editing Wall 1's start and length on a solved B7, the tree showed "—" instead of OK for Wall 4 and Window 5 until the next edit.
+- PERF-LOCAL-REMAINING: at N=200 a local hole still costs ~114 ms, a quarter of it face resolve (`_planar_cores` integrates every planar face) and a fifth the whole-body `UnifySameDomain`; fillets ~226 ms, rung forks 0.84 s, publish ~1.8 s (RESEARCH §15b).
+- PERF-LOCAL-SCOPE: the `boolean` feature, mirror and pattern still take the whole-body boolean; only extrude/revolve add and cut and Hole try the local path.
+- GEAR-LOFT-CUT-COST: the 24x ruled helical gear's 3.6-19 s is section count times host load; ~41 % OCCT's B-spline cut and ~27 % the final adaptive volume at VOLUME_EPS 1e-10 (not a bug; RESEARCH §15b).

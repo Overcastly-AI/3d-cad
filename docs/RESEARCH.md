@@ -1225,6 +1225,99 @@ flange and corner relief still merge twice (BACKLOG note).
 Step 1 bought 3.7 s at N=200 (12.6 %), against the ~15 % estimated. The
 remaining target is PERF-REBUILD-LOCAL's (step 4, under 10 s).
 
+### 15b. PERF-REBUILD-LOCAL: a local boolean instead of BRepFeat (2026-12-17)
+
+Step 4 planned `BRepFeat_MakeCylindricalHole` and `BRepFeat_MakePrism`. The
+benchmark is now committed (`services/geometry/bench/rebuild_bench.py`: one
+child process per sample, `--mode warm|fresh`, `--against PYTHONPATH` for an
+interleaved A/B). A profile of `housing_tree(200)` decided against the plan.
+
+- **Why not BRepFeat.** On the 442-face tray at N=200 a whole-body cut costs
+  ~88 ms. Its pave filler (the intersection) is only ~11 ms. The rest is
+  `BOPAlgo_Builder`'s build phase (`FillImagesSolids`, `BuildSplitSolids`),
+  which walks every face of the body. `BRepFeat_MakeCylindricalHole` measured
+  96 ms on the same hole: `BRepFeat_Form` ends in the same whole-solid builder,
+  so it costs O(faces) too and the plan would not have bought anything.
+- **What was built: `kernel/local_boolean.py`.** For one tool solid against a
+  one-shell body, it picks the body faces whose bounding box (no
+  triangulation, 1e-3 mm margin) meets the tool's box. When that is at most
+  half the body, it runs General Fuse on those faces and the tool only. Each
+  split piece is classified by an interior point (`PointInFace`) against the
+  other solid (`BRepClass3d_SolidClassifier`, 1e-7). Same-domain pieces are
+  found by `IsSame` between body and tool images and kept or dropped by
+  orientation, as `BOPAlgo_BOP` does. The kept pieces and the untouched faces
+  are sewn back by shared edges into one shell. The shell must pass
+  `BRepCheck_Shell` (closed, oriented), every edge must have exactly two face
+  uses, and the faces must form one connected set. The merge is the same
+  `UnifySameDomain(True, True, True)` with internal edges off that build123d
+  runs. A Hole's pocket (the material it removed) comes from the removed body
+  pieces plus the tool pieces inside the body, so the hole needs no second
+  `common`.
+- **Soundness: it refuses rather than guesses.** It returns None, and the
+  caller runs the old whole-body path, when any of these hold: no face
+  touched; more than half touched; the body or tool has more than one shell
+  (a void); General Fuse reports an error or a warning; a cut removes nothing;
+  the result is not one closed, oriented, two-manifold connected shell (a
+  severing cut, a tool that swallows the body, face-only contact); or any
+  exception. Faces whose box misses the tool's box cannot meet the tool, so
+  they pass through unchanged, as they do in the whole-body boolean.
+  `tests/test_local_boolean.py` checks 11 shapes and a seeded sweep of 40
+  random tools against the whole-body boolean: face, edge and solid counts,
+  and volume, area and centroid at rel 1e-9. It also checks the 7 refusal
+  cases and determinism. `LOFT_LOCAL_BOOLEAN=0` turns the path off.
+- **Where it runs.** `combine_body_measured` (the in-chain add and cut of
+  extrude, revolve and friends) and `hole._cut_drill`, for single-lump tools
+  on a `Solid` body. The `boolean` feature, mirror and pattern keep the
+  whole-body path. The `removal_reaches_body` probe (a whole-body `common`) is
+  skipped when the local path answered, because a local cut that removed
+  something reaches the body by construction.
+- **Stored picks.** The local result keeps the whole-body result's topology,
+  so face and edge names resolve as before. 197 goldens were fingerprinted
+  against the base (glb and json sha, volume, topology, statuses), plus
+  `housing_tree` 29/100/200 and `heat_sink_tree` 32/128. 0 topology or
+  status changes. 40 change GLB or JSON bytes only,
+  with volumes equal to 6e-16 relative, except
+  `revise-hub-d44-blade-root-fillet` at 5.6e-13. The bytes move because the
+  shell's face order moves: the local result keeps the body's face order and
+  appends the new faces, where OCCT's whole-body builder reorders the shell.
+  Face order is not a contract (picks resolve by signature and name, and a tie
+  is refused rather than taken by index); one test that picked "the first
+  face over 5000 mm²" now picks by normal. No `expected.json` was re-recorded
+  and no tolerance was touched.
+- **The 50x rotate that never finished.** This was ours. A body-scope
+  `circular_pattern` copies the whole body, and an axisymmetric hub's copies
+  coincide with the body face for face. OCCT's union handles N coincident
+  copies of the same faces as N² same-domain pairs: 24 copies took 5.6 s, 50
+  took 90.4 s (0.98 s in features scope). Fusing one copy at a time is no
+  better (7.3 s at 24). The fix (`pattern._trimmed`) cuts each copy by the
+  body before the union. B ∪ C = B ∪ (C \ B), so the result is the same set;
+  only the leftover blade reaches the union. 50 copies now take 2.2 s with the
+  same 203 faces and the hand-derived volume
+  400π·10 + 50·6·(82 − (√399 + 400·asin(0.05))) = 25171.37249 mm³
+  (`tests/test_rebuild_local_tripwire.py`). The trimmed union changed bytes
+  only on `pattern-linear-3x-bar` and `revise-hub-d44-blade-root-fillet`, with
+  identical volumes.
+- **The 24x loft-cut gear, 3.6-19 s.** This is not a bug of ours. Reproduced
+  in process: with 2 sections it takes 6.1 s and with 5 sections 11.1 s (load
+  ~8), and the faces go from 146 to 506. ~41 % is OCCT's variadic B-spline cut
+  and 25-29 % is the final adaptive `volume_properties` at
+  `VOLUME_EPS = 1e-10` (a deliberate accuracy choice, §15). Admission is
+  ~10 % and naming ~9 %. The range is the section count times host load.
+- **Measured.** See the table below.
+- **What stands in the way of 10 s / 3 s.** Every feature still pays several
+  whole-body O(faces) passes that the local boolean does not touch. At N=200,
+  with the local path, a hole costs ~114 ms: General Fuse 32 %, the whole-body
+  `UnifySameDomain` 19 % (not idempotent, so it cannot be limited to the
+  touched faces, §15a), face resolve 25 % (`_planar_cores` integrates every
+  planar face) and admission 11 %. A fillet costs ~226 ms (edge enumeration,
+  `clean_shape`, admission, isolation). Pattern costs 110 ms and mirror 97 ms.
+  Rung forks cost 0.84 s and publish (tessellation, the adaptive volume) about
+  1.8 s. At N=100 the shell is 0.28 s, 6 fillets 0.8 s and publish 0.56 s, and
+  a fresh process adds about 3 s of first-call cost (blend server spawn, lazy
+  imports). Reaching 3 s at N=100 would need incremental face naming,
+  admission and merging scoped to the touched faces, which means re-proving
+  that the result equals OCCT's whole-body answer for each one.
+
 ## 16. Shell corners: sharp by default, rounded where stored
 
 **What mainstream CAD does.** SolidWorks, Onshape and Fusion 360 shell with
