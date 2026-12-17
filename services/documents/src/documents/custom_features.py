@@ -23,12 +23,8 @@ may reference a member (a pick on generated geometry), and its dependency
 edge is materialised to the custom feature's row.
 """
 
-import contextvars
-import threading
 import uuid
-from collections import OrderedDict
-from collections.abc import Generator, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -64,7 +60,6 @@ from loft_wire.feature_resolve import (
     FeatureExpressionError,
     evaluation_input,
     parameter_values,
-    resolve_dimensions,
     resolve_feature,
 )
 from loft_wire.features import (
@@ -110,7 +105,14 @@ from py_kit import ConflictError, ValidationApiError, get_logger
 from pydantic import ValidationError
 
 from documents import db
+from documents.earlier import (
+    as_plugins_see,
+    earlier_from_rows,
+    load_inputs,
+    stored_members,
+)
 from documents.feature_expressions import load_feature
+from documents.offer_cache import cached_effect
 from documents.parts import Principal
 
 _logger = get_logger("documents.custom_features")
@@ -132,31 +134,6 @@ async def list_plugins(owner_id: Principal) -> PluginCatalog:
 
 
 # --- reading stored rows -----------------------------------------------------------
-
-
-def load_inputs(row: db.Feature) -> AuthoredEnvelope:
-    """``load_feature(row)[0]`` without a custom row's stored expansion: its
-    pin, inputs and formulas, which is all that hosting, picking and its
-    references read (:func:`custom_references`). A deck's 95 members are
-    nearly all the cost of loading it, and an Update all loads every row
-    once per feature it updates (PLUGIN-UPDATE-OFFLOOP)."""
-    params = row.params
-    if row.type != "custom" or "expansion" not in params:
-        return load_feature(row)[0]
-    bare = db.Feature(
-        type=row.type,
-        param_version=row.param_version,
-        params={key: value for key, value in params.items() if key != "expansion"},
-        suppressed=row.suppressed,
-        expressions=row.expressions,
-    )
-    return load_feature(bare)[0]
-
-
-def stored_members(params: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """A custom row's stored expansion, as raw JSON (no validation)."""
-    members = params.get("expansion")
-    return cast(list[dict[str, Any]], members) if isinstance(members, list) else []
 
 
 def member_targets(
@@ -211,95 +188,6 @@ def row_types(row: db.Feature) -> set[str]:
 
 def is_body_affecting(row: db.Feature) -> bool:
     return bool(row_types(row) & BODY_AFFECTING_FEATURE_TYPES)
-
-
-class _Earlier(Mapping[uuid.UUID, AuthoredEnvelope]):
-    """Every row's envelope by id, and every stored member's by member id,
-    each row loaded only when one of its keys is read (PLUGIN-UPDATE-OFFLOOP).
-
-    The keys and their order are the eager dict's: each row's id, then its
-    members' ids as stored. A deck reads nothing before it and a roof only
-    the walls it picks, where loading every earlier row (a deck's 95 members
-    each) once per feature made an Update all quadratic in the tree. A row
-    is loaded at most once per mapping, as the eager dict loaded it."""
-
-    def __init__(
-        self,
-        rows: Sequence[db.Feature],
-        overrides: Mapping[uuid.UUID, AuthoredEnvelope],
-        parameters: Mapping[str, Quantity],
-    ) -> None:
-        self._rows = {row.id: row for row in rows}
-        self._overrides = overrides
-        self._parameters = parameters
-        self._loaded: dict[uuid.UUID, AuthoredEnvelope] = {}
-        #: Each key -> the row it is read from, in the eager dict's order.
-        self._owner: dict[uuid.UUID, uuid.UUID] = {}
-        for row in rows:
-            self._owner[row.id] = row.id
-            for member in self._member_ids(row):
-                self._owner[member] = row.id
-
-    def _member_ids(self, row: db.Feature) -> list[uuid.UUID]:
-        """*row*'s member ids, read from its stored JSON without validating
-        it; an override, or stored ids that do not read so, is loaded now
-        (raising as the eager read did)."""
-        if row.id not in self._overrides and row.type == "custom":
-            try:
-                return [uuid.UUID(str(m["id"])) for m in stored_members(row.params)]
-            except (KeyError, TypeError, ValueError, AttributeError):
-                pass
-        elif row.id not in self._overrides:
-            return []
-        return self._load(row.id)
-
-    def _load(self, row_id: uuid.UUID) -> list[uuid.UUID]:
-        """Load *row_id* (its override, or its stored row) and its members;
-        the members' ids."""
-        envelope = self._overrides.get(row_id) or load_feature(self._rows[row_id])[0]
-        self._loaded[row_id] = _as_plugins_see(envelope, self._parameters)
-        members: list[uuid.UUID] = []
-        if isinstance(envelope, CustomFeature):
-            for member in envelope.params.expansion or []:
-                self._loaded[member.id] = member.feature
-                members.append(member.id)
-        return members
-
-    def __getitem__(self, key: uuid.UUID) -> AuthoredEnvelope:
-        if key not in self._loaded:
-            self._load(self._owner[key])
-        return self._loaded[key]
-
-    def __contains__(self, key: object) -> bool:
-        return key in self._owner
-
-    def __iter__(self) -> Iterator[uuid.UUID]:
-        return iter(self._owner)
-
-    def __len__(self) -> int:
-        return len(self._owner)
-
-
-def _earlier_from_rows(
-    rows: Sequence[db.Feature],
-    overrides: Mapping[uuid.UUID, AuthoredEnvelope] | None = None,
-    parameters: Mapping[str, Quantity] | None = None,
-) -> Mapping[uuid.UUID, AuthoredEnvelope]:
-    """Every row's envelope by id, and every stored member's by member id,
-    loaded as read (:class:`_Earlier`). *overrides* replaces a row's stored
-    envelope (a write not yet stored). A sketch is handed over with its
-    dimension formulas resolved against *parameters* (:func:`_as_plugins_see`)."""
-    return _Earlier(rows, overrides or {}, parameters or {})
-
-
-def _as_plugins_see(
-    envelope: AuthoredEnvelope, parameters: Mapping[str, Quantity]
-) -> AuthoredEnvelope:
-    """What a later custom feature reads of *envelope*: a sketch with every
-    driving dimension's formula evaluated (``336 in``, a parameter ``L``),
-    as geometry solves it, so an outline's walls, floor and roof follow the
-    sketch the user sees (BUILDING-OUTLINE). Everything else as stored."""
-    return resolve_dimensions(envelope, parameters)
 
 
 # --- references ------------------------------------------------------------------
@@ -660,7 +548,7 @@ def prepare_custom_write(
             feature_id,
             envelope,
             parameters,
-            _earlier_from_rows(earlier_rows, parameters=parameters),
+            earlier_from_rows(earlier_rows, parameters=parameters),
             Hosts(rows).of(feature_id, parameters),
         )
     except PluginError as exc:
@@ -886,7 +774,7 @@ def _reexpand(
             row.id,
             envelope,
             parameters,
-            _earlier_from_rows(earlier_rows, parameters=parameters),
+            earlier_from_rows(earlier_rows, parameters=parameters),
             index.of(row.id, parameters),
         )
     except PluginError as exc:
@@ -1010,7 +898,7 @@ def evaluation_entries(
     hosts = Hosts(rows)
     for row in rows:
         envelope, error = load_feature(row)
-        earlier[row.id] = _as_plugins_see(envelope, values)
+        earlier[row.id] = as_plugins_see(envelope, values)
         if not isinstance(envelope, CustomFeature):
             budget.base()
             feature, resolve_error = evaluation_input(envelope, values)
@@ -1058,7 +946,7 @@ def refresh_expansions(
     hosts = Hosts(rows)
     for row in rows:
         envelope = load_feature(row)[0]
-        earlier[row.id] = _as_plugins_see(envelope, values)
+        earlier[row.id] = as_plugins_see(envelope, values)
         params = row.params
         if not isinstance(envelope, CustomFeature):
             budget.base()
@@ -1097,7 +985,7 @@ def retabled(
     walls a roof picks)."""
     try:
         plugin = PLUGINS.get(envelope.params.plugin_id, envelope.params.plugin_version)
-        earlier = _earlier_from_rows(
+        earlier = earlier_from_rows(
             [r for r in rows if r.order_index < row.order_index],
             earlier_writes,
             parameters,
@@ -1153,7 +1041,7 @@ def check_stored_custom(
     if not isinstance(envelope, CustomFeature):
         return
     try:
-        validate_members(row_id, _stored(envelope), _earlier_from_rows(rows))
+        validate_members(row_id, _stored(envelope), earlier_from_rows(rows))
     except PluginError as exc:
         raise _refuse(exc) from exc
     check_members_authorable(_stored(envelope), rows)
@@ -1188,7 +1076,7 @@ def plugin_warnings(
     ):
         return None
     values = parameter_values(part.parameters)
-    earlier = _earlier_from_rows(
+    earlier = earlier_from_rows(
         [r for r in rows if r.order_index < row.order_index and not r.suppressed],
         parameters=values,
     )
@@ -1304,7 +1192,7 @@ def _input_warnings(
     guard across its head) or a wall's ``wall_finish_no_sheathing``
     (SIDING-TRIM), or None. Never a refusal: the feature builds."""
     values = parameter_values(part.parameters)
-    earlier = _earlier_from_rows(
+    earlier = earlier_from_rows(
         [r for r in rows if r.order_index < row.order_index and not r.suppressed],
         parameters=values,
     )
@@ -1340,47 +1228,6 @@ class _Refused:
     reason: str
 
 
-type _EffectKey = tuple[uuid.UUID, int, uuid.UUID]
-type _Effect = UpdateEffect | _Refused | None
-
-#: What each out-of-date row's update would do, by (part, tree version,
-#: row): a dry run re-expands the row and its host, so the tree's every read
-#: does not repeat it. Every write bumps the tree version, so an entry can
-#: never outlive the tree it was read from. Read and written from the
-#: expansion lane's threads (:mod:`documents.expansion`), under the lock.
-_EFFECTS: OrderedDict[_EffectKey, _Effect] = OrderedDict()
-_EFFECTS_MAX = 2048
-_EFFECTS_LOCK = threading.Lock()
-
-#: Effects read on a tree not yet committed (a write building its response
-#: before its commit, PLUGIN-UPDATE-OFFLOOP), kept apart: published to
-#: :data:`_EFFECTS` only once the commit succeeds, as a failed commit's
-#: tree version is the next write's.
-_STAGED: contextvars.ContextVar[dict[_EffectKey, _Effect] | None] = (
-    contextvars.ContextVar("documents_staged_effects", default=None)
-)
-
-
-@contextmanager
-def staged_effects() -> Generator[dict[_EffectKey, _Effect]]:
-    """Within it, dry runs are read and kept in the returned dict, not in
-    the shared cache; :func:`publish_effects` it after the commit."""
-    staged: dict[_EffectKey, _Effect] = {}
-    token = _STAGED.set(staged)
-    try:
-        yield staged
-    finally:
-        _STAGED.reset(token)
-
-
-def publish_effects(staged: Mapping[_EffectKey, _Effect]) -> None:
-    """Share the dry runs of a committed tree (:func:`staged_effects`)."""
-    with _EFFECTS_LOCK:
-        _EFFECTS.update(staged)
-        while len(_EFFECTS) > _EFFECTS_MAX:
-            _EFFECTS.popitem(last=False)
-
-
 def _cannot_preview(refused: _Refused | None) -> str:
     """:data:`CANNOT_PREVIEW`, or with the dry run's refusal as its reason."""
     if refused is None:
@@ -1399,19 +1246,10 @@ def _update_effect(
     release, and a hosted row's host (a door's wall) with it. None when the
     row is suppressed (it builds nothing); :class:`_Refused`, with the
     refusal's message, when the dry run is refused."""
-    key = (part.id, part.tree_version, row.id)
-    staged = _STAGED.get()
-    if staged is not None:
-        if key not in staged:
-            staged[key] = None if row.suppressed else _dry_run(part, row, rows)
-        return staged[key]
-    with _EFFECTS_LOCK:
-        if key in _EFFECTS:
-            _EFFECTS.move_to_end(key)
-            return _EFFECTS[key]
-    effect = None if row.suppressed else _dry_run(part, row, rows)
-    publish_effects({key: effect})
-    return effect
+    return cached_effect(
+        (part.id, part.tree_version, row.id),
+        lambda: None if row.suppressed else _dry_run(part, row, rows),
+    )
 
 
 def _dry_run(
@@ -1428,7 +1266,7 @@ def _dry_run(
             row.id,
             envelope,
             parameters,
-            _earlier_from_rows(earlier, parameters=parameters),
+            earlier_from_rows(earlier, parameters=parameters),
             index.of(row.id, parameters),
         )
         stored = load_feature(row)[0]
@@ -1444,7 +1282,7 @@ def _dry_run(
                 host.id,
                 host_envelope,
                 parameters,
-                _earlier_from_rows(
+                earlier_from_rows(
                     [r for r in rows if r.order_index < host.order_index],
                     parameters=parameters,
                 ),
@@ -1528,7 +1366,7 @@ def updated_envelope(
                 details={"feature_id": str(row.id), "pointer": pointer},
             )
     parameters = parameter_values(part.parameters)
-    earlier = _earlier_from_rows(
+    earlier = earlier_from_rows(
         [r for r in rows if r.order_index < row.order_index and r.id != row.id],
         parameters=parameters,
     )
@@ -1601,14 +1439,12 @@ __all__ = [
     "plugin_update_of",
     "plugin_warnings",
     "prepare_custom_write",
-    "publish_effects",
     "reexpand_hosts",
     "reexpand_pickers",
     "reexpand_reordered",
     "refresh_expansions",
     "remap_member_name",
     "router",
-    "staged_effects",
     "stored_host_id",
     "updated_envelope",
 ]

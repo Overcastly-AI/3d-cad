@@ -80,11 +80,9 @@ from documents.custom_features import (
     plugin_update_of,
     plugin_warnings,
     prepare_custom_write,
-    publish_effects,
     reexpand_hosts,
     reexpand_pickers,
     reexpand_reordered,
-    staged_effects,
     stored_host_id,
     updated_envelope,
 )
@@ -97,6 +95,7 @@ from documents.feature_expressions import (
     resolve_for_write,
 )
 from documents.in_context import check_links
+from documents.offer_cache import publish_effects, staged_effects
 from documents.parts import Principal, get_owned_part, section_view_feature_refs
 from documents.ref_backfill import backfill_written_params
 

@@ -21,13 +21,16 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
-from documents import custom_features, expansion, features
+from documents import db, earlier, expansion, features, offer_cache
 from documents.expansion import ExpansionLane, OverBudgetError
+from documents.feature_expressions import load_feature
 from documents.main import DocumentsSettings, build_app
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from loft_wire.features import CustomFeature
 from loft_wire.parts import PRINCIPAL_HEADER
 from py_kit.errors import ServiceOverloadedError
 
@@ -113,7 +116,8 @@ def test_another_request_is_answered_while_update_all_runs(
     waited for the whole update. SQLite only: the part takes 15 writes."""
     big = _Part(client, DECKS)
     small = _Part(client, 1)
-    lane: ExpansionLane = client.app.state.expansion_lane  # pyright: ignore[reportAttributeAccessIssue]
+    app = cast(FastAPI, client.app)
+    lane = cast(ExpansionLane, app.state.expansion_lane)
     done: dict[str, Any] = {}
 
     def update() -> None:
@@ -226,7 +230,7 @@ def test_update_all_past_the_budget_writes_nothing(
     uncommitted = before["tree_version"] + 1
     assert not [
         key
-        for key in custom_features._EFFECTS  # pyright: ignore[reportPrivateUsage]
+        for key in offer_cache.shared_keys()
         if key[0] == uuid.UUID(part.id) and key[1] == uncommitted
     ]
 
@@ -271,3 +275,50 @@ def test_the_budget_is_read_from_the_request_clock(
     assert after["tree_version"] == before["tree_version"]
     assert _stored(after) == _stored(before)
     assert [row["name"] for row in after["features"]] == ["Deck 1"]
+
+
+# --- the lazy earlier features ------------------------------------------------------
+
+
+def test_the_earlier_features_load_as_read_and_match_the_eager_map(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """:class:`documents.earlier.Earlier` has the eager map's keys, order and
+    values, and loads a row only when one of its keys is read, once."""
+    part = _Part(client, 2)
+    rows = [
+        db.Feature(
+            id=uuid.UUID(row["id"]),
+            type=row["feature"]["type"],
+            param_version=row["feature"]["version"],
+            params=row["feature"]["params"],
+            suppressed=False,
+            expressions=None,
+        )
+        for row in part.tree()["features"]
+    ]
+    eager: dict[uuid.UUID, Any] = {}
+    for row in rows:
+        envelope = load_feature(row)[0]
+        eager[row.id] = envelope
+        assert isinstance(envelope, CustomFeature)
+        for member in envelope.params.expansion or []:
+            eager[member.id] = member.feature
+
+    loads: list[uuid.UUID] = []
+
+    def counted(row: db.Feature) -> Any:
+        loads.append(row.id)
+        return load_feature(row)
+
+    monkeypatch.setattr(earlier, "load_feature", counted)
+    lazy = earlier.earlier_from_rows(rows)
+    assert list(lazy) == list(eager) and len(lazy) == len(eager)
+    last_member = list(eager)[-1]
+    assert last_member in lazy and uuid.uuid4() not in lazy
+    assert loads == []
+    assert lazy[last_member] == eager[last_member]
+    assert lazy[rows[1].id] == eager[rows[1].id]
+    assert loads == [rows[1].id]
+    assert dict(lazy) == eager
+    assert loads == [rows[1].id, rows[0].id]
