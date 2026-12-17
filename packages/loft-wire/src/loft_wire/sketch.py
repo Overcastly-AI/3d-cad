@@ -908,6 +908,63 @@ class ConcentricConstraint(BaseModel):
     b: EntityId
 
 
+class OffsetConstraint(LinearDimensionConstraint):
+    """An ASSOCIATIVE offset of a chain of curves (SKETCH-OFFSET-CHAIN).
+
+    SolidWorks' Offset Entities and Fusion 360's Offset: ``entities`` are
+    parallel copies of the chain ``source`` at the distance ``value_mm`` (a
+    driving dimension: it takes an expression and a name like any other), one
+    per source curve in the same order, and they follow the chain on every
+    solve. The offset entities are held fixed by the solver (0 DOF), like a
+    projected entity; the offset pass places them from the solved chain. A
+    source may be a projected entity (the lip case: project the rim, offset
+    it).
+
+    ``source`` is the chain in order, each curve joined end to end to the next
+    (and the last to the first when the chain is closed; a lone circle is a
+    closed chain of one). Lines, arcs and circles only.
+
+    Sides: an OPEN chain offsets to the left of its direction (the first
+    source curve's direction as it runs into the second; a lone line or arc
+    its own start to end); a CLOSED chain offsets OUTWARD. ``flip`` takes the
+    other side. Joins follow SolidWorks and Fusion 360: where two curves meet
+    tangent their offsets still meet; at a sharp corner both offsets are
+    extended or trimmed to where they cross, so a rectangle offsets to a
+    rectangle; an arc offsets to a concentric arc. When the offset cannot be
+    built (an arc or a segment collapses, two offsets never meet, the chain is
+    no longer joined) the offset entities keep their last positions and the
+    solved payload's ``offsets`` says why: the sketch never fails for it.
+    """
+
+    kind: Literal["offset"]
+    source: list[EntityId] = Field(
+        min_length=1,
+        max_length=MAX_SKETCH_ENTITIES,
+        description="The chain to offset, in chain order.",
+    )
+    entities: list[EntityId] = Field(
+        min_length=1,
+        max_length=MAX_SKETCH_ENTITIES,
+        description="The offset curves, one per source curve, in the same order.",
+    )
+    flip: bool = Field(
+        default=False,
+        description="Offset to the other side: right of an open chain, inward "
+        "for a closed one.",
+    )
+
+    @model_validator(mode="after")
+    def _one_per_source(self) -> "OffsetConstraint":
+        if len(self.source) != len(self.entities):
+            raise ValueError("An offset has one curve per source curve")
+        ids = [*self.source, *self.entities]
+        if len(set(ids)) != len(ids):
+            raise ValueError("An offset names each curve once, source or copy")
+        if self.driving is False:
+            raise ValueError("An offset's distance is always driving")
+        return self
+
+
 SketchConstraint = Annotated[
     CoincidentConstraint
     | HorizontalConstraint
@@ -927,7 +984,8 @@ SketchConstraint = Annotated[
     | SymmetricLinesConstraint
     | ConcentricConstraint
     | MidpointConstraint
-    | CollinearConstraint,
+    | CollinearConstraint
+    | OffsetConstraint,
     Field(discriminator="kind"),
 ]
 
@@ -1069,6 +1127,38 @@ class SolvedAngle(SolvedDimensionBase):
     )
 
 
+#: Why an offset could not follow its chain on this solve (SKETCH-OFFSET-CHAIN).
+#: ``collapsed``: an offset arc's radius or an offset segment shrank to nothing
+#: or turned inside out; ``no_corner``: two neighbouring offsets never meet;
+#: ``not_a_chain``: the source curves are no longer joined end to end (or a
+#: circle sits in a longer chain); ``unsupported``: a source is not a line, an
+#: arc or a circle, or an offset curve is not the kind of its source;
+#: ``not_converged``: the chain kept moving after the offsets were placed.
+SketchOffsetReason = Literal[
+    "collapsed", "no_corner", "not_a_chain", "unsupported", "not_converged"
+]
+
+
+class SketchOffsetStatus(BaseModel):
+    """How one offset (an :class:`OffsetConstraint`) followed its chain.
+
+    ``sick`` mirrors a sick projection: the offset curves keep their stored
+    coordinates, the sketch stays solved, and ``reason`` says why.
+    """
+
+    constraint_index: int = Field(
+        description="Index of the offset constraint in the sketch's constraints."
+    )
+    state: Literal["ok", "sick"]
+    reason: SketchOffsetReason | None = Field(
+        default=None, description="Why the offset is sick; None when ok."
+    )
+
+
+def _no_offsets(value: list["SketchOffsetStatus"]) -> bool:
+    return not value
+
+
 class SolvedSketch(BaseModel):
     """Solver output: solved geometry plus diagnosis.
 
@@ -1116,6 +1206,13 @@ class SolvedSketch(BaseModel):
         "in DEGREES. One entry per angle constraint, in input order — the same "
         "`constraint_index` space as `dimensions`, so a UI merges the two lists "
         "by index. Empty for a sketch with no angle dimensions; additive.",
+    )
+    offsets: list[SketchOffsetStatus] = Field(
+        default_factory=list["SketchOffsetStatus"],
+        exclude_if=_no_offsets,
+        description="One status per offset constraint, in constraint order: "
+        "whether its curves followed the chain on this solve, and why not when "
+        "sick. Absent for a sketch with no offsets.",
     )
 
 

@@ -7598,6 +7598,77 @@ export interface components {
             type: "note";
         };
         /**
+         * OffsetConstraint
+         * @description An ASSOCIATIVE offset of a chain of curves (SKETCH-OFFSET-CHAIN).
+         *
+         *     SolidWorks' Offset Entities and Fusion 360's Offset: ``entities`` are
+         *     parallel copies of the chain ``source`` at the distance ``value_mm`` (a
+         *     driving dimension: it takes an expression and a name like any other), one
+         *     per source curve in the same order, and they follow the chain on every
+         *     solve. The offset entities are held fixed by the solver (0 DOF), like a
+         *     projected entity; the offset pass places them from the solved chain. A
+         *     source may be a projected entity (the lip case: project the rim, offset
+         *     it).
+         *
+         *     ``source`` is the chain in order, each curve joined end to end to the next
+         *     (and the last to the first when the chain is closed; a lone circle is a
+         *     closed chain of one). Lines, arcs and circles only.
+         *
+         *     Sides: an OPEN chain offsets to the left of its direction (the first
+         *     source curve's direction as it runs into the second; a lone line or arc
+         *     its own start to end); a CLOSED chain offsets OUTWARD. ``flip`` takes the
+         *     other side. Joins follow SolidWorks and Fusion 360: where two curves meet
+         *     tangent their offsets still meet; at a sharp corner both offsets are
+         *     extended or trimmed to where they cross, so a rectangle offsets to a
+         *     rectangle; an arc offsets to a concentric arc. When the offset cannot be
+         *     built (an arc or a segment collapses, two offsets never meet, the chain is
+         *     no longer joined) the offset entities keep their last positions and the
+         *     solved payload's ``offsets`` says why: the sketch never fails for it.
+         */
+        OffsetConstraint: {
+            /**
+             * Driving
+             * @description Driving/driven flag. None (absent, the default) or True = DRIVING: the value is fed to the solver. False = DRIVEN: excluded from the constraint system; the value is measured back from the solved geometry for display (read-only, never fed as a constraint, so a driven dimension cannot over-constrain). Nullable+None-default (rather than a bare `bool`) keeps it an ADDITIVE optional field: a sketch persisted before it reads as None = driving, and the generated TS client leaves it optional. Read it through `is_driving`, never the raw tri-state.
+             */
+            driving?: boolean | null;
+            /**
+             * Entities
+             * @description The offset curves, one per source curve, in the same order.
+             */
+            entities: string[];
+            /**
+             * Expression
+             * @description Optional math expression over other dimension NAMES (`+ - * / ( )`, unary minus, decimals), e.g. `"width/2"`. When present it SUPERSEDES `value_mm` and the geometry service re-evaluates it each solve. A bare literal dimension leaves this None. Only *driving* dimensions may be referenced; a bad expression / unknown or driven reference / cycle / division-by-zero is a clean `sketch_invalid` error, never a crash. Capped at 256 chars: an expression is a short formula over dimension names (`(width+gap)/2`), never prose, and the cap bounds parser paren-depth (<=128) and evaluator AST-depth (<=128) well under Python's recursion limit, so a hostile deeply-nested / very-long string 422s at request validation BEFORE the recursive-descent parser runs — it can never reach the kernel as an uncaught RecursionError. The parser also carries its own depth guard (defense in depth) should this cap ever be raised.
+             */
+            expression?: string | null;
+            /**
+             * Flip
+             * @description Offset to the other side: right of an open chain, inward for a closed one.
+             * @default false
+             */
+            flip: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "offset";
+            /**
+             * Name
+             * @description Optional stable name so another dimension's `expression` can reference this one. Unique within a sketch (enforced on SketchDefinition). None = unnamed: still solves, just not referenceable.
+             */
+            name?: string | null;
+            /**
+             * Source
+             * @description The chain to offset, in chain order.
+             */
+            source: string[];
+            /**
+             * Value Mm
+             * @description Resolved dimension value (mm). The literal value when `expression` is None; otherwise the last solved/resolved value (the expression supersedes it on the next solve, but a positive placeholder is still required so a pre-solve read has a value).
+             */
+            value_mm: number;
+        };
+        /**
          * OpeningUnitPart
          * @description A member that is part of a bought unit (``MemberMetadata.unit``): the
          *     cut list lists the unit once, as an Each line, on its ``counted`` body
@@ -10917,7 +10988,7 @@ export interface components {
              * Constraints
              * @description The sketch's constraints, bounded by MAX_SKETCH_CONSTRAINTS (work bound, audit G2)
              */
-            constraints: (components["schemas"]["CoincidentConstraint"] | components["schemas"]["HorizontalConstraint"] | components["schemas"]["VerticalConstraint"] | components["schemas"]["DistanceConstraint"] | components["schemas"]["PointDistanceConstraint"] | components["schemas"]["PointLineDistanceConstraint"] | components["schemas"]["RadiusConstraint"] | components["schemas"]["DiameterConstraint"] | components["schemas"]["AngleConstraint"] | components["schemas"]["FixedConstraint"] | components["schemas"]["ParallelConstraint"] | components["schemas"]["PerpendicularConstraint"] | components["schemas"]["TangentConstraint"] | components["schemas"]["EqualConstraint"] | components["schemas"]["SymmetricConstraint"] | components["schemas"]["SymmetricLinesConstraint"] | components["schemas"]["ConcentricConstraint"] | components["schemas"]["MidpointConstraint"] | components["schemas"]["CollinearConstraint"])[];
+            constraints: (components["schemas"]["CoincidentConstraint"] | components["schemas"]["HorizontalConstraint"] | components["schemas"]["VerticalConstraint"] | components["schemas"]["DistanceConstraint"] | components["schemas"]["PointDistanceConstraint"] | components["schemas"]["PointLineDistanceConstraint"] | components["schemas"]["RadiusConstraint"] | components["schemas"]["DiameterConstraint"] | components["schemas"]["AngleConstraint"] | components["schemas"]["FixedConstraint"] | components["schemas"]["ParallelConstraint"] | components["schemas"]["PerpendicularConstraint"] | components["schemas"]["TangentConstraint"] | components["schemas"]["EqualConstraint"] | components["schemas"]["SymmetricConstraint"] | components["schemas"]["SymmetricLinesConstraint"] | components["schemas"]["ConcentricConstraint"] | components["schemas"]["MidpointConstraint"] | components["schemas"]["CollinearConstraint"] | components["schemas"]["OffsetConstraint"])[];
             /**
              * Entities
              * @description The sketch's entities, bounded by MAX_SKETCH_ENTITIES (work bound, audit G2)

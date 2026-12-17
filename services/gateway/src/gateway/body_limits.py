@@ -65,6 +65,7 @@ LARGE_BODY_ROUTES: Final[frozenset[Operation]] = frozenset(
         ("POST", "/api/v1/geometry/sketch/fillet"),
         ("POST", "/api/v1/geometry/sketch/mirror"),
         ("POST", "/api/v1/geometry/sketch/offset"),
+        ("POST", "/api/v1/geometry/sketch/offset-chain"),
         ("POST", "/api/v1/geometry/sketch/trim"),
         ("POST", "/api/v1/parts/{part_id}/features"),
         ("PATCH", "/api/v1/parts/{part_id}/features/{feature_id}"),

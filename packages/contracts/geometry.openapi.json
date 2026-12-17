@@ -8090,6 +8090,99 @@
         "title": "NoteAnnotationParams",
         "type": "object"
       },
+      "OffsetConstraint": {
+        "description": "An ASSOCIATIVE offset of a chain of curves (SKETCH-OFFSET-CHAIN).\n\nSolidWorks' Offset Entities and Fusion 360's Offset: ``entities`` are\nparallel copies of the chain ``source`` at the distance ``value_mm`` (a\ndriving dimension: it takes an expression and a name like any other), one\nper source curve in the same order, and they follow the chain on every\nsolve. The offset entities are held fixed by the solver (0 DOF), like a\nprojected entity; the offset pass places them from the solved chain. A\nsource may be a projected entity (the lip case: project the rim, offset\nit).\n\n``source`` is the chain in order, each curve joined end to end to the next\n(and the last to the first when the chain is closed; a lone circle is a\nclosed chain of one). Lines, arcs and circles only.\n\nSides: an OPEN chain offsets to the left of its direction (the first\nsource curve's direction as it runs into the second; a lone line or arc\nits own start to end); a CLOSED chain offsets OUTWARD. ``flip`` takes the\nother side. Joins follow SolidWorks and Fusion 360: where two curves meet\ntangent their offsets still meet; at a sharp corner both offsets are\nextended or trimmed to where they cross, so a rectangle offsets to a\nrectangle; an arc offsets to a concentric arc. When the offset cannot be\nbuilt (an arc or a segment collapses, two offsets never meet, the chain is\nno longer joined) the offset entities keep their last positions and the\nsolved payload's ``offsets`` says why: the sketch never fails for it.",
+        "properties": {
+          "driving": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Driving/driven flag. None (absent, the default) or True = DRIVING: the value is fed to the solver. False = DRIVEN: excluded from the constraint system; the value is measured back from the solved geometry for display (read-only, never fed as a constraint, so a driven dimension cannot over-constrain). Nullable+None-default (rather than a bare `bool`) keeps it an ADDITIVE optional field: a sketch persisted before it reads as None = driving, and the generated TS client leaves it optional. Read it through `is_driving`, never the raw tri-state.",
+            "title": "Driving"
+          },
+          "entities": {
+            "description": "The offset curves, one per source curve, in the same order.",
+            "items": {
+              "description": "Sketch-local entity id, e.g. 'e1'",
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Entities",
+            "type": "array"
+          },
+          "expression": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional math expression over other dimension NAMES (`+ - * / ( )`, unary minus, decimals), e.g. `\"width/2\"`. When present it SUPERSEDES `value_mm` and the geometry service re-evaluates it each solve. A bare literal dimension leaves this None. Only *driving* dimensions may be referenced; a bad expression / unknown or driven reference / cycle / division-by-zero is a clean `sketch_invalid` error, never a crash. Capped at 256 chars: an expression is a short formula over dimension names (`(width+gap)/2`), never prose, and the cap bounds parser paren-depth (<=128) and evaluator AST-depth (<=128) well under Python's recursion limit, so a hostile deeply-nested / very-long string 422s at request validation BEFORE the recursive-descent parser runs \u2014 it can never reach the kernel as an uncaught RecursionError. The parser also carries its own depth guard (defense in depth) should this cap ever be raised.",
+            "title": "Expression"
+          },
+          "flip": {
+            "default": false,
+            "description": "Offset to the other side: right of an open chain, inward for a closed one.",
+            "title": "Flip",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "offset",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "description": "Dimension reference name: identifier-like, unique per sketch.",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional stable name so another dimension's `expression` can reference this one. Unique within a sketch (enforced on SketchDefinition). None = unnamed: still solves, just not referenceable.",
+            "title": "Name"
+          },
+          "source": {
+            "description": "The chain to offset, in chain order.",
+            "items": {
+              "description": "Sketch-local entity id, e.g. 'e1'",
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Source",
+            "type": "array"
+          },
+          "value_mm": {
+            "description": "Resolved dimension value (mm). The literal value when `expression` is None; otherwise the last solved/resolved value (the expression supersedes it on the next solve, but a positive placeholder is still required so a pre-solve read has a value).",
+            "exclusiveMinimum": 0.0,
+            "title": "Value Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value_mm",
+          "kind",
+          "source",
+          "entities"
+        ],
+        "title": "OffsetConstraint",
+        "type": "object"
+      },
       "OmittedOccurrences": {
         "description": "The occurrences an assembly's export or drawing leaves out, by part.",
         "properties": {
@@ -11044,6 +11137,126 @@
         "title": "SketchArc",
         "type": "object"
       },
+      "SketchChainOffsetRequest": {
+        "description": "Preview (and commit) an associative offset of a chain.\n\n``seed`` is the clicked curve; with ``chain`` (the default) the whole chain\njoined to it is offset, otherwise ``seed`` alone. ``distance_mm`` is the\npositive offset distance; ``flip`` takes the other side (see\n:class:`OffsetConstraint` for the sides).",
+        "properties": {
+          "chain": {
+            "default": true,
+            "description": "Offset the whole chain joined to `seed`.",
+            "title": "Chain",
+            "type": "boolean"
+          },
+          "distance_mm": {
+            "description": "Offset distance (mm).",
+            "exclusiveMinimum": 0.0,
+            "title": "Distance Mm",
+            "type": "number"
+          },
+          "entities": {
+            "description": "The whole sketch's entities (the offset ADDS to them), bounded by MAX_SKETCH_ENTITIES.",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "arc": "#/components/schemas/SketchArc",
+                  "circle": "#/components/schemas/SketchCircle",
+                  "line": "#/components/schemas/SketchLine",
+                  "point": "#/components/schemas/SketchPoint",
+                  "spline": "#/components/schemas/SketchSpline"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SketchPoint"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchLine"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchCircle"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchArc"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchSpline"
+                }
+              ]
+            },
+            "maxItems": 2000,
+            "title": "Entities",
+            "type": "array"
+          },
+          "flip": {
+            "default": false,
+            "description": "Offset to the other side.",
+            "title": "Flip",
+            "type": "boolean"
+          },
+          "seed": {
+            "description": "The clicked curve; must be in `entities`.",
+            "minLength": 1,
+            "title": "Seed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entities",
+          "seed",
+          "distance_mm"
+        ],
+        "title": "SketchChainOffsetRequest",
+        "type": "object"
+      },
+      "SketchChainOffsetResult": {
+        "description": "The new offset curves and the constraint that keeps them associative.\n\nAppend both to the sketch to commit. Ids are fresh and deterministic\n(``f\"{source}.{n}\"``, the single-entity offset's rule), construction\ninherited from each source.",
+        "properties": {
+          "constraint": {
+            "$ref": "#/components/schemas/OffsetConstraint",
+            "description": "The offset constraint: the ordered chain, the new curves, the distance and the side."
+          },
+          "entities": {
+            "description": "The offset curves, one per chain curve, in chain order.",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "arc": "#/components/schemas/SketchArc",
+                  "circle": "#/components/schemas/SketchCircle",
+                  "line": "#/components/schemas/SketchLine",
+                  "point": "#/components/schemas/SketchPoint",
+                  "spline": "#/components/schemas/SketchSpline"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SketchPoint"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchLine"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchCircle"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchArc"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchSpline"
+                }
+              ]
+            },
+            "title": "Entities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entities",
+          "constraint"
+        ],
+        "title": "SketchChainOffsetResult",
+        "type": "object"
+      },
       "SketchChamferRequest": {
         "description": "Input for a sketch **chamfer** (bevel a corner with a straight line).\n\nSame corner contract as :class:`SketchFilletRequest` (``a``/``b`` two\ndistinct line curves present in ``entities``). ``distance`` is the equal\nsetback (mm) measured along each leg from the corner; strictly positive and\nfinite. Both lines are trimmed to their setback points and a straight\nchamfer line is added between them. Errors are the same 422 codes as fillet\n(``sketch_corner_not_found``, ``sketch_corner_too_large`` when ``distance``\nexceeds a leg's available length, ``sketch_degenerate_result``,\n``sketch_target_not_found``, ``sketch_unsupported_entity``).",
         "properties": {
@@ -11775,6 +11988,49 @@
         "title": "SketchOffsetResult",
         "type": "object"
       },
+      "SketchOffsetStatus": {
+        "description": "How one offset (an :class:`OffsetConstraint`) followed its chain.\n\n``sick`` mirrors a sick projection: the offset curves keep their stored\ncoordinates, the sketch stays solved, and ``reason`` says why.",
+        "properties": {
+          "constraint_index": {
+            "description": "Index of the offset constraint in the sketch's constraints.",
+            "title": "Constraint Index",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "collapsed",
+                  "no_corner",
+                  "not_a_chain",
+                  "unsupported",
+                  "not_converged"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the offset is sick; None when ok.",
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "sick"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "constraint_index",
+          "state"
+        ],
+        "title": "SketchOffsetStatus",
+        "type": "object"
+      },
       "SketchParamsV1": {
         "description": "Sketch on a plane \u2014 an origin datum, or a ``datum`` feature (design \u00a72.1).\n\n``plane`` is a :data:`GeomRef`: a :class:`DatumPlaneRef` names one of the\nthree origin datums (XY/XZ/YZ), or a :class:`FeatureRef` points at an earlier\n``datum`` feature (an offset/parallel plane \u2014 docs/design/datum-planes.md).\nThe ``FeatureRef`` variant is now accepted when it resolves to a ``datum``\nfeature (widened in :func:`feature_references` from no acceptable target to\n``{datum}``); the stored shape is unchanged, so this is purely additive \u2014 no\n``param_version`` bump.\n\nExtends :class:`loft_wire.sketch.SketchDefinition` (typed\n``entities``/``constraints`` \u2014 the \u00a71.4 placeholder finalized by the\n\"Sketch model + solver API\" item), so a persisted sketch's params ARE\nvalid solver input: same validation (unique sketch-local entity ids per\ndesign \u00a72.4) on the documents write path and the geometry request path.",
         "properties": {
@@ -11793,6 +12049,7 @@
                   "fixed": "#/components/schemas/FixedConstraint",
                   "horizontal": "#/components/schemas/HorizontalConstraint",
                   "midpoint": "#/components/schemas/MidpointConstraint",
+                  "offset": "#/components/schemas/OffsetConstraint",
                   "parallel": "#/components/schemas/ParallelConstraint",
                   "perpendicular": "#/components/schemas/PerpendicularConstraint",
                   "point_distance": "#/components/schemas/PointDistanceConstraint",
@@ -11862,6 +12119,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/CollinearConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/OffsetConstraint"
                 }
               ]
             },
@@ -12367,6 +12627,14 @@
             "default": "solved_sketch",
             "title": "Kind",
             "type": "string"
+          },
+          "offsets": {
+            "description": "One status per offset constraint, in constraint order: whether its curves followed the chain on this solve, and why not when sick. Absent for a sketch with no offsets.",
+            "items": {
+              "$ref": "#/components/schemas/SketchOffsetStatus"
+            },
+            "title": "Offsets",
+            "type": "array"
           },
           "profile_entities": {
             "description": "Ids of the curves that bound the sketch's profile, in entity order: the exact selection every body feature (extrude, revolve, sweep, loft) builds its profile from, so a live preview stitches the same curves the commit will. Construction entities and points are never in it; a projected curve is in it only where it helps close a region (Fusion 360's rule, QA-PROJECTED-PROFILE).",
@@ -14426,6 +14694,48 @@
           }
         },
         "summary": "Sketch Offset",
+        "tags": [
+          "geometry"
+        ]
+      }
+    },
+    "/api/v1/sketch/offset-chain": {
+      "post": {
+        "description": "Offset a chain associatively (SKETCH-OFFSET-CHAIN): the Offset tool's\npreview and commit, SolidWorks' Offset Entities with \"Select chain\".\n\n**Stateless**: the chain joined to ``seed`` (or ``seed`` alone) offset by\n``distance_mm`` to its default side (left of an open chain, outward for a\nclosed one) or, with ``flip``, the other; the response is the new curves\nand the ``offset`` constraint that keeps them on the chain through every\nsolve. The same kernel function places them on a rebuild. Errors are 422s:\n``sketch_target_not_found``, ``sketch_unsupported_entity`` (a point or a\nspline), ``sketch_degenerate_result`` (the distance collapses a curve or\ntwo offsets never meet).",
+        "operationId": "sketch_offset_chain_api_v1_sketch_offset_chain_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SketchChainOffsetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SketchChainOffsetResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sketch Offset Chain",
         "tags": [
           "geometry"
         ]

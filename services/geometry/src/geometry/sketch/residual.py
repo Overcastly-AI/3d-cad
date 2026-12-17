@@ -92,6 +92,7 @@ from geometry.sketch.schemas import (
     FixedConstraint,
     HorizontalConstraint,
     MidpointConstraint,
+    OffsetConstraint,
     ParallelConstraint,
     PerpendicularConstraint,
     PointDistanceConstraint,
@@ -613,6 +614,8 @@ def constraint_residual(
     and this function sees only the solved geometry.
     """
     match constraint:
+        case OffsetConstraint():
+            return None  # placed around the solve (offset_chain), never by it
         case DimensionConstraint():
             if requested is None:
                 return None

@@ -101,6 +101,8 @@ from loft_wire.sketch_corner import (
     SketchFilletRequest,
 )
 from loft_wire.sketch_offset_mirror import (
+    SketchChainOffsetRequest,
+    SketchChainOffsetResult,
     SketchMirrorRequest,
     SketchMirrorResult,
     SketchOffsetRequest,
@@ -168,6 +170,7 @@ from geometry.sketch import (
     offset_sketch,
     trim_sketch,
 )
+from geometry.sketch.offset_edit import chain_offset_sketch
 from geometry.warm import warm_scheduler, warm_work
 
 router = APIRouter(prefix="/api/v1", tags=["geometry"])
@@ -1005,6 +1008,33 @@ def sketch_offset(request: SketchOffsetRequest) -> SketchOffsetResult:
             exc, code="sketch_offset_failed", action="sketch offset"
         ) from exc
     return SketchOffsetResult(entities=entities)
+
+
+@router.post(
+    "/sketch/offset-chain",
+    dependencies=[ADMISSION_CONTROL],
+)
+def sketch_offset_chain(request: SketchChainOffsetRequest) -> SketchChainOffsetResult:
+    """Offset a chain associatively (SKETCH-OFFSET-CHAIN): the Offset tool's
+    preview and commit, SolidWorks' Offset Entities with "Select chain".
+
+    **Stateless**: the chain joined to ``seed`` (or ``seed`` alone) offset by
+    ``distance_mm`` to its default side (left of an open chain, outward for a
+    closed one) or, with ``flip``, the other; the response is the new curves
+    and the ``offset`` constraint that keeps them on the chain through every
+    solve. The same kernel function places them on a rebuild. Errors are 422s:
+    ``sketch_target_not_found``, ``sketch_unsupported_entity`` (a point or a
+    spline), ``sketch_degenerate_result`` (the distance collapses a curve or
+    two offsets never meet).
+    """
+    try:
+        return chain_offset_sketch(request)
+    except SketchEditError as exc:
+        raise ValidationApiError(str(exc), code=exc.code) from exc
+    except Exception as exc:  # belt and braces — an edit is never a 500
+        raise unexpected_query_failure(
+            exc, code="sketch_offset_failed", action="sketch offset"
+        ) from exc
 
 
 @router.post(
