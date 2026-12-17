@@ -279,6 +279,8 @@ async def duplicate_part(
     copy.materials = remap_ids(source.materials, mapping)
     # Body renames are keyed the same way (BODY-NAMES).
     copy.body_names = remap_ids(source.body_names, mapping)
+    # And so are appearances (APPEARANCE).
+    copy.appearances = remap_ids(source.appearances, mapping)
     for feature in features:
         session.add(
             Feature(

@@ -3191,6 +3191,29 @@ export interface components {
             radius_mm: number;
         };
         /**
+         * BodyAppearance
+         * @description One body's appearance, keyed by the body's identity (multi-body §MB-0).
+         */
+        BodyAppearance: {
+            /**
+             * Base Feature Id
+             * Format: uuid
+             * @description Id of the feature (or plugin member) that created the body
+             */
+            base_feature_id: string;
+            /**
+             * Color
+             * @description The body's sRGB colour, '#rrggbb'. Stored for a named finish too, so a consumer (the STEP writer) needs no copy of the palette.
+             */
+            color: string;
+            /**
+             * Finish
+             * @description The named finish (how the body is shaded), or 'custom'
+             * @enum {string}
+             */
+            finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+        };
+        /**
          * BodyLumpInfo
          * @description Per-body lump count of an evaluated tree (docs/design/multi-body.md §MB-4).
          *
@@ -11373,6 +11396,11 @@ export interface components {
          */
         PartResponse: {
             /**
+             * Appearances
+             * @description The bodies' appearances (APPEARANCE), one per body, keyed by the id of the feature or plugin member that created it. Empty when every body is drawn in the default grey. An entry naming a body the tree no longer makes is inert.
+             */
+            appearances?: components["schemas"]["BodyAppearance"][];
+            /**
              * Body Names
              * @description The user's body renames (BODY-NAMES), one per body, keyed by the id of the feature or plugin member that created it. Empty when no body was renamed. A rename naming a body the tree no longer makes is inert.
              */
@@ -11458,6 +11486,11 @@ export interface components {
          *     evaluate stops applying (see ``materials`` below).
          */
         PartUpdate: {
+            /**
+             * Appearances
+             * @description Replace the part's WHOLE set of body appearances (APPEARANCE): one finish and colour per body, keyed by the id of the feature or plugin member that created it. Omitted/null leaves them untouched; an empty list clears them back to the default grey. Display metadata only: the recorded evaluate stays current.
+             */
+            appearances?: components["schemas"]["BodyAppearance"][] | null;
             /**
              * Body Names
              * @description Replace the part's WHOLE set of body renames (BODY-NAMES): one name per body, keyed by the id of the feature or plugin member that created it. A rename wins over a member body's own name ('Front wall · Stud 3'). Omitted/null leaves them untouched; an empty list clears them. Display metadata only: the recorded evaluate stays current.

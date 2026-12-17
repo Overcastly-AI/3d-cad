@@ -58,6 +58,7 @@ from pydantic import (
     ValidationError,
 )
 
+from loft_wire.appearances import BodyAppearance, BodyAppearanceList
 from loft_wire.body_names import BodyName, BodyNameList
 from loft_wire.expr import MAX_PARAMETERS
 from loft_wire.feature_expressions import EXPRESSIONS_FIELD, FeatureExpressions
@@ -330,6 +331,11 @@ class LoftTree(BaseModel):
     body_names: BodyNameList = Field(
         default_factory=list[BodyName], exclude_if=lambda names: not names
     )
+    #: The bodies' appearances (APPEARANCE), keyed like body renames. Left out
+    #: of the dump while empty, for the same reason.
+    appearances: BodyAppearanceList = Field(
+        default_factory=list[BodyAppearance], exclude_if=lambda entries: not entries
+    )
 
 
 def _utc(value: datetime) -> datetime:
@@ -507,10 +513,12 @@ def _extract_blobs(tree: LoftTree) -> tuple[LoftTree, dict[str, bytes]]:
 
 
 def _canonical_tree(tree: LoftTree) -> LoftTree:
-    """Sort what has no meaningful order (per-body materials and body names)
-    by its key."""
+    """Sort what has no meaningful order (per-body materials, body names and
+    appearances) by its key."""
     names = sorted(tree.body_names, key=lambda body: str(body.base_feature_id))
     tree = tree.model_copy(update={"body_names": names})
+    looks = sorted(tree.appearances, key=lambda body: str(body.base_feature_id))
+    tree = tree.model_copy(update={"appearances": looks})
     if tree.materials is None:
         return tree
     bodies = sorted(tree.materials.bodies, key=lambda body: str(body.base_feature_id))

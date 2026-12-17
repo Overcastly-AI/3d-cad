@@ -1269,6 +1269,29 @@ export interface components {
             radius_mm: number;
         };
         /**
+         * BodyAppearance
+         * @description One body's appearance, keyed by the body's identity (multi-body §MB-0).
+         */
+        BodyAppearance: {
+            /**
+             * Base Feature Id
+             * Format: uuid
+             * @description Id of the feature (or plugin member) that created the body
+             */
+            base_feature_id: string;
+            /**
+             * Color
+             * @description The body's sRGB colour, '#rrggbb'. Stored for a named finish too, so a consumer (the STEP writer) needs no copy of the palette.
+             */
+            color: string;
+            /**
+             * Finish
+             * @description The named finish (how the body is shaded), or 'custom'
+             * @enum {string}
+             */
+            finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+        };
+        /**
          * BodyExtent
          * @description One body's measured size (geometry, ``POST /api/v1/bodies/extents``).
          *
@@ -4714,6 +4737,11 @@ export interface components {
              * @default 0.1
              */
             angular_deflection: number;
+            /**
+             * Appearances
+             * @description The part's body appearances (APPEARANCE): each colours the STEP solids of the body its id created. A body left out carries no colour. EXPORT-only, like `body_names`: a colour is never an input to geometry.
+             */
+            appearances?: components["schemas"]["BodyAppearance"][];
             /**
              * Body Names
              * @description The part's named bodies (BODY-NAMES): each names the STEP solids of the body its id created. A body left out keeps no name of its own. EXPORT-only, like `name`: a name is never an input to geometry.

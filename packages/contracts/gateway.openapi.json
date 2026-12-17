@@ -1013,6 +1013,42 @@
         "title": "BendTableRow",
         "type": "object"
       },
+      "BodyAppearance": {
+        "description": "One body's appearance, keyed by the body's identity (multi-body \u00a7MB-0).",
+        "properties": {
+          "base_feature_id": {
+            "description": "Id of the feature (or plugin member) that created the body",
+            "format": "uuid",
+            "title": "Base Feature Id",
+            "type": "string"
+          },
+          "color": {
+            "description": "The body's sRGB colour, '#rrggbb'. Stored for a named finish too, so a consumer (the STEP writer) needs no copy of the palette.",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "finish": {
+            "description": "The named finish (how the body is shaded), or 'custom'",
+            "enum": [
+              "plastic",
+              "aluminium",
+              "steel",
+              "rubber",
+              "custom"
+            ],
+            "title": "Finish",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_feature_id",
+          "finish",
+          "color"
+        ],
+        "title": "BodyAppearance",
+        "type": "object"
+      },
       "BodyLumpInfo": {
         "description": "Per-body lump count of an evaluated tree (docs/design/multi-body.md \u00a7MB-4).\n\nThe whole-part aggregate ``properties.topology.shells`` cannot tell a\ndisjoint-union / multi-solid-import body (one body, several disjoint LUMPS)\nfrom a single-lump body: a sealed hollow inflates the shell count, and the\naggregate sums across every body. This per-body entry carries the honest\nlump count so a consumer (the Bodies panel) can flag a multi-lump body.\n\n``base_feature_id`` is the body's identity \u2014 the id of the feature that\nCREATED it (\u00a7MB-0 Decision 1), the same key ``EvaluationState.bodies`` uses \u2014\nso a caller maps the count back to the body/row it names. ``lumps`` is the\nnumber of disjoint connected solids (``>= 1``; a single-lump body reports\n``1``), counted by ``geometry.kernel.lumps.lump_count``.",
         "properties": {
@@ -14210,6 +14246,14 @@
       "PartResponse": {
         "description": "A part as stored \u2014 identity, ownership, unit, timestamps, rebuild health.\n\nThe feature tree itself is not inlined here (it is its own\n``GET /parts/{id}/features`` response, docs/design/feature-tree.md); what\nIS here is the fixed-size last-evaluate record (\u00a74.4a) so a register can\ntell the truth about a whole drawer of parts in one query \u2014 five scalars per\nrow, never per-feature or per-sheet growth.",
         "properties": {
+          "appearances": {
+            "description": "The bodies' appearances (APPEARANCE), one per body, keyed by the id of the feature or plugin member that created it. Empty when every body is drawn in the default grey. An entry naming a body the tree no longer makes is inert.",
+            "items": {
+              "$ref": "#/components/schemas/BodyAppearance"
+            },
+            "title": "Appearances",
+            "type": "array"
+          },
           "body_names": {
             "description": "The user's body renames (BODY-NAMES), one per body, keyed by the id of the feature or plugin member that created it. Empty when no body was renamed. A rename naming a body the tree no longer makes is inert.",
             "items": {
@@ -14367,6 +14411,22 @@
       "PartUpdate": {
         "description": "Rename, re-unit and/or re-material a part. Bumps ``tree_version`` (any\ndocument edit bumps \u2014 the feature-tree.md \u00a71.2 pattern applied to the part\nheader).\n\nEvery mutable field is optional; at least one must be provided. Changing\nthe display unit is a document edit (docs/design/units.md \u00a7U1) \u2014 it does\nNOT convert any stored ``*_mm`` value, only relabels how they render.\nChanging the material does more: mass is derived from it, so the recorded\nevaluate stops applying (see ``materials`` below).",
         "properties": {
+          "appearances": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BodyAppearance"
+                },
+                "maxItems": 1500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replace the part's WHOLE set of body appearances (APPEARANCE): one finish and colour per body, keyed by the id of the feature or plugin member that created it. Omitted/null leaves them untouched; an empty list clears them back to the default grey. Display metadata only: the recorded evaluate stays current.",
+            "title": "Appearances"
+          },
           "body_names": {
             "anyOf": [
               {

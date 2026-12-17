@@ -339,6 +339,42 @@
         "title": "BendTableRow",
         "type": "object"
       },
+      "BodyAppearance": {
+        "description": "One body's appearance, keyed by the body's identity (multi-body \u00a7MB-0).",
+        "properties": {
+          "base_feature_id": {
+            "description": "Id of the feature (or plugin member) that created the body",
+            "format": "uuid",
+            "title": "Base Feature Id",
+            "type": "string"
+          },
+          "color": {
+            "description": "The body's sRGB colour, '#rrggbb'. Stored for a named finish too, so a consumer (the STEP writer) needs no copy of the palette.",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "finish": {
+            "description": "The named finish (how the body is shaded), or 'custom'",
+            "enum": [
+              "plastic",
+              "aluminium",
+              "steel",
+              "rubber",
+              "custom"
+            ],
+            "title": "Finish",
+            "type": "string"
+          }
+        },
+        "required": [
+          "base_feature_id",
+          "finish",
+          "color"
+        ],
+        "title": "BodyAppearance",
+        "type": "object"
+      },
       "BodyExtent": {
         "description": "One body's measured size (geometry, ``POST /api/v1/bodies/extents``).\n\n``extents_mm`` is the body's exact extent along the three axes of its own\nframe (the normals of its two largest perpendicular planar faces, else its\nprincipal axes of inertia), longest first. For a straight member that is\nits length and its section, whatever its orientation in the part.",
         "properties": {
@@ -5275,6 +5311,15 @@
             "minimum": 0.01,
             "title": "Angular Deflection",
             "type": "number"
+          },
+          "appearances": {
+            "description": "The part's body appearances (APPEARANCE): each colours the STEP solids of the body its id created. A body left out carries no colour. EXPORT-only, like `body_names`: a colour is never an input to geometry.",
+            "items": {
+              "$ref": "#/components/schemas/BodyAppearance"
+            },
+            "maxItems": 1500,
+            "title": "Appearances",
+            "type": "array"
           },
           "body_names": {
             "description": "The part's named bodies (BODY-NAMES): each names the STEP solids of the body its id created. A body left out keeps no name of its own. EXPORT-only, like `name`: a name is never an input to geometry.",

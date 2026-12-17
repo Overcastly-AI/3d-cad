@@ -33,6 +33,7 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Response
+from loft_wire.appearances import solid_colors
 
 # Media types, filename rule, and the shared OpenAPI responses blocks live in
 # py-kit (single source of truth, shared with the gateway proxy).
@@ -1179,6 +1180,14 @@ def export_tree(request: ExportTreeRequest) -> Response:
                     for body in evaluation.result.bodies
                 ],
                 request.body_names,
+            ),
+            # APPEARANCE: each body's colour on its solids, the same way.
+            solid_colors=solid_colors(
+                [
+                    (body.base_feature_id, body.lumps)
+                    for body in evaluation.result.bodies
+                ],
+                request.appearances,
             ),
         )
     except (MeshExportNotManifoldError, MeshExportTooDenseError) as exc:

@@ -82,6 +82,7 @@ from documents.custom_features import (
 from documents.duplicate import remap_ids, taken_names
 from documents.expansion import off_loop
 from documents.features import (
+    part_appearances,
     part_body_names,
     part_materials,
     reject_import_with_prior_body,
@@ -154,6 +155,7 @@ async def build_loft_tree(session: AsyncSession, part: db.Part) -> LoftTree:
         features=features,
         parameters=stored_parameters(part),
         body_names=part_body_names(part),
+        appearances=part_appearances(part),
     )
 
 
@@ -415,6 +417,10 @@ def remap_tree(tree: LoftTree, mapping: dict[str, str]) -> LoftTree:
                 body.model_copy(update={"base_feature_id": new(body.base_feature_id)})
                 for body in tree.body_names
             ],
+            "appearances": [
+                body.model_copy(update={"base_feature_id": new(body.base_feature_id)})
+                for body in tree.appearances
+            ],
         }
     )
 
@@ -548,6 +554,10 @@ async def import_loft(
         materials=materials,
         body_names=remap_ids(
             [body.model_dump(mode="json") for body in tree.body_names], mapping
+        )
+        or None,
+        appearances=remap_ids(
+            [body.model_dump(mode="json") for body in tree.appearances], mapping
         )
         or None,
         parameters=parameters,

@@ -30,6 +30,7 @@ from pydantic import (
 )
 
 from loft_wire import extrude_extent as extents
+from loft_wire.appearances import BodyAppearance, BodyAppearanceList
 from loft_wire.body_names import BodyName, BodyNameList
 from loft_wire.body_types import (
     BASE_BODY_AFFECTING_FEATURE_TYPES as BASE_BODY_AFFECTING_FEATURE_TYPES,
@@ -3044,6 +3045,14 @@ class ExportTreeRequest(EvaluateTreeRequest):
         description="The part's named bodies (BODY-NAMES): each names the STEP "
         "solids of the body its id created. A body left out keeps no name of its "
         "own. EXPORT-only, like `name`: a name is never an input to geometry.",
+    )
+    appearances: BodyAppearanceList = Field(
+        default_factory=list[BodyAppearance],
+        exclude_if=lambda entries: not entries,
+        description="The part's body appearances (APPEARANCE): each colours the "
+        "STEP solids of the body its id created. A body left out carries no "
+        "colour. EXPORT-only, like `body_names`: a colour is never an input to "
+        "geometry.",
     )
 
 
