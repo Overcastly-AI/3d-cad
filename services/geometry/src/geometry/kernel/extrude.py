@@ -79,6 +79,12 @@ from geometry.kernel.healing import (
     measured_solid,
     shape_volume,
 )
+from geometry.kernel.local_boolean import (
+    LocalBoolean,
+    local_boolean,
+    local_enabled,
+    merged_solids,
+)
 from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.profile_edges import profile_entities
@@ -615,6 +621,8 @@ def combine_body_measured(
     *,
     reaches: bool | None = None,
     body_volume: float | None = None,
+    local: LocalBoolean | None = None,
+    try_local: bool = True,
 ) -> MeasuredBody:
     """Boolean *tool* against *body*; returns the new body, LUMP-COUNT-PRESERVING.
 
@@ -656,6 +664,15 @@ def combine_body_measured(
     returned :class:`~geometry.kernel.boolean_guard.MeasuredBody` carries the
     result's, for the next boolean.
 
+    A single-solid body is first tried LOCALLY
+    (:func:`~geometry.kernel.local_boolean.local_boolean`, PERF-REBUILD-LOCAL):
+    only the faces near the tool go through OCCT's General Fuse, and the result
+    is merged as build123d's boolean merges. Any case that is not the plain one
+    falls back to the whole-body boolean below, unchanged. *local* is that
+    result when the caller already computed it (the Hole, which measures its
+    pocket from it); *try_local* ``False`` skips the attempt (the caller's own
+    attempt already fell back).
+
     Raises:
         BooleanError: the kernel boolean failed, produced no solid (e.g. a cut
             that consumed the whole body), or changed the lump count (an add that
@@ -668,8 +685,19 @@ def combine_body_measured(
         assert operation == "add", "cut without a body is handled by the caller"
         return MeasuredBody(tool, shape_volume(tool))
 
+    lump_count = len(body.solids())
+    if (
+        local is None
+        and try_local
+        and lump_count == 1
+        and isinstance(body, Solid)
+        and local_enabled()
+    ):
+        local = local_boolean(body, tool, "fuse" if operation == "add" else "cut")
     if reaches is None and operation == "cut":
-        reaches = removal_reaches_body(body, [tool])
+        # A local cut exists only where the tool's pieces bound material it
+        # removes (the common holds a solid); otherwise ask as before.
+        reaches = local is not None or removal_reaches_body(body, [tool])
     if operation == "cut" and not reaches:
         raise CutRemovedNothingError(
             "This cut removed no material: the profile lies off the body (beside "
@@ -678,13 +706,14 @@ def combine_body_measured(
             "resize the profile so it overlaps the body."
         )
 
-    lump_count = len(body.solids())
     guarded = "union" if operation == "add" else "subtract"
 
     def attempt(fuzzy: float | None) -> tuple[BodyShape, BodyReading]:
         try:
             if fuzzy is not None:
                 solids = fuzzy_boolean_solids(body, tool, guarded, fuzzy)
+            elif local is not None:
+                solids = merged_solids(local)
             else:
                 # fuse/cut signatures carry Shape[Unknown] type params upstream
                 # (same gap tessellate.py documents for export_gltf) — scoped

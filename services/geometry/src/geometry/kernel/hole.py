@@ -64,6 +64,7 @@ from OCP.ShapeAnalysis import ShapeAnalysis_ShapeTolerance
 
 from geometry.kernel.boolean_guard import MeasuredBody
 from geometry.kernel.extrude import combine_body_measured
+from geometry.kernel.local_boolean import local_boolean, local_enabled
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.properties import volume_properties
 from geometry.kernel.types import BodyShape
@@ -159,6 +160,19 @@ def _cut_drill(
     *body_volume* is *body*'s volume when known, for the boolean integrity guard
     (:mod:`geometry.kernel.boolean_guard`).
     """
+    local = None
+    if isinstance(body, Solid) and local_enabled():
+        local = local_boolean(body, tool, "cut")
+    if local is not None and local.pocket is not None:
+        # PERF-REBUILD-LOCAL: the local cut's own pieces bound body ∩ tool,
+        # the faces OCCT's common would build, so the pocket costs no second
+        # whole-body boolean. Its existence already answers "reaches".
+        pocket = _pocket_of(Solid(local.pocket))
+        result = combine_body_measured(
+            body, tool, "cut", reaches=True, body_volume=body_volume, local=local
+        )
+        return result, pocket[0], pocket[1]
+
     pocket: tuple[float, float] | None = None
     measured = True
     try:
@@ -168,7 +182,7 @@ def _cut_drill(
     if measured and pocket is None:
         raise off_body
     result = combine_body_measured(
-        body, tool, "cut", reaches=True, body_volume=body_volume
+        body, tool, "cut", reaches=True, body_volume=body_volume, try_local=False
     )
     if not measured:
         pocket = _pocket(body, tool)
@@ -188,7 +202,11 @@ def _pocket(body: BodyShape, tool: Solid) -> tuple[float, float] | None:
     solids = [] if common is None else list(common.solids())
     if not solids:
         return None
-    pocket = solids[0] if len(solids) == 1 else Compound(children=solids)
+    return _pocket_of(solids[0] if len(solids) == 1 else Compound(children=solids))
+
+
+def _pocket_of(pocket: BodyShape) -> tuple[float, float]:
+    """``(volume, largest sub-shape tolerance)`` of a pocket solid."""
     tolerance = ShapeAnalysis_ShapeTolerance().Tolerance(pocket.wrapped, 1)
     return volume_properties(pocket).volume, float(tolerance)
 

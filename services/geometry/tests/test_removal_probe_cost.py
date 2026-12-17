@@ -11,6 +11,12 @@ booleans per hole, two per cut, 20 % of the rebuild. Now:
 * a Hole computes its common ONCE and uses it for both the reach answer and the
   pocket measurement.
 
+Since PERF-REBUILD-LOCAL (RESEARCH §15b) a single-solid cut or add first
+runs LOCALLY (:mod:`geometry.kernel.local_boolean`): no whole-body boolean at
+all, and a Hole reads its pocket from the same local pieces. The counts below
+pin both paths: the local one, and with ``LOFT_LOCAL_BOOLEAN=0`` the
+whole-body path every refused local case still takes.
+
 The gates below pin those as COUNTS of OCCT boolean operations (never a
 wall-clock, which a loaded runner makes flaky), plus the certificate's
 soundness: it may only ever say "reaches" where the boolean says so too.
@@ -49,6 +55,12 @@ def _builders() -> Any:
 
 
 @pytest.fixture
+def whole_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The whole-body path: the local boolean switched off."""
+    monkeypatch.setenv("LOFT_LOCAL_BOOLEAN", "0")
+
+
+@pytest.fixture
 def booleans(monkeypatch: pytest.MonkeyPatch) -> Iterator[Counter[str]]:
     """Every build123d boolean, counted by its OCCT operation class name."""
     seen: Counter[str] = Counter()
@@ -76,7 +88,18 @@ def _top_plane(body: Solid) -> Plane:
 # --- the counts ---------------------------------------------------------------
 
 
-def test_a_hole_runs_one_common_and_one_cut(booleans: Counter[str]) -> None:
+def test_a_hole_runs_no_whole_body_boolean(booleans: Counter[str]) -> None:
+    body = _plate()
+    plane = _top_plane(body)
+    booleans.clear()
+    bore_hole(body, plane, (0.0, 0.0, 10.0), 5.0, through_all=False, depth_mm=4.0)
+    assert booleans == Counter()
+
+
+@pytest.mark.usefixtures("whole_body")
+def test_a_whole_body_hole_runs_one_common_and_one_cut(
+    booleans: Counter[str],
+) -> None:
     body = _plate()
     plane = _top_plane(body)
     booleans.clear()
@@ -84,6 +107,25 @@ def test_a_hole_runs_one_common_and_one_cut(booleans: Counter[str]) -> None:
     assert booleans == Counter({"BRepAlgoAPI_Common": 1, "BRepAlgoAPI_Cut": 1})
 
 
+def test_a_counterbore_runs_no_whole_body_boolean(booleans: Counter[str]) -> None:
+    body = _plate()
+    plane = _top_plane(body)
+    drilled = bore_hole(
+        body, plane, (0.0, 0.0, 10.0), 5.0, through_all=True, depth_mm=None
+    )
+    booleans.clear()
+    cut_counterbore(
+        drilled,
+        plane,
+        (0.0, 0.0, 10.0),
+        bore_diameter_mm=5.0,
+        cbore_diameter_mm=9.0,
+        cbore_depth_mm=3.0,
+    )
+    assert booleans == Counter()
+
+
+@pytest.mark.usefixtures("whole_body")
 def test_a_counterbored_hole_runs_one_common_per_cut(booleans: Counter[str]) -> None:
     body = _plate()
     plane = _top_plane(body)
@@ -102,6 +144,15 @@ def test_a_counterbored_hole_runs_one_common_per_cut(booleans: Counter[str]) -> 
     assert booleans == Counter({"BRepAlgoAPI_Common": 1, "BRepAlgoAPI_Cut": 1})
 
 
+def test_an_embedded_pocket_cut_runs_no_whole_body_boolean(
+    booleans: Counter[str],
+) -> None:
+    pocket = Solid(Box(10, 8, 3).moved(Pos(0, 0, 8.5)).wrapped)
+    combine_body(_plate(), pocket, "cut")
+    assert booleans == Counter()
+
+
+@pytest.mark.usefixtures("whole_body")
 def test_an_embedded_pocket_cut_runs_no_common(booleans: Counter[str]) -> None:
     pocket = Solid(Box(10, 8, 3).moved(Pos(0, 0, 8.5)).wrapped)
     combine_body(_plate(), pocket, "cut")
@@ -117,6 +168,18 @@ def test_a_cut_beside_the_body_is_still_refused_by_the_boolean(
     assert booleans == Counter({"BRepAlgoAPI_Common": 1})
 
 
+def test_the_tray_rebuild_runs_no_common(booleans: Counter[str]) -> None:
+    """The local path: every hole of the tray measures its pocket from its
+    local cut's own pieces, and no cut or add needs a probe."""
+    request = EvaluateTreeRequest.model_validate(_builders().housing_tree(29))
+    reset_rebuild_cache()
+    booleans.clear()
+    evaluation = evaluate_tree(request)
+    assert all(result.status == "ok" for result in evaluation.result.features)
+    assert booleans["BRepAlgoAPI_Common"] == 0
+
+
+@pytest.mark.usefixtures("whole_body")
 def test_the_tray_rebuild_runs_one_common_per_hole_and_none_per_cut(
     booleans: Counter[str],
 ) -> None:
