@@ -4678,7 +4678,10 @@ skip I, O, Q (ASME Y14.3).
   axis between them crosses no material (a cross bore that splits the wall
   is still one hole; blind holes with material between are two). The picked
   rim must lie on the bore's span. THRU: the exact line/solid common of the
-  axis meets no material past either end. DEEP: one end open, and walking
+  axis, and of eight lines at 0.99 r round the wall, meets no material past
+  either end (the centreline alone called a counterbore floor or a step down
+  an exit). A flat step facing back up the bore closes that end: a
+  counterbore made by cuts reads as its own blind hole, Ø10 x 10 DEEP. DEEP: one end open, and walking
   the faces from the other finds a flat floor the axis meets, a coaxial
   drill-point cone (depth to the shoulder) or a coaxial corner fillet into a
   flat floor (depth to the floor); the open end must be a plain flat mouth.
@@ -4686,7 +4689,10 @@ skip I, O, Q (ASME Y14.3).
   slanted mouth) is refused. A Hole feature's bore (named
   `<id>:hole:<n>:wall`) reads the feature's Ø, depth and type, as the Hole
   Wizard callout does (a counterbored hole's depth is from the face), only
-  while the geometry agrees; a later edit that changed it is refused. The
+  while the geometry agrees; a later edit that changed it is refused. Its
+  recess rides along ("Ø6.6 THRU, CBORE Ø11 x 6.4 DEEP", "Ø6 THRU, CSK Ø12 x
+  90°", one line, ASME words), and a counterbore or countersink rim
+  (`cbore_wall` / `csink_cone`) reads the same callout as the bore's rim. The
   count is bores of equal radius on a parallel axis that each read the same
   callout. (Rejected: the old rules, a probe past the end and "a wall
   neighbour reaches the axis", printed THRU for a filleted floor and 2X for
