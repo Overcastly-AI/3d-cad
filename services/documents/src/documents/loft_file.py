@@ -80,6 +80,7 @@ from documents.custom_features import (
     remap_member_name,
 )
 from documents.duplicate import remap_ids, taken_names
+from documents.expansion import off_loop
 from documents.features import (
     part_body_names,
     part_materials,
@@ -129,7 +130,8 @@ async def build_loft_tree(session: AsyncSession, part: db.Part) -> LoftTree:
     features: list[LoftTreeFeature] = []
     # A custom feature carries the expansion THIS server builds, so the file
     # rebuilds on a server without its plugin (RESEARCH §23).
-    for row, params in zip(rows, refresh_expansions(part, rows), strict=True):
+    refreshed = await off_loop(refresh_expansions, part, rows)
+    for row, params in zip(rows, refreshed, strict=True):
         envelope = AUTHORED_FEATURES.load(
             row.type, row.param_version, params, suppressed=row.suppressed
         )

@@ -57,10 +57,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import db, history
+from documents.expansion import check_budget
 from documents.features import (
+    commit_with_tree,
     ensure_fresh,
     reject_restore_feature_orphans,
-    tree_response,
 )
 from documents.loft_file import (
     build_loft_tree,
@@ -167,6 +168,7 @@ async def save_version(
         ),
     )
     session.add(row)
+    check_budget("Saving the version")
     await session.commit()
     _logger.info(
         "part_version_saved",
@@ -320,7 +322,7 @@ async def restore_version(
     await reject_restore_feature_orphans(session, owner_id, part)
     await history.PART_HISTORY.record(session, part, pre_op)
     part.tree_version += 1
-    await session.commit()
+    tree = await commit_with_tree(session, part, "Restoring the version")
     _logger.info(
         "part_version_restored",
         part_id=str(part.id),
@@ -328,4 +330,4 @@ async def restore_version(
         history_cursor=part.history_cursor,
         tree_version=part.tree_version,
     )
-    return await tree_response(session, part)
+    return tree
