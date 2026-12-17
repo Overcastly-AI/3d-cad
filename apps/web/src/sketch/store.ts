@@ -399,18 +399,11 @@ export interface SketchState {
   /** Transient confirmation after an edit ("Trimmed. 2 constraints removed."). */
   editNote: string | null;
   /**
-   * The target whose signed offset distance the inline editor is collecting.
-   * Set when the Offset tool clicks a curve; cleared when the editor arms the
-   * request (`armOffset`) or is dismissed (`cancelOffset`).
+   * The open Offset panel (SKETCH-OFFSET-CHAIN): the clicked curve whose chain
+   * it offsets, or with `edit` the index of the offset constraint it edits.
+   * The panel (`OffsetChainLayer`) owns the preview; Escape closes it.
    */
-  offsetDraft: { target: string } | null;
-  /**
-   * A pending offset the editor armed once the user confirmed a distance;
-   * PartPage owns the network effect that consumes it (the store stays
-   * side-effect-free). The `nonce` lets that effect fire exactly once. Unlike
-   * `edit`, offset ADDS geometry — the result is APPENDED, never swapped.
-   */
-  offset: { target: string; distance: number; nonce: number } | null;
+  offsetDraft: { target: string; edit?: number } | null;
   /**
    * The Mirror tool's two-phase draft: first collect the entities to reflect
    * (`targets`), then pick the axis line. Null unless the Mirror tool is armed.
@@ -556,14 +549,14 @@ export interface SketchState {
    * `target` null means the click missed every curve — a hint, no editor.
    */
   beginOffset: (target: string | null) => void;
-  /** Confirm the offset editor with a validated signed distance (mm). */
-  armOffset: (distanceMm: number) => void;
-  /** Dismiss the offset editor without offsetting. */
+  /** Dismiss the offset panel without offsetting. */
   cancelOffset: () => void;
-  /** Apply an offset result: APPEND the new offset entity/entities, re-solve. */
-  applyOffsetResult: (entities: readonly SketchEntity[]) => void;
-  /** Fail the in-flight offset with a surfaced message. */
-  failOffset: (message: string) => void;
+  /** Commit the offset panel: the sketch's new entities and constraints. */
+  applyOffsetResult: (
+    entities: readonly SketchEntity[],
+    constraints: readonly SketchConstraint[],
+    note: string,
+  ) => void;
   /**
    * Toggle an entity into/out of the mirror target set (targets phase).
    * `id` null means the click missed every curve — a hint, no change.
@@ -638,7 +631,7 @@ export interface SketchState {
   /** Redo the last undone sketch edit (cleared the moment you draw again). */
   redo: () => void;
   /** Project a picked body edge (anchored at its body feature) into the sketch. */
-  projectEdge: (edge: OverlayEdge, anchorFeatureId: string) => void;
+  projectEdge: (edge: OverlayEdge | readonly OverlayEdge[], at: string) => void;
   /** BREAK LINK on the selected projected entities: geometry kept, link gone. */
   breakLink: () => void;
   /** Bind the session to its persisted feature (first save). */
@@ -721,7 +714,6 @@ const INITIAL = {
   editBusy: false,
   editNote: null,
   offsetDraft: null,
-  offset: null,
   mirror: null,
   mirrorRequest: null,
   corner: null,
@@ -1549,52 +1541,18 @@ const createSketchState = (
     });
   },
 
-  armOffset: (distanceMm) => {
-    const { offsetDraft } = get();
-    // Guard the sign convention at the store edge too: zero collapses the
-    // request to the backend's `sketch_offset_zero_distance` — reject it here.
-    if (
-      offsetDraft === null ||
-      !Number.isFinite(distanceMm) ||
-      distanceMm === 0
-    ) {
-      return;
-    }
-    set({
-      offset: {
-        target: offsetDraft.target,
-        distance: distanceMm,
-        nonce: nextRequestNonce(),
-      },
-      offsetDraft: null,
-      editBusy: true,
-      hint: null,
-      editNote: null,
-    });
-  },
-
   cancelOffset: () => set({ offsetDraft: null }),
 
-  applyOffsetResult: (added) => {
-    const { offset, entities, revision } = get();
-    if (offset === null) return;
-    // Offset ADDS: append the new offset entity/entities (fresh backend ids,
-    // source unchanged). No constraint reconciliation — nothing was deleted or
-    // split, so no existing reference can dangle. The revision bump re-solves.
-    const count = added.length;
-    set({
-      entities: [...entities, ...added],
-      revision: revision + 1,
-      offset: null,
-      editBusy: false,
-      editNote:
-        count === 1 ? "Offset added." : `Offset added. ${count} entities.`,
+  applyOffsetResult: (entities, constraints, editNote) =>
+    set((state) => ({
+      entities: [...entities],
+      constraints: [...constraints],
+      userConstrained: true,
+      revision: state.revision + 1,
+      offsetDraft: null,
+      editNote,
       hoverPick: null,
-    });
-  },
-
-  failOffset: (message) =>
-    set({ offset: null, offsetDraft: null, editBusy: false, hint: message }),
+    })),
 
   toggleMirrorTarget: (id) => {
     const { mirror } = get();
@@ -1899,7 +1857,7 @@ const createSketchState = (
 
   projectEdge: (edge, anchorFeatureId) => {
     const next = projectEdgeTransition(get(), edge, anchorFeatureId);
-    if (next !== null) set({ hint: null, ...next });
+    if (next !== null) set({ ...next });
   },
   breakLink: () => set({ hint: null, ...breakLinkTransition(get()) }),
 

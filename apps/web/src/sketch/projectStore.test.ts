@@ -70,6 +70,31 @@ describe("the Project tool", () => {
     expect(store().entities).toHaveLength(0);
   });
 
+  it("projects a face's loop as ONE edit, skipping what is already in", () => {
+    const loop = [
+      RIM,
+      line(v(60, -40, 35), v(60, 40, 35)),
+      line(v(60, 40, 35), v(-60, 40, 35)),
+      line(v(-60, 40, 35), v(-60, -40, 35)),
+    ];
+    store().projectEdge(RIM, ANCHOR);
+    const before = store().revision;
+    const past = store().past.length;
+    store().projectEdge(loop, ANCHOR);
+    expect(store().entities).toHaveLength(4);
+    expect(store().entities.every(isProjected)).toBe(true);
+    expect(store().revision).toBe(before + 1);
+    expect(store().past.length).toBe(past + 1);
+    expect(store().hint).toBeNull();
+    store().undo();
+    expect(store().entities).toHaveLength(1);
+    // The whole loop again: nothing new, and it says why.
+    store().redo();
+    store().projectEdge(loop, ANCHOR);
+    expect(store().entities).toHaveLength(4);
+    expect(store().hint).toMatch(/already projected/);
+  });
+
   it("refuses the same edge twice, and a spline, in words", () => {
     store().projectEdge(RIM, ANCHOR);
     store().projectEdge(RIM, ANCHOR);

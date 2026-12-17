@@ -53,6 +53,8 @@ export {
   type SolvedReadout,
 } from "./readouts";
 import { readoutIn, type SolvedReadout } from "./readouts";
+import { measuredLength, measuredRadius } from "./measured";
+import { sameIds } from "./offsetChain";
 
 /** Constraint verbs — the keyboard-first strip actions. */
 export type ConstraintAction =
@@ -202,6 +204,8 @@ export function constraintEntityRefs(constraint: SketchConstraint): string[] {
     case "point_distance":
     case "point_line_distance":
       return pointDimensionRefs(constraint);
+    case "offset": // its chain and its copies (offsetChain.ts)
+      return [...constraint.source, ...constraint.entities];
   }
 }
 
@@ -657,6 +661,8 @@ export function sameConstraint(
       const other = b as typeof a;
       return sameRef(a.point, other.point) && a.line === other.line;
     }
+    case "offset": // one offset per copy set
+      return sameIds(a.entities, (b as typeof a).entities);
     // symmetric ties two points about a line: same axis, and the same
     // (unordered) point pair.
     case "symmetric": {
@@ -669,22 +675,6 @@ export function sameConstraint(
     }
   }
 }
-
-const measuredLength = (entity: SketchEntity): number =>
-  entity.kind === "line"
-    ? Math.hypot(entity.end.x - entity.start.x, entity.end.y - entity.start.y)
-    : 0;
-
-const measuredRadius = (entity: SketchEntity): number => {
-  if (entity.kind === "circle") return entity.radius;
-  if (entity.kind === "arc") {
-    return Math.hypot(
-      entity.start.x - entity.center.x,
-      entity.start.y - entity.center.y,
-    );
-  }
-  return 0;
-};
 
 /** The typed value already on a dimension constraint, in its own unit. */
 export interface PriorDimension {

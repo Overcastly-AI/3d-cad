@@ -177,8 +177,9 @@ const TOOLS: ReadonlyArray<{
 /**
  * The modify (clean-up) tools — the "draw rough, then tidy" set. Trim cuts a
  * curve at its intersections and deletes the picked piece; Extend grows the
- * picked end to the nearest neighbor; Offset adds a parallel copy at a signed
- * distance (the rib/web/wall-profile move); Mirror reflects a selection about a
+ * picked end to the nearest neighbor; Offset adds a copy of the clicked curve's
+ * chain at a driving distance that follows the chain (SKETCH-OFFSET-CHAIN, the
+ * rib/web/wall/lip move); Mirror reflects a selection about a
  * line; Fillet rounds and Chamfer bevels the corner two lines share. All arm
  * like draw tools (empty selection), then the next click(s) on a curve do the
  * edit.
@@ -208,7 +209,7 @@ const MODIFY_TOOLS: ReadonlyArray<{
     tool: "offset",
     label: "Offset",
     keyHint: "F",
-    name: "Offset tool (F) — click a curve, then set a signed distance to add a parallel copy",
+    name: "Offset tool (F) — click a curve to offset its chain; type the distance, Flip for the other side",
     icon: <OffsetIcon />,
   },
   {

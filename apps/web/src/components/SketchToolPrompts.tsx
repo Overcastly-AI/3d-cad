@@ -9,7 +9,9 @@ import { useSketchStore } from "../sketch/store";
 
 /**
  * The Project tool's guide, hung from the band into the viewport: what to
- * click, how many edges this sketch already follows, and the way out. Says
+ * click (an edge; a face, its outer loop and, with the toggle, its inner
+ * loops; a double-clicked edge, its loop), how many edges this sketch already
+ * follows, and the way out. Says
  * "Loading the body's edges" until the overlay arrives, so an armed tool with
  * nothing to click never looks broken.
  */
@@ -23,6 +25,8 @@ export function ProjectPrompt() {
   const error = useEdgePickStore((state) =>
     state.purpose === "project" ? state.overlayError : null,
   );
+  const inner = useEdgePickStore((state) => state.projectInner);
+  const setInner = useEdgePickStore((state) => state.setProjectInner);
   return (
     <div
       role="status"
@@ -35,7 +39,8 @@ export function ProjectPrompt() {
         <span>Loading the body&rsquo;s edges…</span>
       ) : (
         <span>
-          Click body edges to project them
+          Click edges or a face to project them · double-click an edge for its
+          loop
           {count > 0 ? (
             <>
               {" · "}
@@ -45,6 +50,15 @@ export function ProjectPrompt() {
             </>
           ) : null}
           {" · "}Esc to finish
+          <label className="mt-1 flex items-center gap-2 text-mist">
+            <input
+              type="checkbox"
+              checked={inner}
+              onChange={(event) => setInner(event.target.checked)}
+              data-testid="project-inner-loops"
+            />
+            A face takes its inner loops too
+          </label>
         </span>
       )}
     </div>

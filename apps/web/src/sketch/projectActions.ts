@@ -33,9 +33,14 @@ interface ProjectableState {
 }
 
 /**
- * Append the entity a picked edge projects to, or say why not: the edge is
- * already projected, or it cannot be (a spline, a tilted circle, an end-on
- * line). Null with no plane yet (nothing to project onto).
+ * Append the entity each picked edge projects to, or say why none could be:
+ * the edge is already projected, or it cannot be (a spline, a tilted circle,
+ * an end-on line). Null with no plane yet (nothing to project onto).
+ *
+ * Several edges (a FACE pick: its loops; a double-click: one loop) land as
+ * ONE edit, so one undo takes them all back, as Fusion's Project and
+ * SolidWorks' Convert Entities do. Of a face's edges, the ones that cannot be
+ * projected are skipped, and the hint says how many.
  *
  * An edge carrying `inContext` belongs to another component (Edit in Place,
  * ASM-A3-IN-CONTEXT): it is already carried into this part's frame for the
@@ -45,41 +50,66 @@ interface ProjectableState {
  */
 export function projectEdgeTransition(
   state: ProjectableState,
-  edge: ContextEdge,
+  picked: ContextEdge | readonly ContextEdge[],
   anchorFeatureId: string,
 ):
   | { hint: string }
-  | Pick<ProjectableState, "entities" | "nextIdIndex" | "revision">
+  | (Pick<ProjectableState, "entities" | "nextIdIndex" | "revision"> & {
+      hint: string | null;
+    })
   | null {
-  const { plane, entities, nextIdIndex, revision } = state;
+  const { plane, revision } = state;
   if (plane === null) return null;
-  const link = edge.inContext;
-  const taken =
-    link === undefined
-      ? projectedSignatures(entities).some(
-          (s) => edgeSignatureKey(s) === edgeSignatureKey(edge.signature),
-        )
-      : inContextLinks(entities).some(
-          (l) =>
-            l.occurrence_id === link.occurrence_id &&
-            edgeSignatureKey(l.edge) === edgeSignatureKey(link.edge),
-        );
-  if (taken) {
-    return { hint: "That edge is already projected into this sketch." };
+  const edges = Array.isArray(picked) ? picked : [picked as ContextEdge];
+  const basis = resolveSpecBasis(plane);
+  let { entities, nextIdIndex } = state;
+  let refusal: string | null = null;
+  let refused = 0;
+  for (const edge of edges) {
+    const link = edge.inContext;
+    const taken =
+      link === undefined
+        ? projectedSignatures(entities).some(
+            (s) => edgeSignatureKey(s) === edgeSignatureKey(edge.signature),
+          )
+        : inContextLinks(entities).some(
+            (l) =>
+              l.occurrence_id === link.occurrence_id &&
+              edgeSignatureKey(l.edge) === edgeSignatureKey(link.edge),
+          );
+    if (taken) {
+      refusal ??= "That edge is already projected into this sketch.";
+      continue;
+    }
+    const result = projectOverlayEdge(
+      edge,
+      basis,
+      anchorFeatureId,
+      `e${nextIdIndex}`,
+    );
+    if (!("entity" in result)) {
+      refusal = result.hint;
+      refused += 1;
+      continue;
+    }
+    const entity: SketchEntity =
+      link === undefined
+        ? result.entity
+        : withInContextLink(result.entity, link);
+    entities = [...entities, entity];
+    nextIdIndex += 1;
   }
-  const result = projectOverlayEdge(
-    edge,
-    resolveSpecBasis(plane),
-    anchorFeatureId,
-    `e${nextIdIndex}`,
-  );
-  if (!("entity" in result)) return { hint: result.hint };
-  const entity: SketchEntity =
-    link === undefined ? result.entity : withInContextLink(result.entity, link);
+  if (entities === state.entities) {
+    return refusal === null ? null : { hint: refusal };
+  }
   return {
-    entities: [...entities, entity],
-    nextIdIndex: nextIdIndex + 1,
+    entities,
+    nextIdIndex,
     revision: revision + 1,
+    hint:
+      refused === 0
+        ? null
+        : `${refused} of those edges cannot be projected and were skipped.`,
   };
 }
 
