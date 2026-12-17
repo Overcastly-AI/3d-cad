@@ -44,7 +44,7 @@ import math
 import uuid
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from ezdxf.filemanagement import read as read_dxf
@@ -321,10 +321,12 @@ def _straight(axis: str, at: float) -> dict[str, Any]:
 
 
 def _dim(n: int, dimension: dict[str, Any]) -> dict[str, Any]:
+    # Authored today, so stored with the drafting default (documents stamps
+    # "auto" on every new dimension).
     return {
         "id": f"00000000-0000-0000-0000-{n:012d}",
         "view": "top",
-        "dimension": dimension,
+        "dimension": {"precision": "auto", **dimension},
     }
 
 
@@ -738,14 +740,19 @@ def test_explicit_precision_rounds_half_up_like_tofixed(
     ("dim_type", "value", "unit", "precision", "expected"),
     [
         # The drafting default (ISO 129-1): 2 places, trailing zeros dropped.
-        ("linear", 100.0, "mm", None, "100"),
-        ("linear", 90.0000000001, "mm", None, "90"),
-        ("diameter", 6.6, "mm", None, "Ø6.6"),
-        ("radius", 2.125, "mm", None, "R2.13"),  # half-up at the 2nd place
-        ("linear", 41.231056256, "mm", None, "41.23"),
-        ("angular", 90.0, "deg", None, "90°"),
-        ("angular", 22.25, "deg", None, "22.3°"),  # 1-dp tie, half-up
-        ("linear", 0.004, "mm", None, "0"),
+        ("linear", 100.0, "mm", "auto", "100"),
+        ("linear", 90.0000000001, "mm", "auto", "90"),
+        ("diameter", 6.6, "mm", "auto", "Ø6.6"),
+        ("radius", 2.125, "mm", "auto", "R2.13"),  # half-up at the 2nd place
+        ("linear", 41.231056256, "mm", "auto", "41.23"),
+        ("angular", 90.0, "deg", "auto", "90°"),
+        ("angular", 22.25, "deg", "auto", "22.3°"),  # 1-dp tie, half-up
+        ("linear", 0.004, "mm", "auto", "0"),
+        # A dimension stored before precision existed prints as it always did:
+        # 12.345 stays 12.345, never silently re-rounded to 12.35.
+        ("linear", 12.345, "mm", None, "12.345"),
+        ("linear", 40.0, "mm", None, "40.000"),
+        ("angular", 90.0, "deg", None, "90.0°"),
         # An explicit precision keeps its zeros (a toleranced size reads 100.00).
         ("linear", 100.0, "mm", 2, "100.00"),
         ("linear", 100.0, "mm", 0, "100"),
@@ -753,6 +760,10 @@ def test_explicit_precision_rounds_half_up_like_tofixed(
     ],
 )
 def test_drafting_default_precision(
-    dim_type: str, value: float, unit: str, precision: int | None, expected: str
+    dim_type: str,
+    value: float,
+    unit: str,
+    precision: int | Literal["auto"] | None,
+    expected: str,
 ) -> None:
     assert format_dimension_label(dim_type, value, unit, precision) == expected

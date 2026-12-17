@@ -223,7 +223,7 @@ def test_diameter_is_a_leader_aimed_at_the_centre() -> None:
         [_projected_circle()],
     )
     assert isinstance(a, ComposedMeasuredDimension)
-    assert a.text.value == "Ø10"
+    assert a.text.value == "Ø10.000"
     assert len(a.arrows) == 1
     assert len(a.lines) == 2
     tip = a.arrows[0].points[0]
@@ -249,7 +249,7 @@ def test_parity_linear_edge_length() -> None:
         [_projected_line()],
     )
     assert isinstance(a, ComposedMeasuredDimension)
-    assert a.text.value == "40"
+    assert a.text.value == "40.000"
     assert len(a.arrows) == 2
     assert len(a.lines) == 3
     assert len([line for line in a.lines if line.role == "extension"]) == 2
@@ -283,7 +283,7 @@ def test_parity_foreshortened_marker() -> None:
     )
     assert isinstance(a, ComposedMeasuredDimension)
     assert a.foreshortened is True
-    assert a.text.value == "~Ø10"
+    assert a.text.value == "~Ø10.000"
 
 
 def test_parity_measurement_error_is_honest_marker() -> None:
@@ -310,7 +310,7 @@ def test_parity_angular_arc_between_two_edges() -> None:
         [_projected_line(), _projected_vert()],
     )
     assert isinstance(a, ComposedMeasuredDimension)
-    assert a.text.value == "90°"
+    assert a.text.value == "90.0°"
     assert len(a.arrows) == 2
     dims = [line for line in a.lines if line.role == "dimension"]
     ext = [line for line in a.lines if line.role == "extension"]
@@ -367,7 +367,7 @@ def test_parity_point_to_point() -> None:
         [_projected_line(), _projected_vert()],
     )
     assert isinstance(a, ComposedMeasuredDimension)
-    assert a.text.value == "47.17"
+    assert a.text.value == "47.170"
     assert len(a.arrows) == 2
     assert len([line for line in a.lines if line.role == "extension"]) == 2
     dim = next(line for line in a.lines if line.role == "dimension")
@@ -417,7 +417,7 @@ def test_edge_to_edge_draws_across_the_wall() -> None:
         [_projected_wall(0), _projected_wall(3)],
     )
     assert isinstance(a, ComposedMeasuredDimension)
-    assert a.text.value == "3"
+    assert a.text.value == "3.000"
     assert len(a.arrows) == 2
     assert len([line for line in a.lines if line.role == "extension"]) == 2
     dim = next(line for line in a.lines if line.role == "dimension")
@@ -507,7 +507,7 @@ def test_radius_runs_out_from_the_centre_to_a_shoulder() -> None:
         RadiusDimensionParams(edge=_circle_sig()), _ok(5, "mm"), [_projected_circle()]
     )
     assert isinstance(a, ComposedMeasuredDimension)
-    assert a.text.value == "R5"
+    assert a.text.value == "R5.000"
     assert len(a.lines) == 2
     assert len(a.arrows) == 1
     leader = a.lines[0]
@@ -555,7 +555,7 @@ def test_parity_angular_obtuse_sweep_tangent_and_bearing() -> None:
         AngularDimensionParams(edge_a=sig_a, edge_b=sig_b), _ok(135, "deg"), edges
     )
     assert isinstance(a, ComposedMeasuredDimension)
-    assert a.text.value == "135°"
+    assert a.text.value == "135.0°"
     dims = [line for line in a.lines if line.role == "dimension"]
     # First arc sample = tipA (sweep START), last = tipB (sweep END): a reversed
     # sweep or wrong direction would land tipB elsewhere.
@@ -779,7 +779,7 @@ def test_golden_pdf_is_structurally_valid() -> None:
     assert b"/MediaBox [ 0 0 841.8898 595.2756 ]" in pdf
     # The measured values render (pageCompression=0 → plain text ops); Ø is the
     # WinAnsi octal \330.
-    for token in (b"40", b"90", b"R5", rb"\33010", b"FRONT", b"1:1"):
+    for token in (b"40.000", b"90.0", b"R5.000", rb"\33010.000", b"FRONT", b"1:1"):
         assert token in pdf, f"missing {token!r}"
 
 
@@ -857,7 +857,7 @@ def test_golden_dxf_reopens_as_real_entities(
     dim_texts = {
         e.dxf.text for e in msp if e.dxftype() == "TEXT" and e.dxf.layer == "DIMENSION"
     }
-    assert {"40", "90°", "Ø10", "R5"} <= dim_texts
+    assert {"40.000", "90.0°", "Ø10.000", "R5.000"} <= dim_texts
     # Filled arrowhead triangles are SOLID entities.
     assert sum(1 for e in msp if e.dxftype() == "SOLID") > 0
     # Sampled arcs stay honest LWPOLYLINEs (no arc re-fitting).
@@ -1321,7 +1321,7 @@ def test_authored_text_pos_overrides_text_verbatim() -> None:
     model-true auto-placed ones."""
     dim = _linear_dim(_compose_placement())
     assert (dim.text.x, dim.text.y) == _AUTHORED_TEXT_POS
-    assert dim.text.value == "40"  # model-true value, unchanged by placement
+    assert dim.text.value == "40.000"  # model-true value, unchanged by placement
 
 
 def test_authored_placement_differs_from_auto() -> None:

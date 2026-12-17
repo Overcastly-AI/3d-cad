@@ -21,18 +21,24 @@ const lineSig = (): EdgeSignature => ({
 
 describe("formatDimensionLabel", () => {
   it("prefixes each type and formats to a sensible precision", () => {
-    expect(formatDimensionLabel("diameter", 10, "mm")).toBe("Ø10");
-    expect(formatDimensionLabel("radius", 5, "mm")).toBe("R5");
-    expect(formatDimensionLabel("linear", 40, "mm")).toBe("40");
-    expect(formatDimensionLabel("angular", 90, "deg")).toBe("90°");
+    expect(formatDimensionLabel("diameter", 10, "mm", "auto")).toBe("Ø10");
+    expect(formatDimensionLabel("radius", 5, "mm", "auto")).toBe("R5");
+    expect(formatDimensionLabel("linear", 40, "mm", "auto")).toBe("40");
+    expect(formatDimensionLabel("angular", 90, "deg", "auto")).toBe("90°");
   });
 
-  it("defaults to ISO 129 (2 places, zeros dropped); explicit precision keeps them", () => {
-    expect(formatDimensionLabel("linear", 41.2311, "mm")).toBe("41.23");
-    expect(formatDimensionLabel("linear", 6.6, "mm")).toBe("6.6");
-    expect(formatDimensionLabel("linear", -0.001, "mm")).toBe("0");
+  it("auto is ISO 129 (2 places, zeros dropped); explicit precision keeps them", () => {
+    expect(formatDimensionLabel("linear", 41.2311, "mm", "auto")).toBe("41.23");
+    expect(formatDimensionLabel("linear", 6.6, "mm", "auto")).toBe("6.6");
+    expect(formatDimensionLabel("linear", -0.001, "mm", "auto")).toBe("0");
     expect(formatDimensionLabel("linear", 40, "mm", 3)).toBe("40.000");
-    expect(formatDimensionLabel("angular", 22.5, "deg")).toBe("22.5°");
+    expect(formatDimensionLabel("angular", 22.5, "deg", "auto")).toBe("22.5°");
+  });
+
+  it("keeps a dimension stored without a precision printing as it always did", () => {
+    expect(formatDimensionLabel("linear", 12.345, "mm")).toBe("12.345");
+    expect(formatDimensionLabel("linear", 40, "mm", null)).toBe("40.000");
+    expect(formatDimensionLabel("angular", 90, "deg")).toBe("90.0°");
   });
 
   it("writes a hole callout the way the sheet stamps it", () => {

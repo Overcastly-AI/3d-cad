@@ -5,12 +5,14 @@ DRAWINGS-DRAFTER (benchmark 2026-12 items 8/9). Split out of
 ``from loft_wire.drawings import DimensionPlacement`` keeps working.
 
 * :class:`DimensionStyle` is the display half every dimension type shares. Today
-  that is ``precision``: the number of decimal places stamped. ``None`` is the
+  that is ``precision``: the number of decimal places stamped. ``"auto"`` is the
   drafting default (ISO 129-1 §5.4 / the SolidWorks ISO template): up to two
   places with trailing zeros dropped, so the plate reads ``100`` and the hole
-  ``Ø6.6``, never ``100.000``. An explicit precision stamps exactly that many
-  places (``2`` gives ``100.00``), which is what a drafter sets for a toleranced
-  size.
+  ``Ø6.6``, never ``100.000``; documents gives every NEW dimension ``"auto"``.
+  An explicit precision stamps exactly that many places (``2`` gives
+  ``100.00``), which is what a drafter sets for a toleranced size. ``None`` (a
+  dimension stored before precision existed) keeps printing what it always did:
+  three places for a length, one for an angle, zeros kept.
 * :class:`HoleCalloutDimensionParams` is the hole callout every CAD drawing tool
   has (SolidWorks Hole Callout, Fusion "Hole and thread note", Onshape Hole
   callout): pick one rim of a hole, and the sheet says ``4X Ø9 THRU`` or
@@ -72,11 +74,13 @@ DimensionPrecision = Annotated[int, Field(ge=0, le=4)]
 class DimensionStyle(BaseModel):
     """How a dimension's value is displayed — shared by every dimension type."""
 
-    precision: DimensionPrecision | None = Field(
+    precision: DimensionPrecision | Literal["auto"] | None = Field(
         default=None,
-        description="Decimal places to stamp (0-4). Null is the drafting default "
-        "(ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). "
-        "An explicit value stamps exactly that many places ('100.00').",
+        description="Decimal places to stamp (0-4), or 'auto' for the drafting "
+        "default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', "
+        "'6.6'); new dimensions get 'auto'. An explicit value stamps exactly that "
+        "many places ('100.00'). Null is a dimension stored before precision "
+        "existed: 3 places for a length, 1 for an angle, as it always printed.",
     )
 
 

@@ -408,6 +408,44 @@ def test_hole_callout_stores_on_a_circle_and_refuses_a_line(client: TestClient) 
     assert stored.json()["dimension"]["dimension"]["type"] == "hole_callout"
 
 
+def test_a_new_dimension_gets_the_drafting_default_precision(
+    client: TestClient,
+) -> None:
+    """DRAWINGS-DRAFTER: a dimension created without a precision is stored as
+    "auto" (ISO 129-1, '100' not '100.000'); one stored before precision existed
+    (null) keeps its old three places, so only NEW dimensions change; an explicit
+    precision is kept as authored."""
+    part = _create_part(client, "p")
+    drawing_id = _create_drawing(client, "dim")
+    sheet_id = _add_sheet(client, drawing_id, 0).json()["sheet"]["id"]
+    view_id = _add_view(client, drawing_id, sheet_id, part, 1).json()["view"]["id"]
+    url = f"/api/v1/drawings/{drawing_id}/views/{view_id}/dimensions"
+    auto = client.post(
+        url,
+        json={
+            "expected_version": 2,
+            "dimension": {"type": "diameter", "edge": _edge_sig("circle")},
+        },
+        headers=_headers(),
+    )
+    assert auto.status_code == 201, auto.text
+    assert auto.json()["dimension"]["dimension"]["precision"] == "auto"
+    explicit = client.post(
+        url,
+        json={
+            "expected_version": 3,
+            "dimension": {
+                "type": "diameter",
+                "edge": _edge_sig("circle"),
+                "precision": 3,
+            },
+        },
+        headers=_headers(),
+    )
+    assert explicit.status_code == 201, explicit.text
+    assert explicit.json()["dimension"]["dimension"]["precision"] == 3
+
+
 def test_angular_dimension_requires_straight_edges(client: TestClient) -> None:
     part = _create_part(client, "p")
     drawing_id = _create_drawing(client, "dim2")

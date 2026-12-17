@@ -290,14 +290,14 @@ def test_widening_the_plate_re_measures_its_overall_length_dimension() -> None:
     length and STAMP it — before the fix it came back `subshape_unresolved` and printed
     a bare `!`."""
     before = _compose(_request(width=100.0, dim_width=100.0))
-    assert _measured(before, "linear").text.value == "100"
+    assert _measured(before, "linear").text.value == "100.000"
     assert _errors(before) == []
 
     after = _compose(_request(width=120.0, dim_width=100.0))
     assert _errors(after) == [], "the widened sheet must carry no broken dimension"
     linear = _measured(after, "linear")
     # RE-MEASURED off the current B-rep, not re-stamped from the authored number.
-    assert linear.text.value == "120"
+    assert linear.text.value == "120.000"
 
 
 def test_the_re_measured_value_comes_from_the_edge_the_user_picked() -> None:
@@ -329,7 +329,7 @@ def test_the_unchanged_hole_dimension_stays_on_the_exact_tier() -> None:
     assert hole.measured.anchor is not None
     assert hole.measured.anchor.tier == "exact"
     assert hole.measured.value == pytest.approx(2.0 * _HOLE_R, abs=_TOL)
-    assert _measured(_compose(request), "diameter").text.value == "Ø10"
+    assert _measured(_compose(request), "diameter").text.value == "Ø10.000"
 
 
 def test_resizing_the_hole_re_measures_its_diameter_dimension() -> None:
@@ -337,7 +337,7 @@ def test_resizing_the_hole_re_measures_its_diameter_dimension() -> None:
     all change; its centre and angular station do not, so the dimension re-measures."""
     after = _compose(_request(width=100.0, dim_width=100.0, hole_r=7.0, dim_hole_r=5.0))
     assert _errors(after) == []
-    assert _measured(after, "diameter").text.value == "Ø14"
+    assert _measured(after, "diameter").text.value == "Ø14.000"
 
 
 def test_a_moved_hole_is_an_honest_error_with_WORDS_on_the_sheet(

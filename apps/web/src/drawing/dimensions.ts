@@ -26,20 +26,28 @@ export function edgeSignatureKey(sig: EdgeSignature): string {
 }
 
 // --- value formatting (the Dimensions side-panel) ------------------------
+/** A dimension's precision as stored: places, the ISO default, or none. */
+export type DimensionPrecision = number | "auto" | null | undefined;
+
 /**
  * A dimension's number as the sheet stamps it — mirrors the server's
- * `dimension_number_text`. No precision is the drafting default (ISO 129-1):
- * 2 places (1 for an angle) with trailing zeros dropped, so the plate reads
- * `100` and the hole `6.6`. An explicit precision keeps its zeros.
+ * `dimension_number_text`. `"auto"` (every new dimension) is the drafting
+ * default (ISO 129-1): 2 places (1 for an angle) with trailing zeros dropped,
+ * so the plate reads `100` and the hole `6.6`. An explicit precision keeps its
+ * zeros. No precision is a dimension stored before precision existed: it reads
+ * as it always did, 3 places (1 for an angle), zeros kept.
  */
 export function dimensionNumberText(
   value: number,
   unit: string | null | undefined,
-  precision?: number | null,
+  precision?: DimensionPrecision,
 ): string {
-  const places = precision ?? (unit === "deg" ? 1 : 2);
+  if (precision === null || precision === undefined) {
+    return value.toFixed(unit === "deg" ? 1 : 3);
+  }
+  const places = precision === "auto" ? (unit === "deg" ? 1 : 2) : precision;
   let text = value.toFixed(places);
-  if ((precision === null || precision === undefined) && text.includes(".")) {
+  if (precision === "auto" && text.includes(".")) {
     text = text.replace(/0+$/, "").replace(/\.$/, "");
   }
   return text === "-0" ? "0" : text;
@@ -56,8 +64,10 @@ export interface HoleCalloutValue {
 /** `4X Ø9 THRU` / `Ø6.6 x 5 DEEP` — mirrors the server's `format_hole_callout`. */
 export function formatHoleCallout(
   hole: HoleCalloutValue,
-  precision?: number | null,
+  precision?: DimensionPrecision,
 ): string {
+  // Callouts are newer than precision: none was stored without one.
+  precision = precision ?? "auto";
   const count = hole.count > 1 ? `${hole.count}X ` : "";
   const dia = dimensionNumberText(hole.diameter_mm, "mm", precision);
   if (hole.thru || hole.depth_mm === null || hole.depth_mm === undefined) {
@@ -76,7 +86,7 @@ export function formatDimensionLabel(
   type: DimensionParams["type"],
   value: number,
   unit: string | null | undefined,
-  precision?: number | null,
+  precision?: DimensionPrecision,
 ): string {
   const n = dimensionNumberText(value, unit, precision);
   switch (type) {

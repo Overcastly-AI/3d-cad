@@ -2671,9 +2671,9 @@ export interface components {
             placement?: components["schemas"]["DimensionPlacement"];
             /**
              * Precision
-             * @description Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
-            precision?: number | null;
+            precision?: number | "auto" | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -5704,9 +5704,9 @@ export interface components {
             placement?: components["schemas"]["DimensionPlacement"];
             /**
              * Precision
-             * @description Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
-            precision?: number | null;
+            precision?: number | "auto" | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -8540,9 +8540,9 @@ export interface components {
             placement?: components["schemas"]["DimensionPlacement"];
             /**
              * Precision
-             * @description Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
-            precision?: number | null;
+            precision?: number | "auto" | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -9663,9 +9663,9 @@ export interface components {
             placement?: components["schemas"]["DimensionPlacement"];
             /**
              * Precision
-             * @description Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
-            precision?: number | null;
+            precision?: number | "auto" | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -12885,9 +12885,9 @@ export interface components {
             placement?: components["schemas"]["DimensionPlacement"];
             /**
              * Precision
-             * @description Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
-            precision?: number | null;
+            precision?: number | "auto" | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}

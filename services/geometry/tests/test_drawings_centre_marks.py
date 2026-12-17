@@ -375,11 +375,11 @@ def test_the_composed_sheet_stamps_the_followed_values() -> None:
         if isinstance(d, ComposedMeasuredDimension)
     }
     assert values == {
-        _EDGE_A: "60",
-        _BACK_B: "20",
-        _HORIZ: "40",
-        _VERT: "10",
-        _ALIGNED: "41.23",
+        _EDGE_A: "60.000",
+        _BACK_B: "20.000",
+        _HORIZ: "40.000",
+        _VERT: "10.000",
+        _ALIGNED: "41.231",
     }
 
 
@@ -567,7 +567,7 @@ def test_golden_dxf_is_byte_identical() -> None:
 
 def test_golden_svg_stamps_the_hand_values_and_the_marks() -> None:
     svg = (_GOLDEN_DIR / "sheet.svg").read_text(encoding="utf-8")
-    for value in ("80", "20", "60", "10", "60.83"):
+    for value in ("80.000", "20.000", "60.000", "10.000", "60.828"):
         assert f'data-dimension-value="{value}"' in svg
     assert svg.count('data-testid="drawing-centre-mark"') == 2
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
 
 from loft_wire.drawings import (
     AngularDimensionParams,
@@ -206,27 +207,34 @@ _DEFAULT_PLACES_MM = 2
 _DEFAULT_PLACES_DEG = 1
 
 
-def dimension_number_text(value: float, unit: str | None, precision: int | None) -> str:
+#: A dimension's precision as the wire carries it: places, ISO "auto", or None.
+Precision = int | Literal["auto"] | None
+
+
+def dimension_number_text(value: float, unit: str | None, precision: Precision) -> str:
     """A dimension's number as the sheet stamps it (DRAWINGS-DRAFTER).
 
-    ``precision`` None is the drafting default: rounded half-up to 2 places (1 for
-    an angle) and the trailing zeros dropped, so the plate reads ``100`` and the
-    hole ``6.6`` — a metric print never says ``100.000``. An explicit precision
-    stamps exactly that many places, trailing zeros kept, which is what a drafter
-    sets for a toleranced size. Half-up on the exact binary value, the same
-    rounding :func:`_number_text` documents.
+    ``"auto"`` is the drafting default every NEW dimension gets: rounded half-up
+    to 2 places (1 for an angle) and the trailing zeros dropped, so the plate
+    reads ``100`` and the hole ``6.6``. An explicit precision stamps exactly that
+    many places, trailing zeros kept (a toleranced size). ``None`` is a dimension
+    stored before precision existed: it prints exactly what it always printed
+    (:func:`_number_text`, 3 places / 1 for an angle), so opening an old drawing
+    never silently re-rounds 12.345 to 12.35. Half-up on the exact binary value.
     """
+    if precision is None:
+        return _number_text(value, unit)
     places = precision
-    if places is None:
+    if places == "auto":
         places = _DEFAULT_PLACES_DEG if unit == "deg" else _DEFAULT_PLACES_MM
     text = str(Decimal(value).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP))
-    if precision is None and "." in text:
+    if precision == "auto" and "." in text:
         text = text.rstrip("0").rstrip(".")
     return "0" if text == "-0" else text
 
 
 def format_dimension_label(
-    dim_type: str, value: float, unit: str | None, precision: int | None = None
+    dim_type: str, value: float, unit: str | None, precision: Precision = None
 ) -> str:
     """The stamped label with its drafting prefix/suffix (ISO 129-1 / ASME Y14.5)."""
     n = dimension_number_text(value, unit, precision)
@@ -239,14 +247,18 @@ def format_dimension_label(
     return n
 
 
-def format_hole_callout(hole: HoleCallout, precision: int | None = None) -> str:
+def format_hole_callout(hole: HoleCallout, precision: Precision = None) -> str:
     """A hole callout's text: ``4X Ø9 THRU`` / ``Ø6.6 x 10 DEEP``.
+
+    Callouts are newer than precision, so none was stored without one: a null
+    precision means the drafting default here, never three places.
 
     The count prefix only for more than one hole (SolidWorks / Fusion). The depth
     is written ``x 10 DEEP`` rather than with the ASME depth glyph, which neither
     the PDF base-14 font nor a cp1252 DXF can carry; every machinist reads both.
     """
     count = f"{hole.count}X " if hole.count > 1 else ""
+    precision = "auto" if precision is None else precision
     dia = dimension_number_text(hole.diameter_mm, "mm", precision)
     if hole.thru or hole.depth_mm is None:
         return f"{count}Ø{dia} THRU"

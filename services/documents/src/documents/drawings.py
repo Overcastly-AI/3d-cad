@@ -378,6 +378,16 @@ def _validate_dimension(dimension: DimensionParams) -> None:
         _require_centres(dimension.measurement.a, dimension.measurement.b)
 
 
+def _with_default_precision(dimension: DimensionParams) -> DimensionParams:
+    """A NEW dimension prints with the drafting default (ISO 129-1, "auto": up
+    to 2 places, trailing zeros dropped) unless the author chose a precision. A
+    stored dimension without one keeps its old three places (DRAWINGS-DRAFTER),
+    so this is applied on create only, never on read."""
+    if dimension.precision is not None:
+        return dimension
+    return dimension.model_copy(update={"precision": "auto"})
+
+
 def _require_centres(*edges: EdgeSignature) -> None:
     """Every hole-centre reference must name a circular edge → 422."""
     for edge in edges:
@@ -1168,7 +1178,7 @@ async def create_dimension(
         view_id=view.id,
         order_index=position,
         type=request.dimension.type,
-        params=request.dimension.model_dump(mode="json"),
+        params=_with_default_precision(request.dimension).model_dump(mode="json"),
     )
     session.add(dimension)
     drawing.doc_version += 1
