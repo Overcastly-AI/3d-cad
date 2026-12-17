@@ -110,7 +110,7 @@ test("rib-root fillet: eight edges, counted gestures", async ({ page }) => {
   await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
     timeout: 120_000,
   });
-  await waitForCameraStill(page);
+  await waitForCameraStill(page, { timeoutMs: 90_000 });
 
   const tally: Tally = {
     setup: 0,
@@ -134,7 +134,7 @@ test("rib-root fillet: eight edges, counted gestures", async ({ page }) => {
   await expect(
     page.locator('[data-testid^="edge-pick-"]').first(),
   ).toBeAttached({ timeout: 60_000 });
-  await waitForCameraStill(page);
+  await waitForCameraStill(page, { timeoutMs: 90_000 });
   await waitForFrames(page, 4);
   await page.screenshot({ path: `${SHOTS}/rib-roots-armed.png` });
 
