@@ -478,10 +478,10 @@ test("author a diameter on the hole and a linear on the 40 mm edge", async ({
   // so this flow is the auto-placed dimension it has always been.
   await page.keyboard.press("Enter");
 
-  // The re-evaluate measures it off the model and stamps Ø10.000 on the sheet.
+  // The re-evaluate measures it off the model and stamps Ø10 on the sheet.
   await expect(
     page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-value="Ø10.000"]',
+      '[data-testid="drawing-dimension"][data-dimension-value="Ø10"]',
     ),
   ).toHaveCount(1, { timeout: 30_000 });
   // And it appears in the Dimensions panel with the same model-true value.
@@ -500,7 +500,7 @@ test("author a diameter on the hole and a linear on the 40 mm edge", async ({
 
   await expect(
     page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-value="40.000"]',
+      '[data-testid="drawing-dimension"][data-dimension-value="40"]',
     ),
   ).toHaveCount(1, { timeout: 30_000 });
 
@@ -524,7 +524,7 @@ test("author a diameter on the hole and a linear on the 40 mm edge", async ({
   await linearRow.getByTestId("dimension-delete").click();
   await expect(
     page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-value="40.000"]',
+      '[data-testid="drawing-dimension"][data-dimension-value="40"]',
     ),
   ).toHaveCount(0, { timeout: 30_000 });
 });
@@ -553,11 +553,11 @@ test("author an angular dimension between two perpendicular edges", async ({
   await page.getByTestId("dimension-type-angular").click();
   await page.keyboard.press("Enter");
 
-  // The re-evaluate measures the true 3D angle (a rectangle corner ⇒ 90.0°) and
+  // The re-evaluate measures the true 3D angle (a rectangle corner ⇒ 90°) and
   // stamps the degree value on the sheet as an arc annotation.
   await expect(
     page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-type="angular"][data-dimension-value="90.0°"]',
+      '[data-testid="drawing-dimension"][data-dimension-type="angular"][data-dimension-value="90°"]',
     ),
   ).toHaveCount(1, { timeout: 30_000 });
   await expect(
@@ -688,7 +688,7 @@ test("export the laid-out sheet as a standalone .svg", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(
     page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-value="Ø10.000"]',
+      '[data-testid="drawing-dimension"][data-dimension-value="Ø10"]',
     ),
   ).toHaveCount(1, { timeout: 30_000 });
 
@@ -709,7 +709,7 @@ test("export the laid-out sheet as a standalone .svg", async ({ page }) => {
   expect(svg).toContain('data-testid="drawing-sheet"');
   // The hole projects to a real circle, and the authored diameter is stamped.
   expect(svg).toContain("<circle");
-  expect(svg).toContain("10.000");
+  expect(svg).toContain(">Ø10<");
   // The screen-only Tailwind sizing classes are stripped; a concrete mm size
   // is written so the file opens/prints scale-correct.
   expect(svg).toContain('width="297mm"');
@@ -748,7 +748,7 @@ test("export the laid-out sheet as a server-composed .pdf", async ({
   await page.keyboard.press("Enter");
   await expect(
     page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-value="Ø10.000"]',
+      '[data-testid="drawing-dimension"][data-dimension-value="Ø10"]',
     ),
   ).toHaveCount(1, { timeout: 30_000 });
 
@@ -814,7 +814,7 @@ test("export the laid-out sheet as a server-composed .dxf", async ({
   await page.keyboard.press("Enter");
   await expect(
     page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-value="Ø10.000"]',
+      '[data-testid="drawing-dimension"][data-dimension-value="Ø10"]',
     ),
   ).toHaveCount(1, { timeout: 30_000 });
 

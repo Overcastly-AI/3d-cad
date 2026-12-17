@@ -276,7 +276,7 @@ test("dimension a shell wall thickness edge to edge", async ({ page }) => {
   // model and stamps the authored wall thickness exactly.
   await expect(
     page.locator(
-      `[data-testid="drawing-dimension"][data-dimension-type="linear"][data-dimension-value="${WALL_MM.toFixed(3)}"]`,
+      `[data-testid="drawing-dimension"][data-dimension-type="linear"][data-dimension-value="${String(WALL_MM)}"]`,
     ),
   ).toHaveCount(1, { timeout: 30_000 });
 
@@ -286,7 +286,7 @@ test("dimension a shell wall thickness edge to edge", async ({ page }) => {
   );
   await expect(row).toHaveCount(1);
   await expect(row.getByTestId("dimension-row-value")).toHaveText(
-    WALL_MM.toFixed(3),
+    String(WALL_MM),
   );
 
   // Founder frame — a housing print carrying its wall thickness.
