@@ -721,6 +721,50 @@ def test_a_pattern_of_a_body_scope_cut_pattern_keeps_the_seed() -> None:
     assert grid.material_at((8.0, 22.0, 10.0)) == pytest.approx(0.0, abs=PLANAR_TOL)
 
 
+def test_a_pattern_of_a_count_one_body_scope_cut_pattern_repeats_the_hole() -> None:
+    """Review regression: a ``body``-scope pattern of count 1 after a cut is a
+    no-op whose seed is still the CUT. A features-scope pattern of it, 3-up along
+    +Y at 12 mm, makes three bores at y = 10, 22, 34 and nothing else: once it
+    seeded the whole pre-pattern body, fused plate copies on and half-filled the
+    original bore (the review's 111 748.67 mm^3 on a 100 x 80 x 10 plate)."""
+    grid = Measured(
+        [
+            *PLATE,
+            hole(F_HOLE, TOP, (8.0, 10.0, 20.0), 8.0),
+            linear_pattern(F_PATTERN, (1.0, 0.0, 0.0), 12.0, 1),
+            linear_pattern(F_PATTERN2, (0.0, 1.0, 0.0), 12.0, 3, [F_PATTERN]),
+        ],
+        "pattern of a count-1 body-scope cut pattern",
+    )
+    assert grid.volume == pytest.approx(PLATE_VOLUME - 3 * BORE_DV, abs=CURVED_TOL)
+    assert grid.bbox_x == (0.0, 40.0)
+    for y in (10.0, 22.0, 34.0):
+        assert grid.material_at((8.0, y, 10.0)) == pytest.approx(0.0, abs=PLANAR_TOL)
+
+    # The review's own tree: a 100 x 80 x 10 plate, a Ø10 hole at (20, 40), the
+    # count-1 pattern, then [P1] 3-up along +X at 30 mm: bores at x = 20, 50, 80.
+    wide = Measured(
+        [
+            rect_sketch(S_BASE, 0.0, 0.0, 100.0, 80.0),
+            extrude(F_BASE, S_BASE, 10.0),
+            hole(
+                F_HOLE,
+                top_face(F_BASE, (50.0, 40.0, 10.0), 8000.0),
+                (20.0, 40.0, 10.0),
+                10.0,
+            ),
+            linear_pattern(F_PATTERN, (1.0, 0.0, 0.0), 30.0, 1),
+            linear_pattern(F_PATTERN2, (1.0, 0.0, 0.0), 30.0, 3, [F_PATTERN]),
+        ],
+        "the review's repro",
+    )
+    assert wide.volume == pytest.approx(
+        80000.0 - 3 * math.pi * 5.0**2 * 10.0, abs=CURVED_TOL
+    )
+    for x in (20.0, 50.0, 80.0):
+        assert wide.material_at((x, 40.0, 5.0)) == pytest.approx(0.0, abs=PLANAR_TOL)
+
+
 def test_a_circular_features_scope_pattern_makes_a_bolt_circle() -> None:
     """The bolt-circle flow, asked for rather than inferred.
 
