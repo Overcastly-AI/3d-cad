@@ -89,6 +89,17 @@ export const KEY_FILTER = "/";
 export const KEY_IMPORT = "i";
 /** Open THIS reference. `?` is the convention; the shift is implicit in the glyph. */
 export const KEY_SHORTCUT_SHEET = "?";
+/**
+ * Open the command search in a part workspace (benchmark 2026-12, item 14):
+ * Fusion's S box. `S` has been Sweep since it shipped and a moved shortcut is
+ * worse than a missing one, so it is `/`, the key every search box on the web
+ * answers to (the registers already use it for their filter; the two never
+ * share a page), and Ctrl+K. `CommandSearchHost` reads both.
+ */
+export const KEY_COMMAND_SEARCH = "/";
+/** The letter of the command-search chord, compared lower-case. */
+export const CHORD_COMMAND_SEARCH_KEY = "k";
+export const CHORD_COMMAND_SEARCH = `Ctrl+${CHORD_COMMAND_SEARCH_KEY.toUpperCase()}`;
 /** Toggle grid snap while sketching — `PartPage`'s sketch cascade. */
 export const KEY_SNAP = "g";
 /** Arm the measure tool — `PartPage`. */
@@ -390,6 +401,8 @@ export function shortcutGroups(): ShortcutGroup[] {
           action,
           when,
         })),
+        { keys: KEY_COMMAND_SEARCH, action: "Search and run any command" },
+        { keys: CHORD_COMMAND_SEARCH, action: "The same search" },
         { keys: KEY_MEASURE.toUpperCase(), action: "Measure" },
         { keys: KEY_PARAMETERS, action: "Parameters" },
         {

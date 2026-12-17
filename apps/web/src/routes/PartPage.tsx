@@ -2,6 +2,10 @@ import { ContextMenu } from "@loft/design";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { useMeasureStore } from "../measure/store";
+import { CommandSearchHost } from "../components/CommandSearch";
+import { partCommands } from "./part/partCommands";
+import { useShortcutSheetStore } from "../shortcuts/sheetStore";
+import { useViewCommandStore } from "../viewport/viewCommands";
 import { MeasureReadout } from "../components/MeasureReadout";
 import { AuthoringViewCube } from "../components/AuthoringViewCube";
 import { type FeatureResponse } from "../api/parts";
@@ -940,6 +944,69 @@ export function PartPage() {
     openCreateMirror,
   ]);
 
+  // COMMAND SEARCH (benchmark 2026-12, item 14): the same openers and the
+  // same gates as the accelerators above, and locked the same way while a
+  // command is open or a sketch is being drawn.
+  const searchCommands = useMemo(
+    () =>
+      mode !== "off" || editor !== null
+        ? null
+        : partCommands({
+            hasBody,
+            hasSolvedSketch,
+            canSweep,
+            canLoft,
+            bodyCount: bodies.length,
+            openers: {
+              sketch: startSketch,
+              extrude: openCreateExtrude,
+              revolve: openCreateRevolve,
+              sweep: openCreateSweep,
+              loft: openCreateLoft,
+              fillet: openCreateFillet,
+              chamfer: openCreateChamfer,
+              pattern: openCreatePattern,
+              shell: openCreateShell,
+              draft: openCreateDraft,
+              hole: openCreateHole,
+              mirror: openCreateMirror,
+              combine: openCreateCombine,
+            },
+            measure: toggleMeasure,
+            parameters: partParameters.togglePanel,
+            saveVersion: partVersions.openSave,
+            view: (kind) => useViewCommandStore.getState().request(kind),
+            toggleProjection: () =>
+              useViewCommandStore.getState().toggleProjection(),
+            shortcutSheet: () => useShortcutSheetStore.getState().setOpen(true),
+          }),
+    [
+      mode,
+      editor,
+      hasBody,
+      hasSolvedSketch,
+      canSweep,
+      canLoft,
+      bodies.length,
+      startSketch,
+      openCreateExtrude,
+      openCreateRevolve,
+      openCreateSweep,
+      openCreateLoft,
+      openCreateFillet,
+      openCreateChamfer,
+      openCreatePattern,
+      openCreateShell,
+      openCreateDraft,
+      openCreateHole,
+      openCreateMirror,
+      openCreateCombine,
+      toggleMeasure,
+      partParameters.togglePanel,
+      partVersions.openSave,
+    ],
+  );
+
   // Undo/redo keyboard grammar: Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y — model idle
   // only. Sketch mode owns its own buffer (sketch-internal undo is a later,
   // finer-grained layer — docs/design/undo-redo.md "out of v1"), and an open
@@ -1128,6 +1195,7 @@ export function PartPage() {
                     (FLOW-B1). It proposes; the click, the letter or Enter
                     disposes — and at most one note is ever on screen, with the
                     pointer-addressed one winning. */}
+                  <CommandSearchHost commands={searchCommands} />
                   <ProposalNote
                     enabled={proposalContext}
                     face={proposedFace}
