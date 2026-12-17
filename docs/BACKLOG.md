@@ -360,6 +360,10 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- TYPED-RECT-OVERCONSTRAINED: a typed closed profile (four sides of 20 at 90°) stores a length on the closing side on top of the closing coincident, so a plain typed rectangle solves but shows the over-constrained warning; skip the closing side's length when the close lands on the start point.
+- TYPED-180-DRIFT: a typed 180° continuation of a slanted segment records no collinear/parallel, so it can drift when other dimensions change.
+- TYPED-ANGLE-HV: a relative typed angle that lands on an axis is stored as H/V, so editing the reference segment later doesn't carry the new line with it.
+- TAP-EDIT-SAFARI: `editsOnClick` reads `pointerType` on the click event; browsers that deliver click as a plain MouseEvent (older Safari) make a tap select only.
 - NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.
 - NAMES-MORE-TYPES: InstanceName, FolderName, SheetName and VersionName do not refuse the names rule's characters yet (stored ones are already cleaned on read by `documents.db.StoredName`).
 - NAMES-LOFT-HASH: a named version whose stored tree holds a pre-rule name exports cleaned, so re-importing that .loft reports the version as hand-edited (tree_sha256 differs).
