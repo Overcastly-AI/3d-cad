@@ -270,6 +270,11 @@ test("rib-root fillet: eight edges, counted gestures", async ({ page }) => {
 
   expect(targets.every((t) => final.has(t.index))).toBe(true);
   expect(final.size).toBe(8);
+  // Every click it aimed landed on the edge it aimed at: no re-frame moved
+  // the target and no coasting orbit moved the model (17 gestures, two missed
+  // clicks and a wrong pick before; benchmark 2026-12, enclosure notes 2, 10).
+  expect(tally.corrections).toBe(0);
+  expect(tally.clicks).toBe(8 - tally.selectOther / 2);
 
   await page.getByTestId("fillet-submit").click();
   await expect(page.getByTestId("fillet-editor")).toBeHidden({
