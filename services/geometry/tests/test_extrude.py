@@ -512,9 +512,11 @@ def test_profile_referencing_non_sketch_is_reference_unresolved() -> None:
     assert error.upstream_feature_id == EXTRUDE_ID
 
 
-def test_disjoint_add_is_boolean_failed() -> None:
-    """Two solids that never touch: a single body chain per part in v1
-    (design §7.6) — surfaced as boolean_failed, not a silent compound."""
+def test_disjoint_add_is_join_off_body() -> None:
+    """A Join whose solid never touches the body: a single body chain per part
+    (design §7.6), so it is refused, never a silent compound. Since
+    MULTI-PROFILE-EXTRUDE the refusal has its own code, ``join_off_body``,
+    because the user can act on it (move it, or make it a New Body)."""
     result = _post(
         _request(
             [
@@ -529,14 +531,14 @@ def test_disjoint_add_is_boolean_failed() -> None:
     assert [r.status for r in result.features] == ["ok", "ok", "ok", "error"]
     error = result.features[3].error
     assert error is not None
-    assert error.code == "boolean_failed"
+    assert error.code == "join_off_body"
 
 
-def test_disjoint_outer_boundaries_are_profile_unsupported() -> None:
-    """Two circles neither of which contains the other are two disjoint outer
-    boundaries — a multi-region sketch, unsupported in v1 (a single body is one
-    outer boundary with interior holes). Not a hole configuration: the message
-    names the disjoint-regions case, and it is a per-feature error, never 500."""
+def test_disjoint_outer_boundaries_extrude_one_body_each() -> None:
+    """Two circles neither of which contains the other are two disjoint
+    regions. As the part's first body they extrude to ONE BODY PER REGION
+    (MULTI-PROFILE-EXTRUDE, as Fusion 360 and SolidWorks do); before, this was
+    ``profile_unsupported``. tests/test_extrude_multi_region.py has the rest."""
     result = _post(
         _request(
             [
@@ -546,11 +548,13 @@ def test_disjoint_outer_boundaries_are_profile_unsupported() -> None:
         )
     )
 
-    assert result.features[1].status == "error"
-    error = result.features[1].error
-    assert error is not None
-    assert error.code == "profile_unsupported"
-    assert "outer boundary" in error.message.lower()
+    assert [r.status for r in result.features] == ["ok", "ok"]
+    assert [b.lumps for b in result.bodies] == [1, 1]
+    assert result.bodies[0].base_feature_id == EXTRUDE_ID
+    assert result.properties is not None
+    assert result.properties.volume == pytest.approx(
+        2 * math.pi * 25.0 * 10.0, abs=EXTRUDE_TOL
+    )
 
 
 # --- Multi-loop closed profiles: plate with holes (bolt-circle capability) ------------
@@ -731,19 +735,15 @@ def test_cut_of_disjoint_loops_removes_each_region_in_one_feature() -> None:
     assert result.properties.topology.faces == 9
 
 
-def test_add_of_disjoint_loops_stays_multi_body_error_but_cut_succeeds() -> None:
-    """The add-vs-cut guard, pinned on the SAME disjoint sketch: an ADD extrude
-    of two disjoint loops is a multi-body sketch -> profile_unsupported (Loft
-    does NOT support multi-body), while the identical sketch used as a CUT after
-    a body succeeds as two independent removal regions. The relaxation is
-    CUT-only; the add path is byte-unchanged."""
+def test_disjoint_loops_add_as_bodies_and_cut_as_regions() -> None:
+    """The SAME disjoint sketch both ways: an ADD extrude of two disjoint loops
+    makes one body per loop (MULTI-PROFILE-EXTRUDE; it was profile_unsupported
+    before), and used as a CUT after a body it removes two regions."""
     disjoint = circle_sketch(SKETCH_ID, (12.0, 12.5), 4.0, count=2)
 
     add = _post(_request([disjoint, extrude_input(EXTRUDE_ID, SKETCH_ID, 10.0)]))
-    assert add.features[1].status == "error"
-    assert add.features[1].error is not None
-    assert add.features[1].error.code == "profile_unsupported"
-    assert "outer boundary" in add.features[1].error.message.lower()
+    assert add.features[1].status == "ok"
+    assert len(add.bodies) == 2
 
     cut = _post(
         _request(

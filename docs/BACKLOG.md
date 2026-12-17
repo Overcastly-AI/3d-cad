@@ -186,11 +186,10 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       Fusion keeps the edges that still resolve and warns about the rest.
       _Accept:_ the fillet builds on the resolved edges with a per-edge
       warning; nothing resolves to an unpicked edge.
-- [ ] **MULTI-PROFILE-EXTRUDE**: one sketch with 4 boss circles and 4 rib
-      rectangles is refused PROFILE_UNSUPPORTED ("8 closed loops not enclosed
-      by a single outer boundary"). Fusion extrudes every selected profile.
-      _Accept:_ disjoint closed regions extrude in one feature and fuse into
-      the body.
+- [x] **MULTI-PROFILE-EXTRUDE**: disjoint closed regions extrude in one
+      feature: Join fuses each, Cut cuts each, New Body makes one body per
+      region with stable ids (RESEARCH §30; golden
+      `extrude-multi-region-4-bosses-4-ribs-plate-100x80x8`).
 - [x] **EDGE-LOOP-SELECT** (selection-face-loop.spec): select a face's edges or a loop for fillet and
       chamfer (one pick already rounds its tangent chain). _Accept:_ one
       gesture selects all the edges of a face or loop; an e2e test covers it.
@@ -397,6 +396,9 @@ One line each. The founder triages weekly; most are closed without work.
 - PLUGIN-UPDATE-OFFLOOP-POOL: each request queued for an expansion thread keeps its DB connection and FOR UPDATE lock, so a burst of 34 waiting or running can exhaust SQLAlchemy's pool (15) and turn ordinary GETs into pool-timeout 500s instead of a clean 503.
 - PLUGIN-UPDATE-OFFLOOP-HOSTS: Update all re-frames a host once per opening it updates (B7's front wall 3 times, with its roof each time), most of B7's 2 s; re-framing each host once after its openings would need the per-opening refusal kept.
 - PLUGIN-UPDATE-OFFLOOP-JOB: an Update all that cannot finish in 8.5 s is refused (503 `documents_over_budget`, nothing written) rather than run as a job with progress; if a real house hits it, make it a polled job as Fusion shows Compute All.
+- REGION-BODY-REFS: a New Body multi-region extrude's bodies after the first are not features, so Objects To Cut lists, Boolean operands and body renames (all keyed by a feature id) cannot name them yet; `cut_bodies: "all"` still cuts them.
+- REGION-BODY-MIRROR: a features-scope mirror of a New Body multi-region extrude reflects nothing (its tool record names one body).
+- REGION-SPLIT: crossing or touching sketch loops are refused for an add; Fusion splits them into their smaller closed areas.
 - CEILING-REORDER-NONSTRICT: a reorder that puts a `loft.ceiling` above an Interior wall keeps the wall's stale members until rebuild, which then flags them with CEILING-ORDER's refusal; the reorder itself is not refused (reorders re-expand non-strictly).
 - CEILING-STAGGER: B7's ceiling has every course's end joint on the one joist at X 145.5 (the only joint two 4x12s across 277 in can share); GA-216 staggers end joints a joist apart where the room allows.
 - CEILING-SYSTEM: ceiling board lists under Walls with the wall gypsum (one Drywall group would read better, as a quote groups it); its product is its own line.

@@ -33,9 +33,10 @@ from geometry.features.datum_sketch import (
     _resolve_profile_faces,
     _resolve_solved_profile,
 )
-from geometry.features.naming_hooks import prism_names, swept_names
+from geometry.features.naming_hooks import prism_names, region_rank, swept_names
 from geometry.features.state import (
     EvaluationState,
+    InvalidBodyError,
     _add_body,
 )
 from geometry.kernel import (
@@ -43,6 +44,7 @@ from geometry.kernel import (
     AxisNotInSketchPlaneError,
     BooleanError,
     CutRemovedNothingError,
+    DisjointAddError,
     LoftError,
     NoAxisError,
     PathCornerError,
@@ -58,6 +60,7 @@ from geometry.kernel import (
     build_path_wire,
     build_revolve_profile_face,
     check_axis_clears_profile,
+    check_regions_apart,
     combine_body_measured,
     extrude_face,
     loft_sections,
@@ -95,14 +98,17 @@ def _evaluate_extrude(
     if params.operation == "cut":
         return _evaluate_extrude_cut(item.id, params, state, reverse)
 
-    # ADD: a single closed region (one loop, or one outer boundary + interior
-    # holes). N disjoint loops would be N separate solids — multi-body, which
-    # Loft does NOT support — so build_profile_face keeps rejecting them as
-    # ``profile_unsupported``; the multi-region relaxation is CUT-only below.
-    resolved = _resolve_profile_face(params.profile, state)
+    # ADD: one closed region (one loop, or one outer boundary + interior
+    # holes) takes the single-region path, unchanged; several disjoint regions
+    # take _evaluate_extrude_regions (MULTI-PROFILE-EXTRUDE).
+    resolved = _resolve_profile_faces(params.profile, state)
     if isinstance(resolved, FeatureError):
         return resolved
-    face, plane, solved = resolved
+    faces, plane = resolved
+    solved = state.solved_sketches[params.profile.feature_id]
+    if len(faces) > 1:
+        return _evaluate_extrude_regions(item.id, params, state, faces, plane, reverse)
+    face = faces[0]
     if symmetric:
         face, plane = symmetric_start(face, plane, params.distance_mm, reverse)
 
@@ -112,6 +118,123 @@ def _evaluate_extrude(
         return tool
     generated = prism_names(item.id, history, plane, solved.entities, region=False)
     return _add_body(item, state, tool, merge=params.merge, generated=generated)
+
+
+def region_body_id(feature_id: uuid.UUID, key: str | None, place: int) -> uuid.UUID:
+    """The body id of a NEW BODY extrude's region after the first.
+
+    The first region (the one drawn first, :func:`region_rank`) keeps the
+    feature's own id, so a one-region extrude's body, and the body a user had
+    before drawing a second region, keep their identity, renames and material.
+    Each other region is a UUIDv5 of the feature and its smallest entity id:
+    the same sketch gives the same ids on every rebuild and server, and an
+    edit that keeps the region's entities keeps its body (and its name). A
+    region with an unclaimed edge falls back to its place in that order.
+    """
+    tag = f"region:{key}" if key is not None else f"region#{place}"
+    return uuid.uuid5(feature_id, tag)
+
+
+def _evaluate_extrude_regions(
+    feature_id: uuid.UUID,
+    params: ExtrudeParamsV1,
+    state: EvaluationState,
+    faces: list[Face],
+    plane: Plane,
+    reverse: bool,
+) -> FeatureError | None:
+    """ADD several disjoint profile regions in one extrude (MULTI-PROFILE-EXTRUDE).
+
+    Fusion 360 and SolidWorks pick several closed areas for one extrude:
+
+    * **Join** (``merge`` with an active body) fuses every region into the
+      active body. Each region must meet the body: one that lands clear of it
+      would float as a separate lump, so it is ``join_off_body`` naming the
+      region (Fusion makes such a region a new body; the user should say so).
+    * **New Body** (``merge=False``), or the first body of the part, makes ONE
+      BODY PER REGION, as both do. Bodies are created in the order the regions
+      were drawn; ids per :func:`region_body_id`. The first stays active.
+
+    Regions that cross or touch are refused (:func:`check_regions_apart`).
+    The state changes only once every region succeeded (§4.3).
+    """
+    solved = state.solved_sketches[params.profile.feature_id]
+    try:
+        check_regions_apart(faces)
+    except ProfileUnsupportedError as exc:
+        return _profile_build_error(exc, params.profile.feature_id)
+    ranks = [region_rank(face, plane, solved.entities) for face in faces]
+    order = sorted(range(len(faces)), key=lambda i: (ranks[i][0], i))
+    if params.extent == "symmetric":
+        faces = [
+            symmetric_start(f, plane, params.distance_mm, reverse)[0] for f in faces
+        ]
+        half = params.distance_mm / 2.0
+        plane = plane.offset(half if reverse else -half)
+
+    tools: list[Solid] = []
+    hooks: list[NameHook] = []
+    for index in order:
+        history = OpHistory()
+        tool = _extrude_tool(faces[index], plane, params, reverse, history)
+        if isinstance(tool, FeatureError):
+            return tool
+        tools.append(tool)
+        hooks.append(
+            prism_names(feature_id, history, plane, solved.entities, region=True)
+        )
+    generated = [pair for hook in hooks for pair in hook]
+
+    body_id = state.active_body_id
+    if params.merge and body_id is not None:
+        body = state.active_body
+        assert body is not None
+        volume = state.body_volume(body_id)
+        for place, tool in enumerate(tools):
+            try:
+                fused = combine_body_measured(body, tool, "add", body_volume=volume)
+            except DisjointAddError:
+                return FeatureError(
+                    code="join_off_body",
+                    message=(
+                        f"Region {place + 1} of {len(tools)} does not touch the "
+                        "body, so Join would leave it floating. Move it onto the "
+                        "body, or extrude the regions as New Bodies."
+                    ),
+                )
+            except BooleanError as exc:
+                return FeatureError(code="boolean_failed", message=str(exc))
+            body, volume = fused.shape, fused.volume
+        state.set_active_body(body, generated, volume=volume)
+        state.record_feature_tools(feature_id, "fuse", list(tools), generated)
+        return None
+
+    ids = [
+        feature_id if place == 0 else region_body_id(feature_id, ranks[i][1], place)
+        for place, i in enumerate(order)
+    ]
+    saved = (
+        dict(state.bodies),
+        dict(state.topo_names),
+        dict(state.body_volumes),
+        state.active_body_id,
+    )
+    try:
+        for body, tool, hook in zip(ids, tools, hooks, strict=True):
+            state.start_body(body, tool, hook)
+    except InvalidBodyError:
+        state.bodies, state.topo_names, state.body_volumes = (
+            saved[0],
+            saved[1],
+            saved[2],
+        )
+        state.active_body_id = saved[3]
+        raise
+    state.active_body_id = feature_id
+    # Not recorded for a features-scope mirror: its record names ONE body, and
+    # these tools landed in several (BACKLOG). The mirror reports it reflected
+    # nothing rather than fusing them into one body.
+    return None
 
 
 def _extrude_tool(

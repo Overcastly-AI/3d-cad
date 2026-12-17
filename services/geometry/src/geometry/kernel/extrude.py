@@ -53,6 +53,9 @@ from loft_wire.sketch import (
 from OCP.BRepClass import (  # pyright: ignore[reportMissingTypeStubs]
     BRepClass_FaceClassifier,  # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType]
 )
+from OCP.BRepExtrema import (  # pyright: ignore[reportMissingTypeStubs]
+    BRepExtrema_DistShapeShape,  # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType]
+)
 from OCP.BRepPrimAPI import (  # pyright: ignore[reportMissingTypeStubs]
     BRepPrimAPI_MakePrism,  # pyright: ignore[reportAttributeAccessIssue, reportUnknownVariableType]
 )
@@ -106,6 +109,15 @@ class ProfileUnsupportedError(ValueError):
     """The profile's loops are all closed but their arrangement is outside v1
     support: disjoint outer boundaries (a multi-region / multi-body sketch), a
     hole that crosses the outer boundary, or holes that overlap or nest."""
+
+
+class DisjointAddError(BooleanError):
+    """An in-chain ``add`` whose tool lands clear of the body: fusing it would
+    leave it floating as an extra lump (MULTI-PROFILE-EXTRUDE).
+
+    A :class:`BooleanError` subclass, so every caller that already maps
+    ``BooleanError`` to ``boolean_failed`` keeps doing so; the extrude names the
+    region (``join_off_body``)."""
 
 
 class CutRemovedNothingError(BooleanError):
@@ -536,6 +548,44 @@ def build_profile_faces(plane: Plane, entities: Sequence[SketchEntity]) -> list[
     return [_region_face(outer, holes) for outer, holes in _group_regions(wires)]
 
 
+def check_regions_apart(faces: Sequence[Face]) -> None:
+    """Refuse profile regions that cross or touch (MULTI-PROFILE-EXTRUDE).
+
+    :func:`_group_regions` makes every loop that no other loop strictly
+    contains a region root, so two loops that CROSS (or meet at a point or
+    along an edge) come out as two regions. A cut of both removes their union
+    and is harmless, but an ADD would build two overlapping or touching
+    solids: two bodies that share material (New Body) or a fuse that depends
+    on the order (Join). Fusion 360 splits such a sketch into its smaller
+    closed areas; that is a sketch-region feature of its own, so until then the
+    add refuses it with a message, never a wrong solid.
+
+    Pairs are tested in the given (deterministic) order by the exact OCCT
+    distance between the outer wires: a distance within
+    :data:`PROFILE_WIRE_TOLERANCE` is a touch or a crossing.
+
+    Raises:
+        ProfileUnsupportedError: two regions cross or touch.
+    """
+    outers = [face.outer_wire() for face in faces]
+    for i, a in enumerate(outers):
+        for j in range(i + 1, len(outers)):
+            b = outers[j]
+            measure = BRepExtrema_DistShapeShape(a.wrapped, b.wrapped)  # pyright: ignore[reportUnknownVariableType]
+            if not measure.IsDone():  # pyright: ignore[reportUnknownMemberType]
+                raise ProfileUnsupportedError(
+                    "Two profile regions could not be measured apart; redraw "
+                    "them so they are clearly separate."
+                )
+            if measure.Value() <= PROFILE_WIRE_TOLERANCE:  # pyright: ignore[reportUnknownMemberType]
+                raise ProfileUnsupportedError(
+                    f"Profile regions {i + 1} and {j + 1} of {len(faces)} cross "
+                    "or touch. An extrude that adds material needs separate "
+                    "closed regions: move them apart, or merge them into one "
+                    "outline (a cut accepts overlapping regions)."
+                )
+
+
 def extrude_face(
     face: Face,
     plane: Plane,
@@ -735,6 +785,12 @@ def combine_body_measured(
             raise BooleanError(
                 f"Boolean {operation} left no material — the cut consumed the "
                 "entire body."
+            )
+        if operation == "add" and len(solids) > lump_count:
+            raise DisjointAddError(
+                f"Boolean add produced {len(solids)} lumps from a "
+                f"{lump_count}-lump body: the added solid does not touch the "
+                "body (start a new body with merge=False instead)."
             )
         if len(solids) != lump_count:
             raise BooleanError(
