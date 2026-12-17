@@ -370,6 +370,9 @@ One line each. The founder triages weekly; most are closed without work.
 - OFFSET-BIDIRECTIONAL: SolidWorks' Bi-directional and Cap ends options are not offered.
 - PROJECT-FACE-GROWS: a projected face is stored as its edges, so an edge added to the face later (a fillet on the rim) is not projected; Fusion re-derives a projected face's loops.
 - PROJECT-THIN-FACE: a 2 mm rim is narrower than the two edge pick corridors at fit zoom, so a face pick on it needs a zoom in; a face pick could win over edges where the pointer is on the face between two edges.
+- OFFSET-LIP-TOPOLOGY: the lip built in the app (face pick, seed on the right side) evaluates at 130 to the golden's exact volume but 32 faces / 81 edges against the golden's 36 / 88; find which seam merges differently before topology naming depends on it.
+- OFFSET-PANEL-HUD: the offset panel opens at the picked curve and can sit under the bottom HUD (coordinates, snap), where Flip cannot be clicked; clamp it inside the free viewport.
+- FIT-2X-SLOW: at deviceScaleFactor 2 under a loaded runner a fit in the sketch never settled in 20 s; the 2x shot refresh of the lip spec times out before its fifth shot.
 - LOFT-SCRIPT-OFFSET: loft-script's sketch API has no offset() for the new constraint.
 
 - NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.
