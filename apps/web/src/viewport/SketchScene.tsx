@@ -26,6 +26,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
   BufferGeometry,
   Matrix4,
+  Mesh,
   OrthographicCamera,
   Quaternion,
   Vector3,
@@ -87,6 +88,7 @@ import {
   worldToPlane,
   type CameraPose,
   type DatumPlaneName,
+  type DatumPlaneOption,
   type PlaneBasis,
   type Point2D,
   type SketchPlaneSpec,
@@ -112,6 +114,7 @@ import { bluingRadiusMm, bluingWash } from "./bluingWash";
 import { cameraEaseStep } from "./cameraEase";
 import { ConstraintGlyphs } from "./ConstraintGlyphs";
 import { ANNOTATION_LAYER } from "./instruments";
+import { sheetExtentMm } from "./OriginGeometry";
 import { sketchIsDrawn, usePartViewStore } from "./partView";
 import { bodyTakesRay, useSheetHover } from "./sheetYield";
 import { SolveProposalAnchor } from "./SolveProposalAnchor";
@@ -430,6 +433,124 @@ function DatumSheet({
           toneMapped={false}
         />
       </lineSegments>
+    </group>
+  );
+}
+
+/**
+ * AN AUTHORED DATUM PLANE, DRAWN (DATUM-PLANE-VISIBLE). An offset, angled or
+ * midplane datum used to exist only as a tree row and a chip in the plane
+ * picker; nothing in the viewport said where it was. Fusion 360 draws every
+ * construction plane as a sized translucent sheet with its name, and so does
+ * this: the same sheet anatomy and tokens as the origin sheets, centred on the
+ * datum's own origin, at the same size.
+ *
+ * In the plane-pick step it is SELECTABLE exactly as an origin sheet is: hover
+ * lights it, a click starts the sketch on it (a body seen through it takes the
+ * click instead, `sheetYield.ts`). Elsewhere it is drawn but never takes the
+ * pointer, so it cannot steal a pick aimed at the body behind it.
+ */
+function DatumFeatureSheet({
+  option,
+  sizeMm,
+  pickable,
+}: {
+  option: DatumPlaneOption;
+  sizeMm: number;
+  pickable: boolean;
+}) {
+  const choosePlaneSpec = useSketchStore((state) => state.choosePlaneSpec);
+  const invalidate = useThree((state) => state.invalidate);
+  const [hovered, setHovered] = useState(false);
+  const lit = pickable && hovered;
+  const basis = useMemo(() => resolveSpecBasis(option.spec), [option.spec]);
+  const quaternion = useMemo(() => planeQuaternion(basis), [basis]);
+  const edgePositions = useMemo(
+    () => sheetEdgePositions(basis, sizeMm),
+    [basis, sizeMm],
+  );
+  const edgeGeometry = usePositionsGeometry(edgePositions);
+  const position: [number, number, number] = [
+    basis.origin[0],
+    basis.origin[1],
+    basis.origin[2],
+  ];
+  // The name sits inside the sheet's near corner, as Fusion labels a plane.
+  const labelAt = useMemo(
+    () => planeToWorld(basis, { x: -sizeMm * 0.45, y: -sizeMm * 0.45 }),
+    [basis, sizeMm],
+  );
+
+  useEffect(() => {
+    if (!pickable) setHovered(false);
+  }, [pickable]);
+  useEffect(() => {
+    invalidate();
+  }, [lit, invalidate]);
+
+  return (
+    <group name={`datum-feature-sheet-${option.id}`}>
+      <mesh
+        position={position}
+        quaternion={quaternion}
+        // Always a function: r3f does not restore a prop that goes undefined.
+        raycast={pickable ? Mesh.prototype.raycast : () => null}
+        onPointerMove={
+          pickable
+            ? (e) => {
+                // As an origin sheet does: the nearest sheet claims the hover,
+                // and a body seen through it takes it instead.
+                const mine = !bodyTakesRay(e);
+                if (mine) e.stopPropagation();
+                setHovered(mine);
+              }
+            : undefined
+        }
+        onPointerOut={pickable ? () => setHovered(false) : undefined}
+        onPointerDown={pickable ? notePressStart : undefined}
+        onClick={
+          pickable
+            ? (e) => {
+                if (bodyTakesRay(e)) return;
+                e.stopPropagation();
+                if (isClick(gestureOf(e))) choosePlaneSpec(option.spec);
+              }
+            : undefined
+        }
+      >
+        <planeGeometry args={[sizeMm, sizeMm]} />
+        <meshBasicMaterial
+          color={sketch.planeFill}
+          transparent
+          opacity={lit ? sketch.planeHoverFillOpacity : sketch.planeFillOpacity}
+          depthWrite={false}
+          side={2 /* DoubleSide */}
+          {...COPLANAR_DECAL}
+        />
+      </mesh>
+      <lineSegments
+        geometry={edgeGeometry}
+        frustumCulled={false}
+        raycast={() => null}
+      >
+        <lineBasicMaterial
+          color={lit ? sketch.planeHoverEdge : sketch.planeEdge}
+          toneMapped={false}
+        />
+      </lineSegments>
+      <Html
+        position={labelAt}
+        zIndexRange={[5, 0]}
+        style={{ pointerEvents: "none" }}
+      >
+        <span
+          data-testid={`datum-feature-label-${option.id}`}
+          data-hovered={lit ? "true" : "false"}
+          className="whitespace-nowrap font-data text-2xs tracking-[0.18em] text-gauge"
+        >
+          {option.name}
+        </span>
+      </Html>
     </group>
   );
 }
@@ -2023,10 +2144,19 @@ export interface SketchSceneProps {
    * the pick target unambiguous.
    */
   facePicking?: boolean;
+  /**
+   * The authored datum planes in the body on screen (DATUM-PLANE-VISIBLE):
+   * drawn as sheets, and pickable as sketch planes in the plane-pick step.
+   */
+  datumPlanes?: readonly DatumPlaneOption[];
 }
 
 /** Everything sketch inside the Canvas: pick sheets, draw layer, solved ink. */
-export function SketchScene({ solved, facePicking = false }: SketchSceneProps) {
+export function SketchScene({
+  solved,
+  facePicking = false,
+  datumPlanes = [],
+}: SketchSceneProps) {
   const mode = useSketchStore((state) => state.mode);
   const plane = useSketchStore((state) => state.plane);
   const partView = usePartViewStore((state) => state.view);
@@ -2080,6 +2210,14 @@ export function SketchScene({ solved, facePicking = false }: SketchSceneProps) {
   // the SAME solve the rig poses with — so a body big enough to push the camera
   // back cannot shrink the affordance you click to start a sketch on it.
   const sheetSizeMm = apparentSizeMm(PLANE_SIZE_MM, usePlanePickStandoffMm());
+  // Outside the plane pick an authored datum is drawn at the origin sheets'
+  // size, laid out around the body on screen (`sheetExtentMm`).
+  const pickGeometry = usePartViewStore((state) => state.pickGeometry);
+  const restingSheetMm = useMemo(() => {
+    if (pickGeometry === null) return sheetExtentMm(null);
+    if (pickGeometry.boundingBox === null) pickGeometry.computeBoundingBox();
+    return sheetExtentMm(pickGeometry.boundingBox);
+  }, [pickGeometry]);
   return (
     // ANNOTATION, not a proposal. Sketch ink is present from page load and can
     // sit anywhere the modeler has drawn — a shown sketch 100 mm clear of the
@@ -2093,6 +2231,16 @@ export function SketchScene({ solved, facePicking = false }: SketchSceneProps) {
       {mode === "plane" && !facePicking
         ? DATUM_PLANES.map((name) => (
             <DatumSheet key={name} plane={name} sizeMm={sheetSizeMm} />
+          ))
+        : null}
+      {mode !== "draw" && !(mode === "plane" && facePicking)
+        ? datumPlanes.map((option) => (
+            <DatumFeatureSheet
+              key={option.id}
+              option={option}
+              sizeMm={mode === "plane" ? sheetSizeMm : restingSheetMm}
+              pickable={mode === "plane"}
+            />
           ))
         : null}
       {mode === "draw" && plane !== null && basis !== null ? (

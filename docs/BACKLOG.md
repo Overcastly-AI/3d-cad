@@ -191,7 +191,7 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       by a single outer boundary"). Fusion extrudes every selected profile.
       _Accept:_ disjoint closed regions extrude in one feature and fuse into
       the body.
-- [ ] **EDGE-LOOP-SELECT**: select a face's edges or a loop for fillet and
+- [x] **EDGE-LOOP-SELECT** (selection-face-loop.spec): select a face's edges or a loop for fillet and
       chamfer (one pick already rounds its tangent chain). _Accept:_ one
       gesture selects all the edges of a face or loop; an e2e test covers it.
 - [ ] **FLAT-PATTERN-PARTIAL**: the bracket's flat pattern is refused, first
@@ -205,7 +205,7 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       blames the thickness. Workaround: loft-cut an inner loft. _Accept:_ the
       hard-parts duct shells at 2 mm with both ends open, or the refusal names
       the loft faces rather than the thickness; a golden either way.
-- [ ] **DATUM-PLANE-VISIBLE**: an offset datum plane is not drawn in the
+- [x] **DATUM-PLANE-VISIBLE** (selection-datum-plane.spec; on_face datums still undrawn): an offset datum plane is not drawn in the
       viewport (`duct-datum-not-drawn.png`), only a tree row and a plane-pick
       chip. _Accept:_ a datum is drawn as a sized, selectable plane, as origin
       planes are.
