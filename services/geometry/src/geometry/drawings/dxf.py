@@ -40,6 +40,7 @@ from loft_wire.drawings import (
     ComposedHatch,
     ComposedLineEdge,
     ComposedNote,
+    ComposedSectionLine,
     ComposedSheet,
     ComposedThreadSchedule,
     ComposedTitleBlock,
@@ -68,6 +69,8 @@ from geometry.drawings.layout import (
 )
 from geometry.drawings.sheet_style import (
     _NOTE_TEXT_MM,
+    _SECTION_LETTER_MM,
+    _SECTION_THICK_W,
     _TB_FIELD_CAP_DX,
     _TB_FIELD_CAP_MM,
     _TB_FIELD_VAL_DX,
@@ -457,6 +460,37 @@ def _dxf_centre_marks(
             _dxf_line(msp, frame, line.x1, line.y1, line.x2, line.y2, _LYR_CENTRE)
 
 
+def _dxf_section_lines(
+    msp: Modelspace, lines: Sequence[ComposedSectionLine], frame: _DxfFrame
+) -> None:
+    """Emit the sections' cutting lines (chain, thick ends, arrows, letters) as real
+    entities on the CENTER layer, the thick ends as wide polylines."""
+    for line in lines:
+        for st in (*line.chain, *line.shafts):
+            _dxf_line(msp, frame, st.x1, st.y1, st.x2, st.y2, _LYR_CENTRE)
+        for st in line.thick:
+            msp.add_lwpolyline(
+                [frame.xy(st.x1, st.y1), frame.xy(st.x2, st.y2)],
+                dxfattribs={"layer": _LYR_CENTRE, "const_width": _SECTION_THICK_W},
+            )
+        for arrow in line.arrows:
+            msp.add_solid(
+                [frame.xy(p.x, p.y) for p in arrow], dxfattribs={"layer": _LYR_CENTRE}
+            )
+        for at in line.letters:
+            _dxf_text_entity(
+                msp,
+                frame,
+                line.label,
+                at.x,
+                at.y,
+                _SECTION_LETTER_MM,
+                0.0,
+                _LYR_CENTRE,
+                centred=True,
+            )
+
+
 def _dxf_view(msp: Modelspace, view: ComposedView, frame: _DxfFrame) -> None:
     """Emit one placed view through ``frame`` (:func:`_dxf_view_frame` picks it).
 
@@ -495,6 +529,7 @@ def _dxf_view(msp: Modelspace, view: ComposedView, frame: _DxfFrame) -> None:
         for edge in view.edges:
             _dxf_edge(msp, edge, frame)
         _dxf_centre_marks(msp, view.centre_marks, frame)
+        _dxf_section_lines(msp, view.section_lines, frame)
         for dim in view.dimensions:
             _dxf_dimension(msp, dim, frame)
     _dxf_text_entity(
@@ -840,7 +875,7 @@ def serialize_dxf(composed: ComposedSheet) -> bytes:
         if any(v.hatch is not None for v in composed.views):
             doc.layers.add(_LYR_HATCH, color=8)
         # The CENTER layer likewise only when a view carries a centre mark.
-        if any(v.centre_marks for v in composed.views):
+        if any(v.centre_marks or v.section_lines for v in composed.views):
             doc.layers.add(_LYR_CENTRE, color=3)
         doc.styles.add(_DXF_STYLE, font="cour.ttf")
         msp = doc.modelspace()

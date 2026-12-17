@@ -318,11 +318,11 @@ def test_qa_w_100_to_80_every_dimension_still_resolves() -> None:
     dims = _qa_dimensions()
     before = _by_id(_compose(_request(_features(100.0), dims)))
     assert [before[i].text.value for i in (_WIDTH_DIM, _HEIGHT_DIM, _WALL_DIM)] == [
-        "100.000",
-        "40.000",
-        "8.000",
+        "100",
+        "40",
+        "8",
     ]
-    assert before[_HOLE_DIM].text.value == "Ø8.000"
+    assert before[_HOLE_DIM].text.value == "Ø8"
 
     request = _request(_features(80.0), dims)
     evaluation = evaluate_drawing_views(request)
@@ -354,10 +354,10 @@ def test_qa_w_100_to_80_every_dimension_still_resolves() -> None:
     )
     after = _by_id(sheet)
     assert all(isinstance(d, ComposedMeasuredDimension) for d in after.values())
-    assert after[_WIDTH_DIM].text.value == "80.000"
-    assert after[_HEIGHT_DIM].text.value == "40.000"
-    assert after[_WALL_DIM].text.value == "8.000"
-    assert after[_HOLE_DIM].text.value == "Ø8.000"
+    assert after[_WIDTH_DIM].text.value == "80"
+    assert after[_HEIGHT_DIM].text.value == "40"
+    assert after[_WALL_DIM].text.value == "8"
+    assert after[_HOLE_DIM].text.value == "Ø8"
     assert b"REFERENCE LOST" not in serialize_pdf(sheet)
 
 
@@ -405,9 +405,9 @@ def test_a_deleted_hole_loses_only_its_dimensions_and_their_labels_stack() -> No
     )
     sheet = _compose(_request(_features(80.0, hole=False), dims))
     placed = _by_id(sheet)
-    assert placed[_WIDTH_DIM].text.value == "80.000"
-    assert placed[_HEIGHT_DIM].text.value == "40.000"
-    assert placed[_WALL_DIM].text.value == "8.000"
+    assert placed[_WIDTH_DIM].text.value == "80"
+    assert placed[_HEIGHT_DIM].text.value == "40"
+    assert placed[_WALL_DIM].text.value == "8"
     lost = [placed[_HOLE_DIM], placed[_HOLE_R_DIM]]
     assert all(isinstance(d, ComposedDimensionError) for d in lost)
     assert [d.code for d in lost] == ["subshape_unresolved"] * 2

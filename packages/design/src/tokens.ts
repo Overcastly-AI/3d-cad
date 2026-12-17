@@ -651,8 +651,9 @@ export const drawing = {
   extensionOverrunMm: 1.6,
   /** Default auto-place offset (mm) of the dimension line from its edge. */
   dimensionOffsetMm: 11,
-  /** Stamped value text height (mm) — sibling of the title-block value stamp. */
-  dimensionTextMm: 3.2,
+  /** Stamped value text height (mm): ISO 3098's 3.5 mm, the standard height a
+   *  drafter uses for dimensions on A4-A2 (ASME Y14.2 asks 3-3.5 mm). */
+  dimensionTextMm: 3.5,
   /** Caption height (mm) for a dimension the model could not measure — one
    *  notch under the value stamp, so a broken dimension speaks without shouting
    *  over the good ones. MATCHES the server composer's `_DIM_ERROR_TEXT_MM`, so

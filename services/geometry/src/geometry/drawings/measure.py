@@ -70,6 +70,8 @@ from loft_wire.drawings import (
     EdgeLengthMeasurement,
     EdgeToCentreMeasurement,
     EdgeToEdgeMeasurement,
+    HoleCallout,
+    HoleCalloutDimensionParams,
     LinearDimensionParams,
     MeasuredDimension,
     PointToPointMeasurement,
@@ -86,6 +88,7 @@ from geometry.drawings.anchor import (
     resolve_anchor_edge,
 )
 from geometry.drawings.house import ELEVATION_DIRECTIONS
+from geometry.drawings.measure_holes import NotAHoleError, measure_hole
 from geometry.drawings.project import ViewDirection, view_frame_axes, view_normal
 from geometry.kernel.edges import circle_axis
 from geometry.kernel.faces import SubshapeAmbiguousError, SubshapeUnresolvedError
@@ -164,6 +167,7 @@ class DimensionValue:
     unit: DimensionUnit  # "mm" | "deg"
     foreshortened: bool
     anchor: DimensionAnchor
+    hole: HoleCallout | None = None
 
 
 def _anchor_dto(
@@ -305,6 +309,14 @@ def _measure_linear(
     distance = _dist(a, b)
     direction = _sub(b, a)
     foreshortened = distance > 0.0 and _linear_foreshortened(direction, normal)
+    if source.orientation != "aligned":
+        # Horizontal / vertical: the component along the view's own x / y axis
+        # (the SolidWorks / Fusion linear-dimension orientations). The view axes of
+        # front/top/right are model axes, so the value is a true model length.
+        _, x_dir, y_dir = view_frame_axes(_as_direction(view))
+        axis = x_dir if source.orientation == "horizontal" else y_dir
+        distance = abs(_dot(direction, axis))
+        foreshortened = view == "iso"
     return DimensionValue(
         value=distance,
         unit="mm",
@@ -633,6 +645,20 @@ def measure_dimension(
         return _measure_diameter(dimension, body, normal, drawn, naming)
     if isinstance(dimension, RadiusDimensionParams):
         return _measure_radius(dimension, body, normal, drawn, naming)
+    if isinstance(dimension, HoleCalloutDimensionParams):
+        resolved = resolve_anchor_edge(body, dimension.edge, drawn, naming)
+        _require_circle(resolved.edge, "hole callout")
+        try:
+            hole = measure_hole(body, resolved.edge)
+        except NotAHoleError as exc:
+            raise DimensionTypeError(str(exc)) from exc
+        return DimensionValue(
+            value=hole.diameter_mm,
+            unit="mm",
+            foreshortened=_circle_foreshortened(resolved.edge, normal),
+            anchor=_anchor_dto(resolved),
+            hole=hole,
+        )
     assert isinstance(dimension, AngularDimensionParams)
     return _measure_angular(dimension, body, normal, naming)
 
@@ -692,4 +718,5 @@ def measure_dimension_dto(
         unit=measured.unit,
         foreshortened=measured.foreshortened,
         anchor=measured.anchor,
+        hole=measured.hole,
     )

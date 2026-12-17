@@ -37,6 +37,7 @@ from loft_wire.drawings import (
     ProjectedPoint,
     ProjectedViewEdge,
     SectionFaceLoop,
+    SectionLineResult,
     SectionViewParams,
     ViewProjection,
     ViewScale,
@@ -68,13 +69,13 @@ from geometry.drawings.project import (
     project_view,
 )
 from geometry.drawings.section import (
-    SectionCut,
     SectionEmptyError,
     SectionLoop2D,
     SectionMissesBodyError,
     SectionPlaneNotPrincipalError,
     section_cut,
 )
+from geometry.drawings.section_line import line_section
 from geometry.features import TreeEvaluation, evaluate_tree
 from geometry.kernel.datum import DATUM_PLANES
 from geometry.kernel.types import BodyShape
@@ -206,6 +207,7 @@ def _to_section_loop(loop: SectionLoop2D) -> SectionFaceLoop:
     return SectionFaceLoop(
         outer=[_to_point(p) for p in loop.outer],
         holes=[[_to_point(p) for p in hole] for hole in loop.holes],
+        body=loop.body,
     )
 
 
@@ -243,6 +245,7 @@ def section_view_result(
     params: SectionViewParams | None,
     scale: ViewScale,
     scale_value: float,
+    naming: BodyNaming | None = None,
 ) -> DrawingViewResult:
     """Build the ``section`` :class:`DrawingViewResult` for an evaluated part (§2).
 
@@ -273,14 +276,34 @@ def section_view_result(
             scale=scale,
             error=_part_no_body_error(evaluation),
         )
-    resolved = _resolve_section_plane(params.plane, evaluation)
-    if isinstance(resolved, FeatureError):
-        return DrawingViewResult(view=SECTION_VIEW, scale=scale, error=resolved)
-
+    bodies = list(evaluation.bodies.values())
+    line: SectionLineResult | None = None
     try:
-        cut: SectionCut = section_cut(
-            evaluation.body, resolved, flip=params.flip, scale=scale_value
-        )
+        if params.cut_line is not None:
+            drawn = line_section(
+                evaluation.body,
+                params.cut_line,
+                params.label,
+                flip=params.flip,
+                scale=scale_value,
+                bodies=bodies,
+                naming=naming,
+            )
+            if isinstance(drawn, FeatureError):
+                return DrawingViewResult(view=SECTION_VIEW, scale=scale, error=drawn)
+            cut, line = drawn
+        else:
+            assert params.plane is not None  # the DTO holds exactly one cutter
+            resolved = _resolve_section_plane(params.plane, evaluation)
+            if isinstance(resolved, FeatureError):
+                return DrawingViewResult(view=SECTION_VIEW, scale=scale, error=resolved)
+            cut = section_cut(
+                evaluation.body,
+                resolved,
+                flip=params.flip,
+                scale=scale_value,
+                bodies=bodies,
+            )
     except SectionPlaneNotPrincipalError as exc:
         return DrawingViewResult(
             view=SECTION_VIEW,
@@ -315,6 +338,7 @@ def section_view_result(
         scale=scale,
         edges=[projected_edge_dto(e) for e in projection.visible_edges],
         section_faces=[_to_section_loop(lp) for lp in cut.loops],
+        section_line=line,
         error=None,
     )
 
@@ -432,6 +456,7 @@ def evaluate_drawing_views(
                     request.section_params.get(index),
                     request.scale,
                     scale_value,
+                    naming,
                 )
             )
             continue

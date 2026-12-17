@@ -19,18 +19,18 @@
       <polyline points="126.5190,139.3506 126.4642,139.3506 126.4093,139.3506 126.2781,139.3506 126.1163,139.3506 125.9122,139.3506 125.6516,139.3506 125.3787,139.3506 125.0323,139.3506 124.6860,139.3506 124.2810,139.3506 123.8662,139.3506 123.4242,139.3506 122.9619,139.3506 122.4926,139.3506 122.0058,139.3506 121.5190,139.3506 121.0323,139.3506 120.5455,139.3506 120.0762,139.3506 119.6138,139.3506 119.1719,139.3506 118.7571,139.3506 118.3521,139.3506 118.0057,139.3506 117.6594,139.3506 117.3865,139.3506 117.1259,139.3506 116.9217,139.3506 116.7600,139.3506 116.6287,139.3506 116.5739,139.3506 116.5190,139.3506" stroke="#6E7A88" stroke-width="0.3500" stroke-dasharray="2 1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
       <polyline points="116.5190,129.3506 116.5739,129.3506 116.6287,129.3506 116.7600,129.3506 116.9217,129.3506 117.1259,129.3506 117.3865,129.3506 117.6594,129.3506 118.0057,129.3506 118.3521,129.3506 118.7571,129.3506 119.1719,129.3506 119.6138,129.3506 120.0762,129.3506 120.5455,129.3506 121.0323,129.3506 121.5190,129.3506 122.0058,129.3506 122.4926,129.3506 122.9619,129.3506 123.4242,129.3506 123.8662,129.3506 124.2810,129.3506 124.6860,129.3506 125.0323,129.3506 125.3787,129.3506 125.6516,129.3506 125.9122,129.3506 126.1163,129.3506 126.2781,129.3506 126.4093,129.3506 126.4642,129.3506 126.5190,129.3506" stroke="#6E7A88" stroke-width="0.3500" stroke-dasharray="2 1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
       <polyline points="126.5190,129.3506 126.4642,129.3506 126.4093,129.3506 126.2781,129.3506 126.1163,129.3506 125.9122,129.3506 125.6516,129.3506 125.3787,129.3506 125.0323,129.3506 124.6860,129.3506 124.2810,129.3506 123.8662,129.3506 123.4242,129.3506 122.9619,129.3506 122.4926,129.3506 122.0058,129.3506 121.5190,129.3506 121.0323,129.3506 120.5455,129.3506 120.0762,129.3506 119.6138,129.3506 119.1719,129.3506 118.7571,129.3506 118.3521,129.3506 118.0057,129.3506 117.6594,129.3506 117.3865,129.3506 117.1259,129.3506 116.9217,129.3506 116.7600,129.3506 116.6287,129.3506 116.5739,129.3506 116.5190,129.3506" stroke="#6E7A88" stroke-width="0.3500" stroke-dasharray="2 1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-      <g data-testid="drawing-dimension" data-dimension-type="linear" data-dimension-value="40.000" data-foreshortened="false">
+      <g data-testid="drawing-dimension" data-dimension-type="linear" data-dimension-value="40" data-foreshortened="false">
         <line x1="93.5190" y1="140.7506" x2="93.5190" y2="170.9506" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
         <line x1="133.5190" y1="140.7506" x2="133.5190" y2="170.9506" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
         <line x1="93.5190" y1="169.3506" x2="133.5190" y2="169.3506" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <polygon points="93.5190,169.3506 96.9190,170.2506 96.9190,168.4506" fill="#2A3542"/>
         <polygon points="133.5190,169.3506 130.1190,168.4506 130.1190,170.2506" fill="#2A3542"/>
         <g transform="rotate(0.0000 120.0000 100.0000)">
-          <rect x="113.1480" y="97.7000" width="13.7040" height="4.6000" fill="#FFFFFF" opacity="0.92"/>
-          <text data-testid="drawing-dimension-value" x="120.0000" y="100.0000" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.2000" letter-spacing="0.1">40.000</text>
+          <rect x="116.9300" y="97.5500" width="6.1400" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
+          <text data-testid="drawing-dimension-value" x="120.0000" y="100.0000" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">40</text>
         </g>
       </g>
-      <g data-testid="drawing-dimension" data-dimension-type="angular" data-dimension-value="90.0°" data-foreshortened="false">
+      <g data-testid="drawing-dimension" data-dimension-type="angular" data-dimension-value="90°" data-foreshortened="false">
         <line x1="106.5190" y1="139.3506" x2="106.4078" y2="137.6537" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <line x1="106.4078" y1="137.6537" x2="106.0761" y2="135.9859" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <line x1="106.0761" y1="135.9859" x2="105.5295" y2="134.3757" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
@@ -47,9 +47,9 @@
         <line x1="93.5190" y1="137.9506" x2="93.5190" y2="124.7506" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
         <polygon points="106.5190,139.3506 105.6458,142.7575 107.4457,142.7434" fill="#2A3542"/>
         <polygon points="93.5190,126.3506 90.1262,125.4239 90.1121,127.2238" fill="#2A3542"/>
-        <g transform="rotate(0.0000 105.5681 127.3015)">
-          <rect x="99.7081" y="125.0015" width="11.7200" height="4.6000" fill="#FFFFFF" opacity="0.92"/>
-          <text data-testid="drawing-dimension-value" x="105.5681" y="127.3015" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.2000" letter-spacing="0.1">90.0°</text>
+        <g transform="rotate(0.0000 105.7166 127.1530)">
+          <rect x="101.5616" y="124.7030" width="8.3100" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
+          <text data-testid="drawing-dimension-value" x="105.7166" y="127.1530" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">90°</text>
         </g>
       </g>
       <text data-testid="drawing-view-label" x="113.5190" y="147.3506" text-anchor="middle" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4" letter-spacing="0.6">FRONT</text>
@@ -79,21 +79,22 @@
           <line x1="121.5190" y1="95.3506" x2="121.5190" y2="100.8506" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
         </g>
       </g>
-      <g data-testid="drawing-dimension" data-dimension-type="diameter" data-dimension-value="Ø10.000" data-foreshortened="false">
-        <line x1="100.5190" y1="92.8506" x2="110.5190" y2="92.8506" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
-        <polygon points="100.5190,92.8506 103.9190,93.7506 103.9190,91.9506" fill="#2A3542"/>
-        <polygon points="110.5190,92.8506 107.1190,91.9506 107.1190,93.7506" fill="#2A3542"/>
-        <g transform="rotate(0.0000 91.2750 92.8506)">
-          <rect x="83.4310" y="90.5506" width="15.6880" height="4.6000" fill="#FFFFFF" opacity="0.92"/>
-          <text data-testid="drawing-dimension-value" x="91.2750" y="92.8506" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.2000" letter-spacing="0.1">Ø10.000</text>
+      <g data-testid="drawing-dimension" data-dimension-type="diameter" data-dimension-value="Ø10" data-foreshortened="false">
+        <line x1="109.0546" y1="89.3150" x2="114.0043" y2="84.3653" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <line x1="114.0043" y1="84.3653" x2="117.0043" y2="84.3653" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <polygon points="109.0546,89.3150 112.0951,87.5473 110.8223,86.2745" fill="#2A3542"/>
+        <g transform="rotate(0.0000 121.9593 84.3653)">
+          <rect x="117.8043" y="81.9153" width="8.3100" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
+          <text data-testid="drawing-dimension-value" x="121.9593" y="84.3653" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">Ø10</text>
         </g>
       </g>
-      <g data-testid="drawing-dimension" data-dimension-type="radius" data-dimension-value="R5.000" data-foreshortened="false">
-        <line x1="105.5190" y1="92.8506" x2="109.0546" y2="89.3150" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
-        <polygon points="109.0546,89.3150 106.0140,91.0828 107.2868,92.3556" fill="#2A3542"/>
-        <g transform="rotate(0.0000 115.5967 82.7729)">
-          <rect x="108.7447" y="80.4729" width="13.7040" height="4.6000" fill="#FFFFFF" opacity="0.92"/>
-          <text data-testid="drawing-dimension-value" x="115.5967" y="82.7729" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.2000" letter-spacing="0.1">R5.000</text>
+      <g data-testid="drawing-dimension" data-dimension-type="radius" data-dimension-value="R5" data-foreshortened="false">
+        <line x1="105.5190" y1="92.8506" x2="114.0043" y2="101.3358" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <line x1="114.0043" y1="101.3358" x2="117.0043" y2="101.3358" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <polygon points="109.0546,96.3861 107.2868,93.3455 106.0140,94.6183" fill="#2A3542"/>
+        <g transform="rotate(0.0000 120.8743 101.3358)">
+          <rect x="117.8043" y="98.8858" width="6.1400" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
+          <text data-testid="drawing-dimension-value" x="120.8743" y="101.3358" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">R5</text>
         </g>
       </g>
       <text data-testid="drawing-view-label" x="113.5190" y="113.3506" text-anchor="middle" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4" letter-spacing="0.6">TOP</text>

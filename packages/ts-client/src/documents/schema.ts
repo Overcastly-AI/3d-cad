@@ -1932,6 +1932,11 @@ export interface components {
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
             /**
+             * Precision
+             * @description Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').
+             */
+            precision?: number | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -3584,6 +3589,11 @@ export interface components {
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
             /**
+             * Precision
+             * @description Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').
+             */
+            precision?: number | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -3603,7 +3613,7 @@ export interface components {
              * Dimension
              * @description The dimension (discriminated on `type`)
              */
-            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"];
+            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"] | components["schemas"]["HoleCalloutDimensionParams"];
             /**
              * Expected Version
              * @description Optimistic-concurrency guard (design §2.1)
@@ -3646,7 +3656,8 @@ export interface components {
          *     from the model, never typed (a v1 drawing dimension is driven-by-geometry,
          *     never driving — design §3.1). ``offset_mm`` is the signed distance of the
          *     dimension line from the geometry in the view plane; ``text_pos`` optionally
-         *     overrides the text placement.
+         *     overrides the text placement (for a diameter, radius or hole callout it is
+         *     where the leader's text sits).
          */
         DimensionPlacement: {
             /**
@@ -3694,7 +3705,7 @@ export interface components {
          */
         DimensionResponse: {
             /** Dimension */
-            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"];
+            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"] | components["schemas"]["HoleCalloutDimensionParams"];
             /**
              * Id
              * Format: uuid
@@ -5578,6 +5589,31 @@ export interface components {
             kind: "blind";
         };
         /**
+         * HoleCalloutDimensionParams
+         * @description A hole callout on one rim of a hole: ``4X Ø9 THRU`` / ``Ø6.6 ↧ 10``.
+         *
+         *     ``edge`` is the circular rim the user picked (any rim of the hole; the
+         *     callout is a property of the cylindrical bore it bounds). Geometry measures
+         *     the diameter, the depth or THRU, and the count of identical holes in the
+         *     part (same diameter, same axis direction, same depth) off the current body.
+         */
+        HoleCalloutDimensionParams: {
+            /** @description A circular rim of the hole */
+            edge: components["schemas"]["EdgeSignature"];
+            /** @description Authored 2D placement */
+            placement?: components["schemas"]["DimensionPlacement"];
+            /**
+             * Precision
+             * @description Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').
+             */
+            precision?: number | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "hole_callout";
+        };
+        /**
          * HoleComponentPattern
          * @description Pattern-driven: one copy at every hole like ``seed_hole`` (Replicate).
          *
@@ -6667,6 +6703,11 @@ export interface components {
             measurement: components["schemas"]["EdgeLengthMeasurement"] | components["schemas"]["PointToPointMeasurement"] | components["schemas"]["EdgeToEdgeMeasurement"] | components["schemas"]["EdgeToCentreMeasurement"] | components["schemas"]["CentreToCentreMeasurement"];
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
+            /**
+             * Precision
+             * @description Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').
+             */
+            precision?: number | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -9154,6 +9195,13 @@ export interface components {
              * @enum {string}
              */
             mode: "point_to_point";
+            /**
+             * Orientation
+             * @description aligned, or along the view's x / y axis
+             * @default aligned
+             * @enum {string}
+             */
+            orientation: "aligned" | "horizontal" | "vertical";
         };
         /**
          * PriceBookEntry
@@ -9352,6 +9400,11 @@ export interface components {
             edge: components["schemas"]["EdgeSignature"];
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
+            /**
+             * Precision
+             * @description Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').
+             */
+            precision?: number | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -9793,32 +9846,91 @@ export interface components {
             waste_percent: number;
         };
         /**
+         * SectionCutLine
+         * @description A cutting line drawn on a parent view (benchmark 2026-12 item 9).
+         *
+         *     ``a`` and ``b`` are the line's two ends in the parent's plane. The cutting
+         *     plane contains the line and the parent's line of sight. v1 sections are
+         *     horizontal or vertical in the parent (the default of every CAD section tool),
+         *     so the plane is a principal plane at any offset; a slanted line is the typed
+         *     ``section_plane_not_principal`` error.
+         *
+         *     ``through`` is the circular rim of a hole the line was snapped through. It is
+         *     re-resolved on every rebuild, so the section follows the hole when a model
+         *     edit moves it (the line keeps its direction and passes through the hole's
+         *     current centre). Null for a line placed freely.
+         */
+        SectionCutLine: {
+            /** @description First end of the cutting line */
+            a: components["schemas"]["SectionLinePoint"];
+            /** @description Second end of the cutting line */
+            b: components["schemas"]["SectionLinePoint"];
+            /**
+             * Parent
+             * @description The view the line is drawn on
+             * @enum {string}
+             */
+            parent: "front" | "top" | "right";
+            /** @description A hole rim the line passes through the centre of; the line follows that hole after a model edit. Null for a free line. */
+            through?: components["schemas"]["EdgeSignature"] | null;
+        };
+        /**
+         * SectionLinePoint
+         * @description A point in a parent view's plane, in MODEL millimetres (scale 1:1).
+         *
+         *     The parent view's own frame (x right, y up, the frame its projected edges use
+         *     divided by the view scale), so a cutting line stays put when the sheet's
+         *     scale changes.
+         */
+        SectionLinePoint: {
+            /**
+             * X Mm
+             * @description X in the parent view (mm)
+             */
+            x_mm: number;
+            /**
+             * Y Mm
+             * @description Y in the parent view (mm)
+             */
+            y_mm: number;
+        };
+        /**
          * SectionViewParams
          * @description The cutting plane + half selection of a section view (drawings-section.md §1).
          *
-         *     v1 specifies the section's cutting plane by DATUM REFERENCE, not a drawn cutting
-         *     line (§1): ``plane`` is the shipped :data:`~loft_wire.features.GeomRef`
-         *     (``DatumPlaneRef`` for one of the XY/XZ/YZ origin planes, or a ``FeatureRef`` to
-         *     an axis-aligned offset / midplane datum FEATURE in the referenced part) — the
-         *     EXACT union a sketch's plane reference uses, so no parallel plane taxonomy is
-         *     introduced (DRY). The geometry service resolves it, checks the v1 axis-aligned
-         *     precondition (a non-principal normal is a typed ``section_plane_not_principal``,
-         *     §7), cuts, and hatches. ``flip`` chooses which half is removed (§4): ``false``
-         *     (default) removes the eye-side material (the standard "cut away what is between
-         *     you and the plane"), ``true`` the far side.
+         *     Exactly one of ``plane`` and ``cut_line`` is set. ``plane`` is the shipped
+         *     :data:`~loft_wire.features.GeomRef` (``DatumPlaneRef`` for one of the XY/XZ/YZ
+         *     origin planes, or a ``FeatureRef`` to an axis-aligned offset / midplane datum
+         *     FEATURE in the referenced part) — the EXACT union a sketch's plane reference
+         *     uses. ``cut_line`` is a line drawn on a parent view (:class:`SectionCutLine`).
+         *
+         *     ``flip`` chooses which half is removed (§4). For a datum section, ``false``
+         *     (default) removes the eye-side material, ``true`` the far side. For a cutting
+         *     line it reverses the arrows: by default a horizontal line looks up the parent
+         *     sheet and a vertical one looks left (the section placed below / right of its
+         *     parent in third angle), and the material between the viewer and the line is
+         *     removed.
          */
         SectionViewParams: {
+            /** @description A cutting line drawn on a parent view; null for a datum section */
+            cut_line?: components["schemas"]["SectionCutLine"] | null;
             /**
              * Flip
-             * @description Which half is removed (§4): false (default) removes the eye-side material; true the far side.
+             * @description Which half is removed (§4): false (default) removes the eye-side material; true the far side. For a cutting line, it reverses the arrows.
              * @default false
              */
             flip: boolean;
             /**
-             * Plane
-             * @description The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. A non-principal-axis normal is out of v1 (typed error, §7).
+             * Label
+             * @description The section letter: 'A' captions SECTION A-A
+             * @default A
              */
-            plane: components["schemas"]["DatumPlaneRef"] | components["schemas"]["FeatureRef"];
+            label: string;
+            /**
+             * Plane
+             * @description The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. Null when the section is cut by `cut_line`.
+             */
+            plane?: (components["schemas"]["DatumPlaneRef"] | components["schemas"]["FeatureRef"]) | null;
         };
         /**
          * SegmentsInput

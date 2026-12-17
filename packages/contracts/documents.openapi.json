@@ -283,6 +283,20 @@
             "$ref": "#/components/schemas/DimensionPlacement",
             "description": "Authored 2D placement"
           },
+          "precision": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').",
+            "title": "Precision"
+          },
           "type": {
             "const": "angular",
             "default": "angular",
@@ -2707,6 +2721,20 @@
             "$ref": "#/components/schemas/DimensionPlacement",
             "description": "Authored 2D placement"
           },
+          "precision": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').",
+            "title": "Precision"
+          },
           "type": {
             "const": "diameter",
             "default": "diameter",
@@ -2729,6 +2757,7 @@
               "mapping": {
                 "angular": "#/components/schemas/AngularDimensionParams",
                 "diameter": "#/components/schemas/DiameterDimensionParams",
+                "hole_callout": "#/components/schemas/HoleCalloutDimensionParams",
                 "linear": "#/components/schemas/LinearDimensionParams",
                 "radius": "#/components/schemas/RadiusDimensionParams"
               },
@@ -2746,6 +2775,9 @@
               },
               {
                 "$ref": "#/components/schemas/AngularDimensionParams"
+              },
+              {
+                "$ref": "#/components/schemas/HoleCalloutDimensionParams"
               }
             ],
             "title": "Dimension"
@@ -2807,7 +2839,7 @@
         "type": "object"
       },
       "DimensionPlacement": {
-        "description": "Authored 2D placement of a dimension on the sheet (design \u00a73.1).\n\nPlacement is AUTHORED data (which side of the geometry the dimension line +\nwitness lines sit, and the text position); the measured VALUE is always taken\nfrom the model, never typed (a v1 drawing dimension is driven-by-geometry,\nnever driving \u2014 design \u00a73.1). ``offset_mm`` is the signed distance of the\ndimension line from the geometry in the view plane; ``text_pos`` optionally\noverrides the text placement.",
+        "description": "Authored 2D placement of a dimension on the sheet (design \u00a73.1).\n\nPlacement is AUTHORED data (which side of the geometry the dimension line +\nwitness lines sit, and the text position); the measured VALUE is always taken\nfrom the model, never typed (a v1 drawing dimension is driven-by-geometry,\nnever driving \u2014 design \u00a73.1). ``offset_mm`` is the signed distance of the\ndimension line from the geometry in the view plane; ``text_pos`` optionally\noverrides the text placement (for a diameter, radius or hole callout it is\nwhere the leader's text sits).",
         "properties": {
           "offset_mm": {
             "default": 0.0,
@@ -2888,6 +2920,7 @@
               "mapping": {
                 "angular": "#/components/schemas/AngularDimensionParams",
                 "diameter": "#/components/schemas/DiameterDimensionParams",
+                "hole_callout": "#/components/schemas/HoleCalloutDimensionParams",
                 "linear": "#/components/schemas/LinearDimensionParams",
                 "radius": "#/components/schemas/RadiusDimensionParams"
               },
@@ -2905,6 +2938,9 @@
               },
               {
                 "$ref": "#/components/schemas/AngularDimensionParams"
+              },
+              {
+                "$ref": "#/components/schemas/HoleCalloutDimensionParams"
               }
             ],
             "title": "Dimension"
@@ -6168,6 +6204,44 @@
         "title": "HoleBlindDepth",
         "type": "object"
       },
+      "HoleCalloutDimensionParams": {
+        "description": "A hole callout on one rim of a hole: ``4X \u00d89 THRU`` / ``\u00d86.6 \u21a7 10``.\n\n``edge`` is the circular rim the user picked (any rim of the hole; the\ncallout is a property of the cylindrical bore it bounds). Geometry measures\nthe diameter, the depth or THRU, and the count of identical holes in the\npart (same diameter, same axis direction, same depth) off the current body.",
+        "properties": {
+          "edge": {
+            "$ref": "#/components/schemas/EdgeSignature",
+            "description": "A circular rim of the hole"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/DimensionPlacement",
+            "description": "Authored 2D placement"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').",
+            "title": "Precision"
+          },
+          "type": {
+            "const": "hole_callout",
+            "default": "hole_callout",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "edge"
+        ],
+        "title": "HoleCalloutDimensionParams",
+        "type": "object"
+      },
       "HoleComponentPattern": {
         "description": "Pattern-driven: one copy at every hole like ``seed_hole`` (Replicate).\n\nThe holes are every circular edge of the driving part with the seed hole's\nradius whose centre lies on the seed hole's plane, with a parallel axis:\nthe rims of one hole feature on one face. The seed sits at ``seed_hole``;\na copy goes to each of the other holes, and to every such hole on each\ninstance in ``also_on`` (further instances of the SAME part, such as the\nsecond rail). The count is whatever the part has when it is evaluated.",
         "properties": {
@@ -7806,6 +7880,20 @@
           "placement": {
             "$ref": "#/components/schemas/DimensionPlacement",
             "description": "Authored 2D placement"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').",
+            "title": "Precision"
           },
           "type": {
             "const": "linear",
@@ -11905,6 +11993,17 @@
             "default": "point_to_point",
             "title": "Mode",
             "type": "string"
+          },
+          "orientation": {
+            "default": "aligned",
+            "description": "aligned, or along the view's x / y axis",
+            "enum": [
+              "aligned",
+              "horizontal",
+              "vertical"
+            ],
+            "title": "Orientation",
+            "type": "string"
           }
         },
         "required": [
@@ -12366,6 +12465,20 @@
           "placement": {
             "$ref": "#/components/schemas/DimensionPlacement",
             "description": "Authored 2D placement"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decimal places to stamp (0-4). Null is the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'). An explicit value stamps exactly that many places ('100.00').",
+            "title": "Precision"
           },
           "type": {
             "const": "radius",
@@ -13149,38 +13262,122 @@
         "title": "RoofingTakeoff",
         "type": "object"
       },
-      "SectionViewParams": {
-        "description": "The cutting plane + half selection of a section view (drawings-section.md \u00a71).\n\nv1 specifies the section's cutting plane by DATUM REFERENCE, not a drawn cutting\nline (\u00a71): ``plane`` is the shipped :data:`~loft_wire.features.GeomRef`\n(``DatumPlaneRef`` for one of the XY/XZ/YZ origin planes, or a ``FeatureRef`` to\nan axis-aligned offset / midplane datum FEATURE in the referenced part) \u2014 the\nEXACT union a sketch's plane reference uses, so no parallel plane taxonomy is\nintroduced (DRY). The geometry service resolves it, checks the v1 axis-aligned\nprecondition (a non-principal normal is a typed ``section_plane_not_principal``,\n\u00a77), cuts, and hatches. ``flip`` chooses which half is removed (\u00a74): ``false``\n(default) removes the eye-side material (the standard \"cut away what is between\nyou and the plane\"), ``true`` the far side.",
+      "SectionCutLine": {
+        "description": "A cutting line drawn on a parent view (benchmark 2026-12 item 9).\n\n``a`` and ``b`` are the line's two ends in the parent's plane. The cutting\nplane contains the line and the parent's line of sight. v1 sections are\nhorizontal or vertical in the parent (the default of every CAD section tool),\nso the plane is a principal plane at any offset; a slanted line is the typed\n``section_plane_not_principal`` error.\n\n``through`` is the circular rim of a hole the line was snapped through. It is\nre-resolved on every rebuild, so the section follows the hole when a model\nedit moves it (the line keeps its direction and passes through the hole's\ncurrent centre). Null for a line placed freely.",
         "properties": {
-          "flip": {
-            "default": false,
-            "description": "Which half is removed (\u00a74): false (default) removes the eye-side material; true the far side.",
-            "title": "Flip",
-            "type": "boolean"
+          "a": {
+            "$ref": "#/components/schemas/SectionLinePoint",
+            "description": "First end of the cutting line"
           },
-          "plane": {
-            "description": "The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. A non-principal-axis normal is out of v1 (typed error, \u00a77).",
-            "discriminator": {
-              "mapping": {
-                "datum_plane": "#/components/schemas/DatumPlaneRef",
-                "feature": "#/components/schemas/FeatureRef"
-              },
-              "propertyName": "kind"
-            },
-            "oneOf": [
+          "b": {
+            "$ref": "#/components/schemas/SectionLinePoint",
+            "description": "Second end of the cutting line"
+          },
+          "parent": {
+            "description": "The view the line is drawn on",
+            "enum": [
+              "front",
+              "top",
+              "right"
+            ],
+            "title": "Parent",
+            "type": "string"
+          },
+          "through": {
+            "anyOf": [
               {
-                "$ref": "#/components/schemas/DatumPlaneRef"
+                "$ref": "#/components/schemas/EdgeSignature"
               },
               {
-                "$ref": "#/components/schemas/FeatureRef"
+                "type": "null"
               }
             ],
-            "title": "Plane"
+            "description": "A hole rim the line passes through the centre of; the line follows that hole after a model edit. Null for a free line."
           }
         },
         "required": [
-          "plane"
+          "parent",
+          "a",
+          "b"
         ],
+        "title": "SectionCutLine",
+        "type": "object"
+      },
+      "SectionLinePoint": {
+        "description": "A point in a parent view's plane, in MODEL millimetres (scale 1:1).\n\nThe parent view's own frame (x right, y up, the frame its projected edges use\ndivided by the view scale), so a cutting line stays put when the sheet's\nscale changes.",
+        "properties": {
+          "x_mm": {
+            "description": "X in the parent view (mm)",
+            "title": "X Mm",
+            "type": "number"
+          },
+          "y_mm": {
+            "description": "Y in the parent view (mm)",
+            "title": "Y Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x_mm",
+          "y_mm"
+        ],
+        "title": "SectionLinePoint",
+        "type": "object"
+      },
+      "SectionViewParams": {
+        "description": "The cutting plane + half selection of a section view (drawings-section.md \u00a71).\n\nExactly one of ``plane`` and ``cut_line`` is set. ``plane`` is the shipped\n:data:`~loft_wire.features.GeomRef` (``DatumPlaneRef`` for one of the XY/XZ/YZ\norigin planes, or a ``FeatureRef`` to an axis-aligned offset / midplane datum\nFEATURE in the referenced part) \u2014 the EXACT union a sketch's plane reference\nuses. ``cut_line`` is a line drawn on a parent view (:class:`SectionCutLine`).\n\n``flip`` chooses which half is removed (\u00a74). For a datum section, ``false``\n(default) removes the eye-side material, ``true`` the far side. For a cutting\nline it reverses the arrows: by default a horizontal line looks up the parent\nsheet and a vertical one looks left (the section placed below / right of its\nparent in third angle), and the material between the viewer and the line is\nremoved.",
+        "properties": {
+          "cut_line": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SectionCutLine"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cutting line drawn on a parent view; null for a datum section"
+          },
+          "flip": {
+            "default": false,
+            "description": "Which half is removed (\u00a74): false (default) removes the eye-side material; true the far side. For a cutting line, it reverses the arrows.",
+            "title": "Flip",
+            "type": "boolean"
+          },
+          "label": {
+            "default": "A",
+            "description": "The section letter: 'A' captions SECTION A-A",
+            "pattern": "^[A-Z]{1,2}$",
+            "title": "Label",
+            "type": "string"
+          },
+          "plane": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "datum_plane": "#/components/schemas/DatumPlaneRef",
+                    "feature": "#/components/schemas/FeatureRef"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DatumPlaneRef"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FeatureRef"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. Null when the section is cut by `cut_line`.",
+            "title": "Plane"
+          }
+        },
         "title": "SectionViewParams",
         "type": "object"
       },

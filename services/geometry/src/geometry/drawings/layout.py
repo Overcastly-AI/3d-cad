@@ -187,7 +187,7 @@ _GAP = 1.4  # dimensionGapMm
 _OVER = 1.6  # extensionOverrunMm
 _AL = 3.4  # arrowLengthMm
 _AW = 0.9  # arrowHalfWidthMm
-_TXT = 3.2  # dimensionTextMm
+_TXT = 3.5  # dimensionTextMm (ISO 3098 h = 3.5 mm, ASME Y14.2 3-3.5 mm)
 _ARC_R = 13.0  # dimensionArcRadiusMm
 
 _TAU = math.pi * 2

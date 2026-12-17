@@ -249,8 +249,8 @@ def test_the_authored_print_is_correct_before_the_revision() -> None:
         assert measured.measured.anchor.tier == "exact"
     sheet = _compose(request)
     assert _errors(sheet) == []
-    assert _stamped(sheet, "diameter").text.value == "Ø10.000"
-    assert _stamped(sheet, "linear").text.value == "10.000"
+    assert _stamped(sheet, "diameter").text.value == "Ø10"
+    assert _stamped(sheet, "linear").text.value == "10"
 
 
 def test_a_diameter_dimension_the_revision_never_touched_survives_it() -> None:
@@ -277,7 +277,7 @@ def test_a_diameter_dimension_the_revision_never_touched_survives_it() -> None:
 
     sheet = _compose(request)
     assert _errors(sheet) == [], "the revised sheet must carry no broken dimension"
-    assert _stamped(sheet, "diameter").text.value == "Ø10.000"
+    assert _stamped(sheet, "diameter").text.value == "Ø10"
 
 
 def test_the_thickness_dimension_the_revision_DID_change_follows_it() -> None:
@@ -285,7 +285,7 @@ def test_the_thickness_dimension_the_revision_DID_change_follows_it() -> None:
     attributable: the linear dimension measuring the edge the edit changed re-measures
     10.000 -> 16.000 rather than being destroyed by the very edit it measures."""
     sheet = _compose(_request(thickness=_REVISED_THICK))
-    assert _stamped(sheet, "linear").text.value == "16.000"
+    assert _stamped(sheet, "linear").text.value == "16"
 
 
 @pytest.mark.parametrize("fmt", ["svg", "pdf", "dxf"])
@@ -299,19 +299,19 @@ def test_the_revised_print_carries_BOTH_numbers_in_the_exported_bytes(
     if fmt == "dxf":
         doc = read_dxf(payload)
         texts = {e.dxf.text for e in doc.modelspace() if e.dxftype() == "TEXT"}
-        assert "Ø10.000" in texts
-        assert "16.000" in texts
+        assert "Ø10" in texts
+        assert "16" in texts
         assert not [t for t in texts if "REFERENCE LOST" in t or "CANNOT BE" in t]
     elif fmt == "svg":
-        assert "Ø10.000".encode() in payload
-        assert b"16.000" in payload
+        assert "Ø10".encode() in payload
+        assert b"16" in payload
         assert b"REFERENCE LOST" not in payload
         assert b"CANNOT BE PLACED" not in payload
     else:
         # reportlab writes the Ø as an octal escape in a Tj string ("\33010.000"),
         # so the byte assertion reads the escaped form rather than UTF-8.
-        assert rb"(\33010.000) Tj" in payload
-        assert b"16.000" in payload
+        assert rb"(\33010) Tj" in payload
+        assert b"16" in payload
         assert b"REFERENCE LOST" not in payload
         assert b"CANNOT BE PLACED" not in payload
 
