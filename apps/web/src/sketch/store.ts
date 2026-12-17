@@ -1141,7 +1141,8 @@ const createSketchState = (
   closePointEntry: () => set({ pointEntry: null }),
 
   commitPointEntry: (at) => {
-    const { pointEntry, snapSuppressed, axisLock } = get();
+    const { pointEntry, snapSuppressed, axisLock, aimRaw, aimToleranceMm } =
+      get();
     if (pointEntry === null) return;
     set({ pointEntry: null });
     const target = pointEntry.target;
@@ -1161,6 +1162,14 @@ const createSketchState = (
         axisLock,
         ...(drawn === null ? {} : { drawDimension: { ...drawn, typed: true } }),
       });
+      // The rubber band runs from the typed point to the POINTER, which has
+      // not moved (BENCH-12): a line's next segment turns toward the hand.
+      if (aimRaw !== null && get().pending.length > 0) {
+        get().aim(aimRaw, aimToleranceMm, {
+          suppressed: snapSuppressed,
+          axisLock,
+        });
+      }
       return;
     }
     const { entities, revision } = get();

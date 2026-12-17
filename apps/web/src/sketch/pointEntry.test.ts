@@ -36,11 +36,10 @@ describe("pointEntryOpening", () => {
     }
   });
 
-  it("opens for the next point of a line, arc or spline, never a rectangle's or circle's size", () => {
+  it("opens for the next point of an arc or spline, never a line's segment or a rectangle's or circle's size", () => {
     const pending = [{ x: 1, y: 1 }];
-    expect(
-      pointEntryOpening({ ...base, tool: "line", pending }),
-    ).not.toBeNull();
+    // BENCH-12: a line's next point is its next segment, typed as L / angle.
+    expect(pointEntryOpening({ ...base, tool: "line", pending })).toBeNull();
     expect(
       pointEntryOpening({ ...base, tool: "spline", pending }),
     ).not.toBeNull();

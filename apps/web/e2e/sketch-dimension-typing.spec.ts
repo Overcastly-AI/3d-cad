@@ -559,7 +559,7 @@ async function openSketchXY(page: Page, name: string) {
 test.describe("helical-gear G2: exact placement", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("typed X / Y places a line's two points exactly, off every grid", async ({
+  test("typed X / Y places a line's start exactly, and its segment is typed as length and angle", async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -584,9 +584,10 @@ test.describe("helical-gear G2: exact placement", () => {
     await page.keyboard.press("Enter");
     await expect(x).toHaveCount(0);
 
-    // The line's second point, typed the same way.
-    await typeKeys(page, ["4", "0", ".", "1", "2", "3", "Tab", "7"]);
+    // The segment from it, as length and angle (BENCH-12): 40.123 at 0°.
+    await typeKeys(page, ["4", "0", ".", "1", "2", "3", "Tab", "0"]);
     await page.keyboard.press("Enter");
+    await expect(page.getByTestId("point-entry")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
 
@@ -594,7 +595,8 @@ test.describe("helical-gear G2: exact placement", () => {
     const lines = entities.filter((e) => e.kind === "line");
     expect(lines, JSON.stringify(entities)).toHaveLength(1);
     expect(lines[0]?.start).toEqual({ x: 12.5, y: -3.25 });
-    expect(lines[0]?.end).toEqual({ x: 40.123, y: 7 });
+    expect(lines[0]?.end?.x).toBeCloseTo(52.623, 9);
+    expect(lines[0]?.end?.y).toBeCloseTo(-3.25, 9);
   });
 
   test("with one point selected, typed X / Y moves that point", async ({

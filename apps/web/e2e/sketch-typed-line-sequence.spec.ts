@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
-import { enterSketch } from "./planeMap";
+import { calibratePlane, enterSketch } from "./planeMap";
 import { createPartViaApi, seedSession } from "./support";
 
 /**
@@ -27,6 +27,11 @@ import { createPartViaApi, seedSession } from "./support";
  * take typing (the size is already exact), and a typed point is placed in the
  * keydown that presses its Enter, not when React gets round to drawing cells.
  *
+ * BENCH-12 (shaft note 1): the line's next entity is its next SEGMENT, so
+ * after the chain's first point (X / Y) every segment is typed as length and
+ * angle, in one vocabulary. The angle is from the X axis for the first segment
+ * and from the segment before it afterwards, toward the pointer's side.
+ *
  * The burst tests queue every keystroke on one CDP session with NO await
  * between them (see draw-dimension-arming.spec.ts for why that, and not
  * `page.keyboard`, is the fastest a user can possibly be).
@@ -39,6 +44,9 @@ interface PersistedEntity {
   center?: { x: number; y: number };
   points?: Array<{ x: number; y: number }>;
 }
+
+/** `length Tab angle Enter`: the next segment of a line chain. */
+const typeSegment = typePoint;
 
 /** One key at a time, as a hand types a number it already knows. */
 async function typePoint(page: Page, x: string, y: string): Promise<void> {
@@ -135,40 +143,77 @@ const asPoint = ([x, y]: readonly [string, string]) => ({
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-test("typed coordinates for the next line never resize the line before", async ({
+interface PersistedConstraint {
+  kind: string;
+}
+
+test("after the first point, every segment is typed as length and angle (BENCH-12)", async ({
   page,
 }) => {
   test.setTimeout(120_000);
   const { token, partId } = await openSketch(page, "Typed line sequence");
+  const at = await calibratePlane(page, { x: 600, y: 400 }, { x: 900, y: 600 });
+  /** Rest the pointer on plane point `p`: the side the next segment turns to. */
+  const toward = async (p: { x: number; y: number }) => {
+    const s = at(p);
+    await page.mouse.move(s.x + 2, s.y);
+    await page.mouse.move(s.x, s.y);
+  };
   await page.keyboard.press("l");
   await page.mouse.move(1000, 250);
 
-  // Two lines of a keyway-style profile, every point typed.
+  // The chain's first point is a position.
   await typePoint(page, "10", "0");
   await expect(page.getByTestId("point-entry")).toHaveCount(0);
-  await typePoint(page, "10", "20");
+  // 20 at 90° to the X axis, the pointer above: straight up.
+  await toward({ x: 14, y: 12 });
+  await typeSegment(page, "20", "90");
+  // The same keys for the next segment mean the same thing: 20 at 90° to the
+  // segment before, toward the pointer on the left. They used to be X / Y.
+  await toward({ x: 0, y: 24 });
+  await typeSegment(page, "20", "90");
   await expect(page.getByTestId("point-entry")).toHaveCount(0);
-  // What the engineer sees before typing on: the line is drawn and its length
-  // cell has armed. Waiting for it makes the hijack deterministic.
-  await expect(page.getByTestId("draw-dimensions")).toHaveAttribute(
-    "data-state",
-    "armed",
-  );
-  await typePoint(page, "-10", "20");
-  await typePoint(page, "-10", "0");
+  await toward({ x: -14, y: 8 });
+  await typeSegment(page, "20", "90");
 
-  const entities = await saveAndRead(page, token, partId);
-  const lines = entities.filter((e) => e.kind === "line");
-
-  // The first line is exactly what was typed, and the chain went on from its
-  // end through every typed point (LINE-CHAIN).
-  expect(lines[0]?.start, JSON.stringify(lines)).toEqual({ x: 10, y: 0 });
-  expect(lines[0]?.end, JSON.stringify(lines)).toEqual({ x: 10, y: 20 });
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("sketch-save").click();
+  await expect(page.getByTestId("sketch-strip")).toHaveCount(0);
+  const response = await page.request.get(`/api/v1/parts/${partId}/features`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = (await response.json()) as {
+    features: Array<{
+      feature: {
+        params: {
+          entities: PersistedEntity[];
+          constraints?: PersistedConstraint[];
+        };
+      };
+    }>;
+  };
+  const params = body.features[0]?.feature.params;
+  const lines = (params?.entities ?? []).filter((e) => e.kind === "line");
   expect(lines, JSON.stringify(lines)).toHaveLength(3);
-  expect(lines[1]?.start).toEqual({ x: 10, y: 20 });
-  expect(lines[1]?.end).toEqual({ x: -10, y: 20 });
-  expect(lines[2]?.start).toEqual({ x: -10, y: 20 });
-  expect(lines[2]?.end).toEqual({ x: -10, y: 0 });
+  const ends = [
+    [10, 0, 10, 20],
+    [10, 20, -10, 20],
+    [-10, 20, -10, 0],
+  ];
+  lines.forEach((line, i) => {
+    const [sx, sy, ex, ey] = ends[i] as number[];
+    expect(line.start?.x).toBeCloseTo(sx as number, 6);
+    expect(line.start?.y).toBeCloseTo(sy as number, 6);
+    expect(line.end?.x).toBeCloseTo(ex as number, 6);
+    expect(line.end?.y).toBeCloseTo(ey as number, 6);
+  });
+  // Typed along an axis, each says so (shaft note 2): V, H, V, and no angle.
+  const kinds = (params?.constraints ?? []).map((c) => c.kind);
+  expect(kinds.filter((k) => k === "vertical")).toHaveLength(2);
+  expect(kinds.filter((k) => k === "horizontal")).toHaveLength(1);
+  expect(kinds.filter((k) => k === "angle")).toHaveLength(0);
+  expect(kinds.filter((k) => k === "distance")).toHaveLength(3);
 });
 
 for (const gapMs of [0, 20, 75]) {
@@ -207,15 +252,21 @@ test("lines and an arc typed with no waits land exactly as typed", async ({
 }) => {
   test.setTimeout(120_000);
   const { token, partId } = await openSketch(page, "Typed burst");
+  const at = await calibratePlane(page, { x: 600, y: 400 }, { x: 900, y: 600 });
   await page.keyboard.press("l");
-  await page.mouse.move(1000, 250);
+  // The pointer rests inside the profile, so each typed segment turns toward
+  // it off its reference: up, then right, then down.
+  const inside = at({ x: 20, y: 10 });
+  await page.mouse.move(inside.x + 2, inside.y);
+  await page.mouse.move(inside.x, inside.y);
+  // The first point, then three segments typed as length and angle.
   await burst(
     page,
     pointKeys([
       ["10", "0"],
-      ["10", "20"],
-      ["-10", "20"],
-      ["-10", "0"],
+      ["20", "90"],
+      ["20", "90"],
+      ["20", "90"],
     ]),
   );
   await expect(page.getByTestId("point-entry")).toHaveCount(0);
@@ -234,19 +285,19 @@ test("lines and an arc typed with no waits land exactly as typed", async ({
 
   const entities = await saveAndRead(page, token, partId);
   const lines = entities.filter((e) => e.kind === "line");
-  // Four typed points are one chain of three segments (LINE-CHAIN).
+  // A typed point and three typed segments are one chain (LINE-CHAIN).
   expect(lines, JSON.stringify(entities)).toHaveLength(3);
-  expect(lines[0]).toMatchObject({
-    start: { x: 10, y: 0 },
-    end: { x: 10, y: 20 },
-  });
-  expect(lines[1]).toMatchObject({
-    start: { x: 10, y: 20 },
-    end: { x: -10, y: 20 },
-  });
-  expect(lines[2]).toMatchObject({
-    start: { x: -10, y: 20 },
-    end: { x: -10, y: 0 },
+  const ends = [
+    [10, 0, 10, 20],
+    [10, 20, 30, 20],
+    [30, 20, 30, 0],
+  ];
+  lines.forEach((line, i) => {
+    const [sx, sy, ex, ey] = ends[i] as number[];
+    expect(line.start?.x).toBeCloseTo(sx as number, 6);
+    expect(line.start?.y).toBeCloseTo(sy as number, 6);
+    expect(line.end?.x).toBeCloseTo(ex as number, 6);
+    expect(line.end?.y).toBeCloseTo(ey as number, 6);
   });
   const arcs = entities.filter((e) => e.kind === "arc");
   expect(arcs, JSON.stringify(entities)).toHaveLength(1);
@@ -261,18 +312,17 @@ test("a closed profile typed point by point is joined at every corner (TYPED-POL
 }) => {
   test.setTimeout(120_000);
   const { token, partId } = await openSketch(page, "Typed closed profile");
+  const at = await calibratePlane(page, { x: 600, y: 400 }, { x: 900, y: 600 });
   await page.keyboard.press("l");
-  await page.mouse.move(1000, 250);
-  // The line tool chains (LINE-CHAIN): five typed points, the last the first
-  // corner again, which closes the loop onto the first line's start.
-  const corners = [
-    ["10", "0"],
-    ["10", "20"],
-    ["-10", "20"],
-    ["-10", "0"],
-    ["10", "0"],
-  ] as const;
-  for (const [x, y] of corners) await typePoint(page, x, y);
+  // The pointer rests inside the square, so every side turns toward it.
+  const inside = at({ x: 20, y: 10 });
+  await page.mouse.move(inside.x + 2, inside.y);
+  await page.mouse.move(inside.x, inside.y);
+  // The line tool chains (LINE-CHAIN): a typed point, then four sides typed
+  // as length and angle, the last landing back on the first corner, which
+  // closes the loop onto the first line's start.
+  await typePoint(page, "10", "0");
+  for (let side = 0; side < 4; side++) await typeSegment(page, "20", "90");
   await expect(page.getByTestId("point-entry")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
