@@ -48,6 +48,7 @@ from loft_wire.drawings import (
     DrawingUpdate,
     EdgeToCentreMeasurement,
     EdgeToEdgeMeasurement,
+    HoleCalloutDimensionParams,
     RadiusDimensionParams,
     SectionViewParams,
     SheetContent,
@@ -341,7 +342,10 @@ def _validate_dimension(dimension: DimensionParams) -> None:
     (``geometry.drawings.measure``), where it re-runs on every rebuild and surfaces
     as the typed ``dimension_not_parallel`` on the dimension itself.
     """
-    if isinstance(dimension, DiameterDimensionParams | RadiusDimensionParams):
+    if isinstance(
+        dimension,
+        DiameterDimensionParams | RadiusDimensionParams | HoleCalloutDimensionParams,
+    ):
         if dimension.edge.curve != "circle":
             raise ValidationApiError(
                 f"A {dimension.type} dimension requires a circular edge; the "

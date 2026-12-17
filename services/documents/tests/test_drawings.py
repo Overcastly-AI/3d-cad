@@ -376,6 +376,38 @@ def test_diameter_dimension_requires_circular_edge(client: TestClient) -> None:
     assert _error(response.json())["code"] == "dimension_requires_circular_edge"
 
 
+def test_hole_callout_stores_on_a_circle_and_refuses_a_line(client: TestClient) -> None:
+    """DRAWINGS-DRAFTER: a hole callout names its hole by a circular rim; a line
+    is the typed 422, never a 500 (the e2e caught an untyped AttributeError)."""
+    part = _create_part(client, "p")
+    drawing_id = _create_drawing(client, "dim")
+    sheet_id = _add_sheet(client, drawing_id, 0).json()["sheet"]["id"]
+    view_id = _add_view(client, drawing_id, sheet_id, part, 1).json()["view"]["id"]
+    url = f"/api/v1/drawings/{drawing_id}/views/{view_id}/dimensions"
+
+    refused = client.post(
+        url,
+        json={
+            "expected_version": 2,
+            "dimension": {"type": "hole_callout", "edge": _edge_sig("line")},
+        },
+        headers=_headers(),
+    )
+    assert refused.status_code == 422
+    assert _error(refused.json())["code"] == "dimension_requires_circular_edge"
+
+    stored = client.post(
+        url,
+        json={
+            "expected_version": 2,
+            "dimension": {"type": "hole_callout", "edge": _edge_sig("circle")},
+        },
+        headers=_headers(),
+    )
+    assert stored.status_code == 201, stored.text
+    assert stored.json()["dimension"]["dimension"]["type"] == "hole_callout"
+
+
 def test_angular_dimension_requires_straight_edges(client: TestClient) -> None:
     part = _create_part(client, "p")
     drawing_id = _create_drawing(client, "dim2")
