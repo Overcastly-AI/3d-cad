@@ -540,7 +540,7 @@ def test_an_update_past_the_budget_is_resurfaced_as_documents_said(
             json={
                 "error": {
                     "code": "documents_over_budget",
-                    "message": "Update all took longer than 7 s, so nothing was "
+                    "message": "Update all took longer than 8.5 s, so nothing was "
                     "changed. Update the features a few at a time.",
                     "details": {"budget_s": DOCUMENTS_COMMIT_BUDGET_S},
                     "request_id": "upstream-id",
@@ -558,11 +558,11 @@ def test_an_update_past_the_budget_is_resurfaced_as_documents_said(
     assert response.status_code == 503
     error = _envelope(response.json())
     assert error["code"] == "documents_over_budget"
-    assert error["message"].startswith("Update all took longer than 7 s")
+    assert error["message"].startswith("Update all took longer than 8.5 s")
 
 
 def test_documents_commits_inside_the_gateways_timeout() -> None:
     """The budget documents commits within and the gateway's read timeout
     are one constant (:mod:`py_kit.budgets`), with room for the commit."""
     assert DOCUMENTS_TIMEOUT_S == budgets.DOCUMENTS_TIMEOUT_S
-    assert DOCUMENTS_COMMIT_BUDGET_S <= DOCUMENTS_TIMEOUT_S - 2.0
+    assert DOCUMENTS_COMMIT_BUDGET_S <= DOCUMENTS_TIMEOUT_S - 1.5

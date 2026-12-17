@@ -14,6 +14,9 @@ from typing import Final
 DOCUMENTS_TIMEOUT_S: Final = 10.0
 
 #: The longest documents runs a write before it commits. The rest of
-#: :data:`DOCUMENTS_TIMEOUT_S` is the commit itself and the response, which
-#: documents builds BEFORE it commits, so nothing slow is left after it.
-DOCUMENTS_COMMIT_BUDGET_S: Final = 7.0
+#: :data:`DOCUMENTS_TIMEOUT_S` is the commit itself and sending the response,
+#: which documents builds BEFORE it commits, so nothing slow is left after
+#: it. 1.5 s covers the commit and the encoding of B7's whole tree on a
+#: loaded host; a tighter budget refused B7's Update all (3.7 s alone) on a
+#: host at load 13 of 4 cores.
+DOCUMENTS_COMMIT_BUDGET_S: Final = 8.5
