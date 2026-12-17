@@ -19,9 +19,9 @@ tree, which hold copies.
 """
 
 import unicodedata
-from typing import Final
+from typing import Annotated, Final
 
-from pydantic import AfterValidator, BeforeValidator
+from pydantic import AfterValidator, BeforeValidator, StringConstraints
 
 #: The bidirectional formatting characters: ALM, LRM, RLM, the embeddings and
 #: overrides (LRE RLE PDF LRO RLO) and the isolates (LRI RLI FSI PDI).
@@ -79,3 +79,40 @@ REFUSE_UNSAFE_NAME_CHARS: Final = AfterValidator(_refuse)
 
 #: For a name read back from storage or a file: clean it instead.
 CLEAN_UNSAFE_NAME_CHARS: Final = BeforeValidator(_clean)
+
+
+# --- the name types that live here (their modules re-export them) -----------
+# features.py and drawings.py are at their line ceilings, so these moved here.
+
+#: Upper bound for a user-facing feature name ("Sketch1", "Extrude1").
+FEATURE_NAME_MAX_LENGTH: Final = 200
+
+#: Upper bound for a user-facing drawing name ("Bracket — Detail").
+DRAWING_NAME_MAX_LENGTH: Final = 200
+
+#: Non-empty (post-strip), bounded feature name, as a user sets it.
+FeatureName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=FEATURE_NAME_MAX_LENGTH
+    ),
+    REFUSE_UNSAFE_NAME_CHARS,
+]
+
+#: A feature name read back (a ``.loft`` tree): cleaned, not refused.
+StoredFeatureName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=FEATURE_NAME_MAX_LENGTH
+    ),
+    CLEAN_UNSAFE_NAME_CHARS,
+]
+
+#: Non-empty (post-strip), bounded drawing name, as a user sets it.
+DrawingName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=DRAWING_NAME_MAX_LENGTH
+    ),
+    REFUSE_UNSAFE_NAME_CHARS,
+]
