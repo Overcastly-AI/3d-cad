@@ -455,19 +455,13 @@ export function shortcutGroups(): ShortcutGroup[] {
       title: "Feature tree",
       note: "With a row selected. The row's number is also a drag handle.",
       shortcuts: [
+        // The two arrows share a row so Delete fits the 1280x800 card.
         {
-          keys: `Alt+${ARROW_GLYPH[KEY_REORDER_EARLIER]}`,
-          action: "Move the feature earlier in the build",
+          keys: `Alt+${ARROW_GLYPH[KEY_REORDER_EARLIER]}/${ARROW_GLYPH[KEY_REORDER_LATER]}`,
+          action: "Move the feature earlier or later in the build",
         },
-        {
-          keys: `Alt+${ARROW_GLYPH[KEY_REORDER_LATER]}`,
-          action: "Move it later",
-        },
-        {
-          keys: KEY_DELETE_FEATURE,
-          action: "Delete the feature",
-          when: "asks first if others use it",
-        },
+        // The confirm names the dependents itself when there are any.
+        { keys: KEY_DELETE_FEATURE, action: "Delete the feature" },
       ],
     },
     {
