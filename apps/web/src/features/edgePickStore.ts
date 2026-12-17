@@ -14,7 +14,13 @@ import { create } from "zustand";
 
 import type { OverlayEdge, OverlayResult } from "../api/measure";
 import type { EdgeSignature } from "../api/parts";
-import { edgeSignatureKey, isEdgePicked, toggleEdge } from "./edge";
+import {
+  addEdges,
+  edgeSignatureKey,
+  isEdgePicked,
+  toggleEdge,
+  toggleEdgeSet,
+} from "./edge";
 
 /**
  * What the picked edges are FOR. `edges`: a feature's edge set (fillet,
@@ -58,6 +64,11 @@ export interface EdgePickState {
   /** Overlay edge index under the pointer / focus, or null. */
   hoverEdge: number | null;
   /**
+   * B-rep face ordinal under the pointer when no edge is (EDGE-LOOP-SELECT):
+   * a click there takes the face's edges. Null when nothing is addressed.
+   */
+  hoverFace: number | null;
+  /**
    * A re-pick is waiting for the body's edges (`repickMoved` before the
    * overlay arrived): the next `setOverlay` drops the moved picks, once.
    */
@@ -98,6 +109,14 @@ export interface EdgePickState {
    */
   repickMoved: () => void;
   setHoverEdge: (index: number | null) => void;
+  setHoverFace: (ordinal: number | null) => void;
+  /**
+   * A FACE pick (Fusion's fillet takes faces): its edges go in together, or,
+   * when all of them are already picked, come out together.
+   */
+  toggleMany: (signatures: readonly EdgeSignature[]) => void;
+  /** A LOOP pick (double-click an edge): add every edge of the loop. */
+  addMany: (signatures: readonly EdgeSignature[]) => void;
 }
 
 export const useEdgePickStore = create<EdgePickState>((set, get) => ({
@@ -110,6 +129,7 @@ export const useEdgePickStore = create<EdgePickState>((set, get) => ({
   overlayError: null,
   picked: [],
   hoverEdge: null,
+  hoverFace: null,
   pruneOnOverlay: false,
 
   open: (picked, picking, options = false) => {
@@ -125,6 +145,7 @@ export const useEdgePickStore = create<EdgePickState>((set, get) => ({
       overlay: null,
       overlayError: null,
       hoverEdge: null,
+      hoverFace: null,
       pruneOnOverlay: false,
     });
   },
@@ -139,9 +160,10 @@ export const useEdgePickStore = create<EdgePickState>((set, get) => ({
       overlayError: null,
       picked: [],
       hoverEdge: null,
+      hoverFace: null,
       pruneOnOverlay: false,
     }),
-  setPicking: (picking) => set({ picking, hoverEdge: null }),
+  setPicking: (picking) => set({ picking, hoverEdge: null, hoverFace: null }),
   setOverlay: (overlay) =>
     set((state) =>
       state.pruneOnOverlay && overlay !== null
@@ -185,6 +207,11 @@ export const useEdgePickStore = create<EdgePickState>((set, get) => ({
           },
     ),
   setHoverEdge: (hoverEdge) => set({ hoverEdge }),
+  setHoverFace: (hoverFace) => set({ hoverFace }),
+  toggleMany: (signatures) =>
+    set((state) => ({ picked: toggleEdgeSet(state.picked, signatures) })),
+  addMany: (signatures) =>
+    set((state) => ({ picked: addEdges(state.picked, signatures) })),
 }));
 
 /** The picks that are still edges of `overlay`'s body, in pick order. */

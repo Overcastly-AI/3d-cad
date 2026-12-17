@@ -87,12 +87,13 @@ import {
   worldToPlane,
   type CameraPose,
   type DatumPlaneName,
+  type DatumPlaneOption,
   type PlaneBasis,
   type Point2D,
   type SketchPlaneSpec,
 } from "../sketch/plane";
 import { axisLinePoints, reflectEntity } from "../sketch/mirror";
-import { isClick, type PointerGesture } from "../sketch/clickIntent";
+import { isClick } from "../sketch/clickIntent";
 import { SNAP_LABELS, SNAP_TOLERANCE_PX, type SnapKind } from "../sketch/snap";
 import { isProjected } from "../sketch/project";
 import { ProjectedInk, SickProjectionMarks } from "./ProjectedInk";
@@ -112,8 +113,17 @@ import { bluingRadiusMm, bluingWash } from "./bluingWash";
 import { cameraEaseStep } from "./cameraEase";
 import { ConstraintGlyphs } from "./ConstraintGlyphs";
 import { ANNOTATION_LAYER } from "./instruments";
+import { sheetExtentMm } from "./OriginGeometry";
 import { sketchIsDrawn, usePartViewStore } from "./partView";
 import { bodyTakesRay, useSheetHover } from "./sheetYield";
+import { DatumFeatureSheet } from "./DatumFeatureSheet";
+import {
+  COPLANAR_DECAL,
+  gestureOf,
+  notePressStart,
+  planeQuaternion,
+  sheetEdgePositions,
+} from "./sheetAnatomy";
 import { SolveProposalAnchor } from "./SolveProposalAnchor";
 import {
   apparentSizeMm,
@@ -172,18 +182,6 @@ import {
  * written on it, so a line drawn along the X axis must cover the axis.
  */
 const PLANE_FRAME_RENDER_ORDER = 899;
-
-/**
- * Coplanar-decal depth bias for the sketcher's sheet meshes. Polygon offset is
- * expressed in DEPTH-BUFFER units and is slope-scaled, so unlike a world-mm
- * lift it holds at any zoom and any viewing angle — which is precisely the job
- * it was invented for.
- */
-const COPLANAR_DECAL = {
-  polygonOffset: true,
-  polygonOffsetFactor: -2,
-  polygonOffsetUnits: -2,
-} as const;
 
 /**
  * Datum sheet size at the plane-pick FLOOR (mm) — stock on the table.
@@ -251,45 +249,6 @@ function usePlanePickStandoffMm(): number {
 }
 
 /**
- * The four edges of a square sheet of `sizeMm`, on `basis`, as a positions
- * buffer. Shared by the pick sheets and the offset hint sheet — the same eight
- * lines were written out twice, which is how one of them ends up scaled and
- * the other does not.
- */
-function sheetEdgePositions(basis: PlaneBasis, sizeMm: number): Float32Array {
-  const s = sizeMm / 2;
-  const corners = [
-    { x: -s, y: -s },
-    { x: s, y: -s },
-    { x: s, y: s },
-    { x: -s, y: s },
-  ];
-  const positions = new Float32Array(4 * 6);
-  corners.forEach((corner, i) => {
-    const next = corners[(i + 1) % 4] ?? corner;
-    positions.set(planeToWorld(basis, corner), i * 6);
-    positions.set(planeToWorld(basis, next), i * 6 + 3);
-  });
-  return positions;
-}
-/**
- * Press timing for the click/drag discriminator. r3f's `e.delta` reports the
- * travel but not the duration, and duration is half of what separates a
- * trackpad wobble from a deliberate flick-pan (see `sketch/clickIntent.ts`), so
- * the press time is recorded here and read back on the click.
- *
- * A module-level ref rather than component state on purpose: a pointer press is
- * a global, singular thing, both call sites below need it, and re-rendering the
- * scene on pointerdown would cost a frame in the middle of a gesture.
- */
-const pressedAt = { current: null as number | null };
-
-/** Remember when this press started (any button, any target in the scene). */
-function notePressStart(event: { nativeEvent: { timeStamp: number } }): void {
-  pressedAt.current = event.nativeEvent.timeStamp;
-}
-
-/**
  * Did the press that is still down OPEN a placement sequence? Set by the
  * pointer-down that placed a first point; read by the release to decide whether
  * a drag should COMPLETE the shape (FB-15). Module-level for the same reason as
@@ -297,29 +256,6 @@ function notePressStart(event: { nativeEvent: { timeStamp: number } }): void {
  * mid-gesture would cost a frame exactly when the rubber band is moving.
  */
 const strokeOpen = { current: false };
-
-/** The gesture this click event completes — travel plus press duration. */
-function gestureOf(event: {
-  delta: number;
-  nativeEvent: { timeStamp: number };
-}): PointerGesture {
-  const start = pressedAt.current;
-  return {
-    travelPx: event.delta,
-    durationMs: start === null ? null : event.nativeEvent.timeStamp - start,
-  };
-}
-
-/** Quaternion orienting local XY (+Z normal) onto the plane basis. */
-function planeQuaternion(basis: PlaneBasis): Quaternion {
-  const { u, v, normal } = basis;
-  const matrix = new Matrix4().makeBasis(
-    new Vector3(...u),
-    new Vector3(...v),
-    new Vector3(...normal),
-  );
-  return new Quaternion().setFromRotationMatrix(matrix);
-}
 
 /** Quaternion orienting drei's Grid (local XZ, +Y normal) onto the plane. */
 function gridQuaternion(basis: PlaneBasis): Quaternion {
@@ -2023,10 +1959,19 @@ export interface SketchSceneProps {
    * the pick target unambiguous.
    */
   facePicking?: boolean;
+  /**
+   * The authored datum planes in the body on screen (DATUM-PLANE-VISIBLE):
+   * drawn as sheets, and pickable as sketch planes in the plane-pick step.
+   */
+  datumPlanes?: readonly DatumPlaneOption[];
 }
 
 /** Everything sketch inside the Canvas: pick sheets, draw layer, solved ink. */
-export function SketchScene({ solved, facePicking = false }: SketchSceneProps) {
+export function SketchScene({
+  solved,
+  facePicking = false,
+  datumPlanes = [],
+}: SketchSceneProps) {
   const mode = useSketchStore((state) => state.mode);
   const plane = useSketchStore((state) => state.plane);
   const partView = usePartViewStore((state) => state.view);
@@ -2080,6 +2025,14 @@ export function SketchScene({ solved, facePicking = false }: SketchSceneProps) {
   // the SAME solve the rig poses with — so a body big enough to push the camera
   // back cannot shrink the affordance you click to start a sketch on it.
   const sheetSizeMm = apparentSizeMm(PLANE_SIZE_MM, usePlanePickStandoffMm());
+  // Outside the plane pick an authored datum is drawn at the origin sheets'
+  // size, laid out around the body on screen (`sheetExtentMm`).
+  const pickGeometry = usePartViewStore((state) => state.pickGeometry);
+  const restingSheetMm = useMemo(() => {
+    if (pickGeometry === null) return sheetExtentMm(null);
+    if (pickGeometry.boundingBox === null) pickGeometry.computeBoundingBox();
+    return sheetExtentMm(pickGeometry.boundingBox);
+  }, [pickGeometry]);
   return (
     // ANNOTATION, not a proposal. Sketch ink is present from page load and can
     // sit anywhere the modeler has drawn — a shown sketch 100 mm clear of the
@@ -2093,6 +2046,16 @@ export function SketchScene({ solved, facePicking = false }: SketchSceneProps) {
       {mode === "plane" && !facePicking
         ? DATUM_PLANES.map((name) => (
             <DatumSheet key={name} plane={name} sizeMm={sheetSizeMm} />
+          ))
+        : null}
+      {mode !== "draw" && !(mode === "plane" && facePicking)
+        ? datumPlanes.map((option) => (
+            <DatumFeatureSheet
+              key={option.id}
+              option={option}
+              sizeMm={mode === "plane" ? sheetSizeMm : restingSheetMm}
+              pickable={mode === "plane"}
+            />
           ))
         : null}
       {mode === "draw" && plane !== null && basis !== null ? (

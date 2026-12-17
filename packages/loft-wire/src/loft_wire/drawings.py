@@ -72,9 +72,8 @@ from loft_wire.features import (
     document_slug,
 )
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
-
-#: Upper bound for a user-facing drawing name ("Bracket — Detail").
-DRAWING_NAME_MAX_LENGTH = 200
+from loft_wire.names import DRAWING_NAME_MAX_LENGTH as DRAWING_NAME_MAX_LENGTH
+from loft_wire.names import DrawingName as DrawingName
 
 # --- Per-request work bounds (engineering audit 2026-07-24 G2) -------------------
 #
@@ -112,14 +111,6 @@ SHEET_NAME_MAX_LENGTH = 200
 
 #: Upper bound for a note annotation's text body.
 NOTE_TEXT_MAX_LENGTH = 5000
-
-#: Non-empty (post-strip), bounded drawing name.
-DrawingName = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=DRAWING_NAME_MAX_LENGTH
-    ),
-]
 
 #: Non-empty (post-strip), bounded sheet name.
 SheetName = Annotated[

@@ -115,7 +115,7 @@ concurrency:
 
 jobs:
   python:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Lint and typecheck only; pytest is the `pytest` matrix below.
     timeout-minutes: 15
     steps:
@@ -278,7 +278,7 @@ jobs:
     # NB a timed-out job is reported `cancelled`, the SAME word GitHub uses for
     # a concurrency eviction — see CLAUDE.md for telling them apart.
     name: pytest (shard ${{ matrix.shard }}/15)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       # Every shard reports: a red in shard 1 must not cancel shard 2's result.
@@ -305,7 +305,7 @@ jobs:
       # ever run here was a question nobody could answer from a log.
       #
       # The answer, established 2026-08-28 rather than assumed: they DO run.
-      # `ubuntu-latest` is Ubuntu 24.04 and that image ships PostgreSQL 16.15
+      # The runners are pinned to Ubuntu 24.04, and that image ships PostgreSQL 16.15
       # (actions/runner-images images/ubuntu/Ubuntu2404-Readme.md), whose
       # server binaries live at /usr/lib/postgresql/16/bin — exactly the
       # Debian fallback conftest.py already searched. So this step adds no
@@ -387,7 +387,7 @@ jobs:
     name: pytest complete
     needs: pytest
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -412,7 +412,7 @@ jobs:
           test "$SHARDS" = success
 
   ts:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -432,7 +432,7 @@ jobs:
         run: pnpm -r --if-present run test
 
   contracts:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -457,7 +457,7 @@ jobs:
         run: just gen-check
 
   compose:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -652,7 +652,7 @@ jobs:
     # The image-side assertions (the strip actually took; the label matches the
     # contents; OCCT still returns the analytic volume) run inside the Docker
     # build itself — see deploy/docker/service.Dockerfile.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -716,7 +716,7 @@ jobs:
     # waiting on a slow apt mirror. Both now install cached .debs with
     # `dpkg -i` (scripts/ci-apt-debs.sh); apt runs only on a cold cache.
     name: e2e smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

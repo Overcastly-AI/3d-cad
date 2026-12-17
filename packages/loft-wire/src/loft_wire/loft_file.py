@@ -64,15 +64,15 @@ from loft_wire.feature_expressions import EXPRESSIONS_FIELD, FeatureExpressions
 from loft_wire.features import (
     MAX_INLINE_STEP_CHARS,
     MAX_TREE_FEATURES,
-    FeatureName,
     JsonObject,
+    StoredFeatureName,
     document_slug,
 )
 from loft_wire.geometry import BoundingBox
 from loft_wire.loft_formulas import DimensionFormulaError, move_in, move_out
 from loft_wire.materials import MaterialAssignment
 from loft_wire.parameters import PartParameter
-from loft_wire.parts import PartName, PartResponse
+from loft_wire.parts import PartResponse, StoredPartName
 from loft_wire.units import LengthUnit
 from loft_wire.versions import (
     MAX_PART_VERSIONS,
@@ -286,7 +286,7 @@ class LoftTreeFeature(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     id: uuid.UUID
-    name: FeatureName
+    name: StoredFeatureName
     type: str = Field(min_length=1, max_length=64)
     param_version: int = Field(ge=1)
     suppressed: bool = False
@@ -311,7 +311,7 @@ class LoftTree(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    name: PartName
+    name: StoredPartName
     length_unit: LengthUnit = "mm"
     materials: MaterialAssignment | None = None
     rollback_feature_id: uuid.UUID | None = None

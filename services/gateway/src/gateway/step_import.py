@@ -38,6 +38,7 @@ from loft_wire.features import (
     ImportFeature,
     ImportParamsV1,
 )
+from loft_wire.names import REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.step_import import (
     MAX_IMPORT_ASSEMBLY_PRODUCTS,
     ImportAssemblyRequest,
@@ -163,6 +164,7 @@ async def import_step(
             max_length=FEATURE_NAME_MAX_LENGTH,
             description="User-facing name for the created import feature",
         ),
+        REFUSE_UNSAFE_NAME_CHARS,
     ] = "Imported STEP",
 ) -> FeatureMutationResponse:
     """Import an uploaded STEP file as the part's base body.
@@ -248,6 +250,7 @@ async def import_assembly_step(
             description="Name for the created assembly (or single-body part when "
             "the file carries no product structure)",
         ),
+        REFUSE_UNSAFE_NAME_CHARS,
     ] = _DEFAULT_ASSEMBLY_NAME,
 ) -> StepImportResponse:
     """Upload an untrusted assembly STEP → a real Loft assembly (or single part).

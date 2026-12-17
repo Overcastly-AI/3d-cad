@@ -1,5 +1,5 @@
 import { ContextMenu } from "@loft/design";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { useMeasureStore } from "../measure/store";
 import { MeasureReadout } from "../components/MeasureReadout";
@@ -32,6 +32,7 @@ import {
 } from "../shortcuts/registry";
 import { LeaveSketchPrompt } from "./LeaveSketchPrompt";
 import { SketchScene } from "../viewport/SketchScene";
+import { resolveDatumPlaneOptions } from "../sketch/plane";
 import { Viewport } from "../viewport/Viewport";
 import { editorForFeature } from "./part/featureEditors";
 import {
@@ -137,6 +138,17 @@ export function PartPage() {
     hasBody,
     hasPickTargets,
   } = partBody;
+  // DATUM-PLANE-VISIBLE: the datum planes in the body on screen, drawn as
+  // sheets. A datum past the timeline stop, or suppressed, is not drawn.
+  const drawnDatumPlanes = useMemo(
+    () =>
+      resolveDatumPlaneOptions(
+        (displayTree?.features ?? []).filter(
+          (f) => !f.rolled_back && f.feature.suppressed !== true,
+        ),
+      ),
+    [displayTree],
+  );
   const pickState = usePickState();
   const {
     facePicking,
@@ -1192,7 +1204,11 @@ export function PartPage() {
                 </>
               }
             >
-              <SketchScene solved={solved} facePicking={facePicking} />
+              <SketchScene
+                solved={solved}
+                facePicking={facePicking}
+                datumPlanes={drawnDatumPlanes}
+              />
               <Sketch3DSceneLayer
                 layers={sketch3dScene.layers}
                 targets={sketch3dScene.targets}

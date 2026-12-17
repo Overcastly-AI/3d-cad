@@ -94,3 +94,34 @@ export function toggleEdge(
     ? picked.filter((s) => edgeSignatureKey(s) !== key)
     : [...picked, signature];
 }
+
+/**
+ * Add every edge of `signatures` that is not picked yet (a double-clicked
+ * loop): order preserved, nothing removed, no duplicates.
+ */
+export function addEdges(
+  picked: readonly EdgeSignature[],
+  signatures: readonly EdgeSignature[],
+): EdgeSignature[] {
+  const out = [...picked];
+  for (const signature of signatures) {
+    if (!isEdgePicked(out, signature)) out.push(signature);
+  }
+  return out;
+}
+
+/**
+ * A FACE pick in fillet/chamfer: the face's edges go in together and come out
+ * together. When every one of them is already picked, a second click on the
+ * face removes them all; otherwise the missing ones are added.
+ */
+export function toggleEdgeSet(
+  picked: readonly EdgeSignature[],
+  signatures: readonly EdgeSignature[],
+): EdgeSignature[] {
+  if (signatures.length === 0) return [...picked];
+  const all = signatures.every((s) => isEdgePicked(picked, s));
+  if (!all) return addEdges(picked, signatures);
+  const drop = new Set(signatures.map(edgeSignatureKey));
+  return picked.filter((s) => !drop.has(edgeSignatureKey(s)));
+}

@@ -392,7 +392,7 @@ jobs:
   # input fails HERE in seconds instead of in fifteen checkouts.
   target:
     name: commit under test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
@@ -429,7 +429,7 @@ jobs:
   playwright:
     name: playwright (shard ${{ matrix.shard }}/7)
     needs: target
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # A real `--shard=2/4` measured 12.7 min of specs here (777 s wall with
     # preflight + stack boot), plus ~4 min of CI setup; 45 is headroom, not a
     # prediction. A hosted runner has fewer cores than the dev container and
@@ -674,7 +674,7 @@ jobs:
   dist-bundle:
     name: dist bundle (production CSP + rollup graph)
     needs: target
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Measured on this container: 15 s build + 14 s of browser. 25 is headroom
     # for a cold runner, not a prediction — and guessing LOW is much worse than
     # guessing high, because a job killed by timeout-minutes reports
@@ -820,7 +820,7 @@ jobs:
   auth-short-ttl:
     name: auth.spec on a short-TTL stack
     needs: target
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # auth.spec ran in 2.2-2.6 min on the dev container at JWT_TTL_S=20 (12
     # tests, this exact command included), and the
     # keepalive spec alone waits 2.5 token lifetimes. 25 is headroom for a cold
@@ -926,7 +926,7 @@ jobs:
     # superseded tip for a run nobody wanted finished.
     needs: [target, playwright]
     if: ${{ !cancelled() && needs.target.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -1224,7 +1224,7 @@ jobs:
     # this posts nothing rather than a red verdict. Any leg that failed or was
     # skipped for a failure still makes it red.
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Verdict

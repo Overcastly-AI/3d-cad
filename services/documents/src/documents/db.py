@@ -43,6 +43,7 @@ from loft_wire.drawings import (
 )
 from loft_wire.features import FEATURE_NAME_MAX_LENGTH
 from loft_wire.folders import FOLDER_NAME_MAX_LENGTH
+from loft_wire.names import clean_name
 from loft_wire.parts import (
     PART_NAME_MAX_LENGTH,
     PartEvalScope,
@@ -66,6 +67,27 @@ def _utcnow() -> datetime:
 
 #: JSONB on Postgres, plain JSON on SQLite (tests) — same Python dict either way.
 _JSON_VARIANT = sa.JSON().with_variant(postgresql.JSONB(), "postgresql")
+
+
+class StoredName(sa.TypeDecorator[str]):
+    """A name column (``VARCHAR(n)``, no DDL change), CLEANED when read.
+
+    New names refuse control, bidi and line-separator characters at the wire
+    (:mod:`loft_wire.names`); names stored before that rule are cleaned here,
+    each such character read back as a space, so no row, response, body name or
+    export ever carries one. Not rewritten in place: the undo history and the
+    named versions hold copies of these names, and restoring one writes it
+    back through this column anyway.
+    """
+
+    impl = sa.String
+    cache_ok = True
+
+    def process_result_value(
+        self, value: str | None, dialect: sa.Dialect
+    ) -> str | None:
+        del dialect
+        return None if value is None else clean_name(value)
 
 
 class Base(DeclarativeBase):
@@ -101,7 +123,9 @@ class Folder(Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), nullable=False)
     #: 'part' | 'assembly' | 'drawing' — which register shows this folder.
     kind: Mapped[str] = mapped_column(sa.String(16), nullable=False)
-    name: Mapped[str] = mapped_column(sa.String(FOLDER_NAME_MAX_LENGTH), nullable=False)
+    name: Mapped[str] = mapped_column(
+        StoredName(FOLDER_NAME_MAX_LENGTH), nullable=False
+    )
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.Uuid(),
         sa.ForeignKey("folders.id", ondelete="RESTRICT"),
@@ -229,7 +253,7 @@ class Part(Base):
         sa.Uuid(), primary_key=True, default=uuid.uuid4
     )
     owner_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), nullable=False)
-    name: Mapped[str] = mapped_column(sa.String(PART_NAME_MAX_LENGTH), nullable=False)
+    name: Mapped[str] = mapped_column(StoredName(PART_NAME_MAX_LENGTH), nullable=False)
     #: Containing folder, or NULL for unfiled — see :data:`FOLDER_ID_DOC`.
     folder_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.Uuid(), sa.ForeignKey("folders.id", ondelete="RESTRICT"), nullable=True
@@ -404,7 +428,7 @@ class Feature(Base):
     #: Dense 0..n-1 evaluation order; renumbered on insert/delete/reorder.
     order_index: Mapped[int] = mapped_column(sa.Integer(), nullable=False)
     name: Mapped[str] = mapped_column(
-        sa.String(FEATURE_NAME_MAX_LENGTH), nullable=False
+        StoredName(FEATURE_NAME_MAX_LENGTH), nullable=False
     )
     type: Mapped[str] = mapped_column(sa.String(64), nullable=False)
     param_version: Mapped[int] = mapped_column(sa.Integer(), nullable=False)
@@ -570,7 +594,7 @@ class PartVersion(Base):
     )
     seq: Mapped[int] = mapped_column(sa.BigInteger(), nullable=False)
     name: Mapped[str] = mapped_column(
-        sa.String(VERSION_NAME_MAX_LENGTH), nullable=False
+        StoredName(VERSION_NAME_MAX_LENGTH), nullable=False
     )
     message: Mapped[str] = mapped_column(
         sa.String(VERSION_MESSAGE_MAX_LENGTH),
@@ -669,7 +693,7 @@ class Assembly(Base):
     )
     owner_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), nullable=False)
     name: Mapped[str] = mapped_column(
-        sa.String(ASSEMBLY_NAME_MAX_LENGTH), nullable=False
+        StoredName(ASSEMBLY_NAME_MAX_LENGTH), nullable=False
     )
     #: Containing folder, or NULL for unfiled — see :data:`FOLDER_ID_DOC`.
     folder_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -751,7 +775,7 @@ class Instance(Base):
         sa.BigInteger(), nullable=True
     )
     name: Mapped[str] = mapped_column(
-        sa.String(INSTANCE_NAME_MAX_LENGTH), nullable=False
+        StoredName(INSTANCE_NAME_MAX_LENGTH), nullable=False
     )
     grounded: Mapped[bool] = mapped_column(
         sa.Boolean(), nullable=False, default=False, server_default=sa.text("false")
@@ -1012,7 +1036,7 @@ class Drawing(Base):
     )
     owner_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), nullable=False)
     name: Mapped[str] = mapped_column(
-        sa.String(DRAWING_NAME_MAX_LENGTH), nullable=False
+        StoredName(DRAWING_NAME_MAX_LENGTH), nullable=False
     )
     #: Containing folder, or NULL for unfiled — see :data:`FOLDER_ID_DOC`.
     folder_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -1066,7 +1090,7 @@ class Sheet(Base):
         sa.ForeignKey("drawings.id", ondelete="CASCADE"),
         nullable=False,
     )
-    name: Mapped[str] = mapped_column(sa.String(SHEET_NAME_MAX_LENGTH), nullable=False)
+    name: Mapped[str] = mapped_column(StoredName(SHEET_NAME_MAX_LENGTH), nullable=False)
     size: Mapped[str] = mapped_column(sa.String(16), nullable=False)
     orientation: Mapped[str] = mapped_column(sa.String(16), nullable=False)
     projection: Mapped[str] = mapped_column(sa.String(16), nullable=False)

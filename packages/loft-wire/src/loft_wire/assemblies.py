@@ -64,6 +64,7 @@ from loft_wire.geometry import (
 from loft_wire.in_context import MAX_IN_CONTEXT_LINKS, InContextStatus
 from loft_wire.joints import JointMate, JointState
 from loft_wire.materials import MaterialAssignment
+from loft_wire.names import REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.omitted_occurrences import OmittedOccurrences
 from loft_wire.units import DEFAULT_LENGTH_UNIT, LengthUnit
 
@@ -132,6 +133,7 @@ AssemblyName = Annotated[
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=ASSEMBLY_NAME_MAX_LENGTH
     ),
+    REFUSE_UNSAFE_NAME_CHARS,
 ]
 
 #: Non-empty (post-strip), bounded instance name.

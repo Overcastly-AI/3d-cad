@@ -33,7 +33,7 @@ In flight (not re-planned; the Notes and Next items they close are removed there
 - ROOF-SHED and HOUSE-DRAWINGS-2 (specs at the end of Now); roofing on hips and valleys (ROOFING-HIP), ROOF-RAKE-OVERHANG, ceiling joists lapped and on hips (CEILING-JOISTS-LAP, CEILING-JOISTS-HIP).
 - Floor hangers, rim OSB and the stair reading its stairwell (FLOOR-HANGERS, SIDING-RIM-OSB, STAIRS-HEADROOM-DEFAULT); B7's deck nested on 20 sheets (DECK-NESTING-HAND).
 - INSULATION; the far-origin classifier (FACE-IS-INSIDE-FAR); the timber frame.
-- Security: a request body-size cap, Update all off the event loop, control characters in names.
+- Security: a request body-size cap, control characters in names (Update all off the event loop: PLUGIN-UPDATE-OFFLOOP).
 - The test-shard reprice, a two-storey house QA journey, and the `docs/BUILDINGS.md` guide.
 
 1. [ ] **FRAMING-PLANS** (kernel-architect for members drawn in plan per
@@ -191,7 +191,7 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       by a single outer boundary"). Fusion extrudes every selected profile.
       _Accept:_ disjoint closed regions extrude in one feature and fuse into
       the body.
-- [ ] **EDGE-LOOP-SELECT**: select a face's edges or a loop for fillet and
+- [x] **EDGE-LOOP-SELECT** (selection-face-loop.spec): select a face's edges or a loop for fillet and
       chamfer (one pick already rounds its tangent chain). _Accept:_ one
       gesture selects all the edges of a face or loop; an e2e test covers it.
 - [ ] **FLAT-PATTERN-PARTIAL**: the bracket's flat pattern is refused, first
@@ -205,7 +205,7 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       blames the thickness. Workaround: loft-cut an inner loft. _Accept:_ the
       hard-parts duct shells at 2 mm with both ends open, or the refusal names
       the loft faces rather than the thickness; a golden either way.
-- [ ] **DATUM-PLANE-VISIBLE**: an offset datum plane is not drawn in the
+- [x] **DATUM-PLANE-VISIBLE** (selection-datum-plane.spec; on_face datums still undrawn): an offset datum plane is not drawn in the
       viewport (`duct-datum-not-drawn.png`), only a tree row and a plane-pick
       chip. _Accept:_ a datum is drawn as a sized, selectable plane, as origin
       planes are.
@@ -360,6 +360,17 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.
+- NAMES-MORE-TYPES: InstanceName, FolderName, SheetName and VersionName do not refuse the names rule's characters yet (stored ones are already cleaned on read by `documents.db.StoredName`).
+- NAMES-LOFT-HASH: a named version whose stored tree holds a pre-rule name exports cleaned, so re-importing that .loft reports the version as hand-edited (tree_sha256 differs).
+- BODY-CAP-EXPIRED-TOKEN: an expired but validly signed token on a >4 MiB request to a 64 MiB route gets 413, not 401, so the web's refresh-and-replay never fires and a large feature PATCH after a laptop sleep fails once; `GatewayBodyLimits._signed_in` could decode with verify_exp=False (signature still checked).
+- NAMES-WRITE-RAW: instance, folder, sheet and version names still accept control characters on write (stored raw, cleaned only on read), and a client can send them directly in a geometry/assembly/* body.
+- BODY-CAP-ASSEMBLY-DEDUPE: an assembly request repeats each part's tree per instance, so 500 instances of a part with a 1 MiB imported STEP exceed the 64 MiB body cap; sending each part_key's tree once would make the cap a per-part bound.
+- BODY-CAP-REVOKED-TOKEN: the 64 MiB tree tier checks the bearer token's signature and expiry before the body, not the session; a logged-out token can send one large body before its 401 (at most JWT_TTL_S after logout).
+- PLUGIN-UPDATE-OFFLOOP-MEMO: a tree read still validates every custom row several times (once per `_to_response`, per dry run, per warning); a per-request load cache would cut the remaining cost of a cold Update all (2.7 s for 15 decks, profiled) roughly in half, but loaded envelopes are mutable pydantic models, so it needs a frozen copy or proof nothing mutates them.
+- PLUGIN-UPDATE-OFFLOOP-POOL: each request queued for an expansion thread keeps its DB connection and FOR UPDATE lock, so a burst of 34 waiting or running can exhaust SQLAlchemy's pool (15) and turn ordinary GETs into pool-timeout 500s instead of a clean 503.
+- PLUGIN-UPDATE-OFFLOOP-HOSTS: Update all re-frames a host once per opening it updates (B7's front wall 3 times, with its roof each time), most of B7's 2 s; re-framing each host once after its openings would need the per-opening refusal kept.
+- PLUGIN-UPDATE-OFFLOOP-JOB: an Update all that cannot finish in 8.5 s is refused (503 `documents_over_budget`, nothing written) rather than run as a job with progress; if a real house hits it, make it a polled job as Fusion shows Compute All.
 - CEILING-REORDER-NONSTRICT: a reorder that puts a `loft.ceiling` above an Interior wall keeps the wall's stale members until rebuild, which then flags them with CEILING-ORDER's refusal; the reorder itself is not refused (reorders re-expand non-strictly).
 - CEILING-STAGGER: B7's ceiling has every course's end joint on the one joist at X 145.5 (the only joint two 4x12s across 277 in can share); GA-216 staggers end joints a joist apart where the room allows.
 - CEILING-SYSTEM: ceiling board lists under Walls with the wall gypsum (one Drywall group would read better, as a quote groups it); its product is its own line.

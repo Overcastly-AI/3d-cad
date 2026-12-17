@@ -16,6 +16,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import Lifespan
 
 from py_kit.admission import AdmissionGate
+from py_kit.body_limit import BodyLimitMiddleware, BodyLimitPolicy
 from py_kit.config import BaseServiceSettings
 from py_kit.errors import install_error_handlers
 from py_kit.logging import (
@@ -63,11 +64,15 @@ def create_app(
     version: str,
     readiness_checks: Sequence[ReadinessCheck] = (),
     lifespan: Lifespan[FastAPI] | None = None,
+    body_limit: BodyLimitPolicy | None = None,
 ) -> FastAPI:
     """Build a service app with logging, probes, and the error envelope.
 
     ``lifespan`` is passed straight to FastAPI — services use it to own
     startup/shutdown resources (e.g. the gateway's upstream HTTP client).
+    ``body_limit`` caps request bodies before routing (see
+    :mod:`py_kit.body_limit`); the internet-facing gateway passes one, the
+    internal services, which receive whole trees from it, do not.
     """
     configure_logging(settings)
     # docs_url/redoc_url OFF — AIRGAP-1, and this is the whole reason
@@ -135,6 +140,12 @@ def create_app(
         minimum_size=COMPRESSION_MINIMUM_SIZE,
         compresslevel=COMPRESSION_LEVEL,
     )
+
+    # The body cap: OUTSIDE the router (so it runs before routing, auth and
+    # any body read) and INSIDE the request-id middleware (so its 413 carries
+    # the request's id like every other envelope).
+    if body_limit is not None:
+        app.add_middleware(BodyLimitMiddleware, policy=body_limit)
 
     @app.middleware("http")
     async def request_id_middleware(

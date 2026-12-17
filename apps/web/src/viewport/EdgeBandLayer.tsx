@@ -74,6 +74,7 @@ import {
   EDGE_BAND_WIDTH_PX,
 } from "./edgeBand";
 import { resolveBandAt } from "./edgeBandProbe";
+import { faceOrdinalOfTriangle } from "./glbGeometry";
 import { PickSurface } from "./pickSurface";
 import { useEdgeMarkAnchors, type EdgeMarkAnchor } from "./useEdgeMarkAnchors";
 
@@ -103,6 +104,20 @@ export interface EdgeBandLayerProps {
    * what a click on the geometry resolves to, so the two cannot disagree.
    */
   onAnchors?: (anchors: readonly EdgeMarkAnchor[]) => void;
+  /**
+   * The FACE the pointer is over when no edge is (EDGE-LOOP-SELECT), or null.
+   * Absent: faces are only the band's occluder, as before.
+   */
+  onFaceHover?: (ordinal: number | null) => void;
+  /** A click on a face, clear of every edge's band. */
+  onFacePick?: (ordinal: number) => void;
+  /**
+   * A double-click that resolved to an edge, with the face under the pointer
+   * (null when the pointer is off the surface) — Fusion's loop gesture.
+   */
+  onEdgeDoublePick?: (index: number, faceOrdinal: number | null) => void;
+  /** A double-click on a face, clear of every edge's band. */
+  onFaceDoublePick?: (ordinal: number) => void;
 }
 
 export function EdgeBandLayer({
@@ -111,6 +126,10 @@ export function EdgeBandLayer({
   onHover,
   onPick,
   onAnchors,
+  onFaceHover,
+  onFacePick,
+  onEdgeDoublePick,
+  onFaceDoublePick,
 }: EdgeBandLayerProps) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -178,17 +197,27 @@ export function EdgeBandLayer({
 
   const handleMove = useCallback(
     (event: { pointer: Vector2 }) => {
-      onHover(resolveAt(event.pointer.x, event.pointer.y));
+      const index = resolveAt(event.pointer.x, event.pointer.y);
+      onHover(index);
+      if (index !== null) onFaceHover?.(null);
     },
-    [resolveAt, onHover],
+    [resolveAt, onHover, onFaceHover],
   );
 
-  /**
-   * The click lands on the BAND only. The surface deliberately carries no click
-   * handler: running the same resolve in both would fire `onPick` twice for one
-   * click (a toggle picked and un-picked in the same gesture), and a click with
-   * no band hit has no edge to report anyway.
-   */
+  const handleSurfaceMove = useCallback(
+    (ordinal: number | null, event: { pointer: Vector2 }) => {
+      const index = resolveAt(event.pointer.x, event.pointer.y);
+      onHover(index);
+      onFaceHover?.(index === null ? ordinal : null);
+    },
+    [resolveAt, onHover, onFaceHover],
+  );
+
+  const handleOut = useCallback(() => {
+    onHover(null);
+    onFaceHover?.(null);
+  }, [onHover, onFaceHover]);
+
   const handleClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
       const index = resolveAt(event.pointer.x, event.pointer.y);
@@ -199,13 +228,64 @@ export function EdgeBandLayer({
     [resolveAt, onPick],
   );
 
+  /** A click on the surface: an edge when one's band is there, else the face. */
+  const handleSurfaceClick = useCallback(
+    (ordinal: number | null, event: ThreeEvent<MouseEvent>) => {
+      const index = resolveAt(event.pointer.x, event.pointer.y);
+      if (index !== null) {
+        event.stopPropagation();
+        onPick?.(index);
+        return;
+      }
+      if (ordinal === null || onFacePick === undefined) return;
+      event.stopPropagation();
+      onFacePick(ordinal);
+    },
+    [resolveAt, onPick, onFacePick],
+  );
+
+  /** The face the double-click's ray struck on the pick surface, if any. */
+  const surfaceOrdinalOf = useCallback(
+    (event: ThreeEvent<MouseEvent>): number | null => {
+      const surface = surfaceRef.current;
+      if (surface === null) return null;
+      const hit = event.intersections.find((i) => i.object === surface);
+      if (hit?.faceIndex === undefined || hit.faceIndex === null) return null;
+      return faceOrdinalOfTriangle(surface.geometry, hit.faceIndex);
+    },
+    [],
+  );
+
+  const handleDoubleClick = useCallback(
+    (event: ThreeEvent<MouseEvent>) => {
+      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const ordinal = surfaceOrdinalOf(event);
+      if (index !== null) {
+        if (onEdgeDoublePick === undefined) return;
+        event.stopPropagation();
+        onEdgeDoublePick(index, ordinal);
+        return;
+      }
+      if (ordinal === null || onFaceDoublePick === undefined) return;
+      event.stopPropagation();
+      onFaceDoublePick(ordinal);
+    },
+    [resolveAt, onEdgeDoublePick, onFaceDoublePick, surfaceOrdinalOf],
+  );
+
   return (
     <group>
       <PickSurface
         geometry={geometry}
         meshRef={surfaceRef}
-        onMove={(_ordinal, event) => handleMove(event)}
-        onOut={() => onHover(null)}
+        onMove={handleSurfaceMove}
+        onOut={handleOut}
+        onClick={onFacePick === undefined ? undefined : handleSurfaceClick}
+        onDoubleClick={
+          onEdgeDoublePick === undefined && onFaceDoublePick === undefined
+            ? undefined
+            : (_ordinal, event) => handleDoubleClick(event)
+        }
       />
       {band.points.length > 0 ? (
         <Line
@@ -220,6 +300,9 @@ export function EdgeBandLayer({
           onPointerMove={handleMove}
           onPointerOut={() => onHover(null)}
           onClick={handleClick}
+          onDoubleClick={
+            onEdgeDoublePick === undefined ? undefined : handleDoubleClick
+          }
         />
       ) : null}
     </group>

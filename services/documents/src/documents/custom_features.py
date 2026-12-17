@@ -24,7 +24,6 @@ edge is materialised to the custom feature's row.
 """
 
 import uuid
-from collections import OrderedDict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, cast
@@ -61,7 +60,6 @@ from loft_wire.feature_resolve import (
     FeatureExpressionError,
     evaluation_input,
     parameter_values,
-    resolve_dimensions,
     resolve_feature,
 )
 from loft_wire.features import (
@@ -107,7 +105,14 @@ from py_kit import ConflictError, ValidationApiError, get_logger
 from pydantic import ValidationError
 
 from documents import db
+from documents.earlier import (
+    as_plugins_see,
+    earlier_from_rows,
+    load_inputs,
+    stored_members,
+)
 from documents.feature_expressions import load_feature
+from documents.offer_cache import cached_effect
 from documents.parts import Principal
 
 _logger = get_logger("documents.custom_features")
@@ -129,12 +134,6 @@ async def list_plugins(owner_id: Principal) -> PluginCatalog:
 
 
 # --- reading stored rows -----------------------------------------------------------
-
-
-def stored_members(params: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """A custom row's stored expansion, as raw JSON (no validation)."""
-    members = params.get("expansion")
-    return cast(list[dict[str, Any]], members) if isinstance(members, list) else []
 
 
 def member_targets(
@@ -189,35 +188,6 @@ def row_types(row: db.Feature) -> set[str]:
 
 def is_body_affecting(row: db.Feature) -> bool:
     return bool(row_types(row) & BODY_AFFECTING_FEATURE_TYPES)
-
-
-def _earlier_from_rows(
-    rows: Sequence[db.Feature],
-    overrides: Mapping[uuid.UUID, AuthoredEnvelope] | None = None,
-    parameters: Mapping[str, Quantity] | None = None,
-) -> dict[uuid.UUID, AuthoredEnvelope]:
-    """Every row's envelope by id, and every stored member's by member id.
-    *overrides* replaces a row's stored envelope (a write not yet stored).
-    A sketch is handed over with its dimension formulas resolved against
-    *parameters* (:func:`_as_plugins_see`)."""
-    earlier: dict[uuid.UUID, AuthoredEnvelope] = {}
-    for row in rows:
-        envelope = (overrides or {}).get(row.id) or load_feature(row)[0]
-        earlier[row.id] = _as_plugins_see(envelope, parameters or {})
-        if isinstance(envelope, CustomFeature):
-            for member in envelope.params.expansion or []:
-                earlier[member.id] = member.feature
-    return earlier
-
-
-def _as_plugins_see(
-    envelope: AuthoredEnvelope, parameters: Mapping[str, Quantity]
-) -> AuthoredEnvelope:
-    """What a later custom feature reads of *envelope*: a sketch with every
-    driving dimension's formula evaluated (``336 in``, a parameter ``L``),
-    as geometry solves it, so an outline's walls, floor and roof follow the
-    sketch the user sees (BUILDING-OUTLINE). Everything else as stored."""
-    return resolve_dimensions(envelope, parameters)
 
 
 # --- references ------------------------------------------------------------------
@@ -482,7 +452,7 @@ def check_referenced_members(
     for row in sorted(rows, key=lambda r: r.order_index):
         if row.order_index <= stored.order_index:
             continue
-        for reference in authored_references(load_feature(row)[0]):
+        for reference in authored_references(load_inputs(row)):
             target = reference.ref.feature_id
             if target not in old:
                 continue
@@ -578,7 +548,7 @@ def prepare_custom_write(
             feature_id,
             envelope,
             parameters,
-            _earlier_from_rows(earlier_rows, parameters=parameters),
+            earlier_from_rows(earlier_rows, parameters=parameters),
             Hosts(rows).of(feature_id, parameters),
         )
     except PluginError as exc:
@@ -627,7 +597,7 @@ def stored_host_id(row: db.Feature) -> uuid.UUID | None:
     if row.type != "custom":
         return None
     try:
-        return host_id(load_feature(row)[0])
+        return host_id(load_inputs(row))
     except ValidationError:
         return None
 
@@ -652,7 +622,7 @@ class Hosts:
             if envelope is None:
                 if stored_host_id(row) is None:
                     continue
-                envelope = load_feature(row)[0]
+                envelope = load_inputs(row)
             host = host_id(envelope)
             if host is not None and isinstance(envelope, CustomFeature):
                 self._by_host.setdefault(host, []).append((row, envelope))
@@ -730,7 +700,7 @@ def pickers_of(rows: Sequence[db.Feature], feature_id: uuid.UUID) -> list[uuid.U
     for row in sorted(rows, key=lambda r: r.order_index):
         if row.type != "custom" or row.suppressed or row.id == feature_id:
             continue
-        envelope = load_feature(row)[0]
+        envelope = load_inputs(row)
         if isinstance(envelope, CustomFeature) and any(
             ref.ref.feature_id == feature_id for ref in custom_references(envelope)
         ):
@@ -804,7 +774,7 @@ def _reexpand(
             row.id,
             envelope,
             parameters,
-            _earlier_from_rows(earlier_rows, parameters=parameters),
+            earlier_from_rows(earlier_rows, parameters=parameters),
             index.of(row.id, parameters),
         )
     except PluginError as exc:
@@ -928,7 +898,7 @@ def evaluation_entries(
     hosts = Hosts(rows)
     for row in rows:
         envelope, error = load_feature(row)
-        earlier[row.id] = _as_plugins_see(envelope, values)
+        earlier[row.id] = as_plugins_see(envelope, values)
         if not isinstance(envelope, CustomFeature):
             budget.base()
             feature, resolve_error = evaluation_input(envelope, values)
@@ -976,7 +946,7 @@ def refresh_expansions(
     hosts = Hosts(rows)
     for row in rows:
         envelope = load_feature(row)[0]
-        earlier[row.id] = _as_plugins_see(envelope, values)
+        earlier[row.id] = as_plugins_see(envelope, values)
         params = row.params
         if not isinstance(envelope, CustomFeature):
             budget.base()
@@ -1015,7 +985,7 @@ def retabled(
     walls a roof picks)."""
     try:
         plugin = PLUGINS.get(envelope.params.plugin_id, envelope.params.plugin_version)
-        earlier = _earlier_from_rows(
+        earlier = earlier_from_rows(
             [r for r in rows if r.order_index < row.order_index],
             earlier_writes,
             parameters,
@@ -1071,7 +1041,7 @@ def check_stored_custom(
     if not isinstance(envelope, CustomFeature):
         return
     try:
-        validate_members(row_id, _stored(envelope), _earlier_from_rows(rows))
+        validate_members(row_id, _stored(envelope), earlier_from_rows(rows))
     except PluginError as exc:
         raise _refuse(exc) from exc
     check_members_authorable(_stored(envelope), rows)
@@ -1106,7 +1076,7 @@ def plugin_warnings(
     ):
         return None
     values = parameter_values(part.parameters)
-    earlier = _earlier_from_rows(
+    earlier = earlier_from_rows(
         [r for r in rows if r.order_index < row.order_index and not r.suppressed],
         parameters=values,
     )
@@ -1222,7 +1192,7 @@ def _input_warnings(
     guard across its head) or a wall's ``wall_finish_no_sheathing``
     (SIDING-TRIM), or None. Never a refusal: the feature builds."""
     values = parameter_values(part.parameters)
-    earlier = _earlier_from_rows(
+    earlier = earlier_from_rows(
         [r for r in rows if r.order_index < row.order_index and not r.suppressed],
         parameters=values,
     )
@@ -1258,16 +1228,6 @@ class _Refused:
     reason: str
 
 
-#: What each out-of-date row's update would do, by (part, tree version,
-#: row): a dry run re-expands the row and its host, so the tree's every read
-#: does not repeat it. Every write bumps the tree version, so an entry can
-#: never outlive the tree it was read from.
-_EFFECTS: OrderedDict[
-    tuple[uuid.UUID, int, uuid.UUID], UpdateEffect | _Refused | None
-] = OrderedDict()
-_EFFECTS_MAX = 2048
-
-
 def _cannot_preview(refused: _Refused | None) -> str:
     """:data:`CANNOT_PREVIEW`, or with the dry run's refusal as its reason."""
     if refused is None:
@@ -1286,15 +1246,10 @@ def _update_effect(
     release, and a hosted row's host (a door's wall) with it. None when the
     row is suppressed (it builds nothing); :class:`_Refused`, with the
     refusal's message, when the dry run is refused."""
-    key = (part.id, part.tree_version, row.id)
-    if key in _EFFECTS:
-        _EFFECTS.move_to_end(key)
-        return _EFFECTS[key]
-    effect = None if row.suppressed else _dry_run(part, row, rows)
-    _EFFECTS[key] = effect
-    while len(_EFFECTS) > _EFFECTS_MAX:
-        _EFFECTS.popitem(last=False)
-    return effect
+    return cached_effect(
+        (part.id, part.tree_version, row.id),
+        lambda: None if row.suppressed else _dry_run(part, row, rows),
+    )
 
 
 def _dry_run(
@@ -1311,7 +1266,7 @@ def _dry_run(
             row.id,
             envelope,
             parameters,
-            _earlier_from_rows(earlier, parameters=parameters),
+            earlier_from_rows(earlier, parameters=parameters),
             index.of(row.id, parameters),
         )
         stored = load_feature(row)[0]
@@ -1327,7 +1282,7 @@ def _dry_run(
                 host.id,
                 host_envelope,
                 parameters,
-                _earlier_from_rows(
+                earlier_from_rows(
                     [r for r in rows if r.order_index < host.order_index],
                     parameters=parameters,
                 ),
@@ -1411,7 +1366,7 @@ def updated_envelope(
                 details={"feature_id": str(row.id), "pointer": pointer},
             )
     parameters = parameter_values(part.parameters)
-    earlier = _earlier_from_rows(
+    earlier = earlier_from_rows(
         [r for r in rows if r.order_index < row.order_index and r.id != row.id],
         parameters=parameters,
     )

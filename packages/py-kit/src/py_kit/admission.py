@@ -125,6 +125,9 @@ class AdmissionGate:
     ``initial_service_time_s`` seeds the EWMA so the very first burst, before
     any completion has been observed, is still judged against something
     plausible rather than against zero.
+
+    ``name`` is what the refusal says is at capacity (``Geometry`` for the
+    OCCT routes; documents names its plugin-expansion lane).
     """
 
     def __init__(
@@ -134,6 +137,7 @@ class AdmissionGate:
         queue_depth: int = 8,
         max_wait_s: float = 20.0,
         initial_service_time_s: float = 2.0,
+        name: str = "Geometry",
     ) -> None:
         if concurrency < 1:
             raise ValueError("concurrency must be >= 1")
@@ -141,6 +145,7 @@ class AdmissionGate:
             raise ValueError("queue_depth must be >= 0")
         if max_wait_s <= 0:
             raise ValueError("max_wait_s must be > 0")
+        self._name = name
         self._concurrency = concurrency
         self._queue_depth = queue_depth
         self._max_wait_s = max_wait_s
@@ -193,7 +198,7 @@ class AdmissionGate:
             retry_after_s=retry_after_s,
         )
         return ServiceOverloadedError(
-            "Geometry is at capacity and this request would not be served in "
+            f"{self._name} is at capacity and this request would not be served in "
             f"time (about {retry_after_s} s of work is already queued ahead of "
             "it). Nothing was computed and discarded — retry after the "
             "interval in Retry-After.",

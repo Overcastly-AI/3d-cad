@@ -35,6 +35,7 @@ from gateway.auth.security import (
     DEFAULT_SESSION_IDLE_TTL_S,
     DEFAULT_SESSION_MAX_AGE_S,
 )
+from gateway.body_limits import GatewayBodyLimits
 from gateway.client_ip import TrustedProxies
 from gateway.cut_list import assemblies_router as assembly_cut_list_router
 from gateway.cut_list import parts_router as part_cut_list_router
@@ -229,6 +230,7 @@ def build_app(
         version=VERSION,
         readiness_checks=(geometry, postgres),
         lifespan=lifespan,
+        body_limit=GatewayBodyLimits(auth_config),
     )
     app.state.auth_config = auth_config
     app.state.trusted_proxies = trusted_proxies

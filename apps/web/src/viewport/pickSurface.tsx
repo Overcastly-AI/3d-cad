@@ -137,6 +137,11 @@ export interface PickSurfaceProps {
   onOut?: () => void;
   /** Click on the surface — the resolved B-rep face ordinal. */
   onClick?: (ordinal: number | null, event: ThreeEvent<MouseEvent>) => void;
+  /** Double-click on the surface — the resolved B-rep face ordinal. */
+  onDoubleClick?: (
+    ordinal: number | null,
+    event: ThreeEvent<MouseEvent>,
+  ) => void;
 }
 
 export function PickSurface({
@@ -148,6 +153,7 @@ export function PickSurface({
   onMove,
   onOut,
   onClick,
+  onDoubleClick,
 }: PickSurfaceProps) {
   const {
     geometry: target,
@@ -186,6 +192,11 @@ export function PickSurface({
     [ordinalOf, onClick],
   );
 
+  const handleDoubleClick = useCallback(
+    (event: ThreeEvent<MouseEvent>) => onDoubleClick?.(ordinalOf(event), event),
+    [ordinalOf, onDoubleClick],
+  );
+
   if (target === null) return null;
 
   return (
@@ -219,6 +230,9 @@ export function PickSurface({
       onPointerMove={handleMove}
       onPointerOut={onOut}
       onClick={onClick === undefined ? undefined : handleClick}
+      onDoubleClick={
+        onDoubleClick === undefined ? undefined : handleDoubleClick
+      }
     >
       {/*
         `DoubleSide` in column mode is what makes a BURIED face testable at all

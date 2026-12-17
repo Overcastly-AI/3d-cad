@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from gateway.db import Base
 from gateway.main import GatewaySettings, build_app
+from gateway.parts import DOCUMENTS_TIMEOUT_S
 from loft_wire.features import (
     FeatureCreate,
     FeatureMutationResponse,
@@ -28,6 +29,8 @@ from loft_wire.features import (
     UndoRedoRequest,
 )
 from loft_wire.parts import PRINCIPAL_HEADER
+from py_kit import budgets
+from py_kit.budgets import DOCUMENTS_COMMIT_BUDGET_S
 from py_kit.db import async_dsn
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -522,3 +525,44 @@ def test_invalid_body_rejected_at_the_gateway(
     assert response.status_code == 422
     assert _envelope(response.json())["code"] == "validation_error"
     assert seen == []
+
+
+def test_an_update_past_the_budget_is_resurfaced_as_documents_said(
+    db_url: str,
+) -> None:
+    """PLUGIN-UPDATE-OFFLOOP: documents refuses to commit an Update all it
+    cannot answer inside the gateway's timeout (503, nothing written); the
+    gateway passes its message on, never a 504 for work that was done."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            503,
+            json={
+                "error": {
+                    "code": "documents_over_budget",
+                    "message": "Update all took longer than 8.5 s, so nothing was "
+                    "changed. Update the features a few at a time.",
+                    "details": {"budget_s": DOCUMENTS_COMMIT_BUDGET_S},
+                    "request_id": "upstream-id",
+                }
+            },
+        )
+
+    with make_client(db_url, handler) as client:
+        _, bearer = _register(client)
+        response = client.post(
+            f"/api/v1/parts/{PART}/features/plugin-updates",
+            json={"expected_tree_version": 1},
+            headers=bearer,
+        )
+    assert response.status_code == 503
+    error = _envelope(response.json())
+    assert error["code"] == "documents_over_budget"
+    assert error["message"].startswith("Update all took longer than 8.5 s")
+
+
+def test_documents_commits_inside_the_gateways_timeout() -> None:
+    """The budget documents commits within and the gateway's read timeout
+    are one constant (:mod:`py_kit.budgets`), with room for the commit."""
+    assert DOCUMENTS_TIMEOUT_S == budgets.DOCUMENTS_TIMEOUT_S
+    assert DOCUMENTS_COMMIT_BUDGET_S <= DOCUMENTS_TIMEOUT_S - 1.5

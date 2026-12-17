@@ -50,6 +50,10 @@ import {
 import { BuriedMark } from "./BuriedMark";
 import { ANNOTATION_LAYER } from "./instruments";
 import { EdgeBandLayer } from "./EdgeBandLayer";
+import { faceEdgeIndices, loopAtEdge, outerLoop } from "./faceEdges";
+import { FaceTrace } from "./faceTrace";
+import { faceCount } from "./glbGeometry";
+import { usePartViewStore } from "./partView";
 import type { EdgeBandInput } from "./edgeBand";
 import { resolveMarkPick, type ScreenEdgeMark } from "./edgeMarkResolve";
 import { useHiddenPicks } from "./hiddenPicks";
@@ -77,6 +81,12 @@ export function EdgePickOverlay() {
   const pick = useEdgePickStore((s) => s.pick);
   const purpose = useEdgePickStore((s) => s.purpose);
   const setHoverEdge = useEdgePickStore((s) => s.setHoverEdge);
+  const hoverFace = useEdgePickStore((s) => s.hoverFace);
+  const setHoverFace = useEdgePickStore((s) => s.setHoverFace);
+  const singleSelect = useEdgePickStore((s) => s.singleSelect);
+  const toggleMany = useEdgePickStore((s) => s.toggleMany);
+  const addMany = useEdgePickStore((s) => s.addMany);
+  const pickGeometry = usePartViewStore((s) => s.pickGeometry);
   const requestSubmit = useCommandActionStore((s) => s.requestSubmit);
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera);
@@ -92,6 +102,22 @@ export function EdgePickOverlay() {
 
   /** QA hook: which edge the armed pick is addressing (SEL-4 / A2). */
   useViewportPickStamp("edgePickHover", hoverEdge);
+
+  /**
+   * FACES AND LOOPS (EDGE-LOOP-SELECT) — a click on a face takes all its edges
+   * and a double-click on an edge takes its loop, as Fusion's fillet does. Only
+   * for an edge SET (fillet, chamfer), and only while the mesh on screen is the
+   * body the edges came from: its face count must match the overlay's, or an
+   * ordinal would name some other face.
+   */
+  const facesLive =
+    purpose === "edges" &&
+    !singleSelect &&
+    overlay !== null &&
+    pickGeometry !== null &&
+    faceCount(pickGeometry) === overlay.faces.length;
+  const faceHover = facesLive ? hoverFace : null;
+  useViewportPickStamp("edgePickFaceHover", faceHover);
 
   const pickedKeys = useMemo(
     () => new Set(picked.map(edgeSignatureKey)),
@@ -114,11 +140,86 @@ export function EdgePickOverlay() {
     );
   }, [overlay, hiddenPicks]);
 
+  const offeredIndices = useMemo(
+    () => new Set(offered.map(({ index }) => index)),
+    [offered],
+  );
+
+  /** The offered edges of face `ordinal`, by overlay index. */
+  const edgesOfFace = useCallback(
+    (ordinal: number): number[] =>
+      overlay === null || pickGeometry === null
+        ? []
+        : faceEdgeIndices(pickGeometry, ordinal, overlay.edges).filter((i) =>
+            offeredIndices.has(i),
+          ),
+    [overlay, pickGeometry, offeredIndices],
+  );
+
+  const hoverFaceEdges = useMemo(
+    () => (faceHover === null ? [] : edgesOfFace(faceHover)),
+    [faceHover, edgesOfFace],
+  );
+  const hoverFaceSet = useMemo(
+    () => (faceHover === null ? null : new Set([faceHover])),
+    [faceHover],
+  );
+
+  const pickFace = useCallback(
+    (ordinal: number) => {
+      if (overlay === null) return;
+      toggleMany(
+        edgesOfFace(ordinal).flatMap((i) => {
+          const edge = overlay.edges[i];
+          return edge === undefined ? [] : [edge.signature];
+        }),
+      );
+    },
+    [overlay, edgesOfFace, toggleMany],
+  );
+
+  const pickLoop = useCallback(
+    (index: number, faceOrdinal: number | null) => {
+      if (overlay === null || pickGeometry === null) return;
+      addMany(
+        loopAtEdge(pickGeometry, overlay.edges, index, faceOrdinal).flatMap(
+          (i) => {
+            const edge = overlay.edges[i];
+            return edge === undefined || !offeredIndices.has(i)
+              ? []
+              : [edge.signature];
+          },
+        ),
+      );
+    },
+    [overlay, pickGeometry, offeredIndices, addMany],
+  );
+
+  /**
+   * A double-click on a FACE: its two clicks toggled the face's edges in and
+   * back out, so the double-click lands the face's OUTER loop (its rim, not
+   * the rims of holes in it).
+   */
+  const pickOuterLoop = useCallback(
+    (ordinal: number) => {
+      if (overlay === null || pickGeometry === null) return;
+      addMany(
+        outerLoop(pickGeometry, overlay.edges, ordinal).flatMap((i) => {
+          const edge = overlay.edges[i];
+          return edge === undefined || !offeredIndices.has(i)
+            ? []
+            : [edge.signature];
+        }),
+      );
+    },
+    [overlay, pickGeometry, offeredIndices, addMany],
+  );
+
   // frameloop="demand": redraw when the offer / pick / hover set changes —
   // switching a body off changes what is drawn here, not just what is pickable.
   useEffect(() => {
     invalidate();
-  }, [offered, picked, hoverEdge, invalidate]);
+  }, [offered, picked, hoverEdge, faceHover, invalidate]);
 
   /** Every offered edge is bandable — the picked set is a choice, not a filter. */
   const bandEdges = useMemo<EdgeBandInput[]>(
@@ -222,17 +323,25 @@ export function EdgePickOverlay() {
     [offered, pickedKeys],
   );
 
+  /**
+   * The hover draw: the edge under the pointer, or every edge of the face
+   * under it (what a click there would take). Drawn OVER the picked brass, so
+   * hovering a picked edge (or its chip in the dialog) says which one a click
+   * would remove.
+   */
   const hoveredPositions = useMemo(() => {
-    if (hoverEdge === null) return new Float32Array(0);
-    const hit = offered.find(({ index }) => index === hoverEdge);
-    if (
-      hit === undefined ||
-      pickedKeys.has(edgeSignatureKey(hit.edge.signature))
-    ) {
-      return new Float32Array(0);
-    }
-    return polylineSegments(hit.edge.polyline);
-  }, [offered, hoverEdge, pickedKeys]);
+    const indices =
+      hoverEdge !== null
+        ? [hoverEdge]
+        : faceHover !== null
+          ? hoverFaceEdges
+          : [];
+    return concatPositions(
+      offered
+        .filter(({ index }) => indices.includes(index))
+        .map(({ edge }) => polylineSegments(edge.polyline)),
+    );
+  }, [offered, hoverEdge, faceHover, hoverFaceEdges]);
 
   if (overlay === null) return null;
 
@@ -244,21 +353,30 @@ export function EdgePickOverlay() {
         onHover={setHoverEdge}
         onPick={pickBandEdge}
         onAnchors={setAnchors}
+        onFaceHover={facesLive ? setHoverFace : undefined}
+        onFacePick={facesLive ? pickFace : undefined}
+        onEdgeDoublePick={facesLive ? pickLoop : undefined}
+        onFaceDoublePick={facesLive ? pickOuterLoop : undefined}
       />
+      {/* The face a click would take, washed on its own triangles. */}
+      {faceHover !== null ? (
+        <FaceTrace geometry={pickGeometry} faceOrdinals={hoverFaceSet} fill />
+      ) : null}
 
-      {/* Highlights (hover under selection), brass token — one palette. */}
-      <HighlightLines
-        positions={hoveredPositions}
-        color={measure.edgeHover}
-        widthPx={measure.edgeWidthPx}
-        xrayOpacity={measure.edgeXrayOpacity}
-      />
+      {/* Highlights (hover over selection), brass token — one palette. */}
       <HighlightLines
         positions={selectedPositions}
         color={measure.edgeSelected}
         widthPx={measure.edgeWidthPx}
         xrayOpacity={measure.edgeXrayOpacity}
         renderOrder={2}
+      />
+      <HighlightLines
+        positions={hoveredPositions}
+        color={measure.edgeHover}
+        widthPx={measure.edgeWidthPx}
+        xrayOpacity={measure.edgeXrayOpacity}
+        renderOrder={3}
       />
 
       {/* Pickable edges — a diamond mark at the point of each edge the band
@@ -298,6 +416,16 @@ export function EdgePickOverlay() {
               disabled={refused || undefined}
               title={refused ? PROJECT_SPLINE_HINT : undefined}
               onClick={(event) => clickMark(index, event)}
+              // Fusion's loop gesture works on the mark as on the edge.
+              onDoubleClick={
+                facesLive
+                  ? (event: ReactMouseEvent) =>
+                      pickLoop(
+                        resolveMark(index, event.clientX, event.clientY),
+                        null,
+                      )
+                  : undefined
+              }
               // Enter is the command's Create key even with focus on the last
               // edge picked; Space toggles (PICK-ENTER-UNPICKS).
               onEnterKey={requestSubmit}
