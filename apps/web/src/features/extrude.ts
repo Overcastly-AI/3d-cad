@@ -7,6 +7,12 @@
 import type { LengthUnit } from "@loft/design";
 
 import type { DatumParams, ExtrudeParams, FeatureResponse } from "../api/parts";
+import {
+  buildMidplaneSide,
+  EMPTY_MIDPLANE_SIDE,
+  type MidplaneSideForm,
+  midplaneSideForm,
+} from "./datum";
 import { isApexSketch } from "../sketch/pointEntity";
 import { parsePositiveLengthMm } from "../units/length";
 import { storedLengthInput, storedLengthMm } from "./storedNumber";
@@ -28,6 +34,51 @@ export type ExtrudeDirection = ExtrudeParams["direction"];
  * Plane, Onshape and Fusion Symmetric. Absent on the wire reads `"one_side"`.
  */
 export type ExtrudeExtent = NonNullable<ExtrudeParams["extent"]>;
+
+/**
+ * The extents a CUT only may take (EXTRUDE-EXTENTS): an add has nothing to go
+ * through. Switching the operation to Add clears one (see {@link withOperation}).
+ */
+export const CUT_ONLY_EXTENTS: ReadonlySet<ExtrudeExtent> = new Set([
+  "through_all",
+  "through_all_both",
+]);
+
+/** The extents whose depth is not the typed distance: the field leaves. */
+export const UNTIL_EXTENTS: ReadonlySet<ExtrudeExtent> = new Set([
+  "through_all",
+  "through_all_both",
+  "to_next",
+  "to_face",
+]);
+
+/**
+ * The Extent dropdown, Fusion 360's list in its order (One Side, Symmetric,
+ * then the end conditions). The cut-only two are offered on a cut only.
+ */
+export function extentOptions(
+  operation: ExtrudeOperation,
+): { value: ExtrudeExtent; label: string }[] {
+  const all: { value: ExtrudeExtent; label: string }[] = [
+    { value: "one_side", label: "One side" },
+    { value: "symmetric", label: "Symmetric" },
+    { value: "through_all", label: "Through All" },
+    { value: "through_all_both", label: "Through All - Both" },
+    { value: "to_next", label: "To Next" },
+    { value: "to_face", label: "To Face" },
+  ];
+  return operation === "cut"
+    ? all
+    : all.filter((option) => !CUT_ONLY_EXTENTS.has(option.value));
+}
+
+/** Whether the Direction control means anything for `extent`: a symmetric or
+ * a both-ways extrude has no side, and To Face goes toward its face. */
+export function extentHasDirection(extent: ExtrudeExtent): boolean {
+  return (
+    extent === "one_side" || extent === "through_all" || extent === "to_next"
+  );
+}
 
 /**
  * Where a sketch's plane came from — the fact that decides which way is "into
@@ -74,6 +125,12 @@ export interface ExtrudeForm {
    * side restores the side the user had.
    */
   extent: ExtrudeExtent;
+  /**
+   * The To Face target (EXTRUDE-EXTENTS): an origin plane, an earlier datum,
+   * or a picked planar face, the midplane side's forms. Kept while another
+   * extent is chosen, sent only with `to_face`.
+   */
+  toFace?: MidplaneSideForm;
   /**
    * "Merge result" (multi-body §MB-1): an ADD that fuses into the active body
    * (`true`, today's behavior) or starts a NEW body (`false`). Meaningless for
@@ -156,6 +213,9 @@ export function extrudePreviewState(
   form: ExtrudeForm,
   unit: LengthUnit,
 ): ExtrudePreviewState | null {
+  // The end conditions are measured by the kernel against the bodies, so the
+  // ghost (a prism of the typed depth) would draw the wrong solid: none.
+  if (UNTIL_EXTENTS.has(form.extent)) return null;
   const distanceMm = parseDistanceMm(form.distanceInput, unit);
   if (distanceMm === null || form.profileFeatureId === "") return null;
   const legacy = legacyExtrudeTwist(form.stored);
@@ -237,6 +297,9 @@ export function formFromParams(
     direction: params.direction,
     directionTouched: false,
     extent: params.extent ?? "one_side",
+    ...(params.to_face === undefined || params.to_face === null
+      ? {}
+      : { toFace: midplaneSideForm(params.to_face) }),
     merge: params.merge,
     cutBodies: seedCutBodies(params),
     stored: params,
@@ -259,14 +322,20 @@ export function extrudeParamsFromForm(
   // existed (and a symmetric extrude switched back drops the stored key).
   const stored: Partial<ExtrudeParams> = { ...form.stored };
   delete stored.extent;
+  delete stored.to_face;
   delete stored.cut_bodies;
+  const toFace =
+    form.extent === "to_face"
+      ? buildMidplaneSide(form.toFace ?? EMPTY_MIDPLANE_SIDE)
+      : null;
   return {
     ...stored,
     profile: { kind: "feature", feature_id: form.profileFeatureId },
     distance_mm: distanceMm,
     operation: form.operation,
     direction: form.direction,
-    ...(form.extent === "symmetric" ? { extent: "symmetric" as const } : {}),
+    ...(form.extent === "one_side" ? {} : { extent: form.extent }),
+    ...(toFace === null ? {} : { to_face: toFace }),
     // Merge is an ADD choice only; a cut's bodies are its Objects To Cut, so
     // it sends the neutral `true` regardless of a stale toggle.
     merge: form.operation === "add" ? form.merge : true,
@@ -288,10 +357,16 @@ export function withOperation(
   operation: ExtrudeOperation,
   provenance: PlaneProvenance,
 ): ExtrudeForm {
-  if (form.directionTouched) return { ...form, operation };
+  // A cut-only extent (Through All) means nothing on an add: back to One side.
+  const extent =
+    operation === "add" && CUT_ONLY_EXTENTS.has(form.extent)
+      ? "one_side"
+      : form.extent;
+  if (form.directionTouched) return { ...form, operation, extent };
   return {
     ...form,
     operation,
+    extent,
     direction: defaultExtrudeDirection(operation, provenance),
   };
 }
@@ -337,6 +412,29 @@ export function describeExtrudeDirection(
 ): string {
   if (extent === "symmetric") {
     return "Half the distance each side of the plane.";
+  }
+  if (extent === "through_all_both") {
+    return "Through every body, both sides of the plane.";
+  }
+  if (extent === "to_face") {
+    return "Up to the chosen face or plane, whichever side it is on.";
+  }
+  if (extent === "through_all" || extent === "to_next") {
+    const what =
+      extent === "through_all"
+        ? "Through every body"
+        : operation === "cut"
+          ? "Until it leaves the material"
+          : "Up to the next face";
+    const way =
+      provenance === "face"
+        ? direction === "normal"
+          ? "out from the face"
+          : "into the part"
+        : direction === "normal"
+          ? "along the plane normal"
+          : "against the plane normal";
+    return `${what}, ${way}.`;
   }
   if (provenance !== "face") {
     return direction === "normal"
@@ -410,12 +508,18 @@ export function extrudeDistanceMm(
   form: ExtrudeForm,
   unit: LengthUnit,
 ): number | null {
-  return storedLengthMm(
+  const typed = storedLengthMm(
     form.distanceInput,
     unit,
     form.stored?.distance_mm,
     parseDistanceMm,
   );
+  // An end condition does not read the distance, but the wire keeps one so
+  // switching back restores it: the typed one, the stored one, or 10.
+  if (typed === null && UNTIL_EXTENTS.has(form.extent)) {
+    return form.stored?.distance_mm ?? 10;
+  }
+  return typed;
 }
 
 /** Field-level validation message for the distance, or null when it is valid. */
@@ -435,6 +539,15 @@ export function extrudeSubmitBlocker(
   unit: LengthUnit,
 ): string | null {
   if (form.profileFeatureId === "") return "Choose a sketch profile.";
+  if (
+    form.extent === "to_face" &&
+    buildMidplaneSide(form.toFace ?? EMPTY_MIDPLANE_SIDE) === null
+  ) {
+    return "Choose a face or plane to extrude to.";
+  }
+  if (UNTIL_EXTENTS.has(form.extent)) {
+    return cutBodiesBlocker(form.operation, form.cutBodies);
+  }
   return (
     fieldBlocker(
       form.distanceInput,

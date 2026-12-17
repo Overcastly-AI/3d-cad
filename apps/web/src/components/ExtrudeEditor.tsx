@@ -29,12 +29,21 @@ import {
   type SegmentOption,
   SelectField,
 } from "@loft/design";
-import { type KeyboardEvent, useCallback, useEffect } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useRef } from "react";
 
 import { useCommandBridge } from "../features/commandActions";
 import { lengthInputValue } from "../units/length";
 import { useDocumentLengthUnit } from "../units/documentUnit";
 import type { ExtrudeParams } from "../api/parts";
+import {
+  type DatumFacePick,
+  type DatumFaceSlot,
+  type DatumRef,
+  EMPTY_MIDPLANE_SIDE,
+  faceMidplaneSide,
+  midplaneSideOptions,
+  refMidplaneSide,
+} from "../features/datum";
 import {
   extrudeSubmitBlocker,
   describeExtrudeDirection,
@@ -49,12 +58,16 @@ import {
   legacyExtrudeTwist,
   optionProvenance,
   extrudeDistanceMm,
+  extentHasDirection,
+  extentOptions,
   type PlaneProvenance,
+  UNTIL_EXTENTS,
   type ProfileOption,
   withDirection,
   withOperation,
   withProfile,
 } from "../features/extrude";
+import { MidplaneSideField } from "./DatumEditor";
 import { EditorCard } from "./EditorCard";
 import { type CutBodiesContext, ObjectsToCut } from "./ObjectsToCut";
 import { ValueField } from "./ValueField";
@@ -97,6 +110,17 @@ export interface ExtrudeEditorProps {
    * the Objects To Cut list (CUT-OBJECTS-TO-CUT). Absent: no list.
    */
   objectsToCut?: CutBodiesContext;
+  /**
+   * The To Face picker (EXTRUDE-EXTENTS): earlier datums for its dropdown, and
+   * the datum editor's face pick, slot `extrude-to-face` (the same overlay,
+   * anchor and nonce guard). Absent: origin planes only, no face pick.
+   */
+  datumRefs?: readonly DatumRef[];
+  canPickFace?: boolean;
+  activeFacePickSlot?: DatumFaceSlot | null;
+  onToggleFacePick?: (slot: DatumFaceSlot) => void;
+  facePick?: DatumFacePick | null;
+  facePickError?: string | null;
 }
 
 // No `icon` on these four: they render in a DENSE segmented control, which
@@ -133,21 +157,6 @@ const DIRECTIONS: ReadonlyArray<SegmentOption<ExtrudeDirection>> = [
   },
 ];
 
-const EXTENTS: ReadonlyArray<SegmentOption<ExtrudeExtent>> = [
-  {
-    value: "one_side",
-    label: "One side",
-    "data-testid": "extrude-extent-one-side",
-    "aria-label": "Extent: One side",
-  },
-  {
-    value: "symmetric",
-    label: "Symmetric",
-    "data-testid": "extrude-extent-symmetric",
-    "aria-label": "Extent: Symmetric",
-  },
-];
-
 /**
  * The one sweep state that is a WARNING rather than a description: a CUT
  * running along a face-seated sketch's normal leaves the solid immediately and
@@ -166,8 +175,9 @@ export function sweepRemovesNothing(
   provenance: PlaneProvenance,
   extent: ExtrudeExtent = "one_side",
 ): boolean {
-  // A symmetric cut always reaches half its depth into the face's material.
-  if (extent === "symmetric") return false;
+  // A symmetric cut always reaches half its depth into the face's material,
+  // and the both-ways and to-a-face extents have no side to get wrong.
+  if (!extentHasDirection(extent)) return false;
   return provenance === "face" && operation === "cut" && direction === "normal";
 }
 
@@ -182,6 +192,12 @@ export function ExtrudeEditor({
   onPreviewChange,
   depthOverride = null,
   objectsToCut,
+  datumRefs = [],
+  canPickFace = false,
+  activeFacePickSlot = null,
+  onToggleFacePick,
+  facePick = null,
+  facePickError = null,
 }: ExtrudeEditorProps) {
   const unit = useDocumentLengthUnit();
   // The re-seed on retarget and the gauge's write both happen DURING RENDER
@@ -209,6 +225,15 @@ export function ExtrudeEditor({
     onPreviewChange?.(extrudePreviewState(form, unit));
     return () => onPreviewChange?.(null);
   }, [form, unit, onPreviewChange]);
+
+  // Fold each To Face pick in exactly once (the datum editor's nonce guard).
+  const lastPickNonce = useRef<number | null>(null);
+  useEffect(() => {
+    if (facePick === null || facePick.slot !== "extrude-to-face") return;
+    if (lastPickNonce.current === facePick.nonce) return;
+    lastPickNonce.current = facePick.nonce;
+    setForm((f) => ({ ...f, toFace: faceMidplaneSide(facePick.face) }));
+  }, [facePick, setForm]);
 
   const submit = useCallback(() => {
     // The STORED distance, exactly, while the field is untouched (a no-op Save
@@ -354,22 +379,24 @@ export function ExtrudeEditor({
               </FieldRow>
             )}
 
-            <ValueField
-              label="Distance"
-              layout="inline"
-              emphasis="primary"
-              unit={unit}
-              kind="length"
-              pointer="/distance_mm"
-              data-testid="extrude-distance"
-              autoFocus
-              value={form.distanceInput}
-              error={distanceMsg}
-              onValueChange={(distanceInput) =>
-                setForm((f) => ({ ...f, distanceInput }))
-              }
-              onFocus={(e) => e.currentTarget.select()}
-            />
+            {UNTIL_EXTENTS.has(form.extent) ? null : (
+              <ValueField
+                label="Distance"
+                layout="inline"
+                emphasis="primary"
+                unit={unit}
+                kind="length"
+                pointer="/distance_mm"
+                data-testid="extrude-distance"
+                autoFocus
+                value={form.distanceInput}
+                error={distanceMsg}
+                onValueChange={(distanceInput) =>
+                  setForm((f) => ({ ...f, distanceInput }))
+                }
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            )}
 
             {legacyTwistText !== null ? (
               // A stored LEGACY twist (TWIST-TO-SWEEP): read-only, quiet ink,
@@ -410,9 +437,10 @@ export function ExtrudeEditor({
                   setForm((f) => withOperation(f, operation, provenance))
                 }
               />
-              {form.extent === "one_side" ? (
-                // Symmetric has no side to flip (the kernel ignores it), so the
-                // control leaves rather than sitting there doing nothing.
+              {extentHasDirection(form.extent) ? (
+                // Symmetric, Through All - Both and To Face have no side to
+                // flip (the kernel ignores it), so the control leaves rather
+                // than sitting there doing nothing.
                 <SegmentedControl
                   label="Direction"
                   hideLabel
@@ -427,20 +455,58 @@ export function ExtrudeEditor({
             </FieldRow>
 
             {legacyTwist === null ? (
-              // EXTRUDE-SYMMETRIC: one side, or half the distance each side of
-              // the plane (SolidWorks Mid Plane, Fusion/Onshape Symmetric). Not
-              // offered over a stored legacy twist, which the wire refuses to
-              // combine with it.
-              <FieldRow label="Extent">
-                <SegmentedControl
-                  label="Extent"
-                  hideLabel
-                  size="dense"
-                  value={form.extent}
-                  options={EXTENTS}
-                  onChange={(extent) => setForm((f) => ({ ...f, extent }))}
+              // EXTRUDE-SYMMETRIC and EXTRUDE-EXTENTS: Fusion's Extent list as
+              // a dropdown. Through All and Through All - Both are offered on
+              // a cut only (and cleared when it becomes an add). Not offered
+              // over a stored legacy twist, which the wire refuses to combine
+              // with any extent but one side.
+              <SelectField
+                label="Extent"
+                layout="inline"
+                data-testid="extrude-extent"
+                value={form.extent}
+                options={extentOptions(form.operation)}
+                onChange={(e) => {
+                  const extent = e.target.value as ExtrudeExtent;
+                  setForm((f) => ({ ...f, extent }));
+                }}
+              />
+            ) : null}
+
+            {form.extent === "to_face" ? (
+              <div className="px-3 pb-1">
+                <MidplaneSideField
+                  slot="extrude-to-face"
+                  label="To face"
+                  testIdBase="extrude-to-face"
+                  side={form.toFace ?? EMPTY_MIDPLANE_SIDE}
+                  refOptions={midplaneSideOptions(datumRefs).map((option) =>
+                    option.value === ""
+                      ? { ...option, label: "Choose a plane…" }
+                      : option,
+                  )}
+                  armed={activeFacePickSlot === "extrude-to-face"}
+                  canPickFace={canPickFace && onToggleFacePick !== undefined}
+                  autoFocus={false}
+                  selectAriaLabel="Extrude to this plane"
+                  onSelectRef={(value) =>
+                    setForm((f) => ({ ...f, toFace: refMidplaneSide(value) }))
+                  }
+                  onClearFace={() =>
+                    setForm((f) => ({ ...f, toFace: EMPTY_MIDPLANE_SIDE }))
+                  }
+                  onToggleFacePick={(slot) => onToggleFacePick?.(slot)}
                 />
-              </FieldRow>
+                {facePickError !== null ? (
+                  <p
+                    role="alert"
+                    className="pt-1 font-body text-xs text-flag"
+                    data-testid="extrude-to-face-error"
+                  >
+                    {facePickError}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
 
             {form.operation === "cut" ? (

@@ -47,6 +47,14 @@ const FRIENDLY_FEATURE_ERROR: Record<string, string> = {
     "That thread isn't a standard ISO size and pitch, so it can't be cut. Open the hole and choose a listed size and pitch — the picker only offers real combinations.",
   hole_thread_mismatch:
     "The drilled hole is the wrong size for this thread — a tap needs a bore between the thread's minor and nominal diameters. Open the hole and use the tap drill the editor derives, or change the thread.",
+  // Extrude end conditions (EXTRUDE-EXTENTS) and several regions
+  // (MULTI-PROFILE-EXTRUDE).
+  extent_no_next:
+    "There's no next face to stop at — part of the profile runs out without meeting one. Flip the direction, move the sketch over the body, or use To Face or a distance.",
+  extent_face_unreachable:
+    "The extrude can't reach that face or plane — it runs alongside the extrusion, or it passes through the profile itself. Pick a face or plane that lies wholly to one side of the sketch.",
+  join_off_body:
+    "Part of this extrude doesn't touch the body, so Join would leave it floating. Move that region onto the body, or untick Merge to make each region its own body.",
   no_prior_body:
     "There's no body to modify yet. Add a feature that creates a body before this one.",
   subshape_unresolved:

@@ -342,7 +342,9 @@ export function PartViewportLayers({
           marks={facePicking}
         />
       ) : null}
-      {mode === "off" && editor?.kind === "datum" && datumFacePick !== null ? (
+      {mode === "off" &&
+      (editor?.kind === "datum" || editor?.kind === "extrude") &&
+      datumFacePick !== null ? (
         <FacePickOverlay
           faces={datumPickableFaces}
           onPick={pickDatumFace}
