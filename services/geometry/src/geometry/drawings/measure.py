@@ -279,8 +279,10 @@ def _measure_linear(
     view: ViewProjection,
     drawn: Sequence[EdgeSignature] = (),
     naming: BodyNaming | None = None,
+    frame: ViewDirection | None = None,
 ) -> DimensionValue:
-    normal = view_normal(_as_direction(view))
+    direction_of_view = frame or _as_direction(view)
+    normal = view_normal(direction_of_view)
     source = params.measurement
     if isinstance(source, EdgeLengthMeasurement):
         resolved = resolve_anchor_edge(body, source.edge, naming=naming)
@@ -302,7 +304,7 @@ def _measure_linear(
     if isinstance(source, EdgeToEdgeMeasurement):
         return _measure_edge_to_edge(source, body, normal, naming)
     if isinstance(source, EdgeToCentreMeasurement | CentreToCentreMeasurement):
-        return _measure_centre(source, body, view, drawn, naming)
+        return _measure_centre(source, body, view, drawn, naming, frame)
     assert isinstance(source, PointToPointMeasurement)
     a, anchor_a = _endpoint(source.a, body, naming)
     b, anchor_b = _endpoint(source.b, body, naming)
@@ -312,8 +314,9 @@ def _measure_linear(
     if source.orientation != "aligned":
         # Horizontal / vertical: the component along the view's own x / y axis
         # (the SolidWorks / Fusion linear-dimension orientations). The view axes of
-        # front/top/right are model axes, so the value is a true model length.
-        _, x_dir, y_dir = view_frame_axes(_as_direction(view))
+        # front/top/right are model axes, so the value is a true model length. A
+        # section measures in the frame its cut is drawn in (DRAWINGS-DRAFTER).
+        _, x_dir, y_dir = view_frame_axes(direction_of_view)
         axis = x_dir if source.orientation == "horizontal" else y_dir
         distance = abs(_dot(direction, axis))
         foreshortened = view == "iso"
@@ -497,6 +500,7 @@ def _measure_centre(
     view: ViewProjection,
     drawn: Sequence[EdgeSignature],
     naming: BodyNaming | None,
+    frame: ViewDirection | None = None,
 ) -> DimensionValue:
     """A hole-centre distance, measured IN THE VIEW PLANE (QA-DRAWING-CENTRE-MARKS).
 
@@ -513,13 +517,14 @@ def _measure_centre(
     the front/top/right views the frame axes are model axes, so the value is a true
     model length; an iso view is drawn foreshortened and is flagged so (design §3.2).
     """
-    if view in ("flat_pattern", "section"):
+    if view == "flat_pattern" or (view == "section" and frame is None):
         raise DimensionNotPlaceableError(
             "Hole-centre dimensions are measured in a standard view (front, top, "
             "right or iso); this view has no fixed projection frame yet. Re-pick "
             "the centre in a standard view."
         )
-    _, x_dir, y_dir = view_frame_axes(_as_direction(view))
+    direction_of_view = frame or _as_direction(view)
+    _, x_dir, y_dir = view_frame_axes(direction_of_view)
 
     def flat(p: tuple[float, float, float]) -> tuple[float, float]:
         return (
@@ -566,7 +571,7 @@ def _measure_centre(
     value = abs((c[0] - p0[0]) * dy - (c[1] - p0[1]) * dx) / length
     # The edge itself tilted out of the view plane draws shorter than it is, and
     # the distance square to its drawn line is then not a model distance.
-    normal = view_normal(_as_direction(view))
+    normal = view_normal(direction_of_view)
     tilted = _linear_foreshortened(_line_direction(line.signature), normal)
     return DimensionValue(
         value=value,
@@ -606,8 +611,13 @@ def measure_dimension(
     view: ViewProjection,
     drawn: Sequence[EdgeSignature] = (),
     naming: BodyNaming | None = None,
+    frame: ViewDirection | None = None,
 ) -> DimensionValue:
     """Measure *dimension* against *body* in *view* — model-true (design §3.1).
+
+    *frame* is the frame the view is actually drawn in when the projection
+    literal does not say (a section looks along its cut, DRAWINGS-DRAFTER);
+    horizontal / vertical / in-plane values are taken in it.
 
     Resolves the dimension's model-edge signature(s) against *body* and measures
     the value off the EXACT 3D B-rep (never the projected 2D). *view* supplies the
@@ -638,9 +648,9 @@ def measure_dimension(
             perpendicular distance exists (FB-10) — refuse rather than stamp a
             plausible, unusable number.
     """
-    normal = view_normal(_as_direction(view))
+    normal = view_normal(frame or _as_direction(view))
     if isinstance(dimension, LinearDimensionParams):
-        return _measure_linear(dimension, body, view, drawn, naming)
+        return _measure_linear(dimension, body, view, drawn, naming, frame)
     if isinstance(dimension, DiameterDimensionParams):
         return _measure_diameter(dimension, body, normal, drawn, naming)
     if isinstance(dimension, RadiusDimensionParams):
@@ -684,6 +694,7 @@ def measure_dimension_dto(
     view: ViewProjection,
     drawn: Sequence[EdgeSignature] = (),
     naming: BodyNaming | None = None,
+    frame: ViewDirection | None = None,
 ) -> MeasuredDimension:
     """:func:`measure_dimension` with the typed errors folded onto the neutral
     :class:`MeasuredDimension` error channel (design §3.3/§5) — never a raise for a
@@ -692,7 +703,7 @@ def measure_dimension_dto(
     *drawn* (the signatures of the model edges this view projects) is threaded through
     to the tier-3 circle re-anchor — see :func:`measure_dimension`."""
     try:
-        measured = measure_dimension(body, dimension, view, drawn, naming)
+        measured = measure_dimension(body, dimension, view, drawn, naming, frame)
     except SubshapeUnresolvedError as exc:
         return MeasuredDimension(
             error=FeatureError(code="subshape_unresolved", message=str(exc))

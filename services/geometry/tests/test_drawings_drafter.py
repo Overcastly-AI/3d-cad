@@ -580,6 +580,49 @@ def test_the_section_lands_clear_of_the_title_block() -> None:
     assert centre == Vec2(90.0, 31.0)
 
 
+def test_a_section_measures_horizontal_and_vertical_in_its_own_frame() -> None:
+    """Review fix: a vertical point-to-point on cut-line SECTION A-A measured in the
+    TOP frame (the old fallback for "section"), so the plate's 8 mm thickness read
+    0. The cut looks along +y, so the section is drawn in the front frame: vertical
+    is z, and it reads the true 8, exactly as the front view does."""
+    base = evaluate_drawing_views(_request([], 8.0, _section()))
+    front = next(v for v in base.views if v.view == "front")
+    riser = next(
+        e.source_edge
+        for e in front.edges
+        if e.source_edge is not None
+        and e.source_edge.curve == "line"
+        and abs(e.source_edge.end_a.x - e.source_edge.end_b.x) < _TOL
+        and abs(e.source_edge.end_a.y - e.source_edge.end_b.y) < _TOL
+        and abs(abs(e.source_edge.end_a.z - e.source_edge.end_b.z) - 8.0) < _TOL
+    )
+    sig = riser.model_dump(mode="json")
+
+    def p2p(n: int, view: str, orientation: str) -> dict[str, Any]:
+        return {
+            "id": f"00000000-0000-0000-0000-{n:012d}",
+            "view": view,
+            "dimension": {
+                "type": "linear",
+                "measurement": {
+                    "mode": "point_to_point",
+                    "a": {"signature": sig, "endpoint": "end_a"},
+                    "b": {"signature": sig, "endpoint": "end_b"},
+                    "orientation": orientation,
+                },
+            },
+        }
+
+    dims = [
+        p2p(1, "section", "vertical"),
+        p2p(2, "section", "horizontal"),
+        p2p(3, "front", "vertical"),
+    ]
+    result = evaluate_drawing_views(_request(dims, 8.0, _section()))
+    values = [d.measured.value for d in result.dimensions]
+    assert values == pytest.approx([8.0, 0.0, 8.0], abs=_TOL)
+
+
 def test_a_line_snapped_through_the_bore_follows_its_centre() -> None:
     """Authored at y = 20 but snapped through the bore: it cuts at the bore's
     centre, y = 30, which is where the hole IS on the current body."""

@@ -65,6 +65,7 @@ from geometry.drawings.measure import measure_dimension_dto
 from geometry.drawings.project import (
     Point2D,
     ProjectedEdge,
+    ViewDirection,
     ViewProjectionError,
     project_view,
 )
@@ -170,6 +171,7 @@ def _measure_dimensions(
     request: EvaluateDrawingViewsRequest,
     drawn_by_view: dict[ViewProjection, list[EdgeSignature]],
     naming: BodyNaming | None = None,
+    frames: dict[ViewProjection, ViewDirection] | None = None,
 ) -> list[MeasuredDimensionResult]:
     """Measure every requested dimension off the SAME exact body (design §3/§5).
 
@@ -196,6 +198,7 @@ def _measure_dimensions(
                 item.view,
                 drawn_by_view.get(item.view, ()),
                 naming,
+                (frames or {}).get(item.view),
             ),
         )
         for item in request.dimensions
@@ -246,8 +249,13 @@ def section_view_result(
     scale: ViewScale,
     scale_value: float,
     naming: BodyNaming | None = None,
+    frames: dict[ViewProjection, ViewDirection] | None = None,
 ) -> DrawingViewResult:
     """Build the ``section`` :class:`DrawingViewResult` for an evaluated part (§2).
+
+    ``frames``, when given, receives the frame the cut is drawn in (a cut-line
+    section looks along its own sight, not down the top view), so a dimension
+    on the section measures horizontal / vertical in the frame the user sees.
 
     Resolves the cutting plane (§1), cuts the eye-side half through the shipped
     disjoint-tolerant boolean (:func:`geometry.drawings.section.section_cut`), projects
@@ -331,6 +339,8 @@ def section_view_result(
             scale=scale,
             error=FeatureError(code="view_projection_failed", message=str(exc)),
         )
+    if frames is not None:
+        frames[SECTION_VIEW] = cut.view
     # A section view conventionally OMITS hidden lines (design §3) — the interior is
     # now exposed, so dashed occluded edges only add noise. Keep visible edges only.
     return DrawingViewResult(
@@ -422,6 +432,7 @@ def evaluate_drawing_views(
     # a resize the way a joint or a fillet does (QA-DRAWING-DIMS-DURABLE).
     naming = body_naming(body, evaluation.face_names())
     views: list[DrawingViewResult] = []
+    frames: dict[ViewProjection, ViewDirection] = {}
     # The house views (HOUSE-DRAWINGS) read the bodies by their plugin roles,
     # once per request, and only when the sheet has one.
     facts: HouseFacts | None = None
@@ -457,6 +468,7 @@ def evaluate_drawing_views(
                     request.scale,
                     scale_value,
                     naming,
+                    frames,
                 )
             )
             continue
@@ -490,7 +502,7 @@ def evaluate_drawing_views(
         tree_version=request.tree_version,
         views=views,
         dimensions=_measure_dimensions(
-            body, request, _drawn_edges_by_view(views), naming
+            body, request, _drawn_edges_by_view(views), naming, frames
         ),
         part_error=None,
     )
