@@ -905,3 +905,8 @@ One line each. The founder triages weekly; most are closed without work.
 - GEAR-LOFT-CUT-COST: the 24x ruled helical gear's 3.6-19 s is section count times host load; ~41 % OCCT's B-spline cut and ~27 % the final adaptive volume at VOLUME_EPS 1e-10 (not a bug; RESEARCH §15b).
 - SKETCH-DOF-PER-ENTITY (benchmark 2026-12): fully-defined ink is whole-sketch only (free = blue, DOF 0 = scribe white) because the solver reports total DOF; per-entity black/blue as in SolidWorks and Fusion needs per-entity freedom from the solver.
 - E2E-LOAD-TIMEOUTS: under load average ~20 some craft9c, fillet-chamfer and constraints specs time out in fixture setup or at `fillet-mode-pick`; traces show setup waits, not assertion failures.
+- APPEARANCE-PER-FACE (benchmark 2026-12): appearances are per body only; per-face colour (Fusion's face override) needs a face-name-keyed list on the wire and a face colour in the STEP writer.
+- APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.
+- APPEARANCE-ASSEMBLY-MIXED: an assembly instance takes a part's appearance only when its coloured bodies share one colour; mixed-colour multi-body parts and parts inside nested sub-assemblies draw grey, and assembly STEP export carries no colours.
+- SECTION-CLIP-OVERLAYS: the section clips the model meshes and narrows R3F picking, but DOM pick marks, FaceTrace, edge marks and the custom raycasters (edgeBandProbe, surface-mark burial) still see the removed half.
+- E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.
