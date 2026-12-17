@@ -362,6 +362,9 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- APPEARANCE-RESTORE-UNDO: undoing a version restore brings back the old tree but keeps the restored colours (appearances are outside the history ring), and entries for bodies the old tree lacks stay listed (`versions.py:330`).
+- APPEARANCE-PRE-COLOUR-VERSION: restoring a version saved before appearances existed resets every body to grey; say so in the restore confirm.
+- SECTION-EDGE-MATRIX: `edgeCutAway` (EdgePickOverlay.tsx) tests edges in scene space without the group's matrixWorld; correct only while that group has no transform.
 - TYPED-RECT-OVERCONSTRAINED: a typed closed profile (four sides of 20 at 90°) stores a length on the closing side on top of the closing coincident, so a plain typed rectangle solves but shows the over-constrained warning; skip the closing side's length when the close lands on the start point.
 - TYPED-180-DRIFT: a typed 180° continuation of a slanted segment records no collinear/parallel, so it can drift when other dimensions change.
 - TYPED-ANGLE-HV: a relative typed angle that lands on an axis is stored as H/V, so editing the reference segment later doesn't carry the new line with it.
