@@ -61,11 +61,11 @@ import {
 import { ValueField } from "../components/ValueField";
 import { sketchDimensionScope } from "../sketch/readouts";
 import { cornerPoint } from "../sketch/corner";
-import { entityAnchor } from "../sketch/geometry";
 import { planeToWorld, type PlaneBasis } from "../sketch/plane";
 import { useSketchStore } from "../sketch/store";
 import { useDocumentLengthUnit } from "../units/documentUnit";
 import { lengthInputValue } from "../units/length";
+import { OffsetChainLayer } from "./OffsetChainLayer";
 import { PointDimensionInk } from "./PointDimensionInk";
 import { VirtualSharpMarks } from "./VirtualSharpMarks";
 
@@ -238,6 +238,8 @@ function glyphAria(glyph: ConstraintGlyph, unit = "mm"): string {
       return "Midpoint constraint";
     case "collinear":
       return "Collinear constraint";
+    case "offset": // drawn by OffsetChainLayer, never a glyph here
+      return "Offset — edit";
     // Angle and diameter are DIMENSIONS — clicking either opens the editor, so
     // both names end in "edit" like distance/radius. The label carries the
     // drawing sign (30 degrees / diameter ring); the accessible name spells the
@@ -553,119 +555,6 @@ function defaultSketchLengthMm(metricMm: number, unit: LengthUnit): number {
   return unit === "in" || unit === "ft" ? 3.175 : metricMm;
 }
 
-/** Default offset when the editor opens (mm) — a typical rib/wall thickness. */
-const DEFAULT_OFFSET_MM = 2;
-
-/**
- * The inline signed-distance field the Offset tool opens on the picked curve.
- * Signed by the left-hand-normal convention (documented in the caption): a
- * positive distance offsets to the LEFT of the directed curve — for a CCW
- * arc/circle the left normal points inward, so +shrinks the radius. Enter
- * applies; "Flip side" negates; Escape dismisses. Mirrors the dimension
- * editor's in-canvas idiom so the two read as one annotation language.
- */
-function OffsetEditor({ basis }: { basis: PlaneBasis }) {
-  const draft = useSketchStore((state) => state.offsetDraft);
-  const entities = useSketchStore((state) => state.entities);
-  const armOffset = useSketchStore((state) => state.armOffset);
-  const cancelOffset = useSketchStore((state) => state.cancelOffset);
-  const unit = useDocumentLengthUnit();
-  // Uncontrolled for the same reason as the dimension cell above (DIM-1).
-  const field = useTypedField(
-    draft?.target ?? null,
-    lengthCell(defaultSketchLengthMm(DEFAULT_OFFSET_MM, unit), unit),
-  );
-
-  const target =
-    draft === null
-      ? null
-      : (entities.find((e) => e.id === draft.target) ?? null);
-  const anchor = useMemo(
-    () => (target === null ? null : entityAnchor(target)),
-    [target],
-  );
-
-  if (draft === null || target === null || anchor === null) return null;
-
-  const parsed = parseLength(field.text, unit);
-  const valid = parsed !== null && parsed !== 0;
-
-  const apply = () => {
-    // The cell, not the shadow — the last digit of "12.5" may not have reached
-    // React yet, and offsetting by 12 instead is a wrong part, not a slow one.
-    const typed = parseLength(field.read(), unit);
-    if (typed === null || typed === 0) {
-      field.write(field.read()); // surface the error against what was typed
-      return;
-    }
-    armOffset(typed);
-  };
-  const flip = () => {
-    const typed = parseLength(field.read(), unit);
-    if (typed !== null) field.write(lengthCell(-typed, unit));
-  };
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    apply();
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      cancelOffset();
-    }
-  };
-
-  return (
-    <Html
-      position={planeToWorld(basis, anchor)}
-      center
-      zIndexRange={GLYPH_Z_RANGE}
-    >
-      <Panel className="w-[12rem] p-2" data-testid="offset-editor">
-        <form onSubmit={onSubmit}>
-          <NumberField
-            key={draft.target}
-            label="Offset"
-            unit={lengthUnitLabel(unit)}
-            ref={field.ref}
-            defaultValue={field.defaultValue}
-            error={valid ? null : "Enter a nonzero distance."}
-            onChange={field.onChange}
-            onKeyDown={onKeyDown}
-            autoFocus
-            onFocus={(event) => event.target.select()}
-            data-testid="offset-input"
-            aria-label={`Offset distance (${lengthUnitLabel(unit)}, signed)`}
-          />
-          {/* Sign convention, spelled out so the direction is never a guess. */}
-          <p className="mt-1 font-body text-2xs text-gauge">
-            + left of the curve · − right. One curve at a time.
-          </p>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <button
-              type="submit"
-              className="font-display text-2xs uppercase tracking-[0.14em] text-brass hover:text-brass-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-50"
-              disabled={!valid}
-              data-testid="offset-apply"
-            >
-              Add offset
-            </button>
-            <button
-              type="button"
-              className="font-display text-2xs uppercase tracking-[0.14em] text-gauge hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-50"
-              disabled={parsed === null}
-              data-testid="offset-flip"
-              onClick={flip}
-            >
-              Flip side
-            </button>
-          </div>
-        </form>
-      </Panel>
-    </Html>
-  );
-}
-
 /** Default corner size when the editor opens (mm) — a typical break radius. */
 const DEFAULT_CORNER_MM = 2;
 
@@ -937,7 +826,7 @@ export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
       <PointDimensionInk basis={basis} />
       <SplineHandles basis={basis} />
       <DimensionEditor basis={basis} />
-      <OffsetEditor basis={basis} />
+      <OffsetChainLayer basis={basis} />
       <CornerEditor basis={basis} />
     </group>
   );

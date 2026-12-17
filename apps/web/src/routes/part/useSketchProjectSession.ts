@@ -64,6 +64,11 @@ export function useSketchProjectSession({
         const at = anchor.current;
         if (at !== null) useSketchStore.getState().projectEdge(edge, at);
       },
+      // A face (its loops) or a double-clicked loop: one edit for them all.
+      onProjectMany: (edges) => {
+        const at = anchor.current;
+        if (at !== null) useSketchStore.getState().projectEdge(edges, at);
+      },
     });
   }, [armed, hasBody, inContext]);
 

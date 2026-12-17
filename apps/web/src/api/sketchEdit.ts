@@ -14,8 +14,10 @@ import { envelopeCode, envelopeMessage } from "./envelope";
 
 export type SketchEditRequest = components["schemas"]["SketchEditRequest"];
 export type SketchEditResult = components["schemas"]["SketchEditResult"];
-export type SketchOffsetRequest = components["schemas"]["SketchOffsetRequest"];
-export type SketchOffsetResult = components["schemas"]["SketchOffsetResult"];
+export type SketchChainOffsetRequest =
+  components["schemas"]["SketchChainOffsetRequest"];
+export type SketchChainOffsetResult =
+  components["schemas"]["SketchChainOffsetResult"];
 export type SketchMirrorRequest = components["schemas"]["SketchMirrorRequest"];
 export type SketchMirrorResult = components["schemas"]["SketchMirrorResult"];
 export type SketchFilletRequest = components["schemas"]["SketchFilletRequest"];
@@ -67,24 +69,26 @@ export async function editSketch(
 }
 
 /**
- * Offset one target curve by a signed distance, ADDING a parallel copy.
- * `request.entities` is the whole sketch (so the new entity gets a fresh,
- * collision-free id); the result carries ONLY the new offset entities, which
- * the caller appends. 422 codes: `sketch_offset_zero_distance`,
- * `sketch_degenerate_result` (an inward offset that collapses the radius),
+ * The Offset tool's preview and commit (SKETCH-OFFSET-CHAIN): the chain joined
+ * to `request.seed` offset by `distance_mm` (outward for a closed chain, left
+ * of an open one; `flip` for the other side), returned as the NEW curves plus
+ * the `offset` constraint that keeps them on the chain through every solve.
+ * The caller appends both to commit. 422 codes: `sketch_degenerate_result`
+ * (the distance collapses a curve or two offsets never meet),
  * `sketch_unsupported_entity`, `sketch_target_not_found`.
  */
-export async function offsetSketch(
-  request: SketchOffsetRequest,
+export async function offsetChain(
+  request: SketchChainOffsetRequest,
   client = gatewayClient,
-): Promise<SketchOffsetResult> {
-  const { data, error } = await client.POST("/api/v1/geometry/sketch/offset", {
-    body: request,
-  });
+): Promise<SketchChainOffsetResult> {
+  const { data, error } = await client.POST(
+    "/api/v1/geometry/sketch/offset-chain",
+    { body: request },
+  );
   if (error !== undefined) {
     throw new SketchEditError(
       envelopeCode(error) ?? "sketch_offset_failed",
-      envelopeMessage(error, "The offset could not be applied."),
+      envelopeMessage(error, "The offset could not be built."),
     );
   }
   return data;

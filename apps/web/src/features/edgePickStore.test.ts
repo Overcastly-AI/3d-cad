@@ -132,6 +132,26 @@ describe("edge-pick store purpose (SKETCH-PROJECT-EDGES)", () => {
     expect(useEdgePickStore.getState().picked).toEqual([B]);
   });
 
+  it("a Project session hands a face's or a loop's edges over in one call", () => {
+    const calls: number[] = [];
+    useEdgePickStore.getState().open([], true, {
+      purpose: "project",
+      onProject: () => undefined,
+      onProjectMany: (edges) => calls.push(edges.length),
+    });
+    useEdgePickStore.getState().setOverlay({
+      vertices: [],
+      faces: [],
+      edges: [overlayEdge(A), overlayEdge(B)],
+    });
+    useEdgePickStore.getState().toggleMany([A, B]);
+    useEdgePickStore.getState().addMany([B]);
+    expect(calls).toEqual([2, 1]);
+    // The sketch owns the taken set; a face pick never toggles picks here.
+    expect(useEdgePickStore.getState().picked).toEqual([]);
+    expect(useEdgePickStore.getState().projectInner).toBe(true);
+  });
+
   it("closing forgets the purpose and the handler", () => {
     useEdgePickStore.getState().open([], true, {
       purpose: "project",

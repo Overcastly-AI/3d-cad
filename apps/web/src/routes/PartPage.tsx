@@ -110,7 +110,6 @@ export function PartPage() {
     queryClient,
     mode,
     edit,
-    offset,
     mirrorRequest,
     cornerRequest,
     revision,
@@ -299,7 +298,7 @@ export function PartPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mode, setTool, toggleSnap, facePicking]);
-  useSketchEditRequests({ mode, edit, offset, mirrorRequest, cornerRequest });
+  useSketchEditRequests({ mode, edit, mirrorRequest, cornerRequest });
   const featureCatalog = useFeatureCatalog({
     partId,
     tree,

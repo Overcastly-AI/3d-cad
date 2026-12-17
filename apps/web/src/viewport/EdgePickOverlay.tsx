@@ -111,7 +111,7 @@ export function EdgePickOverlay() {
    * ordinal would name some other face.
    */
   const facesLive =
-    purpose === "edges" &&
+    (purpose === "edges" || purpose === "project") &&
     !singleSelect &&
     overlay !== null &&
     pickGeometry !== null &&
@@ -165,17 +165,34 @@ export function EdgePickOverlay() {
     [faceHover],
   );
 
+  const projectInner = useEdgePickStore((s) => s.projectInner);
   const pickFace = useCallback(
     (ordinal: number) => {
       if (overlay === null) return;
+      // Project with inner loops off takes the face's outer loop only.
+      const outerOnly =
+        purpose === "project" && !projectInner && pickGeometry !== null;
       toggleMany(
-        edgesOfFace(ordinal).flatMap((i) => {
+        (outerOnly
+          ? outerLoop(pickGeometry, overlay.edges, ordinal).filter((i) =>
+              offeredIndices.has(i),
+            )
+          : edgesOfFace(ordinal)
+        ).flatMap((i) => {
           const edge = overlay.edges[i];
           return edge === undefined ? [] : [edge.signature];
         }),
       );
     },
-    [overlay, edgesOfFace, toggleMany],
+    [
+      overlay,
+      edgesOfFace,
+      toggleMany,
+      purpose,
+      projectInner,
+      pickGeometry,
+      offeredIndices,
+    ],
   );
 
   const pickLoop = useCallback(

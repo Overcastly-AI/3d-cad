@@ -133,7 +133,7 @@ describe("SketchStrip — the Project tool", () => {
       <SketchStrip onSave={vi.fn()} saving={false} saveError={null} />,
     );
     expect(screen.getByTestId("project-prompt")).toHaveTextContent(
-      "Click body edges to project them",
+      "Click edges or a face to project them",
     );
     expect(screen.getByTestId("project-count")).toHaveTextContent(
       "1 projected",
