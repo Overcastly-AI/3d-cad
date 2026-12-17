@@ -395,8 +395,8 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAFTER-PRECISION-UI: `precision` is on the wire but the web has no field to set it, and there are no tolerances (±, limits) yet.
 - DRAFTER-TITLE-BLOCK: the title block's fields are not editable (drawn by, material, revision).
 - DRAFTER-LEADER-CAPTION: a leader can still cross a neighbouring view's caption on a crowded sheet; the caption only moves below its own view's dimensions.
-- DRAWING-CBORE-CALLOUT: a hole callout's count and text ignore a counterbore or countersink (the bore below a cbore step reads as its own plain hole); SolidWorks writes "⌴ Ø11 ↧ 6" under the Ø.
-- DRAWING-CLEVIS-COUNT: a clevis pin bore through two ears (one axis, a gap between) counts as two holes, and the reverse case, holes on one axis that only touch, as one.
+- DRAWING-CBORE-CALLOUT: a hole callout's text omits a counterbore or countersink (a Hole feature's depth is right, a cut-made recessed blind hole is refused); SolidWorks writes "⌴ Ø11 ↧ 6" under the Ø.
+- DRAWING-CLEVIS-COUNT: a clevis pin bore through two ears (one axis, open air between) reads as one hole, which matches one drill pass; two separately drilled coaxial holes in the ears would read the same.
 - SECTION-LINE-BOUNDS: a cut-line section's end points have no magnitude bound on the wire, so a far-off line from a script is accepted (it is redrawn across the view, but the plane offset is unchecked).
 - DRAFTER-STACK-ORDER: stacked linears take lanes in authoring order, not shortest-inside as drafters stack them.
 - NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.

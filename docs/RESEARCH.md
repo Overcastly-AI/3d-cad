@@ -4672,15 +4672,27 @@ skip I, O, Q (ASME Y14.3).
   plate's overall 100 is two vertical edges, not the segment between corners.
 - Diameter, radius and hole callout are leaders, trying the four diagonals
   (outward first) at increasing reach until the text is clear.
-- Hole callout: a concave cylinder through the picked rim; coaxial walls of
-  one radius are one bore only where their spans touch. An end is closed when
-  a face meeting the wall there reaches the axis (flat bottom, drill-point
-  apex); THRU when both ends are open. Depth is the cylinder to the drill
-  point's shoulder. (A probe past the end sat in a drill point's empty cone
-  and read blind holes as THRU.) The count is bores of equal
-  radius, parallel axis, same THRU-ness and (blind) same depth. Depth is
-  written "x 5 DEEP": the PDF base-14 font and a cp1252 DXF cannot carry the
-  depth glyph. A non-hole is `dimension_wrong_type`.
+- Hole callout, positive-only: it prints what it can prove or it refuses
+  (`hole_not_readable`, "dimension it by hand"); it never guesses. The bore
+  is the concave cylinders of one radius on one axis line, joined where the
+  axis between them crosses no material (a cross bore that splits the wall
+  is still one hole; blind holes with material between are two). The picked
+  rim must lie on the bore's span. THRU: the exact line/solid common of the
+  axis meets no material past either end. DEEP: one end open, and walking
+  the faces from the other finds a flat floor the axis meets, a coaxial
+  drill-point cone (depth to the shoulder) or a coaxial corner fillet into a
+  flat floor (depth to the floor); the open end must be a plain flat mouth.
+  Anything else (ball end, a hole ending in a cross bore, a recessed or
+  slanted mouth) is refused. A Hole feature's bore (named
+  `<id>:hole:<n>:wall`) reads the feature's Ø, depth and type, as the Hole
+  Wizard callout does (a counterbored hole's depth is from the face), only
+  while the geometry agrees; a later edit that changed it is refused. The
+  count is bores of equal radius on a parallel axis that each read the same
+  callout. (Rejected: the old rules, a probe past the end and "a wall
+  neighbour reaches the axis", printed THRU for a filleted floor and 2X for
+  a cross-drilled hole.) Depth is written "x 5 DEEP": the PDF base-14 font
+  and a cp1252 DXF cannot carry the depth glyph. A non-hole is
+  `dimension_wrong_type`.
 - Section by cutting line: `SectionCutLine(parent, a, b, through)` in the
   parent's model frame. Default sight: a horizontal line looks up the sheet,
   a vertical one looks left (the third-angle placement); `flip` reverses it.
@@ -4691,7 +4703,10 @@ skip I, O, Q (ASME Y14.3).
   mm thick ends, arrows in the sight, letters past the tips).
 - Hatch per body: 45° / 135° alternating, pitch widened every second body.
 - A section's dimensions measure horizontal / vertical in the frame its cut
-  is drawn in (a cut-line section looks along its sight), not the top frame.
-- A section stored without a letter takes the next free one in sheet order
-  on read (A, B, C, skipping I, O, Q and authored letters).
+  is drawn in (a cut-line section looks along its sight), not the top frame;
+  on a section that failed to build they are `dimension_not_placeable`.
+- A section's letter is stored when it is created (the next free one, A, B,
+  C, skipping I, O, Q). One stored before letters existed reads as the next
+  free letter in sheet order, and the next save of the drawing stores it, so
+  deleting a section never re-letters an issued sheet.
 - An auto-placed section avoids the title block like any view.
