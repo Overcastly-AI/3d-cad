@@ -861,3 +861,5 @@ One line each. The founder triages weekly; most are closed without work.
 - B7-OPENING-UNITS-PRICE (QA-B7): the door and the four windows are not cut-list or price-book lines, so a house's price leaves out its doors and windows. Chief's materials list prices them.
 - B7-OPENING-SIZES (QA-B7): Window defaults to 24 x 36 and has no size list, so each of B7's three 36 x 48 windows has two fields retyped. Chief and Revit pick from a catalogue (3048, 2436).
 - B7-TREE-STATUS-DASH (QA-B7, seen once): after editing Wall 1's start and length on a solved B7, the tree showed "—" instead of OK for Wall 4 and Window 5 until the next edit.
+- SKETCH-DOF-PER-ENTITY (benchmark 2026-12): fully-defined ink is whole-sketch only (free = blue, DOF 0 = scribe white) because the solver reports total DOF; per-entity black/blue as in SolidWorks and Fusion needs per-entity freedom from the solver.
+- E2E-LOAD-TIMEOUTS: under load average ~20 some craft9c, fillet-chamfer and constraints specs time out in fixture setup or at `fillet-mode-pick`; traces show setup waits, not assertion failures.
