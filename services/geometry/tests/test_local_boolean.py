@@ -20,7 +20,7 @@ equality beyond the hand-picked cases.
 import random
 
 import pytest
-from build123d import Location, Plane, Solid
+from build123d import Compound, Location, Plane, Solid
 from geometry.kernel.local_boolean import (
     LocalOperation,
     local_boolean,
@@ -32,6 +32,11 @@ from OCP.GProp import GProp_GProps
 
 #: Same faces, same surfaces: the two volumes differ only by summation order.
 _REL = 1e-9
+
+
+def _solid(shape: Solid | Compound) -> Solid:
+    assert isinstance(shape, Solid)
+    return shape
 
 
 def _box(x: float, y: float, z: float, at: tuple[float, float, float]) -> Solid:
@@ -47,10 +52,10 @@ def _plate() -> Solid:
     """120 x 80 x 10 plate (top at z = 10) with a pocket, two holes and a boss,
     so the top face carries inner wires as a real part's does."""
     body = _box(120, 80, 10, (-60, -40, 0))
-    body = body.cut(_box(10, 8, 3, (-40, -20, 7)))
-    body = body.cut(_cyl(2, 40, (20, 10, 30), down=True))
-    body = body.cut(_cyl(1.5, 24, (30, -10, 30), down=True))
-    body = body.fuse(_cyl(4, 6, (-20, 20, 10), down=False))
+    body = _solid(body.cut(_box(10, 8, 3, (-40, -20, 7))))
+    body = _solid(body.cut(_cyl(2, 40, (20, 10, 30), down=True)))
+    body = _solid(body.cut(_cyl(1.5, 24, (30, -10, 30), down=True)))
+    body = _solid(body.fuse(_cyl(4, 6, (-20, 20, 10), down=False)))
     return body
 
 
@@ -71,7 +76,7 @@ def _assert_same_as_whole_body(body: Solid, tool: Solid, op: LocalOperation) -> 
     local = local_boolean(body, tool, op)
     assert local is not None, "the plain case must run locally"
     solids = merged_solids(local)
-    whole = body.cut(tool) if op == "cut" else body.fuse(tool)
+    whole = _solid(body.cut(tool) if op == "cut" else body.fuse(tool))
     assert len(solids) == 1 == len(whole.solids())
     mine = solids[0]
     assert BRepCheck_Analyzer(mine.wrapped).IsValid()
@@ -140,14 +145,16 @@ def test_anything_but_the_plain_case_is_refused(
 
 def test_a_bore_through_two_ribs_measures_both_pieces() -> None:
     """``body ∩ tool`` in two pieces: one result, a two-piece pocket."""
-    channel = _box(60, 200, 20, (-30, -100, 0)).cut(_box(40, 210, 30, (-20, -105, 5)))
-    channel = channel.cut(_cyl(1, 30, (25, 50, 25), down=True))  # a small feature
+    channel = _solid(
+        _box(60, 200, 20, (-30, -100, 0)).cut(_box(40, 210, 30, (-20, -105, 5)))
+    )
+    channel = _solid(channel.cut(_cyl(1, 30, (25, 50, 25), down=True)))  # a hole
     bore = Solid.make_cylinder(2, 100, Plane(origin=(-50, 0, 12), z_dir=(1, 0, 0)))
     _assert_same_as_whole_body(channel, bore, "cut")
 
 
 def test_a_body_with_a_void_is_refused() -> None:
-    body = _plate().cut(_box(2, 2, 2, (0, 0, 4)))
+    body = _solid(_plate().cut(_box(2, 2, 2, (0, 0, 4))))
     assert len(body.shells()) == 2
     assert local_boolean(body, _cyl(2, 60, (30, 30, 30), down=True), "cut") is None
 
@@ -173,7 +180,7 @@ def test_a_seeded_sweep_matches_the_whole_body_boolean() -> None:
         if local is None:
             continue
         answered += 1
-        whole = body.cut(tool) if op == "cut" else body.fuse(tool)
+        whole = _solid(body.cut(tool) if op == "cut" else body.fuse(tool))
         assert len(whole.solids()) == 1, "a local answer is always one lump"
         mine = merged_solids(local)[0]
         assert BRepCheck_Analyzer(mine.wrapped).IsValid()
