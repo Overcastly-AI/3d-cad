@@ -61,6 +61,7 @@ import {
 import { usePartDocument } from "./part/usePartDocument";
 import { usePartBody } from "./part/usePartBody";
 import { usePickState } from "./part/usePickState";
+import { useEditorEnter } from "./part/useEditorEnter";
 import { useMeasureSession } from "./part/useMeasureSession";
 import { useSketchPersistence } from "./part/useSketchPersistence";
 import { useSolvedSketches } from "./part/useSolvedSketches";
@@ -647,6 +648,8 @@ export function PartPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mode, editor, datumFacePick, holePick, closeEditor]);
+  // ...and Enter is OK from any focus, as Escape is Cancel (benchmark item 13).
+  useEditorEnter(mode === "off" && editor !== null);
   const pickSessions = usePickSessions({
     lengthUnit,
     editor,
