@@ -4417,3 +4417,41 @@ reads what it opened with (ValueField's session seed, the dimension box's
 stored expression, the parameter row's stored text, the pattern's
 `spacingSeed`); a pattern spacing written out reopens looking as typed
 (`11 15/32 mm`), and is still sent as stored. No wire change.
+
+## 30. Extrude: several regions in one feature (MULTI-PROFILE-EXTRUDE)
+
+Fusion 360 and SolidWorks let one extrude take several closed areas of a
+sketch (Fusion's multi-profile selection, SolidWorks' Selected Contours).
+Loft's cut already took them (§4.3, a ring of lightening holes); the add
+refused them as `profile_unsupported`. The decisions:
+
+- **Regions.** A region is one outer loop and the loops strictly inside it
+  (its holes), found by the cut's existing partition
+  (`geometry.kernel.extrude._group_regions`). One region builds exactly as
+  before: every extrude golden's GLB is byte-identical (71 checked).
+- **Join** fuses each region into the active body, in the order the regions
+  were drawn. A region that lands clear of the body would float as a second
+  lump, which the in-chain add has always refused; it is now its own code,
+  `join_off_body`, naming the region ("Region 2 of 8"). Fusion would quietly
+  make it a new body; Loft asks the user to say so (New Body), so a Join
+  never changes the body count.
+- **New Body**, and the first body of a part whatever the operation, makes
+  ONE BODY PER REGION, as Fusion and SolidWorks do. Body identity (§MB-0) is
+  the creating feature's id, so the region drawn first (the smallest
+  sketch-entity index on its outer loop) keeps the feature id, and each other
+  region is `uuid5(feature id, "region:" + its smallest entity id)`. Both keys
+  survive dimension edits, a new region and a new hole; an area or position
+  order would re-point a body (and its rename and material) when one region
+  grows past another. A one-region extrude's body id is unchanged.
+- **Crossing or touching regions** are refused for an add
+  (`profile_unsupported`, "cross or touch", exact OCCT wire distance against
+  the profile wire tolerance): they would make overlapping bodies, or a Join
+  whose result depends on the order. Fusion splits such a sketch into its
+  smaller areas; that is a sketch-region feature of its own. A cut still takes
+  them (it removes their union).
+- **Cut** keeps its rule: every region must remove material
+  (`cut_removed_nothing`).
+- Known limits (BACKLOG notes): a region body after the first is not a
+  feature, so Objects To Cut lists, Boolean operands and body renames, which
+  key a body by a feature id, cannot name it yet ("all" still cuts it); a
+  features-scope mirror of a New Body multi-region extrude reflects nothing.

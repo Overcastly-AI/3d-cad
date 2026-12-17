@@ -114,6 +114,31 @@ def prism_names(
     return hook
 
 
+def region_rank(
+    face: Face, plane: Plane, entities: Sequence[SketchEntity]
+) -> tuple[int, str | None]:
+    """Where one profile region sits in its sketch, for the body it makes
+    (MULTI-PROFILE-EXTRUDE): ``(index, key)``.
+
+    *index* is the smallest sketch-entity index on the region's OUTER boundary
+    (entity-list order, :func:`profile_entities`), so the region drawn first
+    ranks first; *key* is the smallest entity id there (the cap names' rule,
+    :func:`prism_names`). Both ignore the region's holes, so adding a hole
+    changes no body's identity, and both survive a dimension edit, where an
+    area or position order would silently re-point a body when a region
+    grows past another. A boundary edge no entity claims leaves *key*
+    ``None`` and *index* past the end.
+    """
+    order = {
+        entity.id: index for index, entity in enumerate(profile_entities(entities))
+    }
+    ids = _entity_ids(face.outer_wire().edges(), plane, entities)
+    named = [eid for eid in ids if eid is not None]
+    if not named or len(named) != len(ids):
+        return (len(order), None)
+    return (min(order[eid] for eid in named), min(named))
+
+
 def swept_names(
     feature_id: uuid.UUID,
     history: OpHistory,

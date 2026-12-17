@@ -28,6 +28,7 @@ from loft_wire.sketch_3d import SolvedSketch3DData
 from geometry.kernel import (
     BooleanError,
     CutRemovedNothingError,
+    DisjointAddError,
     combine_body_measured,
 )
 from geometry.kernel.clean_history import MergedFaces
@@ -703,6 +704,15 @@ class EvaluationState:
 FeatureHandler = Callable[[EvaluatedFeatureInput, EvaluationState], FeatureError | None]
 
 
+#: ``join_off_body``: an additive feature set to Join whose solid lands clear
+#: of the active body (MULTI-PROFILE-EXTRUDE). Fusing it would leave a floating
+#: lump, which the in-chain add has always refused.
+JOIN_OFF_BODY = (
+    "This feature does not touch the body, so Join would leave it floating as a "
+    "separate piece. Move it onto the body, or make it a New Body."
+)
+
+
 def _add_body(
     item: EvaluatedFeatureInput,
     state: EvaluationState,
@@ -732,6 +742,8 @@ def _add_body(
             fused = combine_body_measured(
                 active, tool, "add", body_volume=state.body_volume(state.active_body_id)
             )
+        except DisjointAddError:
+            return FeatureError(code="join_off_body", message=JOIN_OFF_BODY)
         except BooleanError as exc:
             return FeatureError(code="boolean_failed", message=str(exc))
         state.set_active_body(fused.shape, generated, volume=fused.volume)

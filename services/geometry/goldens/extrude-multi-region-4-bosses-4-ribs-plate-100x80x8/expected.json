@@ -1,0 +1,27 @@
+{
+  "description": "MULTI-PROFILE-EXTRUDE GOLDEN: a 100 x 80 x 8 plate (XY rectangle x in [-50,50], y in [-40,40], extruded 8 along +Z) with FOUR bosses and FOUR ribs added by ONE extrude (Join, 15 mm) of ONE sketch on a datum XY offset 8 (the plate's top). The sketch holds eight disjoint closed regions: circles r5 at (+-35, +-25) and rectangles 40 x 2 (x in [-20,20], y in [19,21] and [-21,-19]) and 2 x 40 (x in [29,31] and [-31,-29], y in [-20,20]). Before MULTI-PROFILE-EXTRUDE the extrude refused this sketch as profile_unsupported. Locks that Join fuses every region into the one body (1 body, 1 shell), that no region is lost or doubled (volume), and that the regions' side walls all survive (area, topology).",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values, then cross-checked against an independent plain-build123d build (tests/test_extrude_multi_region.py::_independent_bosses_ribs: a Box plate fused with four Cylinders and four Boxes; volume, area, centroid and the two-way boolean difference).",
+    "Clearances (every region apart, as Join of separate regions needs): the closest pair is a 2 x 40 rib corner (31, 20) and the boss centred (35, 25): distance sqrt(4^2 + 5^2) = 6.40 > r 5. The 40 x 2 ribs end at x = +-20, 9 short of the 2 x 40 ribs at x = +-29.",
+    "Plate 100 * 80 * 8 = 64000. Ribs 4 * (40 * 2) * 15 = 4800. Bosses 4 * pi * 5^2 * 15 = 1500 pi = 4712.388980384690.",
+    "volume = 64000 + 4800 + 1500 pi = 68800 + 1500 pi = 73512.38898038468 mm^3",
+    "surface_area: the plate 2 * 8000 + 2 * (100 * 8) + 2 * (80 * 8) = 18880. Each region trades its footprint on the plate top for its own top (net 0) and adds its side walls: ribs 4 * (2 * (40 + 2)) * 15 = 5040, bosses 4 * (2 pi 5) * 15 = 600 pi. Area = 23920 + 600 pi = 25804.955592153878 mm^2",
+    "centroid: x = y = 0 (the layout is symmetric in x and in y). z = (64000 * 4 + (4800 + 1500 pi) * 15.5) / (68800 + 1500 pi) = 5.488082142230654",
+    "bounding_box: the plate's x, y; z from 0 to 8 + 15 = 23",
+    "topology: plate 6 faces + 4 bosses * 2 (wall, top) + 4 ribs * 5 (4 walls, top) = 34 faces; edges: plate 12 + 4 bosses * 3 (foot circle, top circle, seam) + 4 ribs * 12 = 72; 1 shell (one body).",
+    "mesh: MEASURED, not derived (linear deflection 0.1 on the eight circles dominates): 2144 vertices / 2092 triangles, identical on every rebuild (determinism gates)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Measured first, then set (geometry-gates skill), 2026-12-17, build123d 0.11.1 / OCCT 7.9: volume -3e-11 mm^3, area -1.1e-11 mm^2, centroid <= 5e-15 mm, AABB exactly 0. Planar faces and right cylinders, which GProp integrates exactly; 1e-9 is the planar/cylinder extrude goldens' bound, ~30x the worst observed.",
+  "properties": {
+    "volume": 73512.38898038468,
+    "surface_area": 25804.955592153878,
+    "centroid": { "x": 0.0, "y": 0.0, "z": 5.488082142230654 },
+    "bounding_box": {
+      "min": { "x": -50.0, "y": -40.0, "z": 0.0 },
+      "max": { "x": 50.0, "y": 40.0, "z": 23.0 }
+    }
+  },
+  "topology": { "faces": 34, "edges": 72, "shells": 1 },
+  "mesh": { "vertices": 2144, "triangles": 2092 }
+}
