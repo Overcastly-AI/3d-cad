@@ -246,6 +246,28 @@ def _pattern_contribution(
     return RecordedToolGroup("fuse", _pattern_placements([body], geometry))
 
 
+def _body_pattern_seed(
+    state: EvaluationState,
+    body: BodyShape,
+    contribution: RecordedToolGroup,
+    tools: list[Solid] | None,
+    pattern_id: uuid.UUID,
+) -> RecordedToolGroup:
+    """The seed a ``body``-scope pattern repeated, as a group (RESEARCH, PATTERN-GRID).
+
+    The cut path's seed is the predecessor cut's tools, stamped with THAT feature's
+    origin so a selection naming both it and this pattern applies it once. The add
+    path (and the vacuous-cut fallback, which is the add path) repeated the whole
+    pre-pattern body, so the body is the seed.
+    """
+    cut_feature = state.last_cut_feature_id
+    if contribution.op == "cut" and tools is not None and cut_feature is not None:
+        source = state.feature_tools.get(cut_feature)
+        names = source.groups[0].names if source and source.groups else []
+        return RecordedToolGroup("cut", list(tools), names, origin=(cut_feature, 0))
+    return RecordedToolGroup("fuse", [body], origin=(pattern_id, -1))
+
+
 def _pattern_count(geometry: PatternGeometry) -> int:
     """The pattern's TOTAL instance count, whichever geometry kind it is.
 
@@ -298,8 +320,10 @@ def _evaluate_pattern_features(
     group list with the body untouched rather than the "not evaluated" refusal — it
     is a no-op pattern, not an empty selection.
 
-    Returns the PLACED groups it applied (in application order) so the caller can
-    record them for an outer ``features``-scope mirror or pattern to repeat in turn.
+    Returns the SEED groups it repeated followed by the PLACED groups it applied
+    (application order), so an outer ``features``-scope mirror or pattern repeats the
+    whole pattern, seed included, rather than only its copies (RESEARCH,
+    PATTERN-GRID — the December benchmark's 3-of-4 boss grid).
     The active body is replaced only after EVERY selected feature applied, so a
     mid-sequence failure leaves the last-good body untouched (§4.3).
     """
@@ -317,8 +341,10 @@ def _evaluate_pattern_features(
 
     count = _pattern_count(geometry)
     check_pattern_count(count)
+    seeds: list[RecordedToolGroup] = []
     applied: list[RecordedToolGroup] = []
     generated: list[tuple[Face, str | None]] = []
+    seen: set[tuple[uuid.UUID, int]] = set()
     body = active
     chain = _active_chain(state)
     for feature_id in _selection_in_tree_order(scope.features, state):
@@ -346,9 +372,8 @@ def _evaluate_pattern_features(
                 ),
                 upstream_feature_id=feature_id,
             )
-        for group in record.groups:
-            if not group.tools:
-                continue
+        for group in _unseen_groups(record.groups, seen):
+            seeds.append(group)
             placed = _pattern_placements(list(group.tools), geometry)
             if not placed:
                 continue  # count == 1 — the documented no-op, not a refusal
@@ -378,8 +403,8 @@ def _evaluate_pattern_features(
                     message=str(exc),
                     upstream_feature_id=feature_id,
                 )
-            # The PLACED solids, not the sources: a nested pattern/mirror repeats
-            # what THIS one placed, never the inner feature's own tool.
+            # The PLACED solids are recorded after the seeds: an outer pattern or
+            # mirror repeats the seed AND what this one placed (PATTERN-GRID).
             names = placed_names(pattern_id, group, placed)
             generated.extend(pair for hook in names for pair in hook)
             applied.append(
@@ -398,7 +423,31 @@ def _evaluate_pattern_features(
 
     if applied:
         state.set_active_body(body, generated, volume=chain.volume)
-    return applied
+    return [*seeds, *applied]
+
+
+def _unseen_groups(
+    groups: Sequence[RecordedToolGroup], seen: set[tuple[uuid.UUID, int]]
+) -> list[RecordedToolGroup]:
+    """The non-empty *groups* not already repeated by this feature, marking them seen.
+
+    A pattern or mirror records its seed groups ahead of its own (RESEARCH,
+    PATTERN-GRID), so a selection that names both a feature and a pattern of it —
+    ``[Hole1, Pattern1]``, the spelling that worked before the seed was recorded —
+    reaches Hole1's group twice. Applying it twice would fuse or cut a coincident
+    copy (a no-op at best, a kernel failure on coincident faces at worst), so each
+    group is applied once, keyed by the ``origin`` its first recorder stamped on it.
+    """
+    fresh: list[RecordedToolGroup] = []
+    for group in groups:
+        if not group.tools:
+            continue
+        if group.origin is not None:
+            if group.origin in seen:
+                continue
+            seen.add(group.origin)
+        fresh.append(group)
+    return fresh
 
 
 def _evaluate_pattern(
@@ -493,8 +542,9 @@ def _evaluate_pattern(
     )
     if item.id in state.tool_scope_ids:
         contribution = _pattern_contribution(active, feature.params.pattern, tools)
+        seed = _body_pattern_seed(state, active, contribution, tools, item.id)
         state.set_active_body(patterned, generated, volume=chain.volume)
-        state.record_feature_tool_groups(item.id, [contribution])
+        state.record_feature_tool_groups(item.id, [seed, contribution])
         return None
     state.set_active_body(patterned, generated, volume=chain.volume)
     return None
@@ -589,8 +639,9 @@ def _evaluate_mirror_features(
       feature, so the mirror would be a silent no-op (the no-silent-no-op rule that
       also motivates ``min_length=1``).
 
-    Returns the REFLECTED groups it applied (in application order) so the caller can
-    record them for an OUTER mirror to reflect in turn — a composition of two
+    Returns the SEED groups it reflected followed by the REFLECTED groups it applied
+    (in application order) so the caller can record them for an OUTER mirror to
+    reflect in turn (seed included since PATTERN-GRID) — a composition of two
     reflections is an exact isometry, so ``features: [base, hole, mirror1]`` populates
     all four quadrants exactly (§4.6). The active body is replaced only after EVERY
     selected feature applied, so a mid-sequence failure leaves the last-good body
@@ -608,8 +659,10 @@ def _evaluate_mirror_features(
                 upstream_feature_id=ref.feature_id,
             )
 
+    seeds: list[RecordedToolGroup] = []
     applied: list[RecordedToolGroup] = []
     generated: list[tuple[Face, str | None]] = []
+    seen: set[tuple[uuid.UUID, int]] = set()
     body = active
     chain = _active_chain(state)
     for feature_id in _selection_in_tree_order(scope.features, state):
@@ -637,9 +690,8 @@ def _evaluate_mirror_features(
                 ),
                 upstream_feature_id=feature_id,
             )
-        for group in record.groups:
-            if not group.tools:
-                continue
+        for group in _unseen_groups(record.groups, seen):
+            seeds.append(group)
             try:
                 reflected = reflect_tools(group.tools, plane)
                 if group.op == "cut":
@@ -661,9 +713,9 @@ def _evaluate_mirror_features(
                     message=str(exc),
                     upstream_feature_id=feature_id,
                 )
-            # The REFLECTED solids, not the sources: a nested mirror reflects what
-            # this one placed (§4.6). Retained only when some outer mirror named this
-            # feature — the caller checks the opt-in set before using them.
+            # The REFLECTED solids, recorded after the seeds: a nested mirror
+            # reflects the seed and what this one placed (§4.6, PATTERN-GRID).
+            # Retained only when some outer verb named this feature.
             names = [
                 copied_names(mirror_id, "m", tool, group.names_of(i), image)
                 for i, (tool, image) in enumerate(
@@ -686,7 +738,7 @@ def _evaluate_mirror_features(
         )
 
     state.set_active_body(body, generated, volume=chain.volume)
-    return applied
+    return [*seeds, *applied]
 
 
 def _evaluate_mirror(
