@@ -27,6 +27,7 @@
  * The kept side is the one the normal points AWAY from: looking along the
  * normal at the cut face you see inside the part.
  */
+import { useMemo } from "react";
 import { create } from "zustand";
 import { Plane, Ray, Vector3, type Raycaster } from "three";
 
@@ -346,6 +347,32 @@ export function createSectionStore(storage: SectionStorage = defaultStorage()) {
 
 /** THE section store of the part workspace. */
 export const useSectionStore = createSectionStore();
+
+/**
+ * The active section's clip plane, or null while it is off or unresolved:
+ * what every pick path outside r3f's own raycast (the edge band probe, the
+ * pick marks, the face trace) reads to refuse what the section removed.
+ */
+export function useSectionClip(): Plane | null {
+  const plane = useSectionStore((state) =>
+    state.active ? state.resolved : null,
+  );
+  return useMemo(() => (plane === null ? null : clipPlaneOf(plane)), [plane]);
+}
+
+/** The clip plane right now, for per-frame readers outside React. */
+let lastPlane: ScenePlane | null = null;
+const lastClip = new Plane();
+export function currentSectionClip(): Plane | null {
+  const state = useSectionStore.getState();
+  const plane = state.active ? state.resolved : null;
+  if (plane === null) return null;
+  if (plane !== lastPlane) {
+    clipPlaneOf(plane, lastClip);
+    lastPlane = plane;
+  }
+  return lastClip;
+}
 
 /** Read the store's settings as one value (for the resolver). */
 export function sectionSettings(state: SectionViewState): SectionSettings {

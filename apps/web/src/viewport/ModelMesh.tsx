@@ -32,7 +32,7 @@ import { drawnSurfaceRaycast, hiddenTriangleTest } from "./pickRaycast";
 import { studioMatcap } from "./studioMatcap";
 import { useBodyTintStore } from "./bodyTints";
 import { SectionCap } from "./SectionCap";
-import { clipPlaneOf, useSectionStore } from "./sectionView";
+import { useSectionClip, useSectionStore } from "./sectionView";
 
 /** Marks a `color` attribute this component wrote (APPEARANCE), so it only
  * ever removes its own. */
@@ -167,10 +167,7 @@ export function ModelMesh({
   const sectionPlane = useSectionStore((state) =>
     state.active ? state.resolved : null,
   );
-  const clip = useMemo(
-    () => (sectionPlane === null ? null : clipPlaneOf(sectionPlane)),
-    [sectionPlane],
-  );
+  const clip = useSectionClip();
   // APPEARANCE: each coloured body's matcap multiply, by body key.
   const tints = useBodyTintStore((state) => state.tints);
   const gl = useThree((state) => state.gl);

@@ -17,6 +17,7 @@ import {
   MeshBasicMaterial,
   OrthographicCamera,
   PerspectiveCamera,
+  Plane,
   Vector3,
 } from "three";
 import type { Camera } from "three";
@@ -29,6 +30,7 @@ import { describe, expect, it } from "vitest";
 
 import { bandRadius, EDGE_BAND_WIDTH_PX, edgeOcclusionBias } from "./edgeBand";
 import { resolveBandAt, type BandProbeTargets } from "./edgeBandProbe";
+import { isRemoved } from "./sectionView";
 
 const W = 1280;
 const H = 800;
@@ -176,4 +178,55 @@ describe("resolveBandAt — a LONE hidden edge is refused (EDGE-HIDDEN-LONE)", (
       expect(outerRows).toBeGreaterThan(15);
     });
   }
+});
+
+/**
+ * SECTION VIEW: the band is a `LineSegments2`, which ignores the raycaster's
+ * near/far, so the section's narrowed pick ray cannot stop it. The probe
+ * itself must refuse what the section removed. Here the cut at z = 29 removes
+ * the outer wall face and the outer rim (z > 29) and keeps the inner ones.
+ */
+describe("resolveBandAt — nothing the section removed is pickable", () => {
+  const clip = new Plane(new Vector3(0, 0, -1), 29);
+
+  it("the clip removes the outer rim and keeps the inner (the premise)", () => {
+    expect(isRemoved(clip, new Vector3(0, 40, 30))).toBe(true);
+    expect(isRemoved(clip, new Vector3(0, 40, 28))).toBe(false);
+  });
+
+  it("the cursor on the removed outer rim picks nothing, from above", () => {
+    const t = scene(90);
+    const outer = Math.round(rowOf(t, 40, 30));
+    expect(at(t, outer)).toBe(OUTER);
+    const sectioned = { ...t, clip };
+    // Every row the outer rim's corridor covers: never the removed rim.
+    for (let py = outer - 11; py <= outer + 11; py += 1) {
+      expect(at(sectioned, py)).not.toBe(OUTER);
+    }
+  });
+
+  it("from below the rim, where only the removed wall stood, nothing is picked", () => {
+    for (const cameraY of [30, 36, 38]) {
+      const t = { ...scene(cameraY), clip };
+      const outer = Math.round(rowOf(t, 40, 30));
+      for (let py = outer - 11; py <= outer + 11; py += 1) {
+        expect(at(t, py)).not.toBe(OUTER);
+      }
+    }
+  });
+
+  it("the kept inner rim still picks, and the removed wall no longer hides it", () => {
+    const t = { ...scene(90), clip };
+    expect(at(t, Math.round(rowOf(t, 40, 28)))).toBe(INNER);
+    // Without the section the inner rim is behind the outer wall from below;
+    // with the wall cut away it is in plain view and picks.
+    const below = { ...scene(36), clip };
+    expect(at(below, Math.round(rowOf(below, 40, 28)))).toBe(INNER);
+  });
+
+  it("a null clip is the unsectioned probe", () => {
+    const t = scene(90);
+    const outer = Math.round(rowOf(t, 40, 30));
+    expect(at({ ...t, clip: null }, outer)).toBe(at(t, outer));
+  });
 });

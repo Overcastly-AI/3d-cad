@@ -908,5 +908,8 @@ One line each. The founder triages weekly; most are closed without work.
 - APPEARANCE-PER-FACE (benchmark 2026-12): appearances are per body only; per-face colour (Fusion's face override) needs a face-name-keyed list on the wire and a face colour in the STEP writer.
 - APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.
 - APPEARANCE-ASSEMBLY-MIXED: an assembly instance takes a part's appearance only when its coloured bodies share one colour; mixed-colour multi-body parts and parts inside nested sub-assemblies draw grey, and assembly STEP export carries no colours.
-- SECTION-CLIP-OVERLAYS: the section clips the model meshes and narrows R3F picking, but DOM pick marks, FaceTrace, edge marks and the custom raycasters (edgeBandProbe, surface-mark burial) still see the removed half.
+- APPEARANCE-UNDO: an appearance edit is outside the part history ring, so undo/redo neither reverts a colour nor restores one after undoing a version restore.
+- APPEARANCE-ORPHANS: an appearance whose body's creating feature is deleted stays stored (harmless, never drawn); nothing prunes it.
+- APPEARANCE-MULTIBODY-GREY: in the part viewport a multi-body part whose GLB cannot be partitioned per body draws every body grey rather than guess.
+- SECTION-CLIP-OVERLAYS: the section clips the model, pick marks, FaceTrace and the edge band, but the hover/pick edge highlight of an edge the plane crosses still draws its removed part, and surface-mark burial raycasts ignore the section.
 - E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.

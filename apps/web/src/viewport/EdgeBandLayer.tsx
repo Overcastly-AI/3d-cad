@@ -74,6 +74,7 @@ import {
   EDGE_BAND_WIDTH_PX,
 } from "./edgeBand";
 import { resolveBandAt } from "./edgeBandProbe";
+import { useSectionClip } from "./sectionView";
 import { faceOrdinalOfTriangle } from "./glbGeometry";
 import { PickSurface } from "./pickSurface";
 import { useEdgeMarkAnchors, type EdgeMarkAnchor } from "./useEdgeMarkAnchors";
@@ -140,6 +141,9 @@ export function EdgeBandLayer({
   );
   const lineRef = useRef<LineSegments2 | null>(null);
   const surfaceRef = useRef<Mesh | null>(null);
+  // SECTION VIEW: the probe refuses every hit the section removed, so an edge
+  // the user cannot see can neither highlight nor be picked.
+  const clip = useSectionClip();
 
   /**
    * THE ONE HIT-TEST: which edge a pointer at this NDC point addresses.
@@ -166,9 +170,10 @@ export function EdgeBandLayer({
         surface: surfaceRef.current,
         edgeOfSegment: band.edgeOfSegment,
         bias,
+        clip,
       });
     },
-    [camera, size, band, bias],
+    [camera, size, band, bias, clip],
   );
 
   /**

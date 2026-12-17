@@ -186,6 +186,17 @@ async function frontPoint(
   x: number,
   z: number,
 ): Promise<{ x: number; y: number }> {
+  const rect = await litRect(page);
+  return {
+    x: rect.left + (x / W) * (rect.right - rect.left),
+    y: rect.bottom - (z / H) * (rect.bottom - rect.top),
+  };
+}
+
+/** The screen box of the lit body's pixels. */
+async function litRect(
+  page: Page,
+): Promise<{ left: number; right: number; top: number; bottom: number }> {
   const rect = await page.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>(
       '[data-testid="viewport"] canvas',
@@ -225,10 +236,7 @@ async function frontPoint(
   if (rect === null || !Number.isFinite(rect.left)) {
     throw new Error("the enclosure is not on screen");
   }
-  return {
-    x: rect.left + (x / W) * (rect.right - rect.left),
-    y: rect.bottom - (z / H) * (rect.bottom - rect.top),
-  };
+  return rect;
 }
 
 async function hoveredFace(page: Page): Promise<string | null> {
@@ -339,6 +347,99 @@ test("the enclosure is sectioned through its ribs, capped, and still picks", asy
   await expect(page.getByTestId("section-panel")).toBeHidden();
   await waitForFrames(page, 4);
   expect(await namedWorldBox(page, "section-cap")).toBeNull();
+});
+
+test("nothing the section removed can be picked by a fillet", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await installSceneProbe(page);
+  const account = await seedSession(page);
+  const part = await createPartViaApi(page, account.token, "Enclosure");
+  await seedRibbedEnclosure(page, account.token, part.id);
+  await openPart(page, part.id);
+
+  // From the top, the front wall's outer top edge (kernel y = 0) is the
+  // bottom of the lit rectangle, with nothing but the floor plane beyond it.
+  await page.getByTestId("view-top").click();
+  await expect(page.getByTestId("viewport")).toHaveAttribute(
+    "data-view",
+    "top",
+    { timeout: 20_000 },
+  );
+  await waitForCameraStill(page);
+  await waitForFrames(page, 6);
+  const rect = await litRect(page);
+  // A third of the way along: clear of the edge's own mid-span mark.
+  const frontEdge = {
+    x: rect.left + (rect.right - rect.left) / 3,
+    y: rect.bottom - 1,
+  };
+
+  const openFillet = async () => {
+    await page.getByTestId("new-fillet").click();
+    await expect(page.getByTestId("fillet-editor")).toBeVisible();
+    await page.getByTestId("fillet-mode-pick").click();
+    await expect(page.getByTestId("selected-count")).toHaveText(
+      "No edges picked",
+    );
+    await expect
+      .poll(() => page.locator('[data-testid^="edge-pick-"]').count(), {
+        timeout: 20_000,
+      })
+      .toBeGreaterThan(0);
+    await waitForFrames(page, 4);
+  };
+  const clickFrontEdge = async () => {
+    await page.mouse.move(frontEdge.x, frontEdge.y - 40);
+    await page.mouse.move(frontEdge.x, frontEdge.y, { steps: 4 });
+    await waitForFrames(page, 3);
+    await page.mouse.click(frontEdge.x, frontEdge.y);
+  };
+
+  // The control: unsectioned, that pixel picks the front edge.
+  await openFillet();
+  await clickFrontEdge();
+  await expect(page.getByTestId("selected-count")).toHaveText("1 edge picked");
+  await page.getByTestId("fillet-cancel").click();
+  await expect(page.getByTestId("fillet-editor")).toBeHidden();
+
+  // Section through the middle (removes kernel y < 30, the front half).
+  await page.getByTestId("section-tool").click();
+  await page.getByTestId("section-plane-XZ").click();
+  const offset = page.getByTestId("section-offset");
+  await offset.fill("-30");
+  await offset.press("Enter");
+  await expect(page.getByTestId("section-readout")).toHaveAttribute(
+    "data-offset-mm",
+    "-30",
+  );
+
+  // The same click, sectioned, picks nothing: the edge is cut away.
+  await openFillet();
+  await clickFrontEdge();
+  await waitForFrames(page, 3);
+  await expect(page.getByTestId("selected-count")).toHaveText(
+    "No edges picked",
+  );
+  // And no edge mark on the removed half is offered either.
+  const marks = page.locator('[data-testid^="edge-pick-"]');
+  await expect
+    .poll(() => marks.count(), { timeout: 15_000 })
+    .toBeGreaterThan(0);
+  const removedMarks: string[] = [];
+  const count = await marks.count();
+  for (let i = 0; i < count; i += 1) {
+    const mark = marks.nth(i);
+    const label = (await mark.getAttribute("aria-label")) ?? "";
+    const centre = label.match(/centred at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)/);
+    if (centre === null) continue;
+    if (Number(centre[2]) < D / 2 - 0.5 && (await mark.isVisible())) {
+      removedMarks.push(label);
+    }
+  }
+  expect(removedMarks).toEqual([]);
+  await page.getByTestId("fillet-cancel").click();
 });
 
 test("the enclosure and a bolt keep their appearances into the bracket assembly", async ({

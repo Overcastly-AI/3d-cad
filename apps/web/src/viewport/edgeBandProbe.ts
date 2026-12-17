@@ -17,9 +17,10 @@
  *     behind a 2 mm wall beat the visible rim beside it.
  */
 import { Raycaster, Vector2, Vector3 } from "three";
-import type { Camera, Intersection, Object3D } from "three";
+import type { Camera, Intersection, Object3D, Plane } from "three";
 
 import { resolveBandIntersections, type BandIntersection } from "./edgeBand";
+import { isRemoved } from "./sectionView";
 
 /**
  * How far in front of an edge a surface may be, at the edge's own pixel, and
@@ -77,6 +78,27 @@ export interface BandProbeTargets {
   surface: Object3D | null;
   edgeOfSegment: Uint32Array;
   bias: number;
+  /**
+   * The active section's clip plane (`clipPlaneOf`), or null/absent without
+   * one. The band is a `LineSegments2`, whose raycast ignores the raycaster's
+   * near/far, so the section's narrowed pick ray (`clipRayToKept`) cannot stop
+   * it; and these rays are cast here, not by r3f. So the probe drops every hit
+   * whose point the section removed: a band segment there is an edge the user
+   * cannot see, and a surface there is not drawn and occludes nothing. As in
+   * Fusion and SolidWorks, what the section cut away cannot be picked.
+   */
+  clip?: Plane | null;
+}
+
+/** Drop, in place, every hit on the section's removed side. */
+function keepSectioned(hits: Intersection[], clip: Plane | null | undefined) {
+  if (clip === null || clip === undefined) return;
+  let kept = 0;
+  for (const hit of hits) {
+    const point = (hit as BandProbeHit).pointOnLine ?? hit.point;
+    if (!isRemoved(clip, point)) hits[kept++] = hit;
+  }
+  hits.length = kept;
 }
 
 /**
@@ -88,12 +110,14 @@ export function visibleAtOwnPixel(
 ): boolean {
   const point = (hit as unknown as BandProbeHit).pointOnLine;
   if (point === undefined) return false;
+  if (targets.clip != null && isRemoved(targets.clip, point)) return false;
   if (targets.surface === null) return true;
   projected.copy(point).project(targets.camera);
   ownNdc.set(projected.x, projected.y);
   ownRaycaster.setFromCamera(ownNdc, targets.camera);
   ownHits.length = 0;
   ownRaycaster.intersectObject(targets.surface, false, ownHits);
+  keepSectioned(ownHits, targets.clip);
   const first = ownHits[0];
   if (first === undefined) return true;
   const distance = ownRaycaster.ray.origin.distanceTo(point);
@@ -132,6 +156,7 @@ export function resolveBandAt(
   // surface hits arrive near -> far together.
   if (surface !== null)
     cursorRaycaster.intersectObject(surface, false, cursorHits);
+  keepSectioned(cursorHits, targets.clip);
   return resolveBandIntersections(
     cursorHits as unknown as BandIntersection[],
     { band, surface },
