@@ -783,7 +783,7 @@ def test_a_deleted_boss_top_no_longer_swallows_a_reference_on_a_VENTED_plate() -
     a boss top's outer region is its own side^2 and the plate's is 10000 mm^2 — so
     every one of them is refused."""
     plate = _vented_plate()
-    record = next(r for r in planar_faces(plate) if r.signature.area_mm2 > 5000.0)
+    record = _top_record(plate)  # by normal: face order is not a contract
     outer = _outer(record.signature)[0]
     assert outer == 10000.0
     current = record.signature.area_mm2
@@ -809,7 +809,7 @@ def test_the_LEGACY_band_still_swallows_it_which_is_why_the_contract_changed() -
     the residual exposure is a fact in the suite rather than a caveat in a doc, and so
     a future change to the legacy path cannot pass unnoticed."""
     plate = _vented_plate()
-    record = next(r for r in planar_faces(plate) if r.signature.area_mm2 > 5000.0)
+    record = _top_record(plate)  # by normal: face order is not a contract
     admitted = {
         side: enclosing_face_match(record, _legacy(_boss_top_signature(side, side, 15)))
         for side in (70.0, 60.0, 50.0, 40.0)
@@ -933,7 +933,7 @@ def test_a_PARTIAL_outer_signature_is_refused_rather_than_downgraded() -> None:
     accepted by the legacy band (asserted here as the control, so the test is about
     the partiality and not about the target)."""
     plate = _vented_plate()
-    record = next(r for r in planar_faces(plate) if r.signature.area_mm2 > 5000.0)
+    record = _top_record(plate)  # by normal: face order is not a contract
     full = _boss_top_signature(70.0, 70.0, 15.0)
     assert enclosing_face_match(record, _legacy(full))  # the control
     for dropped in ("outer_area_mm2", "outer_centroid", "outer_perimeter_mm"):
