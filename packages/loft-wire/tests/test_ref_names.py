@@ -229,7 +229,7 @@ def test_the_walk_yields_exactly_the_subshape_refs_iter_feature_refs_yields() ->
         ]
         assert [id(r) for r in walked] == [id(r) for r in expected]
         total += len(walked)
-    assert total == 19
+    assert total == 20
 
 
 def test_every_pointer_lands_on_its_ref_in_the_stored_json() -> None:
