@@ -22,7 +22,7 @@ import {
 import { sketch, viewport } from "@loft/design/tokens";
 import { Html } from "@react-three/drei";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, type ReactElement } from "react";
 import {
   BufferGeometry,
   Matrix4,
@@ -108,6 +108,7 @@ import { useSketchStore, type SketchState } from "../sketch/store";
 import { sketchFullyDefined } from "../sketch/solveFeedback";
 import { dragDraws, placesPoints, previewEntities } from "../sketch/tools";
 import { AdaptiveGrid } from "./AdaptiveGrid";
+import { usePointerHeld } from "./usePointerHeld";
 import type { SolvedSketchLayer } from "./solvedSketchLayer";
 export type { SolvedSketchLayer } from "./solvedSketchLayer";
 import { bluingRadiusMm, bluingWash } from "./bluingWash";
@@ -892,34 +893,6 @@ const PICK_MARKS: Record<PickMarkKind, (props: IconProps) => ReactElement> = {
   "y-axis": SNAP_MARKS["y-axis"],
   "on-curve": SnapOnCurveIcon,
 };
-
-/**
- * Is a pointer button down right now? A held pointer means the gesture belongs
- * to the CAMERA (Alt-orbit, middle-pan) or to nothing at all — the select tool
- * commits on the release, and only if the pointer barely travelled (`isClick`).
- * Either way no click is being aimed, so the word would be a label chasing the
- * cursor across the frame: motion that says nothing, which is the definition of
- * decoration this project treats as a defect (mandate 3c).
- *
- * Window-level, capturing, and `pointercancel`-aware, because the release that
- * ends an orbit is frequently delivered somewhere other than the sheet.
- */
-function usePointerHeld(): boolean {
-  const [held, setHeld] = useState(false);
-  useEffect(() => {
-    const down = () => setHeld(true);
-    const up = () => setHeld(false);
-    window.addEventListener("pointerdown", down, true);
-    window.addEventListener("pointerup", up, true);
-    window.addEventListener("pointercancel", up, true);
-    return () => {
-      window.removeEventListener("pointerdown", down, true);
-      window.removeEventListener("pointerup", up, true);
-      window.removeEventListener("pointercancel", up, true);
-    };
-  }, []);
-  return held;
-}
 
 /**
  * THE SAME HONESTY CUE, FOR SELECTING (SEL-2, acceptance A3). The founder's
