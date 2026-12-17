@@ -27,6 +27,7 @@ from loft_wire.drawings import (
     EvaluateDrawingViewsRequest,
     EvaluateDrawingViewsResult,
 )
+from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult
 from loft_wire.features import (
     EvaluateTreeRequest,
     PrefetchRequest,
@@ -49,7 +50,6 @@ from loft_wire.omitted_occurrences import (
     OMITTED_OCCURRENCES_HEADER,
     assembly_export_responses,
 )
-from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult
 from loft_wire.overlay import OverlayRequest, OverlayResult
 from loft_wire.sketch import (
     SketchEditRequest,

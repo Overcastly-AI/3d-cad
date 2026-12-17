@@ -10,10 +10,11 @@ from typing import Any
 import httpx2 as httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fastapi.testclient import TestClient
 from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult, PreviewEdge
 from loft_wire.geometry import Vec3
 from loft_wire.parts import PRINCIPAL_HEADER
-from test_overlay_proxy import TREE, _envelope, _register, db_url, make_client
+from test_overlay_proxy import TREE, db_url, make_client
 
 __all__ = ["db_url"]
 
@@ -32,6 +33,16 @@ REQUEST: dict[str, Any] = {
         "convexity": "convex",
     },
 }
+
+
+def _register(client: TestClient) -> dict[str, str]:
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"email": "alice@example.com", "password": "hunter2-passphrase"},
+    )
+    assert response.status_code == 201, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
 
 RESULT = EdgePreviewResult(
     edges=[
@@ -74,7 +85,7 @@ def test_an_empty_rule_side_is_a_422_at_the_gateway(db_url: str) -> None:
         seen.append(request)
         return httpx.Response(200, content=RESULT.model_dump_json())
 
-    bad = {**REQUEST, "edges": {"kind": "feature_edges", "source": {}}}
+    bad: dict[str, Any] = {**REQUEST, "edges": {"kind": "feature_edges", "source": {}}}
     with make_client(db_url, handler) as client:
         bearer = _register(client)
         response = client.post(
@@ -82,5 +93,5 @@ def test_an_empty_rule_side_is_a_422_at_the_gateway(db_url: str) -> None:
         )
 
     assert response.status_code == 422
-    assert _envelope(response.json())["code"] == "validation_error"
+    assert response.json()["error"]["code"] == "validation_error"
     assert seen == []

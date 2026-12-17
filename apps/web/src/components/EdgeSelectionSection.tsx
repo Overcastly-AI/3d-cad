@@ -109,7 +109,6 @@ export function EdgeSelectionSection({
     if (!store.active) store.open(faces);
     else useFacePickStore.setState({ picked: [...faces] });
     // Seed once per arming; the store is the truth while armed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live]);
   useEffect(() => {
     if (live === null) return;
