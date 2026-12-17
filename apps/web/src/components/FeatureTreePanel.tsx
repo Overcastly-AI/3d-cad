@@ -88,8 +88,7 @@ import {
 import { barSlotIndex } from "../features/rollback";
 import {
   movedEdgeWarning,
-  PROJECTION_LOST_LABEL,
-  projectionWarning,
+  featureWarning,
 } from "../features/subshapeResolution";
 import { MovedEdgeNotice } from "./MovedEdgeNotice";
 import {
@@ -670,7 +669,7 @@ export function FeatureTreePanel({
                   // on its last position, so the row reads OK and says so here.
                   const lost = rolledBack
                     ? null
-                    : projectionWarning(feature, result);
+                    : featureWarning(feature, result);
                   const showLost =
                     lost !== null &&
                     !(dismissedWarnings?.has(lost.key) ?? false);
@@ -1032,7 +1031,7 @@ export function FeatureTreePanel({
                         <li className="py-1 pr-3 pl-[26px]">
                           <Notice
                             role="status"
-                            label={PROJECTION_LOST_LABEL}
+                            label={lost.label}
                             layout="stacked"
                             data-testid={`feature-projection-${index}`}
                             {...(onDismissWarning !== undefined
