@@ -9,16 +9,39 @@ Hand-built bodies, each with one obvious answer:
 * two Ø6 holes 5 deep drilled toward each other from the two faces of a 20 mm
   block are TWO blind holes, 2X Ø6 x 5 DEEP (they were merged into one THRU);
 * a real through hole is THRU.
+
+Re-review (the reader is now positive-only: THRU and DEEP are each proven, or
+the hole is refused, never guessed):
+
+* a blind hole with a filleted bottom is blind, depth 10 to the floor (it read
+  "Ø6 THRU": its floor touched only the fillet ring, never the walls);
+* a through hole crossed by a larger or smaller cross bore is ONE hole, THRU
+  (the cross bore split its wall and it read "2X Ø6 THRU");
+* blind holes 5 deep from the top and 3 deep from the bottom on one axis read
+  5 and 3 by which rim is picked (both read "Ø6 x 3 DEEP");
+* a ball end, or a hole ending in a cross bore, is refused;
+* a Hole feature reads its own depth (a counterbored blind hole, measured from
+  the placement face) while the geometry agrees, and is refused once a later
+  feature closed it.
 """
 
 from __future__ import annotations
 
 import math
+import uuid
+from typing import Any
 
 import pytest
-from build123d import Axis, Box, Cone, Cylinder, Edge, GeomType, Pos, Solid
+from build123d import Axis, Box, Cone, Cylinder, Edge, GeomType, Pos, Rot, Solid, Sphere
 from geometry.drawings.dimensioning import format_hole_callout
-from geometry.drawings.measure_holes import measure_hole
+from geometry.drawings.measure_holes import (
+    HoleNotReadableError,
+    hole_features,
+    measure_hole,
+)
+from geometry.features import evaluate_tree
+from geometry.kernel.faces import face_signature_dto
+from loft_wire.features import EvaluateTreeRequest
 
 _R = 3.0
 _DEPTH = 10.0
@@ -89,3 +112,211 @@ def test_a_through_hole_along_x_is_thru_whatever_the_axis() -> None:
         if e.geom_type == GeomType.CIRCLE and abs(e.arc_center.X - 20) < 1e-6
     )
     assert format_hole_callout(measure_hole(body, rim)) == "Ø6 THRU"
+
+
+def _callout(body: Solid, z: float, r: float = _R) -> str:
+    rim = next(
+        e
+        for e in body.edges()
+        if e.geom_type == GeomType.CIRCLE
+        and abs(e.radius - r) < 1e-6
+        and abs(e.arc_center.Z - z) < 1e-6
+    )
+    return format_hole_callout(measure_hole(body, rim))
+
+
+def test_a_filleted_bottom_blind_hole_is_blind_to_its_floor() -> None:
+    """Ø6 x 10 with a 1 mm corner fillet: the floor (a disc on the axis at z = 0)
+    meets only the fillet, so the old wall-neighbour rule never found it."""
+    body = _blind(point=False)
+    floor = [
+        e
+        for e in body.edges()
+        if e.geom_type == GeomType.CIRCLE and abs(e.arc_center.Z) < 1e-6
+    ]
+    assert _callout(body.fillet(1.0, floor).solid(), _H / 2) == "Ø6 x 10 DEEP"
+
+
+@pytest.mark.parametrize(("r", "cross"), [(3.0, 4.0), (2.0, 3.0)])
+def test_a_cross_drilled_through_hole_is_one_hole(r: float, cross: float) -> None:
+    """Ø6 through a Ø8 cross bore, and Ø4 through a Ø6: the cross bore splits the
+    wall in two, but the axis between the pieces is empty, so it is one hole."""
+    body = (
+        _block() - Cylinder(r, _H * 2) - Rot(0, 90, 0) * Cylinder(cross, 80)
+    ).solid()
+    assert _callout(body, _H / 2, r) == f"Ø{2 * r:g} THRU"
+
+
+def test_opposite_blind_holes_read_by_the_picked_rim() -> None:
+    """5 deep from the top (z 5..10) and 3 deep from the bottom (z -10..-7)."""
+    top = Pos(0, 0, _H / 2 - 2.5) * Cylinder(_R, 5.0)
+    bottom = Pos(0, 0, -_H / 2 + 1.5) * Cylinder(_R, 3.0)
+    body = (_block() - top - bottom).solid()
+    assert _callout(body, _H / 2) == "Ø6 x 5 DEEP"
+    assert _callout(body, -_H / 2) == "Ø6 x 3 DEEP"
+
+
+def test_a_coaxial_hole_through_two_ears_is_one_hole() -> None:
+    """A clevis: two 6 mm ears joined by a web, one Ø6 hole through both ears
+    (one drill pass; the axis between them is open air)."""
+    ears = Pos(0, 0, 7) * Box(40, 40, 6) + Pos(0, 0, -7) * Box(40, 40, 6)
+    web = Pos(0, -17, 0) * Box(40, 6, 20)
+    body = (ears + web - Cylinder(_R, 40)).solid()
+    assert _callout(body, 10.0) == "Ø6 THRU"
+
+
+@pytest.mark.parametrize("bottom", ["ball", "cross bore"])
+def test_an_unproven_bottom_is_refused(bottom: str) -> None:
+    """A ball end, or a hole that ends in a cross bore: neither is a recognised
+    bottom nor an open exit, so the callout is refused, not guessed."""
+    body = _block() - Pos(0, 0, 5) * Cylinder(_R, 10)
+    if bottom == "ball":
+        body = body - Sphere(_R)
+    else:
+        body = body - Rot(0, 90, 0) * Cylinder(4.0, 80)
+    with pytest.raises(HoleNotReadableError):
+        _callout(body.solid(), _H / 2)
+
+
+# --- Hole features ------------------------------------------------------------------
+_PART = uuid.UUID("00000000-0000-0000-0000-0000000c0de0")
+_SK, _EX, _HOLE = (f"00000000-0000-0000-0000-0000000000d{i}" for i in range(1, 4))
+
+
+def _rect(fid: str) -> dict[str, Any]:
+    pts = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]
+    lines = [
+        {
+            "id": f"l{i}",
+            "kind": "line",
+            "construction": False,
+            "start": {"x": a[0], "y": a[1]},
+            "end": {"x": b[0], "y": b[1]},
+        }
+        for i, (a, b) in enumerate(zip(pts, pts[1:] + pts[:1], strict=True))
+    ]
+    return {
+        "id": fid,
+        "feature": {
+            "type": "sketch",
+            "version": 1,
+            "params": {
+                "entities": lines,
+                "constraints": [],
+                "plane": {"kind": "datum_plane", "plane": "XY"},
+            },
+        },
+    }
+
+
+def _extrude(fid: str, sketch: str, d: float, direction: str) -> dict[str, Any]:
+    return {
+        "id": fid,
+        "feature": {
+            "type": "extrude",
+            "version": 1,
+            "params": {
+                "profile": {"kind": "feature", "feature_id": sketch},
+                "distance_mm": d,
+                "operation": "add",
+                "direction": direction,
+            },
+        },
+    }
+
+
+def _evaluate(features: list[dict[str, Any]]) -> Any:
+    request = EvaluateTreeRequest.model_validate(
+        {"part_id": _PART, "tree_version": 1, "features": features}
+    )
+    return request, evaluate_tree(request)
+
+
+def _hole_tree(depth: dict[str, Any], kind: dict[str, Any]) -> list[dict[str, Any]]:
+    block = [_rect(_SK), _extrude(_EX, _SK, 20.0, "normal")]
+    _, evaluation = _evaluate(block)
+    top = next(
+        sig
+        for face in evaluation.body.faces()
+        if (sig := face_signature_dto(face)) is not None
+        and sig.normal.z > 0.99
+        and abs(sig.centroid.z - 20.0) < 1e-6
+    )
+    hole = {
+        "id": _HOLE,
+        "feature": {
+            "type": "hole",
+            "version": 1,
+            "params": {
+                "face": {
+                    "kind": "subshape",
+                    "feature_id": _EX,
+                    "subshape_type": "face",
+                    "selector": {
+                        "selector_version": 1,
+                        "signature": top.model_dump(mode="json"),
+                    },
+                },
+                "position": {"x": 0.0, "y": 0.0, "z": 20.0},
+                "diameter_mm": 6.0,
+                "depth": depth,
+                "type": kind,
+            },
+        },
+    }
+    return [*block, hole]
+
+
+def _feature_callout(features: list[dict[str, Any]], z: float) -> str:
+    request, evaluation = _evaluate(features)
+    body = evaluation.body
+    rim = next(
+        e
+        for e in body.edges()
+        if e.geom_type == GeomType.CIRCLE
+        and abs(e.radius - _R) < 1e-6
+        and abs(e.arc_center.Z - z) < 1e-6
+    )
+    hole = measure_hole(
+        body, rim, evaluation.face_names(), hole_features(request.features)
+    )
+    return format_hole_callout(hole)
+
+
+def test_a_counterbored_blind_hole_feature_reads_its_own_depth() -> None:
+    """Ø6 x 10 from the top face under a Ø11 x 4 counterbore: the feature's depth
+    (from the face, as the Hole Wizard calls it out), not the 6 of bare wall;
+    the geometry alone would not know where the depth starts and refuses."""
+    features = _hole_tree(
+        {"kind": "blind", "depth_mm": 10.0},
+        {"kind": "counterbore", "cbore_diameter_mm": 11.0, "cbore_depth_mm": 4.0},
+    )
+    assert _feature_callout(features, 16.0) == "Ø6 x 10 DEEP"
+    _, evaluation = _evaluate(features)
+    rim = next(
+        e
+        for e in evaluation.body.edges()
+        if e.geom_type == GeomType.CIRCLE
+        and abs(e.radius - _R) < 1e-6
+        and abs(e.arc_center.Z - 16.0) < 1e-6
+    )
+    with pytest.raises(HoleNotReadableError):
+        measure_hole(evaluation.body, rim)
+
+
+def test_a_through_hole_feature_a_later_feature_closed_is_refused() -> None:
+    """A through-all Ø6, then a 5 mm plate added under the block: the exit is now
+    a flat floor, so the feature's THRU is stale and the callout is refused."""
+    features = _hole_tree({"kind": "through_all"}, {"kind": "simple"})
+    assert _feature_callout(features, 20.0) == "Ø6 THRU"
+    plate = [_rect("00000000-0000-0000-0000-0000000000d4")]
+    plate.append(
+        _extrude(
+            "00000000-0000-0000-0000-0000000000d5",
+            "00000000-0000-0000-0000-0000000000d4",
+            5.0,
+            "reverse",
+        )
+    )
+    with pytest.raises(HoleNotReadableError):
+        _feature_callout([*features, *plate], 20.0)

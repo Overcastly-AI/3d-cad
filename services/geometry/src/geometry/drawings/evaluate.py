@@ -62,6 +62,7 @@ from geometry.drawings.house import (
     standard_direction,
 )
 from geometry.drawings.measure import measure_dimension_dto
+from geometry.drawings.measure_holes import hole_features
 from geometry.drawings.project import (
     Point2D,
     ProjectedEdge,
@@ -175,6 +176,9 @@ def _measure_dimensions(
 ) -> list[MeasuredDimensionResult]:
     """Measure every requested dimension off the SAME exact body (design §3/§5).
 
+    A hole callout reads a Hole feature's own Ø and depth (``holes``) while the
+    geometry agrees (:mod:`geometry.drawings.measure_holes`).
+
     Each dimension is measured in request order against ``body`` in its tagged
     ``view`` (which supplies ONLY the §3.2 foreshortening frame — the value is
     model-true regardless, design §3.1). A per-dimension resolution failure is
@@ -188,6 +192,7 @@ def _measure_dimensions(
     never by a measured value. ``naming`` (the part's persistent names) lets a
     reference follow an edge a resize carried elsewhere (QA-DRAWING-DIMS-DURABLE).
     """
+    holes = hole_features(request.features)
     return [
         MeasuredDimensionResult(
             id=item.id,
@@ -199,6 +204,7 @@ def _measure_dimensions(
                 drawn_by_view.get(item.view, ()),
                 naming,
                 (frames or {}).get(item.view),
+                holes,
             ),
         )
         for item in request.dimensions

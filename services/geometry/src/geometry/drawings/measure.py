@@ -88,7 +88,12 @@ from geometry.drawings.anchor import (
     resolve_anchor_edge,
 )
 from geometry.drawings.house import ELEVATION_DIRECTIONS
-from geometry.drawings.measure_holes import NotAHoleError, measure_hole
+from geometry.drawings.measure_holes import (
+    HoleFeatures,
+    HoleNotReadableError,
+    NotAHoleError,
+    measure_hole,
+)
 from geometry.drawings.project import ViewDirection, view_frame_axes, view_normal
 from geometry.kernel.edges import circle_axis
 from geometry.kernel.faces import SubshapeAmbiguousError, SubshapeUnresolvedError
@@ -612,6 +617,7 @@ def measure_dimension(
     drawn: Sequence[EdgeSignature] = (),
     naming: BodyNaming | None = None,
     frame: ViewDirection | None = None,
+    holes: HoleFeatures | None = None,
 ) -> DimensionValue:
     """Measure *dimension* against *body* in *view* — model-true (design §3.1).
 
@@ -659,7 +665,12 @@ def measure_dimension(
         resolved = resolve_anchor_edge(body, dimension.edge, drawn, naming)
         _require_circle(resolved.edge, "hole callout")
         try:
-            hole = measure_hole(body, resolved.edge)
+            hole = measure_hole(
+                body,
+                resolved.edge,
+                None if naming is None else naming.face_names,
+                holes,
+            )
         except NotAHoleError as exc:
             raise DimensionTypeError(str(exc)) from exc
         return DimensionValue(
@@ -695,6 +706,7 @@ def measure_dimension_dto(
     drawn: Sequence[EdgeSignature] = (),
     naming: BodyNaming | None = None,
     frame: ViewDirection | None = None,
+    holes: HoleFeatures | None = None,
 ) -> MeasuredDimension:
     """:func:`measure_dimension` with the typed errors folded onto the neutral
     :class:`MeasuredDimension` error channel (design §3.3/§5) — never a raise for a
@@ -703,7 +715,7 @@ def measure_dimension_dto(
     *drawn* (the signatures of the model edges this view projects) is threaded through
     to the tier-3 circle re-anchor — see :func:`measure_dimension`."""
     try:
-        measured = measure_dimension(body, dimension, view, drawn, naming, frame)
+        measured = measure_dimension(body, dimension, view, drawn, naming, frame, holes)
     except SubshapeUnresolvedError as exc:
         return MeasuredDimension(
             error=FeatureError(code="subshape_unresolved", message=str(exc))
@@ -723,6 +735,10 @@ def measure_dimension_dto(
     except DimensionNotPlaceableError as exc:
         return MeasuredDimension(
             error=FeatureError(code="dimension_not_placeable", message=str(exc))
+        )
+    except HoleNotReadableError as exc:
+        return MeasuredDimension(
+            error=FeatureError(code="hole_not_readable", message=str(exc))
         )
     return MeasuredDimension(
         value=measured.value,

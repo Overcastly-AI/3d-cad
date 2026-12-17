@@ -279,6 +279,8 @@ _DIM_ERROR_PHRASE: dict[str, str] = {
     "dimension_not_parallel": "EDGES NOT PARALLEL - NO PERPENDICULAR DISTANCE",
     "unmeasured": "NOT MEASURED",
     "dimension_not_placeable": "CANNOT BE PLACED IN THIS VIEW - RE-PICK IT",
+    # A hole callout that cannot be proven off the body: refused, never guessed.
+    "hole_not_readable": "HOLE NOT READABLE - DIMENSION IT BY HAND",
 }
 
 #: The typed code for an authored dimension that MEASURED fine but whose annotation
