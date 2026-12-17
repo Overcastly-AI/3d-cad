@@ -7509,10 +7509,10 @@ export interface components {
             distance_mm: number;
             /**
              * Extent
-             * @description How far the extrude reaches on each side of the sketch plane. `one_side` (absent; every extrude stored before the field existed) sweeps `distance_mm` along `direction`. `symmetric` sweeps `distance_mm / 2` each way, so the distance is the WHOLE length (SolidWorks Mid Plane, Onshape and Fusion Symmetric); `direction` then changes no geometry, only which cap is `start` and which `end` (as one-sided). Applies to add and cut. Not combinable with the legacy twist (422). `one_side` is not serialized, so stored rows stay byte-identical.
+             * @description How far the extrude reaches on each side of the sketch plane. `one_side` (absent; every extrude stored before the field existed) sweeps `distance_mm` along `direction`. `symmetric` sweeps `distance_mm / 2` each way, so the distance is the WHOLE length (SolidWorks Mid Plane, Onshape and Fusion Symmetric); `direction` then changes no geometry, only which cap is `start` and which `end` (as one-sided). `through_all` (cut only) cuts along `direction` through every body, `through_all_both` (cut only) through everything on both sides, both measured from the bodies at every rebuild; `to_next` runs along `direction` to the next face (an add stops on reaching a body, a cut on leaving material: `extent_no_next` when there is none); `to_face` runs to the plane of `to_face`, toward the side it lies on (`extent_face_unreachable` when the plane crosses the profile or is parallel to the extrusion). `distance_mm` is kept but unused by the last four. Not combinable with the legacy twist (422). `one_side` is not serialized, so stored rows stay byte-identical.
              * @enum {string}
              */
-            extent?: "one_side" | "symmetric";
+            extent?: "one_side" | "symmetric" | "through_all" | "through_all_both" | "to_next" | "to_face";
             /**
              * Merge
              * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behaviour / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
@@ -7526,6 +7526,11 @@ export interface components {
             operation: "add" | "cut";
             /** @description Must resolve to an EARLIER sketch feature (design §2.2) */
             profile: components["schemas"]["FeatureRef"];
+            /**
+             * To Face
+             * @description With `extent: "to_face"` (required then, refused otherwise): the plane the extrude runs to, as an origin datum plane, an earlier `datum` feature or a picked planar face (the midplane side's forms). A picked face is taken as its whole plane, as Fusion extends faces and Onshape takes a planar face's plane. Absent is not serialized.
+             */
+            to_face?: (components["schemas"]["DatumPlaneRef"] | components["schemas"]["FeatureRef"] | components["schemas"]["SubshapeRef"]) | null;
             /**
              * Twist Angle Deg
              * @description DEPRECATED, read-only legacy: kept so stored extrudes load and rebuild unchanged; creating or changing it is refused with `extrude_twist_deprecated` (use a Sweep's `twist_angle_deg`). Twist over the whole extrusion distance (degrees). The profile rotates uniformly about the twist axis as it travels, a true helical sweep. Positive is RIGHT-HANDED about the extrusion direction (a right-hand helix whichever way `direction` points); negative is left-handed. None (the default), 0, or any |twist| below 1e-9 deg is NO twist: it is normalised to absent, and the extrude is a plain prism, byte-identical to one with no twist. A twist too tight for the profile, or with too many turns for it to build in reasonable time, is a `twist_failed` rebuild error.

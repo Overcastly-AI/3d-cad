@@ -1,0 +1,27 @@
+{
+  "description": "TO NEXT GOLDEN (EXTRUDE-EXTENTS): a square tube, 20 x 20 outside and 12 x 12 inside (walls 4), 60 long along Z (x, y in [-10,10], z in [0,60]), with a hole r3 cut by an extrude CUT with `extent: \"to_next\"` from a circle sketched OUTSIDE the tube, on a datum YZ offset 20 (the plane x = 20), direction reverse (toward -X). The row's distance_mm is 1 and is not used. To Next for a cut stops where the profile first LEAVES material: the ray from the sketch enters the +X wall at x = 10 and leaves it at x = 6, so the cut opens the near wall ONLY. Locks that To Next stops at the inner face (Through All would also cut the far wall, 72 pi; a 1 mm blind cut would remove nothing), that the end is found from the body at rebuild, and that a square end makes a plain prism (one bore face).",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values, then cross-checked against an independent plain-build123d build (tests/test_extrude_extents.py::test_tube_golden_matches_an_independent_build: a Box minus a Box minus a Cylinder along X from x = 6 to 10).",
+    "Datum: Plane.YZ.offset(20) has origin (20, 0, 0), x_dir (0,1,0), y_dir (0,0,1): sketch (u, v) -> world (20, u, v). The circle at (0, 30) r3 is the bore axis y = 0, z = 30.",
+    "Tube: (20^2 - 12^2) * 60 = 256 * 60 = 15360. Removed: the near wall's disc, pi * 3^2 * 4 = 36 pi.",
+    "volume = 15360 - 36 pi = 15246.902664470768 mm^3",
+    "surface_area = tube outside 4 * 20 * 60 = 4800, inside 4 * 12 * 60 = 2880, ends 2 * 256 = 512: 8192. The bore takes a disc 9 pi from the outer and from the inner face of the wall and adds its wall 2 pi 3 * 4 = 24 pi. Area = 8192 + 6 pi = 8210.849555921539 mm^2",
+    "centroid: y = 0 and z = 30 (the bore is on the tube's mid-height, y = 0). x = -(36 pi * 8) / (15360 - 36 pi) = -0.05934180234141778 (the removed disc's centre is at x = 8).",
+    "bounding_box: the tube's, [-10,-10,0]..[10,10,60].",
+    "topology: tube 4 outer + 4 inner + 2 end faces = 10, + 1 bore face = 11; edges: tube 8 end edges outside + 8 inside + 8 lengthwise = 24, + 2 bore circles + 1 seam = 27; 1 shell.",
+    "mesh: MEASURED (linear deflection 0.1 on the bore): 554 vertices / 540 triangles, identical on every rebuild (determinism gates)."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Measured first, then set (geometry-gates skill), 2026-12-17, build123d 0.11.1 / OCCT 7.9: volume 0 mm^3, area 0, centroid <= 5e-15 mm, AABB exactly 0. Planar faces and a right cylinder; 1e-9 is the planar/cylinder extrude goldens' bound.",
+  "properties": {
+    "volume": 15246.902664470768,
+    "surface_area": 8210.849555921539,
+    "centroid": { "x": -0.05934180234141778, "y": 0.0, "z": 30.0 },
+    "bounding_box": {
+      "min": { "x": -10.0, "y": -10.0, "z": 0.0 },
+      "max": { "x": 10.0, "y": 10.0, "z": 60.0 }
+    }
+  },
+  "topology": { "faces": 11, "edges": 27, "shells": 1 },
+  "mesh": { "vertices": 554, "triangles": 540 }
+}

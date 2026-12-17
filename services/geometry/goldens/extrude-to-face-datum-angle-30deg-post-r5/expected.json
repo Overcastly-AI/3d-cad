@@ -1,0 +1,28 @@
+{
+  "description": "TO FACE GOLDEN (EXTRUDE-EXTENTS): a post r5 extruded from the XY plane by an extrude ADD with `extent: \"to_face\"` up to a DATUM plane tilted 30 degrees: an `angle` datum through a construction line along X at z = 20 (sketched on XZ), turned 30 degrees from XY. The row's distance_mm is 1 and is not used. The post's top is the ellipse where the cylinder meets the tilted plane. Locks that To Face reaches the datum's plane at every point of the profile (not a blind depth), that a tilted end trims the prism rather than ending it square, and the datum reference path (the plane is re-resolved at rebuild).",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values, then cross-checked against an independent plain-build123d build (tests/test_extrude_extents.py::test_to_face_golden_matches_an_independent_build: a Cylinder split by the same plane).",
+    "Datum: the XZ sketch maps (u, v) -> (u, 0, v), so the line is y = 0, z = 20 along X. Turned 30 degrees from XY about +X, the plane is z = 20 + y tan 30 (t = tan 30 = 1/sqrt 3). Over the circle (|y| <= 5) it runs from z = 17.11 to 22.89, wholly above the sketch, so the profile reaches it upward.",
+    "volume: the height over the disc is h = 20 + t y, linear, so V = 20 * area + t * (first moment about the axis, 0) = 20 * 25 pi = 500 pi = 1570.7963267948965 mm^3",
+    "surface_area: the bottom disc 25 pi; the wall integrates h around the circle, 5 * integral (20 + 5 t sin a) da = 200 pi; the top is the disc seen at 30 degrees, 25 pi / cos 30 = 50 pi / sqrt 3. Area = 225 pi + 50 pi / sqrt 3 = 797.5483152694144 mm^2",
+    "centroid: x = 0. y = (t * integral y^2 dA) / V = t * (pi 5^4 / 4) / (500 pi) = 0.3125 t = 0.18042195912175804. z = (integral h^2 / 2 dA) / V = (400 * 25 pi + t^2 pi 5^4 / 4) / (2 * 500 pi) = 10 + 0.15625 t^2 = 10 + 0.15625 / 3 = 10.052083333333334",
+    "bounding_box: x, y in [-5, 5]; z from 0 to 20 + 5 t = 22.886751345948127",
+    "topology: bottom disc, wall, elliptical top = 3 faces; edges: the bottom circle, the top ellipse and the wall's seam = 3; 1 shell.",
+    "mesh: MEASURED (linear deflection 0.1 on the wall and the ellipse): 590 vertices / 584 triangles, identical on every rebuild (determinism gates)."
+  ],
+  "tolerance": 1e-6,
+  "tolerance_rationale": "Measured first, then set (geometry-gates skill), 2026-12-17, build123d 0.11.1 / OCCT 7.9: volume -4.4e-9 mm^3, area -6.8e-8 mm^2, centroid <= 2.8e-11 mm, AABB exactly 0. The error is GProp's integration of the cylinder wall trimmed by the ellipse, not the trim: an independent build123d Cylinder split by the same plane is off by the same -6.79e-8 mm^2 in area (and -2.8e-7 mm^3 in volume). 1e-6 is ~15x the worst observed, as for the other trimmed-quadric goldens.",
+  "roundtrip_tolerance": 1e-6,
+  "roundtrip_tolerance_rationale": "KERNEL-LEVEL, measured 2026-12-17: the STEP round trip moves the AREA by -1.56e-7 mm^2 (797.5483152015546 -> 797.5483150456141) and the volume by less; the centroid and bounds hold to ROUNDTRIP_TOL. The circle prism's wall, trimmed by the ellipse, is re-integrated after STEP. An independent twin, a plain build123d Solid.extrude of the r5 disc split by the same plane, drifts the same -1.5594e-7 mm^2 (and -2.6e-7 mm^3) through build123d's own export_step/import_step, so it is OCCT's STEP, not Loft's geometry (a Cylinder primitive split the same way holds to 1.3e-11). 1e-6 is 6x the drift; volume and area only.",
+  "properties": {
+    "volume": 1570.7963267948965,
+    "surface_area": 797.5483152694144,
+    "centroid": { "x": 0.0, "y": 0.18042195912175804, "z": 10.052083333333334 },
+    "bounding_box": {
+      "min": { "x": -5.0, "y": -5.0, "z": 0.0 },
+      "max": { "x": 5.0, "y": 5.0, "z": 22.886751345948127 }
+    }
+  },
+  "topology": { "faces": 3, "edges": 3, "shells": 1 },
+  "mesh": { "vertices": 590, "triangles": 584 }
+}

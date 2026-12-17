@@ -4584,3 +4584,50 @@ refused them as `profile_unsupported`. The decisions:
   feature, so Objects To Cut lists, Boolean operands and body renames, which
   key a body by a feature id, cannot name it yet ("all" still cuts it); a
   features-scope mirror of a New Body multi-region extrude reflects nothing.
+
+## 31. Extrude end conditions (EXTRUDE-EXTENTS)
+
+`ExtrudeParamsV1.extent` gains four values, following SolidWorks' End
+Conditions and Fusion 360's Extent types; `distance_mm` stays on the row,
+unused, so switching back restores it. Stored rows dump unchanged: the default
+extent and an absent `to_face` are not serialized. The kernel is
+`geometry.kernel.extrude_until`.
+
+- **`through_all`, `through_all_both`: cut only** (an add has nothing to go
+  through; Fusion offers All for cuts, SolidWorks Through All likewise). The
+  prism runs from the sketch plane (Both: from behind every body) past the box
+  of every current body plus a margin (1 mm + 1 % of the box diagonal). The
+  depth is measured at every rebuild, never stored, so a cut stays through
+  when the part grows. The margin cannot change a result: the cap lies outside
+  all material. Through All into empty space is `cut_removed_nothing`.
+- **`to_next`** (SolidWorks Up To Next): along `direction` to the next face.
+  An add stops where the profile first ENTERS a body, a cut where it first
+  LEAVES material, so a cut sketched outside a tube opens the near wall only.
+  The end is found by casting rays (OCCT `BRepIntCurveSurface_Inter`) from
+  sample points of the profile (a 5 x 5 UV grid of its interior and 8 points
+  per boundary edge moved 1e-3 mm inside), classifying each crossing by the
+  face's oriented normal. The whole profile must meet one end: faces on one
+  plane (a square plane makes a plain prism of the exact depth; a tilted one
+  trims a longer prism), or a single curved face (the prism is split by it,
+  keeping the piece that holds the profile). Anything else, or a sample that
+  meets nothing, is `extent_no_next`. Limit: a feature thinner than the sample
+  spacing can be missed; SolidWorks has the same "intercepts the entire
+  profile" rule.
+- **`to_face`**: to the plane of `to_face`, a picked planar face, a datum or an
+  origin plane, resolved through the midplane side's funnel (the stable-
+  reference path; a face pick carries its signature and history name). A face
+  is taken as its whole plane (Onshape's planar Up To Face; Fusion's To Object
+  with faces extended). The extrude goes toward whichever side the plane lies
+  on (Fusion's To Object), so `direction` changes no geometry. A plane parallel
+  to the extrusion, or one that meets the profile itself (OCCT section of
+  face and plane), is `extent_face_unreachable`.
+- Every extent applies per region, so a multi-region extrude (§30) takes
+  them too. The legacy twist stays one-sided only (422).
+- A trimmed (tilted or curved) end has no face names yet; a plain prism
+  keeps the blind extrude's names (`side:<entity>`, `start`, `end`).
+- Measured accuracy: the To Face golden's elliptical top re-integrates
+  -1.56e-7 mm^2 through STEP, as a plain build123d prism split by the plane
+  does; its round-trip bound is 1e-6. On faces bounded by a cylinder-cylinder
+  intersection, build123d's default volume rule is off by about 5e-3 mm^3
+  (the precise rule agrees with the analytic value to 1e-7), which is why the
+  curved To Next test integrates with `BRepGProp` at 1e-9.

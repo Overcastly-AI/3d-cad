@@ -1,0 +1,188 @@
+{
+  "part_id": "00000000-0000-0000-0000-000000007c00",
+  "tree_version": 5,
+  "features": [
+    {
+      "id": "00000000-0000-0000-0000-000000007c01",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          },
+          "entities": [
+            {
+              "id": "o1",
+              "kind": "line",
+              "start": {
+                "x": -10,
+                "y": -10
+              },
+              "end": {
+                "x": 10,
+                "y": -10
+              }
+            },
+            {
+              "id": "o2",
+              "kind": "line",
+              "start": {
+                "x": 10,
+                "y": -10
+              },
+              "end": {
+                "x": 10,
+                "y": 10
+              }
+            },
+            {
+              "id": "o3",
+              "kind": "line",
+              "start": {
+                "x": 10,
+                "y": 10
+              },
+              "end": {
+                "x": -10,
+                "y": 10
+              }
+            },
+            {
+              "id": "o4",
+              "kind": "line",
+              "start": {
+                "x": -10,
+                "y": 10
+              },
+              "end": {
+                "x": -10,
+                "y": -10
+              }
+            },
+            {
+              "id": "i1",
+              "kind": "line",
+              "start": {
+                "x": -6,
+                "y": -6
+              },
+              "end": {
+                "x": 6,
+                "y": -6
+              }
+            },
+            {
+              "id": "i2",
+              "kind": "line",
+              "start": {
+                "x": 6,
+                "y": -6
+              },
+              "end": {
+                "x": 6,
+                "y": 6
+              }
+            },
+            {
+              "id": "i3",
+              "kind": "line",
+              "start": {
+                "x": 6,
+                "y": 6
+              },
+              "end": {
+                "x": -6,
+                "y": 6
+              }
+            },
+            {
+              "id": "i4",
+              "kind": "line",
+              "start": {
+                "x": -6,
+                "y": 6
+              },
+              "end": {
+                "x": -6,
+                "y": -6
+              }
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000007c02",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-000000007c01"
+          },
+          "distance_mm": 60.0,
+          "operation": "add",
+          "direction": "normal"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000007c03",
+      "feature": {
+        "type": "datum",
+        "version": 1,
+        "params": {
+          "base": "YZ",
+          "offset_mm": 20.0,
+          "flip": false
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000007c04",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-000000007c03"
+          },
+          "entities": [
+            {
+              "id": "bore",
+              "kind": "circle",
+              "center": {
+                "x": 0,
+                "y": 30
+              },
+              "radius": 3
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000007c05",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-000000007c04"
+          },
+          "distance_mm": 1.0,
+          "operation": "cut",
+          "direction": "reverse",
+          "extent": "to_next"
+        }
+      }
+    }
+  ]
+}

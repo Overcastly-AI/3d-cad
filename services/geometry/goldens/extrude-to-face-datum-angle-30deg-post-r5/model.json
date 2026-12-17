@@ -1,0 +1,104 @@
+{
+  "part_id": "00000000-0000-0000-0000-000000007d00",
+  "tree_version": 4,
+  "features": [
+    {
+      "id": "00000000-0000-0000-0000-000000007d01",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XZ"
+          },
+          "entities": [
+            {
+              "id": "hinge",
+              "kind": "line",
+              "start": {
+                "x": -10.0,
+                "y": 20.0
+              },
+              "end": {
+                "x": 10.0,
+                "y": 20.0
+              },
+              "construction": true
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000007d02",
+      "feature": {
+        "type": "datum",
+        "version": 1,
+        "params": {
+          "kind": "angle",
+          "line": {
+            "kind": "sketch_line",
+            "sketch": {
+              "kind": "feature",
+              "feature_id": "00000000-0000-0000-0000-000000007d01"
+            },
+            "entity": "hinge"
+          },
+          "reference": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          },
+          "angle_deg": 30.0
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000007d03",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          },
+          "entities": [
+            {
+              "id": "post",
+              "kind": "circle",
+              "center": {
+                "x": 0,
+                "y": 0
+              },
+              "radius": 5
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000007d04",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-000000007d03"
+          },
+          "distance_mm": 1.0,
+          "operation": "add",
+          "direction": "normal",
+          "extent": "to_face",
+          "to_face": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-000000007d02"
+          }
+        }
+      }
+    }
+  ]
+}

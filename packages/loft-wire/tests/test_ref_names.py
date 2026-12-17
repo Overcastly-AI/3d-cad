@@ -166,6 +166,16 @@ def _every_slot_tree() -> list[dict[str, Any]]:
             {"edge": _edge(4), "flange_length_mm": 10.0, "bend_angle_deg": 90.0},
         ),
         _feature(
+            "extrude",
+            {
+                "profile": {"kind": "feature", "feature_id": ANCHOR},
+                "distance_mm": 5.0,
+                "operation": "add",
+                "extent": "to_face",
+                "to_face": _face(9),
+            },
+        ),
+        _feature(
             "sheet_metal_hem",
             {"edge": _edge(5), "hem_type": "closed", "length_mm": 5.0},
         ),
@@ -271,6 +281,7 @@ _KNOWN_SLOTS = {
     ("SheetMetalHemParamsV1", "edge"),
     ("SketchProjection", "edge"),
     ("CircularPatternParamsV1", "axis_ref"),
+    ("ExtrudeParamsV1", "to_face"),
 }
 
 

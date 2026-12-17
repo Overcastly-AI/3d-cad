@@ -48,7 +48,11 @@ from loft_wire.export_names import (
 )
 from loft_wire.export_names import DocumentName as DocumentName
 from loft_wire.export_names import document_slug as document_slug
-from loft_wire.extrude_extent import EXTRUDE_EXTENT_FIELD, ExtrudeExtent
+from loft_wire.extrude_extent import (
+    CUT_ONLY_EXTENTS,
+    EXTRUDE_EXTENT_FIELD,
+    ExtrudeExtent,
+)
 from loft_wire.feature_expressions import (
     EXPRESSIONS_FIELD,
     STRIP_EXPRESSIONS,
@@ -585,6 +589,16 @@ class ExtrudeParamsV1(BaseModel):
     operation: Literal["add", "cut"]
     direction: Literal["normal", "reverse"] = "normal"
     extent: ExtrudeExtent = EXTRUDE_EXTENT_FIELD
+    to_face: MidplaneSide | None = Field(
+        default=None,
+        exclude_if=_is_none,
+        description='With `extent: "to_face"` (required then, refused '
+        "otherwise): the plane the extrude runs to, as an origin datum plane, "
+        "an earlier `datum` feature or a picked planar face (the midplane "
+        "side's forms). A picked face is taken as its whole plane, as Fusion "
+        "extends faces and Onshape takes a planar face's plane. Absent is not "
+        "serialized.",
+    )
     merge: bool = MERGE_FIELD
     twist_angle_deg: float | None = _twist_angle_field(
         "DEPRECATED, read-only legacy: kept so stored extrudes load and "
@@ -637,8 +651,24 @@ class ExtrudeParamsV1(BaseModel):
         self.twist_angle_deg = _normalised_twist(self.twist_angle_deg)
         if self.twist_angle_deg is None:
             self.twist_center = None
-        elif self.extent == "symmetric":
-            raise ValueError("a symmetric extrude cannot carry the legacy twist")
+        elif self.extent != "one_side":
+            raise ValueError(f"a {self.extent} extrude cannot carry the legacy twist")
+        return self
+
+    @model_validator(mode="after")
+    def _extent_fits(self) -> Self:
+        """Refuse the extent combinations no CAD package builds (422).
+
+        Through All has nothing to go through on an add (Fusion and SolidWorks
+        offer it for cuts only), and ``to_face`` is the target of the To Face
+        extent and nothing else, so a stored row cannot carry a dangling one.
+        """
+        if self.extent in CUT_ONLY_EXTENTS and self.operation != "cut":
+            raise ValueError(f"extent {self.extent} is for a cut only")
+        if (self.extent == "to_face") != (self.to_face is not None):
+            raise ValueError(
+                "to_face is required with extent to_face, and only with it"
+            )
         return self
 
     @property
@@ -2324,6 +2354,18 @@ def feature_references(feature: FeatureEnvelope) -> tuple[FeatureReference, ...]
                     "profile", feature.params.profile, frozenset({"sketch"})
                 )
             )
+            # An extrude's To Face target takes the midplane side's forms and
+            # rules: an earlier `datum` feature, or a picked planar face of a
+            # body-affecting feature's result (EXTRUDE-EXTENTS).
+            target = getattr(feature.params, "to_face", None)
+            if isinstance(target, FeatureRef):
+                references.append(
+                    FeatureReference("to_face", target, frozenset({"datum"}))
+                )
+            elif isinstance(target, SubshapeRef):
+                references.append(
+                    FeatureReference("to_face", target, BODY_AFFECTING_FEATURE_TYPES)
+                )
         case SweepFeature():
             # Two sketch refs: the closed PROFILE and the open PATH wire (design
             # §4.3). Both resolve to earlier sketch features (the path is a whole
