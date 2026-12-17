@@ -149,6 +149,13 @@ export interface DrawDimensionDraft {
    * SolidWorks' typed sketch input (TYPED-COORD-HIJACK).
    */
   typed: boolean;
+  /**
+   * The `revision` the placement that drew this shape produced. Committing
+   * the cells while the sketch is still at it MERGES into that history step,
+   * so one Ctrl+Z takes back the typed shape whole, as Fusion's does
+   * (benchmark 2026-12, bracket note 3), not its dimensions first.
+   */
+  revision?: number;
 }
 
 /**
@@ -321,6 +328,13 @@ export interface SketchState {
    * `dimensionPick` is `distance` and a point was clicked.
    */
   dimensionOperands: DimensionPointRef[];
+  /**
+   * The Dimension TOOL that armed `dimensionPick`, kept while it is the tool:
+   * after a value is typed (or its editor cancelled) it re-arms, as Smart
+   * Dimension and Fusion's Sketch Dimension stay armed (benchmark 2026-12,
+   * shaft note 4). Escape at the armed rung or another tool ends it.
+   */
+  dimensionTool: DimensionPickAction | null;
   /**
    * Two points held, the label not yet placed: the click that drops it
    * decides aligned / horizontal / vertical (`placementDirection`), and the
@@ -711,6 +725,7 @@ const INITIAL = {
   dimensionEdit: null,
   dimensionPick: null,
   dimensionOperands: [],
+  dimensionTool: null,
   dimensionPlace: null,
   drawDimension: null,
   pointEntry: null,
@@ -834,6 +849,23 @@ const withSketchHistory =
     }, get);
 
 /**
+ * Re-arm the Dimension tool after its value is typed or its editor closed,
+ * when the tool armed it (`dimensionTool`); nothing otherwise. The prompt is
+ * restated by `withArmedPrompt`.
+ */
+const rearmDimensionTool = (
+  state: Pick<SketchState, "dimensionTool">,
+): Partial<SketchState> =>
+  state.dimensionTool === null
+    ? {}
+    : {
+        dimensionPick: state.dimensionTool,
+        dimensionOperands: [],
+        dimensionPlace: null,
+        hint: null,
+      };
+
+/**
  * The nonce every network request the store arms carries (trim/extend, offset,
  * mirror, fillet/chamfer). PartPage's effects fire once per NEW nonce and
  * remember the last one they served.
@@ -898,6 +930,7 @@ const createSketchState = (
       // way it abandons a mirror or corner draft.
       dimensionPick: null,
       dimensionOperands: [],
+      dimensionTool: null,
       dimensionPlace: null,
       drawDimension: null,
       pointEntry: null,
@@ -1100,15 +1133,25 @@ const createSketchState = (
       ...(drawn ? { hint: axisInferenceHint(axis) } : {}),
       drawDimension:
         drawn && shape !== null && from !== undefined
-          ? placedDraft(shape, from, point, result.entities, angleFrom)
+          ? {
+              ...placedDraft(shape, from, point, result.entities, angleFrom),
+              revision: revision + 1,
+            }
           : null,
       drawDimensionFocus: null,
     });
   },
 
   commitDrawDimensions: (values, expressions) => {
-    const { drawDimension, entities, constraints, revision, tool, pending } =
-      get();
+    const {
+      drawDimension,
+      entities,
+      constraints,
+      revision,
+      tool,
+      pending,
+      past,
+    } = get();
     if (drawDimension === null) return;
     const done = commitDraft(
       drawDimension,
@@ -1128,6 +1171,9 @@ const createSketchState = (
       // A typed size IS the user constraining the sketch.
       userConstrained: true,
       revision: revision + 1,
+      // Typed straight after the draw: one history step with it (a fresh
+      // `past` array tells `withSketchHistory` this set wrote history itself).
+      ...(drawDimension.revision === revision ? { past: [...past] } : {}),
       drawDimension: null,
       drawDimensionFocus: null,
       hint: null,
@@ -1428,6 +1474,7 @@ const createSketchState = (
               : [];
           set({
             dimensionPick: action,
+            dimensionTool: action,
             dimensionOperands: first,
             tool: "select",
             pending: [],
@@ -1852,10 +1899,13 @@ const createSketchState = (
       dimensionEdit: null,
       selection: [],
       hint: null,
+      // The Dimension tool stays armed for the next one.
+      ...rearmDimensionTool(get()),
     });
   },
 
-  cancelDimension: () => set({ dimensionEdit: null }),
+  cancelDimension: () =>
+    set({ dimensionEdit: null, ...rearmDimensionTool(get()) }),
 
   selectConstraint: (selectedConstraint) =>
     set({ selectedConstraint, selection: [], hint: null }),
@@ -2002,7 +2052,12 @@ const createSketchState = (
     // next click, so it must be what the next Escape gives back. Without this
     // the cascade would fall through to "nothing to lose" and exit the sketch.
     if (dimensionPick !== null && dimensionEdit === null) {
-      set({ dimensionPick: null, dimensionOperands: [], hint: null });
+      set({
+        dimensionPick: null,
+        dimensionOperands: [],
+        dimensionTool: null,
+        hint: null,
+      });
       return;
     }
     // Corner's own cascade, most-local first: an open editor / any picks →
