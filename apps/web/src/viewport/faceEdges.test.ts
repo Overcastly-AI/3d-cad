@@ -5,6 +5,7 @@ import type { OverlayEdge, Vec3 } from "../api/measure";
 import {
   edgeFaceOrdinals,
   edgeLoop,
+  outerLoop,
   faceEdgeIndices,
   loopAtEdge,
 } from "./faceEdges";
@@ -37,6 +38,15 @@ function mesh(faces: P[][][]): BufferGeometry {
   );
   geometry.setIndex(index);
   return geometry;
+}
+
+/** The same edge, as a curve (its interior samples get the chord sag). */
+function arc(edge: OverlayEdge): OverlayEdge {
+  return {
+    ...edge,
+    kind: "circle",
+    signature: { ...edge.signature, curve: "circle" },
+  } as OverlayEdge;
 }
 
 const quad = (a: P, b: P, c: P, d: P): P[][] => [
@@ -129,11 +139,11 @@ describe("faceEdgeIndices", () => {
 
   it("tolerates a curved edge sagging off the inscribed triangles", () => {
     // Top-face rim edge with its midpoint bowed 0.1 mm outward (chord sag).
-    const bowed = line(c(0, 0, 10), c(10, 0, 10));
+    const bowed = arc(line(c(0, 0, 10), c(10, 0, 10)));
     bowed.signature = { ...bowed.signature, midpoint: v(c(5, -0.1, 10)) };
     expect(faceEdgeIndices(geometry, 0, [bowed])).toEqual([0]);
     // ...but not a midpoint a whole millimetre off the face.
-    const off = line(c(0, 0, 10), c(10, 0, 10));
+    const off = arc(line(c(0, 0, 10), c(10, 0, 10)));
     off.signature = { ...off.signature, midpoint: v(c(5, -1, 10)) };
     expect(faceEdgeIndices(geometry, 0, [off])).toEqual([]);
   });
@@ -164,5 +174,60 @@ describe("edgeLoop / loopAtEdge", () => {
   it("falls back to the first face the edge bounds", () => {
     expect(loopAtEdge(geometry, edges, 5, null)).toEqual([4, 5, 6, 7]);
     expect(loopAtEdge(geometry, edges, 5, 3)).toEqual([4, 5, 6, 7]);
+  });
+});
+
+describe("outerLoop (double-click a face)", () => {
+  it("takes the rim, not the hole", () => {
+    expect(outerLoop(geometry, edges, 0)).toEqual([0, 1, 2, 3]);
+  });
+});
+
+describe("a second body standing on a face", () => {
+  // Body A: a 10 mm cube whose top is ONE quad. Body B: a 4 mm block on it,
+  // at 3..7, a separate solid (merge: false). B's bottom edges lie INSIDE A's
+  // top-face triangles, and are not A's edges.
+  const box = (lo: P, hi: P): P[][][] => {
+    const [x0, y0, z0] = lo;
+    const [x1, y1, z1] = hi;
+    return [
+      quad(c(x0, y0, z1), c(x1, y0, z1), c(x1, y1, z1), c(x0, y1, z1)),
+      quad(c(x0, y0, z0), c(x0, y1, z0), c(x1, y1, z0), c(x1, y0, z0)),
+      quad(c(x0, y0, z0), c(x1, y0, z0), c(x1, y0, z1), c(x0, y0, z1)),
+      quad(c(x1, y0, z0), c(x1, y1, z0), c(x1, y1, z1), c(x1, y0, z1)),
+      quad(c(x1, y1, z0), c(x0, y1, z0), c(x0, y1, z1), c(x1, y1, z1)),
+      quad(c(x0, y1, z0), c(x0, y0, z0), c(x0, y0, z1), c(x0, y1, z1)),
+    ];
+  };
+  const stacked = mesh([
+    ...box(c(0, 0, 0), c(10, 10, 10)),
+    ...box(c(3, 3, 10), c(7, 7, 14)),
+  ]);
+  const stackEdges = [...square(0, 10, 10), ...square(3, 7, 10)];
+
+  it("A's top face takes only A's rim", () => {
+    expect(faceEdgeIndices(stacked, 0, stackEdges)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("B's bottom face takes B's bottom edges", () => {
+    expect(faceEdgeIndices(stacked, 7, stackEdges)).toEqual([4, 5, 6, 7]);
+  });
+});
+
+describe("a 0.1 mm chamfer next to the face", () => {
+  // The top face stops at y = 0.1; a 0.1 mm chamfer runs down to the front
+  // face at z = 9.9. The chamfer's far edge is 0.14 mm from the top face's
+  // boundary: inside the chord-sag tolerance, and still not the top's edge.
+  const chamfered = mesh([
+    quad(c(0, 0.1, 10), c(10, 0.1, 10), c(10, 10, 10), c(0, 10, 10)),
+    quad(c(0, 0, 9.9), c(10, 0, 9.9), c(10, 0.1, 10), c(0, 0.1, 10)),
+    quad(c(0, 0, 0), c(10, 0, 0), c(10, 0, 9.9), c(0, 0, 9.9)),
+  ]);
+  const near = line(c(0, 0.1, 10), c(10, 0.1, 10));
+  const far = line(c(0, 0, 9.9), c(10, 0, 9.9));
+
+  it("takes the near edge and not the far one", () => {
+    expect(faceEdgeIndices(chamfered, 0, [near, far])).toEqual([0]);
+    expect(faceEdgeIndices(chamfered, 1, [near, far])).toEqual([0, 1]);
   });
 });

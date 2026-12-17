@@ -50,7 +50,7 @@ import {
 import { BuriedMark } from "./BuriedMark";
 import { ANNOTATION_LAYER } from "./instruments";
 import { EdgeBandLayer } from "./EdgeBandLayer";
-import { faceEdgeIndices, loopAtEdge } from "./faceEdges";
+import { faceEdgeIndices, loopAtEdge, outerLoop } from "./faceEdges";
 import { FaceTrace } from "./faceTrace";
 import { faceCount } from "./glbGeometry";
 import { usePartViewStore } from "./partView";
@@ -190,6 +190,26 @@ export function EdgePickOverlay() {
               : [edge.signature];
           },
         ),
+      );
+    },
+    [overlay, pickGeometry, offeredIndices, addMany],
+  );
+
+  /**
+   * A double-click on a FACE: its two clicks toggled the face's edges in and
+   * back out, so the double-click lands the face's OUTER loop (its rim, not
+   * the rims of holes in it).
+   */
+  const pickOuterLoop = useCallback(
+    (ordinal: number) => {
+      if (overlay === null || pickGeometry === null) return;
+      addMany(
+        outerLoop(pickGeometry, overlay.edges, ordinal).flatMap((i) => {
+          const edge = overlay.edges[i];
+          return edge === undefined || !offeredIndices.has(i)
+            ? []
+            : [edge.signature];
+        }),
       );
     },
     [overlay, pickGeometry, offeredIndices, addMany],
@@ -336,6 +356,7 @@ export function EdgePickOverlay() {
         onFaceHover={facesLive ? setHoverFace : undefined}
         onFacePick={facesLive ? pickFace : undefined}
         onEdgeDoublePick={facesLive ? pickLoop : undefined}
+        onFaceDoublePick={facesLive ? pickOuterLoop : undefined}
       />
       {/* The face a click would take, washed on its own triangles. */}
       {faceHover !== null ? (

@@ -9,222 +9,263 @@
  * between two planar faces, so the circle where a bore meets the top face has
  * none. So the answer is geometric, from the mesh the pick already raycasts.
  *
- * An edge BOUNDS a face when every sample point of the edge (its two exact
- * vertices, its curve midpoint, and points along its polyline) lies on that
- * face's triangles, to within {@link FACE_EDGE_TOL_MM}. The tolerance exists for
- * one reason: the face's triangulation boundary is a polygon INSCRIBED in a
- * curved edge, so a point of the true curve can sit off the triangles by up to
- * the mesh's chord sag (`MESH_LINEAR_DEFLECTION_MM`). A straight edge sits on
- * them exactly. An edge that merely TOUCHES the face at a vertex fails on its
- * midpoint and is not counted.
+ * An edge BOUNDS a face when it lies along the face's TRIANGULATION BOUNDARY
+ * (the triangle sides used once within the face, after welding; see
+ * `faceBoundaryEdges`), not merely anywhere on its triangles. That matters:
+ *
+ *  - a second body standing on a face has its bottom edges INSIDE that face's
+ *    triangles, and they are not the face's edges;
+ *  - a seam (where a cylinder closes on itself) is a welded interior side, so
+ *    it is not on the boundary and drops out without a special case.
+ *
+ * The test is tight where the mesh is exact and loose only where it cannot be.
+ * An edge's END VERTICES are triangulation nodes, and a STRAIGHT edge lies on
+ * the boundary exactly, so those are held to float32 noise
+ * ({@link EXACT_TOL_MM}) — which is what keeps the far edge of a 0.1 mm
+ * chamfer next to the face out. Only the interior samples of a CURVED edge get
+ * the mesh's chord sag ({@link FACE_EDGE_TOL_MM}), since the boundary there is
+ * a polygon inscribed in the curve.
+ *
+ * Candidates are also limited to edges of the BODY that owns the face (by its
+ * end vertex, as `hiddenPicks.ts` assigns edges to bodies).
  *
  * The pick still stores the edges' stable signatures; nothing here is
- * persisted. The face ordinal and edge index are transient lookups into the
- * mesh and overlay on screen, the same way a click on an edge is.
- *
- * Pure and node-testable (the `unit` vitest project).
+ * persisted. Pure and node-testable (the `unit` vitest project).
  */
 import type { BufferGeometry } from "three";
 
 import type { OverlayEdge, Vec3 } from "../api/measure";
 import { MESH_LINEAR_DEFLECTION_MM } from "../api/client";
 import { occtToScene } from "../measure/geometry";
-import { faceCount, faceStarts } from "./glbGeometry";
+import { faceLumps, WELD_MM, weldKey } from "./bodyPartition";
+import { faceBoundaryEdges, faceCount, faceStarts } from "./glbGeometry";
 
-/** Chord sag of the mesh plus margin for float32 positions. */
+/** Chord sag of the mesh plus margin: curved-edge interior samples only. */
 export const FACE_EDGE_TOL_MM = MESH_LINEAR_DEFLECTION_MM * 1.5;
+
+/** Float32 noise on an exact mesh node or a straight boundary. */
+export const EXACT_TOL_MM = 2e-3;
 
 /** Two edge endpoints closer than this are one B-rep vertex. */
 const VERTEX_TOL_MM = 1e-3;
 
-/** One face's triangles (9 floats each) and their bounding box. */
-interface FaceTriangles {
-  tris: Float32Array;
+type P3 = readonly [number, number, number];
+
+/** One face's boundary segments (6 floats each) and their bounding box. */
+interface FaceBoundary {
+  segs: Float32Array;
   min: [number, number, number];
   max: [number, number, number];
 }
 
-type P3 = readonly [number, number, number];
-
-/** Each mesh's faces, unpacked once (a mesh is replaced, never mutated). */
-const cache = new WeakMap<BufferGeometry, Map<number, FaceTriangles | null>>();
-
-function faceTriangles(
-  geometry: BufferGeometry,
-  ordinal: number,
-): FaceTriangles | null {
-  let faces = cache.get(geometry);
-  if (faces === undefined) {
-    faces = new Map();
-    cache.set(geometry, faces);
-  }
-  if (faces.has(ordinal)) return faces.get(ordinal) ?? null;
-  const unpacked = unpackFace(geometry, ordinal);
-  faces.set(ordinal, unpacked);
-  return unpacked;
+interface MeshCache {
+  boundaries: Map<number, FaceBoundary | null>;
+  /** Face ordinal → its lump's vertex weld keys (null: no partition). */
+  lumpOfFace: Map<number, number> | null;
+  lumpKeys: Map<number, Set<string>>;
+  /** Per overlay-edge list: face ordinal → its edge indices. */
+  faceEdges: WeakMap<readonly OverlayEdge[], Map<number, number[]>>;
 }
 
-function unpackFace(
+/** Per mesh, built lazily (a mesh is replaced, never mutated). */
+const caches = new WeakMap<BufferGeometry, MeshCache>();
+
+function cacheOf(geometry: BufferGeometry): MeshCache {
+  let cache = caches.get(geometry);
+  if (cache === undefined) {
+    const lumps = faceLumps(geometry);
+    let lumpOfFace: Map<number, number> | null = null;
+    if (lumps !== null && lumps.length > 1) {
+      lumpOfFace = new Map();
+      lumps.forEach((faces, lump) => {
+        for (const face of faces) lumpOfFace?.set(face, lump);
+      });
+    }
+    cache = {
+      boundaries: new Map(),
+      lumpOfFace,
+      lumpKeys: new Map(),
+      faceEdges: new WeakMap(),
+    };
+    caches.set(geometry, cache);
+  }
+  return cache;
+}
+
+function boundaryOf(
   geometry: BufferGeometry,
   ordinal: number,
-): FaceTriangles | null {
+): FaceBoundary | null {
+  const cache = cacheOf(geometry);
+  if (cache.boundaries.has(ordinal)) {
+    return cache.boundaries.get(ordinal) ?? null;
+  }
+  let boundary: FaceBoundary | null = null;
+  if (ordinal >= 0 && ordinal < faceCount(geometry)) {
+    const lines = faceBoundaryEdges(geometry, new Set([ordinal]));
+    const position = lines?.getAttribute("position");
+    if (position !== undefined) {
+      const segs = Float32Array.from(position.array as ArrayLike<number>);
+      const min: [number, number, number] = [Infinity, Infinity, Infinity];
+      const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < segs.length; i += 3) {
+        for (let k = 0; k < 3; k += 1) {
+          const v = segs[i + k] as number;
+          if (v < min[k]!) min[k] = v;
+          if (v > max[k]!) max[k] = v;
+        }
+      }
+      boundary = { segs, min, max };
+    }
+    lines?.dispose();
+  }
+  cache.boundaries.set(ordinal, boundary);
+  return boundary;
+}
+
+/** The vertex weld keys of the lump (body) owning `ordinal`, or null. */
+function lumpKeysOf(
+  geometry: BufferGeometry,
+  ordinal: number,
+): Set<string> | null {
+  const cache = cacheOf(geometry);
+  const lump = cache.lumpOfFace?.get(ordinal);
+  if (cache.lumpOfFace === null || lump === undefined) return null;
+  const known = cache.lumpKeys.get(lump);
+  if (known !== undefined) return known;
+  const keys = new Set<string>();
   const index = geometry.getIndex();
   const position = geometry.getAttribute("position");
   const starts = faceStarts(geometry);
-  if (index === null || position === undefined) return null;
-  if (ordinal < 0 || ordinal + 1 >= starts.length) return null;
-  const begin = starts[ordinal] as number;
-  const end = starts[ordinal + 1] as number;
-  if (end - begin < 3) return null;
-  const out = new Float32Array((end - begin) * 3);
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  const source = index.array;
-  for (let i = begin, o = 0; i < end; i += 1, o += 3) {
-    const v = source[i] as number;
-    const x = position.getX(v);
-    const y = position.getY(v);
-    const z = position.getZ(v);
-    out[o] = x;
-    out[o + 1] = y;
-    out[o + 2] = z;
-    if (x < min[0]) min[0] = x;
-    if (y < min[1]) min[1] = y;
-    if (z < min[2]) min[2] = z;
-    if (x > max[0]) max[0] = x;
-    if (y > max[1]) max[1] = y;
-    if (z > max[2]) max[2] = z;
+  if (index !== null && position !== undefined) {
+    for (const [face, owner] of cache.lumpOfFace) {
+      if (owner !== lump) continue;
+      const end = starts[face + 1] as number;
+      for (let i = starts[face] as number; i < end; i += 1) {
+        const v = index.array[i] as number;
+        keys.add(weldKey(position.getX(v), position.getY(v), position.getZ(v)));
+      }
+    }
   }
-  return { tris: out, min, max };
+  cache.lumpKeys.set(lump, keys);
+  return keys;
 }
 
-/** Squared distance from `p` to triangle `abc` (Ericson, RTCD §5.1.5). */
-function pointTriangleDistSq(p: P3, t: Float32Array, o: number): number {
-  const ax = t[o] as number;
-  const ay = t[o + 1] as number;
-  const az = t[o + 2] as number;
-  const abx = (t[o + 3] as number) - ax;
-  const aby = (t[o + 4] as number) - ay;
-  const abz = (t[o + 5] as number) - az;
-  const acx = (t[o + 6] as number) - ax;
-  const acy = (t[o + 7] as number) - ay;
-  const acz = (t[o + 8] as number) - az;
-  const apx = p[0] - ax;
-  const apy = p[1] - ay;
-  const apz = p[2] - az;
-  const d1 = abx * apx + aby * apy + abz * apz;
-  const d2 = acx * apx + acy * apy + acz * apz;
-  const at = (s: number, u: number): number => {
-    const qx = ax + abx * s + acx * u - p[0];
-    const qy = ay + aby * s + acy * u - p[1];
-    const qz = az + abz * s + acz * u - p[2];
-    return qx * qx + qy * qy + qz * qz;
-  };
-  if (d1 <= 0 && d2 <= 0) return at(0, 0);
-  const bpx = apx - abx;
-  const bpy = apy - aby;
-  const bpz = apz - abz;
-  const d3 = abx * bpx + aby * bpy + abz * bpz;
-  const d4 = acx * bpx + acy * bpy + acz * bpz;
-  if (d3 >= 0 && d4 <= d3) return at(1, 0);
-  const vc = d1 * d4 - d3 * d2;
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) return at(d1 / (d1 - d3), 0);
-  const cpx = apx - acx;
-  const cpy = apy - acy;
-  const cpz = apz - acz;
-  const d5 = abx * cpx + aby * cpy + abz * cpz;
-  const d6 = acx * cpx + acy * cpy + acz * cpz;
-  if (d6 >= 0 && d5 <= d6) return at(0, 1);
-  const vb = d5 * d2 - d1 * d6;
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) return at(0, d2 / (d2 - d6));
-  const va = d3 * d6 - d5 * d4;
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
-    const w = (d4 - d3) / (d4 - d3 + (d5 - d6));
-    return at(1 - w, w);
+/** Is scene point `p` a vertex of the lump (one weld step either way)? */
+function inLump(keys: Set<string>, p: P3): boolean {
+  for (const dx of [-WELD_MM, 0, WELD_MM]) {
+    for (const dy of [-WELD_MM, 0, WELD_MM]) {
+      for (const dz of [-WELD_MM, 0, WELD_MM]) {
+        if (keys.has(weldKey(p[0] + dx, p[1] + dy, p[2] + dz))) return true;
+      }
+    }
   }
-  const denom = 1 / (va + vb + vc);
-  return at(vb * denom, vc * denom);
+  return false;
 }
 
-/** Scene-space points an edge must lie on to bound a face. */
-function edgeSamples(edge: OverlayEdge): P3[] {
-  const points: Vec3[] = [edge.start, edge.end, edge.signature.midpoint];
+/** Squared distance from `p` to segment `o` of `segs`. */
+function pointSegmentDistSq(p: P3, segs: Float32Array, o: number): number {
+  const ax = segs[o] as number;
+  const ay = segs[o + 1] as number;
+  const az = segs[o + 2] as number;
+  const dx = (segs[o + 3] as number) - ax;
+  const dy = (segs[o + 4] as number) - ay;
+  const dz = (segs[o + 5] as number) - az;
+  const len = dx * dx + dy * dy + dz * dz;
+  let t =
+    len === 0
+      ? 0
+      : ((p[0] - ax) * dx + (p[1] - ay) * dy + (p[2] - az) * dz) / len;
+  t = Math.max(0, Math.min(1, t));
+  const qx = ax + dx * t - p[0];
+  const qy = ay + dy * t - p[1];
+  const qz = az + dz * t - p[2];
+  return qx * qx + qy * qy + qz * qz;
+}
+
+function nearBoundary(face: FaceBoundary, p: P3, tol: number): boolean {
+  if (
+    p[0] < face.min[0] - tol ||
+    p[1] < face.min[1] - tol ||
+    p[2] < face.min[2] - tol ||
+    p[0] > face.max[0] + tol ||
+    p[1] > face.max[1] + tol ||
+    p[2] > face.max[2] + tol
+  ) {
+    return false;
+  }
+  const tolSq = tol * tol;
+  for (let o = 0; o + 5 < face.segs.length; o += 6) {
+    if (pointSegmentDistSq(p, face.segs, o) <= tolSq) return true;
+  }
+  return false;
+}
+
+interface Samples {
+  /** The two end vertices: exact mesh nodes. */
+  ends: P3[];
+  /** Interior points: on the boundary exactly for a line, within sag else. */
+  interior: P3[];
+  straight: boolean;
+}
+
+function edgeSamples(edge: OverlayEdge): Samples {
+  const interior: Vec3[] = [edge.signature.midpoint];
   const poly = edge.polyline;
   if (poly.length > 2) {
     for (const f of [0.25, 0.75]) {
       const at = poly[Math.round(f * (poly.length - 1))];
-      if (at !== undefined) points.push(at);
+      if (at !== undefined) interior.push(at);
     }
   }
-  return points.map(occtToScene);
+  return {
+    ends: [edge.start, edge.end].map(occtToScene),
+    interior: interior.map(occtToScene),
+    straight: edge.signature.curve === "line",
+  };
 }
 
-function inBox(p: P3, face: FaceTriangles, tol: number): boolean {
-  return (
-    p[0] >= face.min[0] - tol &&
-    p[1] >= face.min[1] - tol &&
-    p[2] >= face.min[2] - tol &&
-    p[0] <= face.max[0] + tol &&
-    p[1] <= face.max[1] + tol &&
-    p[2] <= face.max[2] + tol
-  );
-}
-
-function onFace(face: FaceTriangles, samples: readonly P3[]): boolean {
-  const tolSq = FACE_EDGE_TOL_MM * FACE_EDGE_TOL_MM;
-  for (const p of samples) {
-    if (!inBox(p, face, FACE_EDGE_TOL_MM)) return false;
+function onBoundary(face: FaceBoundary, s: Samples): boolean {
+  for (const p of s.ends) {
+    if (!nearBoundary(face, p, EXACT_TOL_MM)) return false;
   }
-  for (const p of samples) {
-    let hit = false;
-    for (let o = 0; o + 8 < face.tris.length; o += 9) {
-      if (pointTriangleDistSq(p, face.tris, o) <= tolSq) {
-        hit = true;
-        break;
-      }
-    }
-    if (!hit) return false;
+  const tol = s.straight ? EXACT_TOL_MM : FACE_EDGE_TOL_MM;
+  for (const p of s.interior) {
+    if (!nearBoundary(face, p, tol)) return false;
   }
   return true;
 }
 
 /**
  * The overlay indices of every edge that bounds face `ordinal` of `geometry`,
- * in overlay order. Empty when the face is not in the mesh.
- *
- * A SEAM is left out: the line down a cylinder's side where its surface closes
- * on itself lies on that one face only, is not a boundary anyone means, and
- * cannot be filleted. Without this a hole wall's "loop" was its top circle,
- * its bottom circle and the seam joining them.
+ * in overlay order. Empty when the face is not in the mesh. Memoised per
+ * (mesh, edge list, face), since hover asks on every face change.
  */
 export function faceEdgeIndices(
   geometry: BufferGeometry,
   ordinal: number,
   edges: readonly OverlayEdge[],
 ): number[] {
-  const face = faceTriangles(geometry, ordinal);
-  if (face === null) return [];
-  const out: number[] = [];
-  edges.forEach((edge, index) => {
-    const samples = edgeSamples(edge);
-    if (!onFace(face, samples)) return;
-    if (onAnotherFace(geometry, ordinal, samples)) out.push(index);
-  });
-  return out;
-}
-
-function onAnotherFace(
-  geometry: BufferGeometry,
-  ordinal: number,
-  samples: readonly P3[],
-): boolean {
-  const faces = faceCount(geometry);
-  for (let other = 0; other < faces; other += 1) {
-    if (other === ordinal) continue;
-    const face = faceTriangles(geometry, other);
-    if (face !== null && onFace(face, samples)) return true;
+  const cache = cacheOf(geometry);
+  let byFace = cache.faceEdges.get(edges);
+  if (byFace === undefined) {
+    byFace = new Map();
+    cache.faceEdges.set(edges, byFace);
   }
-  return false;
+  const known = byFace.get(ordinal);
+  if (known !== undefined) return known;
+  const out: number[] = [];
+  const face = boundaryOf(geometry, ordinal);
+  if (face !== null) {
+    const lump = lumpKeysOf(geometry, ordinal);
+    edges.forEach((edge, index) => {
+      const samples = edgeSamples(edge);
+      if (lump !== null && !samples.ends.every((p) => inLump(lump, p))) return;
+      if (onBoundary(face, samples)) out.push(index);
+    });
+  }
+  byFace.set(ordinal, out);
+  return out;
 }
 
 /** Every face ordinal edge `edge` bounds (two on a manifold solid). */
@@ -236,8 +277,11 @@ export function edgeFaceOrdinals(
   const out: number[] = [];
   const faces = faceCount(geometry);
   for (let ordinal = 0; ordinal < faces; ordinal += 1) {
-    const face = faceTriangles(geometry, ordinal);
-    if (face !== null && onFace(face, samples)) out.push(ordinal);
+    const face = boundaryOf(geometry, ordinal);
+    if (face === null || !onBoundary(face, samples)) continue;
+    const lump = lumpKeysOf(geometry, ordinal);
+    if (lump !== null && !samples.ends.every((p) => inLump(lump, p))) continue;
+    out.push(ordinal);
   }
   return out;
 }
@@ -304,4 +348,33 @@ export function loopAtEdge(
       : faces[0];
   if (face === undefined) return [seed];
   return edgeLoop(edges, faceEdgeIndices(geometry, face, edges), seed);
+}
+
+/**
+ * A face's OUTER loop — what a double-click on the face takes: of its loops,
+ * the longest (a hole's rim is always shorter than the boundary around it).
+ */
+export function outerLoop(
+  geometry: BufferGeometry,
+  edges: readonly OverlayEdge[],
+  ordinal: number,
+): number[] {
+  const own = faceEdgeIndices(geometry, ordinal, edges);
+  const seen = new Set<number>();
+  let best: number[] = [];
+  let bestLength = -1;
+  for (const seed of own) {
+    if (seen.has(seed)) continue;
+    const loop = edgeLoop(edges, own, seed);
+    for (const i of loop) seen.add(i);
+    const length = loop.reduce(
+      (sum, i) => sum + (edges[i]?.signature.length_mm ?? 0),
+      0,
+    );
+    if (length > bestLength) {
+      best = loop;
+      bestLength = length;
+    }
+  }
+  return best;
 }
