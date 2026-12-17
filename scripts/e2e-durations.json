@@ -164,6 +164,7 @@
     "parts-home.spec.ts": 17.7,
     "parts-register.spec.ts": 40.2,
     "pattern-gauges.spec.ts": 230.7,
+    "pattern-grid.spec.ts": 60.0,
     "pattern-scope.spec.ts": 254.7,
     "pattern.spec.ts": 66.0,
     "pick-affordance.spec.ts": 716.6,
