@@ -323,12 +323,9 @@ test.describe("nothing is unreachable at the 1280 floor", () => {
     await expect(page.getByTestId("datum-kind")).toHaveValue("along_path");
     await page.getByTestId("datum-cancel").click();
 
-    // MODIFY ▾ holds Draft and Combine; on a one-sketch part neither can act,
-    // and each says what it needs instead of going quiet.
+    // MODIFY ▾ holds Combine; on a one-sketch part it cannot act, and it
+    // says what it needs instead of going quiet.
     await page.getByTestId("modify-more").click();
-    await expect(page.getByTestId("new-draft")).toHaveAccessibleName(
-      /needs a body$/,
-    );
     await expect(page.getByTestId("new-combine")).toHaveAccessibleName(
       /needs two bodies$/,
     );

@@ -778,24 +778,12 @@ export function CreateStrip({
         ]),
   ];
   /**
-   * MODIFY ▾ — Draft (in Fusion's Modify menu, not on its toolbar; mold
-   * release is a specialist's verb, and `D` still opens it from the keyboard)
-   * and Combine (inert on every single-body part, which is most of them).
+   * MODIFY ▾ — Combine (inert on every single-body part, which is most of
+   * them). Draft used to live here too and moved onto the band (benchmark
+   * 2026-12, enclosure 1): an engineer looking for it under Modify did not
+   * find it behind the caret.
    */
   const modifyMore: FlyoutItem[] = [
-    {
-      key: "draft",
-      icon: <VerbGlyph verb="draft" />,
-      label: "Draft",
-      shortcut: "D",
-      "data-testid": "new-draft",
-      "aria-label":
-        "Draft — taper picked faces for mold release about a neutral plane (D)",
-      available: draftReady,
-      requires: "a body",
-      disabled: locked || !draftReady,
-      onSelect: () => onDraft?.(),
-    },
     {
       key: "combine",
       icon: <VerbGlyph verb="boolean" />,
@@ -1173,6 +1161,21 @@ export function CreateStrip({
             caption={captionFor(shellReady, "Create a body first")}
             disabled={locked || !shellReady}
             onClick={onShell}
+          />
+          <ToolButton
+            icon={<VerbGlyph verb="draft" />}
+            showLabel
+            label="Draft"
+            shortcut="D"
+            data-testid="new-draft"
+            aria-label={
+              draftReady
+                ? "Draft — taper picked faces for mold release about a neutral plane (D)"
+                : "Draft — create a body first"
+            }
+            caption={captionFor(draftReady, "Create a body first")}
+            disabled={locked || !draftReady}
+            onClick={() => onDraft?.()}
           />
           <ToolButton
             {...withNextStep(
