@@ -97,17 +97,20 @@ and one Fillet feature takes two radii only via "Multiple radius fillet"
     "click edges". Picking needs a second click on PICK EDGES first, and
     the form jumps from the left to the right side of the screen when it
     does.
-11. **Edge picks are diamond markers, not the edges.** You click a marker
-    at an edge's midpoint; the edge itself does not take a click. The back
-    vertical corner needed an orbit to reach its marker. (An earlier note
-    that the view re-framed after the first pick was my driver resizing the
-    window between steps, not the app; retracted.)
+11. **Picking edges fights the camera.** An edge does take a click on the
+    line itself, and it highlights orange on hover, but every edge also
+    carries a diamond marker (100+ on the enclosure), hidden ones included.
+    The view re-frames (zoom to fit) after the first pick of a command, so a
+    second click aimed from the old framing lands on a different edge. I
+    confirmed this on the enclosure within one run, with no window change.
+    The back vertical corner needed an orbit before it could be picked.
 12. **The fillet preview is a thin orange outline,** not a shaded preview of
     the rounded body.
-13. **No black edges on the shaded body.** The model is drawn as shaded
-    faces only, with no edge or silhouette lines, so the plate's top
-    corners and the holes read only by shading. SolidWorks' default is
-    "Shaded with edges"; Fusion's is "Shaded with visible edges only".
+13. **Edges are thin and low-contrast.** Edge lines are drawn, but they are
+    1 px and grey on grey. On a plain or selected (gold) body the plate's
+    top corners and the holes read mostly by shading. SolidWorks defaults to
+    "Shaded with edges" in black, and Fusion to "Shaded with visible edges
+    only".
 
 **Edit 8 -> 10: nothing broke.** Double-click Extrude1 in the tree opened
 "Edit extrude" in place with the later features rolled back and a live
@@ -210,3 +213,134 @@ Chamfer with 5 edges.
 **Edit Ø30 -> Ø32: nothing broke.** Double-click Sketch1, double-click the
 "15" radius, type 16, Finish: all 13 features rebuilt, the cross hole still
 went through, the pattern and chamfers followed (6 gestures).
+
+## Part 3: moulded enclosure half
+
+Spec: a 120 x 80 x 35 block with 1.5° draft on the four sides (neutral
+plane at the top), R6 vertical corners, R3 bottom edges, shelled to 2 mm
+with the top open. Then a 1.5 mm locating lip (118 x 78 R5 outer,
+116 x 76 R4 inner) on the rim, four Ø7 screw bosses to z = 33 at 10 mm from
+the corners, Ø2.5 x 15 blind pilot holes in the bosses, four 1.2 x 12 ribs
+across the floor at x = 30/50/70/90, and R0.5 fillets at the rib roots
+(8 edges).
+
+**Result: modelled, and the geometry is correct.** There are 25 features.
+I checked each stage against an independent build123d script that uses the
+same OCCT operations:
+
+| Stage | Loft | Script |
+| --- | --- | --- |
+| Draft | 329 623.65 | 329 623.65 |
+| R6 / R3 | 328 543.04 / 327 857.29 | same |
+| Shell | 42 906.86 | 42 906.85 |
+| Lip | 43 475.87 (STEP 43 475.89) | 43 476.02 |
+| Bosses | 48 247.95 | 48 248.08 |
+| Holes | 47 953.43 | 47 953.59 |
+| Ribs | 52 248.27 | 52 247.92 |
+| Rib-root fillets | 52 289.95 | 52 289.25 (1.3e-5) |
+
+Final volume is in mm³. The roughly 0.5 mm³ residual is where the R0.5 runs
+into the wall's inner R1; I accepted it.
+
+| Measure | Loft (this run) | Fusion 360 (estimate) | SolidWorks (estimate) |
+| --- | --- | --- | --- |
+| Time | 52 min agent wall clock (machine load 12); ~35 min human estimate | ~12 min | ~12 min |
+| Gestures | 321 logged, ~200 clean | ~90 | ~95 |
+| Steps | 25 features | 11 | 12 |
+| Edit | 4 gestures, nothing broke; lip and bosses did not follow (by design of my sketches) | 3, everything follows if the lip is an offset of projected edges | same |
+
+**Fusion 360 path (estimate):**
+1. Sketch a rectangle with a centre point, then extrude 35.
+2. Apply Draft by picking the top face as the pull direction and the 4 sides.
+3. Fillet R6 and R3 in one Fillet with two radius sets.
+4. Shell with the top face picked.
+5. Sketch the rim and Project/Offset the edge 1 mm and 2 mm, then extrude 1.5.
+6. Sketch 4 points and extrude the bosses, or make one and use a rectangular pattern (2 x 2 in one feature).
+7. Add the pilot holes with Hole at the boss-centre points (multiple points in one feature).
+8. Rib: sketch one line and use the Rib or Web command with a thickness, then pattern it.
+9. Fillet the rib roots with "rule fillet" or with a window/chain select.
+
+**SolidWorks path (estimate):** the same, with Rib (one sketch line and 4
+lines makes all four), Linear Pattern in 2 directions, Hole Wizard at 4
+sketch points, and Convert Entities + Offset for the lip. Its Fillet uses
+"Select all features: rib" through FilletXpert or Feature fillet.
+
+### Blocked, worked around or guessed (enclosure)
+
+1. **Draft is hidden and has no real preview.** It sits in Modify > more,
+   not on the bar. The neutral plane is a datum + offset, not a face pick,
+   so I had to work out "XY offset 35". The side faces were picked by
+   square markers, and the hidden ones needed 2 orbits. The preview is two
+   large protractor gauges, not the drafted body.
+2. **Fillet R6 lost an edge to orbit inertia.** The camera keeps coasting
+   after a drag, so a click made after an orbit lands on whatever is
+   under the cursor by then. Fillet1 got 3 of 4 corners; Edit Fillet1 let
+   me add the 4th.
+3. **Lip needed a hand-drawn sketch.** Project on the offset plane offered
+   dozens of ambiguous markers (floor edges included), and there is no
+   Offset Entities from model edges. I typed two rectangles at absolute
+   coordinates and added 8 sketch fillets (U, two picks, a radius, each).
+   Two picks needed retries because the lines are 9 px apart. In SolidWorks
+   this is Convert Entities + Offset, about 4 gestures.
+4. **A multi-circle sketch cannot be extruded.** Four boss circles in one
+   sketch returned PROFILE_UNSUPPORTED, so I made one boss and patterned it.
+5. **Pattern of a pattern drops the seed, and there is no 2D pattern.**
+   Pattern2 ("repeat Pattern1 in +Y") copied only Pattern1's copy, leaving
+   3 bosses, not 4. The form says so ("Repeats Pattern1 at every
+   placement"), but nothing on screen showed a boss was missing. I saw it
+   only because the Hole tool offered 3 boss-top faces. A Pattern3 of
+   Extrude3 fixed it. A pattern takes one source and one direction; there
+   is no second direction or multi-feature source.
+6. **Single-clicking a tree row opens Edit, and a keystroke then goes into
+   the form.** I clicked Extrude3 to make it the pattern source; it opened
+   "Edit extrude" with the distance field focused, so the "p" I pressed for
+   Pattern was typed into the distance ("Parameter 'p' not found"). Esc
+   recovered it. In SolidWorks a single click selects, and Edit Feature is
+   a context command.
+7. **Hole takes one point per feature and forgets its settings.** It
+   reopens at Ø6 / Through all every time, so the four pilot holes took
+   four Hole features (6 gestures each). The face's coordinates are now
+   reported from the part origin ("Centre of face (10, 10, 33 mm)"), which
+   is better than the face-centre origin seen on the bracket.
+8. **The Hole shortcut missed once after a create.** Pressing O right after
+   Enter-to-create did not open Hole, so the "2.5" I typed next went to the
+   view shortcuts: 2 = top, 5 = perspective. The click that followed
+   started a sketch prompt on the boss face.
+9. **The sketch on an offset plane frames the plane, not the part.** The
+   rib sketch on XY+2 opened zoomed to the plane's 100 mm square with
+   most of the enclosure off screen.
+10. **Rib-root fillets: the worst 15 minutes of the benchmark.** By rule
+    offers only "all edges" or "parallel to X/Y/Z", with no rule such as
+    "edges between this feature and the body". In Pick Edges the view shows
+    100+ diamond markers. The rib floor edges sit under the rib top edges in
+    plan, and the edges nearest each wall hide behind the lip at moderate
+    angles. It took three Fillet features and about 10 orbits. Three more
+    problems:
+    - The view re-framed after the first pick, which moved the target
+      under my second click.
+    - Clicks made right after an orbit were ignored while the camera
+      coasted.
+    - A "3" pressed for the right view went into the focused on-canvas
+      radius tag and set R3, while the panel still showed 0.5.
+11. **Picking a lip edge instead of a rib root made wrong geometry
+    silently.** Twice the "bottom of the rib face" click took the lip's
+    edge, which is 1-2 px away. Each time the fillet then ran around the
+    whole lip loop via tangent propagation. Fillet4 removed about 20 mm³ of
+    lip instead of adding root fillets. The only signals were the volume
+    going down and an orange line far from where I clicked. Edit Fillet4
+    and clicking the marker again un-picked it.
+12. **Enter does not create Fillet after a viewport pick.** You have to
+    click CREATE (same as on the bracket).
+
+**Edit length 120 -> 130: nothing broke.** I double-clicked Sketch1,
+double-clicked the 120 and typed 130, then clicked Finish. All 25
+features rebuilt with no warning, including the 8 picked rib-root edges.
+The volume was 55 143.62 against a script with the lip and bosses held
+where they were drawn: 55 143.34. As expected, the lip (118 x 78, typed
+absolute) and the right-hand bosses (x = 110) did not follow the new
+length. The lip now stops 10 mm short of the right wall (screenshot 06).
+A SolidWorks user would have built the lip from Convert Entities + Offset
+and the bosses from dimensions to the edges, and both would follow; Loft
+gave me no quick way to make those references.
+
+![Enclosure after the 120 -> 130 edit](../screenshots/benchmark-2026-12/06-enclosure-finished-after-edit-130.png)
