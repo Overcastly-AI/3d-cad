@@ -378,6 +378,14 @@ One line each. The founder triages weekly; most are closed without work.
 - FIT-2X-SLOW: at deviceScaleFactor 2 under a loaded runner a fit in the sketch never settled in 20 s; the 2x shot refresh of the lip spec times out before its fifth shot.
 - LOFT-SCRIPT-OFFSET: loft-script's sketch API has no offset() for the new constraint.
 
+- PATTERN-GRID-SOURCES: a pattern's sources are features only; bodies and faces as sources (SolidWorks' Bodies to Pattern / Faces to Pattern) need a kernel tool-recording path first.
+- PATTERN-GRID-GHOSTS: a `features`-scoped grid still ghosts the whole BODY's silhouette at each instance (the CRAFT-11 known limit); the instance marks are right, the outlines are not.
+- PATTERN-GRID-RING-GHOSTS: a circular pattern has marks but no ghosts; a rotated silhouette is the missing piece.
+- PATTERN-GRID-CYL-SIG: a `cylinder_face` axis ref matches on axis line + radius; editing the bore's diameter re-resolves, moving the bore makes the pattern `subshape_unresolved` (no adjacency tier like edges have).
+- PATTERN-SEED-NOTICE: saved docs with a pattern/mirror of a pattern/mirror now rebuild with the seed added, silently; a one-time notice on open is wanted.
+- PATTERN-SKIP-INDEX: skip is keyed by index, so a skip past the count is ignored and flip/symmetric moves a skipped instance to the other side; the dialog should say so.
+- PATTERN-AXIS-OWNER: a `cylinder_face` axis resolves against the active body, while an edge axis resolves against its owner body.
+- PATTERN-NESTED-CAP: nested features-scope patterns compound their placed tools per level; cap the total placed tools, not only each level's count.
 - NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.
 - NAMES-MORE-TYPES: InstanceName, FolderName, SheetName and VersionName do not refuse the names rule's characters yet (stored ones are already cleaned on read by `documents.db.StoredName`).
 - NAMES-LOFT-HASH: a named version whose stored tree holds a pre-rule name exports cleaned, so re-importing that .loft reports the version as hand-edited (tree_sha256 differs).
