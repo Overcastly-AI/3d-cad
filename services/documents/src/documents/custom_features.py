@@ -27,7 +27,7 @@ import contextvars
 import threading
 import uuid
 from collections import OrderedDict
-from collections.abc import Generator, Iterable, Mapping, Sequence
+from collections.abc import Generator, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, cast
@@ -134,6 +134,25 @@ async def list_plugins(owner_id: Principal) -> PluginCatalog:
 # --- reading stored rows -----------------------------------------------------------
 
 
+def load_inputs(row: db.Feature) -> AuthoredEnvelope:
+    """``load_feature(row)[0]`` without a custom row's stored expansion: its
+    pin, inputs and formulas, which is all that hosting, picking and its
+    references read (:func:`custom_references`). A deck's 95 members are
+    nearly all the cost of loading it, and an Update all loads every row
+    once per feature it updates (PLUGIN-UPDATE-OFFLOOP)."""
+    params = row.params
+    if row.type != "custom" or "expansion" not in params:
+        return load_feature(row)[0]
+    bare = db.Feature(
+        type=row.type,
+        param_version=row.param_version,
+        params={key: value for key, value in params.items() if key != "expansion"},
+        suppressed=row.suppressed,
+        expressions=row.expressions,
+    )
+    return load_feature(bare)[0]
+
+
 def stored_members(params: Mapping[str, Any]) -> list[dict[str, Any]]:
     """A custom row's stored expansion, as raw JSON (no validation)."""
     members = params.get("expansion")
@@ -194,23 +213,83 @@ def is_body_affecting(row: db.Feature) -> bool:
     return bool(row_types(row) & BODY_AFFECTING_FEATURE_TYPES)
 
 
+class _Earlier(Mapping[uuid.UUID, AuthoredEnvelope]):
+    """Every row's envelope by id, and every stored member's by member id,
+    each row loaded only when one of its keys is read (PLUGIN-UPDATE-OFFLOOP).
+
+    The keys and their order are the eager dict's: each row's id, then its
+    members' ids as stored. A deck reads nothing before it and a roof only
+    the walls it picks, where loading every earlier row (a deck's 95 members
+    each) once per feature made an Update all quadratic in the tree. A row
+    is loaded at most once per mapping, as the eager dict loaded it."""
+
+    def __init__(
+        self,
+        rows: Sequence[db.Feature],
+        overrides: Mapping[uuid.UUID, AuthoredEnvelope],
+        parameters: Mapping[str, Quantity],
+    ) -> None:
+        self._rows = {row.id: row for row in rows}
+        self._overrides = overrides
+        self._parameters = parameters
+        self._loaded: dict[uuid.UUID, AuthoredEnvelope] = {}
+        #: Each key -> the row it is read from, in the eager dict's order.
+        self._owner: dict[uuid.UUID, uuid.UUID] = {}
+        for row in rows:
+            self._owner[row.id] = row.id
+            for member in self._member_ids(row):
+                self._owner[member] = row.id
+
+    def _member_ids(self, row: db.Feature) -> list[uuid.UUID]:
+        """*row*'s member ids, read from its stored JSON without validating
+        it; an override, or stored ids that do not read so, is loaded now
+        (raising as the eager read did)."""
+        if row.id not in self._overrides and row.type == "custom":
+            try:
+                return [uuid.UUID(str(m["id"])) for m in stored_members(row.params)]
+            except (KeyError, TypeError, ValueError, AttributeError):
+                pass
+        elif row.id not in self._overrides:
+            return []
+        return self._load(row.id)
+
+    def _load(self, row_id: uuid.UUID) -> list[uuid.UUID]:
+        """Load *row_id* (its override, or its stored row) and its members;
+        the members' ids."""
+        envelope = self._overrides.get(row_id) or load_feature(self._rows[row_id])[0]
+        self._loaded[row_id] = _as_plugins_see(envelope, self._parameters)
+        members: list[uuid.UUID] = []
+        if isinstance(envelope, CustomFeature):
+            for member in envelope.params.expansion or []:
+                self._loaded[member.id] = member.feature
+                members.append(member.id)
+        return members
+
+    def __getitem__(self, key: uuid.UUID) -> AuthoredEnvelope:
+        if key not in self._loaded:
+            self._load(self._owner[key])
+        return self._loaded[key]
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._owner
+
+    def __iter__(self) -> Iterator[uuid.UUID]:
+        return iter(self._owner)
+
+    def __len__(self) -> int:
+        return len(self._owner)
+
+
 def _earlier_from_rows(
     rows: Sequence[db.Feature],
     overrides: Mapping[uuid.UUID, AuthoredEnvelope] | None = None,
     parameters: Mapping[str, Quantity] | None = None,
-) -> dict[uuid.UUID, AuthoredEnvelope]:
-    """Every row's envelope by id, and every stored member's by member id.
-    *overrides* replaces a row's stored envelope (a write not yet stored).
-    A sketch is handed over with its dimension formulas resolved against
-    *parameters* (:func:`_as_plugins_see`)."""
-    earlier: dict[uuid.UUID, AuthoredEnvelope] = {}
-    for row in rows:
-        envelope = (overrides or {}).get(row.id) or load_feature(row)[0]
-        earlier[row.id] = _as_plugins_see(envelope, parameters or {})
-        if isinstance(envelope, CustomFeature):
-            for member in envelope.params.expansion or []:
-                earlier[member.id] = member.feature
-    return earlier
+) -> Mapping[uuid.UUID, AuthoredEnvelope]:
+    """Every row's envelope by id, and every stored member's by member id,
+    loaded as read (:class:`_Earlier`). *overrides* replaces a row's stored
+    envelope (a write not yet stored). A sketch is handed over with its
+    dimension formulas resolved against *parameters* (:func:`_as_plugins_see`)."""
+    return _Earlier(rows, overrides or {}, parameters or {})
 
 
 def _as_plugins_see(
@@ -485,7 +564,7 @@ def check_referenced_members(
     for row in sorted(rows, key=lambda r: r.order_index):
         if row.order_index <= stored.order_index:
             continue
-        for reference in authored_references(load_feature(row)[0]):
+        for reference in authored_references(load_inputs(row)):
             target = reference.ref.feature_id
             if target not in old:
                 continue
@@ -630,7 +709,7 @@ def stored_host_id(row: db.Feature) -> uuid.UUID | None:
     if row.type != "custom":
         return None
     try:
-        return host_id(load_feature(row)[0])
+        return host_id(load_inputs(row))
     except ValidationError:
         return None
 
@@ -655,7 +734,7 @@ class Hosts:
             if envelope is None:
                 if stored_host_id(row) is None:
                     continue
-                envelope = load_feature(row)[0]
+                envelope = load_inputs(row)
             host = host_id(envelope)
             if host is not None and isinstance(envelope, CustomFeature):
                 self._by_host.setdefault(host, []).append((row, envelope))
@@ -733,7 +812,7 @@ def pickers_of(rows: Sequence[db.Feature], feature_id: uuid.UUID) -> list[uuid.U
     for row in sorted(rows, key=lambda r: r.order_index):
         if row.type != "custom" or row.suppressed or row.id == feature_id:
             continue
-        envelope = load_feature(row)[0]
+        envelope = load_inputs(row)
         if isinstance(envelope, CustomFeature) and any(
             ref.ref.feature_id == feature_id for ref in custom_references(envelope)
         ):
