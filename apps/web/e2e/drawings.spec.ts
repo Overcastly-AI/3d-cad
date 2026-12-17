@@ -599,12 +599,15 @@ test("author a point-to-point linear between two picked vertices", async ({
   await page.keyboard.press("Enter");
 
   // The re-evaluate measures the model-true distance between the two vertices
-  // and stamps it (a plain linear value, three decimals) on the sheet.
+  // and stamps it (a plain linear value, ISO 129 default text) on the sheet.
   const stamped = page.locator(
     '[data-testid="drawing-dimension"][data-dimension-type="linear"]',
   );
   await expect(stamped).toHaveCount(1, { timeout: 30_000 });
-  await expect(stamped).toHaveAttribute("data-dimension-value", /^\d+\.\d{3}$/);
+  await expect(stamped).toHaveAttribute(
+    "data-dimension-value",
+    /^\d+(\.\d{1,2})?$/,
+  );
   await expect(
     page.locator('[data-testid="dimension-row"][data-dimension-type="linear"]'),
   ).toHaveCount(1);

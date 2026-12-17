@@ -291,23 +291,29 @@ def _compose_view(
                 # Its value is an obstacle, its lines are ink: the next dimension
                 # may cross a witness line (drafters do) but never a value.
                 taken.append(dimension_text_rect(dim))
-                ink += [
-                    (Vec2(ln.x1, ln.y1), Vec2(ln.x2, ln.y2)) for ln in dim.lines
-                ]
-        # The caption goes under everything the view carries (DRAWINGS-DRAFTER): a
-        # dimension placed below the part pushes "FRONT" down rather than being
-        # printed through it.
+                ink += [(Vec2(ln.x1, ln.y1), Vec2(ln.x2, ln.y2)) for ln in dim.lines]
+        # The caption steps under a dimension printed where it would sit
+        # (DRAWINGS-DRAFTER): a value placed below the part pushes "FRONT" down
+        # rather than being printed through it. Only one the caption actually
+        # meets moves it: a value dragged far below (onto another view) does not
+        # drag the caption, and with it this view's frame, across that view.
         caption_half = view_caption_half_width(VIEW_LABEL[projection].upper())
-        for dim in dims:
-            if not isinstance(dim, ComposedMeasuredDimension):
-                continue
-            box = dimension_bounds(dim)
+        boxes = sorted(
+            (
+                dimension_bounds(d)
+                for d in dims
+                if isinstance(d, ComposedMeasuredDimension)
+            ),
+            key=lambda b: b.min_y,
+        )
+        for box in boxes:
             if (
-                box.max_y > anchor_svg_y + below_mm
+                box.min_y < label_y + _CAPTION_GAP_MM
+                and box.max_y > label_y - _VIEW_LABEL_MM - _CAPTION_GAP_MM
                 and box.min_x < anchor_svg_x + caption_half
                 and box.max_x > anchor_svg_x - caption_half
             ):
-                label_y = max(label_y, box.max_y + _VIEW_LABEL_MM + _CAPTION_GAP_MM)
+                label_y = box.max_y + _VIEW_LABEL_MM + _CAPTION_GAP_MM
         # Lost / unplaceable dimensions fall back to the view centre; stack them so
         # their captions never print over one another (QA-DRAWING-DIMS-DURABLE).
         dims = stack_dimension_errors(dims)
