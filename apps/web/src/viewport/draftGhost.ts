@@ -17,7 +17,7 @@
  * drawn mesh, in the kernel's frame; the scene's frame is converted at the
  * edges of this function.
  */
-import { BufferGeometry, Float32BufferAttribute } from "three";
+import { BufferGeometry, Float32BufferAttribute, Vector3 } from "three";
 
 import type { PlanarFaceSignature } from "../api/parts";
 import {
@@ -87,6 +87,11 @@ export function buildDraftGhost(
   if (position === undefined || faces.length === 0 || angleDeg === 0) {
     return null;
   }
+  // A taper that carries a point further than the body is across has folded
+  // the drafted walls through each other: the kernel refuses that draft
+  // (`draft_failed`), so the honest preview is none rather than a spike.
+  body.computeBoundingBox();
+  const reach = body.boundingBox?.getSize(new Vector3()).length() ?? 0;
   const moved = new Float32Array(position.count * 3);
   let count = 0;
   for (let i = 0; i < position.count; i += 1) {
@@ -97,6 +102,12 @@ export function buildDraftGhost(
     ]) as V3;
     const drafted = draftPoint(occt, faces, neutral, angleDeg);
     if (drafted.some((value, axis) => value !== occt[axis])) count += 1;
+    const travel = Math.hypot(
+      drafted[0] - occt[0],
+      drafted[1] - occt[1],
+      drafted[2] - occt[2],
+    );
+    if (travel > reach) return null;
     const scene = occtToSceneTuple(drafted);
     moved[i * 3] = scene[0];
     moved[i * 3 + 1] = scene[1];

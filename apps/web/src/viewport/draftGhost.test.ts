@@ -57,6 +57,15 @@ describe("buildDraftGhost", () => {
     expect((bb?.max.x ?? 0) - (bb?.min.x ?? 0)).toBeCloseTo(40, 4);
   });
 
+  it("shows nothing once the taper folds the walls past the body", () => {
+    // 85 deg on a 20 mm wall moves its top edge 20 * tan(85) = 229 mm, far
+    // past the 60 mm diagonal: the kernel refuses that draft.
+    const box = new BoxGeometry(40, 20, 40);
+    const [cx, cy, cz] = occtToSceneTuple([20, 20, 10]);
+    box.translate(cx, cy, cz);
+    expect(buildDraftGhost(box, SIDES, XY, 85)).toBeNull();
+  });
+
   it("shows nothing at zero angle or with no faces", () => {
     const box = new BoxGeometry(1, 1, 1);
     expect(buildDraftGhost(box, SIDES, XY, 0)).toBeNull();

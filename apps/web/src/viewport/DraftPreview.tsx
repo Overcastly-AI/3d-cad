@@ -5,7 +5,8 @@
  * Drawn the way the extrude ghost is: an X-ray (`depthTest: false`), because a
  * positive draft moves the walls INTO the body, where a depth-tested ghost
  * would be hidden by the very material it is about to remove. It takes no
- * pointer: the picks stay on the real faces underneath.
+ * pointer: the picks stay on the real faces underneath, and it does not
+ * steer the camera (see the group's tag below).
  */
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
@@ -14,6 +15,7 @@ import { EdgesGeometry, LineBasicMaterial, MeshMatcapMaterial } from "three";
 import type { PlanarFaceSignature } from "../api/parts";
 import { buildDraftGhost, type DraftGhostNeutral } from "./draftGhost";
 import { extrudeGhostAppearance } from "./extrudeGhost";
+import { ANNOTATION_LAYER } from "./instruments";
 import { usePartViewStore } from "./partView";
 import { useViewportPickStamp } from "./pickStamp";
 import { studioMatcap } from "./studioMatcap";
@@ -81,7 +83,14 @@ export function DraftPreview({ faces, neutral, angleDeg }: DraftPreviewProps) {
 
   if (ghost === null || edges === null) return null;
   return (
-    <group name="draft-ghost" userData={{ draftGhost: true }}>
+    // An ANNOTATION to the command layer's framing: the ghost changes on every
+    // step of a gauge drag, and a proposal box that grew with it would re-fit
+    // the camera mid-drag and slide the grip out from under the pointer. The
+    // drafted body stays inside the body it drafts, so it never needs framing.
+    <group
+      name="draft-ghost"
+      userData={{ ...ANNOTATION_LAYER, draftGhost: true }}
+    >
       <mesh geometry={ghost} material={surface} raycast={noRaycast} />
       <lineSegments geometry={edges} material={line} raycast={noRaycast} />
     </group>
