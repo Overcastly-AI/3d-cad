@@ -452,3 +452,115 @@ Against SolidWorks mates, it lacks:
 
 Also, the shortcut E after a sketch save did not open Extrude the first time
 in the bolt part, the same one-time shortcut miss as O on the enclosure.
+
+## Top 15 gaps, ranked by "would make a SolidWorks user close the tab"
+
+Size: S = days, M = 1-2 weeks, L = a month or more.
+
+1. **Picking in a busy model is a fight (L).**
+   - What the engineer sees: 100+ markers, near-coincident edges 1-2 px
+     apart, hidden markers that cannot be picked, a re-frame after the
+     first pick, and an orbit that coasts and eats clicks. The rib roots
+     took 15 minutes and three Fillet features.
+   - What Fusion/SW do: highlight under the cursor, Select Other (SW) or
+     click-and-hold (Fusion) to cycle through what is behind, a filter
+     bar, a camera that stops when the mouse stops, and no re-framing.
+2. **Wrong-edge picks produce wrong geometry silently (M).**
+   - What the engineer sees: a concave/convex mix-up on the shaft chamfer,
+     and the enclosure lip filleted round its whole loop instead of a rib
+     root. Neither was flagged.
+   - What Fusion/SW do: a shaded fillet/chamfer preview on the real body,
+     and the picked-edge list named and highlighted in the dialog.
+3. **A sketch with several closed loops cannot be extruded or revolved
+   (M).**
+   - What the engineer sees: four boss circles, or two grooves, return
+     PROFILE_UNSUPPORTED, and the revolve error says "extrude".
+   - What Fusion/SW do: every closed region is selectable; all are used
+     by default.
+4. **No Offset/Convert Entities from model edges (M).**
+   - What the engineer sees: the lip was retyped by hand with 8 sketch
+     fillets and does not follow a size change. Project offered dozens of
+     ambiguous markers.
+   - What Fusion/SW do: SW has Convert Entities + Offset Entities (chain
+     select); Fusion has Project + Offset. Both are about 4 clicks and stay
+     associative.
+5. **Typed line entry changes meaning after the first segment (S).**
+   - What the engineer sees: segments 2 and later read as absolute X/Y, so
+     the shaft profile came out as garbage until I retyped it all in
+     absolute coordinates.
+   - What Fusion/SW do: length + angle (or relative ΔX/ΔY) throughout,
+     with automatic H/V.
+6. **No feature-aware fillet selection (M).**
+   - What the engineer sees: "by rule" offers only all edges or edges
+     parallel to X/Y/Z.
+   - What Fusion/SW do: rule fillet between features or faces (Fusion),
+     FilletXpert / "select all rib edges", a window select, and Tangent /
+     Loop select.
+7. **No 2D or multi-source pattern, and pattern-of-pattern drops the seed
+   (S).**
+   - What the engineer sees: a 2 x 2 boss grid took 3 patterns, and the
+     first try left a boss out with no visible warning.
+   - What Fusion/SW do: Rectangular pattern in 2 directions; multiple
+     features or bodies as the source.
+8. **Drawings: dimensions are not drafter-grade (L).**
+   - What the engineer sees: 3 of 6 clicks dimensioned; a segment-length
+     90 instead of the 100 overall; auto-placed text on top of the
+     geometry; 3 decimals; no hole callouts or tolerances; a title block
+     that cannot be edited.
+   - What Fusion/SW do: model items, ordinate/baseline dimensions, hole
+     callouts, tolerance/precision per dimension, and template title
+     blocks linked to part properties.
+9. **Drawing sections only on origin planes (M).**
+   - What the engineer sees: the bracket's section cut its edge, not the
+     bore; the section lands on its own sheet with no cutting line.
+   - What Fusion/SW do: draw a section line anywhere on a parent view
+     (through a hole centre), with arrows and the A-A label.
+10. **Digit keys collide with focused fields (S).**
+    - What the engineer sees: "4" set an extrude to 1.54; "3" set a fillet
+      to R3 through the on-canvas tag while the panel still said 0.5;
+      "2.5" typed after a missed O moved the camera.
+    - What Fusion/SW do: view keys apply only when the canvas has focus,
+      and the on-canvas value box is focused only when the user clicks
+      it.
+11. **No section view or appearances in the part (M).**
+    - What the engineer sees: no way to look inside the enclosure to check
+      the ribs or the hole depth, and every part is the same grey.
+    - What Fusion/SW do: Section Analysis / Section View on any plane or
+      face, and per-body/face appearances.
+12. **No fully-defined colouring; positions are typed, not dimensioned
+    (S).**
+    - What the engineer sees: under-defined geometry looks the same as
+      fully defined; the grooves, keyway and bosses did not follow the
+      edit.
+    - What Fusion/SW do: blue/black (SW) or blue/black-with-lock (Fusion)
+      in every sketch.
+13. **Feature dialogs: Enter, defaults and placement (S).**
+    - What the engineer sees: Enter does not create after a viewport pick.
+      Fillet opens on "all edges", and its form jumps sides. Hole forgets
+      Ø/depth and takes one point. A single click on a tree row opens Edit
+      with a field focused. The shortcut missed once after a create, for
+      O and for E.
+    - What Fusion/SW do: Enter/OK after any pick, edge-pick as the
+      default, multi-point Hole, and single-click to select.
+14. **No command search or shortcut sheet (S).**
+    - What the engineer sees: Ctrl+K and Shift+? do nothing, and Draft is
+      buried in Modify > more.
+    - What Fusion/SW do: S-key / command search in both, plus a
+      customisable shortcut list.
+15. **Thin, low-contrast edges and no box select (S).**
+    - What the engineer sees: the model reads as a grey blob at a glance,
+      and there is no window select in the part or the sketch.
+    - What Fusion/SW do: black edges by default, and window/lasso select
+      everywhere.
+
+## Proposed scorecard grades (do not apply without the founder)
+
+| Area | Was | Proposed | Evidence (this run) |
+| --- | --- | --- | --- |
+| Sketching and constraints | ➖ | ❌ | No multi-loop profiles, no Offset/Convert from model edges, typed line chain misreads after segment 1, no fully-defined colouring. |
+| Part modelling | ➖ | ➖ | All three parts modelled and every stage matched an OCCT script; but no Through All, no 2D pattern, Draft has no real preview. |
+| Selection and picking | ❌ | ❌ | Rib-root fillets: 15 min, 3 features, two silent wrong picks; re-frame after first pick; orbit coast eats clicks. |
+| Assemblies | ➖ | ➖ | Joint on hole centres seated a bolt first time, 0 DOF, clash-free, centroid checks; no concentric-on-face default or fasteners. |
+| Drawings | ➖ | ❌ | 3 of 6 dimension clicks worked, overall size reads 90 not 100, sections only on origin planes, title block not editable. |
+| Workspace and documents | ➖ | ➖ | Registers, timeline rollback, rename/suppress/reorder good; no command search, no section view or appearances in the part. |
+| Performance on real parts | ❌ | ❌ | Not measured here; 25-feature enclosure rebuilt in seconds, but the host was at load 12 (other builders). |
