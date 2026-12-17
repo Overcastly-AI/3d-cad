@@ -87,3 +87,34 @@ EXTRUDE_EXTENT_FIELD: Any = Field(
     "the last four. Not combinable with the legacy twist (422). `one_side` is "
     "not serialized, so stored rows stay byte-identical.",
 )
+
+
+def _is_none(value: object) -> bool:
+    """``exclude_if`` predicate: an absent ``to_face`` is not serialized."""
+    return value is None
+
+
+#: ``ExtrudeParamsV1.to_face``.
+TO_FACE_FIELD: Any = Field(
+    default=None,
+    exclude_if=_is_none,
+    description='With `extent: "to_face"` (required then, refused '
+    "otherwise): the plane the extrude runs to, as an origin datum plane, "
+    "an earlier `datum` feature or a picked planar face (the midplane "
+    "side's forms). A picked face is taken as its whole plane, as Fusion "
+    "extends faces and Onshape takes a planar face's plane. Absent is not "
+    "serialized.",
+)
+
+
+def check_extent(extent: str, operation: str, to_face: object) -> None:
+    """Refuse the extent combinations no CAD package builds (a 422).
+
+    Through All has nothing to go through on an add (Fusion and SolidWorks
+    offer it for cuts only), and ``to_face`` is the target of the To Face
+    extent and nothing else, so a stored row cannot carry a dangling one.
+    """
+    if extent in CUT_ONLY_EXTENTS and operation != "cut":
+        raise ValueError(f"extent {extent} is for a cut only")
+    if (extent == "to_face") != (to_face is not None):
+        raise ValueError("to_face is required with extent to_face, and only with it")

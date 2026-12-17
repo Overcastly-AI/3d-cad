@@ -29,6 +29,7 @@ from pydantic import (
     model_validator,
 )
 
+from loft_wire import extrude_extent as extents
 from loft_wire.body_names import BodyName, BodyNameList
 from loft_wire.body_types import (
     BASE_BODY_AFFECTING_FEATURE_TYPES as BASE_BODY_AFFECTING_FEATURE_TYPES,
@@ -48,11 +49,6 @@ from loft_wire.export_names import (
 )
 from loft_wire.export_names import DocumentName as DocumentName
 from loft_wire.export_names import document_slug as document_slug
-from loft_wire.extrude_extent import (
-    CUT_ONLY_EXTENTS,
-    EXTRUDE_EXTENT_FIELD,
-    ExtrudeExtent,
-)
 from loft_wire.feature_expressions import (
     EXPRESSIONS_FIELD,
     STRIP_EXPRESSIONS,
@@ -593,17 +589,8 @@ class ExtrudeParamsV1(BaseModel):
     distance_mm: float = Field(gt=0, description="Extrusion depth (mm)")
     operation: Literal["add", "cut"]
     direction: Literal["normal", "reverse"] = "normal"
-    extent: ExtrudeExtent = EXTRUDE_EXTENT_FIELD
-    to_face: MidplaneSide | None = Field(
-        default=None,
-        exclude_if=_is_none,
-        description='With `extent: "to_face"` (required then, refused '
-        "otherwise): the plane the extrude runs to, as an origin datum plane, "
-        "an earlier `datum` feature or a picked planar face (the midplane "
-        "side's forms). A picked face is taken as its whole plane, as Fusion "
-        "extends faces and Onshape takes a planar face's plane. Absent is not "
-        "serialized.",
-    )
+    extent: extents.ExtrudeExtent = extents.EXTRUDE_EXTENT_FIELD
+    to_face: MidplaneSide | None = extents.TO_FACE_FIELD
     merge: bool = MERGE_FIELD
     twist_angle_deg: float | None = _twist_angle_field(
         "DEPRECATED, read-only legacy: kept so stored extrudes load and "
@@ -662,18 +649,7 @@ class ExtrudeParamsV1(BaseModel):
 
     @model_validator(mode="after")
     def _extent_fits(self) -> Self:
-        """Refuse the extent combinations no CAD package builds (422).
-
-        Through All has nothing to go through on an add (Fusion and SolidWorks
-        offer it for cuts only), and ``to_face`` is the target of the To Face
-        extent and nothing else, so a stored row cannot carry a dangling one.
-        """
-        if self.extent in CUT_ONLY_EXTENTS and self.operation != "cut":
-            raise ValueError(f"extent {self.extent} is for a cut only")
-        if (self.extent == "to_face") != (self.to_face is not None):
-            raise ValueError(
-                "to_face is required with extent to_face, and only with it"
-            )
+        extents.check_extent(self.extent, self.operation, self.to_face)
         return self
 
     @property
@@ -2500,6 +2476,17 @@ class FeatureReference:
 _SKETCH_TYPES = frozenset({"sketch", "sketch_3d"})
 
 
+def _side_references(slot: str, side: MidplaneSide | None) -> list[FeatureReference]:
+    """A midplane side's slot rule: an origin plane has no ref, an earlier
+    ``datum`` is FeatureRef -> {datum}, a picked planar face SubshapeRef ->
+    body-affecting types (the on_face rule)."""
+    if isinstance(side, FeatureRef):
+        return [FeatureReference(slot, side, frozenset({"datum"}))]
+    if isinstance(side, SubshapeRef):
+        return [FeatureReference(slot, side, BODY_AFFECTING_FEATURE_TYPES)]
+    return []
+
+
 def _path_references(path: list[PathSegment]) -> list[FeatureReference]:
     """A pipe's or along-path datum's picked curves: a sketch curve depends on
     its sketch, a model edge on the body-affecting feature it names."""
@@ -2549,20 +2536,8 @@ def feature_references(feature: FeatureEnvelope) -> tuple[FeatureReference, ...]
                         )
                     )
                 case DatumMidplaneParams():
-                    for slot, side in (
-                        ("a", feature.params.a),
-                        ("b", feature.params.b),
-                    ):
-                        if isinstance(side, FeatureRef):
-                            references.append(
-                                FeatureReference(slot, side, frozenset({"datum"}))
-                            )
-                        elif isinstance(side, SubshapeRef):
-                            references.append(
-                                FeatureReference(
-                                    slot, side, BODY_AFFECTING_FEATURE_TYPES
-                                )
-                            )
+                    references.extend(_side_references("a", feature.params.a))
+                    references.extend(_side_references("b", feature.params.b))
                 case DatumAngleParams():
                     # A plane at an angle: its LINE is a sketch line (the
                     # sketch's FeatureRef -> {sketch}), a picked edge
@@ -2578,16 +2553,7 @@ def feature_references(feature: FeatureEnvelope) -> tuple[FeatureReference, ...]
                             FeatureReference("line", line, BODY_AFFECTING_FEATURE_TYPES)
                         )
                     side = feature.params.reference
-                    if isinstance(side, FeatureRef):
-                        references.append(
-                            FeatureReference("reference", side, frozenset({"datum"}))
-                        )
-                    elif isinstance(side, SubshapeRef):
-                        references.append(
-                            FeatureReference(
-                                "reference", side, BODY_AFFECTING_FEATURE_TYPES
-                            )
-                        )
+                    references.extend(_side_references("reference", side))
                 case DatumAlongPathParams():
                     references.extend(_path_references([feature.params.path]))
                 case DatumOffsetParams():
@@ -2645,17 +2611,9 @@ def feature_references(feature: FeatureEnvelope) -> tuple[FeatureReference, ...]
                 )
             )
             # An extrude's To Face target takes the midplane side's forms and
-            # rules: an earlier `datum` feature, or a picked planar face of a
-            # body-affecting feature's result (EXTRUDE-EXTENTS).
+            # rules (EXTRUDE-EXTENTS).
             target = getattr(feature.params, "to_face", None)
-            if isinstance(target, FeatureRef):
-                references.append(
-                    FeatureReference("to_face", target, frozenset({"datum"}))
-                )
-            elif isinstance(target, SubshapeRef):
-                references.append(
-                    FeatureReference("to_face", target, BODY_AFFECTING_FEATURE_TYPES)
-                )
+            references.extend(_side_references("to_face", target))
         case SweepFeature():
             # Two sketch refs: the closed PROFILE and the open PATH wire (design
             # §4.3). Both resolve to earlier sketch features (the path is a whole
