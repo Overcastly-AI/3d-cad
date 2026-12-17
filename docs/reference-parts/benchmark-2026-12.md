@@ -344,3 +344,111 @@ and the bosses from dimensions to the edges, and both would follow; Loft
 gave me no quick way to make those references.
 
 ![Enclosure after the 120 -> 130 edit](../screenshots/benchmark-2026-12/06-enclosure-finished-after-edit-130.png)
+
+## First ten minutes as a SolidWorks user
+
+Grades: **good** = present and good, **rough** = present but rough,
+**missing**. Evidence is from the three part runs above unless noted.
+
+| Item | Grade | Evidence |
+| --- | --- | --- |
+| Shaded model, lighting | good | Clean shading, soft shadow, ortho/persp toggle (screenshot 01). |
+| Edges and silhouettes | rough | 1 px grey edges, faint on grey and on the gold selection colour; no black "shaded with edges" mode. |
+| Section view in the part | missing | No section/cut-plane tool in the part workspace (searched toolbar labels); only drawings have sections. |
+| Appearances / colours | missing | Material sets mass only; no per-body or per-face colour. |
+| View cube | good | Present, clickable, with named standard views on 0-4 and ortho/persp on 5. |
+| Zoom to fit | good | Button and the 0 key. |
+| Normal-to | missing | No "normal to face/sketch" command; entering a sketch reorients, but on an offset plane it frames the plane, not the part. |
+| Orbit feel | rough | Orbit is trackball-like and keeps coasting for seconds; clicks during the coast are ignored or land on a different entity. |
+| Hover highlight | good | The edge or face under the cursor lights orange before you click. |
+| Face / edge picks | rough | Lines and faces take clicks, but 100+ diamond/square markers clutter dense parts; hidden markers cannot be picked, and edges 1-2 px apart cannot be told apart. |
+| Loop / tangent / chain select | rough | Fillet propagates along tangent chains automatically (good on the R3 bottom, bad when it ran a mis-pick round the whole lip). No explicit loop select. |
+| Selection filters | missing | No face/edge/vertex filter toolbar. Fillet "by rule" offers only all edges or edges parallel to X/Y/Z. |
+| Box / window select | missing | Not in the part (drag orbits); not found in the sketch either. |
+| Sketch inference lines | rough | Snap to points and grid (G); I saw no dashed alignment lines to other geometry. |
+| Auto-constraints | rough | A typed rectangle gets H/V and coincident; a typed line chain does not get H/V. |
+| Dimension as you draw | good | Rectangle W/H, circle diameter and line length/angle can be typed while drawing. |
+| Trim / extend / offset / mirror | rough | Sketch Modify has six tools and I used sketch fillet (U). I did not exercise the others; there is no Offset Entities from model edges, which is what blocked the lip. |
+| Fully-defined colouring | missing | Under-defined and fully defined geometry look the same; only a "DOF 0" readout. |
+| Live preview | rough | Extrude has a shaded preview with drag arrow and on-canvas value; Fillet shows an outline; Draft shows protractor gauges, not the body. |
+| Drag handles | rough | Extrude only. |
+| Edit in place with rollback | good | Double-click a feature or sketch; later features roll back and rebuild. All three early edits rebuilt exactly. |
+| Rename / suppress / reorder | good | Context menu Rename and Suppress; reorder by keyboard (up/down) on a row handle. |
+| Rollback bar | good | Timeline at the bottom with a draggable travel stop and "roll back to after". |
+| Command search | missing | Ctrl+K did nothing; no "S" key command box. |
+| Shortcuts | rough | Single-letter keys for most tools, shown in tooltips; no help overlay (Shift+? did nothing). Digit view keys go into whichever numeric field has focus, including the on-canvas tag. |
+| Measure | good | M, then two edges: "MIN DISTANCE 20 mm, ΔX 20, angle 0.0°" between two rib-root edges, and edge length 72.322 matched the script exactly. |
+| Undo / redo | good | Toolbar and Ctrl+Z / Ctrl+Shift+Z; it is disabled while a command is open, and it says why. |
+
+## Drawing of the bracket
+
+Path:
+1. Go to Drawings, name the drawing and click Create, then open it.
+2. Pick the source part, sheet size and scale.
+3. Press L: front, top, right and iso views land on A4 at 1:1 in third
+   angle, with hidden lines dashed and centre marks on every hole.
+
+Screenshots: 07-drawing-bracket-sheet1.png and
+07b-drawing-section-sheet2.png. Total: 9 gestures to four views and a title
+block.
+
+Dimensions: click an edge and choose Linear / Angle / Distance to edge /
+Distance to centre from a menu; a circle offers Diameter or Radius.
+- 3 of my 6 clicks made a dimension; 3 landed on nothing.
+- The first linear, on the plate edge, read **90.000**: the straight segment
+  between the R5 corners, not the 100 overall a drafter means.
+- Dimensions are placed automatically on top of the geometry (the 90 and the
+  Ø9 sit across the boss). The Ø30 was placed beside the front view, not
+  where I clicked. MOVE exists per dimension.
+- Default precision is 3 decimals.
+
+Section: on a new sheet, press S. The cutting plane can only be XY, XZ or YZ
+through the part origin. The bracket is modelled from its corner, so the
+XZ section cut along the plate's edge, not through the boss and Ø14 bore.
+It lands on its own sheet with no section line or arrows on a parent view.
+
+Title block: name (truncated: "Mounting bracket - sh…"), scale and size
+only. There is no part number, material, drawn/checked, date, revision or
+sheet x of y, and no field is editable on the sheet.
+
+Against a SolidWorks drawing, it lacks:
+- a section line drawn on a parent view at any position
+- model-item import (dimensions from the sketch)
+- overall/baseline/ordinate dimensions
+- hole callouts ("4X Ø9 THRU")
+- tolerances and precision per dimension
+- detail views
+- an editable title block template with properties linked from the part
+
+## Two-part bolted assembly
+
+Steps:
+1. Model an M8 bolt part: head Ø13 x 5.5 and shank Ø8 x 30, two
+   sketch+extrudes, 2 237.99 mm³ (exact).
+2. Create the assembly and add the bracket and the bolt (bracket
+   auto-grounded).
+3. Joint (J): origin A at the hole's top centre and origin B at the
+   bolt-head underside centre. The preview showed the bolt seated, head on
+   the plate, shank through the Ø9 hole.
+4. Choose Rigid, then OK, and run Check interference (I).
+
+Results:
+- Status WELL CONSTRAINED, 0 DOF; "No interferences found".
+- Combined volume 66 316.44 = 64 078.44 + 2 237.99.
+- From the centroid shift, the bolt's centroid lands at x = 10.1,
+  y = 10.1, which matches the (10, 10) hole.
+- About 12 gestures. Screenshot 08-assembly-bracket-bolt.png.
+
+This is the strongest flow in the benchmark: the Fusion-style joint, with
+snap origins on hole centres, is quick and the result was right first time.
+
+Against SolidWorks mates, it lacks:
+- a concentric + coincident pair as the everyday default; they exist under
+  More, but Joint is the advertised path
+- a mate on the hole's cylindrical face rather than its centre point
+- Smart Fasteners / Toolbox (a bolt must be modelled)
+- a mate reference in the part
+- patterns driven by the part's hole pattern (not tested)
+
+Also, the shortcut E after a sketch save did not open Extrude the first time
+in the bolt part, the same one-time shortcut miss as O on the enclosure.
