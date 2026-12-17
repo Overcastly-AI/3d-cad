@@ -564,6 +564,44 @@ def _chamfer_fixture() -> list[dict[str, Any]]:
     ]
 
 
+def _pattern_axis_fixture() -> list[dict[str, Any]]:
+    """A circular pattern turned about a PICKED edge (PATTERN-GRID): a
+    40 x 25 x 10 block, four-up about its vertical corner edge at the origin,
+    a pinwheel whose quarter turns share faces, so the union is one solid."""
+    sketch, extrude, pattern = (uuid.UUID(int=0xE301 + i) for i in range(3))
+    base = [_rect_sketch(sketch, 40.0, 25.0), _extrude(extrude, sketch, 10.0)]
+    (edge,) = _picked(
+        base,
+        lambda s: (
+            s.curve == "line"
+            and s.end_a.x == pytest.approx(0.0)
+            and s.end_a.y == pytest.approx(0.0)
+            and s.end_b.x == pytest.approx(0.0)
+            and s.end_b.y == pytest.approx(0.0)
+        ),
+    )
+    return [
+        *base,
+        {
+            "id": str(pattern),
+            "feature": {
+                "type": "pattern",
+                "version": 1,
+                "params": {
+                    "pattern": {
+                        "kind": "circular",
+                        "axis_point": {"x": 0.0, "y": 0.0, "z": 0.0},
+                        "axis_direction": {"x": 0.0, "y": 0.0, "z": 1.0},
+                        "angle_deg": 360.0,
+                        "count": 4,
+                        "axis_ref": _edge_ref(extrude, edge),
+                    },
+                },
+            },
+        },
+    ]
+
+
 def test_every_schema_root_reports_one_tier_per_picked_reference() -> None:
     """For every picked reference in every tree golden (plus the chamfer fixture):
     the feature reports a summary whose counts sum to its OWN number of
@@ -573,7 +611,8 @@ def test_every_schema_root_reports_one_tier_per_picked_reference() -> None:
     its tally reports ``None`` and fails the first half; a root with no fixture
     fails the second."""
     trees: list[tuple[str, list[dict[str, Any]], dict[str, str]]] = [
-        ("chamfer-fixture", _chamfer_fixture(), {})
+        ("chamfer-fixture", _chamfer_fixture(), {}),
+        ("pattern-axis-fixture", _pattern_axis_fixture(), {}),
     ]
     for root in _GOLDEN_ROOTS:
         for model in sorted(root.glob("*/model.json")):
