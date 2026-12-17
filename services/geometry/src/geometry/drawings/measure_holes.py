@@ -6,12 +6,18 @@ stamp beside a hole: ``4X Ø9 THRU``. The user picks one RIM of the hole; this
 module finds the bore the rim bounds and reads three facts off the current
 body, so the callout updates after any model edit:
 
-* **The bore.** Every concave cylindrical face of the body on the rim's axis
-  line with the rim's radius (a bore split by a seam or by a boss it runs
-  through is still one bore). Its length along the axis is the depth.
-* **THRU.** A point on the axis just past each end of the bore is outside the
-  material: the drill came out at both ends. Otherwise it is blind and the
-  callout states the depth.
+* **The bore.** The concave cylindrical faces of the body on the rim's axis
+  line with the rim's radius that TOUCH end to end (a bore split by a seam or
+  by a boss it runs through is still one bore; two blind holes drilled toward
+  each other from opposite faces are two). Its length along the axis is the
+  depth.
+* **THRU.** Read off the faces that close each end of the bore: an end is
+  closed when a face meeting the bore's wall there reaches the axis (a flat
+  bottom, a drill point's cone, a ball end). A bore open at both ends is THRU;
+  otherwise it is blind and the callout states the cylinder's depth (to the
+  shoulder of a drill point, as SolidWorks and Fusion call it out). A probe
+  point past the end was wrong for a drill point: it sat in the cone's empty
+  tip and called a blind hole THRU.
 * **The count.** The number of distinct bores in the body with the same
   diameter, a parallel axis and the same depth and THRU-ness: the ``4X``. This
   is the SolidWorks rule (identical holes from any feature are counted); a
@@ -32,12 +38,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from build123d import Edge, Face, GeomType
+from build123d import Edge, Face, GeomType, Vector
 from loft_wire.drawings import HoleCallout
 from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-from OCP.gp import gp_Pnt
-from OCP.TopAbs import TopAbs_IN, TopAbs_ON
 
 from geometry.kernel.types import BodyShape
 
@@ -46,8 +49,11 @@ from geometry.kernel.types import BodyShape
 _SAME_MM = 1e-6
 #: Two axes are parallel when the sine of the angle between them is under this.
 _PARALLEL_SIN = 1e-7
-#: How far past a bore's end (mm) the THRU probe looks for material.
-_PROBE_MM = 0.05
+#: Two coaxial wall faces belong to one bore when their axial spans meet within
+#: this (mm); the linear tolerance of the boolean that split them.
+_TOUCH_MM = 1e-4
+#: A face closing an end reaches the axis within this (mm).
+_ON_AXIS_MM = 1e-4
 
 _V = tuple[float, float, float]
 
@@ -63,6 +69,7 @@ class _Bore:
     radius: float
     t_min: float  # axial extent, measured from `origin` along `direction`
     t_max: float
+    walls: tuple[Face, ...] = ()
 
 
 def _sub(a: _V, b: _V) -> _V:
@@ -114,8 +121,9 @@ def _same_line(o1: _V, d1: _V, o2: _V, d2: _V) -> bool:
 
 
 def _bores(body: BodyShape) -> list[_Bore]:
-    """Every distinct bore of the body (concave cylinders merged per axis line)."""
-    found: list[_Bore] = []
+    """Every distinct bore of the body: concave cylinders of one radius on one axis
+    line whose axial spans touch (a seam or a fused boss splits a wall, never a gap)."""
+    walls: list[_Bore] = []
     for face in body.faces():
         cyl = _cylinder(face)
         if cyl is None:
@@ -126,40 +134,81 @@ def _bores(body: BodyShape) -> list[_Bore]:
         ts = [_dot(_sub((v.X, v.Y, v.Z), origin), direction) for v in face.vertices()]
         if not ts:
             continue
-        t_lo, t_hi = min(ts), max(ts)
-        for i, bore in enumerate(found):
-            if abs(bore.radius - radius) <= _SAME_MM and _same_line(
-                bore.origin, bore.direction, origin, direction
+        walls.append(_Bore(origin, direction, radius, min(ts), max(ts), (face,)))
+    # Group per axis line and radius, re-expressed on the group's first axis.
+    groups: list[list[_Bore]] = []
+    for wall in walls:
+        for group in groups:
+            head = group[0]
+            if abs(head.radius - wall.radius) <= _SAME_MM and _same_line(
+                head.origin, head.direction, wall.origin, wall.direction
             ):
-                shift = _dot(_sub(origin, bore.origin), bore.direction)
-                sense = 1.0 if _dot(direction, bore.direction) > 0 else -1.0
-                lo = shift + sense * t_lo
-                hi = shift + sense * t_hi
-                found[i] = _Bore(
-                    bore.origin,
-                    bore.direction,
-                    bore.radius,
-                    min(bore.t_min, lo, hi),
-                    max(bore.t_max, lo, hi),
+                shift = _dot(_sub(wall.origin, head.origin), head.direction)
+                sense = 1.0 if _dot(wall.direction, head.direction) > 0 else -1.0
+                lo, hi = shift + sense * wall.t_min, shift + sense * wall.t_max
+                group.append(
+                    _Bore(
+                        head.origin,
+                        head.direction,
+                        head.radius,
+                        min(lo, hi),
+                        max(lo, hi),
+                        wall.walls,
+                    )
                 )
                 break
         else:
-            found.append(_Bore(origin, direction, radius, t_lo, t_hi))
+            groups.append([wall])
+    found: list[_Bore] = []
+    for group in groups:
+        spans = sorted(group, key=lambda w: (w.t_min, w.t_max))
+        run = spans[0]
+        for wall in spans[1:]:
+            if wall.t_min <= run.t_max + _TOUCH_MM:
+                run = _Bore(
+                    run.origin,
+                    run.direction,
+                    run.radius,
+                    run.t_min,
+                    max(run.t_max, wall.t_max),
+                    run.walls + wall.walls,
+                )
+            else:
+                found.append(run)
+                run = wall
+        found.append(run)
     return found
 
 
-def _in_material(body: BodyShape, p: _V) -> bool:
-    for solid in body.solids():
-        state = BRepClass3d_SolidClassifier(solid.wrapped, gp_Pnt(*p), _SAME_MM).State()
-        if state in (TopAbs_IN, TopAbs_ON):
-            return True
-    return False
+def _neighbours(body: BodyShape, bore: _Bore) -> list[Face]:
+    """The body's faces that share an edge with the bore's walls (not walls)."""
+    wall_edges = [e for w in bore.walls for e in w.edges()]
+    out: list[Face] = []
+    for face in body.faces():
+        if any(face.is_same(w) for w in bore.walls):
+            continue
+        if any(e.is_same(w) for e in face.edges() for w in wall_edges):
+            out.append(face)
+    return out
+
+
+def _end_closed(neighbours: list[Face], bore: _Bore, t_end: float, out: float) -> bool:
+    """Does a face meeting the wall close the end at ``t_end``? It does when it
+    reaches the axis between one radius inside the bore and a few radii past the
+    end (a flat bottom on it, a drill point's apex beyond it); a through hole's
+    exit face is an annulus a full radius off the axis."""
+    r = bore.radius
+    a = _at(bore.origin, bore.direction, t_end - out * r)
+    b = _at(bore.origin, bore.direction, t_end + out * 4.0 * r)
+    axis = Edge.make_line(Vector(*a), Vector(*b))
+    return any(face.distance_to(axis) <= _ON_AXIS_MM for face in neighbours)
 
 
 def _thru(body: BodyShape, bore: _Bore) -> bool:
-    before = _at(bore.origin, bore.direction, bore.t_min - _PROBE_MM)
-    after = _at(bore.origin, bore.direction, bore.t_max + _PROBE_MM)
-    return not _in_material(body, before) and not _in_material(body, after)
+    near = _neighbours(body, bore)
+    return not _end_closed(near, bore, bore.t_min, -1.0) and not _end_closed(
+        near, bore, bore.t_max, 1.0
+    )
 
 
 def measure_hole(body: BodyShape, rim: Edge) -> HoleCallout:
