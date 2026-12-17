@@ -4661,16 +4661,23 @@ contains the line and the line of sight, so any offset is allowed; letters
 skip I, O, Q (ASME Y14.3).
 
 **Rules.**
-- Number text: 2 places (angles 1), half-up, trailing zeros dropped; an
-  explicit `precision` keeps its zeros. Text height 3.5 mm (ISO 3098).
+- Number text: `precision: "auto"` (stamped by documents on every new
+  dimension) is 2 places (angles 1), half-up, trailing zeros dropped; an
+  explicit `precision` keeps its zeros; null (stored before precision
+  existed) prints 3 places / 1 as it always did, so old prints never
+  re-round. Text height 3.5 mm (ISO 3098).
 - Linear placement: lane 0 on the preferred side if the text clears model
   ink (0.6 mm) and earlier values; else 7 mm lanes outward (3), then the
   other side, up to 8 lanes. Edge-to-edge is drawn outside the part, so the
   plate's overall 100 is two vertical edges, not the segment between corners.
 - Diameter, radius and hole callout are leaders, trying the four diagonals
   (outward first) at increasing reach until the text is clear.
-- Hole callout: a concave cylinder through the picked rim. THRU when points
-  0.05 mm past both ends are outside the solid; the count is bores of equal
+- Hole callout: a concave cylinder through the picked rim; coaxial walls of
+  one radius are one bore only where their spans touch. An end is closed when
+  a face meeting the wall there reaches the axis (flat bottom, drill-point
+  apex); THRU when both ends are open. Depth is the cylinder to the drill
+  point's shoulder. (A probe past the end sat in a drill point's empty cone
+  and read blind holes as THRU.) The count is bores of equal
   radius, parallel axis, same THRU-ness and (blind) same depth. Depth is
   written "x 5 DEEP": the PDF base-14 font and a cp1252 DXF cannot carry the
   depth glyph. A non-hole is `dimension_wrong_type`.
@@ -4683,4 +4690,8 @@ skip I, O, Q (ASME Y14.3).
   The line is drawn across the parent's current extents + 4 mm (chain, 0.7
   mm thick ends, arrows in the sight, letters past the tips).
 - Hatch per body: 45° / 135° alternating, pitch widened every second body.
+- A section's dimensions measure horizontal / vertical in the frame its cut
+  is drawn in (a cut-line section looks along its sight), not the top frame.
+- A section stored without a letter takes the next free one in sheet order
+  on read (A, B, C, skipping I, O, Q and authored letters).
 - An auto-placed section avoids the title block like any view.
