@@ -63,6 +63,7 @@
     "draw-dimension-arming.spec.ts": 92.0,
     "drawing-autoscale.spec.ts": 17.6,
     "drawing-centre-marks.spec.ts": 9.0,
+    "drawing-drafter.spec.ts": 15.4,
     "drawing-failed-part.spec.ts": 11.7,
     "drawing-parts-list-level.spec.ts": 16.6,
     "drawing-parts-list.spec.ts": 40.7,
