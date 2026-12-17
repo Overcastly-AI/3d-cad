@@ -291,7 +291,7 @@ def section_view_result(
             drawn = line_section(
                 evaluation.body,
                 params.cut_line,
-                params.label,
+                params.label or "A",
                 flip=params.flip,
                 scale=scale_value,
                 bodies=bodies,
@@ -349,6 +349,9 @@ def section_view_result(
         edges=[projected_edge_dto(e) for e in projection.visible_edges],
         section_faces=[_to_section_loop(lp) for lp in cut.loops],
         section_line=line,
+        # Documents resolves an unlabelled section's letter on read; a bare
+        # request (a test, the API) falls back to A.
+        section_label=params.label or "A",
         error=None,
     )
 

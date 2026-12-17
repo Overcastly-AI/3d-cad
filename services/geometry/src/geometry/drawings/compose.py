@@ -623,12 +623,15 @@ def place_sheet(
             section_view.hatch = build_section_hatch(
                 section_result.section_faces, to_svg
             )
+        letter = section_result.section_label if section_result is not None else None
+        if letter is not None:
+            # SECTION B-B under the view: each section its own letter, datum or
+            # cut-line (DRAWINGS-DRAFTER).
+            section_view.label = f"SECTION {letter}-{letter}"
         line = section_result.section_line if section_result is not None else None
         if line is not None:
-            # SECTION A-A under the view, and the cutting line with its arrows and
-            # letters on the parent view when the parent is on this sheet
-            # (DRAWINGS-DRAFTER, benchmark item 9).
-            section_view.label = f"SECTION {line.label}-{line.label}"
+            # The cutting line with its arrows and letters on the parent view when
+            # the parent is on this sheet (DRAWINGS-DRAFTER, benchmark item 9).
             parent = next(
                 (v for v in composed_views if v.projection == line.parent), None
             )

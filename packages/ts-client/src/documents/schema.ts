@@ -9922,10 +9922,9 @@ export interface components {
             flip: boolean;
             /**
              * Label
-             * @description The section letter: 'A' captions SECTION A-A
-             * @default A
+             * @description The section letter: 'A' captions SECTION A-A. Null (a section stored before labels) is given the next free letter in sheet order when the drawing is read (A, B, C ..., skipping I, O and Q).
              */
-            label: string;
+            label?: string | null;
             /**
              * Plane
              * @description The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. Null when the section is cut by `cut_line`.

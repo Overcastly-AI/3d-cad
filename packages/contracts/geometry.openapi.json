@@ -3935,6 +3935,19 @@
             "title": "Section Faces",
             "type": "array"
           },
+          "section_label": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{1,2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section view's letter (SECTION A-A); null for other views",
+            "title": "Section Label"
+          },
           "section_line": {
             "anyOf": [
               {
@@ -10578,11 +10591,17 @@
             "type": "boolean"
           },
           "label": {
-            "default": "A",
-            "description": "The section letter: 'A' captions SECTION A-A",
-            "pattern": "^[A-Z]{1,2}$",
-            "title": "Label",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{1,2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The section letter: 'A' captions SECTION A-A. Null (a section stored before labels) is given the next free letter in sheet order when the drawing is read (A, B, C ..., skipping I, O and Q).",
+            "title": "Label"
           },
           "plane": {
             "anyOf": [

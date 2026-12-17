@@ -523,11 +523,36 @@ async def _tree_response(
         )
         for sheet in sheets
     ]
+    _letter_sections(contents)
     return DrawingTreeResponse(
         drawing=DrawingResponse.model_validate(drawing),
         doc_version=drawing.doc_version,
         sheets=contents,
     )
+
+
+#: Section letters in drafting order: never I, O or Q (read as 1, 0 and O; ASME
+#: Y14.3 / ISO 128-40), then doubled (AA, BB ...) past Z.
+_SINGLE_LETTERS = [c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if c not in "IOQ"]
+_SECTION_LETTERS = _SINGLE_LETTERS + [c * 2 for c in _SINGLE_LETTERS]
+
+
+def _letter_sections(contents: list[SheetContent]) -> None:
+    """Give every section stored without a letter the next free one, in sheet
+    order (DRAWINGS-DRAFTER). Sections stored before labels existed all read as
+    "A", so two sheets each captioned SECTION A-A. Read-time only: nothing is
+    written, and an authored letter is never changed."""
+    params = [
+        view.section_params
+        for content in contents
+        for view in content.views
+        if view.section_params is not None
+    ]
+    taken = {p.label for p in params if p.label is not None}
+    free = (letter for letter in _SECTION_LETTERS if letter not in taken)
+    for p in params:
+        if p.label is None:
+            p.label = next(free, None)
 
 
 # --- drawing routes ---------------------------------------------------------------

@@ -93,8 +93,11 @@ class SectionViewParams(BaseModel):
         default=None,
         description="A cutting line drawn on a parent view; null for a datum section",
     )
-    label: SectionLabel = Field(
-        default="A", description="The section letter: 'A' captions SECTION A-A"
+    label: SectionLabel | None = Field(
+        default=None,
+        description="The section letter: 'A' captions SECTION A-A. Null (a section "
+        "stored before labels) is given the next free letter in sheet order when "
+        "the drawing is read (A, B, C ..., skipping I, O and Q).",
     )
     flip: bool = Field(
         default=False,
@@ -167,3 +170,15 @@ class ComposedSectionLine(BaseModel):
     letters: list[SectionSheetPoint] = Field(
         description="Where the section letter is stamped (text centre)"
     )
+
+
+#: ``DrawingViewResult.section_line`` (aliased here to keep drawings.py's size).
+SectionLineField = Annotated[
+    SectionLineResult | None,
+    Field(description="A cut-line section's line, for its parent view to draw"),
+]
+#: ``DrawingViewResult.section_label``: the letter a section view captions.
+SectionLabelField = Annotated[
+    SectionLabel | None,
+    Field(description="A section view's letter (SECTION A-A); null for other views"),
+]

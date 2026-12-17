@@ -998,6 +998,36 @@ def test_duplicate_projection_on_one_sheet_is_422(client: TestClient) -> None:
     assert len(tree["sheets"][0]["views"]) == 1
 
 
+def test_unlabelled_sections_read_with_unique_letters(client: TestClient) -> None:
+    """DRAWINGS-DRAFTER: sections stored without a letter all read as "A" before,
+    so two sheets each captioned SECTION A-A. They now take the next free letter
+    in sheet order, skipping one a section was given explicitly."""
+    part = _create_part(client, "sectioned")
+    drawing_id = _create_drawing(client, "lettered")
+    sheets = [
+        _add_sheet(client, drawing_id, i, name=f"Sheet {i + 1}").json()["sheet"]["id"]
+        for i in range(3)
+    ]
+    labels: list[str | None] = [None, "A", None]
+    for i, (sheet_id, label) in enumerate(zip(sheets, labels, strict=True)):
+        params: dict[str, Any] = {"plane": {"kind": "datum_plane", "plane": "XY"}}
+        if label is not None:
+            params["label"] = label
+        added = _add_view(
+            client,
+            drawing_id,
+            sheet_id,
+            part,
+            3 + i,
+            projection="section",
+            section_params=params,
+        )
+        assert added.status_code == 201, added.text
+    tree = client.get(f"/api/v1/drawings/{drawing_id}", headers=_headers()).json()
+    read = [s["views"][0]["section_params"]["label"] for s in tree["sheets"]]
+    assert read == ["B", "A", "C"]
+
+
 def test_duplicate_projection_on_another_sheet_is_allowed(client: TestClient) -> None:
     """Uniqueness is PER SHEET — two sheets may each carry a front view."""
     part = _create_part(client, "two-sheets-part")

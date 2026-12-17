@@ -62,6 +62,7 @@ from loft_wire.drawing_dims import (
 from loft_wire.drawing_dims import SheetPoint as SheetPoint
 from loft_wire.drawing_section import ComposedSectionLine as ComposedSectionLine
 from loft_wire.drawing_section import SectionCutLine as SectionCutLine
+from loft_wire.drawing_section import SectionLabelField, SectionLineField
 from loft_wire.drawing_section import SectionLineResult as SectionLineResult
 from loft_wire.drawing_section import SectionViewParams as SectionViewParams
 from loft_wire.drawing_title_block import DRAWING_KIND_CAPTION as DRAWING_KIND_CAPTION
@@ -1046,10 +1047,8 @@ class DrawingViewResult(house.HouseViewResult):
         "standard HLR / flat_pattern view and on error (additive, existing views "
         "unaffected — the `bend_table` pattern).",
     )
-    section_line: SectionLineResult | None = Field(
-        default=None,
-        description="A cut-line section's line, for its parent view to draw",
-    )
+    section_line: SectionLineField = None
+    section_label: SectionLabelField = None
     error: FeatureError | None = Field(
         default=None,
         description="Typed per-view failure (`view_projection_failed` for HLR, "

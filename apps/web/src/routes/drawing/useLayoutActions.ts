@@ -381,8 +381,8 @@ export function useLayoutActions(
             ref_document_kind: "part",
             scale: scaleFromValue(scaleValue),
             position: { x_mm: dims.width / 2, y_mm: dims.height / 2 },
-            // The pre-layout cut is the only section on its empty sheet.
-            section_params: { plane, flip, label: "A" },
+            // No letter: documents gives it the next free one in sheet order.
+            section_params: { plane, flip },
             auto_place: true,
             clear_title_block: false,
             expected_version: version,

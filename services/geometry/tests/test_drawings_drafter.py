@@ -625,6 +625,24 @@ def test_a_section_measures_horizontal_and_vertical_in_its_own_frame() -> None:
     assert values == pytest.approx([8.0, 0.0, 8.0], abs=_TOL)
 
 
+@pytest.mark.parametrize(
+    ("section", "caption"),
+    [
+        ({"plane": {"kind": "datum_plane", "plane": "XZ"}, "label": "C"}, "C"),
+        ({"plane": {"kind": "datum_plane", "plane": "XZ"}}, "A"),
+    ],
+)
+def test_a_datum_section_captions_its_own_letter(
+    section: dict[str, Any], caption: str
+) -> None:
+    """Review fix: a datum section always captioned SECTION A-A, so two sheets'
+    sections read alike. It now captions its letter (documents gives unlabelled
+    ones the next free letter on read; a bare request falls back to A)."""
+    request = _request([], 8.0, section)
+    sheet = place_sheet(evaluate_drawing_views(request), [], request.layout)
+    assert _view(sheet, "section").label == f"SECTION {caption}-{caption}"
+
+
 def test_a_line_snapped_through_the_bore_follows_its_centre() -> None:
     """Authored at y = 20 but snapped through the bore: it cuts at the bore's
     centre, y = 30, which is where the hole IS on the current body."""

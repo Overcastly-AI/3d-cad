@@ -3800,6 +3800,11 @@ export interface components {
              * @description Cross-section boundary loops for a `section` view (drawings-section.md §5) — the region the compose layer hatches; empty for every standard HLR / flat_pattern view and on error (additive, existing views unaffected — the `bend_table` pattern).
              */
             section_faces?: components["schemas"]["SectionFaceLoop"][];
+            /**
+             * Section Label
+             * @description A section view's letter (SECTION A-A); null for other views
+             */
+            section_label?: string | null;
             /** @description A cut-line section's line, for its parent view to draw */
             section_line?: components["schemas"]["SectionLineResult"] | null;
             /**
@@ -8310,10 +8315,9 @@ export interface components {
             flip: boolean;
             /**
              * Label
-             * @description The section letter: 'A' captions SECTION A-A
-             * @default A
+             * @description The section letter: 'A' captions SECTION A-A. Null (a section stored before labels) is given the next free letter in sheet order when the drawing is read (A, B, C ..., skipping I, O and Q).
              */
-            label: string;
+            label?: string | null;
             /**
              * Plane
              * @description The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. Null when the section is cut by `cut_line`.
