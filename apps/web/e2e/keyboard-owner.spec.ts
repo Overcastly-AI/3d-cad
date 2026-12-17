@@ -101,3 +101,48 @@ test("one click on a tree row selects it; a double-click opens its editor", asyn
   await row.dblclick();
   await expect(page.getByTestId("extrude-editor")).toBeVisible();
 });
+
+test("/ searches and runs any command, and lists the key card (benchmark item 14)", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { token } = await seedSession(page);
+  const part = await createPartViaApi(page, token, "Command search");
+  await page.goto(`/parts/${part.id}`);
+  await expect(page.getByTestId("viewport")).toBeVisible();
+
+  await page.keyboard.press("/");
+  const input = page.getByTestId("command-search-input");
+  await expect(input).toBeFocused();
+  await page.keyboard.type("top");
+  await expect(page.getByTestId("command-view-top")).toContainText("Top view");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("command-search")).toHaveCount(0);
+  await expect(page.getByTestId("viewport")).toHaveAttribute(
+    "data-view",
+    "top",
+    { timeout: 20_000 },
+  );
+
+  // A verb that needs a body is listed with the reason, and does not run.
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("draft");
+  await expect(page.getByTestId("command-draft")).toContainText("needs a body");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("draft-editor")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("command-search")).toHaveCount(0);
+
+  // The key card is a command too, and ? still opens it directly.
+  await page.keyboard.press("/");
+  await page.keyboard.type("shortcuts");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("shortcut-sheet")).toBeVisible();
+  await expect(page.getByTestId("shortcut-sheet")).toContainText(
+    "Search and run any command",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("shortcut-sheet")).toHaveCount(0);
+  await page.keyboard.press("?");
+  await expect(page.getByTestId("shortcut-sheet")).toBeVisible();
+});

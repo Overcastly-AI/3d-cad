@@ -1,5 +1,5 @@
 import { formatChord, Kbd } from "@loft/design";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { BUILD_SHA, buildLabel } from "../lib/build";
 import { useGlobalKeys, useModalLayer } from "../lib/modalGate";
@@ -8,6 +8,7 @@ import {
   type ShortcutGroup,
   shortcutGroups,
 } from "../shortcuts/registry";
+import { useShortcutSheetStore } from "../shortcuts/sheetStore";
 
 /**
  * THE CARD'S FOUR COLUMNS, by where the keys apply: the app and the other
@@ -75,21 +76,29 @@ export function sheetColumns(
 
 /** Global `?` handler + the sheet. Mounted once, inside the authed layout. */
 export function ShortcutSheetHost() {
-  const [open, setOpen] = useState(false);
+  // A store, so the command search can open the card as a command.
+  const open = useShortcutSheetStore((state) => state.open);
+  const setOpen = useShortcutSheetStore((state) => state.setOpen);
+  const toggle = useShortcutSheetStore((state) => state.toggle);
+  // The card belongs to its host: one that leaves (sign-out) takes it along.
+  useEffect(() => () => setOpen(false), [setOpen]);
 
   // The typing-target bail comes from the seam, not from a copy of it here.
   // While the sheet is OPEN this listener is shielded by the gate and never
   // runs — closing on a second `?` is the layer's job, below.
   useGlobalKeys(
     "the key card",
-    useCallback((event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      // `?` arrives WITH shift held on every layout that has it, so the shift
-      // is part of the glyph rather than a modifier to test for.
-      if (event.key !== KEY_SHORTCUT_SHEET) return;
-      event.preventDefault();
-      setOpen((current) => !current);
-    }, []),
+    useCallback(
+      (event: KeyboardEvent) => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        // `?` arrives WITH shift held on every layout that has it, so the shift
+        // is part of the glyph rather than a modifier to test for.
+        if (event.key !== KEY_SHORTCUT_SHEET) return;
+        event.preventDefault();
+        toggle();
+      },
+      [toggle],
+    ),
   );
 
   if (!open) return null;
