@@ -74,6 +74,9 @@ import {
   applyHoleCoordinate,
   applyHoleFace,
   applyHolePosition,
+  addHolePosition,
+  holePointLabel,
+  removeHolePosition,
   applyTapDrill,
   applyTapped,
   applyThreadNominal,
@@ -267,6 +270,7 @@ function AnchorRow({
   showPick,
   disabled = false,
   disabledReason,
+  actionLabel,
 }: {
   label: string;
   value: string;
@@ -284,6 +288,8 @@ function AnchorRow({
   showPick: boolean;
   disabled?: boolean;
   disabledReason?: string;
+  /** The idle button's word, when "Pick" / "Change" is not what it does. */
+  actionLabel?: string;
 }) {
   const hasReason = disabled && disabledReason !== undefined;
   const note = hint ?? (hasReason ? disabledReason : null);
@@ -325,7 +331,7 @@ function AnchorRow({
                   : "border-etch text-gauge hover:border-gauge hover:text-mist",
             )}
           >
-            {armed ? "Picking" : filled ? "Change" : "Pick"}
+            {armed ? "Picking" : (actionLabel ?? (filled ? "Change" : "Pick"))}
           </button>
         ) : null}
       </div>
@@ -464,7 +470,11 @@ export function HoleEditor({
     if (pointPick === null || pointPick.nonce === lastPointNonce.current)
       return;
     lastPointNonce.current = pointPick.nonce;
-    setForm((f) => applyHolePosition(f, pointPick.position, unit));
+    setForm((f) =>
+      pointPick.add === true
+        ? addHolePosition(f, pointPick.position)
+        : applyHolePosition(f, pointPick.position, unit),
+    );
   }, [pointPick, unit]);
 
   // Mirror the live face + position up for the parent's point-pick overlay, and
@@ -473,8 +483,9 @@ export function HoleEditor({
     onPreviewChange({
       signature: form.face?.signature ?? null,
       position: form.position,
+      extraPositions: form.extraPositions,
     });
-  }, [form.face, form.position, onPreviewChange]);
+  }, [form.face, form.position, form.extraPositions, onPreviewChange]);
   useEffect(() => () => onPreviewChange(null), [onPreviewChange]);
 
   // Feed the gauges the two numbers they pull, in canonical mm. The cleanup
@@ -916,6 +927,71 @@ export function HoleEditor({
                     />
                     {checkMessage}
                   </p>
+                ) : null}
+                {/* MORE POINTS — SolidWorks Hole Wizard positions. One
+                    feature, one size, as many points as the face takes: arm
+                    Add and every click on the face drills another hole, until
+                    Enter creates or Esc stops adding. */}
+                <AnchorRow
+                  label="More"
+                  value={
+                    form.extraPositions.length === 0
+                      ? activePick === "add"
+                        ? "Click the face"
+                        : "One hole"
+                      : `${form.extraPositions.length + 1} holes`
+                  }
+                  valueTestId="hole-point-count"
+                  filled={form.extraPositions.length > 0}
+                  armed={activePick === "add"}
+                  hint={
+                    activePick === "add"
+                      ? "Each click on the face adds a hole. Enter creates; Esc stops adding."
+                      : null
+                  }
+                  pickTestId="hole-add-points"
+                  pickAriaLabel="Add more drill points on the face"
+                  actionLabel="Add"
+                  showPick={canPickFace}
+                  disabled={form.position === null || placementHidden}
+                  disabledReason="Place the first point, then add more."
+                  onPick={() => onTogglePick("add")}
+                />
+                {form.extraPositions.length > 0 ? (
+                  <ol
+                    aria-label="More drill points"
+                    data-testid="hole-extra-points"
+                    className="flex flex-col pl-12"
+                  >
+                    {form.extraPositions.map((point, index) => (
+                      <li
+                        key={`${point.x},${point.y},${point.z}`}
+                        data-testid={`hole-extra-point-${index}`}
+                        className="flex min-h-target-dense items-center gap-2"
+                      >
+                        <span className="w-4 shrink-0 font-data text-2xs text-gauge">
+                          {index + 2}
+                        </span>
+                        <span className="min-w-0 grow truncate font-data text-xs text-mist">
+                          {holePointLabel(form, point, unit)}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid={`hole-extra-remove-${index}`}
+                          aria-label={`Remove drill point ${index + 2}`}
+                          onClick={() =>
+                            setForm((f) => removeHolePosition(f, index))
+                          }
+                          className={cx(
+                            "min-h-target-dense shrink-0 rounded-sm border border-etch px-2 font-display text-2xs uppercase tracking-[0.14em] text-gauge transition-colors duration-fast",
+                            "hover:border-gauge hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass",
+                          )}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
                 ) : null}
               </div>
             ) : null}

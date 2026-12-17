@@ -787,6 +787,8 @@ test("model a tray with a relieved corner by clicking: two edge flanges → corn
   await expect(page.getByTestId("feature-row")).toHaveCount(4);
 
   // Corner relief references the two edge-flange FEATURES (not an edge pick).
+  // Corner relief lives in the Sheet metal ▾ menu (Draft took its row seat).
+  await page.getByTestId("sheet-metal-more").click();
   await expect(page.getByTestId("new-corner-relief")).toBeEnabled();
   await page.getByTestId("new-corner-relief").click();
   await expect(page.getByTestId("corner-relief-editor")).toBeVisible();

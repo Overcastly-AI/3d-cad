@@ -790,24 +790,12 @@ export function CreateStrip({
         ]),
   ];
   /**
-   * MODIFY ▾ — Draft (in Fusion's Modify menu, not on its toolbar; mold
-   * release is a specialist's verb, and `D` still opens it from the keyboard)
-   * and Combine (inert on every single-body part, which is most of them).
+   * MODIFY ▾ — Combine (inert on every single-body part, which is most of
+   * them). Draft used to live here too and moved onto the band (benchmark
+   * 2026-12, enclosure 1): an engineer looking for it under Modify did not
+   * find it behind the caret.
    */
   const modifyMore: FlyoutItem[] = [
-    {
-      key: "draft",
-      icon: <VerbGlyph verb="draft" />,
-      label: "Draft",
-      shortcut: "D",
-      "data-testid": "new-draft",
-      "aria-label":
-        "Draft — taper picked faces for mold release about a neutral plane (D)",
-      available: draftReady,
-      requires: "a body",
-      disabled: locked || !draftReady,
-      onSelect: () => onDraft?.(),
-    },
     {
       key: "combine",
       icon: <VerbGlyph verb="boolean" />,
@@ -818,6 +806,25 @@ export function CreateStrip({
       requires: "two bodies",
       disabled: locked || !combineReady,
       onSelect: () => onCombine?.(),
+    },
+  ];
+
+  // Corner relief is the sheet's least-used verb (it needs two edge flanges
+  // meeting at a corner), so it gives Draft its seat on the Modify row at the
+  // 1280 floor (benchmark 2026-12, enclosure 1).
+  const sheetMetalMore: FlyoutItem[] = [
+    {
+      key: "corner-relief",
+      icon: <VerbGlyph verb="sheet_metal_corner_relief" />,
+      label: "Corner relief",
+      "data-testid": "new-corner-relief",
+      "aria-label": cornerReliefReady
+        ? "Corner relief — notch the shared corner of two adjacent edge flanges"
+        : "Corner relief — add two edge flanges that meet at a corner first",
+      available: cornerReliefReady,
+      requires: "two edge flanges",
+      disabled: locked || !cornerReliefReady,
+      onSelect: () => onNewCornerRelief?.(),
     },
   ];
 
@@ -1187,6 +1194,21 @@ export function CreateStrip({
             onClick={onShell}
           />
           <ToolButton
+            icon={<VerbGlyph verb="draft" />}
+            showLabel
+            label="Draft"
+            shortcut="D"
+            data-testid="new-draft"
+            aria-label={
+              draftReady
+                ? "Draft — taper picked faces for mold release about a neutral plane (D)"
+                : "Draft — create a body first"
+            }
+            caption={captionFor(draftReady, "Create a body first")}
+            disabled={locked || !draftReady}
+            onClick={() => onDraft?.()}
+          />
+          <ToolButton
             {...withNextStep(
               "new-hole",
               "hole",
@@ -1239,6 +1261,8 @@ export function CreateStrip({
         <ToolGroup
           eyebrow="Sheet metal"
           labelPriority={LABEL_PRIORITY.sheetMetal}
+          more={sheetMetalMore}
+          moreTestId="sheet-metal-more"
         >
           <ToolButton
             icon={<VerbGlyph verb="sheet_metal_base_flange" />}
@@ -1284,20 +1308,6 @@ export function CreateStrip({
             caption={captionFor(hemReady, "Add a base flange first")}
             disabled={locked || !hemReady}
             onClick={onNewHem}
-          />
-          <ToolButton
-            icon={<VerbGlyph verb="sheet_metal_corner_relief" />}
-            showLabel
-            label="Corner relief"
-            data-testid="new-corner-relief"
-            aria-label={
-              cornerReliefReady
-                ? "Corner relief — notch the shared corner of two adjacent edge flanges"
-                : "Corner relief — add two edge flanges that meet at a corner first"
-            }
-            caption={captionFor(cornerReliefReady, "Needs two edge flanges")}
-            disabled={locked || !cornerReliefReady}
-            onClick={onNewCornerRelief}
           />
           <ToolButton
             icon={<VerbGlyph verb="flat_pattern" />}

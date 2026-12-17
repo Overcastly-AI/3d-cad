@@ -155,13 +155,13 @@ export function FilletEditor({
   const canSubmit = blocker === null && !saving;
   useCommandBridge(submit, canSubmit);
 
-  // While EDGE PICKING is armed the card takes the right rail: at the left
-  // editor seat it sits over the model, and its own footer then swallows
-  // clicks aimed at a pick node underneath it — a gated `PanelActionCell`
-  // keeps pointer events on purpose (it has to stay hoverable to explain
-  // itself), so an overlapping card is now an unpickable edge, not just a
-  // covered one. Measured 2026-07-30: the cube's top edge at (10, 0, 20) was
-  // unclickable behind the greyed Apply cell.
+  // ONE SEAT, WHATEVER THE MODE (benchmark 2026-12, item 13). The card used
+  // to take the right rail only while edge picking was armed and the left one
+  // otherwise, so switching to Pick edges threw the form across the screen
+  // under the cursor. It sits on the right throughout: at the left editor
+  // seat it covered the model, and its footer swallowed clicks aimed at a
+  // pick node underneath (measured 2026-07-30: the cube's top edge at
+  // (10, 0, 20) was unclickable behind the greyed Apply cell).
   return (
     <EditorCard
       onKeyDown={onKeyDown}

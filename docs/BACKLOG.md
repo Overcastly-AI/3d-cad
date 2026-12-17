@@ -373,6 +373,11 @@ One line each. The founder triages weekly; most are closed without work.
 - FILLET-RULES-PATTERN: faces made by a pattern belong to the pattern, so "ribs x floor" misses patterned rib copies unless the pattern feature is named too.
 - FILLET-RULES-CARD-HEIGHT: at 1280x800 the rule section scrolls inside the card (two feature lists); a compact feature picker would keep the preview count above the fold.
 - TYPED-RECT-OVERCONSTRAINED: a typed closed profile (four sides of 20 at 90°) stores a length on the closing side on top of the closing coincident, so a plain typed rectangle solves but shows the over-constrained warning; skip the closing side's length when the close lands on the start point.
+- DRAFT-PREVIEW-INCLINED: the Draft ghost is drawn on the client from the pick mesh; it is exact for faces parallel to the pull and approximate for inclined ones (the kernel result can differ slightly).
+- DELETE-CASCADE: Delete on a feature with dependents only opens the panel that names them; the server refuses the delete, so "delete with dependents" needs server work.
+- HOLE-EXTRA-FORMULA: extra Hole drill points are clicked positions only; they take no X/Y fields or formulas, unlike the first point.
+- SAVING-TAIL-EDITOR: a shortcut held during a save opens its editor when the save ends; if the evaluate is still in flight the new editor can show "Saving…" for a moment.
+- QA-SEL4-LOAD: qa-sel4-verify "draft: OTHER prefix" and "a click on a DIFFERENT face" time out at 60 s under load 16 on the base commit too (reachability sweeps); not caused by this branch.
 - TYPED-180-DRIFT: a typed 180° continuation of a slanted segment records no collinear/parallel, so it can drift when other dimensions change.
 - TYPED-ANGLE-HV: a relative typed angle that lands on an axis is stored as H/V, so editing the reference segment later doesn't carry the new line with it.
 - TAP-EDIT-SAFARI: `editsOnClick` reads `pointerType` on the click event; browsers that deliver click as a plain MouseEvent (older Safari) make a tap select only.

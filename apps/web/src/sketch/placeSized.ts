@@ -16,7 +16,7 @@ import {
   type DrawDimensionExpressions,
   type DrawDimensionValues,
 } from "./drawDimensions";
-import { chainAngleReference } from "./lineChain";
+import { chainAngleReference, withoutRedundantClosing } from "./lineChain";
 import { originIdentity } from "./origin";
 import { typedJoin } from "./pointEntry";
 import { useSketchStore } from "./store";
@@ -49,9 +49,30 @@ export function placeSized(
       ? typedJoin(state.entities, end, originIdentity(state.plane).label)
       : null;
   if (join !== null) useSketchStore.setState({ snapCandidate: join });
+  // The side that lands back on the chain's first point closes the loop.
+  const start = state.chainStart;
+  const closes =
+    join !== null &&
+    start !== null &&
+    Math.hypot(join.at.x - start.x, join.at.y - start.y) < 1e-9;
   useSketchStore.getState().placeAt(join?.at ?? end);
+  const closingId = closes
+    ? useSketchStore.getState().drawDimension?.ids[0]
+    : undefined;
   useSketchStore.setState({ snapSuppressed, axisLock });
   useSketchStore.getState().commitDrawDimensions(values, expressions);
+  // ...and then the coincident fixes it: its typed numbers would say it twice
+  // (TYPED-RECT-OVERCONSTRAINED).
+  if (closingId !== undefined) {
+    const after = useSketchStore.getState();
+    useSketchStore.setState({
+      constraints: withoutRedundantClosing(
+        after.entities,
+        after.constraints,
+        closingId,
+      ),
+    });
+  }
   // The rubber band goes back to the POINTER, which has not moved: the next
   // segment's side is where the hand is, not the end just typed.
   if (shape === "line" && aimRaw !== null) {

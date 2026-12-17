@@ -148,7 +148,6 @@ const GATED: Gated[] = [
     // taper — which is the case the fields cannot show inline, and therefore
     // the one the Save cell has to carry.
     tool: "new-draft",
-    more: "modify-more",
     editor: "draft-editor",
     submit: "draft-submit",
     situation: "no faces are picked yet",
@@ -316,7 +315,6 @@ test("the founder shot: a gated Create explaining itself at 1280x800", async ({
   });
 
   await page.getByTestId("fillet-cancel").click();
-  await page.getByTestId("modify-more").click();
   await page.getByTestId("new-draft").click();
   await expect(page.getByTestId("draft-editor")).toBeVisible();
   await expect(page.getByTestId("draft-submit")).toBeDisabled();

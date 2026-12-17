@@ -79,6 +79,7 @@ import {
   useFormulaSessionStore,
 } from "../../features/fieldFormulas";
 import { usePreselectStore } from "../../features/preselect";
+import { useHoleSettingsStore } from "../../features/holeSettings";
 import { pluginErrorSentence } from "../../features/customFeature";
 import type { EditorFormulas } from "./useEditorFormulas";
 import type { PartDocument } from "./usePartDocument";
@@ -456,6 +457,9 @@ export function useFeatureSubmit({
     (params: HoleParams) => {
       const current = editor;
       if (current === null || current.kind !== "hole") return;
+      // The next new hole in this part opens on this one's size, depth and
+      // type (enclosure 7).
+      useHoleSettingsStore.getState().remember(partId, params);
       const nextIndex =
         features.filter((f) => f.feature.type === "hole").length + 1;
       runFeatureSave(
@@ -466,7 +470,7 @@ export function useFeatureSubmit({
         "The hole could not be saved.",
       );
     },
-    [editor, features, runFeatureSave],
+    [editor, features, runFeatureSave, partId],
   );
 
   const submitDatum = useCallback(

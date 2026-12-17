@@ -15,6 +15,7 @@ import { ShellFaceOverlay } from "../../viewport/ShellFaceOverlay";
 import { HolePointOverlay } from "../../viewport/HolePointOverlay";
 import { FacePickOverlay } from "../../viewport/FacePickOverlay";
 import { DraftGauge } from "../../viewport/DraftGauge";
+import { DraftPreview } from "../../viewport/DraftPreview";
 import { ExtrudePreview } from "../../viewport/ExtrudePreview";
 import { ChamferGauge } from "../../viewport/ChamferGauge";
 import { FilletGauge } from "../../viewport/FilletGauge";
@@ -83,6 +84,7 @@ export function PartViewportLayers({
     | "extrudeGhostLayer"
     | "revolveGaugeLayer"
     | "draftGaugeFace"
+    | "draftPickedFaces"
   >;
   pickOverlays: Pick<
     PickOverlays,
@@ -152,6 +154,7 @@ export function PartViewportLayers({
     extrudeGhostLayer,
     revolveGaugeLayer,
     draftGaugeFace,
+    draftPickedFaces,
   } = viewportState;
   const {
     edgePicking,
@@ -244,6 +247,20 @@ export function PartViewportLayers({
                   needs one instrument, not six. The face is passed DOWN as a
                   prop; `DraftGauge` reads no store, so W4's selection store is a
                   change to this line rather than to that component. */}
+      {/* The drafted body itself, as a ghost over the part (benchmark
+          2026-12, enclosure 1): the gauge says the angle, this shows what the
+          angle does to every picked face. */}
+      {mode === "off" && editor?.kind === "draft" && draftGauge !== null ? (
+        <DraftPreview
+          faces={draftPickedFaces}
+          neutral={{
+            base: draftGauge.base,
+            offsetMm: draftGauge.offsetMm,
+            flip: draftGauge.flip,
+          }}
+          angleDeg={draftGauge.angleDeg}
+        />
+      ) : null}
       {mode === "off" &&
       editor?.kind === "draft" &&
       draftGauge !== null &&
@@ -413,7 +430,8 @@ export function PartViewportLayers({
           vertices={holeOverlayVertices}
           edges={holeOverlayEdges}
           position={holePreview.position}
-          armed={holePick === "point"}
+          extraPositions={holePreview.extraPositions}
+          armed={holePick === "point" || holePick === "add"}
           onPick={pickHolePoint}
         />
       ) : null}

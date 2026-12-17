@@ -13,6 +13,11 @@ from pydantic import BaseModel, Field, model_validator
 from loft_wire.geometry import Vec3
 from loft_wire.hole_placement import FACE_X_FIELD, FACE_Y_FIELD, derive_hole_position
 from loft_wire.refs import FeatureRef, SubshapeRef
+from loft_wire.twist import is_none
+
+#: The most drill points one Hole feature takes (``position`` plus
+#: ``extra_positions``). A bound, not a design limit: a larger array is a pattern.
+MAX_HOLE_POSITIONS = 64
 
 # --- Hole params — a first-class face-placed drill (slice 1: the simple hole) ----
 #
@@ -277,6 +282,16 @@ class HoleParamsV1(BaseModel):
     )
     face_x_mm: float | None = FACE_X_FIELD
     face_y_mm: float | None = FACE_Y_FIELD
+    extra_positions: list[Vec3] | None = Field(
+        default=None,
+        exclude_if=is_none,
+        max_length=MAX_HOLE_POSITIONS - 1,
+        description="Further drill points on the same face (SolidWorks Hole "
+        "Wizard positions): world mm, each projected onto the face plane like "
+        "`position`, each drilled with the same diameter, depth, type and "
+        "thread. `null`/omitted is a single hole at `position`. Each point is "
+        "checked on its own: a point off the body is `hole_off_body`",
+    )
     scope_bodies: list[FeatureRef] | None = Field(
         default=None,
         description="Feature Scope (SolidWorks): further bodies a THROUGH-ALL "
@@ -289,6 +304,10 @@ class HoleParamsV1(BaseModel):
         "its owner: the scope is not read while the depth is blind",
     )
     _derive_position = model_validator(mode="after")(derive_hole_position)
+
+    def positions(self) -> list[Vec3]:
+        """Every drill point, ``position`` first."""
+        return [self.position, *(self.extra_positions or [])]
 
     @model_validator(mode="after")
     def _scope_is_distinct(self) -> "HoleParamsV1":

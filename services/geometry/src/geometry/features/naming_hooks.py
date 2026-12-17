@@ -202,7 +202,8 @@ def hole_names(
     A role is a function of the hole's TYPE, never of its size, so a resize
     keeps every name and the rim edge (the wall against the placement face,
     whose name the hole leaves alone) keeps its pair. *instance* is the
-    hole's placement point in its point order (one point today: ``0``)."""
+    hole's placement point in its point order (``position`` is ``0``,
+    then ``extra_positions`` in order)."""
     return [
         (
             face,

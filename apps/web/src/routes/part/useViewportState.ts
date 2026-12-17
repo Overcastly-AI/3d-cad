@@ -204,6 +204,7 @@ export function useViewportState({
     showExtrudeGhost,
     revolveGaugeLayer,
     draftGaugeFace,
+    draftPickedFaces: shellPickedFaces,
     patternBodyGeometry,
     patternGaugeAnchor,
     build,
