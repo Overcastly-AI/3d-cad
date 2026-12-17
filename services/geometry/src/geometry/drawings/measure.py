@@ -316,6 +316,14 @@ def _measure_linear(
     distance = _dist(a, b)
     direction = _sub(b, a)
     foreshortened = distance > 0.0 and _linear_foreshortened(direction, normal)
+    if source.orientation != "aligned" and view == "section" and frame is None:
+        # The section did not build, so the frame it is drawn in is unknown: the
+        # top frame would print a plausible wrong number (DRAWINGS-DRAFTER).
+        raise DimensionNotPlaceableError(
+            "A horizontal or vertical dimension needs the section view it sits "
+            "on; that view could not be built. Fix the section, or re-pick it in "
+            "a standard view."
+        )
     if source.orientation != "aligned":
         # Horizontal / vertical: the component along the view's own x / y axis
         # (the SolidWorks / Fusion linear-dimension orientations). The view axes of

@@ -623,6 +623,19 @@ def test_a_section_measures_horizontal_and_vertical_in_its_own_frame() -> None:
     result = evaluate_drawing_views(_request(dims, 8.0, _section()))
     values = [d.measured.value for d in result.dimensions]
     assert values == pytest.approx([8.0, 0.0, 8.0], abs=_TOL)
+    # A section that fails to build (its line misses the part) has no frame:
+    # its horizontal / vertical dimensions refuse rather than read the top frame,
+    # and the true-length (aligned) one still measures.
+    missed = _section(through=False, y=200.0)
+    failed = evaluate_drawing_views(
+        _request([*dims[:2], p2p(4, "section", "aligned")], 8.0, missed)
+    )
+    assert next(v for v in failed.views if v.view == "section").error is not None
+    codes = [
+        d.measured.error.code if d.measured.error else None for d in failed.dimensions
+    ]
+    assert codes == ["dimension_not_placeable", "dimension_not_placeable", None]
+    assert failed.dimensions[2].measured.value == pytest.approx(8.0, abs=_TOL)
 
 
 @pytest.mark.parametrize(
