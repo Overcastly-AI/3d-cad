@@ -284,6 +284,8 @@ async function drillOffCentreHole(page: Page): Promise<Drilled> {
 async function addFillet(page: Page): Promise<void> {
   await page.getByTestId("new-fillet").click();
   await expect(page.getByTestId("fillet-editor")).toBeVisible();
+  await page.getByTestId("fillet-mode-rule").click();
+  await page.getByTestId("fillet-edges").selectOption("all_edges");
   await page.getByTestId("fillet-radius").fill("3");
   await page.getByTestId("fillet-radius").press("Enter");
   await expect(

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { ChamferParams, EdgeSignature, FilletParams } from "../api/parts";
+import type {
+  ChamferParams,
+  EdgeSignature,
+  FilletParams,
+  PlanarFaceSignature,
+} from "../api/parts";
 import {
   buildChamferParams,
   buildEdgeSelector,
@@ -13,6 +18,8 @@ import {
   EDGE_SELECTORS,
   edgeSelector,
   edgeSelectorId,
+  emptyEdgeRule,
+  filletSubmitBlocker,
   formFromChamferParams,
   formFromFilletParams,
   parseSizeMm,
@@ -39,8 +46,10 @@ const SIG_B: EdgeSignature = {
 };
 
 describe("edge selector", () => {
-  it("offers all-edges plus one entry per world axis", () => {
+  it("offers the feature rules first, then the body predicates", () => {
     expect(EDGE_SELECTORS.map((o) => o.id)).toEqual([
+      "between",
+      "feature_edges",
       "all_edges",
       "axis_x",
       "axis_y",
@@ -74,9 +83,10 @@ describe("buildEdgeSelector", () => {
     });
   });
 
-  it("returns a picked-edge selector in pick mode", () => {
+  it("returns a picked-edge selector in pick mode, tangent chain on", () => {
     expect(buildEdgeSelector("pick", "all_edges", [SIG_A], "feat-1")).toEqual({
       kind: "edges",
+      tangent_chain: true,
       refs: [
         {
           kind: "subshape",
@@ -86,6 +96,14 @@ describe("buildEdgeSelector", () => {
         },
       ],
     });
+  });
+
+  it("leaves tangent_chain out when it is switched off", () => {
+    expect(
+      buildEdgeSelector("pick", "all_edges", [SIG_A], "feat-1", {
+        tangentChain: false,
+      }),
+    ).not.toHaveProperty("tangent_chain");
   });
 
   it("is null in pick mode with no anchor or no picks", () => {
@@ -111,11 +129,14 @@ describe("parseSizeMm", () => {
 });
 
 describe("fillet form", () => {
-  it("defaults to a 2 mm round of every edge, by rule", () => {
+  it("defaults to a 2 mm round of picked edges, tangent chain on", () => {
+    // Fusion and SolidWorks open Fillet on edge pick (benchmark bracket
+    // note 10); "By rule" then lands on Between features / faces.
     const form = defaultFilletForm();
     expect(form.radiusInput).toBe("2");
-    expect(form.mode).toBe("rule");
-    expect(form.edges).toBe("all_edges");
+    expect(form.mode).toBe("pick");
+    expect(form.tangentChain).toBe(true);
+    expect(form.edges).toBe("between");
   });
 
   it("builds a predicate FilletParamsV1 in rule mode, null for a bad radius", () => {
@@ -159,6 +180,7 @@ describe("fillet form", () => {
       radius_mm: 5,
       edges: {
         kind: "edges",
+        tangent_chain: true,
         refs: [
           {
             kind: "subshape",
@@ -188,6 +210,8 @@ describe("fillet form", () => {
       radiusInput: "3",
       mode: "rule",
       edges: "all_edges",
+      tangentChain: false,
+      rule: { ...emptyEdgeRule() },
       // Carried so a no-op Save sends every stored number back exactly.
       stored: params,
     });
@@ -235,11 +259,11 @@ describe("fillet form", () => {
 });
 
 describe("chamfer form", () => {
-  it("defaults to a 1 mm bevel of every edge, by rule", () => {
+  it("defaults to a 1 mm bevel of picked edges", () => {
     const form = defaultChamferForm();
     expect(form.distanceInput).toBe("1");
-    expect(form.mode).toBe("rule");
-    expect(form.edges).toBe("all_edges");
+    expect(form.mode).toBe("pick");
+    expect(form.edges).toBe("between");
   });
 
   it("builds a predicate ChamferParamsV1 in rule mode, null for a bad value", () => {
@@ -281,6 +305,7 @@ describe("chamfer form", () => {
     );
     expect(params?.edges).toEqual({
       kind: "edges",
+      tangent_chain: true,
       refs: [
         {
           kind: "subshape",
@@ -301,6 +326,8 @@ describe("chamfer form", () => {
       distanceInput: "2",
       mode: "rule",
       edges: "axis_y",
+      tangentChain: false,
+      rule: { ...emptyEdgeRule() },
       stored: params,
     });
     expect(pickedFromChamferParams(params)).toEqual([]);
@@ -310,5 +337,103 @@ describe("chamfer form", () => {
     expect(distanceError("", "mm")).toBeNull();
     expect(distanceError("1", "mm")).toBeNull();
     expect(distanceError("0", "mm")).toContain("positive");
+  });
+});
+
+const FLOOR: PlanarFaceSignature = {
+  subshape_type: "face",
+  surface: "plane",
+  normal: { x: 0, y: 0, z: 1 },
+  centroid: { x: 15, y: 40, z: 2 },
+  area_mm2: 2000,
+};
+
+describe("rule fillets (FILLET-RULES)", () => {
+  const ribsXFloor = {
+    radiusInput: "0.5",
+    mode: "rule" as const,
+    edges: "between" as const,
+    rule: {
+      a: { features: ["ribs"], faces: [] },
+      b: { features: [], faces: [FLOOR] },
+      convexity: "concave" as const,
+    },
+  };
+
+  it("builds ribs x floor as a between rule, the face anchored", () => {
+    expect(buildFilletParams(ribsXFloor, [], "body-1", "mm")).toEqual({
+      radius_mm: 0.5,
+      edges: {
+        kind: "between",
+        a: { features: [{ kind: "feature", feature_id: "ribs" }] },
+        b: {
+          faces: [
+            {
+              kind: "subshape",
+              feature_id: "body-1",
+              subshape_type: "face",
+              selector: { selector_version: 1, signature: FLOOR },
+            },
+          ],
+        },
+        convexity: "concave",
+      },
+    } satisfies FilletParams);
+  });
+
+  it("round-trips a stored rule through the form unchanged", () => {
+    const stored = buildFilletParams(ribsXFloor, [], "body-1", "mm");
+    expect(stored).not.toBeNull();
+    if (stored === null) return;
+    const form = formFromFilletParams(stored, "mm");
+    expect(form.mode).toBe("rule");
+    expect(form.edges).toBe("between");
+    expect(buildFilletParams(form, [], "body-1", "mm")).toEqual(stored);
+  });
+
+  it("says what a rule still needs", () => {
+    const oneSide = {
+      ...ribsXFloor,
+      rule: { ...ribsXFloor.rule, b: { features: [], faces: [] } },
+    };
+    expect(filletSubmitBlocker(oneSide, [], "body-1", "mm")).toBe(
+      "Choose what each side of the rule takes.",
+    );
+    expect(
+      filletSubmitBlocker(
+        { ...oneSide, edges: "feature_edges" },
+        [],
+        "body-1",
+        "mm",
+      ),
+    ).toBeNull();
+    expect(
+      filletSubmitBlocker(
+        { ...oneSide, edges: "feature_edges", rule: emptyEdgeRule() },
+        [],
+        "body-1",
+        "mm",
+      ),
+    ).toBe("Choose the features whose edges to round.");
+  });
+
+  it("keeps a pick stored before tangent chains existed unchanged", () => {
+    const stored: FilletParams = {
+      radius_mm: 1,
+      edges: {
+        kind: "edges",
+        refs: [
+          {
+            kind: "subshape",
+            feature_id: "feat-1",
+            subshape_type: "edge",
+            selector: { selector_version: 1, signature: SIG_A },
+          },
+        ],
+      },
+    };
+    const form = formFromFilletParams(stored, "mm");
+    expect(form.tangentChain).toBe(false);
+    expect(buildFilletParams(form, [SIG_A], "feat-1", "mm")).toEqual(stored);
   });
 });

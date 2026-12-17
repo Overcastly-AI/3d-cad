@@ -247,9 +247,9 @@ export function useFeatureOpeners({
   // exist (canModify), so they mirror openCreatePattern's guard.
   // Both seed from the edges the cursor already has selected (UI-W3): picking
   // three edges and then choosing Fillet is how a modeller works, and until
-  // now that selection was thrown away at the door. A seeded editor opens in
-  // "pick" mode — the picks ARE the selector — and an empty one keeps the
-  // all-edges rule default.
+  // now that selection was thrown away at the door. Both open in "pick" mode
+  // (FILLET-RULES: edge pick is the default, as in Fusion 360 and SolidWorks;
+  // a rule is one click away), seeded with those picks when there are any.
   const openCreateFillet = useCallback(() => {
     const picked = preselectedEdges(
       usePreselectStore.getState(),
@@ -261,10 +261,7 @@ export function useFeatureOpeners({
     setEditor({
       kind: "fillet",
       mode: "create",
-      initial: {
-        ...defaultFilletForm(),
-        ...(picked.length > 0 ? { mode: "pick" as const } : {}),
-      },
+      initial: defaultFilletForm(),
       initialPicked: [...picked],
     });
   }, [bodyFeatureId]);
@@ -280,10 +277,7 @@ export function useFeatureOpeners({
     setEditor({
       kind: "chamfer",
       mode: "create",
-      initial: {
-        ...defaultChamferForm(),
-        ...(picked.length > 0 ? { mode: "pick" as const } : {}),
-      },
+      initial: defaultChamferForm(),
       initialPicked: [...picked],
     });
   }, [bodyFeatureId]);

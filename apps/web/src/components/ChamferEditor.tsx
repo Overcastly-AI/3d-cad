@@ -1,16 +1,12 @@
 /**
  * The chamfer editor — the fillet's twin (see FilletEditor): the same title-
  * block authoring seat, the same keyboard grammar (distance autofocuses, Enter
- * commits, Escape cancels), and the same "Selection" toggle ("By rule" predicate
- * vs. "Pick edges" click-picking). It differs only in the parametric handle: a
+ * commits, Escape cancels), and the same "Selection" section ("Pick edges" by
+ * default, or "By rule": between features or faces, all edges of features, or
+ * a whole-body predicate; see EdgeSelectionSection). It differs only in the parametric handle: a
  * symmetric bevel distance, not a radius. Distance wears brass as THE handle.
  */
-import {
-  Panel,
-  PanelActionCell,
-  SegmentedControl,
-  SelectField,
-} from "@loft/design";
+import { Panel, PanelActionCell } from "@loft/design";
 import { type KeyboardEvent, useCallback, useEffect } from "react";
 
 import type { ChamferParams } from "../api/parts";
@@ -23,10 +19,11 @@ import {
   chamferSubmitBlocker,
   type ChamferForm,
   distanceError,
-  EDGE_SELECTORS,
+  type EdgeSelectionForm,
   parseSizeMm,
-  type SelectionMode,
+  type RuleCandidate,
 } from "../features/modify";
+import { EdgeSelectionSection } from "./EdgeSelectionSection";
 import { EdgePickChips } from "./EdgePickChips";
 import { EditorCard } from "./EditorCard";
 import { ValueField } from "./ValueField";
@@ -40,6 +37,8 @@ export interface ChamferEditorProps {
   initial: ChamferForm;
   /** The anchor for picked-edge refs — the last body-affecting feature's id. */
   bodyFeatureId: string | null;
+  /** The features a rule side can name (those before this chamfer). */
+  candidates?: readonly RuleCandidate[];
   /** Commit the built params (documents/geometry handle the rest). */
   onSubmit: (params: ChamferParams) => void;
   onCancel: () => void;
@@ -75,6 +74,7 @@ export function ChamferEditor({
   mode,
   initial,
   bodyFeatureId,
+  candidates = [],
   onSubmit,
   onCancel,
   saving,
@@ -110,7 +110,6 @@ export function ChamferEditor({
 
   const picked = useEdgePickStore((s) => s.picked);
   const overlayError = useEdgePickStore((s) => s.overlayError);
-  const setPicking = useEdgePickStore((s) => s.setPicking);
   const clearPicks = useEdgePickStore((s) => s.clearPicks);
 
   const submit = useCallback(() => {
@@ -129,12 +128,9 @@ export function ChamferEditor({
     [saving, submit],
   );
 
-  const changeMode = useCallback(
-    (next: SelectionMode) => {
-      setForm((f) => ({ ...f, mode: next }));
-      setPicking(next === "pick");
-    },
-    [setPicking],
+  const changeSelection = useCallback(
+    (patch: Partial<EdgeSelectionForm>) => setForm((f) => ({ ...f, ...patch })),
+    [setForm],
   );
 
   // ONE computation, two readings (REASON-GATE-1): `canSubmit` is DEFINED as
@@ -157,7 +153,9 @@ export function ChamferEditor({
   return (
     <EditorCard
       onKeyDown={onKeyDown}
-      seat={form.mode === "pick" ? "right" : "left"}
+      // A rule's faces are picked on the model too (FILLET-RULES), so the
+      // card keeps the right rail in either selection mode.
+      seat="right"
       // THE ACTION ROW IS PINNED, not scrolled (REASON-GATE-1, the shape
       // `HoleEditor` has used since UI-REVIEW 2026-07-30 P1 and `HemEditor`
       // since HEM-1B). It used to ride inside the scrolling body, so at the
@@ -231,82 +229,57 @@ export function ChamferEditor({
               onFocus={(e) => e.currentTarget.select()}
             />
 
-            <SegmentedControl<SelectionMode>
-              label="Selection"
-              value={form.mode}
-              onChange={changeMode}
-              options={[
-                {
-                  value: "rule",
-                  label: "By rule",
-                  "data-testid": "chamfer-mode-rule",
-                },
-                {
-                  value: "pick",
-                  label: "Pick edges",
-                  "data-testid": "chamfer-mode-pick",
-                },
-              ]}
-            />
-
-            {form.mode === "rule" ? (
-              <SelectField
-                label="Edges"
-                data-testid="chamfer-edges"
-                value={form.edges}
-                options={EDGE_SELECTORS.map((o) => ({
-                  value: o.id,
-                  label: o.label,
-                }))}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    edges: e.target.value as ChamferForm["edges"],
-                  }))
-                }
-              />
-            ) : (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-baseline justify-between">
-                  <span className="font-body text-xs text-gauge">Edges</span>
-                  <button
-                    type="button"
-                    data-testid="chamfer-pick-clear"
-                    disabled={picked.length === 0}
-                    onClick={clearPicks}
-                    className="font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass disabled:text-gauge disabled:opacity-50"
-                  >
-                    Clear
-                  </button>
-                </div>
-                <p
-                  data-testid="selected-count"
-                  aria-live="polite"
-                  className="font-data text-base text-mist"
-                >
-                  {picked.length === 0
-                    ? "No edges picked"
-                    : picked.length === 1
-                      ? "1 edge picked"
-                      : `${picked.length} edges picked`}
-                </p>
-                <EdgePickChips unit={unit} data-testid="chamfer-pick-chips" />
-                <p className="font-body text-xs text-gauge">
-                  Click an edge, or a face for all its edges. Double-click an
-                  edge for its loop. A large upstream change can move a picked
-                  edge.
-                </p>
-                {overlayError ? (
+            <EdgeSelectionSection
+              prefix="chamfer"
+              verb="bevel"
+              form={form}
+              onChange={changeSelection}
+              picked={picked}
+              bodyFeatureId={bodyFeatureId}
+              candidates={candidates}
+              pickBody={
+                <>
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-body text-xs text-gauge">Edges</span>
+                    <button
+                      type="button"
+                      data-testid="chamfer-pick-clear"
+                      disabled={picked.length === 0}
+                      onClick={clearPicks}
+                      className="font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass disabled:text-gauge disabled:opacity-50"
+                    >
+                      Clear
+                    </button>
+                  </div>
                   <p
-                    role="alert"
-                    data-testid="chamfer-pick-error"
-                    className="font-body text-xs text-flag"
+                    data-testid="selected-count"
+                    aria-live="polite"
+                    className="font-data text-base text-mist"
                   >
-                    {overlayError}
+                    {picked.length === 0
+                      ? "No edges picked"
+                      : picked.length === 1
+                        ? "1 edge picked"
+                        : `${picked.length} edges picked`}
                   </p>
-                ) : null}
-              </div>
-            )}
+                  <EdgePickChips unit={unit} data-testid="chamfer-pick-chips" />
+                  <p className="font-body text-xs text-gauge">
+                    Click an edge, or a face for all its edges. Double-click an
+                    edge for its loop. A large upstream change can move a picked
+                    edge.
+                  </p>
+                  {overlayError ? (
+                    <p
+                      role="alert"
+                      data-testid="chamfer-pick-error"
+                      className="font-body text-xs text-flag"
+                    >
+                      {overlayError}
+                    </p>
+                  ) : null}
+                </>
+              }
+            />
           </div>
         </div>
       </Panel>

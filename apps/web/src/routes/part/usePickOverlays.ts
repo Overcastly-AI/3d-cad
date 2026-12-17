@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { fetchPartOverlay } from "../../api/measure";
 import { useEdgePickStore } from "../../features/edgePickStore";
+import { useEdgePreview } from "./useEdgePreview";
 import { useSketchStore } from "../../sketch/store";
 import { useFacePickStore } from "../../features/facePickStore";
 import { preselectedFaces, usePreselectStore } from "../../features/preselect";
@@ -247,6 +248,9 @@ export function usePickOverlays({
     () => anchorBodyFeatureId(tree.data?.features ?? [], editingFeatureId),
     [tree.data, editingFeatureId],
   );
+  // The fillet/chamfer edge preview (FILLET-RULES): what the open dialog's
+  // selector takes, from the same body its edge picks come from.
+  useEdgePreview(partId, treeVersion, editingFeatureId);
 
   const edgePicking = useEdgePickStore((s) => s.active && s.picking);
   const edgePurpose = useEdgePickStore((s) => s.purpose);

@@ -52,7 +52,6 @@ import { buildLoftParams, formFromLoftParams } from "./loft";
 import {
   buildChamferParams,
   buildFilletParams,
-  edgeSelector,
   formFromChamferParams,
   formFromFilletParams,
 } from "./modify";
@@ -282,7 +281,7 @@ for (const unit of UNITS) {
     it("fillet: radius", () => {
       const stored: FilletParams = {
         radius_mm: A,
-        edges: edgeSelector("all_edges"),
+        edges: { kind: "all_edges" },
       };
       const form = formFromFilletParams(stored, unit);
       expectUnchanged(buildFilletParams(form, [], BODY, unit), stored);
@@ -291,7 +290,7 @@ for (const unit of UNITS) {
     it("chamfer: distance", () => {
       const stored: ChamferParams = {
         distance_mm: B,
-        edges: edgeSelector("axis_z"),
+        edges: { kind: "axis_parallel", axis: "Z" },
       };
       const form = formFromChamferParams(stored, unit);
       expectUnchanged(buildChamferParams(form, [], BODY, unit), stored);

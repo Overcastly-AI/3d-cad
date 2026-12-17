@@ -522,6 +522,8 @@ test.describe("session refresh (any stack)", () => {
     // now does the app give up on the session.
     await page.getByTestId("new-chamfer").click();
     await expect(page.getByTestId("chamfer-editor")).toBeVisible();
+    await page.getByTestId("chamfer-mode-rule").click();
+    await page.getByTestId("chamfer-edges").selectOption("all_edges");
     await page.getByTestId("chamfer-distance").fill("1");
     await page.getByTestId("chamfer-distance").press("Enter");
 

@@ -350,6 +350,8 @@ test.describe("pattern scope — the tree selection is what gets repeated", () =
     // and a plate repeated six times, and the numbers below can tell them apart.
     await page.getByTestId("new-fillet").click();
     await expect(page.getByTestId("fillet-editor")).toBeVisible();
+    await page.getByTestId("fillet-mode-rule").click();
+    await page.getByTestId("fillet-edges").selectOption("all_edges");
     await page.getByTestId("fillet-radius").fill("3");
     await page.getByTestId("fillet-radius").press("Enter");
     await expect(
@@ -856,6 +858,8 @@ test.describe("REACH-2-FLOW — the proposal survives the 1280 floor and Cancel"
     // (pattern-scope §7 rule 4 — refused kinds are never offered).
     await page.keyboard.press("Escape");
     await page.getByTestId("new-fillet").click();
+    await page.getByTestId("fillet-mode-rule").click();
+    await page.getByTestId("fillet-edges").selectOption("all_edges");
     await page.getByTestId("fillet-radius").fill("3");
     await page.getByTestId("fillet-radius").press("Enter");
     await expect(
