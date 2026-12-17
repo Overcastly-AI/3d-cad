@@ -9,7 +9,7 @@
     "An offset left at the authored 120 mm width would be a 118 mm loop around a 126 mm inner rim: the two loops cross and no lip profile exists, so the volume cannot match unless the offset followed the rim.",
     "mesh counts are the harness's at linear 0.1 mm (asserted exactly). GLB byte size is deliberately not pinned."
   ],
-  "tolerance": 1e-06,
+  "tolerance": 1e-6,
   "tolerance_rationale": "Curved (cylindrical rounds) plus shell offset geometry, as revise-width-lip-projected-rim-130x80x35. The harness agrees with the closed form to 2e-10 mm^3. Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
   "properties": {
     "volume": 48098.82727663743,

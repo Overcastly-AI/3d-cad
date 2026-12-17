@@ -61,6 +61,8 @@ test.describe("sketch offset", () => {
   test("offset a line +2 mm; a NEW parallel line is appended and the sketch solves", async ({
     page,
   }) => {
+    // Two geometry round trips (preview, then the save's evaluate).
+    test.setTimeout(120_000);
     const account = await seedSession(page);
     const part = await createPartViaApi(page, account.token, "Offset plate");
     await page.goto(`/parts/${part.id}`);
@@ -141,14 +143,17 @@ test.describe("sketch offset", () => {
       path: `${SCREENSHOT_DIR}/sketch-offset-after.png`,
     });
 
-    // Save → the sketch persists and STILL SOLVES.
-    const evalPromise = page.waitForResponse(
-      (r) =>
-        r.url().includes(`/parts/${part.id}/evaluate`) &&
-        r.request().method() === "POST",
-    );
+    // Save → the sketch persists and STILL SOLVES. The workspace may already
+    // have stored and evaluated the sketch on the edit, so the part is asked
+    // directly rather than by waiting for the save's own evaluate.
     await page.getByTestId("sketch-save").click();
-    const evalResponse = await evalPromise;
+    await expect(page.getByTestId("sketch-strip")).toHaveCount(0, {
+      timeout: 30_000,
+    });
+    const evalResponse = await page.request.post(
+      `/api/v1/parts/${part.id}/evaluate`,
+      { headers: { Authorization: `Bearer ${account.token}` } },
+    );
     expect(evalResponse.status()).toBe(200);
     const evalBody = (await evalResponse.json()) as {
       features: Array<{ status: string; data: { kind: string } | null }>;

@@ -116,6 +116,12 @@ interface Evaluated {
   }[];
 }
 
+/**
+ * The camera's ease is counted in frames, and a 2x software-GL frame under a
+ * loaded runner is slow: allow it a minute rather than the default 20 s.
+ */
+const settle = (page: Page) => waitForCameraStill(page, { timeoutMs: 60_000 });
+
 const evaluate = async (page: Page, token: string, partId: string) =>
   (await api<Evaluated>(page, token, "post", `/parts/${partId}/evaluate`)).body;
 
@@ -156,8 +162,9 @@ async function sketchOnRim(page: Page, partId: string): Promise<void> {
 }
 
 test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", () => {
-  // The committed shots are at 2x, as every founder screenshot is.
-  test.use({ deviceScaleFactor: 2 });
+  // The committed shots are taken at 2x (UPDATE_SCREENSHOTS=1); the routine
+  // gate runs at the suite's 1x, which software GL renders four times faster.
+  test.use({ deviceScaleFactor: process.env["UPDATE_SCREENSHOTS"] ? 2 : 1 });
   test("project the rim face, offset its outer loop in, extrude, widen the base", async ({
     page,
   }) => {
@@ -177,7 +184,10 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
     await sketchOnRim(page, part.id);
     await page.keyboard.press("p");
     await expect(page.getByTestId("project-prompt")).toBeVisible();
-    await expect(page.getByTestId("project-inner-loops")).toBeChecked();
+    // The option shows once the body's edges have loaded.
+    await expect(page.getByTestId("project-inner-loops")).toBeChecked({
+      timeout: 30_000,
+    });
     // The body's edges are on offer (their pick marks are mounted).
     await expect(
       page.locator('[data-testid^="edge-pick-"]').first(),
@@ -187,7 +197,7 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
     // HUD) until a pointer on the face is clear of both rim edges' pick
     // corridors (12 px each).
     await page.keyboard.press("0");
-    await waitForCameraStill(page);
+    await settle(page);
     const rimGap = async () => {
       const a = await screenOfOcct(page, [60, 10, 35]);
       const b = await screenOfOcct(page, [58, 10, 35]);
@@ -197,7 +207,7 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
       const at = await screenOfOcct(page, [59, 10, 35]);
       await page.mouse.move(at.x, at.y);
       await page.mouse.wheel(0, -300);
-      await waitForCameraStill(page);
+      await settle(page);
     }
     expect(await rimGap()).toBeGreaterThan(30);
     // Mid-rim on its right side, 10 mm up: the face, clear of both edges.
@@ -236,7 +246,7 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
     await expect(page.getByTestId("offset-base-construction")).toBeChecked();
     await expect(page.getByTestId("offset-status")).toContainText("8 curves");
     await page.keyboard.press("0");
-    await waitForCameraStill(page);
+    await settle(page);
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/offset-entities/sketch-project-offset-lip-2-offset-preview.png`,
     });
@@ -307,7 +317,7 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
     await page.reload();
     await waitSolved(page);
     await page.keyboard.press("0");
-    await waitForCameraStill(page);
+    await settle(page);
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/offset-entities/sketch-project-offset-lip-4-widened-130.png`,
     });
@@ -316,7 +326,7 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
     await expect(page.locator('[data-kind="offset"]')).toHaveCount(1);
     await page.keyboard.press("0");
-    await waitForCameraStill(page);
+    await settle(page);
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/offset-entities/sketch-project-offset-lip-5-sketch-at-130.png`,
     });
