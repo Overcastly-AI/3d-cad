@@ -76,7 +76,7 @@ permissions:
 
 jobs:
   compose-stack-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -216,7 +216,7 @@ jobs:
   # it asserts the freshly-booted install REJECTS the seeded login before the
   # restore. A no-op cannot produce either.
   backup-restore-drill:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -257,7 +257,7 @@ jobs:
     # MinIO compiled from source (~4-5 min). SeaweedFS is a pinned pull now, so
     # this job is cheap; it stays here because the S3 store changes rarely and
     # it needs a Docker daemon.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
