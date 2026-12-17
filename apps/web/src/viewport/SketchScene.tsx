@@ -26,7 +26,6 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
   BufferGeometry,
   Matrix4,
-  Mesh,
   OrthographicCamera,
   Quaternion,
   Vector3,
@@ -94,7 +93,7 @@ import {
   type SketchPlaneSpec,
 } from "../sketch/plane";
 import { axisLinePoints, reflectEntity } from "../sketch/mirror";
-import { isClick, type PointerGesture } from "../sketch/clickIntent";
+import { isClick } from "../sketch/clickIntent";
 import { SNAP_LABELS, SNAP_TOLERANCE_PX, type SnapKind } from "../sketch/snap";
 import { isProjected } from "../sketch/project";
 import { ProjectedInk, SickProjectionMarks } from "./ProjectedInk";
@@ -117,6 +116,14 @@ import { ANNOTATION_LAYER } from "./instruments";
 import { sheetExtentMm } from "./OriginGeometry";
 import { sketchIsDrawn, usePartViewStore } from "./partView";
 import { bodyTakesRay, useSheetHover } from "./sheetYield";
+import { DatumFeatureSheet } from "./DatumFeatureSheet";
+import {
+  COPLANAR_DECAL,
+  gestureOf,
+  notePressStart,
+  planeQuaternion,
+  sheetEdgePositions,
+} from "./sheetAnatomy";
 import { SolveProposalAnchor } from "./SolveProposalAnchor";
 import {
   apparentSizeMm,
@@ -175,18 +182,6 @@ import {
  * written on it, so a line drawn along the X axis must cover the axis.
  */
 const PLANE_FRAME_RENDER_ORDER = 899;
-
-/**
- * Coplanar-decal depth bias for the sketcher's sheet meshes. Polygon offset is
- * expressed in DEPTH-BUFFER units and is slope-scaled, so unlike a world-mm
- * lift it holds at any zoom and any viewing angle — which is precisely the job
- * it was invented for.
- */
-const COPLANAR_DECAL = {
-  polygonOffset: true,
-  polygonOffsetFactor: -2,
-  polygonOffsetUnits: -2,
-} as const;
 
 /**
  * Datum sheet size at the plane-pick FLOOR (mm) — stock on the table.
@@ -254,45 +249,6 @@ function usePlanePickStandoffMm(): number {
 }
 
 /**
- * The four edges of a square sheet of `sizeMm`, on `basis`, as a positions
- * buffer. Shared by the pick sheets and the offset hint sheet — the same eight
- * lines were written out twice, which is how one of them ends up scaled and
- * the other does not.
- */
-function sheetEdgePositions(basis: PlaneBasis, sizeMm: number): Float32Array {
-  const s = sizeMm / 2;
-  const corners = [
-    { x: -s, y: -s },
-    { x: s, y: -s },
-    { x: s, y: s },
-    { x: -s, y: s },
-  ];
-  const positions = new Float32Array(4 * 6);
-  corners.forEach((corner, i) => {
-    const next = corners[(i + 1) % 4] ?? corner;
-    positions.set(planeToWorld(basis, corner), i * 6);
-    positions.set(planeToWorld(basis, next), i * 6 + 3);
-  });
-  return positions;
-}
-/**
- * Press timing for the click/drag discriminator. r3f's `e.delta` reports the
- * travel but not the duration, and duration is half of what separates a
- * trackpad wobble from a deliberate flick-pan (see `sketch/clickIntent.ts`), so
- * the press time is recorded here and read back on the click.
- *
- * A module-level ref rather than component state on purpose: a pointer press is
- * a global, singular thing, both call sites below need it, and re-rendering the
- * scene on pointerdown would cost a frame in the middle of a gesture.
- */
-const pressedAt = { current: null as number | null };
-
-/** Remember when this press started (any button, any target in the scene). */
-function notePressStart(event: { nativeEvent: { timeStamp: number } }): void {
-  pressedAt.current = event.nativeEvent.timeStamp;
-}
-
-/**
  * Did the press that is still down OPEN a placement sequence? Set by the
  * pointer-down that placed a first point; read by the release to decide whether
  * a drag should COMPLETE the shape (FB-15). Module-level for the same reason as
@@ -300,29 +256,6 @@ function notePressStart(event: { nativeEvent: { timeStamp: number } }): void {
  * mid-gesture would cost a frame exactly when the rubber band is moving.
  */
 const strokeOpen = { current: false };
-
-/** The gesture this click event completes — travel plus press duration. */
-function gestureOf(event: {
-  delta: number;
-  nativeEvent: { timeStamp: number };
-}): PointerGesture {
-  const start = pressedAt.current;
-  return {
-    travelPx: event.delta,
-    durationMs: start === null ? null : event.nativeEvent.timeStamp - start,
-  };
-}
-
-/** Quaternion orienting local XY (+Z normal) onto the plane basis. */
-function planeQuaternion(basis: PlaneBasis): Quaternion {
-  const { u, v, normal } = basis;
-  const matrix = new Matrix4().makeBasis(
-    new Vector3(...u),
-    new Vector3(...v),
-    new Vector3(...normal),
-  );
-  return new Quaternion().setFromRotationMatrix(matrix);
-}
 
 /** Quaternion orienting drei's Grid (local XZ, +Y normal) onto the plane. */
 function gridQuaternion(basis: PlaneBasis): Quaternion {
@@ -433,124 +366,6 @@ function DatumSheet({
           toneMapped={false}
         />
       </lineSegments>
-    </group>
-  );
-}
-
-/**
- * AN AUTHORED DATUM PLANE, DRAWN (DATUM-PLANE-VISIBLE). An offset, angled or
- * midplane datum used to exist only as a tree row and a chip in the plane
- * picker; nothing in the viewport said where it was. Fusion 360 draws every
- * construction plane as a sized translucent sheet with its name, and so does
- * this: the same sheet anatomy and tokens as the origin sheets, centred on the
- * datum's own origin, at the same size.
- *
- * In the plane-pick step it is SELECTABLE exactly as an origin sheet is: hover
- * lights it, a click starts the sketch on it (a body seen through it takes the
- * click instead, `sheetYield.ts`). Elsewhere it is drawn but never takes the
- * pointer, so it cannot steal a pick aimed at the body behind it.
- */
-function DatumFeatureSheet({
-  option,
-  sizeMm,
-  pickable,
-}: {
-  option: DatumPlaneOption;
-  sizeMm: number;
-  pickable: boolean;
-}) {
-  const choosePlaneSpec = useSketchStore((state) => state.choosePlaneSpec);
-  const invalidate = useThree((state) => state.invalidate);
-  const [hovered, setHovered] = useState(false);
-  const lit = pickable && hovered;
-  const basis = useMemo(() => resolveSpecBasis(option.spec), [option.spec]);
-  const quaternion = useMemo(() => planeQuaternion(basis), [basis]);
-  const edgePositions = useMemo(
-    () => sheetEdgePositions(basis, sizeMm),
-    [basis, sizeMm],
-  );
-  const edgeGeometry = usePositionsGeometry(edgePositions);
-  const position: [number, number, number] = [
-    basis.origin[0],
-    basis.origin[1],
-    basis.origin[2],
-  ];
-  // The name sits inside the sheet's near corner, as Fusion labels a plane.
-  const labelAt = useMemo(
-    () => planeToWorld(basis, { x: -sizeMm * 0.45, y: -sizeMm * 0.45 }),
-    [basis, sizeMm],
-  );
-
-  useEffect(() => {
-    if (!pickable) setHovered(false);
-  }, [pickable]);
-  useEffect(() => {
-    invalidate();
-  }, [lit, invalidate]);
-
-  return (
-    <group name={`datum-feature-sheet-${option.id}`}>
-      <mesh
-        position={position}
-        quaternion={quaternion}
-        // Always a function: r3f does not restore a prop that goes undefined.
-        raycast={pickable ? Mesh.prototype.raycast : () => null}
-        onPointerMove={
-          pickable
-            ? (e) => {
-                // As an origin sheet does: the nearest sheet claims the hover,
-                // and a body seen through it takes it instead.
-                const mine = !bodyTakesRay(e);
-                if (mine) e.stopPropagation();
-                setHovered(mine);
-              }
-            : undefined
-        }
-        onPointerOut={pickable ? () => setHovered(false) : undefined}
-        onPointerDown={pickable ? notePressStart : undefined}
-        onClick={
-          pickable
-            ? (e) => {
-                if (bodyTakesRay(e)) return;
-                e.stopPropagation();
-                if (isClick(gestureOf(e))) choosePlaneSpec(option.spec);
-              }
-            : undefined
-        }
-      >
-        <planeGeometry args={[sizeMm, sizeMm]} />
-        <meshBasicMaterial
-          color={sketch.planeFill}
-          transparent
-          opacity={lit ? sketch.planeHoverFillOpacity : sketch.planeFillOpacity}
-          depthWrite={false}
-          side={2 /* DoubleSide */}
-          {...COPLANAR_DECAL}
-        />
-      </mesh>
-      <lineSegments
-        geometry={edgeGeometry}
-        frustumCulled={false}
-        raycast={() => null}
-      >
-        <lineBasicMaterial
-          color={lit ? sketch.planeHoverEdge : sketch.planeEdge}
-          toneMapped={false}
-        />
-      </lineSegments>
-      <Html
-        position={labelAt}
-        zIndexRange={[5, 0]}
-        style={{ pointerEvents: "none" }}
-      >
-        <span
-          data-testid={`datum-feature-label-${option.id}`}
-          data-hovered={lit ? "true" : "false"}
-          className="whitespace-nowrap font-data text-2xs tracking-[0.18em] text-gauge"
-        >
-          {option.name}
-        </span>
-      </Html>
     </group>
   );
 }
