@@ -179,7 +179,7 @@ test.describe("view navigation (Batch 1, P0-2)", () => {
     await expect.poll(() => settledView(page), { timeout: 10_000 }).toBe("fit");
 
     // The keys never fire while typing in a field (dimension entry is safe).
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     await page.getByTestId("extrude-distance").click();
     await page.keyboard.press("1");

@@ -79,7 +79,7 @@ test.describe("Updating B7's out-of-date Build features", () => {
 
     // A window's editor says what its update adds; opening it changes
     // nothing.
-    await page.getByTestId("feature-select-4").click();
+    await page.getByTestId("feature-select-4").dblclick();
     const editor = page.getByTestId("plugin-editor");
     await expect(editor).toContainText("Edit Window");
     const notice = page.getByTestId("plugin-update-notice");
@@ -136,7 +136,7 @@ test.describe("Updating B7's out-of-date Build features", () => {
     });
 
     // One Ctrl+Z restores every pin and the volume.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await page.getByTestId("plugin-cancel").click();
     await page.keyboard.press("Control+z");
     await expect

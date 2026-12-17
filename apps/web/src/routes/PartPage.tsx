@@ -589,6 +589,18 @@ export function PartPage() {
     // shown by feature NAME, which only the tree can supply.
     [features, lengthUnit, specFromPlaneRef],
   );
+  /**
+   * A single click on a tree row or timeline chip: SELECT, never edit
+   * (benchmark 2026-12, enclosure note 6). Edit is the double-click and the
+   * context menu's Edit, both of which run `selectFeature` above.
+   */
+  const pickFeature = useCallback(
+    (feature: FeatureResponse) => {
+      if (pickFromTree(feature)) return;
+      setSelectedFeatureId(feature.id);
+    },
+    [setSelectedFeatureId],
+  );
   const editorRepick = useEditorRepick({
     evaluation,
     editor,
@@ -1235,6 +1247,7 @@ export function PartPage() {
               editorRepick={editorRepick}
               featureCatalog={featureCatalog}
               selectFeature={selectFeature}
+              pickFeature={pickFeature}
             />
             <InspectorRail
               viewportState={viewportState}
@@ -1310,7 +1323,8 @@ export function PartPage() {
           evaluation={evaluation.data}
           selectedFeatureId={selectedFeatureId}
           scopedFeatureIds={scopedFeatureIds ?? undefined}
-          onSelectFeature={selectFeature}
+          onSelectFeature={pickFeature}
+          onEditFeature={selectFeature}
           onMoveRollback={moveRollback}
           // The stop also holds while a history step is restoring (the mutual
           // exclusion's visible half — runHistoryStep guards it).

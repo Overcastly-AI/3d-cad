@@ -103,7 +103,7 @@ function side(page: Page, input: string, name: string) {
 
 /** Open the outline sketch, set its *from* length dimension, save it. */
 async function editLength(page: Page, from: string, typed: string) {
-  await page.getByTestId("feature-select-0").click();
+  await page.getByTestId("feature-select-0").dblclick();
   await expect(page.getByTestId("sketch-save")).toBeVisible({
     timeout: 30_000,
   });

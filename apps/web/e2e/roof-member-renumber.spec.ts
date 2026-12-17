@@ -165,7 +165,7 @@ async function seedRoof(
 
 /** Open the roof's editor and type its length; the caller saves. */
 async function lengthen(page: Page, length: string): Promise<void> {
-  await page.getByTestId("feature-select-0").click();
+  await page.getByTestId("feature-select-0").dblclick();
   const editor = page.getByTestId("plugin-editor");
   await expect(editor).toContainText("Edit Roof");
   const field = page.getByTestId("plugin-input-length_mm");

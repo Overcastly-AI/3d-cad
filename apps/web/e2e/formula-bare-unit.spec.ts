@@ -125,7 +125,7 @@ test.describe("bare numbers in an inch part", () => {
     expect(stored.mm).toBeCloseTo(6 * IN, 6);
 
     // Re-opened, the field reads back what was stored, with no warning.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue(
       "wall + 1 in/2",
     );
@@ -170,7 +170,7 @@ test.describe("bare numbers in an inch part", () => {
       .poll(() => topInches(page), { timeout: 45_000 })
       .toBeCloseTo(old, 3);
 
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     const distance = page.getByTestId("extrude-distance");
     await expect(distance).toHaveValue("wall + 1/2");
     const notice = page.getByTestId("extrude-distance-bare-unit");

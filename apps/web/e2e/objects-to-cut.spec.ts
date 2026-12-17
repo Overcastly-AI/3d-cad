@@ -162,7 +162,7 @@ test.describe("Objects To Cut (CUT-OBJECTS-TO-CUT)", () => {
     expect((await lastParams(page, wall))["cut_bodies"]).toBe("all");
 
     // Edit the cut: Objects To Cut lists the four bodies it met, ticked.
-    await page.getByTestId("feature-select-9").click();
+    await page.getByTestId("feature-select-9").dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     const list = page.getByRole("list", { name: "Objects To Cut" });
     await expect(list.getByRole("checkbox")).toHaveCount(4, {
@@ -208,7 +208,7 @@ test.describe("Objects To Cut (CUT-OBJECTS-TO-CUT)", () => {
       kind: "feature",
       feature_id: wall.members[i],
     }));
-    await page.getByTestId("feature-select-9").click();
+    await page.getByTestId("feature-select-9").dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     await expect(list.getByRole("checkbox")).toHaveCount(3, {
       timeout: 30_000,
@@ -230,7 +230,7 @@ test.describe("Objects To Cut (CUT-OBJECTS-TO-CUT)", () => {
       .toBe(WALL_MM3 - 2 * PLATE_NOTCH_MM3 - STUD_NOTCH_MM3);
 
     // "Cut every body it meets" is the one way back: Stud A is cut again.
-    await page.getByTestId("feature-select-9").click();
+    await page.getByTestId("feature-select-9").dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     await page.getByTestId("objects-to-cut-all").click();
     await page.getByTestId("extrude-submit").click();

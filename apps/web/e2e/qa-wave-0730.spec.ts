@@ -292,7 +292,7 @@ test.describe("A — revise a modelled part", () => {
     const before = await volumeMm3(page);
 
     // THE REVISION: 10 mm thick becomes 16 mm, in the editor, per keystroke.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     const distance = page.getByTestId("extrude-distance");
     await expect(distance).toHaveValue("10");
     await distance.click();
@@ -452,7 +452,7 @@ async function reviseThickness(
   next: string,
 ): Promise<void> {
   await openPart(page, partId, 2);
-  await page.getByTestId("feature-select-1").click();
+  await page.getByTestId("feature-select-1").dblclick();
   const distance = page.getByTestId("extrude-distance");
   await expect(distance).toBeVisible();
   await distance.click();
@@ -516,7 +516,7 @@ test.describe("B — a print survives a revision", () => {
 
     // REVISE the part: 10 mm becomes 16 mm.
     await openPart(page, partId, 2);
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     const distance = page.getByTestId("extrude-distance");
     await expect(distance).toHaveValue("10");
     await distance.click();

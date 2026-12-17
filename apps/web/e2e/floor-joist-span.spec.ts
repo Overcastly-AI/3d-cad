@@ -141,7 +141,7 @@ test.describe("Floor — Joists bear on", () => {
     });
 
     // Front and back: the joists turn to run front to back.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(editor).toContainText("Edit Floor");
     await bearing.selectOption({ label: "Front and back" });
     await page.getByTestId("plugin-submit").click();

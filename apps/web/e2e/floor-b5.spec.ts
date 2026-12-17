@@ -89,7 +89,7 @@ test.describe("Floor — B5's framed floor from one feature", () => {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/floor-b5.png` });
 
     // The spec's edit: spacing 16 -> 12 in regenerates the joists.
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     await expect(editor).toContainText("Edit Floor");
     const spacing = page.getByTestId("plugin-input-joist_spacing_mm");
     await spacing.fill("12");

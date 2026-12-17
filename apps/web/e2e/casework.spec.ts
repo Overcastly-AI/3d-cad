@@ -119,7 +119,7 @@ test.describe("Cabinets", () => {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/casework-c1-b24.png` });
 
     // Edit: Add box copies the B24; an 18 in second box.
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     await expect(editor).toContainText("Edit Cabinets");
     await page.getByTestId("plugin-input-boxes-add").click();
     await expect(boxes).toContainText("Boxes (2)");
@@ -149,7 +149,7 @@ test.describe("Cabinets", () => {
     ]);
 
     // Remove takes the second box away again.
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     await page.getByTestId("plugin-input-boxes-remove").nth(1).click();
     await expect(boxes).toContainText("Boxes (1)");
     await expect(page.getByTestId("plugin-input-boxes-remove")).toBeDisabled();

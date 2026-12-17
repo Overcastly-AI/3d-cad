@@ -257,7 +257,7 @@ test.describe("Gable ends — B7's gables framed and sheathed", () => {
     await shot(page, "gable-studs-cut-list");
 
     // 6/12 -> 8/12: the studs are re-cut to the steeper underside.
-    await page.getByTestId("feature-select-3").click();
+    await page.getByTestId("feature-select-3").dblclick();
     await expect(page.getByTestId("plugin-editor")).toContainText("Edit Roof");
     await page
       .getByTestId("plugin-input-pitch")

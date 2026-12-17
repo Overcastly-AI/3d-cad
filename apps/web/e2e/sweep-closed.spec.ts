@@ -164,7 +164,7 @@ test.describe("sweep along a closed path", () => {
     expect(Math.abs(volume - TORUS_VOLUME)).toBeLessThan(0.5);
 
     // The ring with its sweep editor open: the founder's picture.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(editor).toBeVisible();
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/sweep-closed-ring-desktop.png`,

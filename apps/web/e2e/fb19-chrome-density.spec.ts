@@ -306,7 +306,7 @@ for (const size of [
       );
 
       // --- 2. The extrude editor open on the existing feature. ---
-      await page.getByTestId("feature-select-1").click();
+      await page.getByTestId("feature-select-1").dblclick();
       await expect(page.getByTestId("extrude-editor")).toBeVisible({
         timeout: 30_000,
       });

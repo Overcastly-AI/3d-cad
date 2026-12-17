@@ -190,7 +190,7 @@ test.describe("Openings measured from the wall end nearer the origin", () => {
     expect(await windowX(page, account.token, partId)).toBeCloseTo(60, 6);
 
     // Moving it 24 in is one field: the distance from the left end, 60 -> 84.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(page.getByTestId("plugin-editor")).toContainText(
       "Edit Window",
     );
@@ -242,7 +242,7 @@ test.describe("Openings measured from the wall end nearer the origin", () => {
     await page.reload();
     await expect(rows).toHaveCount(3);
     await expectSolved(page);
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(from).toHaveValue("end");
     await expect(distance).toHaveValue("84");
     const ends = page.getByTestId("opening-ends");
@@ -266,7 +266,7 @@ test.describe("Openings measured from the wall end nearer the origin", () => {
     expect(await windowX(page, account.token, partId)).toBeCloseTo(84, 6);
 
     // Clicking an end's read-out makes it the reference; the window stays.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(from).toHaveValue("centre");
     await page.getByTestId("opening-ends-start").click();
     await expect(from).toHaveValue("start");

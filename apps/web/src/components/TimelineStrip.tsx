@@ -66,6 +66,7 @@ import {
   rollbackIdForSlot,
 } from "../features/rollback";
 import { useReducedMotion } from "../lib/useReducedMotion";
+import { editsOnClick } from "../lib/editsOnClick";
 
 export interface TimelineStripProps {
   /** The feature tree; `undefined` while it loads (the strip keeps its frame). */
@@ -81,7 +82,10 @@ export interface TimelineStripProps {
    * mark the user cannot rely on (REACH-2-FLOW P1-2).
    */
   scopedFeatureIds?: readonly string[];
+  /** One click selects, as on the tree (see `FeatureTreePanel`). */
   onSelectFeature: (feature: FeatureResponse) => void;
+  /** Double-click, or Enter / Space on the focused chip, opens the editor. */
+  onEditFeature?: (feature: FeatureResponse) => void;
   /** Move the travel stop (null = tip); the workspace re-evaluates. */
   onMoveRollback: (rollbackFeatureId: string | null) => void;
   /** A tree write is in flight — the stop holds until it settles. */
@@ -115,6 +119,7 @@ export function TimelineStrip({
   selectedFeatureId,
   scopedFeatureIds,
   onSelectFeature,
+  onEditFeature,
   onMoveRollback,
   busy,
   previewing = false,
@@ -400,7 +405,14 @@ export function TimelineStrip({
                   // Chip names truncate at 7.5rem; the pointer gets the full
                   // one back (the screen reader already had it, above).
                   title={lost !== null ? `${name}: ${lost.sentence}` : name}
-                  onClick={() => onSelectFeature(feature)}
+                  onClick={(event) =>
+                    onEditFeature && editsOnClick(event)
+                      ? onEditFeature(feature)
+                      : onSelectFeature(feature)
+                  }
+                  onDoubleClick={
+                    onEditFeature ? () => onEditFeature(feature) : undefined
+                  }
                   onContextMenu={
                     onChipContextMenu
                       ? (event) => {

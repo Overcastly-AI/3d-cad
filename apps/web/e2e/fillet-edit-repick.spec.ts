@@ -308,7 +308,7 @@ async function expectWholeBody(page: Page, fx: Fixture): Promise<void> {
 
 /** Open Fillet1's editor from the tree. */
 async function editFillet(page: Page): Promise<void> {
-  await page.getByTestId(`feature-select-${FILLET}`).click();
+  await page.getByTestId(`feature-select-${FILLET}`).dblclick();
   await expect(page.getByTestId("fillet-editor")).toBeVisible();
 }
 
@@ -411,7 +411,7 @@ test("editing a fillet rolls back to its input body; a re-pick saves and everyth
 
   // Chamfer edits the same way: rolled back to its input (the re-picked
   // fillet), its stored pick drawn picked; Escape puts the stop back.
-  await page.getByTestId(`feature-select-${FILLET + 1}`).click();
+  await page.getByTestId(`feature-select-${FILLET + 1}`).dblclick();
   await expect(page.getByTestId("chamfer-editor")).toBeVisible();
   await expect(page.getByTestId("timeline-position")).toHaveText("04/05", {
     timeout: 30_000,
@@ -494,7 +494,7 @@ test("editing a shell rolls back to its input body and shows its open face picke
   );
   await expect(page.getByTestId("timeline-position")).toHaveText("03/03");
 
-  await page.getByTestId("feature-select-2").click();
+  await page.getByTestId("feature-select-2").dblclick();
   await expect(page.getByTestId("shell-editor")).toBeVisible();
   // At the tip the open top face is gone (it is what the shell removed); on
   // the input body it is there, and drawn picked.

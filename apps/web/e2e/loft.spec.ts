@@ -145,7 +145,7 @@ test.describe("loft authoring", () => {
 
     // The loft is editable: its row re-opens the editor with its sections
     // seeded in order.
-    await page.getByTestId("feature-select-3").click();
+    await page.getByTestId("feature-select-3").dblclick();
     await expect(editor).toBeVisible();
     await expect(page.getByTestId("loft-section-row")).toHaveCount(2);
     await expect(page.getByTestId("loft-section-0")).toHaveValue(/./);
@@ -228,7 +228,7 @@ test.describe("loft authoring", () => {
 
     // Re-open the editor on the loft so the ordered section stack, the body,
     // and the tree are all in one frame.
-    await page.getByTestId("feature-select-3").click();
+    await page.getByTestId("feature-select-3").dblclick();
     await expect(page.getByTestId("loft-editor")).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/loft-desktop.png` });
   });
@@ -255,7 +255,7 @@ test.describe("loft authoring small laptop (1280×800)", () => {
     const box = await page.getByTestId("viewport").boundingBox();
     expect(box?.width ?? 0).toBeGreaterThan(560);
 
-    await page.getByTestId("feature-select-3").click();
+    await page.getByTestId("feature-select-3").dblclick();
     await expect(page.getByTestId("loft-editor")).toBeVisible();
     await page.screenshot({ path: `${SCREENSHOT_DIR}/loft-laptop.png` });
   });

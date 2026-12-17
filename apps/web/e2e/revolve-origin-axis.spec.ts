@@ -253,7 +253,7 @@ test.describe("REACH-1 — revolve about a world origin axis", () => {
     // carries leaves the browser's selectedIndex at 0, so `.value` reads back
     // "origin:Z" and the assertion below PASSES over a form whose state is "".
     // Only `revolve-submit`, which reads the form and not the DOM, went red.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("revolve-editor")).toBeVisible();
     await expect(page.getByTestId("revolve-axis")).toHaveValue("origin:Z");
     await expect(page.getByTestId("revolve-submit")).toBeEnabled();

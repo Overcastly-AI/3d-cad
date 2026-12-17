@@ -427,7 +427,7 @@ test("a closed hem REFUSES an open-hem radius, names the fix, and the editor rec
 
   // NO DEAD END (design mandate): re-open the hem, drop the override, and the
   // part builds to the closed-hem rule — the same 4.2 mm the case above asserts.
-  await page.getByTestId("feature-select-2").click();
+  await page.getByTestId("feature-select-2").dblclick();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
   await expect(page.getByTestId("hem-bend-radius")).toHaveValue(
     new RegExp(`^${OPEN_HEM_RADIUS_MM}(\\.0+)?$`),
@@ -530,7 +530,7 @@ test("repairing an orphaned hem never meets a silent disabled Save (HEM-1B)", as
   // 1) THE FORM RE-OPENS AS IT WAS AUTHORED. The audit found "Override
   //    K-factor" CHECKED with an empty value — an override never authored —
   //    which is what silently invalidated the form.
-  await page.getByTestId("feature-select-2").click();
+  await page.getByTestId("feature-select-2").dblclick();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
   await expect(page.getByTestId("hem-override-k")).toHaveAttribute(
     "aria-checked",
@@ -747,7 +747,7 @@ test("an OPEN hem is authorable by clicking, and leaves one gauge of air", async
 
   // The type PERSISTED: re-opening the feature seeds the form from the stored
   // params, so a hem that merely built wide would show as closed here.
-  await page.getByTestId("feature-select-2").click();
+  await page.getByTestId("feature-select-2").dblclick();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
   await expect(page.getByTestId("hem-type-open")).toHaveAttribute(
     "aria-pressed",
@@ -873,7 +873,7 @@ test("model a tray with a relieved corner by clicking: two edge flanges → corn
     "true",
     { timeout: 30_000 },
   );
-  await page.getByTestId("feature-select-4").click();
+  await page.getByTestId("feature-select-4").dblclick();
   await expect(page.getByTestId("corner-relief-editor")).toBeVisible();
   await expect(bendB.locator("option:checked")).toHaveText(
     "Missing edge flange",
