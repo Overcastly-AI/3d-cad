@@ -116,6 +116,8 @@ export interface EdgeBandLayerProps {
    * (null when the pointer is off the surface) — Fusion's loop gesture.
    */
   onEdgeDoublePick?: (index: number, faceOrdinal: number | null) => void;
+  /** A double-click on a face, clear of every edge's band. */
+  onFaceDoublePick?: (ordinal: number) => void;
 }
 
 export function EdgeBandLayer({
@@ -127,6 +129,7 @@ export function EdgeBandLayer({
   onFaceHover,
   onFacePick,
   onEdgeDoublePick,
+  onFaceDoublePick,
 }: EdgeBandLayerProps) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -255,13 +258,19 @@ export function EdgeBandLayer({
 
   const handleDoubleClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
-      if (onEdgeDoublePick === undefined) return;
       const index = resolveAt(event.pointer.x, event.pointer.y);
-      if (index === null) return;
+      const ordinal = surfaceOrdinalOf(event);
+      if (index !== null) {
+        if (onEdgeDoublePick === undefined) return;
+        event.stopPropagation();
+        onEdgeDoublePick(index, ordinal);
+        return;
+      }
+      if (ordinal === null || onFaceDoublePick === undefined) return;
       event.stopPropagation();
-      onEdgeDoublePick(index, surfaceOrdinalOf(event));
+      onFaceDoublePick(ordinal);
     },
-    [resolveAt, onEdgeDoublePick, surfaceOrdinalOf],
+    [resolveAt, onEdgeDoublePick, onFaceDoublePick, surfaceOrdinalOf],
   );
 
   return (
@@ -273,7 +282,7 @@ export function EdgeBandLayer({
         onOut={handleOut}
         onClick={onFacePick === undefined ? undefined : handleSurfaceClick}
         onDoubleClick={
-          onEdgeDoublePick === undefined
+          onEdgeDoublePick === undefined && onFaceDoublePick === undefined
             ? undefined
             : (_ordinal, event) => handleDoubleClick(event)
         }

@@ -9,6 +9,7 @@
  * and the hole's rim, so:
  *
  *  - a click on the top face takes both loops, and a second click drops them;
+ *  - a double-click on the top face takes its outer loop only;
  *  - a double-click on the hole's rim takes only the hole's loop;
  *  - a double-click on the front rim edge adds the outer loop.
  *
@@ -151,6 +152,12 @@ test("a face takes its edges and a double-click takes a loop", async ({
 
   // A second click on the same face takes them all back out.
   await page.mouse.click(onTop.x, onTop.y);
+  await expect(count).toHaveText(picked(0));
+
+  // DOUBLE-CLICK the face: its outer loop only, not the hole's rim.
+  await page.mouse.dblclick(onTop.x, onTop.y);
+  await expect(count).toHaveText(picked(4));
+  await page.getByTestId("fillet-pick-clear").click();
   await expect(count).toHaveText(picked(0));
 
   // DOUBLE-CLICK the hole's rim, on its near side: only the hole's loop.
