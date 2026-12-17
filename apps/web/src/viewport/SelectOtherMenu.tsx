@@ -11,6 +11,8 @@
  */
 import { useEffect, useRef } from "react";
 
+import { useCancelKey } from "../lib/modalGate";
+
 import { useSelectOtherStore } from "./selectOther";
 import { UnderCursorList } from "./UnderCursorList";
 
@@ -27,26 +29,27 @@ export function SelectOtherMenu() {
   const close = useSelectOtherStore((s) => s.close);
   const frame = useRef<HTMLDivElement>(null);
 
+  // Escape closes the list, not the command behind it: the list is an OFFER
+  // on the cancel cascade, which outranks the editor's own Escape.
+  useCancelKey(
+    "offer",
+    open
+      ? () => {
+          close();
+          return true;
+        }
+      : null,
+    { whileTyping: true },
+  );
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      // The list is the innermost thing open: Escape closes it, not the
-      // command behind it.
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      close();
-    };
     const onPress = (event: PointerEvent) => {
       if (frame.current?.contains(event.target as Node) === true) return;
       close();
     };
-    window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onPress, true);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("pointerdown", onPress, true);
-    };
+    return () => window.removeEventListener("pointerdown", onPress, true);
   }, [open, close]);
 
   if (!open) return null;

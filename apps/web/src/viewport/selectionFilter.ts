@@ -10,10 +10,11 @@
  * the bar or the keys; the next command starts fresh.
  */
 import { useEffect } from "react";
+
+import { useGlobalKeys } from "../lib/modalGate";
 import { create } from "zustand";
 
 import { KEY_FILTER_EDGES, KEY_FILTER_FACES } from "../shortcuts/registry";
-import { isTypingTarget } from "../lib/isTypingTarget";
 
 export type PickKind = "faces" | "edges" | "vertices" | "bodies";
 
@@ -99,20 +100,15 @@ export function useFilterOn(kind: PickKind): boolean {
 
 /** The filter keys, live while a scope with `keys` is armed. */
 export function useSelectionFilterKeys(): void {
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
-        return;
-      if (isTypingTarget(event.target)) return;
-      const { scope, toggle } = useSelectionFilterStore.getState();
-      if (scope === null || !scope.keys) return;
-      const key = event.key.toLowerCase();
-      const kind = PICK_KINDS.find((k) => FILTER_KEYS[k] === key);
-      if (kind === undefined || !scope.accepts.includes(kind)) return;
-      event.preventDefault();
-      toggle(kind);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  useGlobalKeys("selection-filter", (event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+      return;
+    const { scope, toggle } = useSelectionFilterStore.getState();
+    if (scope === null || !scope.keys) return;
+    const key = event.key.toLowerCase();
+    const kind = PICK_KINDS.find((k) => FILTER_KEYS[k] === key);
+    if (kind === undefined || !scope.accepts.includes(kind)) return;
+    event.preventDefault();
+    toggle(kind);
+  });
 }
