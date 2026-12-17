@@ -99,7 +99,9 @@ async function appScroll(page: Page) {
 }
 
 // Measured on the part band (empty part, 2026-10-16, after Pipe + Plane along
-// path went into CREATE ▾ and Draft + Combine into MODIFY ▾). The icon row is
+// path went into CREATE ▾ and Draft + Combine into MODIFY ▾; 2026-12 Draft
+// came back onto the Modify row and Corner relief went into SHEET METAL ▾,
+// a like-for-like swap of one icon seat). The icon row is
 // 1073.4px, so at the 1280 floor Export's format codes (+160) fit again —
 // 1233.4px — and Build's title (+97) is the first that does not. At 1440 and
 // 1600 the tier settles on Export + Build + Inspect labeled (1367.6px), the
