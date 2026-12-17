@@ -192,7 +192,7 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       `extrude-multi-region-4-bosses-4-ribs-plate-100x80x8`).
 - [x] **EXTRUDE-EXTENTS**: Through All and Through All - Both (cut only),
       To Next and To Face (a picked face, datum or origin plane), measured
-      at every rebuild (RESEARCH §31; three goldens).
+      at every rebuild (RESEARCH §31; four goldens).
 - [x] **EDGE-LOOP-SELECT** (selection-face-loop.spec): select a face's edges or a loop for fillet and
       chamfer (one pick already rounds its tangent chain). _Accept:_ one
       gesture selects all the edges of a face or loop; an e2e test covers it.
