@@ -655,6 +655,7 @@ def _dispatch_one(
     # error already says so.
     state.subshape_tally = ResolutionTally()
     state.cut_bodies_met = None
+    state.feature_warning = None
     if observer is not None:
         # The backfill's observer (DESIGN-INTENT-BACKFILL): it sees exactly the
         # body and names this feature's resolvers are about to see, and writes
@@ -669,6 +670,7 @@ def _dispatch_one(
                 data=_feature_data(item.id, state),
                 subshape_resolution=state.subshape_tally.summary(),
                 cut_bodies=state.cut_bodies_met,
+                warning=state.feature_warning,
             )
         )
         # Remember the TYPE of every captured feature, in evaluation order: a

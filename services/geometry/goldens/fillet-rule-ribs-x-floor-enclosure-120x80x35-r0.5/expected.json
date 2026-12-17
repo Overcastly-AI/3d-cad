@@ -1,0 +1,30 @@
+{
+  "description": "RULE-FILLET GOLDEN (benchmark 2026-12 top-15 item 6, enclosure notes 10-11). The December enclosure reduced to the parts the rib-root rule is about: a 120 x 80 x 35 box shelled 2 mm open at the top, four 1.2 x 12 ribs across the floor at x = 30/50/70/90 (ONE extrude of four rectangles on datum XY+2, spanning wall to wall), and four Ø7 bosses to z = 33 at 10 mm from the corners (a second extrude). Fillet1 is ONE rule fillet, R0.5: kind 'between', side A = the rib extrude (feature), side B = the floor (a picked face standing for its whole plane, now five pieces), convexity concave. It must take exactly the 8 rib roots: not the boss roots (boss x floor), not the 16 rib x wall corners, not the floor x wall edges. Draft, the R6/R3 rounds and the lip of the benchmark part are left out so every number below is closed-form.",
+  "derivation": [
+    "Expected values are HAND-DERIVED analytic values, then compared with the harness (geometry-gates skill). r = 0.5. Spandrel of a 90 deg concave round: A = (1 - pi/4) r^2 = 0.0536504591; its first moment about either leg (5/6 - pi/4) r^3.",
+    "Shell: 120*80*35 - 116*76*33 = 336000 - 290928 = 45072 (cavity x 2..118, y 2..78, z 2..35).",
+    "Ribs: inside the cavity each is 1.2 x 76 x 12 (the sketch's y 1..79 ends are buried in the walls): 4 * 1094.4 = 4377.6.",
+    "Bosses: 4 * pi * 3.5^2 * 31 = 1519 pi (z 2..33; each stands clear of walls and ribs: x 6.5..13.5, y 6.5..13.5 and the mirror images).",
+    "Rib roots: 8 straight concave 90 deg edges of length 76 (both sides of four ribs). Each fillet ends on the wall planes y = 2 and y = 78, which are perpendicular to its axis, so it is an exact prism of section A: 8 * 76 * A = 608 A = 152 (1 - pi/4).",
+    "volume = 45072 + 4377.6 + 1519 pi + 152 (1 - pi/4) = 54254.29871996648 mm^3. Harness 54254.29871996648 (0). Had the rule also taken the boss roots, the rib x wall corners or the floor x wall edges, the volume would be larger by their spandrels (the reason the golden has bosses).",
+    "surface_area. Open shell: bottom 9600 + outer sides 14000 + rim 784 + inner walls 12672 + floor 8816 = 45872. Each rib trades its footprint for its top, adds 2 * 76 * 12 = 1824 of sides and hides 2 * 1.2 * 12 = 28.8 of wall: 4 * 1795.2 = 7180.8. Each boss trades footprint for top and adds 2 pi 3.5 * 31: 868 pi. Each root replaces two flat strips r wide (floor, rib side) by a quarter cylinder (pi/2) r over 76 mm, and its two end spandrels hide A of wall each: (pi/4 - 1)(76 + 0.5) per root, 612 (pi/4 - 1) in all. Total = 52440.8 + 1021 pi = 55648.366099315186 mm^2. Harness 55648.3660993152 (+1.4e-11).",
+    "centroid: x = 60 and y = 40 by the two mirror planes (ribs symmetric about x = 60, bosses about both). z: moments shell 336000 * 17.5 - 290928 * 18.5 = 497832, ribs 4377.6 * 8 = 35020.8, bosses 1519 pi * 17.5, roots 608 (2 A + (5/6 - pi/4) r^3) (each spandrel's z is 2 + its distance from the floor). z = 11.36192123553217 (closed form); harness 11.36192123553214 (-3e-14).",
+    "bounding_box: [0,0,0]..[120,80,35], the box itself.",
+    "topology: 43 faces = shell 10 (outer bottom, 4 outer sides, rim, 4 inner walls) + the floor in 5 pieces + 4 ribs * 3 (2 sides, top; the ends are in the walls) + 4 bosses * 2 (wall, top) + 8 root fillets. 108 edges = outer box 12 + rim inner loop 4 + inner vertical corners 4 + floor x wall 12 (each long wall's foot in 5 pieces between the roots, each short wall's in 1) + ribs 4 * 8 (2 long top edges, 2 top x wall, 4 side x wall verticals from z 2.5) + fillets 8 * 4 (floor tangent line, rib tangent line, 2 end arcs on the walls) + bosses 4 * 3 (foot circle, top circle, seam). 1 shell. The harness's counts are the same.",
+    "Re-resolve after an edit (tests/test_edge_rules.py): a fifth rib at x = 60 in the same sketch makes the SAME stored rule take 10 roots, volume 45072 + 5 * 1094.4 + 1519 pi + 760 A = 55356.85358975738.",
+    "mesh counts are the harness's at linear 0.1 mm (asserted exactly; deterministic within a kernel version). GLB byte size is deliberately not pinned."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Planes, right cylinders and straight quarter-cylinder rounds, measured then set: volume 0, area 1.4e-11 mm^2, centroid 6e-14 mm, AABB exact. 1e-9 is the fillet goldens' bound (fillet-top-edge-40x25x10-r5, fillet-tangent-chain-one-pick-rounded-box-40x25x10-r5-r1), ~70x the worst observed. Loosening it requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
+  "properties": {
+    "volume": 54254.29871996648,
+    "surface_area": 55648.366099315186,
+    "centroid": { "x": 60.0, "y": 40.0, "z": 11.36192123553217 },
+    "bounding_box": {
+      "min": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "max": { "x": 120.0, "y": 80.0, "z": 35.0 }
+    }
+  },
+  "topology": { "faces": 43, "edges": 108, "shells": 1 },
+  "mesh": { "vertices": 3208, "triangles": 3132 }
+}

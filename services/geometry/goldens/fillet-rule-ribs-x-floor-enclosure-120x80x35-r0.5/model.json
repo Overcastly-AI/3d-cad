@@ -1,0 +1,493 @@
+{
+  "part_id": "00000000-0000-0000-0000-0000000f1000",
+  "tree_version": 1,
+  "features": [
+    {
+      "id": "00000000-0000-0000-0000-0000000f1001",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          },
+          "entities": [
+            {
+              "id": "o0",
+              "kind": "line",
+              "start": {
+                "x": 0,
+                "y": 0
+              },
+              "end": {
+                "x": 120,
+                "y": 0
+              }
+            },
+            {
+              "id": "o1",
+              "kind": "line",
+              "start": {
+                "x": 120,
+                "y": 0
+              },
+              "end": {
+                "x": 120,
+                "y": 80
+              }
+            },
+            {
+              "id": "o2",
+              "kind": "line",
+              "start": {
+                "x": 120,
+                "y": 80
+              },
+              "end": {
+                "x": 0,
+                "y": 80
+              }
+            },
+            {
+              "id": "o3",
+              "kind": "line",
+              "start": {
+                "x": 0,
+                "y": 80
+              },
+              "end": {
+                "x": 0,
+                "y": 0
+              }
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f1002",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000f1001"
+          },
+          "distance_mm": 35.0,
+          "operation": "add",
+          "direction": "normal"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f1003",
+      "feature": {
+        "type": "shell",
+        "version": 1,
+        "params": {
+          "thickness_mm": 2.0,
+          "faces": {
+            "kind": "faces",
+            "refs": [
+              {
+                "kind": "subshape",
+                "feature_id": "00000000-0000-0000-0000-0000000f1002",
+                "subshape_type": "face",
+                "selector": {
+                  "selector_version": 1,
+                  "signature": {
+                    "subshape_type": "face",
+                    "surface": "plane",
+                    "normal": {
+                      "x": 0.0,
+                      "y": 0.0,
+                      "z": 1.0
+                    },
+                    "centroid": {
+                      "x": 60.0,
+                      "y": 40.0,
+                      "z": 35.0
+                    },
+                    "area_mm2": 9600.0,
+                    "outer_area_mm2": 9600.0,
+                    "outer_centroid": {
+                      "x": 60.0,
+                      "y": 40.0,
+                      "z": 35.0
+                    },
+                    "outer_perimeter_mm": 400.0,
+                    "topo_name": "00000000-0000-0000-0000-0000000f1002:end"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f1004",
+      "feature": {
+        "type": "datum",
+        "version": 1,
+        "params": {
+          "base": "XY",
+          "offset_mm": 2.0,
+          "flip": false
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f1005",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000f1004"
+          },
+          "entities": [
+            {
+              "id": "r0_0",
+              "kind": "line",
+              "start": {
+                "x": 29.4,
+                "y": 1.0
+              },
+              "end": {
+                "x": 30.6,
+                "y": 1.0
+              }
+            },
+            {
+              "id": "r0_1",
+              "kind": "line",
+              "start": {
+                "x": 30.6,
+                "y": 1.0
+              },
+              "end": {
+                "x": 30.6,
+                "y": 79.0
+              }
+            },
+            {
+              "id": "r0_2",
+              "kind": "line",
+              "start": {
+                "x": 30.6,
+                "y": 79.0
+              },
+              "end": {
+                "x": 29.4,
+                "y": 79.0
+              }
+            },
+            {
+              "id": "r0_3",
+              "kind": "line",
+              "start": {
+                "x": 29.4,
+                "y": 79.0
+              },
+              "end": {
+                "x": 29.4,
+                "y": 1.0
+              }
+            },
+            {
+              "id": "r1_0",
+              "kind": "line",
+              "start": {
+                "x": 49.4,
+                "y": 1.0
+              },
+              "end": {
+                "x": 50.6,
+                "y": 1.0
+              }
+            },
+            {
+              "id": "r1_1",
+              "kind": "line",
+              "start": {
+                "x": 50.6,
+                "y": 1.0
+              },
+              "end": {
+                "x": 50.6,
+                "y": 79.0
+              }
+            },
+            {
+              "id": "r1_2",
+              "kind": "line",
+              "start": {
+                "x": 50.6,
+                "y": 79.0
+              },
+              "end": {
+                "x": 49.4,
+                "y": 79.0
+              }
+            },
+            {
+              "id": "r1_3",
+              "kind": "line",
+              "start": {
+                "x": 49.4,
+                "y": 79.0
+              },
+              "end": {
+                "x": 49.4,
+                "y": 1.0
+              }
+            },
+            {
+              "id": "r2_0",
+              "kind": "line",
+              "start": {
+                "x": 69.4,
+                "y": 1.0
+              },
+              "end": {
+                "x": 70.6,
+                "y": 1.0
+              }
+            },
+            {
+              "id": "r2_1",
+              "kind": "line",
+              "start": {
+                "x": 70.6,
+                "y": 1.0
+              },
+              "end": {
+                "x": 70.6,
+                "y": 79.0
+              }
+            },
+            {
+              "id": "r2_2",
+              "kind": "line",
+              "start": {
+                "x": 70.6,
+                "y": 79.0
+              },
+              "end": {
+                "x": 69.4,
+                "y": 79.0
+              }
+            },
+            {
+              "id": "r2_3",
+              "kind": "line",
+              "start": {
+                "x": 69.4,
+                "y": 79.0
+              },
+              "end": {
+                "x": 69.4,
+                "y": 1.0
+              }
+            },
+            {
+              "id": "r3_0",
+              "kind": "line",
+              "start": {
+                "x": 89.4,
+                "y": 1.0
+              },
+              "end": {
+                "x": 90.6,
+                "y": 1.0
+              }
+            },
+            {
+              "id": "r3_1",
+              "kind": "line",
+              "start": {
+                "x": 90.6,
+                "y": 1.0
+              },
+              "end": {
+                "x": 90.6,
+                "y": 79.0
+              }
+            },
+            {
+              "id": "r3_2",
+              "kind": "line",
+              "start": {
+                "x": 90.6,
+                "y": 79.0
+              },
+              "end": {
+                "x": 89.4,
+                "y": 79.0
+              }
+            },
+            {
+              "id": "r3_3",
+              "kind": "line",
+              "start": {
+                "x": 89.4,
+                "y": 79.0
+              },
+              "end": {
+                "x": 89.4,
+                "y": 1.0
+              }
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f1006",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000f1005"
+          },
+          "distance_mm": 12.0,
+          "operation": "add",
+          "direction": "normal"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f1007",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000f1004"
+          },
+          "entities": [
+            {
+              "id": "b0",
+              "kind": "circle",
+              "center": {
+                "x": 10,
+                "y": 10
+              },
+              "radius": 3.5
+            },
+            {
+              "id": "b1",
+              "kind": "circle",
+              "center": {
+                "x": 110,
+                "y": 10
+              },
+              "radius": 3.5
+            },
+            {
+              "id": "b2",
+              "kind": "circle",
+              "center": {
+                "x": 10,
+                "y": 70
+              },
+              "radius": 3.5
+            },
+            {
+              "id": "b3",
+              "kind": "circle",
+              "center": {
+                "x": 110,
+                "y": 70
+              },
+              "radius": 3.5
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f1008",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000f1007"
+          },
+          "distance_mm": 31.0,
+          "operation": "add",
+          "direction": "normal"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f1009",
+      "feature": {
+        "type": "fillet",
+        "version": 1,
+        "params": {
+          "radius_mm": 0.5,
+          "edges": {
+            "kind": "between",
+            "a": {
+              "features": [
+                {
+                  "kind": "feature",
+                  "feature_id": "00000000-0000-0000-0000-0000000f1006"
+                }
+              ]
+            },
+            "b": {
+              "faces": [
+                {
+                  "kind": "subshape",
+                  "feature_id": "00000000-0000-0000-0000-0000000f1008",
+                  "subshape_type": "face",
+                  "selector": {
+                    "selector_version": 1,
+                    "signature": {
+                      "subshape_type": "face",
+                      "surface": "plane",
+                      "normal": {
+                        "x": 0.0,
+                        "y": 0.0,
+                        "z": 1.0
+                      },
+                      "centroid": {
+                        "x": 15.918767645684149,
+                        "y": 40.0,
+                        "z": 2.0
+                      },
+                      "area_mm2": 2005.4309799870503,
+                      "outer_area_mm2": 2082.4,
+                      "outer_centroid": {
+                        "x": 15.700000000000003,
+                        "y": 40.0,
+                        "z": 2.0
+                      },
+                      "outer_perimeter_mm": 206.8,
+                      "topo_name": "00000000-0000-0000-0000-0000000f1003:offset:00000000-0000-0000-0000-0000000f1002:start/44ec3bba530070fed5a1467f615a037b"
+                    }
+                  }
+                }
+              ]
+            },
+            "convexity": "concave"
+          }
+        }
+      }
+    }
+  ]
+}

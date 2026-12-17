@@ -76,6 +76,7 @@ function, so the selected set and its order are a pure function of the body.
 
 import json
 import math
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -84,8 +85,10 @@ from build123d import Edge, Face, GeomType, Vector
 from loft_wire.features import (
     AllEdgesSelector,
     AxisParallelEdgesSelector,
+    BetweenEdgesSelector,
     EdgeSelector,
     EdgeSignature,
+    FeatureEdgesSelector,
     PickedEdgesSelector,
     PlanarFaceSignature,
     SubshapeResolutionTier,
@@ -99,6 +102,7 @@ from OCP.TopTools import (
     TopTools_IndexedMapOfShape,
 )
 
+from geometry.kernel.edge_rules import rule_edges
 from geometry.kernel.faces import (
     PlanarFaceRecord,
     SubshapeAmbiguousError,
@@ -109,6 +113,7 @@ from geometry.kernel.faces import (
     planar_faces,
     same_face_base,
 )
+from geometry.kernel.fillet_guard import tangent_chain
 from geometry.kernel.naming import edge_name, edge_names
 from geometry.kernel.provenance import explore_faces
 from geometry.kernel.resolution import ResolutionTally
@@ -1320,6 +1325,8 @@ def select_edges(
     *,
     tally: ResolutionTally | None = None,
     face_names: Sequence[str | None] | None = None,
+    owners: Sequence[uuid.UUID | None] = (),
+    chamfer: bool = False,
 ) -> list[Edge]:
     """Resolve an edge selector against *body* (design §2.4/§10).
 
@@ -1329,6 +1336,11 @@ def select_edges(
     error. Only a PICKED ref is a reference, so only those are reported to
     *tally* — a predicate re-selects by rule and has no tier to report.
     *face_names* (aligned with ``body.faces()``) enables the ``named`` tier.
+    A RULE (:mod:`geometry.kernel.edge_rules`) reads *owners*, the per-face
+    feature attribution aligned with ``body.faces()``, and may return an EMPTY
+    list (the caller warns). ``tangent_chain`` on a pick adds the tangent
+    continuations of the picks from OCCT's own blend contours (*chamfer*
+    picks the chamfer builder's), picks first, as the blend itself orders them.
 
     Raises:
         NoEdgesSelectedError: a predicate matched no edge (nothing to modify).
@@ -1346,7 +1358,16 @@ def select_edges(
             # picked signature that no longer resolves is not the same outcome as
             # a predicate matching nothing); refs are >= 1, each resolving to one
             # edge, so the result is never empty.
-            return _resolve_picked_edges(body, selector, tally, face_names)
+            picked = _resolve_picked_edges(body, selector, tally, face_names)
+            if not selector.tangent_chain:
+                return picked
+            return tangent_chain(body, picked, chamfer=chamfer)
+        case FeatureEdgesSelector() | BetweenEdgesSelector():
+            # A RULE may legitimately find nothing after an edit; the feature
+            # layer reports that as a warning, so no raise here.
+            return rule_edges(
+                body, selector, owners, face_names=face_names, tally=tally
+            )
 
     if not edges:
         raise NoEdgesSelectedError(
