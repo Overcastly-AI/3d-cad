@@ -71,6 +71,8 @@ import {
 import { OriginGeometry } from "./OriginGeometry";
 import { MateColumnStrip } from "./MateColumnStrip";
 import { SelectOtherMenu } from "./SelectOtherMenu";
+import { SelectionBox } from "./SelectionBox";
+import { trackBoxDrag, useBoxSelectStore } from "./boxSelect";
 import { useSelectionFilterKeys } from "./selectionFilter";
 import { ViewCube } from "./ViewCube";
 import { RenderProbe } from "./RenderProbe";
@@ -1565,6 +1567,26 @@ export function Viewport({
     (event: ReactPointerEvent) => {
       const controls = orbitRef.current;
       if (controls === null) return;
+      // BOX SELECT (benchmark 2026-12, item 15): while a part pick that takes
+      // a box is armed, a left press on EMPTY space draws a window/crossing
+      // box instead of orbiting, as a SolidWorks left-drag does; a press on
+      // the model still orbits, so the view is never more than a drag away.
+      const box = useBoxSelectStore.getState().part;
+      if (
+        rotateEnabled &&
+        box !== null &&
+        event.button === 0 &&
+        event.pointerType !== "touch" &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        box.startsBox(event)
+      ) {
+        controls.mouseButtons = ORBIT_BUTTONS.drawing;
+        trackBoxDrag(event, (drag, mode) => box.select(drag, mode));
+        return;
+      }
       controls.mouseButtons = rotateEnabled
         ? ORBIT_BUTTONS.unlocked
         : event.altKey
@@ -1809,6 +1831,8 @@ export function Viewport({
         <SelectOtherMenu />
         {/* Faces / edges / vertices filter, while a pick is armed. */}
         <SelectionFilterBar />
+        {/* The box being dragged, window or crossing. */}
+        <SelectionBox />
         {viewNav ? <ViewCube /> : null}
         {viewNav ? <ViewBar /> : null}
         {sketchFitShown ? <SketchViewBar onFit={requestSketchFit} /> : null}

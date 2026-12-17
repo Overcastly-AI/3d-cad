@@ -454,6 +454,28 @@ export function EdgePickOverlay() {
       showStack,
     ],
   );
+  /**
+   * BOX SELECT (benchmark 2026-12, item 15): a window or crossing box from
+   * empty space ADDS the visible edges it takes, as a box does inside a
+   * SolidWorks or Fusion command's selection box. An edge set only, with the
+   * edges filter on.
+   */
+  const takeBox = useCallback(
+    (indices: number[]) => {
+      if (overlay === null) return;
+      addMany(
+        indices.flatMap((i) => {
+          const edge = overlay.edges[i];
+          return edge === undefined || !offeredIndices.has(i)
+            ? []
+            : [edge.signature];
+        }),
+      );
+    },
+    [overlay, offeredIndices, addMany],
+  );
+  const boxLive = purpose === "edges" && !singleSelect && edgesOn;
+
   // The list names this overlay's edges; it must not outlive the overlay.
   useEffect(() => () => useSelectOtherStore.getState().close(), [overlay]);
 
@@ -473,6 +495,7 @@ export function EdgePickOverlay() {
         onEdgeDoublePick={facesLive ? pickLoop : undefined}
         onFaceDoublePick={facesLive ? pickOuterLoop : undefined}
         onStack={openStack}
+        onBox={boxLive ? takeBox : undefined}
       />
       {/* The face a click would take, washed on its own triangles. */}
       {faceHover !== null ? (

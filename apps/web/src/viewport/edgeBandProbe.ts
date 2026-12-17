@@ -204,3 +204,33 @@ export function stackAt(
       (a.kind === b.kind ? 0 : a.kind === "edge" ? -1 : 1),
   );
 }
+
+const pointRaycaster = new Raycaster();
+const pointNdc = new Vector2();
+const pointHits: Intersection[] = [];
+
+/**
+ * Is a world point in front of every drawn surface at its own pixel? The box
+ * select's visibility rule, by the same tolerance the band uses for an edge
+ * at its own pixel ({@link EDGE_VISIBLE_TOLERANCE_PX}).
+ */
+export function pointVisible(
+  point: Vector3,
+  camera: Camera,
+  height: number,
+  surface: Object3D | null,
+): boolean {
+  if (surface === null) return true;
+  projected.copy(point).project(camera);
+  if (projected.z > 1) return false;
+  pointNdc.set(projected.x, projected.y);
+  pointRaycaster.setFromCamera(pointNdc, camera);
+  pointHits.length = 0;
+  pointRaycaster.intersectObject(surface, false, pointHits);
+  const first = pointHits[0];
+  if (first === undefined) return true;
+  const distance = pointRaycaster.ray.origin.distanceTo(point);
+  const tolerance =
+    EDGE_VISIBLE_TOLERANCE_PX * worldPerPixel(camera, distance, height);
+  return first.distance >= distance - tolerance;
+}

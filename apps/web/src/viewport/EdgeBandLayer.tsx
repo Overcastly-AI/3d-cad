@@ -62,8 +62,8 @@
 import { Line } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { Vector3 } from "three";
-import type { BufferGeometry, Mesh, Vector2 } from "three";
+import { Raycaster, Vector2, Vector3 } from "three";
+import type { BufferGeometry, Mesh } from "three";
 import type { LineSegments2 } from "three-stdlib";
 
 import {
@@ -73,7 +73,14 @@ import {
   type EdgeBandInput,
   EDGE_BAND_WIDTH_PX,
 } from "./edgeBand";
-import { resolveBandAt, stackAt, type StackEntry } from "./edgeBandProbe";
+import {
+  pointVisible,
+  resolveBandAt,
+  stackAt,
+  type StackEntry,
+} from "./edgeBandProbe";
+import { polylineTaken, useBoxSelectStore } from "./boxSelect";
+import { occtToScene } from "../measure/geometry";
 import { faceOrdinalOfTriangle } from "./glbGeometry";
 import { PickSurface, usePickSurfaceTarget } from "./pickSurface";
 import { useEdgeMarkAnchors, type EdgeMarkAnchor } from "./useEdgeMarkAnchors";
@@ -84,6 +91,7 @@ import { useEdgeMarkAnchors, type EdgeMarkAnchor } from "./useEdgeMarkAnchors";
  */
 const probeWorld = new Vector3();
 const probeProjected = new Vector3();
+const boxRaycaster = new Raycaster();
 
 export interface EdgeBandLayerProps {
   /** The pickable edges, each with the index a hit should report. */
@@ -130,6 +138,11 @@ export interface EdgeBandLayerProps {
    * client px. Absent: neither gesture is claimed.
    */
   onStack?: (stack: StackEntry[], at: { x: number; y: number }) => void;
+  /**
+   * BOX SELECT: the edges a window (left to right: wholly inside) or crossing
+   * (right to left: touched) box takes, visible ones only. Absent: no box.
+   */
+  onBox?: (indices: number[]) => void;
 }
 
 /** How long a still press must be held to open Select Other (Fusion's hold). */
@@ -149,6 +162,7 @@ export function EdgeBandLayer({
   onEdgeDoublePick,
   onFaceDoublePick,
   onStack,
+  onBox,
 }: EdgeBandLayerProps) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -300,6 +314,92 @@ export function EdgeBandLayer({
       window.removeEventListener("click", onClick, true);
     };
   }, [onStack, canvas, camera, size, band, bias, column]);
+
+  /**
+   * BOX SELECT, registered with the viewport's left-drag while this pick is
+   * armed. An edge is taken when its projected polyline passes the box rule
+   * and at least one of its points the box covers is visible (Fusion's and
+   * SolidWorks' default: a box takes what you can see, not what is behind).
+   */
+  useEffect(() => {
+    if (onBox === undefined) return;
+    const scratch = new Vector3();
+    const target = {
+      startsBox: (press: {
+        clientX: number;
+        clientY: number;
+        target: EventTarget | null;
+      }) => {
+        if (press.target !== canvas) return false;
+        const box = canvas.getBoundingClientRect();
+        const ndcX = ((press.clientX - box.left) / box.width) * 2 - 1;
+        const ndcY = -((press.clientY - box.top) / box.height) * 2 + 1;
+        if (resolveAt(ndcX, ndcY) !== null) return false;
+        const surface = surfaceRef.current;
+        if (surface === null) return true;
+        boxRaycaster.setFromCamera(new Vector2(ndcX, ndcY), camera);
+        return boxRaycaster.intersectObject(surface, false).length === 0;
+      },
+      select: (
+        drag: { x0: number; y0: number; x1: number; y1: number },
+        mode: "window" | "crossing",
+      ) => {
+        const box = canvas.getBoundingClientRect();
+        const world = lineRef.current?.matrixWorld ?? null;
+        const surface = surfaceRef.current;
+        const taken: number[] = [];
+        for (const edge of edges) {
+          const flat: number[] = [];
+          const worldPoints: Vector3[] = [];
+          let behind = false;
+          for (const v of edge.polyline) {
+            const p = occtToScene(v);
+            const w = new Vector3(p[0], p[1], p[2]);
+            if (world !== null) w.applyMatrix4(world);
+            scratch.copy(w).project(camera);
+            if (scratch.z > 1) behind = true;
+            flat.push(
+              box.left + ((scratch.x + 1) / 2) * box.width,
+              box.top + ((1 - scratch.y) / 2) * box.height,
+            );
+            worldPoints.push(w);
+          }
+          if (behind || !polylineTaken(flat, drag, mode)) continue;
+          const left = Math.min(drag.x0, drag.x1);
+          const right = Math.max(drag.x0, drag.x1);
+          const top = Math.min(drag.y0, drag.y1);
+          const bottom = Math.max(drag.y0, drag.y1);
+          // Sample the polyline's vertices and mid-segments inside the box.
+          let seen = false;
+          for (let i = 0; i < worldPoints.length && !seen; i += 1) {
+            const candidates = [worldPoints[i] as Vector3];
+            const next = worldPoints[i + 1];
+            if (next !== undefined)
+              candidates.push(
+                (worldPoints[i] as Vector3).clone().lerp(next, 0.5),
+              );
+            for (const c of candidates) {
+              scratch.copy(c).project(camera);
+              const sx = box.left + ((scratch.x + 1) / 2) * box.width;
+              const sy = box.top + ((1 - scratch.y) / 2) * box.height;
+              if (sx < left || sx > right || sy < top || sy > bottom) continue;
+              if (pointVisible(c, camera, size.height, surface)) {
+                seen = true;
+                break;
+              }
+            }
+          }
+          if (seen) taken.push(edge.index);
+        }
+        onBox(taken);
+      },
+    };
+    useBoxSelectStore.getState().setPart(target);
+    return () => {
+      if (useBoxSelectStore.getState().part === target)
+        useBoxSelectStore.getState().setPart(null);
+    };
+  }, [onBox, canvas, camera, size, edges, resolveAt]);
 
   const anchors = useEdgeMarkAnchors(
     edges,
