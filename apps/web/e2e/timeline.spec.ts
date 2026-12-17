@@ -283,7 +283,7 @@ test.describe("timeline strip (1440×900)", () => {
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });
-    await page.getByTestId("timeline-chip-1").click();
+    await page.getByTestId("timeline-chip-1").dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     await expect(page.getByTestId("timeline-chip-1")).toHaveAttribute(
       "aria-pressed",

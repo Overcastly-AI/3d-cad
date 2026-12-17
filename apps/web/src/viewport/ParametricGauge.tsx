@@ -64,8 +64,10 @@
  * fraction a drag left behind, and the value it announces is the same one the
  * field shows. `Tab` goes to the tag's cell and `Shift+Tab` comes back, so the
  * precision path is one key from the grip rather than 800 px away in the rail.
- * Typing a digit anywhere opens that cell with the character already in it —
- * the same promise the sketcher makes while drawing. `Enter` commits, from
+ * Typing a digit while the grip has the keyboard (it was grabbed, clicked or
+ * tabbed to) opens that cell with the character already in it. A digit typed
+ * anywhere else is not the gauge's: with focus on the canvas it is a view key
+ * (benchmark 2026-12, item 10). `Enter` commits, from
  * anywhere, through the one existing submit. `Escape` undoes the innermost
  * thing you are doing and never more than one level of it. Nothing here is
  * reachable only by pointer.
@@ -623,6 +625,11 @@ export function ParametricGauge({
         };
       }
       setGrabbed(true);
+      // A grab ADDRESSES the gauge: the keyboard follows the hand, so a number
+      // typed next goes into this tag (the digit handoff above) and not to
+      // whatever had focus before. The press is `preventDefault`ed below,
+      // which would otherwise leave focus where it was.
+      gripRef.current?.focus({ preventScroll: true });
       // The camera must not reframe under a live manipulator — the track is
       // projected in SCREEN space, so moving the camera moves the ruler under
       // the hand. See `instruments.ts`.
@@ -865,6 +872,21 @@ export function ParametricGauge({
       : (event: KeyboardEvent) => {
           if (event.altKey || event.ctrlKey || event.metaKey) return;
           if (!VALUE_CHARACTER.test(event.key)) return;
+          // ONLY WHEN THE USER HAS ADDRESSED THE GAUGE (benchmark 2026-12,
+          // item 10, shaft note 6): its grip has the keyboard, because it was
+          // grabbed, clicked, tabbed to or arrowed. A digit typed with focus
+          // anywhere else is not this gauge's: `4` pressed for the isometric
+          // view used to set a Revolve's on-canvas angle to 4 while the form
+          // still said 360. Fusion and SolidWorks put view keys on the canvas
+          // and a value in the on-canvas box only once it has been clicked.
+          const grip = gripRef.current;
+          if (
+            grip === null ||
+            !(event.target instanceof Node) ||
+            !grip.contains(event.target)
+          ) {
+            return;
+          }
           event.preventDefault();
           // STOP IT HERE. `0`-`4` are the VIEW SHORTCUTS (front/top/right/iso
           // and fit) and `5` toggles the projection, registered by

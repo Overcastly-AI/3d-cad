@@ -179,7 +179,7 @@ test.describe("Roof — B3's hip roof from one feature", () => {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/roof-hip-b3-6-12.png` });
 
     // buildings.md B3's edit: pitch 6/12 -> 8/12.
-    await page.getByTestId("feature-select-4").click();
+    await page.getByTestId("feature-select-4").dblclick();
     await expect(editor).toContainText("Edit Roof");
     await page
       .getByTestId("plugin-input-pitch")

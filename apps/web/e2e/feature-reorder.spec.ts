@@ -201,7 +201,7 @@ test.describe("feature tree reorder", () => {
     // Select the fillet: its ordinal becomes the grip, and it is a control a
     // real pointer can land on — `toBeVisible()` is a box property and has
     // passed a control shoved outside the frame, so this is a HIT TEST.
-    await page.getByTestId("feature-select-3").click();
+    await page.getByTestId("feature-select-3").dblclick();
     const grip = page.getByTestId("feature-grip-3");
     await expect(grip).toBeVisible();
     const box = await grip.boundingBox();
@@ -260,7 +260,7 @@ test.describe("feature tree reorder", () => {
     await waitForSolved(page);
     const before = await bodyVolume(page);
 
-    await page.getByTestId("feature-select-3").click();
+    await page.getByTestId("feature-select-3").dblclick();
     const grip = page.getByTestId("feature-grip-3");
     const gripBox = (await grip.boundingBox())!;
     const holeRow = (await page
@@ -342,7 +342,7 @@ test.describe("feature tree reorder", () => {
 
     // Hole1 sits at 03, on the extrude at 02. Alt+Up aims it at the extrude's
     // seat — a move the tree cannot take.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await page.keyboard.press("Alt+ArrowUp");
 
     const refusal = page.getByTestId("reorder-refusal");

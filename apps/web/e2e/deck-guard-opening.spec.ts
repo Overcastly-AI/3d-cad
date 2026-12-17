@@ -143,7 +143,7 @@ test.describe("Deck guard opening — B1's guard opens at its stair", () => {
     });
 
     // The stair no longer warns of the deck's guard.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     const editor = page.getByTestId("plugin-editor");
     await expect(editor).toContainText("Edit Stair");
     await expect(page.getByTestId("plugin-warning")).toHaveCount(0);
@@ -156,7 +156,7 @@ test.describe("Deck guard opening — B1's guard opens at its stair", () => {
     await expect(page.getByTestId("feature-row")).toHaveCount(1);
     await expectSolved(page);
     await addStair(page, saved.deckId);
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(editor).toContainText("Edit Stair");
     const warning = page.getByTestId("plugin-warning");
     await expect(warning).toHaveCount(1);
@@ -169,7 +169,7 @@ test.describe("Deck guard opening — B1's guard opens at its stair", () => {
     await expect(page.getByTestId("feature-update-badge-0")).toBeVisible({
       timeout: 60_000,
     });
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     await expect(editor).toContainText("Edit Deck");
     const notice = page.getByTestId("plugin-update-notice");
     await expect(notice).toContainText(
@@ -188,7 +188,7 @@ test.describe("Deck guard opening — B1's guard opens at its stair", () => {
     await expectSolved(page);
     await expect(page.getByTestId("feature-update-badge-0")).toHaveCount(0);
     await expectGuard(page, OPEN);
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(editor).toContainText("Edit Stair");
     await expect(page.getByTestId("plugin-warning")).toHaveCount(0);
     await page.getByTestId("plugin-cancel").click();

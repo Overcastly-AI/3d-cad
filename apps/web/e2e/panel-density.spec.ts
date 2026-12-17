@@ -474,7 +474,8 @@ for (const size of [
       );
       report("topmost at feature row centre", topmost);
 
-      await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+      // A double-click edits; one click only selects (Fusion's tree).
+      await page.mouse.dblclick(r.x + r.width / 2, r.y + r.height / 2);
       await expect(page.getByTestId("extrude-editor")).toBeVisible({
         timeout: 30_000,
       });

@@ -366,7 +366,7 @@ test.describe("pattern scope — the tree selection is what gets repeated", () =
     // (and locks the band while it is open), so Escape closes it — the SELECTION
     // survives, which is the whole point: the tree still says what the subject
     // is after the dialog is gone.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(page.getByTestId("hole-editor")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("hole-editor")).toHaveCount(0);
@@ -553,7 +553,7 @@ test.describe("pattern scope — the tree selection is what gets repeated", () =
     await expect(page.getByTestId("feature-row")).toHaveCount(4, {
       timeout: 30_000,
     });
-    await page.getByTestId("feature-select-3").click();
+    await page.getByTestId("feature-select-3").dblclick();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
     await expect(page.getByTestId("pattern-scope-features")).toHaveText(
       "Hole1",
@@ -578,7 +578,7 @@ test.describe("mirror scope — the same question, the same words", () => {
     const drilled = await drillMirrorableHole(page);
     const oneHole = await volume(page);
 
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await page.keyboard.press("Escape");
     const mirrorVerb = page.getByTestId("new-mirror");
     await expect(mirrorVerb).toContainText("Mirror Hole1");
@@ -652,7 +652,7 @@ test.describe("REACH-2-FLOW — the proposal survives the 1280 floor and Cancel"
     await drillOffCentreHole(page);
 
     // Name the subject the way the ticket advertises it.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("hole-editor")).toHaveCount(0);
 
@@ -793,7 +793,7 @@ test.describe("REACH-2-FLOW — the proposal survives the 1280 floor and Cancel"
     // below cannot be coming from the selection (it is Extrude1), and this case
     // owes nothing to the band's scope cell, so reverting either fix reddens
     // exactly one of the two cases rather than both.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("feature-select-1")).toHaveAttribute(
       "aria-pressed",
@@ -949,7 +949,7 @@ test.describe("REACH-2-FLOW-B — the tint follows the command, not the selectio
     const treeRow = page.getByTestId("feature-row").nth(2);
 
     // ---- THE SUBJECT IS NAMED, AND PAINTED --------------------------------
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("hole-editor")).toHaveCount(0);
     await page.getByTestId("new-pattern").click();
@@ -1098,7 +1098,7 @@ test.describe("REACH-2-FLOW-B founder screenshots", () => {
 
     // 1) The command acts on the WHOLE BODY. Before: the bore stayed brass, so
     //    the frame named a subject the pattern would not touch.
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await page.keyboard.press("Escape");
     await page.getByTestId("new-pattern").click();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
@@ -1147,7 +1147,7 @@ test.describe("pattern scope founder screenshots", () => {
     await buildPlate(page);
     await drillOffCentreHole(page);
 
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("new-pattern")).toContainText("Repeat Hole1");
     await page.screenshot({

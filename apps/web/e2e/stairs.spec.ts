@@ -146,7 +146,7 @@ test.describe("Stairs — B1's stair and a free stair", () => {
 
     // The deck raised to 36 in: the stair re-lays in the same write, 5
     // risers of 7.2, so 4 treads of two boards.
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     const editor = page.getByTestId("plugin-editor");
     await expect(editor).toContainText("Edit Deck");
     await page.getByTestId("plugin-input-height_mm").fill("36");
@@ -164,7 +164,7 @@ test.describe("Stairs — B1's stair and a free stair", () => {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/stairs-b1-36.png` });
 
     // No handrail on 5 risers: refused, naming R311.7.8.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(editor).toContainText("Edit Stair");
     await page.getByTestId("plugin-input-handrail-none").click();
     await page.getByTestId("plugin-submit").click();
@@ -199,7 +199,7 @@ test.describe("Stairs — B1's stair and a free stair", () => {
     await expect(riser.getByTestId("cut-list-qty")).toHaveText("13", {
       timeout: 90_000,
     });
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     const warnings = page.getByTestId("plugin-warning");
     await expect(warnings).toHaveCount(3);
     await expect(warnings.nth(0)).toContainText("Stringer throat");

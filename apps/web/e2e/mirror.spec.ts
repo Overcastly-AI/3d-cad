@@ -208,7 +208,7 @@ test.describe("mirror founder screenshots", () => {
       });
       await expectRenderedBody(page);
       // Re-open the mirror to show the form, body, and tree in one frame.
-      await page.getByTestId("feature-select-2").click();
+      await page.getByTestId("feature-select-2").dblclick();
       await expect(page.getByTestId("mirror-editor")).toBeVisible();
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/mirror-ui-after-${name}.png`,

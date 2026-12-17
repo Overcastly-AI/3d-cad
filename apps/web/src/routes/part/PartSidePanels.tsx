@@ -36,6 +36,7 @@ export function FeatureTreeRail({
   editorRepick,
   featureCatalog,
   selectFeature,
+  pickFeature,
 }: {
   partDocument: Pick<
     PartDocument,
@@ -66,6 +67,8 @@ export function FeatureTreeRail({
   >;
   featureCatalog: Pick<FeatureCatalog, "bodies" | "lumpsByFeature">;
   selectFeature: (feature: FeatureResponse) => void;
+  /** A single click on a tree row: select only (double-click edits). */
+  pickFeature: (feature: FeatureResponse) => void;
 }) {
   const { tree, evaluation } = partDocument;
   const { build } = viewportState;
@@ -104,7 +107,8 @@ export function FeatureTreeRail({
               build={build}
               selectedFeatureId={selectedFeatureId}
               scopedFeatureIds={scopedFeatureIds ?? undefined}
-              onSelectFeature={selectFeature}
+              onSelectFeature={pickFeature}
+              onEditFeature={selectFeature}
               onKeepAsOneBody={keepAsOneBody}
               recoveringDisjoint={disjointRecovering}
               onRepickFace={repickFace}

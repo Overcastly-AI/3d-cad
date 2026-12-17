@@ -275,7 +275,7 @@ test.describe("Casework on B10 — C4's vanity on P1", () => {
     expect(stored?.feature.params.inputs?.face).toBe("left");
 
     // V3021 -> V3621: the VDB moves to Y 150..135, clear of P2's board.
-    await page.getByTestId("feature-select-4").click();
+    await page.getByTestId("feature-select-4").dblclick();
     const editor = page.getByTestId("plugin-editor");
     await expect(editor).toContainText("Edit Cabinets");
     await page.getByTestId("plugin-input-boxes-0-width_mm").fill("36");
@@ -284,7 +284,7 @@ test.describe("Casework on B10 — C4's vanity on P1", () => {
 
     // A 21 in VDB would end at Y 129, through P2: refused on Distance,
     // naming it.
-    await page.getByTestId("feature-select-4").click();
+    await page.getByTestId("feature-select-4").dblclick();
     await page.getByTestId("plugin-input-boxes-1-width_mm").fill("21");
     await page.getByTestId("plugin-submit").click();
     await expect(editor.getByRole("alert")).toContainText(

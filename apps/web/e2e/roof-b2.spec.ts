@@ -90,7 +90,7 @@ test.describe("Roof — B2's gable from one feature", () => {
     await page.screenshot({ path: `${SCREENSHOT_DIR}/roof-b2-6-12.png` });
 
     // The spec's edit: pitch 6/12 -> 8/12, picked from the list.
-    await page.getByTestId("feature-select-0").click();
+    await page.getByTestId("feature-select-0").dblclick();
     await expect(editor).toContainText("Edit Roof");
     await pitch.selectOption({ label: "8/12" });
     await page.getByTestId("plugin-submit").click();

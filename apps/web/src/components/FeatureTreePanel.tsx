@@ -102,6 +102,7 @@ import {
   sketchKey,
   usePartViewStore,
 } from "../viewport/partView";
+import { editsOnClick } from "../lib/editsOnClick";
 
 export interface FeatureTreePanelProps {
   tree: FeatureTreeResponse | undefined;
@@ -126,7 +127,18 @@ export interface FeatureTreePanelProps {
    * nearly always — so the mark stays rare, and therefore legible.
    */
   scopedFeatureIds?: readonly string[];
+  /**
+   * A single click on a row: SELECT it (benchmark 2026-12, enclosure note 6).
+   * Fusion and SolidWorks select on one click and edit on a double-click; a
+   * single click that opened the editor with its first field focused sent the
+   * next shortcut letter into that field.
+   */
   onSelectFeature: (feature: FeatureResponse) => void;
+  /**
+   * Open the row's editor: a double-click, or Enter / Space on the focused row
+   * (a keyboard user has no double-click). Absent: rows only select.
+   */
+  onEditFeature?: (feature: FeatureResponse) => void;
   /** Guided recovery for a `boolean_disjoint` error (MB-4c): re-run this boolean
    * with `allow_disjoint` on, keeping the disconnected pieces as one multi-lump
    * body. Only offered when the feature is a boolean whose opt-in is still off. */
@@ -262,6 +274,7 @@ export function FeatureTreePanel({
   selectedFeatureId,
   scopedFeatureIds,
   onSelectFeature,
+  onEditFeature,
   onKeepAsOneBody,
   recoveringDisjoint = false,
   onRepickFace,
@@ -803,7 +816,18 @@ export function FeatureTreePanel({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => onSelectFeature(feature)}
+                            // `detail` 0 is a keyboard activation: it edits,
+                            // as the double-click does for the pointer.
+                            onClick={(event) =>
+                              onEditFeature && editsOnClick(event)
+                                ? onEditFeature(feature)
+                                : onSelectFeature(feature)
+                            }
+                            onDoubleClick={
+                              onEditFeature
+                                ? () => onEditFeature(feature)
+                                : undefined
+                            }
                             aria-pressed={selected}
                             aria-label={`Select ${feature.name}`}
                             data-testid={`feature-select-${index}`}

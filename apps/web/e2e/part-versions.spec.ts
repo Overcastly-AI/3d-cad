@@ -66,7 +66,7 @@ test.describe("part versions", () => {
     await expect(page.getByTestId("save-version-dialog")).toBeHidden();
 
     // Change the depth to 35 mm through the extrude editor.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     const distance = page.getByTestId("extrude-distance");
     await expect(distance).toHaveValue("20");
     await distance.fill("35");
@@ -123,7 +123,7 @@ test.describe("part versions", () => {
     await expect(volume).toContainText("14,000", { timeout: 30_000 });
 
     // The editor agrees with the stored tree.
-    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue("35");
   });
 });

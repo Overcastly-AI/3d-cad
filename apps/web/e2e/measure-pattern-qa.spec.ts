@@ -442,7 +442,7 @@ test.describe("pattern — guards & error paths", () => {
       .toBeGreaterThan(20); // ~22 mm
 
     // Edit: select the pattern row, bump count to 5 (unions to ~34 mm wide).
-    await page.getByTestId("feature-select-2").click();
+    await page.getByTestId("feature-select-2").dblclick();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
     await page.getByTestId("pattern-count").fill("5");
     await page.getByTestId("pattern-count").press("Enter");

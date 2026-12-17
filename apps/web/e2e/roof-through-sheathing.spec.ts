@@ -119,7 +119,7 @@ test.describe("A stored roof through the sheathing", () => {
       .poll(() => partVolume(page), { timeout: 90_000 })
       .toBeCloseTo(BEFORE, 2);
 
-    await page.getByTestId("feature-select-4").click();
+    await page.getByTestId("feature-select-4").dblclick();
     const editor = page.getByTestId("plugin-editor");
     await expect(editor).toContainText("Edit Roof");
     const warning = page.getByTestId("plugin-warning");
@@ -135,7 +135,7 @@ test.describe("A stored roof through the sheathing", () => {
       .poll(() => partVolume(page), { timeout: 90_000 })
       .toBeCloseTo(AFTER, 2);
     expect(await roofVersion(page, partId, account.token)).toBe("1.9.0");
-    await page.getByTestId("feature-select-4").click();
+    await page.getByTestId("feature-select-4").dblclick();
     await expect(page.getByTestId("plugin-version")).toHaveText("v1.9.0");
     await expect(page.getByTestId("plugin-warning")).toHaveCount(0);
     await page.getByTestId("plugin-cancel").click();
@@ -146,7 +146,7 @@ test.describe("A stored roof through the sheathing", () => {
       .poll(() => partVolume(page), { timeout: 90_000 })
       .toBeCloseTo(BEFORE, 2);
     expect(await roofVersion(page, partId, account.token)).toBe("1.3.0");
-    await page.getByTestId("feature-select-4").click();
+    await page.getByTestId("feature-select-4").dblclick();
     await expect(page.getByTestId("plugin-warning")).toContainText(
       "Update to 1.9.0",
     );
