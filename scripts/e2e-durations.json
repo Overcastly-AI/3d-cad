@@ -86,6 +86,7 @@
     "extrude-cut-direction.spec.ts": 37.6,
     "extrude-cut-preview.spec.ts": 24.2,
     "extrude-drag-handle.spec.ts": 134.4,
+    "extrude-extents.spec.ts": 60.0,
     "extrude-gauge-precision.spec.ts": 129.3,
     "extrude-grip-reach.spec.ts": 98.5,
     "extrude-holes.spec.ts": 80.0,
