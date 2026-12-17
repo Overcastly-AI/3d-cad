@@ -99,9 +99,9 @@ and one Fillet feature takes two radii only via "Multiple radius fillet"
     does.
 11. **Edge picks are diamond markers, not the edges.** You click a marker
     at an edge's midpoint; the edge itself does not take a click. The back
-    vertical edge needed an orbit, and the view moved after the first pick
-    (the form changed sides and the viewport re-framed), so the next click
-    at the old screen position missed.
+    vertical corner needed an orbit to reach its marker. (An earlier note
+    that the view re-framed after the first pick was my driver resizing the
+    window between steps, not the app; retracted.)
 12. **The fillet preview is a thin orange outline,** not a shaded preview of
     the rounded body.
 13. **No black edges on the shaded body.** The model is drawn as shaded
@@ -113,3 +113,100 @@ and one Fillet feature takes two radii only via "Multiple radius fillet"
 "Edit extrude" in place with the later features rolled back and a live
 preview; typing 10 and Enter rebuilt all 8 features with no warning and
 the exact volume. Fillet1 kept its 4 edges and Fillet2 its root edge.
+
+## Part 2: turned shaft
+
+**Spec.** One revolve about Z from an XZ half-profile: flange Ø60 x 10,
+then Ø30 x 40, Ø25 x 30, Ø20 x 28 (108 long). Circlip grooves 1.2 wide to
+Ø23.9 at z 74..75.2 and 1.1 wide to Ø19 at z 104..105.1 (revolved cuts). A
+6 x 3.5 keyway, z 85..103, on the Ø20 (YZ sketch, symmetric cut 6). Six Ø6.6
+holes on a 45 PCD through the flange (Hole + circular pattern). A Ø6 cross
+hole along X at z 30 (YZ sketch, symmetric cut 40). 0.5 chamfers on the Ø20
+end, the Ø25 and Ø30 shoulders and both flange rims. Edit: Ø30 -> Ø32.
+
+**Result: built and exact after rework.** 13 features. App 76 652.77 mm³,
+script 76 652.81 (5e-7 relative). Edit Ø30 -> Ø32 (one sketch dimension,
+15 -> 16 on the radius): all 13 rebuilt OK, Chamfer1 kept its 5 edges, app
+80 490.75 against script 80 490.81.
+
+| Measure | Loft (this run) | Fusion 360 (estimate) | SolidWorks (estimate) |
+| --- | --- | --- | --- |
+| Time | 17.6 min agent wall clock + 4 min chamfer rework; ~14 min human estimate | ~7 min | ~7 min |
+| Gestures | 334 logged, ~200 clean | ~105 | ~110 |
+| Steps | 13 features (two grooves need two sketches and two revolves) | 10 | 10 |
+| Edit | 6 gestures, nothing broke | 3 | 3 |
+
+**Fusion 360 path (estimate, ~105).** Sketch on XZ; Line chain with typed
+lengths, H/V inferred automatically (~25); 8 dimensions with the
+Sketch Dimension tool, each "click, click, place, type" (~32); Revolve
+picks the profile and the Z axis (4). Both grooves in one sketch and one
+revolve cut (~14). Keyway: sketch on XZ offset plane or YZ, cut (~12).
+Hole on the flange face with a sketch point, then Circular Pattern picking
+the shaft's cylindrical face as the axis (~12). Cross hole: Hole on a
+tangent/midplane, Through All (~8). Chamfer: click the 5 edges directly
+(~8).
+
+**SolidWorks path (estimate, ~110).** The same, with Revolved Cut for the
+grooves, Hole Wizard for the flange holes and the cross hole (Through All),
+a Circular Pattern with the temporary axis as its direction, and a
+Chamfer with 5 edges.
+
+### Blocked, worked around or guessed (shaft)
+
+1. **Typed entry in the Line tool changes meaning after the first segment
+   (blocking for a typed profile).** The first segment takes L and angle in
+   the on-canvas tag. From the second segment on, "10 Tab 90 Enter" went
+   into the absolute X/Y fields in the bottom panel, so the chain jumped to
+   (10, 90), (15, 180) and so on: 9 garbage lines. Ctrl+A does not select
+   all in a sketch and there is no box select, so the only way out was Exit
+   (discard) and start over. On the second try I typed every vertex as
+   absolute X, Y, which worked. Fusion and SolidWorks keep one rule: the
+   on-screen length/angle boxes always mean the next segment.
+2. **Typed polylines get no Horizontal/Vertical constraints.** Only the
+   clicked closing line got a V. Nine H/V constraints had to be added by
+   hand (select, H or V), and the two 2.5 mm shoulder lines could not be
+   picked until I zoomed in, because a click near their middle selects an
+   endpoint. SolidWorks and Fusion infer H/V on lines drawn or typed at
+   0/90 degrees.
+3. **No diameter dimension for a revolve profile.** Radii were dimensioned
+   from the axis line as 15, 12.5, 10. SolidWorks' "linear diameter"
+   (dimension to a centreline, then across) and Fusion's equivalent give
+   the Ø the drawing wants.
+4. **The Dimension tool ends after one value.** D with nothing selected
+   arms a click-click dimension tool (good), but after Enter it exits, so
+   each of 8 dimensions needed D again. Smart Dimension stays armed.
+5. **Revolve (and Extrude) refuse two separate closed regions in one
+   sketch (blocking).** Two groove rectangles in one sketch failed
+   PROFILE_UNSUPPORTED, with a message that talks about "extrude" on a
+   revolve. Worked around with one sketch and one revolve cut per groove,
+   after deleting the failed pair. Fusion and SolidWorks cut both regions
+   in one feature.
+6. **A view shortcut typed during a dialog went into the dialog.** Pressing
+   4 (isometric view) while the Revolve dialog was open set the on-canvas
+   angle tag to 4 while the form still said 360. I created from the form;
+   but a user cannot tell which value wins.
+7. **Delete does not delete a feature, and right-click on a timeline chip
+   has no menu.** Deleting needs a right-click on the tree row and a
+   confirm.
+8. **Circular pattern axis is a direction dropdown and a typed point,** not
+   a pick of the cylindrical face or an axis. It worked here only because
+   the shaft is on the world Z axis.
+9. **Picking the wrong circular edge is easy and silent (wrong geometry a
+   user would ship).** Two concentric circular edges at the Ø30 shoulder
+   have markers 50 px apart. The one I took for the outer Ø30 edge was the
+   concave Ø25 root, so the chamfer added material there instead of
+   breaking the edge. The app's volume (76 674.37) matched a script with
+   that wrong edge exactly; I found it only through the STEP's cone faces.
+   Edit Chamfer did allow re-picking (fixed since 2026-09-30), and after
+   re-picking it matched.
+10. **Grooves and the keyway are under-defined.** Their positions came from
+    typed corner coordinates, not dimensions to model edges, so they will
+    not follow a length change. Fusion and SolidWorks users would
+    dimension to the projected shoulder; Project exists here but I did not
+    have the gestures to spare.
+11. **Hole faces are picked by square markers only.** Clicking the flange
+    face itself did nothing; the face marker had to be found.
+
+**Edit Ø30 -> Ø32: nothing broke.** Double-click Sketch1, double-click the
+"15" radius, type 16, Finish: all 13 features rebuilt, the cross hole still
+went through, the pattern and chamfers followed (6 gestures).
