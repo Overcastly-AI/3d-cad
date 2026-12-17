@@ -1,7 +1,8 @@
 /**
  * THE SELECTION FILTER BAR — SolidWorks' filter toolbar, Fusion's selection
- * filter: one toggle per kind of entity the armed command accepts, seated just
- * above the view rail and only while a pick is armed. Off means a click in the
+ * filter: one toggle per kind of entity the armed command accepts, seated at
+ * the top of the viewport (Fusion's filter sits in its top toolbar) and only
+ * while a pick is armed. Off means a click in the
  * viewport will not take that kind (and the viewport stops pre-highlighting
  * it). The command sets the scope; see `viewport/selectionFilter.ts`.
  */
@@ -41,7 +42,7 @@ export function SelectionFilterBar() {
       role="toolbar"
       aria-label="Selection filter"
       data-viewport-chrome="selection-filter"
-      className="absolute bottom-16 left-1/2 flex -translate-x-1/2 items-stretch border border-hairline bg-anvil shadow-float"
+      className="absolute top-3 left-1/2 flex -translate-x-1/2 items-stretch border border-hairline bg-anvil shadow-float"
     >
       {PICK_KINDS.filter((kind) => scope.accepts.includes(kind)).map((kind) => {
         const key = scope.keys ? FILTER_KEYS[kind]?.toUpperCase() : undefined;
