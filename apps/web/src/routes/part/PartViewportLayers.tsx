@@ -22,7 +22,8 @@ import { DatumGauge } from "../../viewport/DatumGauge";
 import { DatumAnglePreview } from "../../viewport/DatumAnglePreview";
 import { ShellGauge } from "../../viewport/ShellGauge";
 import { HoleGauge } from "../../viewport/HoleGauge";
-import { PatternGaugeLayer } from "../../viewport/PatternGaugeLayer";
+import { PatternPreviewLayer } from "./PatternPreviewLayer";
+import type { PatternPicking } from "./usePatternPicking";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 import type { EditorSeat } from "./useEditorSeat";
@@ -45,6 +46,7 @@ export function PartViewportLayers({
   sketchEntry,
   datumFacePicking,
   holePicking,
+  patternPicking,
 }: {
   partDocument: Pick<PartDocument, "mode" | "lengthUnit">;
   partBody: Pick<PartBody, "editor">;
@@ -114,6 +116,8 @@ export function PartViewportLayers({
   sketchEntry: Pick<SketchEntry, "authorFacePlane">;
   datumFacePicking: Pick<DatumFacePicking, "pickDatumFace">;
   holePicking: Pick<HolePicking, "pickHoleFace" | "pickHolePoint">;
+  /** The open pattern's marks and axis pick (PATTERN-GRID). */
+  patternPicking?: PatternPicking;
 }) {
   const { mode, lengthUnit } = partDocument;
   const { editor } = partBody;
@@ -190,14 +194,14 @@ export function PartViewportLayers({
       {mode === "off" &&
       editor?.kind === "pattern" &&
       patternPreview !== null &&
-      patternGaugeAnchor !== null ? (
-        <PatternGaugeLayer
+      patternPicking !== undefined ? (
+        <PatternPreviewLayer
+          preview={patternPreview}
           anchor={patternGaugeAnchor}
-          count={patternPreview.count}
-          spacingMm={patternPreview.spacingMm}
+          bodyGeometry={patternBodyGeometry}
+          picking={patternPicking}
           onCountChange={patternCountGauge.set}
           onSpacingChange={patternSpacingGauge.set}
-          bodyGeometry={patternBodyGeometry}
         />
       ) : null}
       {showExtrudeGhost && extrudeGhostLayer !== null && extrudePreview ? (
