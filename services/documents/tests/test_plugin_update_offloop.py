@@ -110,10 +110,13 @@ def _pins(tree: dict[str, Any]) -> list[str]:
 def test_another_request_is_answered_while_update_all_runs(
     client: TestClient,
 ) -> None:
-    """The audit's 15 decks. While their Update all expands, a parts list
-    and a small part's tree (itself in the lane, beside it) are answered in
-    a fraction of its time, and before it finishes; on the event loop, both
-    waited for the whole update. SQLite only: the part takes 15 writes."""
+    """The audit's 15 decks. While their Update all expands, a parts list is
+    answered in a fraction of its time, and a small part's tree (itself in the
+    lane, beside it) before it finishes; on the event loop, both waited for the
+    whole update. The tree shares the GIL with the expanding thread, so on a
+    2-vCPU CI runner it can take over half the update's time (1.05 s of
+    1.68 s seen): only its ordering is asserted. SQLite only: the part takes
+    15 writes."""
     big = _Part(client, DECKS)
     small = _Part(client, 1)
     app = cast(FastAPI, client.app)
@@ -147,7 +150,7 @@ def test_another_request_is_answered_while_update_all_runs(
     assert response.status_code == 200, response.text
     assert len(response.json()["features"]) == DECKS
     assert answered < done["update_done"], (timings, update_s)
-    assert max(timings.values()) < update_s / 3, (timings, update_s)
+    assert timings["parts"] < update_s / 3, (timings, update_s)
 
 
 # --- bounded -----------------------------------------------------------------------
