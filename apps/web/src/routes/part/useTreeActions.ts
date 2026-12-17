@@ -312,6 +312,35 @@ export function useTreeActions({
     ],
   );
 
+  /**
+   * THE DELETE KEY on a selected feature (benchmark 2026-12, shaft 7): Fusion
+   * deletes on the key, and Undo brings it back, so a feature nothing depends
+   * on goes straight away. When something does, the key opens the same panel
+   * the row menu does, which names what would break; the server refuses that
+   * delete, so the panel offers none.
+   */
+  const deleteFeatureFromKey = useCallback(
+    (feature: FeatureResponse) => {
+      if (deletingId !== null) return;
+      useMeasureStore.getState().deactivate();
+      setTreeActionError(null);
+      void (async () => {
+        try {
+          const dependents = await fetchFeatureDependents(partId, feature.id);
+          if (dependents.length === 0) deleteFeatureAction(feature);
+          else setDeleteIntent({ feature, dependents });
+        } catch (error) {
+          setTreeActionError(
+            error instanceof Error
+              ? error.message
+              : "What depends on this feature could not be read.",
+          );
+        }
+      })();
+    },
+    [partId, deletingId, deleteFeatureAction],
+  );
+
   // UPDATE OUT-OF-DATE BUILD FEATURES (OPENING-UPDATE). One feature ("Update
   // to 1.5.0", from its editor or its row menu) or, with `null`, every one
   // the server offers an update ("Update all Build features"), as Onshape
@@ -527,6 +556,7 @@ export function useTreeActions({
     setDeleteIntent,
     requestDeleteFeature,
     deleteFeatureAction,
+    deleteFeatureFromKey,
     commitRename,
     reorderTree,
     openViewportMenu,

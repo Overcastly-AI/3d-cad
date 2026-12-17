@@ -305,6 +305,11 @@ export const CHORD_COPY_INSTANCE = `Ctrl+${KEY_COPY_INSTANCE.toUpperCase()}`;
  * accessible name where a user meets it.
  */
 export const KEY_REORDER_EARLIER = "ArrowUp";
+/**
+ * Delete the selected feature (tree row or timeline chip), as in Fusion 360.
+ * Backspace does the same, for keyboards with no Delete key.
+ */
+export const KEY_DELETE_FEATURE = "Delete";
 export const KEY_REORDER_LATER = "ArrowDown";
 
 /** How the sheet prints an arrow the handler names by its `event.key`. */
@@ -457,6 +462,11 @@ export function shortcutGroups(): ShortcutGroup[] {
         {
           keys: `Alt+${ARROW_GLYPH[KEY_REORDER_LATER]}`,
           action: "Move it later",
+        },
+        {
+          keys: KEY_DELETE_FEATURE,
+          action: "Delete the feature",
+          when: "asks first if others use it",
         },
       ],
     },

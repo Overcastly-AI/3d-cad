@@ -30,6 +30,7 @@ import { ProposalNote } from "../viewport/ProposalNote";
 import { useSketchStore } from "../sketch/store";
 import { TOOL_SHORTCUTS } from "../sketch/tools";
 import {
+  KEY_DELETE_FEATURE,
   KEY_MEASURE,
   KEY_SNAP,
   PART_CREATE_SHORTCUTS,
@@ -723,9 +724,28 @@ export function PartPage() {
     setDeleteIntent,
     requestDeleteFeature,
     deleteFeatureAction,
+    deleteFeatureFromKey,
     openViewportMenu,
     openTreeMenu,
   } = treeActions;
+  // Delete (or Backspace) deletes the selected feature, from the tree or the
+  // timeline (benchmark 2026-12, shaft 7). Not while a command is open: the
+  // key then belongs to the command's own fields and picks.
+  useGlobalKeys(
+    "delete the selected feature",
+    mode === "off" && editor === null && selectedFeatureId !== null
+      ? (event: KeyboardEvent) => {
+          if (event.key !== KEY_DELETE_FEATURE && event.key !== "Backspace") {
+            return;
+          }
+          if (event.metaKey || event.ctrlKey || event.altKey) return;
+          const feature = features.find((f) => f.id === selectedFeatureId);
+          if (feature === undefined) return;
+          event.preventDefault();
+          deleteFeatureFromKey(feature);
+        }
+      : null,
+  );
   const sketchEntry = useSketchEntry({
     partId,
     queryClient,
