@@ -9,6 +9,7 @@ import { seedCube } from "./partSeed";
 import {
   countLitPixels,
   countTokenPixels,
+  LIVE_FREE_INK,
   createPartViaApi,
   distinctCanvasColors,
   measureInkCoverage,
@@ -282,7 +283,7 @@ test.describe("a sketch on a model face is visible while you draw it", () => {
     // anti-aliasing conserves — see `measureInkCoverage`. The box is the
     // rectangle the modeler just drew, so what is counted is ink ON the picked
     // face and nothing else on the canvas.
-    const ink = await countTokenPixels(page, "#E9F1F8");
+    const ink = await countTokenPixels(page, LIVE_FREE_INK);
     const margin = half * 1.15;
     const scribeBox = {
       x: Math.round(frame.originCanvas.x - margin),
@@ -290,7 +291,7 @@ test.describe("a sketch on a model face is visible while you draw it", () => {
       width: Math.round(margin * 2),
       height: Math.round(margin * 2),
     };
-    const scribe = await measureInkCoverage(page, "#E9F1F8", {
+    const scribe = await measureInkCoverage(page, LIVE_FREE_INK, {
       box: scribeBox,
     });
 
@@ -326,7 +327,7 @@ test.describe("a sketch on a model face is visible while you draw it", () => {
     const census = {
       pxPerMm: frame.pxPerMm,
       ink,
-      inkNearToken: await countTokenPixels(page, "#E9F1F8", 48),
+      inkNearToken: await countTokenPixels(page, LIVE_FREE_INK, 48),
       scribe,
       distinctColors: await distinctCanvasColors(page),
       easeWait: eased,

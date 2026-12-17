@@ -41,7 +41,7 @@ import {
 } from "@loft/design";
 
 import { formatDro } from "../lib/format";
-import { formatSolveCell } from "../sketch/solveFeedback";
+import { formatSolveCell, sketchFullyDefined } from "../sketch/solveFeedback";
 import { describePlane } from "../sketch/plane";
 import { gridStepOptions } from "../sketch/pointEntry";
 import { useSketchStore } from "../sketch/store";
@@ -88,6 +88,7 @@ export function SketchDro({ solving }: SketchDroProps) {
   const setSnapStep = useSketchStore((state) => state.setSnapStep);
   const lengthUnit = useDocumentLengthUnit();
   const solve = useSketchStore((state) => state.solve);
+  const fullyDefined = useSketchStore(sketchFullyDefined);
 
   if (mode !== "draw") return null;
   const solveCell = formatSolveCell(solve, solving);
@@ -186,6 +187,7 @@ export function SketchDro({ solving }: SketchDroProps) {
         <span
           className={`min-w-0 truncate font-data text-md tabular-nums ${SOLVE_TONE_CLASS[solveCell.tone]}`}
           data-testid="dro-solve"
+          data-fully-defined={fullyDefined ? "true" : "false"}
           aria-live="polite"
         >
           {solveCell.value}

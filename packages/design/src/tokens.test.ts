@@ -68,3 +68,32 @@ describe("sketch.projectedInk", () => {
     }
   });
 });
+
+describe("sketch.underDefinedInk / definedInk (BENCH-12)", () => {
+  const bluedFace = over(
+    sketch.faceBluing,
+    LIT_ALUMINIUM,
+    sketch.faceBluingOpacity,
+  );
+
+  it("both clear the 3:1 non-text floor on the carbide ground and the bluing", () => {
+    for (const ink of [sketch.underDefinedInk, sketch.definedInk]) {
+      expect(contrast(ink, color.carbide)).toBeGreaterThanOrEqual(3);
+      expect(contrast(ink, bluedFace)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("are two inks, and neither is the projected, construction or selection ink", () => {
+    expect(sketch.underDefinedInk).not.toBe(sketch.definedInk);
+    for (const ink of [sketch.underDefinedInk, sketch.definedInk]) {
+      for (const other of [
+        sketch.projectedInk,
+        sketch.constructionInk,
+        sketch.selectedInk,
+        sketch.hoverInk,
+      ]) {
+        expect(ink).not.toBe(other);
+      }
+    }
+  });
+});

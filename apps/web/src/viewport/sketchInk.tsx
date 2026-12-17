@@ -157,11 +157,14 @@ export function PointEntityInk({
   entities,
   basis,
   solved = false,
+  ink,
 }: {
   entities: readonly SketchEntity[];
   basis: PlaneBasis;
   /** A finished sketch out in the model, not the one being authored. */
   solved?: boolean;
+  /** The live profile ink (defined / under-defined), when not `solved`. */
+  ink?: string;
 }) {
   const stations = useMemo(() => pointEntityStations(entities), [entities]);
   const profile = useMemo(
@@ -179,7 +182,7 @@ export function PointEntityInk({
     <>
       <InkPoints
         positions={profile}
-        color={solved ? sketch.scribeSolved : sketch.scribe}
+        color={solved ? sketch.scribeSolved : (ink ?? sketch.scribe)}
         sizePx={sketch.stationPointSizePx}
         {...live}
       />

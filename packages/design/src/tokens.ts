@@ -322,6 +322,22 @@ export const sketch = {
   /** Persisted-and-solved sketch ink (slightly settled vs. the live buffer). */
   scribeSolved: "#C4D2DE",
   /**
+   * FULLY-DEFINED vs UNDER-DEFINED (BENCH-12, bracket note 6). SolidWorks and
+   * Fusion draw a sketch that is still free in BLUE and one the dimensions
+   * and relations pin down in BLACK. Black on this carbide ground is the
+   * ground itself, so the convention is kept by its meaning rather than its
+   * pigment: free geometry takes the blue, and defined geometry settles into
+   * the plain scribe, the product's neutral "finished metal" ink. Two
+   * readings, nothing to learn: blue means "something here can still move".
+   *
+   * The blue is light enough to be its own hue against both grounds a sketch
+   * is drawn on, and kept clear of the projected purple and the brass of a
+   * selection. Measured (WCAG): about 9.8:1 on carbide and 3.5:1 on the face
+   * bluing over lit aluminium; pinned by `tokens.test.ts`.
+   */
+  underDefinedInk: "#7EC3FF",
+  definedInk: "#E9F1F8",
+  /**
    * Construction (reference-only) geometry ink — centerlines, mirror axes,
    * diagonals: solved and constrainable but excluded from the extrude/revolve
    * profile, so it reads muted (dimmer than both scribe inks) and dashes fine
