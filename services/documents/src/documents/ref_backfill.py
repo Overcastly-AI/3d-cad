@@ -71,6 +71,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import db, history
 from documents.custom_features import authored_references
+from documents.expansion import off_loop
 from documents.feature_expressions import evaluation_features
 from documents.parts import Principal, get_owned_part
 
@@ -252,7 +253,9 @@ async def get_ref_names_request(
         )
     # Through the same resolver as the evaluation request, so a part whose
     # numbers are driven by its parameters is sent numbers (RESEARCH §20).
-    features = evaluation_features(part, await _features(session, part.id))
+    features = await off_loop(
+        evaluation_features, part, await _features(session, part.id)
+    )
     needed = tree_needs_ref_names(features)
     return RefNamesRequestResponse(
         needed=needed,

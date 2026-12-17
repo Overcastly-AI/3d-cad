@@ -51,6 +51,7 @@ from py_kit.db import SessionDep
 from sqlalchemy import select
 
 from documents import db, history
+from documents.expansion import check_budget, off_loop
 from documents.feature_expressions import apply_table_change, parameter_renames
 from documents.features import ensure_fresh
 from documents.parts import Principal, get_owned_part
@@ -182,10 +183,13 @@ async def put_parameters(
             .order_by(db.Feature.order_index)
         )
     ).scalars()
-    apply_table_change(list(features), part.parameters, rows)
+    # Every custom feature that reads the table re-expands: off the loop,
+    # and not committed past the budget (PLUGIN-UPDATE-OFFLOOP).
+    await off_loop(apply_table_change, list(features), part.parameters, rows)
     part.parameters = rows
     part.tree_version += 1
     await history.PART_HISTORY.record(session, part, pre_op)
+    check_budget("Changing the parameters")
     await session.commit()
     _logger.info(
         "part_parameters_replaced",
