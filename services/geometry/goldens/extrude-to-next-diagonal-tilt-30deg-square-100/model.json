@@ -1,0 +1,340 @@
+{
+  "part_id": "00000000-0000-0000-0000-0000000000e7",
+  "tree_version": 1,
+  "features": [
+    {
+      "id": "00000000-0000-0000-0000-0000000e0001",
+      "feature": {
+        "type": "datum",
+        "version": 1,
+        "params": {
+          "kind": "offset",
+          "base": "XY",
+          "offset_mm": 100.0,
+          "flip": false
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000e0002",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000e0001"
+          },
+          "entities": [
+            {
+              "id": "diagonal",
+              "kind": "line",
+              "start": {
+                "x": -50.0,
+                "y": 50.0
+              },
+              "end": {
+                "x": 50.0,
+                "y": -50.0
+              },
+              "construction": true
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000e0003",
+      "feature": {
+        "type": "datum",
+        "version": 1,
+        "params": {
+          "kind": "angle",
+          "line": {
+            "kind": "sketch_line",
+            "sketch": {
+              "kind": "feature",
+              "feature_id": "00000000-0000-0000-0000-0000000e0002"
+            },
+            "entity": "diagonal"
+          },
+          "reference": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          },
+          "angle_deg": 30.0
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000e0004",
+      "feature": {
+        "type": "datum",
+        "version": 1,
+        "params": {
+          "kind": "offset",
+          "base": "XY",
+          "offset_mm": 160.0,
+          "flip": false
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000e0005",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000e0004"
+          },
+          "entities": [
+            {
+              "id": "l1",
+              "kind": "line",
+              "start": {
+                "x": -60.0,
+                "y": -60.0
+              },
+              "end": {
+                "x": 60.0,
+                "y": -60.0
+              }
+            },
+            {
+              "id": "l2",
+              "kind": "line",
+              "start": {
+                "x": 60.0,
+                "y": -60.0
+              },
+              "end": {
+                "x": 60.0,
+                "y": 60.0
+              }
+            },
+            {
+              "id": "l3",
+              "kind": "line",
+              "start": {
+                "x": 60.0,
+                "y": 60.0
+              },
+              "end": {
+                "x": -60.0,
+                "y": 60.0
+              }
+            },
+            {
+              "id": "l4",
+              "kind": "line",
+              "start": {
+                "x": -60.0,
+                "y": 60.0
+              },
+              "end": {
+                "x": -60.0,
+                "y": -60.0
+              }
+            }
+          ],
+          "constraints": [
+            {
+              "kind": "coincident",
+              "a": {
+                "entity": "l1",
+                "point": "end"
+              },
+              "b": {
+                "entity": "l2",
+                "point": "start"
+              }
+            },
+            {
+              "kind": "coincident",
+              "a": {
+                "entity": "l2",
+                "point": "end"
+              },
+              "b": {
+                "entity": "l3",
+                "point": "start"
+              }
+            },
+            {
+              "kind": "coincident",
+              "a": {
+                "entity": "l3",
+                "point": "end"
+              },
+              "b": {
+                "entity": "l4",
+                "point": "start"
+              }
+            },
+            {
+              "kind": "coincident",
+              "a": {
+                "entity": "l4",
+                "point": "end"
+              },
+              "b": {
+                "entity": "l1",
+                "point": "start"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000e0006",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000e0005"
+          },
+          "distance_mm": 1.0,
+          "operation": "add",
+          "direction": "normal",
+          "extent": "to_face",
+          "to_face": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000e0003"
+          }
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000e0007",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          },
+          "entities": [
+            {
+              "id": "l1",
+              "kind": "line",
+              "start": {
+                "x": -50.0,
+                "y": -50.0
+              },
+              "end": {
+                "x": 50.0,
+                "y": -50.0
+              }
+            },
+            {
+              "id": "l2",
+              "kind": "line",
+              "start": {
+                "x": 50.0,
+                "y": -50.0
+              },
+              "end": {
+                "x": 50.0,
+                "y": 50.0
+              }
+            },
+            {
+              "id": "l3",
+              "kind": "line",
+              "start": {
+                "x": 50.0,
+                "y": 50.0
+              },
+              "end": {
+                "x": -50.0,
+                "y": 50.0
+              }
+            },
+            {
+              "id": "l4",
+              "kind": "line",
+              "start": {
+                "x": -50.0,
+                "y": 50.0
+              },
+              "end": {
+                "x": -50.0,
+                "y": -50.0
+              }
+            }
+          ],
+          "constraints": [
+            {
+              "kind": "coincident",
+              "a": {
+                "entity": "l1",
+                "point": "end"
+              },
+              "b": {
+                "entity": "l2",
+                "point": "start"
+              }
+            },
+            {
+              "kind": "coincident",
+              "a": {
+                "entity": "l2",
+                "point": "end"
+              },
+              "b": {
+                "entity": "l3",
+                "point": "start"
+              }
+            },
+            {
+              "kind": "coincident",
+              "a": {
+                "entity": "l3",
+                "point": "end"
+              },
+              "b": {
+                "entity": "l4",
+                "point": "start"
+              }
+            },
+            {
+              "kind": "coincident",
+              "a": {
+                "entity": "l4",
+                "point": "end"
+              },
+              "b": {
+                "entity": "l1",
+                "point": "start"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000e0008",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000e0007"
+          },
+          "distance_mm": 1.0,
+          "operation": "add",
+          "direction": "normal",
+          "extent": "to_next"
+        }
+      }
+    }
+  ]
+}

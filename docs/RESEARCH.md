@@ -4609,8 +4609,14 @@ extent and an absent `to_face` are not serialized. The kernel is
   face's oriented normal. The whole profile must meet one end: faces on one
   plane (a square plane makes a plain prism of the exact depth; a tilted one
   trims a longer prism), or a single curved face (the prism is split by it,
-  keeping the piece that holds the profile). Anything else, or a sample that
-  meets nothing, is `extent_no_next`. Limit: a feature thinner than the sample
+  keeping the piece that holds the profile). The rays only choose the end;
+  they never size the prism. The samples miss the profile's corners, so a
+  tilted plane is reached at the depth of the profile box's farthest corner
+  (as To Face measures it), and the prism split by a curved face runs past the
+  box of the profile and that face together. Sizing from the sampled hits
+  left a flat cap patch where a plane rose toward a corner (golden
+  `extrude-to-next-diagonal-tilt-30deg-square-100`). Anything else, or a
+  sample that meets nothing, is `extent_no_next`. Limit: a feature thinner than the sample
   spacing can be missed; SolidWorks has the same "intercepts the entire
   profile" rule.
 - **`to_face`**: to the plane of `to_face`, a picked planar face, a datum or an
@@ -4618,7 +4624,11 @@ extent and an absent `to_face` are not serialized. The kernel is
   reference path; a face pick carries its signature and history name). A face
   is taken as its whole plane (Onshape's planar Up To Face; Fusion's To Object
   with faces extended). The extrude goes toward whichever side the plane lies
-  on (Fusion's To Object), so `direction` changes no geometry. A plane parallel
+  on (Fusion's To Object), so `direction` changes no geometry, and a picked
+  face smaller than the profile is extended to its plane rather than refused
+  (product call, following Fusion; golden
+  `extrude-to-face-picked-top-block-20x20x30-post-r5` puts the profile wholly
+  outside the picked face). A plane parallel
   to the extrusion, or one that meets the profile itself (OCCT section of
   face and plane), is `extent_face_unreachable`.
 - Every extent applies per region, so a multi-region extrude (§30) takes

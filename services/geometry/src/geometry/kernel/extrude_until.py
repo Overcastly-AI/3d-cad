@@ -346,7 +346,13 @@ def to_next(
         if _square(plane, end):
             depth = (end.origin - plane.origin).dot(sense)
             return UntilPrism(face, plane, depth, reverse)
-        depth = max(hit.distance for hit in hits)
+        # Sized from the profile's box corners, not the sampled hits: the
+        # samples never sit on the profile's corners, and a plane rising
+        # toward a corner would leave the prism short of it (a flat cap).
+        along = sense.dot(end.z_dir)
+        corners = _corners(_box([face]))
+        depth = max((end.origin - c).dot(end.z_dir) / along for c in corners)
+        depth = max(depth, *(hit.distance for hit in hits))
         return UntilSolid(_trimmed(face, plane, reverse, depth, end))
     if all(hit.face.is_same(first.face) for hit in hits):
         return UntilSolid(_split_at(face, plane, reverse, hits, first.face))
@@ -370,9 +376,18 @@ def _split_at(
     face: Face, plane: Plane, reverse: bool, hits: Sequence[_Hit], end: Face
 ) -> Solid:
     """The prism cut back at the curved face *end*: the piece holding the
-    profile's start."""
-    depth = max(hit.distance for hit in hits)
-    margin = _margin(_box([face, end]))
+    profile's start.
+
+    The long prism reaches past the box of the profile and the end face
+    together, not the sampled hits, so no corner of the profile falls short
+    of the end."""
+    box = _box([face, end])
+    sense = _sense(plane, reverse)
+    depth = max(
+        _reach(_corners(box), plane.origin, sense),
+        *(hit.distance for hit in hits),
+    )
+    margin = _margin(box)
     long = extrude_face(face, plane, depth + margin, reverse)
     arguments, tools = TopTools_ListOfShape(), TopTools_ListOfShape()
     arguments.Append(long.wrapped)
@@ -386,7 +401,6 @@ def _split_at(
             "The extrusion could not be ended on the next face; use To Face "
             "or a distance."
         )
-    sense = _sense(plane, reverse)
     probe = face.center() + sense * (min(hit.distance for hit in hits) / 2.0)
     point = gp_Pnt(probe.X, probe.Y, probe.Z)
     pieces = Solid(splitter.Shape()).solids()
