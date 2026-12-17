@@ -905,3 +905,8 @@ One line each. The founder triages weekly; most are closed without work.
 - GEAR-LOFT-CUT-COST: the 24x ruled helical gear's 3.6-19 s is section count times host load; ~41 % OCCT's B-spline cut and ~27 % the final adaptive volume at VOLUME_EPS 1e-10 (not a bug; RESEARCH §15b).
 - SKETCH-DOF-PER-ENTITY (benchmark 2026-12): fully-defined ink is whole-sketch only (free = blue, DOF 0 = scribe white) because the solver reports total DOF; per-entity black/blue as in SolidWorks and Fusion needs per-entity freedom from the solver.
 - E2E-LOAD-TIMEOUTS: under load average ~20 some craft9c, fillet-chamfer and constraints specs time out in fixture setup or at `fillet-mode-pick`; traces show setup waits, not assertion failures.
+- PICK-BOX-ORBIT (benchmark 2026-12, founder decision): while an edge set is being picked, a left-drag from EMPTY canvas draws a box instead of orbiting (SolidWorks' left-drag); a press on the model still orbits. Outside picks nothing changed.
+- PICK-FILTER-BODIES: the selection filter offers only what the armed pick accepts, so Bodies never shows yet; a fillet that takes a whole body's edges would be its first user. Vertices have no key because V is body visibility.
+- PICK-TOOLS-SCOPE: Select Other and box select are wired for edge picks (fillet, chamfer, edge flange, hem); face picks (shell, draft, sketch plane), hole points and measure have the filter or the mark fade only.
+- SELECT-OTHER-UNIT: Select Other rows name edge lengths in mm whatever the document unit.
+- ASSEMBLY-EDGE-INK: assembly instances still draw 1 px GL edges; `EdgeInk` is ready for `InstanceMesh`.
