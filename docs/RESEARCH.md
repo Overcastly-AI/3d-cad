@@ -4641,3 +4641,46 @@ extent and an absent `to_face` are not serialized. The kernel is
   intersection, build123d's default volume rule is off by about 5e-3 mm^3
   (the precise rule agrees with the analytic value to 1e-7), which is why the
   curved To Next test integrates with `BRepGProp` at 1e-9.
+
+## 32. Drafter-grade dimensions and cut-line sections (DRAWINGS-DRAFTER)
+
+**Problem.** Benchmark 2026-12 items 8 and 9: a linear on the R5-cornered
+plate read 90.000 (the straight segment) where the print needs 100, values
+were stamped across the part, every value carried three decimals, there were
+no hole callouts, and a section could only cut on an origin plane, on its own
+sheet, with no cutting line.
+
+**What the tools do.** SolidWorks, Fusion and Onshape all default a metric
+drawing to the ISO 129-1 rule: no trailing zeros unless a precision is set
+for a toleranced size. Diameters and radii are leaders (ISO 129-1 §9.3):
+arrow on the rim aimed at the centre, a short shoulder, horizontal text. The
+Hole Callout tool reads the hole feature and writes count, size and depth
+("4X Ø9 THRU", "Ø6.6 ↧5"). The Section View tool draws a line on a parent
+view, horizontal or vertical by default, snapping to a hole centre; the plane
+contains the line and the line of sight, so any offset is allowed; letters
+skip I, O, Q (ASME Y14.3).
+
+**Rules.**
+- Number text: 2 places (angles 1), half-up, trailing zeros dropped; an
+  explicit `precision` keeps its zeros. Text height 3.5 mm (ISO 3098).
+- Linear placement: lane 0 on the preferred side if the text clears model
+  ink (0.6 mm) and earlier values; else 7 mm lanes outward (3), then the
+  other side, up to 8 lanes. Edge-to-edge is drawn outside the part, so the
+  plate's overall 100 is two vertical edges, not the segment between corners.
+- Diameter, radius and hole callout are leaders, trying the four diagonals
+  (outward first) at increasing reach until the text is clear.
+- Hole callout: a concave cylinder through the picked rim. THRU when points
+  0.05 mm past both ends are outside the solid; the count is bores of equal
+  radius, parallel axis, same THRU-ness and (blind) same depth. Depth is
+  written "x 5 DEEP": the PDF base-14 font and a cp1252 DXF cannot carry the
+  depth glyph. A non-hole is `dimension_wrong_type`.
+- Section by cutting line: `SectionCutLine(parent, a, b, through)` in the
+  parent's model frame. Default sight: a horizontal line looks up the sheet,
+  a vertical one looks left (the third-angle placement); `flip` reverses it.
+  The view frame follows the sight (a new `bottom` frame). `through` re-finds
+  the hole each rebuild and shifts the line square to itself; a lost rim is
+  `subshape_unresolved`. A slanted line is `section_plane_not_principal`.
+  The line is drawn across the parent's current extents + 4 mm (chain, 0.7
+  mm thick ends, arrows in the sight, letters past the tips).
+- Hatch per body: 45° / 135° alternating, pitch widened every second body.
+- An auto-placed section avoids the title block like any view.

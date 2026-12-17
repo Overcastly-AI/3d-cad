@@ -388,6 +388,14 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-SKIP-INDEX: skip is keyed by index, so a skip past the count is ignored and flip/symmetric moves a skipped instance to the other side; the dialog should say so.
 - PATTERN-AXIS-OWNER: a `cylinder_face` axis resolves against the active body, while an edge axis resolves against its owner body.
 - PATTERN-NESTED-CAP: nested features-scope patterns compound their placed tools per level; cap the total placed tools, not only each level's count.
+- DRAFTER-FUSED-NAMING: a rim on a face where a coaxial sketched bore fuses with a boss (not a Hole feature) loses its persistent name after a thickness edit, so its diameter/callout is flagged "reference lost" instead of following.
+- DRAFTER-ONE-SECTION: one section view per sheet (views are keyed by projection; BACKLOG #31); the Section tool is greyed once a sheet has one.
+- DRAFTER-ALIGNED-SECTION: slanted (aligned) and stepped section lines are refused as section_plane_not_principal; SolidWorks offers both.
+- DRAFTER-ORDINATE: no ordinate or baseline dimensions yet.
+- DRAFTER-PRECISION-UI: `precision` is on the wire but the web has no field to set it, and there are no tolerances (±, limits) yet.
+- DRAFTER-TITLE-BLOCK: the title block's fields are not editable (drawn by, material, revision).
+- DRAFTER-LEADER-CAPTION: a leader can still cross a neighbouring view's caption on a crowded sheet; the caption only moves below its own view's dimensions.
+- DRAFTER-STACK-ORDER: stacked linears take lanes in authoring order, not shortest-inside as drafters stack them.
 - NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.
 - NAMES-MORE-TYPES: InstanceName, FolderName, SheetName and VersionName do not refuse the names rule's characters yet (stored ones are already cleaned on read by `documents.db.StoredName`).
 - NAMES-LOFT-HASH: a named version whose stored tree holds a pre-rule name exports cleaned, so re-importing that .loft reports the version as hand-edited (tree_sha256 differs).
