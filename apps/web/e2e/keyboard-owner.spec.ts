@@ -139,7 +139,7 @@ test("/ searches and runs any command, and lists the key card (benchmark item 14
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("shortcut-sheet")).toBeVisible();
   await expect(page.getByTestId("shortcut-sheet")).toContainText(
-    "Search and run any command",
+    "Search commands (or Ctrl+K)",
   );
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("shortcut-sheet")).toHaveCount(0);
