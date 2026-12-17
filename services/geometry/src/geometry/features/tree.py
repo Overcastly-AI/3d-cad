@@ -208,14 +208,19 @@ class TreeEvaluation:
     bodies: dict[uuid.UUID, BodyShape] = field(
         default_factory=dict[uuid.UUID, BodyShape]
     )
+    #: The body a predicate fillet / chamfer appended at the tip would modify
+    #: (the build's ``state.active_body_id``); ``None`` without a body.
+    active_body_id: uuid.UUID | None = None
 
-    def face_names(self) -> list[str | None]:
-        """The name of each face of :attr:`body`, in ``body.faces()`` order
-        (``None`` where a face has none). ``[]`` without a body."""
-        if self.body is None:
+    def face_names(self, body: BodyShape | None = None) -> list[str | None]:
+        """The name of each face of *body* (default :attr:`body`, or one of
+        :attr:`bodies`), in ``body.faces()`` order (``None`` where a face has
+        none). ``[]`` without a body."""
+        body = self.body if body is None else body
+        if body is None:
             return []
         out: list[str | None] = []
-        for face in self.body.faces():
+        for face in body.faces():
             names = (n.name_of(face) for n in self.topo_names)
             out.append(next((name for name in names if name is not None), None))
         return out
@@ -229,17 +234,19 @@ class TreeEvaluation:
         recorder = self.provenance_recorder
         return FaceProvenance() if recorder is None else recorder.freeze()
 
-    def face_owners(self) -> list[uuid.UUID | None]:
-        """The feature owning each face of :attr:`body`, in ``body.faces()``
-        order — :func:`geometry.kernel.attribute_faces` over this evaluation's
-        history, with the final faces' fingerprints read from the recorder (the
-        final body is its last snapshot) rather than recomputed. ``[]`` without a
+    def face_owners(self, body: BodyShape | None = None) -> list[uuid.UUID | None]:
+        """The feature owning each face of *body* (default :attr:`body`, or one
+        of :attr:`bodies`), in ``body.faces()`` order —
+        :func:`geometry.kernel.attribute_faces` over this evaluation's history,
+        with the final faces' fingerprints read from the recorder (the final
+        body is its last snapshot) rather than recomputed. ``[]`` without a
         body."""
-        if self.body is None:
+        body = self.body if body is None else body
+        if body is None:
             return []
         recorder = self.provenance_recorder
         return attribute_faces(
-            self.body,
+            body,
             self.face_provenance,
             None if recorder is None else recorder.fingerprint_of,
         )
@@ -1224,6 +1231,7 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
         provenance_recorder=state.provenance,
         topo_names=list(state.topo_names.values()),
         bodies={} if body_invalidated else dict(state.bodies),
+        active_body_id=None if body_invalidated else state.active_body_id,
     )
 
     # Offer this prefix as a resume point — but only once *evaluation* is dead,

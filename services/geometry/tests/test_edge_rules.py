@@ -304,3 +304,131 @@ def test_the_preview_marks_edges_the_blend_adds_along_a_tangent_chain() -> None:
     on = preview({**pick, "tangent_chain": True})
     assert [edge.chained for edge in on.edges] == [False] * 8
     assert {e.index for e in on.edges} == {e.index for e in off.edges}
+
+
+# --- Multi-body: the preview resolves on the body the feature modifies --------
+
+MB_PLATE_SKETCH = "00000000-0000-0000-0000-0000000f2001"
+MB_PLATE = "00000000-0000-0000-0000-0000000f2002"
+MB_PIN_SKETCH = "00000000-0000-0000-0000-0000000f2003"
+MB_PIN = "00000000-0000-0000-0000-0000000f2004"
+MB_FILLET = "00000000-0000-0000-0000-0000000f2005"
+
+
+def _mb_sketch(id_: str, entities: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "id": id_,
+        "feature": {
+            "type": "sketch",
+            "version": 1,
+            "params": {
+                "plane": {"kind": "datum_plane", "plane": "XY"},
+                "entities": entities,
+                "constraints": [],
+            },
+        },
+    }
+
+
+def _mb_extrude(id_: str, profile: str, merge: bool) -> dict[str, Any]:
+    return {
+        "id": id_,
+        "feature": {
+            "type": "extrude",
+            "version": 1,
+            "params": {
+                "profile": {"kind": "feature", "feature_id": profile},
+                "distance_mm": 10,
+                "operation": "add",
+                "merge": merge,
+            },
+        },
+    }
+
+
+def _two_bodies() -> dict[str, Any]:
+    """A 60 x 40 x 10 plate (12 edges) and, as a NEW BODY beside it, a
+    radius-5 pin at x = 200 (3 edges): the pin is the active body."""
+    corners = [(0, 0), (60, 0), (60, 40), (0, 40)]
+    rect = [
+        {
+            "id": f"p{i}",
+            "kind": "line",
+            "start": {"x": corners[i][0], "y": corners[i][1]},
+            "end": {"x": corners[(i + 1) % 4][0], "y": corners[(i + 1) % 4][1]},
+        }
+        for i in range(4)
+    ]
+    pin = [{"id": "c", "kind": "circle", "center": {"x": 200, "y": 0}, "radius": 5}]
+    return {
+        "part_id": "00000000-0000-0000-0000-0000000f2000",
+        "tree_version": 1,
+        "features": [
+            _mb_sketch(MB_PLATE_SKETCH, rect),
+            _mb_extrude(MB_PLATE, MB_PLATE_SKETCH, merge=True),
+            _mb_sketch(MB_PIN_SKETCH, pin),
+            _mb_extrude(MB_PIN, MB_PIN_SKETCH, merge=False),
+        ],
+    }
+
+
+def _mb_preview(model: dict[str, Any], selector: dict[str, Any]) -> EdgePreviewResult:
+    return evaluate_edge_preview(
+        EdgePreviewRequest.model_validate({"tree": model, "edges": selector})
+    )
+
+
+def test_a_multi_body_preview_counts_the_active_body_as_the_build_does() -> None:
+    model = _two_bodies()
+    evaluation = evaluate_tree(EvaluateTreeRequest.model_validate(model))
+    assert len(evaluation.bodies) == 2
+    assert evaluation.active_body_id is not None
+    active = evaluation.bodies[evaluation.active_body_id]
+    assert len(active.edges()) == 3  # the pin, not the plate
+    # A predicate takes the ACTIVE body's edges, never all 15.
+    assert len(_mb_preview(model, {"kind": "all_edges"}).edges) == 3
+    # A rule naming the plate finds nothing on the active pin: the preview
+    # warns exactly as the built feature does.
+    rule = {"kind": "feature_edges", "source": {"features": [_feature(MB_PLATE)]}}
+    preview = _mb_preview(model, rule)
+    assert preview.edges == [] and preview.warning is not None
+    built = copy.deepcopy(model)
+    built["features"].append(
+        {
+            "id": MB_FILLET,
+            "feature": {
+                "type": "fillet",
+                "version": 1,
+                "params": {"radius_mm": 0.5, "edges": rule},
+            },
+        }
+    )
+    result = evaluate_tree(EvaluateTreeRequest.model_validate(built)).result
+    fillet = result.features[-1]
+    assert fillet.status == "ok" and fillet.warning is not None
+    assert fillet.warning.code == preview.warning.code
+
+
+def test_a_multi_body_preview_resolves_a_pick_on_the_body_that_owns_it() -> None:
+    model = _two_bodies()
+    evaluation = evaluate_tree(EvaluateTreeRequest.model_validate(model))
+    plate = next(
+        body
+        for body_id, body in evaluation.bodies.items()
+        if body_id != evaluation.active_body_id
+    )
+    edge = max(plate.edges(), key=lambda e: e.center().X + e.center().Y)
+    ref = {
+        "kind": "subshape",
+        "feature_id": MB_PLATE,
+        "subshape_type": "edge",
+        "selector": {
+            "selector_version": 1,
+            "signature": edge_signature_dto(edge).model_dump(mode="json"),
+        },
+    }
+    preview = _mb_preview(model, {"kind": "edges", "refs": [ref]})
+    assert preview.error is None
+    assert len(preview.edges) == 1
+    [drawn] = preview.edges
+    assert all(p.x <= 60 + 1e-6 for p in drawn.polyline)  # on the plate

@@ -12,15 +12,19 @@ uses (:func:`geometry.kernel.fillet_guard.tangent_chain`). See
 # pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
 # pyright: reportUnknownArgumentType=false
 
+from build123d import Edge
 from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult, PreviewEdge
 from loft_wire.features import (
     BetweenEdgesSelector,
+    EdgeSelector,
     FeatureEdgesSelector,
+    PickedEdgesSelector,
 )
 
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
 from geometry.features.modify import rule_no_edges_warning
+from geometry.features.tree import TreeEvaluation
 from geometry.kernel import (
     NoEdgesSelectedError,
     SubshapeAmbiguousError,
@@ -30,6 +34,7 @@ from geometry.kernel import (
 from geometry.kernel.edge_rules import RuleFaceSetUnavailableError, edge_positions
 from geometry.kernel.fillet_guard import tangent_chain
 from geometry.kernel.overlay import edge_polyline
+from geometry.kernel.types import BodyShape
 
 
 def evaluate_edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
@@ -42,22 +47,14 @@ def evaluate_edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
     ``edge_preview_failed``.
     """
     evaluation = evaluate_tree(request.tree)
-    body = evaluation.body
-    if body is None:
+    if evaluation.body is None:
         raise tree_no_body_error(
             evaluation.result, code="tree_overlay_failed", action="preview"
         )
     selector = request.edges
     try:
-        is_rule = isinstance(selector, FeatureEdgesSelector | BetweenEdgesSelector)
         try:
-            chosen = select_edges(
-                body,
-                selector,
-                face_names=evaluation.face_names(),
-                owners=evaluation.face_owners() if is_rule else (),
-                chamfer=request.chamfer,
-            )
+            body, chosen = _select_on_target(evaluation, selector, request.chamfer)
         except (
             NoEdgesSelectedError,
             SubshapeUnresolvedError,
@@ -88,3 +85,42 @@ def evaluate_edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
         raise unexpected_query_failure(
             exc, code="edge_preview_failed", action="edge preview"
         ) from exc
+
+
+def _select_on_target(
+    evaluation: TreeEvaluation, selector: EdgeSelector, chamfer: bool
+) -> tuple[BodyShape, list[Edge]]:
+    """The body the feature would modify, and the edges *selector* takes on it.
+
+    As the build does (``geometry.features.modify._edges_target``): a rule or
+    predicate acts on the ACTIVE body of a multi-body part, and picked edges on
+    the body that owns them, which here is the first body (active first, then
+    tree order) on which every pick resolves. A single-body part has one
+    candidate. Raises the last candidate's resolution error when none takes.
+    """
+    bodies = evaluation.bodies
+    whole = evaluation.body
+    assert whole is not None, "callers gate on a body"
+    active = evaluation.active_body_id
+    if len(bodies) <= 1 or active is None or active not in bodies:
+        candidates = [whole]
+    elif isinstance(selector, PickedEdgesSelector):
+        candidates = [bodies[active], *(b for k, b in bodies.items() if k != active)]
+    else:
+        candidates = [bodies[active]]
+    is_rule = isinstance(selector, FeatureEdgesSelector | BetweenEdgesSelector)
+    for position, body in enumerate(candidates):
+        try:
+            chosen = select_edges(
+                body,
+                selector,
+                face_names=evaluation.face_names(body),
+                owners=evaluation.face_owners(body) if is_rule else (),
+                chamfer=chamfer,
+            )
+        except (SubshapeUnresolvedError, SubshapeAmbiguousError):
+            if position == len(candidates) - 1:
+                raise
+            continue
+        return body, chosen
+    raise AssertionError("unreachable: the last candidate returns or raises")
