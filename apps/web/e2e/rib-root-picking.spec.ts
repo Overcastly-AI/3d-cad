@@ -149,8 +149,8 @@ test("rib-root fillet: eight edges, counted gestures", async ({ page }) => {
   });
   const targetSet = new Set(targets.map((t) => t.index));
   const selectOther = page.getByTestId("select-other");
-  const hasSelectOther =
-    (await page.getByTestId("select-other-probe").count()) > 0;
+  // Select Other is tried once; a build without it never shows the list.
+  let hasSelectOther = true;
 
   const pickedNow = async () =>
     new Set(
@@ -193,13 +193,25 @@ test("rib-root fillet: eight edges, counted gestures", async ({ page }) => {
     }
 
     // SELECT OTHER for what no point of this view reaches, where it exists.
-    if (hasSelectOther) {
+    // A modeller orbits when most of the job is round the back, and reaches
+    // for Select Other for the last one or two (an orbit costs one drag for
+    // many edges; Select Other costs two clicks for one).
+    if (hasSelectOther && unreachable.length <= 2) {
       for (const target of unreachable) {
         const at = await screenOfOcct(page, [target.x, BOX.d / 2, target.z]);
         await page.keyboard.down("Alt");
         await page.mouse.click(at.x, at.y);
         await page.keyboard.up("Alt");
         tally.selectOther += 1;
+        const shown = await selectOther
+          .waitFor({ timeout: 3_000 })
+          .then(() => true)
+          .catch(() => false);
+        if (!shown) {
+          hasSelectOther = false;
+          tally.selectOther -= 1;
+          break;
+        }
         const row = selectOther.locator(`[data-edge="${target.index}"]`);
         if ((await row.count()) === 0) {
           await page.keyboard.press("Escape");

@@ -69,6 +69,7 @@ import {
 } from "./useSketchFraming";
 import { OriginGeometry } from "./OriginGeometry";
 import { MateColumnStrip } from "./MateColumnStrip";
+import { SelectOtherMenu } from "./SelectOtherMenu";
 import { ViewCube } from "./ViewCube";
 import { RenderProbe } from "./RenderProbe";
 import {
@@ -1799,6 +1800,9 @@ export function Viewport({
             nothing unless a mate pick has published a column with more than one
             candidate, so it costs the part and drawing workspaces nothing. */}
         <MateColumnStrip />
+        {/* Select Other (Alt-click / click-and-hold while picking): draws
+            nothing until opened. */}
+        <SelectOtherMenu />
         {viewNav ? <ViewCube /> : null}
         {viewNav ? <ViewBar /> : null}
         {sketchFitShown ? <SketchViewBar onFit={requestSketchFit} /> : null}

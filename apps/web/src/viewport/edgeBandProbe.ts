@@ -140,3 +140,67 @@ export function resolveBandAt(
     (hit) => visibleAtOwnPixel(hit, targets),
   );
 }
+
+/** One entity a ray through the cursor crosses (Select Other). */
+export type StackEntry =
+  | { kind: "edge"; index: number; distance: number }
+  | { kind: "face"; ordinal: number; distance: number };
+
+const stackHits: Intersection[] = [];
+
+/**
+ * EVERYTHING UNDER THE CURSOR, NEAREST FIRST — the list Select Other offers
+ * (SolidWorks' Alt-click list, Fusion's click-and-hold). Unlike
+ * {@link resolveBandAt}, nothing is refused for being hidden: every edge whose
+ * corridor the cursor is in, and every drawn face the ray pierces, once each at
+ * its nearest crossing. `faceColumn` is the surface mesh's all-faces raycast
+ * (`faceColumnRaycast`), bound by the caller.
+ */
+export function stackAt(
+  ndcX: number,
+  ndcY: number,
+  targets: BandProbeTargets,
+  faceColumn:
+    ((raycaster: Raycaster, intersects: Intersection[]) => void) | null,
+): StackEntry[] {
+  ndc.set(ndcX, ndcY);
+  cursorRaycaster.setFromCamera(ndc, targets.camera);
+  stackHits.length = 0;
+  cursorRaycaster.intersectObject(targets.band, false, stackHits);
+  const edges = new Map<number, number>();
+  for (const hit of stackHits as BandProbeHit[]) {
+    if (typeof hit.faceIndex !== "number") continue;
+    const edge = targets.edgeOfSegment[hit.faceIndex];
+    if (edge === undefined) continue;
+    // Depth of the edge itself, not of where the ray passes it.
+    const depth =
+      hit.pointOnLine === undefined
+        ? hit.distance
+        : cursorRaycaster.ray.origin.distanceTo(hit.pointOnLine);
+    const seen = edges.get(edge);
+    if (seen === undefined || depth < seen) edges.set(edge, depth);
+  }
+  const out: StackEntry[] = [...edges].map(([index, distance]) => ({
+    kind: "edge" as const,
+    index,
+    distance,
+  }));
+  if (faceColumn !== null) {
+    stackHits.length = 0;
+    faceColumn(cursorRaycaster, stackHits);
+    const faces = new Set<number>();
+    for (const hit of stackHits) {
+      const ordinal = hit.index;
+      if (typeof ordinal !== "number" || faces.has(ordinal)) continue;
+      faces.add(ordinal);
+      out.push({ kind: "face", ordinal, distance: hit.distance });
+    }
+  }
+  // An edge lies ON the faces it bounds, so at equal depth it comes first:
+  // it is the finer, harder-to-hit entity, which is why the list was opened.
+  return out.sort(
+    (a, b) =>
+      a.distance - b.distance ||
+      (a.kind === b.kind ? 0 : a.kind === "edge" ? -1 : 1),
+  );
+}

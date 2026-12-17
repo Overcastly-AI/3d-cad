@@ -28,7 +28,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { bandRadius, EDGE_BAND_WIDTH_PX, edgeOcclusionBias } from "./edgeBand";
-import { resolveBandAt, type BandProbeTargets } from "./edgeBandProbe";
+import { resolveBandAt, stackAt, type BandProbeTargets } from "./edgeBandProbe";
 
 const W = 1280;
 const H = 800;
@@ -176,4 +176,45 @@ describe("resolveBandAt — a LONE hidden edge is refused (EDGE-HIDDEN-LONE)", (
       expect(outerRows).toBeGreaterThan(15);
     });
   }
+});
+
+describe("stackAt — Select Other lists everything under the cursor", () => {
+  it("names the visible rim AND the hidden one behind it, nearest first", () => {
+    const t = scene(36);
+    const row = rowOf(t, 40, 30);
+    const ndcY = 1 - (2 * row) / H;
+    // The pick resolves to the outer rim; the stack still offers the inner.
+    expect(resolveBandAt(0, ndcY, t)).toBe(OUTER);
+    const stack = stackAt(0, ndcY, t, null);
+    expect(stack.map((e) => (e.kind === "edge" ? e.index : -1))).toEqual([
+      OUTER,
+      INNER,
+    ]);
+  });
+
+  it("adds every face the ray pierces, once each, in depth order", () => {
+    const t = scene(36);
+    const row = rowOf(t, 20, 30);
+    const ndcY = 1 - (2 * row) / H;
+    const stack = stackAt(0, ndcY, t, (raycaster, out) => {
+      // A stand-in column: the outer face (ordinal 0) then the inner (1).
+      const hits = raycaster.intersectObject(t.surface as Mesh, false);
+      for (const hit of hits) {
+        hit.index =
+          hit.faceIndex !== undefined && hit.faceIndex! < 2
+            ? 0
+            : hit.faceIndex! < 4
+              ? 2
+              : 1;
+        out.push(hit);
+      }
+    });
+    const faces = stack.filter((e) => e.kind === "face");
+    expect(faces.map((e) => (e.kind === "face" ? e.ordinal : -1))).toEqual([
+      0, 1,
+    ]);
+    expect(
+      stack.every((e, i) => i === 0 || stack[i - 1]!.distance <= e.distance),
+    ).toBe(true);
+  });
 });

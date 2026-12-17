@@ -73,9 +73,9 @@ import {
   type EdgeBandInput,
   EDGE_BAND_WIDTH_PX,
 } from "./edgeBand";
-import { resolveBandAt } from "./edgeBandProbe";
+import { resolveBandAt, stackAt, type StackEntry } from "./edgeBandProbe";
 import { faceOrdinalOfTriangle } from "./glbGeometry";
-import { PickSurface } from "./pickSurface";
+import { PickSurface, usePickSurfaceTarget } from "./pickSurface";
 import { useEdgeMarkAnchors, type EdgeMarkAnchor } from "./useEdgeMarkAnchors";
 
 /**
@@ -118,7 +118,18 @@ export interface EdgeBandLayerProps {
   onEdgeDoublePick?: (index: number, faceOrdinal: number | null) => void;
   /** A double-click on a face, clear of every edge's band. */
   onFaceDoublePick?: (ordinal: number) => void;
+  /**
+   * SELECT OTHER: everything under the cursor, nearest first, on an Alt-click
+   * (SolidWorks) or a click-and-hold (Fusion 360). `at` is the pointer in
+   * client px. Absent: neither gesture is claimed.
+   */
+  onStack?: (stack: StackEntry[], at: { x: number; y: number }) => void;
 }
+
+/** How long a still press must be held to open Select Other (Fusion's hold). */
+export const HOLD_MS = 450;
+/** How far a held press may wander and still be a hold, in CSS px. */
+const HOLD_SLOP_PX = 5;
 
 export function EdgeBandLayer({
   edges,
@@ -130,6 +141,7 @@ export function EdgeBandLayer({
   onFacePick,
   onEdgeDoublePick,
   onFaceDoublePick,
+  onStack,
 }: EdgeBandLayerProps) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -140,6 +152,9 @@ export function EdgeBandLayer({
   );
   const lineRef = useRef<LineSegments2 | null>(null);
   const surfaceRef = useRef<Mesh | null>(null);
+  const canvas = useThree((s) => s.gl.domElement);
+  /** The same surface, raycast for EVERY face the ray pierces (Select Other). */
+  const column = usePickSurfaceTarget(geometry, undefined, true);
 
   /**
    * THE ONE HIT-TEST: which edge a pointer at this NDC point addresses.
@@ -185,6 +200,99 @@ export function EdgeBandLayer({
     },
     [camera, resolveAt],
   );
+
+  /**
+   * SELECT OTHER'S TWO GESTURES, on the DOM rather than through r3f: an
+   * Alt-click must not ALSO pick what is on top (r3f would run the band's
+   * click), and a hold must swallow the click its release produces. A window
+   * capture listener runs before r3f's, so it can claim either click outright.
+   */
+  useEffect(() => {
+    if (onStack === undefined) return;
+    const open = (clientX: number, clientY: number) => {
+      const line = lineRef.current;
+      if (line === null) return;
+      const box = canvas.getBoundingClientRect();
+      const ndcX = ((clientX - box.left) / box.width) * 2 - 1;
+      const ndcY = -((clientY - box.top) / box.height) * 2 + 1;
+      const surface = surfaceRef.current;
+      const stack = stackAt(
+        ndcX,
+        ndcY,
+        {
+          camera,
+          width: size.width,
+          height: size.height,
+          band: line,
+          surface,
+          edgeOfSegment: band.edgeOfSegment,
+          bias,
+        },
+        surface === null
+          ? null
+          : (raycaster, out) => column.raycast.call(surface, raycaster, out),
+      );
+      onStack(stack, { x: clientX, y: clientY });
+    };
+    let hold: {
+      x: number;
+      y: number;
+      timer: ReturnType<typeof setTimeout>;
+    } | null = null;
+    let swallowClick = false;
+    const cancelHold = () => {
+      if (hold !== null) clearTimeout(hold.timer);
+      hold = null;
+    };
+    const onDown = (event: PointerEvent) => {
+      cancelHold();
+      swallowClick = false;
+      if (event.button !== 0 || event.altKey || event.pointerType === "touch")
+        return;
+      const { clientX, clientY } = event;
+      hold = {
+        x: clientX,
+        y: clientY,
+        timer: setTimeout(() => {
+          hold = null;
+          swallowClick = true;
+          open(clientX, clientY);
+        }, HOLD_MS),
+      };
+    };
+    const onMove = (event: PointerEvent) => {
+      if (hold === null) return;
+      if (
+        Math.hypot(event.clientX - hold.x, event.clientY - hold.y) >
+        HOLD_SLOP_PX
+      )
+        cancelHold();
+    };
+    const onClick = (event: MouseEvent) => {
+      if (swallowClick) {
+        swallowClick = false;
+        event.stopPropagation();
+        event.preventDefault();
+        return;
+      }
+      if (!event.altKey || event.target !== canvas || event.button !== 0)
+        return;
+      event.stopPropagation();
+      event.preventDefault();
+      open(event.clientX, event.clientY);
+    };
+    canvas.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", cancelHold);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      cancelHold();
+      canvas.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", cancelHold);
+      window.removeEventListener("click", onClick, true);
+    };
+  }, [onStack, canvas, camera, size, band, bias, column]);
 
   const anchors = useEdgeMarkAnchors(
     edges,
