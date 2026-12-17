@@ -4472,3 +4472,24 @@ reads what it opened with (ValueField's session seed, the dimension box's
 stored expression, the parameter row's stored text, the pattern's
 `spacingSeed`); a pattern spacing written out reopens looking as typed
 (`11 15/32 mm`), and is still sent as stored. No wire change.
+
+## 30. Feature patterns: the seed, two directions, picked axes (PATTERN-GRID)
+
+From the December 2026 benchmark (top-15 item 7, enclosure note 5, shaft
+note 8).
+
+**A pattern of a pattern includes the seed.** `Pattern2 = features
+[Pattern1]` used to repeat only Pattern1's copies, so a 2 x 2 boss grid
+came out with three bosses and every feature `ok` (wrong geometry, blocking).
+A pattern's or mirror's recorded contribution is now its seed groups (the
+groups of the features it repeated, unplaced) followed by its own placed
+groups. A `body`-scope pattern's seed is the predecessor cut's tool on the
+cut path and the pre-pattern body on the add path. Each group carries an
+`origin` (the feature that first applied it, and its index there), and a
+pattern or mirror applies each origin once, so `[Hole1, Pattern1]`, the
+spelling Fusion users learn ("select the seed and the pattern"), gives the
+same body as `[Pattern1]` alone instead of cutting a coincident copy. The
+same holds for a mirror of a mirror or of a pattern: naming the inner
+feature alone now reflects its seed too. Persisted documents that named an
+inner pattern or mirror without its seed change geometry; that is the fix.
+Golden: `pattern-of-pattern-boss-grid-2x2-60x40x10`.
