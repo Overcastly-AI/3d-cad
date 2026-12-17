@@ -300,6 +300,16 @@ export function FeatureEditorSeat({
             error={seatError}
             onPreviewChange={setExtrudePreview}
             depthOverride={extrudeDepthOverride}
+            // To Face (EXTRUDE-EXTENTS): the datum editor's face pick and
+            // datum list, slot `extrude-to-face`.
+            datumRefs={datumEditorRefs}
+            canPickFace={hasBody}
+            activeFacePickSlot={
+              datumPickRefusal === null ? datumFacePick : null
+            }
+            onToggleFacePick={toggleDatumFacePick}
+            facePick={datumFacePicked}
+            facePickError={datumFacePickError ?? null}
           />
         ) : editor.kind === "revolve" ? (
           <RevolveEditor

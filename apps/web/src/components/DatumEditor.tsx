@@ -291,7 +291,7 @@ function PickedFaceChip({
 /** One midplane side: a reference dropdown OR a picked-face chip, with a pick
  * affordance. Wearing a face swaps the dropdown for a readout the engineer can
  * clear back to a reference. */
-function MidplaneSideField({
+export function MidplaneSideField({
   slot,
   label,
   testIdBase,
@@ -303,6 +303,7 @@ function MidplaneSideField({
   onSelectRef,
   onClearFace,
   onToggleFacePick,
+  selectAriaLabel,
 }: {
   slot: DatumFaceSlot;
   label: string;
@@ -315,6 +316,8 @@ function MidplaneSideField({
   onSelectRef: (value: string) => void;
   onClearFace: () => void;
   onToggleFacePick: (slot: DatumFaceSlot) => void;
+  /** The dropdown's accessible name; a midplane side's by default. */
+  selectAriaLabel?: string;
 }) {
   return (
     <div className="flex flex-col gap-1">
@@ -334,7 +337,10 @@ function MidplaneSideField({
           value={side.value}
           options={refOptions}
           onChange={(e) => onSelectRef(e.target.value)}
-          aria-label={`${label.replace(/ reference$/, "")} midplane reference`}
+          aria-label={
+            selectAriaLabel ??
+            `${label.replace(/ reference$/, "")} midplane reference`
+          }
         />
       )}
       {canPickFace ? (

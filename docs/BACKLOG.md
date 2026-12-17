@@ -404,6 +404,7 @@ One line each. The founder triages weekly; most are closed without work.
 - REGION-SPLIT: crossing or touching sketch loops are refused for an add; Fusion splits them into their smaller closed areas.
 - EXTENT-TRIM-NAMES: a To Face or To Next extrude whose end is tilted or curved trims its prism and names none of its faces yet (a square end keeps the blind extrude's names).
 - EXTENT-NEXT-MULTI-FACE: To Next refuses a profile whose next faces are at different depths (several steps under one profile); SolidWorks ends each part of it on its own face.
+- EXTENT-PREVIEW: the Extrude ghost and depth gauge are hidden for Through All, To Next and To Face (the kernel measures those ends against the bodies); Fusion previews them.
 - CEILING-REORDER-NONSTRICT: a reorder that puts a `loft.ceiling` above an Interior wall keeps the wall's stale members until rebuild, which then flags them with CEILING-ORDER's refusal; the reorder itself is not refused (reorders re-expand non-strictly).
 - CEILING-STAGGER: B7's ceiling has every course's end joint on the one joist at X 145.5 (the only joint two 4x12s across 277 in can share); GA-216 staggers end joints a joist apart where the room allows.
 - CEILING-SYSTEM: ceiling board lists under Walls with the wall gypsum (one Drywall group would read better, as a quote groups it); its product is its own line.
