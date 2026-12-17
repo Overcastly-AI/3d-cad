@@ -35,10 +35,19 @@ vi.mock("@react-three/fiber", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@react-three/fiber")>();
   return {
     ...actual,
-    // The component reads exactly one field; a full RootState is neither
-    // available nor needed, hence the narrowed selector type.
-    useThree: (selector: (state: { invalidate: () => void }) => unknown) =>
-      selector({ invalidate: () => undefined }),
+    // The component reads two fields (the renderer only for its section
+    // clipping switch); a full RootState is neither available nor needed,
+    // hence the narrowed selector type.
+    useThree: (
+      selector: (state: {
+        invalidate: () => void;
+        gl: { localClippingEnabled: boolean };
+      }) => unknown,
+    ) =>
+      selector({
+        invalidate: () => undefined,
+        gl: { localClippingEnabled: false },
+      }),
   };
 });
 

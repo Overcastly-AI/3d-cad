@@ -111,6 +111,7 @@ import {
   solveFacts,
 } from "../features/assemblyExport";
 import { deriveAssemblySolve } from "../features/assemblySolve";
+import { instanceTint } from "../features/appearances";
 import { FloatingPanel } from "../components/FloatingPanel";
 import { executeHistoryStep, signedInUserId } from "../lib/historyStep";
 import { isTypingTarget } from "../lib/isTypingTarget";
@@ -210,6 +211,10 @@ export function AssemblyPage() {
         materials: new Map<string, MaterialAssignment | null>(
           entries.map(([id, , part]) => [id, part.materials ?? null]),
         ),
+        // APPEARANCE: each part draws in its own colour, as in Fusion.
+        tints: new Map<string, string | null>(
+          entries.map(([id, , part]) => [id, instanceTint(part.appearances)]),
+        ),
         stamp: entries
           .map(([id, , part]) => `${id}@${part.tree_version}`)
           .join("|"),
@@ -221,6 +226,7 @@ export function AssemblyPage() {
   const partTrees =
     partDocIds.length === 0 ? NO_PART_TREES : partDocsQuery.data?.trees;
   const partMaterials = partDocsQuery.data?.materials;
+  const partTints = partDocsQuery.data?.tints;
   const partStamp = partDocsQuery.data?.stamp ?? "";
   const subs = useSubAssemblies(assemblyId, graph);
 
@@ -498,6 +504,7 @@ export function AssemblyPage() {
         preview: jointPreview,
         byMeshId,
         visibility,
+        tintOf: (partId) => partTints?.get(partId) ?? null,
       }),
     [
       instances,
@@ -506,6 +513,7 @@ export function AssemblyPage() {
       subPoses,
       byMeshId,
       visibility,
+      partTints,
       moveOverride,
       driveOverride,
       jointPreview,

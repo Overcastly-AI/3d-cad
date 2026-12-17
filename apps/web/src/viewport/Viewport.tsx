@@ -1638,7 +1638,14 @@ export function Viewport({
         className="!absolute inset-0"
         frameloop="demand"
         dpr={[1, 2]}
-        gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
+        // `stencil`: the section view's cap is a stencil cap (SectionCap.tsx);
+        // three's renderer no longer asks for a stencil buffer by default.
+        gl={{
+          antialias: true,
+          preserveDrawingBuffer: true,
+          alpha: true,
+          stencil: true,
+        }}
         camera={{ fov: CAMERA_FOV_DEG, position: BOOT_CAMERA_POSITION }}
       >
         <RenderProbe />

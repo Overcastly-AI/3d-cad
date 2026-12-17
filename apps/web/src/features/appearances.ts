@@ -37,7 +37,9 @@ export function finishChoice(finish: NamedFinish): AppearanceChoice {
 /** A custom colour choice, normalised to the stored `#rrggbb` spelling. */
 export function customChoice(color: string): AppearanceChoice | null {
   const value = color.trim().toLowerCase();
-  return /^#[0-9a-f]{6}$/.test(value) ? { finish: "custom", color: value } : null;
+  return /^#[0-9a-f]{6}$/.test(value)
+    ? { finish: "custom", color: value }
+    : null;
 }
 
 /** How the dialog names a stored appearance ("Aluminium", "Custom #c2552e"). */
@@ -120,11 +122,9 @@ export function appearanceTint(color: string): string {
   const body = channels(viewport.matcap.body);
   const want = channels(color);
   return toHex(
-    want.map((c, i) => Math.min(255, Math.round((c * 255) / (body[i] || 1)))) as [
-      number,
-      number,
-      number,
-    ],
+    want.map((c, i) =>
+      Math.min(255, Math.round((c * 255) / (body[i] || 1))),
+    ) as [number, number, number],
   );
 }
 

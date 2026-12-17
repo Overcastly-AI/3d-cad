@@ -74,6 +74,8 @@ export interface SceneInstance {
    * would bury the part they label.
    */
   patternCopy?: boolean;
+  /** The part's appearance tint (APPEARANCE), or null for the default grey. */
+  tint?: string | null;
 }
 
 /** The component a scene instance selects: its sub-assembly, else itself. */
@@ -651,6 +653,7 @@ export function AssemblyScene({
             clashing={clashingInstanceIds.has(inst.id)}
             unverified={unverifiedInstanceIds.has(inst.id)}
             ghost={inst.visibility === "ghost"}
+            tint={inst.tint ?? null}
             reducedMotion={reducedMotion}
             onSelect={
               bodiesPickable

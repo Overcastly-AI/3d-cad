@@ -26,6 +26,12 @@ import type { PartParameters } from "./usePartParameters";
 import { usePluginCatalog } from "./usePluginCatalog";
 import { useBodyRenames } from "./useBodyRenames";
 import type { CutListToggle } from "./useCutListToggle";
+import { AppearancePanel } from "../../components/AppearancePanel";
+import { SectionPanel } from "../../components/SectionPanel";
+import type { BodyInfo } from "../../features/bodies";
+import type { DatumPlaneOption } from "../../sketch/plane";
+import type { SectionView } from "./useSectionView";
+import type { Appearances } from "./useAppearances";
 
 /** The left rail: the feature tree and the bodies panel. */
 export function FeatureTreeRail({
@@ -159,6 +165,10 @@ export function InspectorRail({
   partVersions,
   partParameters,
   cutList,
+  sectionView,
+  appearances,
+  bodies = [],
+  datums = [],
 }: {
   viewportState: Pick<
     ViewportState,
@@ -170,6 +180,12 @@ export function InspectorRail({
   partVersions: Pick<PartVersions, "openPanel">;
   partParameters: PartParameters;
   cutList: Pick<CutListToggle, "open">;
+  /** The section view (benchmark 2026-12, item 11); its panel shows while on. */
+  sectionView?: SectionView;
+  /** The Appearance panel's state and write. */
+  appearances?: Appearances;
+  bodies?: readonly BodyInfo[];
+  datums?: readonly DatumPlaneOption[];
 }) {
   const { showInspector, build, showExportOnly } = viewportState;
   const { partId, lengthUnit, tree } = partDocument;
@@ -179,6 +195,41 @@ export function InspectorRail({
   return (
     <>
       <ChromeRail side="right">
+        {sectionView?.active ? (
+          <FloatingPanel side="right" title="Section" id="section" holds>
+            <SectionPanel
+              source={sectionView.source}
+              offsetMm={sectionView.offsetMm}
+              flip={sectionView.flip}
+              datums={datums}
+              sweepMm={sectionView.sweepMm}
+              unresolved={sectionView.unresolved}
+              pickingFace={sectionView.pickingFace}
+              facePickRefusal={sectionView.facePickRefusal}
+              documentUnit={lengthUnit}
+              onSource={sectionView.setSource}
+              onOffset={sectionView.setOffset}
+              onFlip={sectionView.setFlip}
+              onTogglePickFace={sectionView.togglePickFace}
+              onClose={sectionView.close}
+            />
+          </FloatingPanel>
+        ) : null}
+        {appearances?.open ? (
+          <FloatingPanel side="right" title="Appearance" id="appearance" holds>
+            <AppearancePanel
+              bodies={bodies.map((body) => ({
+                id: body.baseFeatureId,
+                label: body.label,
+              }))}
+              appearances={appearances.appearances}
+              busy={appearances.busy}
+              error={appearances.error}
+              onApply={appearances.apply}
+              onClose={appearances.close}
+            />
+          </FloatingPanel>
+        ) : null}
         {partParameters.panelOpen ? (
           <FloatingPanel
             side="right"

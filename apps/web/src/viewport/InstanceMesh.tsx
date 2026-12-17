@@ -49,6 +49,8 @@ export interface InstanceMeshProps {
    * ghosting is a view state, not a suppression.
    */
   ghost?: boolean;
+  /** The part's appearance tint (APPEARANCE); null draws the default grey. */
+  tint?: string | null;
   reducedMotion: boolean;
   /** A press on the body; the event carries the ray (a joint drag reads it). */
   onSelect?: (event: ThreeEvent<PointerEvent>) => void;
@@ -64,6 +66,7 @@ export function InstanceMesh({
   clashing = false,
   unverified = false,
   ghost = false,
+  tint: appearanceTint = null,
   reducedMotion,
   onSelect,
 }: InstanceMeshProps) {
@@ -111,7 +114,7 @@ export function InstanceMesh({
         ? assemblyTokens.clashTint
         : unverified
           ? assemblyTokens.unverifiedTint
-          : assemblyTokens.restTint;
+          : (appearanceTint ?? assemblyTokens.restTint);
     edgeMaterial.color.set(edge);
     surfaceMaterial.color.set(tint);
     // The opacity stop. `transparent` is part of the material's program key in
@@ -133,6 +136,7 @@ export function InstanceMesh({
     clashing,
     unverified,
     ghost,
+    appearanceTint,
     edgeMaterial,
     surfaceMaterial,
     invalidate,

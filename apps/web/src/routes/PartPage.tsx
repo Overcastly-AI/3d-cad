@@ -95,6 +95,9 @@ import { useSketchProjectSession } from "./part/useSketchProjectSession";
 import { useInContext } from "./part/useInContext";
 import { InContextBanner } from "./part/InContextBanner";
 import { InContextLayer } from "../viewport/InContextLayer";
+import { FacePickOverlay } from "../viewport/FacePickOverlay";
+import { useSectionView } from "./part/useSectionView";
+import { useAppearances } from "./part/useAppearances";
 
 /**
  * The part workspace: feature tree left, viewport hero, sketch mode inside
@@ -835,6 +838,17 @@ export function PartPage() {
     historyBusy: historyStep !== null,
   });
   const cutList = useCutListToggle();
+  // SECTION VIEW + APPEARANCE (benchmark 2026-12, item 11): a view state and
+  // a part's display metadata, both read in the Inspect group.
+  const sectionView = useSectionView({
+    partId,
+    treeVersion,
+    meshGlbId,
+    hasBody,
+    datums: featureCatalog.datumPlaneOptions,
+    bodyProperties,
+  });
+  const appearancePanel = useAppearances({ partId, part, queryClient });
   const partParameters = usePartParameters({
     partId,
     queryClient,
@@ -983,6 +997,8 @@ export function PartPage() {
               combine: openCreateCombine,
             },
             measure: toggleMeasure,
+            section: sectionView.toggle,
+            appearance: appearancePanel.toggle,
             parameters: partParameters.togglePanel,
             saveVersion: partVersions.openSave,
             view: (kind) => useViewCommandStore.getState().request(kind),
@@ -1012,6 +1028,8 @@ export function PartPage() {
       openCreateMirror,
       openCreateCombine,
       toggleMeasure,
+      sectionView.toggle,
+      appearancePanel.toggle,
       partParameters.togglePanel,
       partVersions.openSave,
     ],
@@ -1073,6 +1091,9 @@ export function PartPage() {
           startSketch,
           startSketchOnFace,
           toggleMeasure,
+          sectionActive: sectionView.active,
+          toggleSection: sectionView.toggle,
+          openAppearance: appearancePanel.toggle,
           toggleSuppress,
           requestDeleteFeature,
         });
@@ -1141,6 +1162,8 @@ export function PartPage() {
             pickState={pickState}
             partParameters={partParameters}
             cutList={cutList}
+            sectionView={sectionView}
+            appearances={appearancePanel}
             openCreateCombine={openCreateCombine}
             pluginCatalog={pluginCatalog}
             openCreatePlugin={pluginFeature.openCreatePlugin}
@@ -1305,6 +1328,15 @@ export function PartPage() {
                 targets={sketch3dScene.targets}
               />
               <InContextLayer session={inContext} drawing={mode === "draw"} />
+              {/* SECTION VIEW's "Pick a face": the planar faces of the drawn
+                  body, through the shared face pick. */}
+              {mode === "off" && sectionView.pickableFaces !== null ? (
+                <FacePickOverlay
+                  faces={sectionView.pickableFaces}
+                  onPick={sectionView.pickFace}
+                  pendingIndex={null}
+                />
+              ) : null}
               <PartViewportLayers
                 partDocument={partDocument}
                 partBody={partBody}
@@ -1337,6 +1369,10 @@ export function PartPage() {
               partVersions={partVersions}
               partParameters={partParameters}
               cutList={cutList}
+              sectionView={sectionView}
+              appearances={appearancePanel}
+              bodies={bodies}
+              datums={featureCatalog.datumPlaneOptions}
             />
             {/* Named versions (LOFT-VERSIONS): the list, and the save dialog
                 over it when it was opened from there. */}

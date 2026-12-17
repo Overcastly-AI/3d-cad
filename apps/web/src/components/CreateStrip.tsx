@@ -253,6 +253,14 @@ export interface CreateStripProps {
   measuring?: boolean;
   /** Toggle the Measure tool (M). */
   onToggleMeasure?: () => void;
+  /** The section view is on (benchmark 2026-12, item 11). */
+  sectionActive?: boolean;
+  /** Turn the section view on or off. Undefined: the tool is not offered. */
+  onToggleSection?: () => void;
+  /** The Appearance panel is open. */
+  appearanceOpen?: boolean;
+  /** Open or close the Appearance panel. Undefined: not offered. */
+  onToggleAppearance?: () => void;
   /**
    * The command currently open in an editor (e.g. "Fillet"), or null. While a
    * command is open the band RECEDES to an in-command bar — the active command
@@ -507,6 +515,10 @@ export function CreateStrip({
   canMeasure = false,
   measuring = false,
   onToggleMeasure,
+  sectionActive = false,
+  onToggleSection,
+  appearanceOpen = false,
+  onToggleAppearance,
   cutListOpen = false,
   onToggleCutList,
   onOpenDrawing,
@@ -1360,6 +1372,45 @@ export function CreateStrip({
             disabled={locked || !canMeasure || onToggleMeasure === undefined}
             onClick={onToggleMeasure}
           />
+          {/* Fusion's Section Analysis / SolidWorks' Section View: a VIEW of
+              the body cut by a plane, never a feature. */}
+          {onToggleSection !== undefined ? (
+            <ToolButton
+              icon={<VerbGlyph verb="section" />}
+              showLabel
+              label="Section"
+              active={sectionActive}
+              data-testid="section-tool"
+              aria-label={
+                canMeasure
+                  ? sectionActive
+                    ? "Section — turn the section view off"
+                    : "Section — cut the view of the body by a plane (view only)"
+                  : "Section — create a body first"
+              }
+              caption={captionFor(canMeasure, "Create a body first")}
+              disabled={locked || !canMeasure}
+              onClick={onToggleSection}
+            />
+          ) : null}
+          {/* Fusion's Appearance: colour a body, not what it is made of. */}
+          {onToggleAppearance !== undefined ? (
+            <ToolButton
+              icon={<VerbGlyph verb="appearance" />}
+              showLabel
+              label="Appearance"
+              active={appearanceOpen}
+              data-testid="appearance-tool"
+              aria-label={
+                canMeasure
+                  ? "Appearance — colour the bodies with a finish or a custom colour"
+                  : "Appearance — create a body first"
+              }
+              caption={captionFor(canMeasure, "Create a body first")}
+              disabled={locked || !canMeasure}
+              onClick={onToggleAppearance}
+            />
+          ) : null}
           {/* SolidWorks keeps the cut list beside the bodies it lists; here it
               is an Inspect panel, like Measure a reading of the body. */}
           <ToolButton

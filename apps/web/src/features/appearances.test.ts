@@ -119,7 +119,9 @@ describe("tints for the scene", () => {
   it("colours an assembly instance only when its part has one colour", () => {
     expect(instanceTint([])).toBeNull();
     expect(
-      instanceTint([{ base_feature_id: A, finish: "custom", color: "#ffffff" }]),
+      instanceTint([
+        { base_feature_id: A, finish: "custom", color: "#ffffff" },
+      ]),
     ).toBe("#ffffff");
     expect(
       instanceTint([

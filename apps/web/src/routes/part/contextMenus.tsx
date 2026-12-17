@@ -6,11 +6,13 @@
  * action. Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 import {
+  AppearanceIcon,
   CloseIcon,
   ConstructionIcon,
   type ContextMenuSection,
   DatumIcon,
   MeasureIcon,
+  SectionIcon,
   SketchIcon,
   SuppressIcon,
   ViewFitIcon,
@@ -93,6 +95,9 @@ export function viewportMenuSections({
   startSketch,
   startSketchOnFace,
   toggleMeasure,
+  sectionActive = false,
+  toggleSection,
+  openAppearance,
   toggleSuppress,
   requestDeleteFeature,
 }: {
@@ -104,6 +109,10 @@ export function viewportMenuSections({
   startSketch: () => void;
   startSketchOnFace: () => void;
   toggleMeasure: () => void;
+  /** The section view is on (benchmark 2026-12, item 11). */
+  sectionActive?: boolean;
+  toggleSection?: () => void;
+  openAppearance?: () => void;
   toggleSuppress: (feature: FeatureResponse) => void;
   requestDeleteFeature: (feature: FeatureResponse) => void;
 }): ContextMenuSection[] {
@@ -194,6 +203,30 @@ export function viewportMenuSections({
           onSelect: toggleMeasure,
           "data-testid": "ctx-measure",
         },
+        ...(toggleSection === undefined
+          ? []
+          : [
+              {
+                key: "section",
+                label: sectionActive ? "Turn section view off" : "Section view",
+                icon: <SectionIcon />,
+                disabled: !hasBody,
+                onSelect: toggleSection,
+                "data-testid": "ctx-section",
+              },
+            ]),
+        ...(openAppearance === undefined
+          ? []
+          : [
+              {
+                key: "appearance",
+                label: "Appearance…",
+                icon: <AppearanceIcon />,
+                disabled: !hasBody,
+                onSelect: openAppearance,
+                "data-testid": "ctx-appearance",
+              },
+            ]),
       ],
     },
   ];
