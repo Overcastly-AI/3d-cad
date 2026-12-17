@@ -170,6 +170,19 @@ def _every_slot_tree() -> list[dict[str, Any]]:
             {"edge": _edge(5), "hem_type": "closed", "length_mm": 5.0},
         ),
         _feature(
+            "pattern",
+            {
+                "pattern": {
+                    "kind": "circular",
+                    "axis_point": _v(0, 0, 0),
+                    "axis_direction": _v(0, 0, 1),
+                    "angle_deg": 360.0,
+                    "count": 4,
+                    "axis_ref": _edge(11),
+                },
+            },
+        ),
+        _feature(
             "sketch",
             {
                 "plane": {"kind": "datum_plane", "plane": "XY"},
@@ -206,7 +219,7 @@ def test_the_walk_yields_exactly_the_subshape_refs_iter_feature_refs_yields() ->
         ]
         assert [id(r) for r in walked] == [id(r) for r in expected]
         total += len(walked)
-    assert total == 18
+    assert total == 19
 
 
 def test_every_pointer_lands_on_its_ref_in_the_stored_json() -> None:
@@ -257,6 +270,7 @@ _KNOWN_SLOTS = {
     ("SheetMetalEdgeFlangeParamsV1", "edge"),
     ("SheetMetalHemParamsV1", "edge"),
     ("SketchProjection", "edge"),
+    ("CircularPatternParamsV1", "axis_ref"),
 }
 
 

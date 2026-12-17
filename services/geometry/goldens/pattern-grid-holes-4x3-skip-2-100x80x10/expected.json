@@ -1,0 +1,28 @@
+{
+  "description": "TWO-DIRECTION PATTERN WITH SKIPPED INSTANCES (PATTERN-GRID, RESEARCH §30; December benchmark top-15 item 7). A 100 x 80 x 10 plate, one r4 through hole cut at (20, 20), then ONE linear pattern of features [hole]: direction 1 +X, spacing 20, count 4; direction 2 (SolidWorks' Direction 2, Fusion's Rectangular Pattern) +Y with distance_type EXTENT 40 over count 3 (step 20); skip instances (1,1) and (3,2). A 4 x 3 grid less two holes: ten holes. Locks the second direction, the extent reading, the skip list and the (i, j) indexing (direction 1 is i, direction 2 is j).",
+  "derivation": [
+    "Expectations are HAND-DERIVED analytic values (geometry-gates skill).",
+    "plate: 100 x 80 x 10 = 80000 mm^3, centroid (50, 40, 5).",
+    "hole: r4 circle at (20, 20) on XY, extrude-CUT 10 along +Z: a through hole, 160*pi mm^3.",
+    "grid: i in 0..3 at x = 20 + 20 i; j in 0..2 at y = 20 + (40 / (3 - 1)) j = 20, 40, 60. Skipped: (1,1) = (40, 40) and (3,2) = (80, 60). Ten holes: every grid point but those two. Closest centres 20 mm apart with r4, all at least 16 mm from an edge, so every hole is a disjoint interior through hole.",
+    "volume = 80000 - 10 * 160 pi = 80000 - 1600 pi = 74973.45175425633 mm^3.",
+    "surface_area = 19600 (plate: 2*8000 + 2*1000 + 2*800) + 10 * (2 pi 4 * 10 - 2 * 16 pi) = 19600 + 480 pi = 21107.9644737231 mm^2.",
+    "centroid: the ten holes' x sum to 3*(20+40+60+80) - 40 - 80 = 480 and y to 4*(20+40+60) - 40 - 60 = 380. x = (80000*50 - 160 pi * 480)/V = 50.134088750834614; y = (80000*40 - 160 pi * 380)/V = 40.134088750834614; z = 5. Skipping any other two instances moves x or y; ignoring skip gives 12 holes (73968.14).",
+    "bounding_box = [0,0,0]..[100,80,10].",
+    "topology: 16 faces = 6 plate + 10 hole cylinders; 42 edges = 12 plate + 10 x (top circle, bottom circle, seam); 1 shell.",
+    "mesh (the pattern-cut-6hole-boltcircle rule): each r4 circle is 126 segments, each hole cylinder (254, 252); 10 cylinders = 2540 / 2520. Each cap: 4 + 10*126 = 1264 boundary nodes with 10 holes -> 1264 - 2 + 20 = 1282 triangles; two caps 2528 / 2564. Sides 16 / 8. Totals 5084 vertices, 5092 triangles."
+  ],
+  "tolerance": 1e-8,
+  "tolerance_rationale": "CURVED tier (cylindrical faces), reused verbatim from pattern-cut-6hole-boltcircle-60x60x10; no new epsilon. Measured 2026-12-17 (build123d 0.11.1 / OCCT 7.9): volume 5.1e-11, surface_area 4.0e-12, centroid 3.4e-14, bounds exactly 0. Topology and mesh counts are exact-match.",
+  "properties": {
+    "volume": 74973.45175425633,
+    "surface_area": 21107.9644737231,
+    "centroid": { "x": 50.134088750834614, "y": 40.134088750834614, "z": 5.0 },
+    "bounding_box": {
+      "min": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "max": { "x": 100.0, "y": 80.0, "z": 10.0 }
+    }
+  },
+  "topology": { "faces": 16, "edges": 42, "shells": 1 },
+  "mesh": { "vertices": 5084, "triangles": 5092 }
+}

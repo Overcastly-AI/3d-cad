@@ -222,15 +222,18 @@ def tilted_face_names(history: OpHistory, sources: ShapeNames) -> NameHook:
 
 
 def placed_names(
-    feature_id: uuid.UUID, group: RecordedToolGroup, placed: Sequence[BodyShape]
+    feature_id: uuid.UUID,
+    group: RecordedToolGroup,
+    placed: Sequence[BodyShape],
+    labels: Sequence[str],
 ) -> list[NameHook]:
     """Names for a ``features``-scope pattern's placed tool copies, one hook per
-    copy: ``i<k>:<source face name>``, *k* the instance (1 .. count - 1).
+    copy: ``<label>:<source face name>``, the label naming the instance (``i3``
+    on a row, ``i2j1`` on a grid — :func:`~geometry.kernel.pattern.instance_label`).
 
     *placed* is placement-outer, source-inner (the order
-    :func:`~geometry.kernel.pattern.linear_pattern_placements` and its circular
-    sibling return), so copy *i* is instance ``i // len(tools) + 1`` of tool
-    ``i % len(tools)``.
+    :meth:`~geometry.kernel.pattern.Placement.apply` returns), so copy *i* is
+    instance ``labels[i // len(tools)]`` of tool ``i % len(tools)``.
     """
     tools = group.tools
     if not tools:
@@ -238,7 +241,7 @@ def placed_names(
     return [
         copied_names(
             feature_id,
-            f"i{index // len(tools) + 1}",
+            labels[index // len(tools)],
             tools[index % len(tools)],
             group.names_of(index % len(tools)),
             copy,
