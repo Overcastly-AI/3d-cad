@@ -93,6 +93,7 @@ describe("healDimensionParams", () => {
         mode: "point_to_point",
         a: { signature: OLD, endpoint: "end_b" },
         b: { signature: OLD, endpoint: "end_a" },
+        orientation: "aligned",
       },
       placement,
     };
@@ -103,6 +104,7 @@ describe("healDimensionParams", () => {
         mode: "point_to_point",
         a: { signature: NEW_A, endpoint: "end_b" },
         b: { signature: NEW_B, endpoint: "end_a" },
+        orientation: "aligned",
       },
       placement,
     });
@@ -211,6 +213,7 @@ describe("healDimensionParams", () => {
             mode: "point_to_point",
             a: { signature: OLD, endpoint: "end_a" },
             b: { signature: OLD, endpoint: "end_b" },
+            orientation: "aligned",
           },
           placement,
         },

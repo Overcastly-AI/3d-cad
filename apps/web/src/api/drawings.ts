@@ -100,6 +100,8 @@ export type ComposedNote = components["schemas"]["ComposedNote"];
 export type ComposedHatch = components["schemas"]["ComposedHatch"];
 /** An automatic centre mark on a circle seen end-on (QA-DRAWING-CENTRE-MARKS). */
 export type ComposedCentreMark = components["schemas"]["ComposedCentreMark"];
+export type ComposedSectionLine = components["schemas"]["ComposedSectionLine"];
+export type SectionCutLine = components["schemas"]["SectionCutLine"];
 /** A hole-centre linear measurement: a straight edge to a centre. */
 export type EdgeToCentreMeasurement =
   components["schemas"]["EdgeToCentreMeasurement"];

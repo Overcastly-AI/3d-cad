@@ -734,6 +734,10 @@ export const drawing = {
   centreMarkWeightMm: 0.25,
   /** Pick radius (mm) of a centre mark's grab, capped to the circle's own. */
   centreHitMm: 2.2,
+  /** A section cutting line's thick ends (ISO 128-40 type K), mm. */
+  sectionThickWeightMm: 0.7,
+  /** The section letter at each arrow (A … A), mm. */
+  sectionLetterMm: 5,
 
   // --- Flat-pattern fold lines — the sheet-metal signature (sheet-metal.md §7). ---
   // A sheet-metal flat blank's defining mark is the FOLD LINE: where the shop

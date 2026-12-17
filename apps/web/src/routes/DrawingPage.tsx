@@ -12,6 +12,7 @@ import { DrawingSheet } from "../components/DrawingSheet";
 import { FloatingPanel } from "../components/FloatingPanel";
 import { CutListPanel } from "../components/CutListPanel";
 import { SectionAuthorPanel } from "../components/SectionAuthorPanel";
+import { SectionLineTool } from "../components/SectionLineTool";
 import { SheetIssueStrip } from "../components/SheetIssueStrip";
 import { TopBar } from "../components/TopBar";
 import { TopToolbar } from "../components/TopToolbar";
@@ -42,6 +43,7 @@ import { useDrawingExport } from "./drawing/useDrawingExport";
 import { useDrawingNotes } from "./drawing/useDrawingNotes";
 import { useLayoutActions } from "./drawing/useLayoutActions";
 import { usePartsListStructure } from "./drawing/usePartsListStructure";
+import { useSectionLine } from "./drawing/useSectionLine";
 import { useSheetManagement } from "./drawing/useSheetManagement";
 import { useViewPlacement } from "./drawing/useViewPlacement";
 
@@ -206,6 +208,15 @@ export function DrawingPage() {
     handleHealDimension,
   } = useDimensionAuthoring(data, ctx);
 
+  const {
+    sectionLineArmed,
+    setSectionLineArmed,
+    canSectionLine,
+    sectionLineBusy,
+    toggleSectionLine,
+    handleDrawSection,
+  } = useSectionLine(data, ctx);
+
   const { noteBusy, handleAddNote, handleDeleteNote } = useDrawingNotes(
     data,
     ctx,
@@ -224,6 +235,7 @@ export function DrawingPage() {
           state.kind === "placing" ? cancelPlacement(state) : IDLE,
         );
         setSectionOpen(false);
+        setSectionLineArmed(false);
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -289,6 +301,11 @@ export function DrawingPage() {
         event.preventDefault();
         handleToggleSection();
       }
+      // On a laid-out sheet S arms the Section tool (draw a cutting line).
+      if (event.key.toLowerCase() === "s" && hasLayout) {
+        event.preventDefault();
+        toggleSectionLine();
+      }
       // H lays out the house set (plan, elevations, materials). Pre-layout
       // only, mirroring the command band's House set action.
       if (event.key.toLowerCase() === "h" && !hasLayout) {
@@ -321,6 +338,8 @@ export function DrawingPage() {
     handleLayout,
     handleFlatPattern,
     handleToggleSection,
+    toggleSectionLine,
+    setSectionLineArmed,
     handleHouseSet,
     handleReproject,
     handleExportSvg,
@@ -381,6 +400,11 @@ export function DrawingPage() {
             onFlatPattern={handleFlatPattern}
             onToggleSection={handleToggleSection}
             sectionOpen={sectionOpen}
+            sectionLine={{
+              armed: sectionLineArmed,
+              enabled: canSectionLine && !sectionLineBusy,
+              onToggle: toggleSectionLine,
+            }}
             onHouseSet={handleHouseSet}
             isMaterialsSheet={isMaterialsSheet}
             onExportCsv={handleExportCsv}
@@ -508,7 +532,7 @@ export function DrawingPage() {
               failedParts={assemblyFailedParts}
               onOpenPart={handleOpenPart}
             />
-            <div className="min-h-0 w-full grow">
+            <div className="relative min-h-0 w-full grow">
               <DrawingSheet
                 svgRef={sheetSvgRef}
                 composed={composed}
@@ -534,6 +558,14 @@ export function DrawingPage() {
                 onGrabDimension={handleGrabFromSheet}
                 onResetView={handleResetView}
               />
+              {sectionLineArmed ? (
+                <SectionLineTool
+                  svgRef={sheetSvgRef}
+                  views={composed.views ?? []}
+                  resultByProjection={resultByProjection}
+                  onDraw={handleDrawSection}
+                />
+              ) : null}
             </div>
           </div>
         ) : hasLayout && sheet && sheetQuery.isError ? (
@@ -670,6 +702,16 @@ export function DrawingPage() {
             place" once the measurement is settled. Same chip, next sentence —
             placing is a continuation of the pick, not a new mode. Non-modal so
             the sheet stays live; Esc steps back one stage. */}
+        {sectionLineArmed ? (
+          <div
+            role="status"
+            data-testid="section-line-hint"
+            className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 border border-brass/60 bg-anvil px-3 py-1.5 font-display text-2xs uppercase tracking-[0.16em] text-brass shadow-float"
+          >
+            Section: click a view (a hole centre snaps), then click to set the
+            line · Esc cancels
+          </div>
+        ) : null}
         {hint ? (
           <div
             role="status"
