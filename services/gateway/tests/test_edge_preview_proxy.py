@@ -95,3 +95,18 @@ def test_an_empty_rule_side_is_a_422_at_the_gateway(db_url: str) -> None:
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
     assert seen == []
+
+
+def test_unauthenticated_401_and_nothing_forwarded(db_url: str) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, content=RESULT.model_dump_json())
+
+    with make_client(db_url, handler) as client:
+        response = client.post("/api/v1/geometry/edge-preview", json=REQUEST)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+    assert seen == []
