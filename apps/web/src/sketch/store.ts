@@ -101,6 +101,7 @@ import type { DatumPlaneName, Point2D, SketchPlaneSpec } from "./plane";
 import { chainAfterResize, chainAngleReference, chainStep } from "./lineChain";
 import {
   applyPick,
+  samePick,
   toggleSelection,
   type PickMode,
   type SketchPick,
@@ -489,6 +490,12 @@ export interface SketchState {
    * omitted the live modifier state the aim already tracks decides.
    */
   selectAt: (point: Point2D, toleranceMm: number, mode?: PickMode) => void;
+  /**
+   * BOX SELECT (benchmark 2026-12, bracket note 4): the entities a window or
+   * crossing box took. Replaces the selection, or with Shift/Ctrl held at the
+   * press ADDS to it, the same rule as a click (FB-14).
+   */
+  selectBox: (ids: readonly string[], add: boolean) => void;
   /**
    * Toggle one exact pick into/out of the selection — the DOM fit-point
    * handles' path (a keyboard/pointer surface that names the pick directly,
@@ -1292,6 +1299,21 @@ const createSketchState = (
       hint: null,
     });
   },
+
+  selectBox: (ids, add) =>
+    set((state) => {
+      const picks: SketchPick[] = ids.map((id) => ({ kind: "entity", id }));
+      const kept = add
+        ? state.selection.filter(
+            (held) => !picks.some((pick) => samePick(pick, held)),
+          )
+        : [];
+      return {
+        selection: [...kept, ...picks],
+        selectedConstraint: null,
+        hint: null,
+      };
+    }),
 
   togglePick: (pick) =>
     set((state) => ({

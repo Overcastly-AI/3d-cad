@@ -37,6 +37,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import {
   definingPointPositions,
+  entityPolylines,
   entitySegmentPositions,
   pickedPointPositions,
 } from "../sketch/geometry";
@@ -109,6 +110,7 @@ import { sketchFullyDefined } from "../sketch/solveFeedback";
 import { dragDraws, placesPoints, previewEntities } from "../sketch/tools";
 import { AdaptiveGrid } from "./AdaptiveGrid";
 import { usePointerHeld } from "./usePointerHeld";
+import { polylineTaken, trackBoxDrag } from "./boxSelect";
 import type { SolvedSketchLayer } from "./solvedSketchLayer";
 export type { SolvedSketchLayer } from "./solvedSketchLayer";
 import { bluingRadiusMm, bluingWash } from "./bluingWash";
@@ -560,6 +562,57 @@ function PointerCatcher({ basis }: { basis: PlaneBasis }) {
         notePressStart(e);
         strokeOpen.current = false;
         const store = useSketchStore.getState();
+        // BOX SELECT (benchmark 2026-12, bracket note 4): with the select
+        // tool, a left press on EMPTY sketch space starts a window (left to
+        // right: wholly inside) or crossing (right to left: touched) box, as
+        // SolidWorks and Fusion do. A press on geometry still picks it.
+        if (
+          store.tool === "select" &&
+          e.nativeEvent.button === 0 &&
+          !e.nativeEvent.altKey &&
+          e.nativeEvent.pointerType !== "touch" &&
+          pickWithDatums(
+            store.entities,
+            rawPlanePoint(e),
+            toleranceMm(e),
+            datumFrame(store.datumFrameHalfMm),
+            "replace",
+            store.selection,
+          ).length === 0
+        ) {
+          const add =
+            e.nativeEvent.shiftKey ||
+            e.nativeEvent.ctrlKey ||
+            e.nativeEvent.metaKey;
+          trackBoxDrag(e.nativeEvent, (drag, mode) => {
+            const box = gl.domElement.getBoundingClientRect();
+            const scratch = new Vector3();
+            const ids = withoutDatums(useSketchStore.getState().entities)
+              .filter((entity) => {
+                const lines = entityPolylines(entity);
+                const taken = (line: (typeof lines)[number]) => {
+                  const flat: number[] = [];
+                  for (const p of line) {
+                    const w = planeToWorld(basis, p);
+                    scratch.set(w[0], w[1], w[2]).project(camera);
+                    flat.push(
+                      box.left + ((scratch.x + 1) / 2) * box.width,
+                      box.top + ((1 - scratch.y) / 2) * box.height,
+                    );
+                  }
+                  return polylineTaken(flat, drag, mode);
+                };
+                // A window wants the whole entity inside; a crossing any part.
+                return lines.length > 0 && mode === "window"
+                  ? lines.every(taken)
+                  : lines.some(taken);
+              })
+              .map((entity) => entity.id);
+            useSketchStore.getState().selectBox(ids, add);
+            invalidate();
+          });
+          return;
+        }
         // PRESS-DRAG-RELEASE (FB-15). The press places the first point, so the
         // rubber band follows the held pointer through the SAME `pending`
         // sequence the two-click path uses — one state machine, two gestures,
