@@ -364,6 +364,13 @@ export interface SketchState {
   /** Latest solve feedback for the bound feature (DRO + diagnostics). */
   solve: SolveInfo | null;
   /**
+   * The `revision` that `solve` describes, or null before the first solve.
+   * The solve trails every edit by a save and an evaluate, so "the sketch is
+   * fully defined" is only true of the buffer when the two match: a line just
+   * drawn into a DOF 0 sketch must not borrow the old verdict (BENCH-12).
+   */
+  solveRevision: number | null;
+  /**
    * Per-dimension solve readouts from the last evaluate, keyed off
    * `constraint_index` (a driving dim's evaluated value / a driven dim's
    * measured value). Empty until the first solve; drives the glyph labels so an
@@ -713,6 +720,7 @@ const INITIAL = {
   past: [],
   future: [],
   solve: null,
+  solveRevision: null,
   solvedDimensions: [],
   solvedAngles: [],
   projections: [],
@@ -1935,12 +1943,17 @@ const createSketchState = (
     const safe = (state: SketchState): SolveInfo | null =>
       solve === null ? null : datumSafeSolve(solve, state.constraints);
     if (entities === null) {
-      set((state) => ({ solve: safe(state), ...dims }));
+      set((state) => ({
+        solve: safe(state),
+        solveRevision: state.revision,
+        ...dims,
+      }));
       return;
     }
     const solvedById = new Map(entities.map((e) => [e.id, e]));
     set((state) => ({
       solve: safe(state),
+      solveRevision: state.revision,
       ...dims,
       entities: state.entities.map((e) => solvedById.get(e.id) ?? e),
     }));

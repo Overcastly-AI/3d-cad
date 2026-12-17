@@ -67,6 +67,30 @@ export function formatSolveCell(
   }
 }
 
+/**
+ * Is the sketch being authored FULLY DEFINED right now (BENCH-12, bracket note
+ * 6)? SolidWorks draws defined geometry black and under-defined blue, Fusion
+ * likewise; the sketcher's ink follows this. True only when the last solve
+ * converged at DOF 0 AND describes the current buffer (`solveRevision`): an
+ * edit since then has not been judged, and a new line in a defined sketch is
+ * by definition free until the solver says otherwise.
+ *
+ * Whole-sketch, because the solver reports one DOF for the sketch; which
+ * entity carries the freedom is not on the wire yet (see BACKLOG).
+ */
+export function sketchFullyDefined(state: {
+  solve: SolveInfo | null;
+  solveRevision: number | null;
+  revision: number;
+}): boolean {
+  return (
+    state.solve !== null &&
+    state.solve.status === "converged" &&
+    (state.solve.dof ?? 0) === 0 &&
+    state.solveRevision === state.revision
+  );
+}
+
 /** The in-viewport diagnostic stamp for a sick solve; null when healthy. */
 export function solveDiagnostic(
   info: SolveInfo | null,

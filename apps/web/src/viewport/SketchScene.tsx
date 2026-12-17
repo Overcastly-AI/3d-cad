@@ -105,6 +105,7 @@ import {
   usePositionsGeometry,
 } from "./sketchInk";
 import { useSketchStore, type SketchState } from "../sketch/store";
+import { sketchFullyDefined } from "../sketch/solveFeedback";
 import { dragDraws, placesPoints, previewEntities } from "../sketch/tools";
 import { AdaptiveGrid } from "./AdaptiveGrid";
 import type { SolvedSketchLayer } from "./solvedSketchLayer";
@@ -1394,6 +1395,10 @@ function DrawLayer({ basis }: { basis: PlaneBasis }) {
   const datumFrameHalfMm = useSketchStore((state) => state.datumFrameHalfMm);
   const corner = useSketchStore((state) => state.corner);
   const drawDimension = useSketchStore((state) => state.drawDimension);
+  // BENCH-12: free geometry is blue, a sketch the solver pins at DOF 0 settles
+  // into the scribe, as SolidWorks' blue / black.
+  const fullyDefined = useSketchStore(sketchFullyDefined);
+  const profileInk = fullyDefined ? sketch.definedInk : sketch.underDefinedInk;
   const drawDimensionFocus = useSketchStore(
     (state) => state.drawDimensionFocus,
   );
@@ -1516,7 +1521,7 @@ function DrawLayer({ basis }: { basis: PlaneBasis }) {
     <group>
       {/* Every layer here is the sketch you are AUTHORING, so every layer is
           `onTop`: no exception to remember, and no mark here wants occluding. */}
-      <InkSegments positions={bufferPositions} color={sketch.scribe} onTop />
+      <InkSegments positions={bufferPositions} color={profileInk} onTop />
       <InkSegments
         positions={constructionPositions}
         color={sketch.constructionInk}
@@ -1532,7 +1537,7 @@ function DrawLayer({ basis }: { basis: PlaneBasis }) {
         color={sketch.selectedInk}
         onTop
       />
-      <PointEntityInk entities={entities} basis={basis} />
+      <PointEntityInk entities={entities} basis={basis} ink={profileInk} />
       <InkPoints positions={pointPositions} color={sketch.point} onTop />
       <InkPoints
         positions={hoveredPointPositions}
