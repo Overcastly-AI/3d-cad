@@ -636,6 +636,7 @@ def place_sheet(
                         view_transform(
                             parent_result.edges, anchors[line.parent], sheet_h
                         ),
+                        view_bounds(parent_result.edges),
                     )
                 )
         composed_views.append(section_view)

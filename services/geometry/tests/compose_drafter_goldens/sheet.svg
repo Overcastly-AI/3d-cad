@@ -129,31 +129,29 @@
         </g>
       </g>
       <g data-testid="drawing-section-line" data-label="A">
-        <line x1="93.0025" y1="129.7301" x2="102.0025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="103.5025" y1="129.7301" x2="104.1025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="105.6025" y1="129.7301" x2="114.6025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="116.1025" y1="129.7301" x2="116.7025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="118.2025" y1="129.7301" x2="127.2025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="128.7025" y1="129.7301" x2="129.3025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="130.8025" y1="129.7301" x2="139.8025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="141.3025" y1="129.7301" x2="141.9025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="143.4025" y1="129.7301" x2="152.4025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="153.9025" y1="129.7301" x2="154.5025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="156.0025" y1="129.7301" x2="165.0025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="166.5025" y1="129.7301" x2="167.1025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="168.6025" y1="129.7301" x2="177.6025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="179.1025" y1="129.7301" x2="179.7025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="181.2025" y1="129.7301" x2="190.2025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="191.7025" y1="129.7301" x2="192.3025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="193.8025" y1="129.7301" x2="194.0025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
-        <line x1="88.5025" y1="129.7301" x2="88.5025" y2="125.7301" stroke="#1B222B" stroke-width="0.3000" stroke-linecap="butt"/>
-        <line x1="198.5025" y1="129.7301" x2="198.5025" y2="125.7301" stroke="#1B222B" stroke-width="0.3000" stroke-linecap="butt"/>
-        <line x1="85.5025" y1="129.7301" x2="91.5025" y2="129.7301" stroke="#1B222B" stroke-width="0.7000" stroke-linecap="butt"/>
-        <line x1="201.5025" y1="129.7301" x2="195.5025" y2="129.7301" stroke="#1B222B" stroke-width="0.7000" stroke-linecap="butt"/>
-        <polygon points="88.5025,121.7301 89.6025,125.7301 87.4025,125.7301" fill="#1B222B"/>
-        <polygon points="198.5025,121.7301 199.6025,125.7301 197.4025,125.7301" fill="#1B222B"/>
-        <text x="88.5025" y="118.1301" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="5.0000">A</text>
-        <text x="198.5025" y="118.1301" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="5.0000">A</text>
+        <line x1="97.0025" y1="129.7301" x2="106.0025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="107.5025" y1="129.7301" x2="108.1025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="109.6025" y1="129.7301" x2="118.6025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="120.1025" y1="129.7301" x2="120.7025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="122.2025" y1="129.7301" x2="131.2025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="132.7025" y1="129.7301" x2="133.3025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="134.8025" y1="129.7301" x2="143.8025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="145.3025" y1="129.7301" x2="145.9025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="147.4025" y1="129.7301" x2="156.4025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="157.9025" y1="129.7301" x2="158.5025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="160.0025" y1="129.7301" x2="169.0025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="170.5025" y1="129.7301" x2="171.1025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="172.6025" y1="129.7301" x2="181.6025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="183.1025" y1="129.7301" x2="183.7025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="185.2025" y1="129.7301" x2="190.0025" y2="129.7301" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="92.5025" y1="129.7301" x2="92.5025" y2="125.7301" stroke="#1B222B" stroke-width="0.3000" stroke-linecap="butt"/>
+        <line x1="194.5025" y1="129.7301" x2="194.5025" y2="125.7301" stroke="#1B222B" stroke-width="0.3000" stroke-linecap="butt"/>
+        <line x1="89.5025" y1="129.7301" x2="95.5025" y2="129.7301" stroke="#1B222B" stroke-width="0.7000" stroke-linecap="butt"/>
+        <line x1="197.5025" y1="129.7301" x2="191.5025" y2="129.7301" stroke="#1B222B" stroke-width="0.7000" stroke-linecap="butt"/>
+        <polygon points="92.5025,121.7301 93.6025,125.7301 91.4025,125.7301" fill="#1B222B"/>
+        <polygon points="194.5025,121.7301 195.6025,125.7301 193.4025,125.7301" fill="#1B222B"/>
+        <text x="92.5025" y="118.1301" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="5.0000">A</text>
+        <text x="194.5025" y="118.1301" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="5.0000">A</text>
       </g>
       <g data-testid="drawing-dimension" data-dimension-type="linear" data-dimension-value="100" data-foreshortened="false">
         <line x1="93.5025" y1="103.3301" x2="93.5025" y2="87.1301" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>

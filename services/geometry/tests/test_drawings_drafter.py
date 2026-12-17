@@ -62,6 +62,7 @@ from geometry.drawings.layout import (
 from geometry.features import evaluate_tree
 from geometry.kernel.faces import face_signature_dto
 from loft_wire.drawings import (
+    ComposedLineEdge,
     ComposedMeasuredDimension,
     ComposeDrawingRequest,
     ComposedSheet,
@@ -553,6 +554,11 @@ def test_the_cutting_line_is_drawn_on_the_top_view_with_letters() -> None:
     for arrow, shaft in zip(drawn.arrows, drawn.shafts, strict=True):
         assert arrow[0].y < shaft.y1
     assert _view(sheet, "section").label == "SECTION A-A"
+    # The line runs across the whole top view, 4 mm past its extents each side,
+    # whatever ends were stored (a part that grows keeps a full-width line).
+    xs = [x for e in top.edges if isinstance(e, ComposedLineEdge) for x in (e.x1, e.x2)]
+    ends = [drawn.thick[0].x1, drawn.thick[1].x1]
+    assert sorted(ends) == pytest.approx([min(xs) - 4.0, max(xs) + 4.0], abs=_TOL)
 
 
 def test_the_section_lands_clear_of_the_title_block() -> None:

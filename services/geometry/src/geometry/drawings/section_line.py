@@ -29,7 +29,7 @@ from loft_wire.drawing_section import (
 from loft_wire.features import FeatureError
 
 from geometry.drawings.anchor import BodyNaming, resolve_anchor_edge
-from geometry.drawings.layout import ToSvg, Vec2
+from geometry.drawings.layout import ToSvg, Vec2, ViewBounds
 from geometry.drawings.project import Point2D, view_frame_axes
 from geometry.drawings.section import SectionCut, section_cut_by_line
 from geometry.kernel.faces import SubshapeAmbiguousError, SubshapeUnresolvedError
@@ -49,6 +49,8 @@ _ARROW_HEAD = 4.0
 _ARROW_HALF = 1.1
 #: Where the letter sits: past the arrow's head, centred.
 _LETTER_GAP = 3.6
+#: How far (sheet mm) the cutting line runs past the parent's extents.
+_SPAN_OVERRUN = 4.0
 
 
 def line_section(
@@ -112,14 +114,39 @@ def _at(p: Vec2, d: Vec2, t: float) -> Vec2:
     return Vec2(p.x + d.x * t, p.y + d.y * t)
 
 
-def compose_section_line(line: SectionLineResult, to_svg: ToSvg) -> ComposedSectionLine:
+def _span(line: SectionLineResult, bounds: ViewBounds | None) -> tuple[Vec2, Vec2]:
+    """The cutting line's drawn ends: across the parent's current extents.
+
+    The plane is unbounded, so the line is drawn across the whole view as every
+    CAD tool draws it, at its offset and in its a -> b sense. Stored ends would
+    stop short once the part grows (a 100 -> 120 plate showed the right arrow
+    inside the part). With no bounds the stored ends are drawn.
+    """
+    a, b = Vec2(line.ax, line.ay), Vec2(line.bx, line.by)
+    if bounds is None:
+        return a, b
+    o = _SPAN_OVERRUN
+    if abs(b.x - a.x) >= abs(b.y - a.y):
+        lo, hi = bounds.min.x - o, bounds.max.x + o
+        x1, x2 = (lo, hi) if b.x >= a.x else (hi, lo)
+        return Vec2(x1, a.y), Vec2(x2, a.y)
+    lo, hi = bounds.min.y - o, bounds.max.y + o
+    y1, y2 = (lo, hi) if b.y >= a.y else (hi, lo)
+    return Vec2(a.x, y1), Vec2(a.x, y2)
+
+
+def compose_section_line(
+    line: SectionLineResult, to_svg: ToSvg, bounds: ViewBounds | None = None
+) -> ComposedSectionLine:
     """Place a section's cutting line on its parent view (sheet-SVG mm).
 
-    Deterministic: the chain's dashes start at end ``a`` and repeat at a fixed
-    pitch, so the same line composes byte-identically (RESEARCH §9).
+    ``bounds`` is the parent's projected extents; the line spans them (see
+    :func:`_span`). Deterministic: the chain's dashes start at end ``a`` and
+    repeat at a fixed pitch, so the same line composes byte-identically.
     """
-    a = to_svg(Vec2(line.ax, line.ay))
-    b = to_svg(Vec2(line.bx, line.by))
+    pa, pb = _span(line, bounds)
+    a = to_svg(pa)
+    b = to_svg(pb)
     # The sight in sheet space (the view transform flips y once).
     sight = Vec2(line.sight_x, -line.sight_y)
     length = math.hypot(b.x - a.x, b.y - a.y)
