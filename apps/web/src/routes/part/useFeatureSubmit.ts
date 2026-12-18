@@ -155,6 +155,8 @@ export function useFeatureSubmit({
       isCreate: boolean,
       featureId: string | undefined,
       fallbackMessage: string,
+      /** Runs once the server has accepted the write, before the refresh. */
+      onSaved?: () => void,
     ) => {
       setEditorSaving(true);
       setEditorError(null);
@@ -195,6 +197,7 @@ export function useFeatureSubmit({
           // The reply carries the version the write PRODUCED: the staleness
           // denominator, in hand a full refetch before either cache has it.
           noteWrittenTreeVersion(response.tree_version);
+          onSaved?.();
           setSelectedFeatureId(response.feature.id);
           setLastSavedFeatureId(response.feature.id);
           setRebuildNoticeDismissed(false);
@@ -457,9 +460,6 @@ export function useFeatureSubmit({
     (params: HoleParams) => {
       const current = editor;
       if (current === null || current.kind !== "hole") return;
-      // The next new hole in this part opens on this one's size, depth and
-      // type (enclosure 7).
-      useHoleSettingsStore.getState().remember(partId, params);
       const nextIndex =
         features.filter((f) => f.feature.type === "hole").length + 1;
       runFeatureSave(
@@ -468,6 +468,9 @@ export function useFeatureSubmit({
         current.mode === "create",
         current.featureId,
         "The hole could not be saved.",
+        // The next new hole in this part opens on this one's size, depth and
+        // type (enclosure 7), once the server has taken it.
+        () => useHoleSettingsStore.getState().remember(partId, params),
       );
     },
     [editor, features, runFeatureSave, partId],
