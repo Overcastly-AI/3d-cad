@@ -930,6 +930,9 @@ One line each. The founder triages weekly; most are closed without work.
 - PICK-TOOLS-SCOPE: Select Other and box select are wired for edge picks (fillet, chamfer, edge flange, hem); face picks (shell, draft, sketch plane), hole points and measure have the filter or the mark fade only.
 - SELECT-OTHER-UNIT: Select Other rows name edge lengths in mm whatever the document unit.
 - ASSEMBLY-EDGE-INK: assembly instances still draw 1 px GL edges; `EdgeInk` is ready for `InstanceMesh`.
+- PICK-DRAG-RELEASE: an orbit drag that starts and ends on the model can pick an edge on release, because r3f clicks have no travel check (Alt-drags now do it too).
+- PICK-BOX-GAPS: a box samples at most 64 points per edge span, so an edge seen only through a gap narrower than about 23 px on a 1500 px span can be missed; an edge with a vertex behind the camera is skipped entirely.
+- PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a cancelled pen press can still open Select Other.
 - SKETCH-BOX-POINTS: a sketch box takes curves only; a standalone point inside it is skipped.
 - SECTION-CAP-OCCLUDE: with a section on, an edge behind the solid CUT FACE still counts as visible to the edge band and the box, because the cap is drawn by stencil and no raycast meets it.
 - PICK-TOUCH-HYBRID: a faded pick mark lets a tap through only where the primary input has no hover; on a touch laptop a tap can still land on an unseen mark.
