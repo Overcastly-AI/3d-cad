@@ -944,3 +944,4 @@ One line each. The founder triages weekly; most are closed without work.
 - APPEARANCE-MULTIBODY-GREY: in the part viewport a multi-body part whose GLB cannot be partitioned per body draws every body grey rather than guess.
 - SECTION-CLIP-OVERLAYS: the section clips the model, pick marks, FaceTrace and the edge band, but the hover/pick edge highlight of an edge the plane crosses still draws its removed part, and surface-mark burial raycasts ignore the section.
 - E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.
+- FACE-SEAT-FRAMES: face marks (`useSurfaceMarkBurial.ts`) still place their seats inside rendered frames, asking for one per slice; edge marks do it between frames.
