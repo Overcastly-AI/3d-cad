@@ -449,3 +449,92 @@ def test_a_changed_point_leaves_no_wrong_count(kind: str, depth: str) -> None:
     texts = _feature_texts([*_tree(depth, kind, _POINTS), datum, top, mill])
     plain = depth == "thru" and kind == "simple"
     assert set(texts) == ({"3X Ø6 THRU"} if plain else {None})
+
+
+# --- a slot across a hole splits its walls in two -------------------------------
+_FOUR = [(-10.0, 0.0), (0.0, 10.0), (0.0, -10.0), (10.0, 0.0)]
+
+
+def _slot(x: float, width: float) -> list[dict[str, Any]]:
+    """A through slot 10 mm long, *width* wide, centred on (x, 0)."""
+    sketch, cut = _id(6), _id(7)
+    outline = trees._rect(sketch)  # pyright: ignore[reportPrivateUsage]
+    for line in outline["feature"]["params"]["entities"]:
+        for end in ("start", "end"):
+            line[end]["x"] = x + math.copysign(5.0, line[end]["x"])
+            line[end]["y"] = math.copysign(width / 2, line[end]["y"])
+    tool = trees._extrude(cut, sketch, 30.0, "normal")  # pyright: ignore[reportPrivateUsage]
+    tool["feature"]["params"]["operation"] = "cut"
+    return [outline, tool]
+
+
+@pytest.mark.parametrize("width", [1.0, 5.0, 5.9, 7.0])
+@pytest.mark.parametrize("depth", _DEPTHS)
+@pytest.mark.parametrize("kind", _KINDS)
+def test_a_slot_across_one_of_four_holes_never_undercounts(
+    kind: str, depth: str, width: float
+) -> None:
+    """The split walls are named ``hole:3:wall/<digest>``, which no pattern read,
+    so four drilled holes printed 3X. At 7 mm the slot is wider than the bore: a
+    plain hole is gone and three are left, but a recess still shows it."""
+    texts = set(_feature_texts([*_tree(depth, kind, _FOUR), *_slot(10.0, width)]))
+    says = f"{_DEPTHS[depth][1]}{_KINDS[kind][1]}"
+    if width == 7.0 and kind == "simple":
+        assert texts == {f"3X {says}"}
+    elif width == 1.0:
+        assert texts <= {None, f"4X {says}"}
+    else:
+        assert texts == {None}
+
+
+@pytest.mark.parametrize("width", [1.0, 5.0, 5.9])
+@pytest.mark.parametrize("depth", _DEPTHS)
+@pytest.mark.parametrize("kind", _KINDS)
+def test_a_lone_slotted_hole_keeps_its_recess_or_refuses(
+    kind: str, depth: str, width: float
+) -> None:
+    texts = set(_feature_texts([*_tree(depth, kind, [(10.0, 0.0)]), *_slot(10, width)]))
+    assert texts <= {None, f"{_DEPTHS[depth][1]}{_KINDS[kind][1]}"}
+    if width > 1.0:
+        assert texts == {None}
+    if width == 1.0 and depth == "thru" and kind != "csk":
+        assert None not in texts, "a slitted bore still goes round: it is read"
+
+
+@pytest.mark.parametrize("width", [1.0, 5.0, 5.9])
+@pytest.mark.parametrize("copies", [c for c in _COPIES if c != "single"])
+@pytest.mark.parametrize("slot_first", [False, True], ids=["copied", "split copied"])
+@pytest.mark.parametrize("kind", ["simple", "cbore"])
+def test_a_copy_with_a_split_hole_never_undercounts(
+    kind: str, slot_first: bool, copies: str, width: float
+) -> None:
+    """The slot splits the seed after the copy is made, or before it (a copied
+    part then carries the split names inside its own)."""
+    if slot_first and "of the part" not in copies:
+        pytest.skip("the last cut is the slot, so the copy repeats the slot")
+    extra, n = _COPIES[copies]
+    seed, slot = _tree("thru", kind, [(-10.0, 0.0)]), _slot(-10.0, width)
+    texts = set(
+        _feature_texts([*seed, *slot, *extra] if slot_first else [*seed, *extra, *slot])
+    )
+    if slot_first and width > 1.0:
+        assert texts == {None}
+    assert texts <= {None, f"{n}X Ø6 THRU{_KINDS[kind][1]}"}
+
+
+@pytest.mark.parametrize("width", [1.0, 5.0, 5.9])
+@pytest.mark.parametrize("recess", ["simple", "cbore", "csk"])
+def test_a_slot_across_a_plain_cut_hole_never_undercounts(
+    recess: str, width: float
+) -> None:
+    """No names at all: two arcs facing each other across one axis are one hole."""
+    body: Any = Box(40, 40, 20)
+    for x, y in _FOUR:
+        body = body - Pos(x, y, 0) * Cylinder(_R, 20)
+        if recess == "cbore":
+            body = body - Pos(x, y, 8) * Cylinder(5.5, 4)
+        elif recess == "csk":
+            body = body - Pos(x, y, 8.5) * Cone(_R, 6.0, 3)
+    body = (body - Pos(10, 0, 0) * Box(10, width, 20)).solid()
+    texts = {t for _, r, t in _printed(body) if r == _R}
+    assert texts <= ({None, "4X Ø6 THRU"} if width == 1.0 else {None})

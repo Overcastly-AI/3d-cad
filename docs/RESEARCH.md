@@ -4758,8 +4758,9 @@ skip I, O, Q (ASME Y14.3).
   whole callout. If one cannot be read, or differs only in a recess no Hole
   feature describes, the callout is refused: a count is right or absent. So
   does a hole broken by an edge or another cut: an arc of that Ø that a Hole
-  drilled, that goes more than 181 degrees round, or that meets another such
-  arc at a crease (four holes at a 4 mm pitch keep 174 degrees each). Slot
+  drilled (by its name, without the suffix a split piece carries), that goes
+  more than 181 degrees round, that faces another across its own axis (a slot
+  split one hole), or that meets another such arc at a crease (four holes at a 4 mm pitch keep 174 degrees each). Slot
   ends, rounded corners and half-round notches do not.
 - Depth is written "x 5 DEEP": the PDF base-14 font and a cp1252 DXF cannot
   carry the depth glyph. A non-hole is `dimension_wrong_type`.

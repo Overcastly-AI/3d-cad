@@ -83,6 +83,7 @@ from OCP.TopTools import (
     TopTools_ListOfShape,
 )
 
+from geometry.kernel.faces import base_face_name
 from geometry.kernel.types import BodyShape
 
 #: Two bores are the same size / on the same line within this (mm) — the kernel
@@ -123,7 +124,8 @@ _STATION_STEP_DEG = 2
 _V = tuple[float, float, float]
 
 #: A Hole feature's bore wall: ``<feature id>:hole:<instance>:wall``, at the end
-#: of a pattern / mirror copy's ``<copy id>:<label>:<source name>`` chain.
+#: of a pattern / mirror copy's ``<copy id>:<label>:<source name>`` chain. Read on
+#: names without their split suffix (:func:`_unsplit`), as every name here is.
 _HOLE_WALL = re.compile(
     r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):hole:\d+:wall$"
 )
@@ -474,6 +476,15 @@ def _stations(body: _Body, walls: Sequence[_Bore]) -> list[float]:
     return [mid for gap, mid in sorted(gaps, reverse=True) if gap > _TOUCH_MM]
 
 
+def _unsplit(name: str | None) -> str | None:
+    """*name* as it was before a later cut split its face. A slot across a hole
+    leaves pieces named ``...:hole:3:wall/<digest>``; each is still that wall. A
+    copy of a split face that is split again carries two suffixes."""
+    while name is not None and (base := base_face_name(name)) != name:
+        name = base
+    return name
+
+
 def _was_a_hole(
     body: _Body,
     arc: _Bore,
@@ -485,7 +496,8 @@ def _was_a_hole(
 
     * a Hole feature drilled it (its name says so);
     * it goes more than half way round (a hole that breaks an edge, or two that
-      overlap: each keeps more than half); or
+      overlap: each keeps more than half);
+    * another arc stands across its own axis from it: a slot split one hole; or
     * it meets another arc of its own size at a crease: three or more overlapping
       holes can leave each other less than half, but only a cut makes that crease.
 
@@ -501,11 +513,10 @@ def _was_a_hole(
     line = [
         a for a in arcs if _same_line(a.origin, a.direction, arc.origin, arc.direction)
     ]
-    most = max(
-        (sum(_wall_at(body, line, t, 0.5)) for t in _stations(body, [arc])), default=0
-    )
-    if most * 0.5 > 180 + _HALF_TURN_SLACK_DEG:
-        return True
+    for t in _stations(body, [arc]):
+        on = _wall_at(body, line, t, 0.5)
+        if sum(on) * 0.5 > 180 + _HALF_TURN_SLACK_DEG or _pieces(on) > 1:
+            return True
     others = {i for a in arcs if a not in line for i in a.walls}
     return any(
         _creased(body, edge, i, j)
@@ -514,6 +525,12 @@ def _was_a_hole(
         for j in body.faces_across(edge)
         if j in others
     )
+
+
+def _pieces(on: Sequence[bool]) -> int:
+    """How many separate stretches of wall a station crosses. One missed sample
+    is a seam between two faces, not a gap."""
+    return sum(on[k] and not on[k - 1] and not on[k - 2] for k in range(len(on)))
 
 
 def _creased(body: _Body, edge: Edge, i: int, j: int) -> bool:
@@ -899,6 +916,8 @@ def measure_hole(
     if rim.geom_type != GeomType.CIRCLE:
         raise NotAHoleError("A hole callout needs the circular rim of a hole.")
     solid = _Body(body)
+    if face_names is not None:
+        face_names = [_unsplit(name) for name in face_names]
     named = _recess_rim(solid, rim, face_names, holes)
     if named is not None and face_names is not None:
         # A counterbore / countersink rim of a Hole feature: the callout is
@@ -991,7 +1010,9 @@ def _callout(
         for arc in arcs
         if _norm(_cross(arc.direction, mine[0].direction)) <= _TWIN_SIN
     ]
-    if any(_was_a_hole(body, arc, beside, face_names) for arc in beside):
+    if any(
+        _was_a_hole(body, arc, beside, face_names) for arc in beside
+    ) or _recess_without_bore(body, mine[0].radius, face_names, holes):
         raise HoleNotReadableError(
             "Another hole of this size breaks an edge or runs into another cut, so "
             "the count is not certain. Dimension it by hand."
@@ -1023,6 +1044,30 @@ def _callout(
         csink_diameter_mm=None if csink is None else csink.csink_diameter_mm,
         csink_angle_deg=None if csink is None else csink.csink_angle_deg,
     )
+
+
+def _recess_without_bore(
+    body: _Body,
+    radius: float,
+    face_names: Sequence[str | None] | None,
+    holes: HoleFeatures | None,
+) -> bool:
+    """Is there a counterbore or countersink of a Hole of this size whose bore a
+    later cut removed? The hole was drilled, but no wall of it is left to count."""
+    if not face_names or not holes or len(face_names) != len(body.faces):
+        return False
+    for name in face_names:
+        match = _HOLE_RECESS.search(name) if name is not None else None
+        if name is None or match is None:
+            continue
+        params = holes.get(uuid.UUID(match.group(1)))
+        if (
+            params is not None
+            and abs(params.diameter_mm / 2.0 - radius) <= _TOUCH_MM
+            and name[: match.start(2)] + "wall" not in face_names
+        ):
+            return True
+    return False
 
 
 def _is_named_recess(
