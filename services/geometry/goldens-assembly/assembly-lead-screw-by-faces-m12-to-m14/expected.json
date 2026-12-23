@@ -1,0 +1,133 @@
+{
+  "description": "LEAD SCREW JOINTED BY ITS FACES (ASM-CYL-FACE-ORIGIN, RESEARCH section 34): the A2 vice's end block (60 x 25 x 15 with a tapped through hole, axis up) and its turned lead screw (journal r5 x 10, thread, head r10 x 15), on one revolute whose two origins are CYLINDRICAL FACES: the hole's wall at its top end and the thread's wall at its head end. Both were picked from the selection overlay at M12 x 120; the parts are rebuilt at M14 x 130, so the hole's diameter and the thread's diameter AND length all differ from what the references store. Locks: the faces are re-found by history name on a stepped shaft with two other coaxial faces, the origin follows the thread's NEW head end, and both ends point the way their rims do. test_assembly_cylinder_axis.py proves the stored references are the M12 pick.",
+  "derivation": [
+    "Expectations are HAND-DERIVED. Block at M14: tap drill Ø12, so volume 60 x 25 x 15 - pi 6^2 15 = 22500 - 540 pi, centroid (30, 12.5, 7.5); surface 2 (1500 - 36 pi) + 170 x 15 + 2 pi 6 15 = 5550 + 108 pi; 7 faces / 15 edges / 1 shell.",
+    "Screw at M14 x 130: journal pi 5^2 10 = 250 pi, thread pi 7^2 130 = 6370 pi, head pi 10^2 15 = 1500 pi, volume 8120 pi; surface: walls 2 pi (50 + 910 + 150) = 2220 pi, planes facing down pi 10^2 and up pi 10^2 = 200 pi, total 2420 pi; 3 cylinders + 4 planes = 7 faces, 6 circles + 3 seams = 9 edges, 1 shell.",
+    "Frame A: the hole's top end, (30, 12.5, 15), Z out of the top face = +Z, X = reference_x(+Z) = +X. Frame B: the thread's head end, screw-local (0, 0, 10 + 130 = 140); the plane closing it is the head's underside, whose outward normal is -Z, so Z = -Z (as its rim gives), X = +X. Revolute at 0: Z axes opposed, X aligned, so the screw's rotation is the identity and t = (30, 12.5, 15) - (0, 0, 140) = (30, 12.5, -125). At the M12 x 120 pick it was (30, 12.5, -115).",
+    "Combined z centroid: (7.5 (22500 - 540 pi) + 250 pi (-120) + 6370 pi (-50) + 1500 pi 22.5) / V, with V = 22500 + 7580 pi; the screw is on (30, 12.5), the block's own centre, so x and y are (30, 12.5). AABB: block z 0..15, screw z -125..30, all inside the block's x and y.",
+    "DOF: the revolute leaves the screw's spin, 1. One clash: the M14 thread body (r7) in its r6 tap drill, the threaded engagement."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "CLOSED-FORM tolerance, the assembly-hinge-revolute posture: one driven joint on a grounded tree, placed by the closed-form snap, and every origin read from an exact cylinder and circle. Measured first (2026-12-23): volume within 1.5e-11 mm^3, surface within 4e-12 mm^2, centroid within 1.5e-14 mm. 1e-9 is far above every observation. Loosening it requires a reviewed justification here.",
+  "status": "under_constrained",
+  "remaining_dof": 1,
+  "joint_states": [
+    {
+      "mate_id": "00000000-0000-0000-0000-0000000003e9",
+      "rot_deg": 0.0,
+      "lin_mm": null,
+      "at_limit": false,
+      "axis_world": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 1.0
+      }
+    }
+  ],
+  "clashes": 1,
+  "probes": [
+    {
+      "instance_id": "00000000-0000-0000-0000-000000000002",
+      "local": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 140.0
+      },
+      "world": {
+        "x": 30.0,
+        "y": 12.5,
+        "z": 15.0
+      },
+      "note": "the head's underside seats on the block's top face, on the hole's axis"
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-000000000002",
+      "local": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "world": {
+        "x": 30.0,
+        "y": 12.5,
+        "z": -125.0
+      },
+      "note": "the journal's free end, on the hole's axis"
+    }
+  ],
+  "step": {
+    "name": "Vice screw",
+    "breps": 2,
+    "children": [
+      {
+        "product": "End block",
+        "count": 1
+      },
+      {
+        "product": "Lead screw",
+        "count": 1
+      }
+    ]
+  },
+  "distinct_mesh_count": 2,
+  "instances": [
+    {
+      "instance_id": "00000000-0000-0000-0000-000000000001",
+      "placement": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-000000000002",
+      "placement": {
+        "position": {
+          "x": 30.0,
+          "y": 12.5,
+          "z": -125.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    }
+  ],
+  "properties": {
+    "volume": 46313.27231421063,
+    "surface_area": 13491.946228274997,
+    "centroid": {
+      "x": 30.0,
+      "y": 12.5,
+      "z": -17.981664787458673
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": -125.0
+      },
+      "max": {
+        "x": 60.0,
+        "y": 25.0,
+        "z": 30.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 14,
+    "edges": 24,
+    "shells": 2
+  }
+}

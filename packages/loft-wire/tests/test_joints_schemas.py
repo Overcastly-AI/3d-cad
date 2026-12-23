@@ -12,8 +12,10 @@ from typing import Any
 
 import pytest
 from loft_wire.assemblies import (
+    ConcentricMate,
     EvaluateAssemblyResult,
     Mate,
+    MateAxisRef,
     mate_instance_ids,
 )
 from loft_wire.geometry import Vec3
@@ -24,6 +26,11 @@ from loft_wire.joints import (
     JointValue,
     MateUpdate,
     joint_limit_violation,
+)
+from loft_wire.signatures import (
+    CylindricalFaceSignature,
+    EdgeSignature,
+    PlanarFaceSignature,
 )
 from pydantic import TypeAdapter, ValidationError
 
@@ -50,6 +57,16 @@ LINE_SIG: dict[str, Any] = {
     "end_b": {"x": 10.0, "y": 0.0, "z": 0.0},
     "midpoint": {"x": 5.0, "y": 0.0, "z": 0.0},
     "length_mm": 10.0,
+}
+
+CYLINDER_SIG: dict[str, Any] = {
+    "axis_origin": {"x": 5.0, "y": 5.0, "z": -3.0},
+    "axis_dir": {"x": 0.0, "y": 0.0, "z": 1.0},
+    "radius_mm": 2.5,
+    "centroid": {"x": 5.0, "y": 5.0, "z": 5.0},
+    "axis_start": {"x": 5.0, "y": 5.0, "z": 0.0},
+    "axis_end": {"x": 5.0, "y": 5.0, "z": 10.0},
+    "concave": True,
 }
 
 
@@ -131,6 +148,20 @@ def test_edge_point_origin_needs_at() -> None:
             "quarter_turns",
         ),
         ({"kind": "vertex", "signature": FACE_SIG}, "kind"),
+        (
+            {"kind": "cylinder_axis", "signature": CIRCLE_SIG, "at": "mid"},
+            "cylindrical-face",
+        ),
+        ({"kind": "cylinder_axis", "signature": CYLINDER_SIG}, "needs `at`"),
+        (
+            {
+                "kind": "cylinder_axis",
+                "signature": {**CYLINDER_SIG, "axis_end": None},
+                "at": "mid",
+            },
+            "axis_end",
+        ),
+        ({"kind": "circle_centre", "signature": CYLINDER_SIG}, "edge signature"),
     ],
 )
 def test_malformed_origin_is_rejected(origin: dict[str, Any], message: str) -> None:
@@ -348,3 +379,33 @@ def test_result_with_joints_dumps_joint_states() -> None:
         }
     ]
     assert EvaluateAssemblyResult.model_validate(dumped) == result
+
+
+def test_a_cylindrical_face_is_an_origin_and_a_concentric_axis() -> None:
+    """The third signature shape is told from the other two by its fields alone,
+    on a joint and on a mate mixed with a circular edge."""
+    face = {"instance_id": INST_B, "signature": CYLINDER_SIG}
+    joint = _MATE.validate_python(
+        _joint("revolute", b={**face, "kind": "cylinder_axis", "at": "end"})
+    )
+    assert isinstance(joint, JointMate)
+    assert isinstance(joint.a.signature, PlanarFaceSignature)
+    assert isinstance(joint.b.signature, CylindricalFaceSignature)
+    mate = _MATE.validate_python(
+        {
+            "type": "concentric",
+            "a": {**_LEGACY_AXIS, "instance_id": INST_A},
+            "b": {**face, "kind": "axis"},
+        }
+    )
+    assert isinstance(mate, ConcentricMate)
+    assert isinstance(mate.a.signature, EdgeSignature)
+    assert isinstance(mate.b.signature, CylindricalFaceSignature)
+    for stored in (joint, mate):
+        assert _MATE.validate_json(stored.model_dump_json()) == stored
+
+
+def test_a_mate_axis_face_needs_its_extent() -> None:
+    bare = {k: v for k, v in CYLINDER_SIG.items() if k != "concave"}
+    with pytest.raises(ValidationError, match="concave"):
+        MateAxisRef.model_validate({"instance_id": INST_A, "signature": bare})
