@@ -45,7 +45,10 @@ const DECLARED: Readonly<Record<string, number>> = {
   // the cancel cascade's own window-capture listener.
   "lib/modalGate.ts": 7,
   // Pre-seam listeners. Ordered by count so the heaviest surfaces are visible.
-  "routes/PartPage.tsx": 7,
+  // Was 7: the Create/Modify accelerators moved, unchanged, to
+  // `routes/part/useCreateShortcuts.ts` (the PartPage size split).
+  "routes/PartPage.tsx": 6,
+  "routes/part/useCreateShortcuts.ts": 1,
   // Was 2: the draw-time size strip moved to `DrawDimensionTag.tsx` and
   // through `useGlobalKeys` (QA-RECT-BOX-NAMES).
   "viewport/SketchScene.tsx": 1,

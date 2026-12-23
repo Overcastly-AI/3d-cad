@@ -7,6 +7,8 @@
 import {
   type MouseEvent as ReactMouseEvent,
   useCallback,
+  useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -312,6 +314,14 @@ export function useTreeActions({
     ],
   );
 
+  // Set BEFORE the dependents fetch and held until the delete ends, so a
+  // double press or key repeat cannot send a second DELETE: `deletingId` is
+  // state and only lands a render later.
+  const keyDeleteBusy = useRef(false);
+  useEffect(() => {
+    if (deletingId === null) keyDeleteBusy.current = false;
+  }, [deletingId]);
+
   /**
    * THE DELETE KEY on a selected feature (benchmark 2026-12, shaft 7): Fusion
    * deletes on the key, and Undo brings it back, so a feature nothing depends
@@ -321,20 +331,27 @@ export function useTreeActions({
    */
   const deleteFeatureFromKey = useCallback(
     (feature: FeatureResponse) => {
-      if (deletingId !== null) return;
+      if (deletingId !== null || keyDeleteBusy.current) return;
+      keyDeleteBusy.current = true;
       useMeasureStore.getState().deactivate();
       setTreeActionError(null);
       void (async () => {
+        let deleting = false;
         try {
           const dependents = await fetchFeatureDependents(partId, feature.id);
-          if (dependents.length === 0) deleteFeatureAction(feature);
-          else setDeleteIntent({ feature, dependents });
+          if (dependents.length === 0) {
+            deleting = true;
+            deleteFeatureAction(feature);
+          } else setDeleteIntent({ feature, dependents });
         } catch (error) {
           setTreeActionError(
             error instanceof Error
               ? error.message
               : "What depends on this feature could not be read.",
           );
+        } finally {
+          // A started delete releases the flag when `deletingId` clears.
+          if (!deleting) keyDeleteBusy.current = false;
         }
       })();
     },

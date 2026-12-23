@@ -1,5 +1,5 @@
 import { ContextMenu } from "@loft/design";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { useMeasureStore } from "../measure/store";
 import { CommandSearchHost } from "../components/CommandSearch";
@@ -29,12 +29,7 @@ import { undoRedoStep } from "../lib/undoRedoShortcut";
 import { ProposalNote } from "../viewport/ProposalNote";
 import { useSketchStore } from "../sketch/store";
 import { TOOL_SHORTCUTS } from "../sketch/tools";
-import {
-  KEY_DELETE_FEATURE,
-  KEY_MEASURE,
-  KEY_SNAP,
-  PART_CREATE_SHORTCUTS,
-} from "../shortcuts/registry";
+import { KEY_MEASURE, KEY_SNAP } from "../shortcuts/registry";
 import { LeaveSketchPrompt } from "./LeaveSketchPrompt";
 import { SketchScene } from "../viewport/SketchScene";
 import { resolveDatumPlaneOptions } from "../sketch/plane";
@@ -64,9 +59,12 @@ import { usePartBody } from "./part/usePartBody";
 import { usePickState } from "./part/usePickState";
 import { useEditorEnter } from "./part/useEditorEnter";
 import { useSettlingFlags } from "./part/useSettlingFlags";
-import { typeIntoFocusedField } from "./part/typeAhead";
-import { useGlobalKeys } from "../lib/modalGate";
-import type { OpenEditor } from "./part/openEditor";
+import {
+  useCreateAccelerators,
+  useCreateOpeners,
+  useHeldCreateShortcut,
+} from "./part/useCreateShortcuts";
+import { useDeleteFeatureKey } from "./part/useDeleteFeatureKey";
 import { useMeasureSession } from "./part/useMeasureSession";
 import { useSketchPersistence } from "./part/useSketchPersistence";
 import { useSolvedSketches } from "./part/useSolvedSketches";
@@ -731,24 +729,12 @@ export function PartPage() {
     openViewportMenu,
     openTreeMenu,
   } = treeActions;
-  // Delete (or Backspace) deletes the selected feature, from the tree or the
-  // timeline (benchmark 2026-12, shaft 7). Not while a command is open: the
-  // key then belongs to the command's own fields and picks.
-  useGlobalKeys(
-    "delete the selected feature",
-    mode === "off" && editor === null && selectedFeatureId !== null
-      ? (event: KeyboardEvent) => {
-          if (event.key !== KEY_DELETE_FEATURE && event.key !== "Backspace") {
-            return;
-          }
-          if (event.metaKey || event.ctrlKey || event.altKey) return;
-          const feature = features.find((f) => f.id === selectedFeatureId);
-          if (feature === undefined) return;
-          event.preventDefault();
-          deleteFeatureFromKey(feature);
-        }
-      : null,
-  );
+  useDeleteFeatureKey({
+    active: mode === "off" && editor === null,
+    selectedFeatureId,
+    features,
+    deleteFeatureFromKey,
+  });
   const sketchEntry = useSketchEntry({
     partId,
     queryClient,
@@ -924,151 +910,34 @@ export function PartPage() {
     }
   }, [mode]);
 
-  // Create/Modify accelerators (mode off). Every verb the band names with a
-  // `new-<id>` button and a letter is here, each gated on the same condition
-  // that button uses — the same guard grammar as the Measure M accelerator.
-  //
-  // The letters are read from `PART_CREATE_SHORTCUTS`, never written here: this
-  // table maps a key to its OPENER, the registry decides what the key IS. A
-  // letter typed into this file would be a second source for the binding and
-  // would drift from the reference that teaches it.
-  //
-  // These are LOCKED behind an open editor exactly like the pointer band is: an
-  // open command owns the picks, and firing another opener would `setEditor(...)`
-  // over the top, silently discarding the in-progress selection (the keyboard
-  // twin of the fillet→extrude pick-loss the pointer lock closes).
-  const createOpeners = useMemo<
-    Record<string, { open: () => void; enabled: boolean }>
-  >(
-    () => ({
-      k: { open: startSketch, enabled: true },
-      e: { open: openCreateExtrude, enabled: hasSolvedSketch },
-      r: { open: openCreateRevolve, enabled: hasSolvedSketch },
-      f: { open: openCreateFillet, enabled: hasVerbBody },
-      c: { open: openCreateChamfer, enabled: hasVerbBody },
-      p: { open: openCreatePattern, enabled: hasVerbBody },
-      s: { open: openCreateSweep, enabled: canSweep },
-      l: { open: openCreateLoft, enabled: canLoft },
-      h: { open: openCreateShell, enabled: hasVerbBody },
-      d: { open: openCreateDraft, enabled: hasVerbBody },
-      o: { open: openCreateHole, enabled: hasVerbBody },
-      i: { open: openCreateMirror, enabled: hasVerbBody },
-    }),
-    [
-      hasVerbBody,
-      hasSolvedSketch,
-      canSweep,
-      canLoft,
-      startSketch,
-      openCreateExtrude,
-      openCreateRevolve,
-      openCreateFillet,
-      openCreateChamfer,
-      openCreatePattern,
-      openCreateSweep,
-      openCreateLoft,
-      openCreateShell,
-      openCreateDraft,
-      openCreateHole,
-      openCreateMirror,
-    ],
-  );
-  useEffect(() => {
-    if (mode !== "off" || editor !== null) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      // A proposal note on screen has FIRST claim on the letter it prints
-      // (FLOW-B2, W2 direction §3.5). The note binds the same letters on
-      // `window` in the CAPTURE phase and calls `preventDefault()`; this
-      // listener is a bubble-phase one on the same target, so capture has
-      // already run by the time we are here and `defaultPrevented` is the
-      // signal that the note consumed the key.
-      //
-      // Without this line pressing `E` while the extrude offer is showing runs
-      // BOTH handlers: the note's accept (extrude seeded with the offered
-      // profile) and then this opener's generic `openCreateExtrude`, which
-      // `setEditor(...)`s over the top with the DEFAULT profile. The editor is
-      // open either way and looks right — the profile is merely the wrong one,
-      // which is the silent-wrong-result class rather than a visible break.
-      if (event.defaultPrevented) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isTypingTarget(event.target)) return;
-      // The keys come from `shortcuts/registry` — the SAME table the key card
-      // prints (UI-REVIEW F4), so a re-keyed verb cannot leave the reference
-      // teaching a letter nothing listens for.
-      const key = event.key.toLowerCase();
-      // Each row's `enabled` is the condition the band's own button uses for
-      // the same verb, so the keyboard and the pointer can never disagree about
-      // whether a verb is available.
-      const openers = createOpeners;
-      const opener = PART_CREATE_SHORTCUTS.some((entry) => entry.key === key)
-        ? openers[key]
-        : undefined;
-      if (opener !== undefined && opener.enabled) {
-        event.preventDefault();
-        opener.open();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mode, editor, createOpeners]);
+  // Create/Modify accelerators: see `part/useCreateShortcuts.ts`.
+  const createOpeners = useCreateOpeners({
+    hasBody: hasVerbBody,
+    hasSolvedSketch,
+    canSweep,
+    canLoft,
+    startSketch,
+    openCreateExtrude,
+    openCreateRevolve,
+    openCreateFillet,
+    openCreateChamfer,
+    openCreatePattern,
+    openCreateSweep,
+    openCreateLoft,
+    openCreateShell,
+    openCreateDraft,
+    openCreateHole,
+    openCreateMirror,
+  });
+  useCreateAccelerators(mode === "off" && editor === null, createOpeners);
 
-  // A SHORTCUT PRESSED WHILE THE COMMAND BEFORE IT IS STILL SAVING (benchmark
-  // item 13). Enter-to-create keeps the editor open until the write returns,
-  // and the accelerators above are locked behind an open editor, so O pressed
-  // straight after Enter was dropped and the "2.5" typed next went to the view
-  // shortcuts. The letter is held and opens its command the moment the editor
-  // closes; the value characters typed after it are held too, and typed into
-  // the new command's focused field. A failed save keeps the editor open and
-  // drops what was held, since the user now has an error to read.
-  const heldCreate = useRef<{ key: string; typed: string } | null>(null);
-  const editorSaving = editorSeat.editorSaving;
-  // WHICH editor is saving. The seat's saving flag outlives the editor it was
-  // raised for (it drops after the body refresh), so a command opened in that
-  // tail would otherwise have its own typing taken for shortcuts.
-  const [savingEditor, setSavingEditor] = useState<OpenEditor | null>(null);
-  useEffect(() => {
-    setSavingEditor(editorSaving ? (prev) => prev ?? editor : null);
-    // `editor` is read only at the edge where saving starts.
-  }, [editorSaving]);
-  useGlobalKeys(
-    "a create shortcut held while a command saves",
-    mode === "off" && editor !== null && editor === savingEditor
-      ? (event: KeyboardEvent) => {
-          if (event.metaKey || event.ctrlKey || event.altKey) return;
-          const held = heldCreate.current;
-          if (held === null) {
-            const key = event.key.toLowerCase();
-            if (!PART_CREATE_SHORTCUTS.some((entry) => entry.key === key)) {
-              return;
-            }
-            heldCreate.current = { key, typed: "" };
-          } else if (/^[0-9.,-]$/.test(event.key)) {
-            held.typed += event.key;
-          } else {
-            return;
-          }
-          // Capture phase, and immediate: the view digits must not see it.
-          event.preventDefault();
-          event.stopImmediatePropagation();
-        }
-      : null,
-    // While saving, the open form is already written: a key that lands in one
-    // of its fields means nothing there, so the held shortcut takes it.
-    { capture: true, whileTyping: true },
-  );
-  useEffect(() => {
-    const held = heldCreate.current;
-    if (held === null) return;
-    if (editor !== null) {
-      if (!editorSaving) heldCreate.current = null;
-      return;
-    }
-    heldCreate.current = null;
-    const opener = createOpeners[held.key];
-    if (opener === undefined || !opener.enabled || mode !== "off") return;
-    opener.open();
-    if (held.typed !== "") typeIntoFocusedField(held.typed);
-  }, [editor, editorSaving, createOpeners, mode]);
+  // A shortcut pressed while the command before it saves (benchmark item 13).
+  useHeldCreateShortcut({
+    modeOff: mode === "off",
+    editor,
+    editorSaving: editorSeat.editorSaving,
+    createOpeners,
+  });
 
   // COMMAND SEARCH (benchmark 2026-12, item 14): the same openers and the
   // same gates as the accelerators above, and locked the same way while a
