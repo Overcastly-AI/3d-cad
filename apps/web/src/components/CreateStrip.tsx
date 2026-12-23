@@ -878,9 +878,8 @@ export function CreateStrip({
       icon: <VerbGlyph verb="sheet_metal_hem" />,
       label: "Hem",
       "data-testid": "new-hem",
-      "aria-label": hemReady
-        ? "Hem — fold a straight edge of the sheet 180° back onto itself (closed or open)"
-        : "Hem — add a base flange first",
+      "aria-label":
+        "Hem — fold a straight edge of the sheet 180° back onto itself (closed or open)",
       available: hemReady,
       requires: "a base flange",
       disabled: locked || !hemReady,
@@ -894,10 +893,10 @@ export function CreateStrip({
       icon: <VerbGlyph verb="flat_pattern" />,
       label: exportingFlatDxf ? "Writing flat DXF…" : "Flat DXF",
       "data-testid": "export-flat-dxf",
-      "aria-label": canFlatPattern
-        ? "Flat DXF — download the flat pattern as a 1:1 DXF cut path (outline and fold lines only)"
-        : "Flat DXF — add a base flange first",
-      available: flatDxfReady,
+      "aria-label":
+        "Flat DXF — download the flat pattern as a 1:1 DXF cut path (outline and fold lines only)",
+      // Mid-write the row is busy, not missing its flange.
+      available: flatDxfReady || exportingFlatDxf,
       requires: "a base flange",
       disabled: locked || !flatDxfReady,
       onSelect: () => onExportFlatDxf?.(),

@@ -281,8 +281,10 @@ export function Flyout({
               // same with or without a menu: a caret and a hover ink are all
               // the menu adds.
               cx(
-                "gap-0.5 px-1 pb-0.5 font-display text-2xs uppercase tracking-[0.16em] hover:text-mist",
-                open || active ? "text-brass" : "text-gauge",
+                "gap-0.5 px-1 pb-0.5 font-display text-2xs uppercase tracking-[0.16em]",
+                // No hover ink while armed: it would hide the state under the
+                // pointer that has just switched it on.
+                open || active ? "text-brass" : "text-gauge hover:text-mist",
               )
             : cx(
                 "gap-1.5 py-1.5",
