@@ -945,3 +945,5 @@ One line each. The founder triages weekly; most are closed without work.
 - SECTION-CLIP-OVERLAYS: the section clips the model, pick marks, FaceTrace and the edge band, but the hover/pick edge highlight of an edge the plane crosses still draws its removed part, and surface-mark burial raycasts ignore the section.
 - E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.
 - FACE-SEAT-FRAMES: face marks (`useSurfaceMarkBurial.ts`) still place their seats inside rendered frames, asking for one per slice; edge marks do it between frames.
+- SEAT-OFFER-SWAP: when the offered edges change to a different set of the same count, edge marks keep the old set's seats until the next pass, which now waits for a moving camera to stop (`useEdgeMarkAnchors.ts:819`); return `fallback` until the current set is published.
+- SEAT-LATE-GAUGE: gauges are re-read only after a rendered frame, so one mounted after the last frame may leave a mark seated under it; refresh the keep-outs when a pass starts.
