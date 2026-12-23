@@ -37,7 +37,6 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import {
   definingPointPositions,
-  entityPolylines,
   entitySegmentPositions,
   pickedPointPositions,
 } from "../sketch/geometry";
@@ -75,7 +74,6 @@ import {
   replacementPick,
   samePick,
   PICK_TOLERANCE_PX,
-  type SketchPick,
 } from "../sketch/pick";
 import { pickMark, type PickMarkKind } from "../sketch/pickMark";
 import { NEAR_MISS_MM, openEnds } from "../sketch/openEnds";
@@ -105,12 +103,14 @@ import {
   PointEntityInk,
   usePositionsGeometry,
 } from "./sketchInk";
-import { useSketchStore, type SketchState } from "../sketch/store";
+import { useSketchStore } from "../sketch/store";
 import { sketchFullyDefined } from "../sketch/solveFeedback";
 import { dragDraws, placesPoints, previewEntities } from "../sketch/tools";
 import { AdaptiveGrid } from "./AdaptiveGrid";
 import { usePointerHeld } from "./usePointerHeld";
-import { polylineTaken, trackBoxDrag } from "./boxSelect";
+import { trackBoxDrag } from "./boxSelect";
+import { awaitingMirrorAxis, mirrorAxisCandidates } from "./mirrorAxis";
+import { entitiesInBox } from "./sketchBox";
 import type { SolvedSketchLayer } from "./solvedSketchLayer";
 export type { SolvedSketchLayer } from "./solvedSketchLayer";
 import { bluingRadiusMm, bluingWash } from "./bluingWash";
@@ -374,46 +374,6 @@ function DatumSheet({
   );
 }
 
-/** Is the sketcher waiting for the mirror's AXIS pick (its second phase)? */
-function awaitingMirrorAxis(state: SketchState): boolean {
-  return state.tool === "mirror" && state.mirror?.phase === "axis";
-}
-
-/**
- * THE candidate list for the mirror AXIS pick — one function, asked by both the
- * hover handler and the click handler, so the ghost can never promise a
- * reflection the click refuses to make.
- *
- * It includes the sketch's own frame (MIRROR-1). Mirroring a half-profile about
- * the centreline is the textbook symmetric part, and Fusion and Onshape both
- * mirror freely about the origin axes; here the frame was excluded at the pick,
- * so clicking the centreline did nothing and said nothing — a dead end with no
- * exit, and the one axis every sketch is guaranteed to have.
- *
- * `pickWithDatums` is the SAME seam the select tool picks through, taken with
- * no standing selection: drawn geometry wins wherever any is in range, and the
- * frame answers only where nothing drawn does. That ordering is load-bearing
- * rather than incidental — the idiomatic centreline is a construction line the
- * user drew ON an axis, and the axis lying invisibly under it must not steal a
- * click aimed at the line they can see.
- *
- * Only the AXIS phase asks. The TARGETS phase, and every other whole-curve tool
- * (trim/extend/offset/fillet/chamfer), still address drawn geometry only: the
- * frame is not theirs to cut, reflect or fillet.
- */
-function mirrorAxisCandidates(
-  state: SketchState,
-  at: Point2D,
-  toleranceMm: number,
-): SketchPick[] {
-  return pickWithDatums(
-    state.entities,
-    at,
-    toleranceMm,
-    datumFrame(state.datumFrameHalfMm),
-  );
-}
-
 /**
  * Invisible raycast target: pointer position + click-to-place (drawing
  * tools) or click-to-pick (select tool), in plane mm. Picking uses the RAW
@@ -585,29 +545,9 @@ function PointerCatcher({ basis }: { basis: PlaneBasis }) {
             e.nativeEvent.ctrlKey ||
             e.nativeEvent.metaKey;
           trackBoxDrag(e.nativeEvent, (drag, mode) => {
-            const box = gl.domElement.getBoundingClientRect();
-            const scratch = new Vector3();
-            const ids = withoutDatums(useSketchStore.getState().entities)
-              .filter((entity) => {
-                const lines = entityPolylines(entity);
-                const taken = (line: (typeof lines)[number]) => {
-                  const flat: number[] = [];
-                  for (const p of line) {
-                    const w = planeToWorld(basis, p);
-                    scratch.set(w[0], w[1], w[2]).project(camera);
-                    flat.push(
-                      box.left + ((scratch.x + 1) / 2) * box.width,
-                      box.top + ((1 - scratch.y) / 2) * box.height,
-                    );
-                  }
-                  return polylineTaken(flat, drag, mode);
-                };
-                // A window wants the whole entity inside; a crossing any part.
-                return lines.length > 0 && mode === "window"
-                  ? lines.every(taken)
-                  : lines.some(taken);
-              })
-              .map((entity) => entity.id);
+            const canvas = gl.domElement.getBoundingClientRect();
+            const drawn = withoutDatums(useSketchStore.getState().entities);
+            const ids = entitiesInBox(drawn, basis, camera, canvas, drag, mode);
             useSketchStore.getState().selectBox(ids, add);
             invalidate();
           });

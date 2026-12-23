@@ -193,3 +193,30 @@ export function trackBoxDrag(
   window.addEventListener("pointermove", onMove, true);
   window.addEventListener("pointerup", onUp, true);
 }
+
+/**
+ * Start a part box from this press, if one may. While a part pick that takes a
+ * box is armed, a plain left press on EMPTY space draws a window/crossing box
+ * instead of orbiting, as a SolidWorks left-drag does; a press on the model
+ * still orbits, so the view is never more than a drag away.
+ */
+export function startPartBox(press: {
+  clientX: number;
+  clientY: number;
+  target: EventTarget | null;
+  button: number;
+  pointerType: string;
+  altKey: boolean;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+}): boolean {
+  const { part } = useBoxSelectStore.getState();
+  if (part === null || press.button !== 0 || press.pointerType === "touch")
+    return false;
+  if (press.altKey || press.shiftKey || press.ctrlKey || press.metaKey)
+    return false;
+  if (!part.startsBox(press)) return false;
+  trackBoxDrag(press, (drag, mode) => part.select(drag, mode));
+  return true;
+}

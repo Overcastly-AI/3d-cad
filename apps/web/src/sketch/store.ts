@@ -98,10 +98,11 @@ import { mirrorAxisFor, toggleMirrorTarget, type MirrorAxis } from "./mirror";
 import { originIdentity } from "./origin";
 import { typedJoin, withNamedPointAt } from "./pointEntry";
 import type { DatumPlaneName, Point2D, SketchPlaneSpec } from "./plane";
+import { nextRequestNonce } from "./requestNonce";
 import { chainAfterResize, chainAngleReference, chainStep } from "./lineChain";
 import {
   applyPick,
-  samePick,
+  boxSelection,
   toggleSelection,
   type PickMode,
   type SketchPick,
@@ -781,25 +782,6 @@ const rearmDimensionTool = (
         hint: null,
       };
 
-/**
- * The nonce every network request the store arms carries (trim/extend, offset,
- * mirror, fillet/chamfer). PartPage's effects fire once per NEW nonce and
- * remember the last one they served.
- *
- * ONE SEQUENCE FOR THE LIFE OF THE PAGE, NEVER DERIVED FROM THE LAST REQUEST
- * (helical-gear gaps G7 and G12). Each request used to be `previous.nonce + 1`,
- * and every success clears the request to null, so the next one started again
- * at 1: equal to the nonce the effect had just served, so it was dropped, and
- * `editBusy` stayed set with nothing in flight. The gear test's keyway saw it
- * as "Trim cut the circle top, then did nothing" and an Undo stuck on
- * "Finishing the last edit…": every second geometry edit of a session was lost.
- */
-let requestNonce = 0;
-const nextRequestNonce = (): number => {
-  requestNonce += 1;
-  return requestNonce;
-};
-
 /** Every action, over the recording `set` (never the raw one). */
 const createSketchState = (
   set: SketchSet,
@@ -1301,19 +1283,11 @@ const createSketchState = (
   },
 
   selectBox: (ids, add) =>
-    set((state) => {
-      const picks: SketchPick[] = ids.map((id) => ({ kind: "entity", id }));
-      const kept = add
-        ? state.selection.filter(
-            (held) => !picks.some((pick) => samePick(pick, held)),
-          )
-        : [];
-      return {
-        selection: [...kept, ...picks],
-        selectedConstraint: null,
-        hint: null,
-      };
-    }),
+    set((state) => ({
+      selection: boxSelection(state.selection, ids, add),
+      selectedConstraint: null,
+      hint: null,
+    })),
 
   togglePick: (pick) =>
     set((state) => ({
