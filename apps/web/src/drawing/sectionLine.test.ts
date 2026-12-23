@@ -90,4 +90,13 @@ describe("section line", () => {
       "J",
     );
   });
+
+  it("goes on past Z with AA, AB, AC, never repeating a letter", () => {
+    const taken: string[] = [];
+    for (let i = 0; i < 50; i += 1) taken.push(nextSectionLabel(taken));
+    expect(new Set(taken).size).toBe(50);
+    expect(taken.slice(21, 27)).toEqual(["Y", "Z", "AA", "AB", "AC", "AD"]);
+    expect(taken[46]).toBe("BA");
+    expect(taken.join("")).not.toMatch(/[IOQ]/);
+  });
 });

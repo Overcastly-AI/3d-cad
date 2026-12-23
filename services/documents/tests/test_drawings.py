@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 from documents import db
+from documents.drawings import _lettered  # pyright: ignore[reportPrivateUsage]
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
 from loft_wire.parts import PRINCIPAL_HEADER
@@ -1032,6 +1033,13 @@ def _section_letters(client: TestClient, drawing_id: str) -> list[str | None]:
         for view in sheet["views"]
         if view["section_params"] is not None
     ]
+
+
+def test_section_letters_go_on_past_z_like_the_web_picks_them() -> None:
+    letters = _lettered([None] * 50)
+    assert len(set(letters)) == 50
+    assert letters[21:27] == ["Y", "Z", "AA", "AB", "AC", "AD"]
+    assert letters[46] == "BA"
 
 
 def test_a_new_section_stores_the_next_free_letter(client: TestClient) -> None:

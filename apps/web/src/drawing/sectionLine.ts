@@ -186,18 +186,22 @@ export function sheetToModel(
   };
 }
 
+/** The letters a section may use: never I, O or Q (read as 1, 0 and O). */
+const SECTION_LETTERS = [..."ABCDEFGHJKLMNPRSTUVWXYZ"];
+
 /**
- * ASME Y14.3 / ISO 128-40 section letters: A, B, C …, never I, O or Q (read as
- * 1, 0 and O), the first one no section on the drawing has taken.
+ * ASME Y14.3 / ISO 128-40 section letters: A, B, C … Z, then AA, AB, AC …, the
+ * first one no section on the drawing has taken. Documents' `_SECTION_LETTERS`
+ * hands them out in the same order.
  */
 export function nextSectionLabel(taken: readonly string[]): string {
   const used = new Set(taken);
-  for (let code = 65; code <= 90; code += 1) {
-    const letter = String.fromCharCode(code);
-    if ("IOQ".includes(letter)) continue;
-    if (!used.has(letter)) return letter;
+  for (const first of ["", ...SECTION_LETTERS]) {
+    for (const second of SECTION_LETTERS) {
+      if (!used.has(first + second)) return first + second;
+    }
   }
-  return "AA";
+  return "ZZ"; // 552 sections on one drawing: documents answers with a 409
 }
 
 /** The letters the drawing's sections already show (documents returns an

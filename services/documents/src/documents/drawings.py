@@ -532,9 +532,12 @@ async def _tree_response(
 
 
 #: Section letters in drafting order: never I, O or Q (read as 1, 0 and O; ASME
-#: Y14.3 / ISO 128-40), then doubled (AA, BB ...) past Z.
+#: Y14.3 / ISO 128-40), then two of them past Z (AA, AB, AC ... ZZ). The web's
+#: ``nextSectionLabel`` hands them out in the same order.
 _SINGLE_LETTERS = [c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if c not in "IOQ"]
-_SECTION_LETTERS = _SINGLE_LETTERS + [c * 2 for c in _SINGLE_LETTERS]
+_SECTION_LETTERS = _SINGLE_LETTERS + [
+    first + second for first in _SINGLE_LETTERS for second in _SINGLE_LETTERS
+]
 
 
 def _lettered(labels: list[str | None]) -> list[str | None]:
