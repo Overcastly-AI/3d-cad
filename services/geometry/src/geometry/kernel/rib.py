@@ -37,29 +37,28 @@ lands on nor the growth direction depends on which way a line was drawn.
 # pyright: reportAttributeAccessIssue=false, reportUnknownParameterType=false
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
 import numpy as np
-from build123d import Edge, Face, GeomType, Plane, Solid, Vector, Vertex, Wire
+from build123d import Edge, Face, GeomType, Plane, Solid, Vector, Vertex
 from loft_wire.sketch import SketchEntity, SketchPoint
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
-from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
 from OCP.gp import gp_Circ, gp_Pnt
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID
-from OCP.TopExp import TopExp, TopExp_Explorer
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
 from OCP.TopTools import (
     TopTools_IndexedDataMapOfShapeListOfShape,
-    TopTools_ListOfShape,
 )
 
+from geometry.kernel import rib_errors as say
+from geometry.kernel.body_probe import BodyProbe
 from geometry.kernel.boolean_guard import BooleanError, MeasuredBody
 from geometry.kernel.extrude import (
     PROFILE_WIRE_TOLERANCE,
@@ -72,21 +71,29 @@ from geometry.kernel.lumps import lump_sort_key
 from geometry.kernel.naming import interior_points
 from geometry.kernel.path_chain import reversed_edge
 from geometry.kernel.properties import volume_properties
+from geometry.kernel.rib_errors import MAX_RIB_LINES, RibError
+from geometry.kernel.rib_slabs import (
+    Prism,
+    Slab,
+    SlabCut,
+    box_of,
+    corners_of,
+    cut_slab,
+    diagonal_of,
+)
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
 from geometry.kernel.web_joints import FlatCurve, Landing, landing
+from geometry.kernel.web_walls import (
+    PROBE_BACK,
+    PROBE_IN,
+    far_side,
+    strays_at_corner,
+    under_line,
+)
 
 RibDirection = Literal["parallel", "normal"]
 RibSide = Literal["symmetric", "one_side", "other_side"]
-RibErrorCode = Literal[
-    "rib_line_closed",
-    "rib_line_unsupported",
-    "rib_ends_open",
-    "rib_misses_body",
-    "rib_no_room",
-    "rib_opening",
-    "rib_too_many_lines",
-]
 
 #: Points taken along a curve to check it does not double back.
 _SAMPLES = 32
@@ -107,63 +114,6 @@ _SMOOTH_RAD = 1e-6
 #: refused (:func:`_adds_up`).
 _JOIN_REL_TOL = 1e-6
 _JOIN_RIB_TOL = 1e-3
-
-
-class RibError(ValueError):
-    """The rib cannot be built as asked; :attr:`code` is the feature error."""
-
-    def __init__(self, code: RibErrorCode, message: str) -> None:
-        super().__init__(message)
-        self.code: RibErrorCode = code
-
-
-_ENDS_OPEN = (
-    "An end of the rib never meets a wall: the line runs past the body, or its "
-    "extension leaves through an opening. End the line inside the body, or on "
-    "the face it should meet; if the rib grows away from the body, flip its "
-    "direction."
-)
-_PAST = (
-    "An end of the rib never meets a wall: the line, or its extension, runs past "
-    "the body. End the line inside the body, and draw it lower than the walls."
-)
-#: The most lines and arcs one rib takes. A 40-line lattice builds and joins in
-#: about 12 s of CPU and a 50-line one in 27, on a plain tray; the gateway gives
-#: the whole part 90 s.
-MAX_RIB_LINES = 40
-_TOO_MANY = (
-    f"The sketch has {{count}} lines, and one rib takes at most {MAX_RIB_LINES}. "
-    "Split them over two sketches and two ribs, or pattern a smaller rib."
-)
-_OPENING = (
-    "The rib would run out of the body through an opening: a hole in the floor "
-    "under it, or a window in a wall it grows to. Make the opening after the "
-    "rib, move the line clear of it, or use a fixed depth above it."
-)
-_PARTLY = (
-    "A line ends on the very corner or tip of another web, so only part of its "
-    "width lands there. Move its end along the other line, or on past it."
-)
-_LINE_CONTACT = (
-    "Two of the rib's lines would touch along an edge only, which is not a "
-    "solid joint. Move one so that they overlap, or change the thickness's side."
-)
-_MISSES = (
-    "Part of the rib finds no body to land on in the direction it grows. Flip "
-    "the direction, move the line over the body, or use a fixed depth."
-)
-_INSIDE = (
-    "The line lies inside the body, so the rib would add nothing. Draw it where "
-    "the rib's outer edge should be."
-)
-_TOO_SHORT = (
-    "A line is too short for the web's thickness: it lies wholly inside the "
-    "corner or the web it joins. Make it longer, or the web thinner."
-)
-_CLOSED = (
-    "A rib is grown from open lines, and this sketch has a closed one. Delete a "
-    "side of it, or extrude the closed profile instead."
-)
 
 
 @dataclass(frozen=True)
@@ -247,7 +197,7 @@ def _pieces(plane: Plane, entities: Sequence[SketchEntity]) -> list[_Piece]:
         if (
             piece.edge.position_at(0) - piece.edge.position_at(1)
         ).length <= PROFILE_WIRE_TOLERANCE:
-            raise RibError("rib_line_closed", _CLOSED)
+            raise RibError("rib_line_closed", say.CLOSED)
     return pieces
 
 
@@ -293,11 +243,11 @@ def _chains(pieces: Sequence[_Piece], plane: Plane) -> tuple[list[_Chain], list[
                     break
                 piece = next(p for p in at[node] if p != piece)
             if node == start:
-                raise RibError("rib_line_closed", _CLOSED)
+                raise RibError("rib_line_closed", say.CLOSED)
             chain = _Chain(run, len(at[start]) == 1, len(at[node]) == 1)
             chains.append(_oriented(chain, plane))
     if len(used) != len(pieces):  # what is left has no free end: a loop
-        raise RibError("rib_line_closed", _CLOSED)
+        raise RibError("rib_line_closed", say.CLOSED)
     return chains, [len(held) for held in at]
 
 
@@ -315,110 +265,9 @@ def _oriented(chain: _Chain, plane: Plane) -> _Chain:
 # --- slabs ------------------------------------------------------------------------
 
 
-@dataclass
-class _Slab:
-    """A prism with its faces by role.
-
-    ``drawn`` are the faces under the user's line (keeping a piece means it
-    owns one), ``extended`` the tops of its extensions, ``far_ends`` /
-    ``far_floor`` the limits a closed-off piece never owns, ``seam`` the end
-    face an extension grows from."""
-
-    solid: TopoDS_Shape
-    drawn: list[Face] = field(default_factory=list[Face])
-    extended: list[tuple[Face, Edge]] = field(default_factory=list[tuple[Face, Edge]])
-    far_ends: list[Face] = field(default_factory=list[Face])
-    far_floor: list[Face] = field(default_factory=list[Face])
-    seam: list[Face] = field(default_factory=list[Face])
-    names: list[tuple[Face, str | None]] = field(
-        default_factory=list[tuple[Face, str | None]]
-    )
-
-
-class _Prism:
-    """``BRepPrimAPI_MakePrism`` of a planar face, with its history."""
-
-    def __init__(self, edges: Sequence[Edge], sweep: Vector) -> None:
-        face = Face(Wire(list(edges)))
-        # The face builder may re-create or flip edges, so the swept faces are
-        # asked for by the face's own edges, matched to the given ones.
-        self._own = face.edges()
-        self._maker = BRepPrimAPI_MakePrism(face.wrapped, sweep.wrapped)
-        self.solid = Solid(TopoDS.Solid_s(self._maker.Shape())).wrapped
-        self.first = Face(TopoDS.Face_s(self._maker.FirstShape()))
-        self.last = Face(TopoDS.Face_s(self._maker.LastShape()))
-
-    def side(self, edge: Edge) -> Face:
-        middle = edge.position_at(0.5)
-        own = min(self._own, key=lambda e: (e.position_at(0.5) - middle).length)
-        return Face(TopoDS.Face_s(self._maker.Generated(own.wrapped).First()))
-
-
-def _box(body: BodyShape, edges: Sequence[Edge]) -> Bnd_Box:
-    box = Bnd_Box()
-    BRepBndLib.Add_s(body.wrapped, box, False)
-    for edge in edges:
-        BRepBndLib.Add_s(edge.wrapped, box, False)
-    return box
-
-
-def _corners(box: Bnd_Box) -> list[Vector]:
-    x0, y0, z0, x1, y1, z1 = box.Get()
-    return [Vector(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
-
-
-def _diagonal(box: Bnd_Box) -> float:
-    corners = _corners(box)
-    return (corners[-1] - corners[0]).length
-
-
-@dataclass(frozen=True)
-class _Cut:
-    """The pieces of a slab left outside the shapes cut from it."""
-
-    maker: BRepAlgoAPI_Cut
-    solids: list[Solid]
-
-    def owners(self, face: Face) -> list[tuple[int, Face]]:
-        """The pieces that own (part of) the slab's *face*, with that part."""
-        if self.maker.IsDeleted(face.wrapped):
-            return []
-        parts = [Face(TopoDS.Face_s(s)) for s in self.maker.Modified(face.wrapped)]
-        out: list[tuple[int, Face]] = []
-        for part in parts or [face]:
-            for index, solid in enumerate(self.solids):
-                if any(f.wrapped.IsSame(part.wrapped) for f in solid.faces()):
-                    out.append((index, part))
-        return out
-
-    def owned(self, faces: Sequence[Face]) -> set[int]:
-        return {index for face in faces for index, _ in self.owners(face)}
-
-
-def _cut(slab: TopoDS_Shape, tools: Sequence[TopoDS_Shape]) -> _Cut:
-    arguments, cutters = TopTools_ListOfShape(), TopTools_ListOfShape()
-    arguments.Append(slab)
-    for tool in tools:
-        cutters.Append(tool)
-    maker = BRepAlgoAPI_Cut()
-    maker.SetArguments(arguments)
-    maker.SetTools(cutters)
-    maker.SetNonDestructive(True)
-    maker.Build()
-    if not maker.IsDone():
-        raise BooleanError(
-            "The rib could not be trimmed to the body: it may graze a face or run "
-            "exactly along one. Move the line or change the thickness slightly."
-        )
-    solids: list[Solid] = []
-    walk = TopExp_Explorer(maker.Shape(), TopAbs_SOLID)
-    while walk.More():
-        solids.append(Solid(TopoDS.Solid_s(walk.Current())))
-        walk.Next()
-    return _Cut(maker, solids)
-
-
-def _kept(slab: _Slab, cut: _Cut, keep: set[int]) -> list[Solid]:
+def _kept(
+    slab: Slab, cut: SlabCut, keep: set[int], leak: Callable[[list[Face]], RibError]
+) -> list[Solid]:
     """The pieces *keep* of *slab*, once none of them leaks.
 
     Raises:
@@ -435,13 +284,13 @@ def _kept(slab: _Slab, cut: _Cut, keep: set[int]) -> list[Solid]:
         untouched = len(cut.solids) == 1 and math.isclose(
             shape_volume(cut.solids[0]), whole, rel_tol=1e-9
         )
-        if open_ends and not untouched:
-            raise RibError("rib_ends_open", _ENDS_OPEN)
-        raise RibError("rib_misses_body", _MISSES)
+        if untouched:
+            raise RibError("rib_misses_body", say.MISSES)
+        raise leak([f for d in slab.drawn for i, f in cut.owners(d) if i in keep])
     for face, end in slab.extended:
         for index, part in cut.owners(face):
             if index in keep and part.distance_to(end) > KERNEL_LINEAR_TOL_MM:
-                raise RibError("rib_ends_open", _ENDS_OPEN)
+                raise RibError("rib_opening", say.OPENING)
     return [cut.solids[index] for index in sorted(keep)]
 
 
@@ -466,25 +315,25 @@ def _check_lean(chain: _Chain, along: Vector, *, strict: bool) -> None:
                 )
 
 
-def _rib_slab(chain: _Chain, spec: RibSpec, plane: Plane, body: BodyShape) -> _Slab:
+def _rib_slab(chain: _Chain, spec: RibSpec, plane: Plane, body: BodyShape) -> Slab:
     """One chain's slab: its ends run on along their tangents, and the region
     under them (to past the body, or ``depth``) is thick across the plane."""
     chord = chain.end - chain.start
     if chord.length <= KERNEL_LINEAR_TOL_MM:
-        raise RibError("rib_line_closed", _CLOSED)
+        raise RibError("rib_line_closed", say.CLOSED)
     along = chord.normalized()
     _check_lean(chain, along, strict=spec.depth is not None)
     grow = along.cross(plane.z_dir) * (-1.0 if spec.flip else 1.0)
     edges = [piece.edge for piece in chain.pieces]
-    box = _box(body, edges)
-    reach = 2.0 * _diagonal(box) + 1.0
+    box = box_of(body, edges)
+    reach = 2.0 * diagonal_of(box) + 1.0
     first = chain.start - edges[0].tangent_at(0).normalized() * reach
     last = chain.end + edges[-1].tangent_at(1).normalized() * reach
     ahead = Edge.make_line(first, chain.start)
     behind = Edge.make_line(chain.end, last)
     top = [ahead, *edges, behind]
     if spec.depth is None:
-        level = max(p.dot(grow) for p in [*_corners(box), first, last]) + 1.0
+        level = max(p.dot(grow) for p in [*corners_of(box), first, last]) + 1.0
         low_first = first + grow * (level - first.dot(grow))
         low_last = last + grow * (level - last.dot(grow))
         floor = [Edge.make_line(low_last, low_first)]
@@ -497,10 +346,10 @@ def _rib_slab(chain: _Chain, spec: RibSpec, plane: Plane, body: BodyShape) -> _S
     one, other = spec.widths()
     slide = plane.z_dir * -other
     outline = [e.translate(slide) for e in [*top, *sides, *floor]]
-    prism = _Prism(outline, plane.z_dir * (one + other))
+    prism = Prism(outline, plane.z_dir * (one + other))
     faces = [prism.side(e) for e in outline]
     n = len(edges)
-    slab = _Slab(prism.solid)
+    slab = Slab(prism.solid)
     slab.drawn = faces[1 : n + 1]
     across = plane.z_dir * (one + other)
     slab.extended = [
@@ -527,6 +376,63 @@ def _rib_slab(chain: _Chain, spec: RibSpec, plane: Plane, body: BodyShape) -> _S
     return slab
 
 
+def _rib_leak(
+    chain: _Chain,
+    slab: Slab,
+    cut: SlabCut,
+    keep: set[int],
+    spec: RibSpec,
+    plane: Plane,
+    body: BodyShape,
+) -> Callable[[list[Face]], RibError]:
+    """Why a rib runs out of the body: its line leaves it, or grows away from
+    it, or hangs off its side, or else there is an opening under it."""
+
+    def why(drawn: list[Face]) -> RibError:
+        tops, far = list(drawn), cut_parts(slab.far_ends)
+        for face, end in slab.extended:
+            near = [
+                f
+                for f in cut_parts([face])
+                if f.distance_to(end) <= KERNEL_LINEAR_TOL_MM
+            ]
+            if any(t.distance_to(f) <= KERNEL_LINEAR_TOL_MM for t in near for f in far):
+                return RibError("rib_ends_open", say.ENDS_OPEN)
+            tops += near
+        one, other = spec.widths()
+        inset = 0.01 * spec.thickness
+        rows = [
+            plane.z_dir * v for v in (one - inset, (one - other) / 2, inset - other)
+        ]
+        ends = [
+            Edge.make_line(tip, tip + way * _run(tip, tops))
+            for tip, way in (
+                (chain.start, -chain.pieces[0].edge.tangent_at(0)),
+                (chain.end, chain.pieces[-1].edge.tangent_at(1)),
+            )
+        ]
+        edges = [*(piece.edge for piece in chain.pieces), *ends]
+        along = (chain.end - chain.start).normalized()
+        grow = along.cross(plane.z_dir) * (-1.0 if spec.flip else 1.0)
+        columns = [[edge.translate(row) for edge in edges] for row in rows]
+        found = BodyProbe(body).lands(columns, tops, grow)
+        if not any(found):
+            return RibError("rib_ends_open", say.ENDS_OPEN)
+        if not all(found):
+            return RibError("rib_misses_body", say.MISSES)
+        return RibError("rib_opening", say.OPENING)
+
+    def cut_parts(faces: Sequence[Face]) -> list[Face]:
+        return [part for face in faces for i, part in cut.owners(face) if i in keep]
+
+    return why
+
+
+def _run(tip: Vector, tops: Sequence[Face]) -> float:
+    """How far from *tip* the kept top reaches."""
+    return max((Vector(*v) - tip).length for top in tops for v in top.vertices())
+
+
 def _build_parallel(
     chains: Sequence[_Chain], spec: RibSpec, plane: Plane, body: BodyShape
 ) -> tuple[list[Solid], list[tuple[Face, str | None]]]:
@@ -534,10 +440,13 @@ def _build_parallel(
     names: list[tuple[Face, str | None]] = []
     for chain in chains:
         slab = _rib_slab(chain, spec, plane, body)
-        cut = _cut(slab.solid, [body.wrapped])
-        kept = _kept(slab, cut, cut.owned(slab.drawn))
+        cut = cut_slab(slab.solid, [body.wrapped])
+        keep = cut.owned(slab.drawn)
+        kept = _kept(
+            slab, cut, keep, _rib_leak(chain, slab, cut, keep, spec, plane, body)
+        )
         if not kept:
-            raise RibError("rib_no_room", _INSIDE)
+            raise RibError("rib_no_room", say.INSIDE)
         solids += kept
         names += slab.names
     return solids, names
@@ -601,10 +510,14 @@ class _Slant:
 _SQUARE = _Slant()
 
 
-def _slants(chain: _Chain, spec: RibSpec, plane: Plane) -> list[_Slant]:
+def _slants(
+    chain: _Chain, spec: RibSpec, plane: Plane, probe: BodyProbe
+) -> list[_Slant]:
     """Where a one-sided chain turns by more than a right angle toward its own
     thickness, a square end would stick out through the other line's outer
-    face. Each band there ends along the other line instead."""
+    face. Each band there ends along the other line instead, unless the corner
+    stands ON a wall that both lines leave: then the square ends are what joins
+    it to the wall."""
     one, other = spec.widths()
     width = max(one, other)
     starts = [0.0] * len(chain.pieces)
@@ -616,6 +529,10 @@ def _slants(chain: _Chain, spec: RibSpec, plane: Plane) -> list[_Slant]:
             turn = math.atan2(into.cross(out).dot(plane.z_dir), into.dot(out))
             if abs(turn) <= math.pi / 2 or (turn > 0) != (one > 0):
                 continue
+            at = b.edge.position_at(0)
+            legs = (at - into * width, at + out * width)
+            if probe.on_surface(at) and not any(probe.touches(leg) for leg in legs):
+                continue
             if not (_straight(a) and _straight(b)):
                 raise RibError(
                     "rib_line_unsupported",
@@ -626,7 +543,7 @@ def _slants(chain: _Chain, spec: RibSpec, plane: Plane) -> list[_Slant]:
             ends[i] = starts[i + 1] = -width / math.tan(abs(turn))
     for piece, start, end in zip(chain.pieces, starts, ends, strict=True):
         if start + end and start + end >= piece.edge.length - KERNEL_LINEAR_TOL_MM:
-            raise RibError("rib_line_unsupported", _TOO_SHORT)
+            raise RibError("rib_line_unsupported", say.TOO_SHORT)
     return [_Slant(a, b) for a, b in zip(starts, ends, strict=True)]
 
 
@@ -745,9 +662,9 @@ def _mitres(chains: Sequence[_Chain], spec: RibSpec, plane: Plane) -> list[_Band
     return [band for band in out if band is not None]
 
 
-def _web_slab(band: _Band, sweep: Vector, *, to_next: bool) -> _Slab:
-    prism = _Prism(band.outline, sweep)
-    slab = _Slab(prism.solid, drawn=[prism.first])
+def _web_slab(band: _Band, sweep: Vector, *, to_next: bool) -> Slab:
+    prism = Prism(band.outline, sweep)
+    slab = Slab(prism.solid, drawn=[prism.first])
     slab.far_floor = [prism.last] if to_next else []
     slab.names = [(prism.first, "top")]
     if not to_next:
@@ -803,7 +720,9 @@ def _flat(piece: _Piece, spec: RibSpec, plane: Plane) -> FlatCurve:
     return FlatCurve(a, b, one, other, xy(middle), turn)
 
 
-def _webs(chains: Sequence[_Chain], spec: RibSpec, plane: Plane) -> list[_Web]:
+def _webs(
+    chains: Sequence[_Chain], spec: RibSpec, plane: Plane, probe: BodyProbe
+) -> list[_Web]:
     nodes: list[Vector] = []
     ends = [
         (_node(nodes, p.edge.position_at(0)), _node(nodes, p.edge.position_at(1)))
@@ -813,7 +732,7 @@ def _webs(chains: Sequence[_Chain], spec: RibSpec, plane: Plane) -> list[_Web]:
     out: list[_Web] = []
     for chain in chains:
         last = len(chain.pieces) - 1
-        slants = _slants(chain, spec, plane)
+        slants = _slants(chain, spec, plane, probe)
         for slot, (piece, slant) in enumerate(zip(chain.pieces, slants, strict=True)):
             number = len(out)
             beside = frozenset(
@@ -890,7 +809,7 @@ def _part(edge: Edge, low: float, high: float) -> Edge:
 
 def _extension(
     end: _WebEnd, spec: RibSpec, plane: Plane, reach: float, sweep: Vector
-) -> _Slab:
+) -> Slab:
     """The slab that carries a web straight on from ``end.at``."""
     one, other = spec.widths()
     if end.tail == "start":  # travelling out of the start is travelling backward
@@ -915,7 +834,7 @@ def _extension(
     return _grown(_Band(outline, labels), 3, 1, sweep, to_next=spec.depth is None)
 
 
-def _grown(band: _Band, seam: int, far: int, sweep: Vector, *, to_next: bool) -> _Slab:
+def _grown(band: _Band, seam: int, far: int, sweep: Vector, *, to_next: bool) -> Slab:
     """A slab that carries a web on across the outline edge *seam*, and must be
     closed off before the edge *far*."""
     slab = _web_slab(band, sweep, to_next=to_next)
@@ -937,7 +856,7 @@ class _Growth:
     piece that is left, so a lattice costs one or two cuts an end rather than
     one cut against every web in it."""
 
-    def __init__(self, slab: _Slab, web: Sequence[Solid]) -> None:
+    def __init__(self, slab: Slab, web: Sequence[Solid]) -> None:
         self._slab = slab
         self._web = web
         self._whole = shape_volume(Solid(slab.solid))
@@ -950,19 +869,60 @@ class _Growth:
         self.solids: list[Solid] = [Solid(slab.solid)]
 
     def cut(self, tool: TopoDS_Shape) -> None:
-        cut = _cut(self._shape, [tool])
+        cut = cut_slab(self._shape, [tool])
         keep = _carried_on(cut, self._roles["seam"], self._web)
         self.solids = [cut.solids[i] for i in sorted(keep)]
         self._roles = {
             name: [part for face in faces for i, part in cut.owners(face) if i in keep]
             for name, faces in self._roles.items()
         }
+        self._hold()
+
+    def _hold(self) -> None:
         held = TopoDS_Compound()
         builder = BRep_Builder()
         builder.MakeCompound(held)
         for solid in self.solids:
             builder.Add(held, solid.wrapped)
         self._shape = held
+
+    def holding(self, point: Vector) -> int | None:
+        """The piece that holds *point*, if any."""
+        for index, solid in enumerate(self.solids):
+            if solid.is_inside(point, KERNEL_LINEAR_TOL_MM):
+                return index
+        return None
+
+    def carried_by(self, index: int, web: Mapping[int, Solid]) -> set[int]:
+        """The pieces of *web* that the piece *index* carries on."""
+        seams = [f for f in self._roles["seam"] if _owns(self.solids[index], f)]
+        return {i for i, piece in web.items() if _on_any(seams, [piece])}
+
+    def carry_on(self, web: Mapping[int, Solid]) -> None:
+        """Keep only what carries on *web*: the pieces left of the first one."""
+        self._web = list(web.values())
+        for index in reversed(range(len(self.solids))):
+            if not self.carried_by(index, web):
+                self.drop(index)
+
+    def drop(self, index: int) -> None:
+        gone = self.solids.pop(index)
+        self._roles = {
+            name: [face for face in faces if not _owns(gone, face)]
+            for name, faces in self._roles.items()
+        }
+        self._hold()
+
+    def leaks(self) -> bool:
+        far = self._roles["far_ends"] or self._roles["far_floor"]
+        return bool(far) or self._emerged()
+
+    def _emerged(self) -> bool:
+        return any(
+            part.distance_to(seam) > KERNEL_LINEAR_TOL_MM
+            for _, seam in self._slab.extended
+            for part in self._roles["top"]
+        )
 
     def cut_near(self, tools: Sequence[tuple[TopoDS_Shape, Bnd_Box]]) -> None:
         """Cut by the *tools* that still reach what is left, in order."""
@@ -1000,15 +960,10 @@ class _Growth:
     def closed(self, open_end: str | None = None) -> list[Solid]:
         """What is left, once none of it leaks. *open_end*: what it means here
         when the far end is reached, if not an opening in the body."""
-        emerged = any(
-            part.distance_to(seam) > KERNEL_LINEAR_TOL_MM
-            for _, seam in self._slab.extended
-            for part in self._roles["top"]
-        )
-        if open_end is not None and (self._roles["far_ends"] or emerged):
+        if open_end is not None and (self._roles["far_ends"] or self._emerged()):
             raise RibError("rib_ends_open", open_end)
-        if self._roles["far_ends"] or self._roles["far_floor"] or emerged:
-            raise RibError("rib_opening", _OPENING)
+        if self.leaks():
+            raise RibError("rib_opening", say.OPENING)
         return self.solids
 
 
@@ -1019,7 +974,7 @@ def _bounds(shape: TopoDS_Shape) -> Bnd_Box:
 
 
 def _tools_from(
-    at: Vector, slabs: Sequence[_Slab], bounds: Sequence[Bnd_Box], skip: set[int]
+    at: Vector, slabs: Sequence[Slab], bounds: Sequence[Bnd_Box], skip: set[int]
 ) -> list[tuple[TopoDS_Shape, Bnd_Box]]:
     """Every web but those in *skip*, nearest to *at* first."""
     here = Bnd_Box(gp_Pnt(at.X, at.Y, at.Z), gp_Pnt(at.X, at.Y, at.Z))
@@ -1027,13 +982,6 @@ def _tools_from(
         (float(bounds[i].Distance(here)), i) for i in range(len(slabs)) if i not in skip
     ]
     return [(slabs[i].solid, bounds[i]) for _, i in sorted(away)]
-
-
-def _web_of(
-    cuts: Sequence[_Cut], keeps: Sequence[set[int]], end: _WebEnd
-) -> list[Solid]:
-    """The built pieces of the web *end* belongs to."""
-    return [cuts[end.owner].solids[i] for i in sorted(keeps[end.owner])]
 
 
 def _land(
@@ -1051,12 +999,12 @@ def _land(
     solids: list[Solid] = []
     names: list[tuple[Face, str | None]] = []
 
-    def grow(slab: _Slab, carries: Sequence[Solid]) -> list[Solid]:
+    def grow(slab: Slab, carries: Sequence[Solid]) -> list[Solid]:
         growth = _Growth(slab, carries)
         growth.cut(body.wrapped)
         growth.cut_near(onto)
         names.extend(slab.names)
-        return growth.closed(_PARTLY)
+        return growth.closed(say.PARTLY)
 
     back, ahead = end.landing.back, end.landing.ahead
     if _straight(end.piece):
@@ -1079,31 +1027,145 @@ def _land(
     return solids, names
 
 
+def _inside_line(edge: Edge, spec: RibSpec, plane: Plane, sense: Vector) -> Edge:
+    """*edge* moved just inside its web: off a one-sided web's edge and below
+    its top, where the body is probed."""
+    one, other = spec.widths()
+    by = PROBE_IN * ((one > 0) - (other > 0))
+    return _offset(edge, by, plane).translate(sense * PROBE_IN)
+
+
+def _drop_far_side(
+    end: _WebEnd, growth: _Growth, ray: Edge, web: "_Pieces", probe: BodyProbe
+) -> set[int]:
+    """A web stops at the first wall its line meets. What the run-on makes on
+    the far side of it is dropped, unless it went round the wall, and the
+    corners of the web it grew from are returned.
+
+    Raises:
+        RibError: the line was drawn to end on something the rib goes round.
+    """
+    far = far_side(ray, probe)
+    index = None if far is None else growth.holding(far.point)
+    if far is None or index is None:
+        return set()
+    carried = growth.carried_by(index, web.kept())
+    if carried & web.held:
+        if far.lands and not growth.leaks():
+            raise RibError("rib_ends_open", say.NARROW)
+        return set()
+    growth.drop(index)
+    return carried
+
+
+@dataclass
+class _Pieces:
+    """One band or mitre with the body cut away: the pieces that are kept, and
+    those its line runs through."""
+
+    slab: Slab
+    cut: SlabCut
+    keep: set[int]
+    held: set[int] = field(default_factory=set[int])
+
+    def kept(self) -> dict[int, Solid]:
+        return {i: self.cut.solids[i] for i in sorted(self.keep)}
+
+    def tops(self, index: int) -> list[Face]:
+        return [f for d in self.slab.drawn for i, f in self.cut.owners(d) if i == index]
+
+
+def _corner_strays(
+    webs: Sequence[_Web],
+    mitres: Sequence[_Band],
+    pieces: Sequence[_Pieces],
+    probe: BodyProbe,
+    spec: RibSpec,
+    up: Vector,
+    sense: Vector,
+) -> list[tuple[int, int]]:
+    """The strays where lines meet in or on a wall: (band or mitre, piece)."""
+    nodes: list[Vector] = []
+    meeting: dict[int, list[int]] = {}
+    for web in webs:
+        for slot in (0, 1):
+            if not web.free[slot]:
+                node = _node(nodes, web.piece.edge.position_at(slot))
+                meeting.setdefault(node, []).append(web.number)
+    out: list[tuple[int, int]] = []
+    for node, numbers in meeting.items():
+        at = nodes[node]
+        if not probe.touches(at + sense * PROBE_IN):
+            continue
+        corner = [
+            len(webs) + i
+            for i, mitre in enumerate(mitres)
+            if (mitre.corner - at).length <= PROFILE_WIRE_TOLERANCE
+        ]
+        fixed = [pieces[n].cut.solids[i] for n in numbers for i in pieces[n].held]
+        loose = {
+            (n, i): solid
+            for n in [*numbers, *corner]
+            for i, solid in pieces[n].kept().items()
+            if i not in pieces[n].held
+        }
+        out += strays_at_corner(at, up, fixed, loose, spec.thickness)
+    return out
+
+
+def _web_leak(
+    piece: _Piece | None,
+    tops: Sequence[Face],
+    spec: RibSpec,
+    plane: Plane,
+    sense: Vector,
+    probe: BodyProbe,
+) -> RibError:
+    """Why a web runs out at the bottom: through an opening, or because it (or a
+    whole side of it) hangs off the body."""
+    if piece is not None:
+        one, other = spec.widths()
+        columns = [
+            [_offset(piece.edge, v, plane)]
+            for v in (
+                one - 0.01 * spec.thickness,
+                (one - other) / 2,
+                0.01 * spec.thickness - other,
+            )
+        ]
+        if all(probe.lands(columns, tops, sense)):
+            return RibError("rib_opening", say.OPENING)
+    return RibError("rib_misses_body", say.MISSES)
+
+
 def _build_normal(
     chains: Sequence[_Chain], spec: RibSpec, plane: Plane, body: BodyShape
 ) -> tuple[list[Solid], list[tuple[Face, str | None]]]:
     sense = plane.z_dir * (1.0 if spec.flip else -1.0)
-    box = _box(body, [piece.edge for chain in chains for piece in chain.pieces])
+    box = box_of(body, [piece.edge for chain in chains for piece in chain.pieces])
     if spec.depth is None:
-        ahead = max((c - plane.origin).dot(sense) for c in _corners(box))
+        ahead = max((c - plane.origin).dot(sense) for c in corners_of(box))
         if ahead <= KERNEL_LINEAR_TOL_MM:
-            raise RibError("rib_misses_body", _MISSES)
+            raise RibError("rib_misses_body", say.MISSES)
         sweep = sense * (ahead + 1.0)
     else:
         sweep = sense * spec.depth
     to_next = spec.depth is None
 
-    def slab_of(band: _Band) -> _Slab:
+    def slab_of(band: _Band) -> Slab:
         return _web_slab(band, sweep, to_next=to_next)
 
+    probe = BodyProbe(body)
     # As drawn, each curve's whole band: what the other webs' ends stop at.
     mitres = _mitres(chains, spec, plane)
     bands = [
         _band(piece, spec, plane, slant)
         for chain in chains
-        for piece, slant in zip(chain.pieces, _slants(chain, spec, plane), strict=True)
+        for piece, slant in zip(
+            chain.pieces, _slants(chain, spec, plane, probe), strict=True
+        )
     ]
-    webs = _webs(chains, spec, plane)
+    webs = _webs(chains, spec, plane, probe)
     whole = [slab_of(band) for band in [*bands, *mitres]]
     bounds = [_bounds(slab.solid) for slab in whole]
 
@@ -1126,40 +1188,75 @@ def _build_normal(
             continue
         slack = KERNEL_LINEAR_TOL_MM + web.slant.start + web.slant.end
         if (1.0 - sum(cut_back)) * web.flat.length <= slack:
-            raise RibError("rib_line_unsupported", _TOO_SHORT)
+            raise RibError("rib_line_unsupported", say.TOO_SHORT)
         edge = _part(web.piece.edge, cut_back[0], 1.0 - cut_back[1])
         slabs[web.number] = slab_of(
             _band(_Piece(edge, web.piece.entity), spec, plane, web.slant)
         )
 
-    cuts = [_cut(slab.solid, [body.wrapped]) for slab in slabs]
-    keeps = [c.owned(slab.drawn) for slab, c in zip(slabs, cuts, strict=True)]
-    if not any(keeps):
-        raise RibError("rib_no_room", _INSIDE)
+    pieces: list[_Pieces] = []
+    for slab in slabs:
+        cut = cut_slab(slab.solid, [body.wrapped])
+        pieces.append(_Pieces(slab, cut, cut.owned(slab.drawn)))
+    if not any(part.keep for part in pieces):
+        raise RibError("rib_no_room", say.INSIDE)
+    for web in webs:
+        line = _inside_line(web.piece.edge, spec, plane, sense)
+        pieces[web.number].held = under_line(line, pieces[web.number].kept(), probe)
 
     solids: list[Solid] = []
     names: list[tuple[Face, str | None]] = []
-    reach = 2.0 * _diagonal(box) + 1.0
+    reach = 2.0 * diagonal_of(box) + 1.0
     # A web with nothing at all in its way, below or beside, is off the body.
     clear = [
-        len(cut.solids) == 1
+        len(part.cut.solids) == 1
         and math.isclose(
-            shape_volume(cut.solids[0]), shape_volume(Solid(slab.solid)), rel_tol=1e-9
+            shape_volume(part.cut.solids[0]),
+            shape_volume(Solid(part.slab.solid)),
+            rel_tol=1e-9,
         )
-        for slab, cut in zip(slabs, cuts, strict=True)
+        for part in pieces
     ]
     if to_next and any(clear):
-        raise RibError("rib_misses_body", _MISSES)
+        raise RibError("rib_misses_body", say.MISSES)
 
-    # The ends that run on to a wall. A line that runs past the body is told so
-    # before anything is said of leaks: its web leaks as well.
-    grown: list[tuple[_WebEnd, _Slab, _Growth]] = []
+    # The ends that run on to a wall, and what comes out behind it.
+    grown: list[tuple[_WebEnd, Slab, _Growth]] = []
+    strays: list[tuple[int, int]] = []
     for end in ends:
         if end.landing is not None:
             continue
         slab = _extension(end, spec, plane, reach, sweep)
-        growth = _Growth(slab, _web_of(cuts, keeps, end))
+        growth = _Growth(slab, list(pieces[end.owner].kept().values()))
         growth.cut(body.wrapped)
+        back = end.outward * PROBE_BACK
+        ray = Edge.make_line(end.at - back, end.at + end.outward * reach)
+        if end.tail == "start":  # as the line runs, so that left stays left
+            ray = Edge.make_line(end.at + end.outward * reach, end.at - back)
+        ray = _inside_line(ray, spec, plane, sense)
+        if end.tail == "start":
+            ray = Edge.make_line(ray.position_at(1), ray.position_at(0))
+        web = pieces[end.owner]
+        strays += [(end.owner, i) for i in _drop_far_side(end, growth, ray, web, probe)]
+        grown.append((end, slab, growth))
+    strays += _corner_strays(webs, mitres, pieces, probe, spec, plane.z_dir, sense)
+    for number in sorted({n for n, _ in strays}):
+        gone = {i for n, i in strays if n == number}
+        pieces[number].keep -= gone
+        # Nor does another web's end stop at them.
+        cut = cut_slab(
+            whole[number].solid,
+            [pieces[number].cut.solids[i].wrapped for i in sorted(gone)],
+        )
+        whole[number] = replace(whole[number], solid=cut.maker.Shape())
+        bounds[number] = _bounds(whole[number].solid)
+        for end, _, growth in grown:
+            if end.owner == number:
+                growth.carry_on(pieces[number].kept())
+
+    # A line that runs past the body is told so before anything is said of
+    # leaks: its web leaks as well.
+    for end, _, growth in grown:
         # A web that lands on this one stops at it, not the other way round.
         skip = {end.owner} | {
             e.owner for e in ends if e.landing and end.owner in e.landing.webs
@@ -1167,14 +1264,14 @@ def _build_normal(
         growth.cut_near(_tools_from(end.at, whole, bounds, skip))
         if growth.runs_past():
             if clear[end.owner] and growth.untouched:
-                raise RibError("rib_misses_body", _MISSES)
-            raise RibError("rib_ends_open", _PAST)
-        grown.append((end, slab, growth))
-    for slab, cut, keep in zip(slabs, cuts, keeps, strict=True):
-        if keep & cut.owned(slab.far_floor):
-            raise RibError("rib_opening", _OPENING)
-        solids += [cut.solids[i] for i in sorted(keep)]
-        names += slab.names
+                raise RibError("rib_misses_body", say.MISSES)
+            raise RibError("rib_ends_open", say.PAST)
+    for number, part in enumerate(pieces):
+        for index in sorted(part.keep & part.cut.owned(part.slab.far_floor)):
+            piece = webs[number].piece if number < len(webs) else None
+            raise _web_leak(piece, part.tops(index), spec, plane, sense, probe)
+        solids += part.kept().values()
+        names += part.slab.names
     run_ons: dict[int, list[TopoDS_Shape]] = {}
     for end, slab, growth in grown:
         made = growth.closed()
@@ -1198,28 +1295,37 @@ def _build_normal(
         ]
         tools += [part for n in end.landing.webs for part in run_ons.get(n, [])]
         onto = [(tool, _bounds(tool)) for tool in tools]
-        web = _web_of(cuts, keeps, end)
+        web = list(pieces[end.owner].kept().values())
         made, labels = _land(end, onto, web, spec, plane, sweep, body)
         solids += made
         names += labels
     return solids, names
 
 
-def _carried_on(cut: _Cut, seam: Sequence[Face], web: Sequence[Solid]) -> set[int]:
+def _owns(solid: Solid, face: Face) -> bool:
+    return any(f.wrapped.IsSame(face.wrapped) for f in solid.faces())
+
+
+def _on_any(seams: Sequence[Face], web: Sequence[Solid]) -> bool:
+    """Whether part of a seam lies on one of the *web*'s pieces."""
+    inside = [
+        Vertex(p.X(), p.Y(), p.Z())
+        for part in seams
+        for p in interior_points(part.wrapped)
+    ]
+    return any(s.distance_to(v) <= KERNEL_LINEAR_TOL_MM for s in web for v in inside)
+
+
+def _carried_on(cut: SlabCut, seam: Sequence[Face], web: Sequence[Solid]) -> set[int]:
     """The pieces of an extension that continue the kept *web*: their part of
     the seam lies on it. (The slab also reaches below the body, where another
     part of the seam continues nothing.)"""
-    out: set[int] = set()
-    for face in seam:
-        for index, part in cut.owners(face):
-            inside = [
-                Vertex(p.X(), p.Y(), p.Z()) for p in interior_points(part.wrapped)
-            ]
-            if any(
-                s.distance_to(v) <= KERNEL_LINEAR_TOL_MM for s in web for v in inside
-            ):
-                out.add(index)
-    return out
+    return {
+        index
+        for face in seam
+        for index, part in cut.owners(face)
+        if _on_any([part], web)
+    }
 
 
 # --- the feature ----------------------------------------------------------------------
@@ -1239,17 +1345,32 @@ def _adds_up(whole: BodyShape, body: BodyShape, rib: Solid, fast: float) -> bool
     return abs(gap) <= slack
 
 
-def _line_contacts(shape: TopoDS_Shape) -> int:
-    """The edges of *shape* that do not have exactly two faces about them: where
-    two walls touch along a line without joining. Seam edges count twice on the
-    one face, and a degenerate edge (a cone's tip) bounds nothing."""
+def _contact(contacts: Sequence[tuple[Edge, list[Face]]], body: BodyShape) -> str:
+    """What to say of a joint along a line."""
+    if any(
+        body.distance_to(Vertex(*edge.position_at(0.5))) > KERNEL_LINEAR_TOL_MM
+        for edge, _ in contacts
+    ):
+        return say.LINE_CONTACT
+    flat = all(f.geom_type == GeomType.PLANE for _, about in contacts for f in about)
+    return say.TOUCHES_WALL if flat else say.TOUCHES_BOSS
+
+
+def _contacts(shape: TopoDS_Shape) -> list[tuple[Edge, list[Face]]]:
+    """The faces about each edge of *shape* that does not have exactly two:
+    where two walls touch along a line without joining. A seam edge counts twice
+    on its one face, and a degenerate edge (a cone's tip) bounds nothing."""
     faces = TopTools_IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, faces)
-    return sum(
-        faces.FindFromIndex(i).Extent() != 2
-        and not BRep_Tool.Degenerated_s(TopoDS.Edge_s(faces.FindKey(i)))
+    return [
+        (
+            Edge(TopoDS.Edge_s(faces.FindKey(i))),
+            [Face(TopoDS.Face_s(f)) for f in faces.FindFromIndex(i)],
+        )
         for i in range(1, faces.Extent() + 1)
-    )
+        if faces.FindFromIndex(i).Extent() != 2
+        and not BRep_Tool.Degenerated_s(TopoDS.Edge_s(faces.FindKey(i)))
+    ]
 
 
 def _united(solids: Sequence[Solid]) -> list[Solid]:
@@ -1257,8 +1378,6 @@ def _united(solids: Sequence[Solid]) -> list[Solid]:
     if len(solids) == 1:
         return [clean_shape(solids[0])]
     fused = clean_shape(solids[0].fuse(*solids[1:]))
-    if _line_contacts(fused.wrapped):
-        raise RibError("rib_line_unsupported", _LINE_CONTACT)
     pieces = sorted(fused.solids(), key=lump_sort_key)
     # The bands overlap where lines cross, so only bounds hold here.
     volumes = [_exact_volume(s) for s in solids]
@@ -1281,7 +1400,7 @@ def build_rib(
     """
     pieces = _pieces(plane, entities)
     if len(pieces) > MAX_RIB_LINES:
-        raise RibError("rib_too_many_lines", _TOO_MANY.format(count=len(pieces)))
+        raise RibError("rib_too_many_lines", say.TOO_MANY.format(count=len(pieces)))
     chains, degrees = _chains(pieces, plane)
     if spec.direction == "parallel":
         if any(degree > 2 for degree in degrees):
@@ -1304,6 +1423,7 @@ def join_rib(
 
     Raises:
         BooleanError: the fuse failed, or its volume is not body + rib.
+        RibError: the rib touches the body along a line somewhere.
     """
     joined = MeasuredBody(body, body_volume)
     for tool in tools:
@@ -1317,4 +1437,8 @@ def join_rib(
                 "The rib did not join the body cleanly, so its volume cannot be "
                 "trusted. Move the line or change the thickness slightly."
             )
+    # Not the volume's business: two solids that touch along an edge add up.
+    contacts = _contacts(joined.shape.wrapped)
+    if len(contacts) > len(_contacts(body.wrapped)):
+        raise RibError("rib_line_contact", _contact(contacts, body))
     return joined

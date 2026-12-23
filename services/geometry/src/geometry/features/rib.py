@@ -22,7 +22,8 @@ from geometry.features.datum_sketch import _resolve_solved_profile
 from geometry.features.state import EvaluationState
 from geometry.kernel import BooleanError, DisjointAddError, MeasuredBody
 from geometry.kernel.naming import face_name
-from geometry.kernel.rib import RibError, RibSpec, RibTool, build_rib, join_rib
+from geometry.kernel.rib import RibSpec, RibTool, build_rib, join_rib
+from geometry.kernel.rib_errors import RibError
 from geometry.kernel.types import BodyShape
 
 

@@ -24,7 +24,8 @@ from typing import Any
 
 import pytest
 from build123d import Plane, Solid, Vector
-from geometry.kernel.rib import MAX_RIB_LINES, RibError, RibSpec, build_rib, join_rib
+from geometry.kernel.rib import RibSpec, build_rib, join_rib
+from geometry.kernel.rib_errors import MAX_RIB_LINES, RibError
 from loft_wire.sketch import Point2D, SketchArc, SketchLine
 from OCP.BRep import BRep_Tool
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE

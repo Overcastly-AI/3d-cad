@@ -4828,9 +4828,17 @@ Code: `geometry.kernel.rib`.
   does the trimming). When two ends lie in each other's webs, the one drawn on
   the other's line lands and the other runs on. A one-sided corner that turns
   by more than a right angle toward its thickness ends along the other line.
+  An end on or in a WALL already in the body (a divider, a boss, an earlier
+  web) is the same case with no curve to consult: the run-on fills the short
+  side, and a corner of the square end that comes out behind the first metal
+  the line meets is dropped with what would grow from it
+  (`geometry.kernel.web_walls`). An end on something narrower than the web is
+  refused. A corner drawn on a wall keeps square ends, which join it to the
+  wall.
   What cannot close (an end on the corner of another web, a line shorter than
-  its joint, two webs meeting along an edge) is refused: the finished tool must
-  have exactly two faces at every edge.
+  its joint, two webs meeting along an edge) is refused: the JOINED body
+  must have no more edges with other than two faces than the body had, or it is
+  `rib_line_contact` (a corner tip on a wall, a web tangent to a boss).
 - **Cost.** An end is cut by the body, then by the other webs nearest first,
   each only if its box reaches what is left. CPU for a lattice in a tray, before
   and after: 15 lines 23 s and 1.9 s, 25 lines 135 s and 3.5 s, 50 lines over
@@ -4843,8 +4851,8 @@ Code: `geometry.kernel.rib`.
   rib and the left (+y) side of a web.
 - **Refusals** (the body is left as it was): `rib_line_closed`,
   `rib_line_unsupported`, `rib_too_many_lines`, `rib_ends_open` (an end runs
-  past the body), `rib_opening` (a web would run out through a hole in the floor
-  or a window), `rib_misses_body`, `rib_no_room`, `no_prior_body`.
+  past the body), `rib_opening` (it would run out through a hole in the floor or
+  a window, and something is under every side of it), `rib_line_contact`, `rib_misses_body`, `rib_no_room`, `no_prior_body`.
 - **The join is checked.** The fused volume must be body + rib. The fast
   integrator is off by about 1 mm^3 on bodies with B-spline blends, so a miss
   is asked again with the exact one before it is refused.

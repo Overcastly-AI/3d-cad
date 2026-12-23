@@ -383,7 +383,7 @@ One line each. The founder triages weekly; most are closed without work.
 - RIB-PATTERN-REGROW: a patterned rib repeats the trimmed rib as built and does not re-grow to the walls at each copy (Onshape's "reapply").
 - RIB-BOSS-HOLE: a web line drawn to the centre of a boss with a blind screw hole also fills a strip across the hole. Kept literal for now: the preview shows it, and the hole can be placed after the web.
 - RIB-WIDE-SLOT: a web wider than a top-open slot in a divider passes through and fills the next compartment.
-- RIB-TANGENT-BOSS: a web tangent to a round boss leaves a line-contact edge.
+- EXTRUDE-LINE-CONTACT: a rib that would only touch a boss or wall along a line is refused (`rib_line_contact`); Extrude still builds such a joint, an edge with four faces.
 - SHELL-FILLETED-BYTES: an open box with its bottom edges filleted first and shelled after keeps its faces but not its edge order between processes (kernel/shell.py documents it); shell first, then round the inside.
 - FILLET-RULES-PATTERN: faces made by a pattern belong to the pattern, so "ribs x floor" misses patterned rib copies unless the pattern feature is named too.
 - FILLET-RULES-CARD-HEIGHT: at 1280x800 the rule section scrolls inside the card (two feature lists); a compact feature picker would keep the preview count above the fold.
