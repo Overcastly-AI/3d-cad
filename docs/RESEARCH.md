@@ -4689,6 +4689,16 @@ the edges it found, and is resolved again on every rebuild
   uses, and marks the edges the blend adds along a tangent chain as
   `chained`, so a mis-pick that runs round a loop shows before Apply
   (benchmark enclosure note 11).
+- **Shaded preview.** `POST /blend-preview` builds the draft fillet or chamfer
+  with the feature's own kernel call on the cached body before it, and answers
+  with the mesh by content address (the same id the saved feature evaluates
+  to), the faces the blend made by corner, or the feature's error with the
+  edges that fail: each tangent chain is tried alone, then cumulatively, for
+  at most 2.5 s. A failed blend is a 200: it is an answer about the draft. The
+  viewport draws that mesh in place of the part's, which stays mounted
+  undrawn, so picks resolve against the body before the feature. The web asks
+  200 ms after the value rests, one request at a time, and drops stale
+  answers.
 - Golden `fillet-rule-ribs-x-floor-enclosure-120x80x35-r0.5`: the enclosure
   reduced to shell, ribs and bosses; one rule fillet takes exactly the 8
   roots (closed-form volume, 0 error) and a fifth rib re-resolves to 10.
