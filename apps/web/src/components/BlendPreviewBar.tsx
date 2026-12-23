@@ -10,7 +10,7 @@ import { useEffect, useMemo } from "react";
 
 import type { BlendCorner } from "../api/edgePreview";
 import { useBlendPreviewStore } from "../features/blendPreviewStore";
-import { edgesInWords } from "../features/edgeNames";
+import { blendFailureText } from "../features/edgeNames";
 import { useEdgePreviewStore } from "../features/edgePreviewStore";
 import { CornerSwatch } from "./CornerSwatch";
 import { usePickedEdges } from "./usePickedEdges";
@@ -36,6 +36,7 @@ export function BlendPreviewBar({
   const enabled = useBlendPreviewStore((s) => s.enabled);
   const setEnabled = useBlendPreviewStore((s) => s.setEnabled);
   const updating = useBlendPreviewStore((s) => s.updating);
+  const busy = useBlendPreviewStore((s) => s.busy);
   const shown = useBlendPreviewStore((s) => s.shown);
   const corners = useMemo(() => {
     const present = new Set(shown?.faces.values());
@@ -57,14 +58,16 @@ export function BlendPreviewBar({
         >
           {!enabled
             ? null
-            : updating
-              ? "Updating…"
-              : corners.map((corner) => (
-                  <span key={corner} className="flex items-center gap-1">
-                    <CornerSwatch corner={corner} />
-                    {corner}
-                  </span>
-                ))}
+            : busy
+              ? "Preview busy, retrying…"
+              : updating
+                ? "Updating…"
+                : corners.map((corner) => (
+                    <span key={corner} className="flex items-center gap-1">
+                      <CornerSwatch corner={corner} />
+                      {corner}
+                    </span>
+                  ))}
         </span>
       </div>
       {enabled ? <Failure prefix={prefix} unit={unit} /> : null}
@@ -84,24 +87,18 @@ function Failure({
   const failed = usePickedEdges(unit).filter((row) => row.failed);
   // A selection that takes nothing is already said beside the selection.
   if (failure === null || result?.error || result?.warning) return null;
-  const at = prefix === "fillet" ? "at this radius" : "at this distance";
-  const count = failure.edges.length;
-  const which =
-    failed.length > 0
-      ? `${edgesInWords(failed.map((row) => row.short))} ${failed.length === 1 ? "fails" : "fail"} ${at}.`
-      : count > 0
-        ? `${count} of ${result?.edges.length ?? count} edges ${count === 1 ? "fails" : "fail"} ${at}, marked in the view.`
-        : null;
   return (
     <p
       role="alert"
       data-testid={`${prefix}-preview-failure`}
       className="pb-1 font-body text-xs text-flag"
     >
-      {which !== null ? (
-        <strong className="block font-medium">{which}</strong>
-      ) : null}
-      {failure.message}
+      {blendFailureText(failure, {
+        picked: failed.map((row) => row.short),
+        of: result?.edges.length ?? failure.edges.length,
+        chamfer: prefix === "chamfer",
+        unit,
+      })}
     </p>
   );
 }

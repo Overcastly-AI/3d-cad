@@ -18,6 +18,7 @@ beforeEach(() => {
     sizeMm: null,
     shown: null,
     updating: false,
+    busy: false,
     failure: null,
     landing: null,
   });

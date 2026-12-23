@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { PreviewEdge } from "../api/edgePreview";
 import type { EdgeSignature } from "../api/parts";
-import { edgesInWords, pickedEdgeName, pickFacts } from "./edgeNames";
+import {
+  blendFailureText,
+  edgesInWords,
+  pickedEdgeName,
+  pickFacts,
+} from "./edgeNames";
 
 const signature = (curve: EdgeSignature["curve"], length_mm: number) =>
   ({ curve, length_mm }) as EdgeSignature;
@@ -42,4 +47,41 @@ describe("pickFacts", () => {
 it("edgesInWords lists numbers once", () => {
   expect(edgesInWords(["Edge 3"])).toBe("Edge 3");
   expect(edgesInWords(["Edge 3", "Edge 7", "Edge 9"])).toBe("Edges 3, 7 and 9");
+});
+
+describe("blendFailureText", () => {
+  const context = {
+    picked: ["Edge 78"],
+    of: 9,
+    chamfer: false,
+    unit: "mm" as const,
+  };
+  const fit = { message: "raw", edges: [77], tooLargeMm: 1.5 };
+
+  it("says what does not fit, where, and what to try", () => {
+    expect(blendFailureText(fit, context)).toBe(
+      "The 1.5 mm radius doesn't fit next to edge 78. Try a smaller radius.",
+    );
+    expect(
+      blendFailureText(fit, {
+        ...context,
+        picked: ["Edge 3", "Edge 7"],
+        chamfer: true,
+      }),
+    ).toBe(
+      "The 1.5 mm distance doesn't fit next to edges 3 and 7. Try a smaller distance.",
+    );
+  });
+
+  it("counts a rule's edges, and keeps other reasons as they are", () => {
+    expect(blendFailureText(fit, { ...context, picked: [] })).toContain(
+      "next to 1 of the 9 edges (marked in the view).",
+    );
+    expect(
+      blendFailureText({ message: "It turns.", edges: [77] }, context),
+    ).toBe("Edge 78 cannot be rounded. It turns.");
+    expect(blendFailureText({ message: "Busy.", edges: [] }, context)).toBe(
+      "Busy.",
+    );
+  });
 });

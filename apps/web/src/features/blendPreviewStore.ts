@@ -20,6 +20,8 @@ export interface BlendPreviewShown {
 
 export interface BlendPreviewFailure {
   message: string;
+  /** Set when the size does not fit beside those edges: the size, mm. */
+  tooLargeMm?: number;
   /** `PreviewEdge.index` of each edge that fails; empty when not known. */
   edges: readonly number[];
 }
@@ -33,6 +35,8 @@ export interface BlendPreviewState {
   shown: BlendPreviewShown | null;
   /** A newer preview has been asked for and has not answered. */
   updating: boolean;
+  /** ... because the server is busy: it is being asked again. */
+  busy: boolean;
   failure: BlendPreviewFailure | null;
   /**
    * The command was SAVED from this preview: hold it on screen until the part
@@ -43,6 +47,7 @@ export interface BlendPreviewState {
   setEnabled: (enabled: boolean) => void;
   setSize: (sizeMm: number | null) => void;
   setUpdating: () => void;
+  setBusy: () => void;
   show: (shown: BlendPreviewShown) => void;
   fail: (failure: BlendPreviewFailure) => void;
   /** Nothing to preview: back to the plain body (unless a save is landing). */
@@ -71,7 +76,12 @@ function storeEnabled(enabled: boolean): void {
   }
 }
 
-const NOTHING = { shown: null, updating: false, failure: null } as const;
+const NOTHING = {
+  shown: null,
+  updating: false,
+  busy: false,
+  failure: null,
+} as const;
 
 export const useBlendPreviewStore = create<BlendPreviewState>((set, get) => ({
   enabled: storedEnabled(),
@@ -86,9 +96,11 @@ export const useBlendPreviewStore = create<BlendPreviewState>((set, get) => ({
     if (get().sizeMm !== sizeMm) set({ sizeMm });
   },
   setUpdating: () => {
-    if (!get().updating || get().landing !== null)
-      set({ updating: true, landing: null });
+    const { updating, busy, landing } = get();
+    if (!updating || busy || landing !== null)
+      set({ updating: true, busy: false, landing: null });
   },
+  setBusy: () => set({ busy: true }),
   show: (shown) => set({ ...NOTHING, shown }),
   // The body before the feature is what a failed blend leaves, so it is what
   // shows; a last good preview would be a picture of a different radius.

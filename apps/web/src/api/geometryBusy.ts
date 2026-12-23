@@ -54,6 +54,35 @@ export function geometryBusy(
   return new GeometryBusyError(message, retryAfterMs);
 }
 
+/**
+ * {@link geometryBusy} for a PREVIEW, which nobody asked for by name: any
+ * answer that is about the service and not the question (rate limited 429,
+ * unreachable 502, busy 503, out of time 504) means ask again, never a
+ * verdict on the feature.
+ */
+export function previewBusy(
+  response: Response,
+  message: string,
+): GeometryBusyError | null {
+  if (![429, 502, 503, 504].includes(response.status)) return null;
+  const seconds = Number(response.headers.get("Retry-After"));
+  return new GeometryBusyError(message, seconds > 0 ? seconds * 1000 : 0);
+}
+
+/** Longest wait between two asks of a busy preview. */
+const PREVIEW_BACKOFF_MAX_MS = 60_000;
+
+/**
+ * How long a preview waits before ask `attempt + 1`: doubling from a second,
+ * and never sooner than the server asked for.
+ */
+export function busyBackoffMs(attempt: number, error: GeometryBusyError) {
+  return Math.min(
+    Math.max(1000 * 2 ** attempt, error.retryAfterMs),
+    PREVIEW_BACKOFF_MAX_MS,
+  );
+}
+
 /** `retry` for a geometry query: busy answers longer, others as default. */
 export function geometryRetry(failureCount: number, error: Error): boolean {
   return error instanceof GeometryBusyError

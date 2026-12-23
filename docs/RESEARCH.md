@@ -4698,7 +4698,8 @@ the edges it found, and is resolved again on every rebuild
   viewport draws that mesh in place of the part's, which stays mounted
   undrawn, so picks resolve against the body before the feature. The web asks
   200 ms after the value rests and never while a pointer is held (a gauge
-  drag, an orbit), one request at a time, and drops stale answers.
+  drag, an orbit), one request at a time, aborts superseded
+  ones and waits out a busy server.
 - Golden `fillet-rule-ribs-x-floor-enclosure-120x80x35-r0.5`: the enclosure
   reduced to shell, ribs and bosses; one rule fillet takes exactly the 8
   roots (closed-form volume, 0 error) and a fifth rib re-resolves to 10.

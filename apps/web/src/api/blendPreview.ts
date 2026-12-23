@@ -8,6 +8,7 @@ import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
 import { envelopeCode, envelopeMessage } from "./envelope";
+import { previewBusy } from "./geometryBusy";
 import { MeasureError } from "./measure";
 
 export type BlendPreviewRequest = components["schemas"]["BlendPreviewRequest"];
@@ -15,15 +16,22 @@ export type BlendPreviewResult = components["schemas"]["BlendPreviewResult"];
 
 export async function fetchBlendPreview(
   request: BlendPreviewRequest,
+  /** Aborts a superseded preview; geometry then skips it if still queued. */
+  signal?: AbortSignal,
   client: GatewayClient = gatewayClient,
 ): Promise<BlendPreviewResult> {
-  const { data, error } = await client.POST("/api/v1/geometry/blend-preview", {
-    body: request,
-  });
+  const { data, error, response } = await client.POST(
+    "/api/v1/geometry/blend-preview",
+    { body: request, signal },
+  );
   if (error !== undefined) {
-    throw new MeasureError(
-      envelopeCode(error) ?? "blend_preview_failed",
-      envelopeMessage(error, "The result could not be previewed."),
+    const message = envelopeMessage(
+      error,
+      "The result could not be previewed.",
+    );
+    throw (
+      previewBusy(response, message) ??
+      new MeasureError(envelopeCode(error) ?? "blend_preview_failed", message)
     );
   }
   return data;

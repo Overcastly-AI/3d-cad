@@ -115,9 +115,10 @@ test("a radius that cannot be built names its edge; Create makes what was shown"
 
   await page.getByTestId("fillet-radius").fill("30");
   const failure = page.getByTestId("fillet-preview-failure");
-  await expect(failure).toContainText(/^Edge \d+ fails at this radius\./, {
-    timeout: 60_000,
-  });
+  await expect(failure).toHaveText(
+    /^The 30 mm radius doesn't fit next to edge \d+\. Try a smaller radius\.$/,
+    { timeout: 60_000 },
+  );
   await notShown(page);
   await expect(page.getByTestId("viewport")).toHaveAttribute(
     "data-edge-preview-failed",
@@ -131,8 +132,26 @@ test("a radius that cannot be built names its edge; Create makes what was shown"
   await page.getByTestId("fillet-radius").fill("3");
   await shown(page);
   await expect(failure).toHaveCount(0);
+  // A rebuild slower than the stand-in used to last: what was previewed stays
+  // up until the part's own mesh replaces it, never the square body.
+  await page.route("**/parts/*/evaluate*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 6_000));
+    await route.continue();
+  });
+  const rebuilt = page.waitForResponse("**/parts/*/evaluate*", {
+    timeout: 90_000,
+  });
   await page.getByTestId("fillet-submit").click();
   await expect(page.getByTestId("fillet-editor")).toHaveCount(0);
+  let done = false;
+  void rebuilt.then(() => (done = true));
+  while (!done) {
+    const state = await page
+      .getByTestId("viewport")
+      .getAttribute("data-blend-preview");
+    if (!done) expect(state).toBe("shown");
+    await page.waitForTimeout(250);
+  }
   // 20 x 20 x 20 less a (1 - pi/4) * 9 corner along one 20 mm edge.
   await expect(page.getByTestId("prop-volume")).toContainText("7,961", {
     timeout: 60_000,

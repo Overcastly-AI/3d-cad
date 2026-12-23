@@ -19,6 +19,7 @@ import {
   type BlendPreviewResult,
   fetchBlendPreview,
 } from "../../api/blendPreview";
+import { busyBackoffMs, GeometryBusyError } from "../../api/geometryBusy";
 import { fetchEvaluationRequest } from "../../api/measure";
 import { fetchBodyMesh, MeshNotFoundError } from "../../api/mesh";
 import { useBlendPreviewStore } from "../../features/blendPreviewStore";
@@ -47,10 +48,47 @@ interface Built {
   glb: ArrayBuffer | null;
 }
 
+/** Resolve after `ms`; reject at once when `signal` aborts. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Superseded.", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+  });
+}
+
+/**
+ * `ask`, again and again while the server is too busy to answer: that says
+ * nothing about the fillet, so the dialog says "busy" and the last good
+ * preview stays. Ends with the draft it is for (`signal`).
+ */
+async function whenFree<T>(
+  ask: () => Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (!(error instanceof GeometryBusyError) || signal.aborted) throw error;
+      useBlendPreviewStore.getState().setBusy();
+      await pause(busyBackoffMs(attempt, error), signal);
+    }
+  }
+}
+
 async function build(
   queryClient: QueryClient,
   scope: readonly [string, number, string | null],
   draft: Draft,
+  signal: AbortSignal,
 ): Promise<Built> {
   const [partId, , beforeFeatureId] = scope;
   const once = { staleTime: Infinity, gcTime: PREVIEW_GC_MS, retry: false };
@@ -61,17 +99,24 @@ async function build(
   });
   const answerKey = ["blend-preview", ...scope, JSON.stringify(draft)];
   const attempt = async (): Promise<Built> => {
+    signal.throwIfAborted();
     const answer = await queryClient.fetchQuery({
       ...once,
       queryKey: answerKey,
       queryFn: () =>
-        fetchBlendPreview({
-          tree,
-          edges: draft.edges,
-          chamfer: draft.chamfer,
-          size_mm: draft.sizeMm,
-        }),
+        fetchBlendPreview(
+          {
+            tree,
+            edges: draft.edges,
+            chamfer: draft.chamfer,
+            size_mm: draft.sizeMm,
+          },
+          signal,
+        ),
     });
+    // The tree and the mesh are shared with the part's own queries, so those
+    // two are never aborted, only not started.
+    signal.throwIfAborted();
     const id = answer.mesh_glb_id ?? null;
     if (id === null) return { answer, glb: null };
     const glb = await queryClient.fetchQuery({
@@ -105,9 +150,18 @@ export function useBlendPreview(
     const preview = useBlendPreviewStore;
     const job = latestOnly<Draft, Built>({
       quietMs: PREVIEW_QUIET_MS,
-      run: (draft) =>
-        build(queryClient, [partId, treeVersion, editingFeatureId], draft),
-      onResult: ({ answer, glb }) => {
+      run: (draft, signal) =>
+        whenFree(
+          () =>
+            build(
+              queryClient,
+              [partId, treeVersion, editingFeatureId],
+              draft,
+              signal,
+            ),
+          signal,
+        ),
+      onResult: ({ answer, glb }, draft) => {
         if (glb !== null) {
           const faces = new Map(
             (answer.faces ?? []).map((face) => [face.index, face.corner]),
@@ -117,6 +171,7 @@ export function useBlendPreview(
           preview.getState().fail({
             message: answer.error ?? "The result could not be previewed.",
             edges: answer.failed_edges ?? [],
+            ...(answer.too_large ? { tooLargeMm: draft.sizeMm } : {}),
           });
         }
       },
@@ -185,7 +240,10 @@ export function useBlendPreview(
     );
     return () => clearTimeout(timer);
   }, [landing]);
+  // Undefined while the new version evaluates: that is the wait, not its end.
   useEffect(() => {
-    useBlendPreviewStore.getState().rebuilt();
-  }, [evaluatedVersion]);
+    if (evaluatedVersion !== undefined && evaluatedVersion === treeVersion) {
+      useBlendPreviewStore.getState().rebuilt();
+    }
+  }, [evaluatedVersion, treeVersion]);
 }

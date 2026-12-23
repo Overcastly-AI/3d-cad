@@ -8,6 +8,7 @@ import { formatLength, type LengthUnit } from "@loft/design";
 
 import type { PreviewEdge } from "../api/edgePreview";
 import type { EdgeSignature } from "../api/parts";
+import type { BlendPreviewFailure } from "./blendPreviewStore";
 
 /** What the edge preview knows about one pick. */
 export interface PickFacts {
@@ -68,4 +69,34 @@ export function edgesInWords(names: readonly string[]): string {
   const numbers = names.map((name) => name.replace(/^Edge /, ""));
   if (numbers.length <= 1) return names[0] ?? "";
   return `Edges ${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1) ?? ""}`;
+}
+
+/**
+ * Why the previewed blend cannot be built, naming the edges at fault: the
+ * picked ones by their number, a rule's by how many (the view marks them).
+ */
+export function blendFailureText(
+  failure: BlendPreviewFailure,
+  context: {
+    /** Failing picks, "Edge 78" each. */
+    picked: readonly string[];
+    /** How many edges the selection takes. */
+    of: number;
+    chamfer: boolean;
+    unit: LengthUnit;
+  },
+): string {
+  const { picked, of, chamfer, unit } = context;
+  const count = failure.edges.length;
+  if (count === 0) return failure.message;
+  const which =
+    picked.length > 0
+      ? edgesInWords(picked)
+      : `${count} of the ${of} edges (marked in the view)`;
+  if (failure.tooLargeMm === undefined) {
+    return `${which} cannot be ${chamfer ? "beveled" : "rounded"}. ${failure.message}`;
+  }
+  const size = formatLength(failure.tooLargeMm, unit, { maxFractionDigits: 4 });
+  const noun = chamfer ? "distance" : "radius";
+  return `The ${size} ${noun} doesn't fit next to ${which.replace(/^E/, "e")}. Try a smaller ${noun}.`;
 }

@@ -372,7 +372,9 @@ One line each. The founder triages weekly; most are closed without work.
 - FILLET-PREVIEW-STALE: the edge-preview highlights stay stale briefly after a tree change, until the new preview answers.
 - BLEND-PREVIEW-MANY-BODIES: every evaluation re-checks every body (`features/tree.py`, publish-time re-check) and re-meshes the part, which is most of the shaded preview's time on a 470-body part; per-body mesh and validity caching would cut it.
 - BLEND-PREVIEW-TINY-RADIUS: at a radius of a few pixels on screen the brass and ink outlines hide most of the blend tint, so concave/convex reads from the dialog, not the body.
-- BLEND-ERROR-WORDING: a failed fillet's message says "failed in the kernel (ValueError)"; the exception name should not reach the user.
+- KERNEL-ERROR-WORDING: revolve, mirror, sweep, loft, draft, pattern and boolean failures still say "failed in the kernel (ValueError)"; fillet and chamfer now say what does not fit.
+- BLEND-PREVIEW-RUNNING: an abandoned preview leaves geometry's queue, but one already running holds the worker until its blend ends (plus up to 2.5 s finding the failing edge), so Create's rebuild can wait behind it.
+- BLEND-PREVIEW-MID-TREE: editing a fillet or chamfer mid-tree previews the part without its later features.
 - DIALOG-KEYS-HOLE-ROW: `feature-dialog-keys.spec.ts:151` misses its 5 s wait for the new Hole row on a loaded box, before and after the blend preview.
 - FILLET-RULES-FACE-PLANAR: a rule side takes planar faces only (the shared face-pick overlay); a cylindrical boss wall must be named through its feature.
 - FILLET-RULES-TANGENT-OFF: "Tangent chain" off cannot stop OCCT's own propagation along G1 edges (kink < 0.1 rad), so the preview shows those chained edges in the hover brass; a truly unchained blend needs a split edge.

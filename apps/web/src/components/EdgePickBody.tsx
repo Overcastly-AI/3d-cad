@@ -49,23 +49,28 @@ export function EdgePickBody({
       {rows.length === 0 ? (
         <p className="font-body text-xs text-gauge">
           Click an edge, or a face for all its edges. Double-click an edge for
-          its loop.
+          its loop. A large upstream change can move a picked edge.
         </p>
       ) : (
-        <ul
-          aria-label="Picked edges"
-          data-testid={`${prefix}-pick-chips`}
-          className="flex max-h-[7.75rem] flex-col overflow-y-auto border border-hairline bg-carbide"
-        >
-          {rows.map((row, i) => (
-            <EdgeRow
-              key={row.key}
-              row={row}
-              testId={`${prefix}-pick-chips-${i}`}
-              rowTestId={`${prefix}-pick-row-${i}`}
-            />
-          ))}
-        </ul>
+        <>
+          <ul
+            aria-label="Picked edges"
+            data-testid={`${prefix}-pick-chips`}
+            className="flex max-h-[7.75rem] flex-col overflow-y-auto border border-hairline bg-carbide"
+          >
+            {rows.map((row, i) => (
+              <EdgeRow
+                key={row.key}
+                row={row}
+                testId={`${prefix}-pick-chips-${i}`}
+                rowTestId={`${prefix}-pick-row-${i}`}
+              />
+            ))}
+          </ul>
+          <p className="font-body text-xs text-gauge">
+            A large upstream change can move a picked edge.
+          </p>
+        </>
       )}
       {overlayError ? (
         <p

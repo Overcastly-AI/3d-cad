@@ -5,6 +5,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchBlendPreview } from "../../api/blendPreview";
+import { GeometryBusyError } from "../../api/geometryBusy";
 import { useBlendPreviewStore } from "../../features/blendPreviewStore";
 import {
   type EdgePreviewRequest,
@@ -33,6 +34,12 @@ const settle = (ms: number) =>
     await vi.advanceTimersByTimeAsync(ms);
   });
 
+interface Versions {
+  tree: number;
+  evaluated: number | undefined;
+}
+let view: { rerender: (props: Versions) => void };
+
 beforeEach(() => {
   vi.useFakeTimers();
   ask.mockReset();
@@ -40,13 +47,19 @@ beforeEach(() => {
     mesh_glb_id: "mesh",
     faces: [{ index: 6, corner: "convex" }],
     failed_edges: [],
+    too_large: false,
   });
   const client = new QueryClient();
-  renderHook(() => useBlendPreview("part", 1, null, 1), {
-    wrapper: ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
-    ),
-  });
+  view = renderHook(
+    ({ tree, evaluated }: Versions) =>
+      useBlendPreview("part", tree, null, evaluated),
+    {
+      initialProps: { tree: 1, evaluated: 1 } as Versions,
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    },
+  );
   useEdgePreviewStore.setState({ request: REQUEST });
 });
 afterEach(() => {
@@ -83,10 +96,77 @@ describe("useBlendPreview", () => {
       faces: [],
       error: "too large",
       failed_edges: [4],
+      too_large: true,
     });
     store().setSize(30);
     await settle(PREVIEW_QUIET_MS + 10);
     expect(store().shown).toBeNull();
-    expect(store().failure).toEqual({ message: "too large", edges: [4] });
+    expect(store().failure).toEqual({
+      message: "too large",
+      edges: [4],
+      tooLargeMm: 30,
+    });
+  });
+
+  it("aborts a preview a newer value supersedes", async () => {
+    const signals: AbortSignal[] = [];
+    ask.mockImplementation((_, signal) => {
+      signals.push(signal as AbortSignal);
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    });
+    store().setSize(2);
+    await settle(PREVIEW_QUIET_MS + 10);
+    store().setSize(3);
+    expect(signals.map((s) => s.aborted)).toEqual([true]);
+    await settle(PREVIEW_QUIET_MS + 10);
+    expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+    expect(store().failure).toBeNull();
+    store().setSize(null); // the dialog closed
+    expect(signals[1]?.aborted).toBe(true);
+  });
+
+  it("waits out a busy server, and never calls that a failure", async () => {
+    ask
+      .mockRejectedValueOnce(new GeometryBusyError("at capacity", 3_000))
+      .mockRejectedValueOnce(new GeometryBusyError("too many requests", 0));
+    store().setSize(2);
+    await settle(PREVIEW_QUIET_MS + 10);
+    expect(store().busy).toBe(true);
+    expect(store().failure).toBeNull();
+    await settle(2_900);
+    expect(ask).toHaveBeenCalledTimes(1);
+    await settle(200);
+    expect(ask).toHaveBeenCalledTimes(2);
+    await settle(2_100); // the second wait doubles from a second
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(store().busy).toBe(false);
+    expect(store().shown).not.toBeNull();
+  });
+
+  it("stops asking a busy server once the dialog closes", async () => {
+    ask.mockRejectedValue(new GeometryBusyError("at capacity", 1_000));
+    store().setSize(2);
+    await settle(PREVIEW_QUIET_MS + 10);
+    store().setSize(null);
+    await settle(60_000);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(store().busy).toBe(false);
+  });
+
+  it("holds a saved preview through a slow rebuild", async () => {
+    store().setSize(2);
+    await settle(PREVIEW_QUIET_MS + 10);
+    store().land();
+    store().setSize(null);
+    act(() => view.rerender({ tree: 2, evaluated: undefined }));
+    await settle(10_000);
+    expect(store().landing).toBe("saved");
+    expect(store().shown).not.toBeNull();
+    act(() => view.rerender({ tree: 2, evaluated: 2 }));
+    expect(store().landing).toBe("rebuilt");
+    await settle(2_100);
+    expect(store().shown).toBeNull();
   });
 });

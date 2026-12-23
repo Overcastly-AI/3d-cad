@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from geometry import blend_preview
+from geometry import blend_preview, kernel
 from geometry.blend_preview import evaluate_blend_preview
 from geometry.edge_preview import evaluate_edge_preview
 from geometry.features import evaluate_tree
@@ -431,7 +431,7 @@ def test_the_preview_blends_the_body_create_blends(
     tree = _touching_bodies()
     edges = _overlay_picks(tree, ((20.0, 4.0, 20.0), 8.0))
     volumes: list[float] = []
-    tessellate = blend_preview.tessellate_glb
+    tessellate = kernel.tessellate_glb
 
     def weigh(shape: Any, *args: Any, **kwargs: Any) -> Any:
         volumes.append(shape.volume)
