@@ -7,9 +7,13 @@ unchanged by ``extra_positions``.
 """
 
 import math
+import sys
+from pathlib import Path
 from typing import Any
 
 from loft_wire.features import HoleParamsV1
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_hole import (
     EXTRUDE_ID,
     HOLE_ID,
