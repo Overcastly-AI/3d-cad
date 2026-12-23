@@ -59,8 +59,17 @@ const AGREEMENT_BEFORE = 8;
  */
 const ORBIT_COST_CEILING = 2.0;
 
-/** Rendered frames the marks may add to the drag, relative to the bare one. */
-const DRAG_FRAMES_CEILING = 1.5;
+/**
+ * Rendered frames the marks may add to the drag, relative to the bare one.
+ *
+ * The bare orbit draws one frame per pointer move (41-42 for 40 moves). Marks
+ * re-placed between two moves need one more, so two per move is the design's
+ * own limit, and how near a run gets depends on how many of those fit between
+ * moves: the FASTER the machine, the more. CI measured 53, 59 and 66 at 199,
+ * 143 and 113 ms blocked per frame, with the viewport code unchanged. The
+ * defect this guards (a redraw per page render) drew 186-192.
+ */
+const DRAG_FRAMES_CEILING = 2.0;
 
 /**
  * Rendered frames allowed after the hand lets go. The camera has no inertia,
