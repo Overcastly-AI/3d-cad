@@ -170,3 +170,9 @@ export function faceColumnRaycast(
     }
   };
 }
+
+/**
+ * "Not pickable", as ONE function. Written inline (`raycast={() => null}`) it
+ * is a new prop on every render, and r3f redraws the scene for a changed prop.
+ */
+export const NO_RAYCAST = (): void => {};

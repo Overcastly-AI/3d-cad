@@ -21,6 +21,7 @@ import {
   planeQuaternion,
   sheetEdgePositions,
 } from "./sheetAnatomy";
+import { NO_RAYCAST } from "./pickRaycast";
 
 /**
  * AN AUTHORED DATUM PLANE, DRAWN (DATUM-PLANE-VISIBLE). An offset, angled or
@@ -116,7 +117,7 @@ export function DatumFeatureSheet({
       <lineSegments
         geometry={edgeGeometry}
         frustumCulled={false}
-        raycast={() => null}
+        raycast={NO_RAYCAST}
       >
         <lineBasicMaterial
           color={lit ? sketch.planeHoverEdge : sketch.planeEdge}

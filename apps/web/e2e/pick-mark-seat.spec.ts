@@ -49,14 +49,26 @@ import {
 const AGREEMENT_BEFORE = 8;
 
 /**
- * How much more main-thread blocking one orbit may cost with 21 marks mounted
- * and their seats being recomputed, relative to the SAME orbit with no marks.
+ * How much more main-thread blocking one RENDERED FRAME may cost with 21 marks
+ * mounted, relative to the same orbit with no marks.
  *
  * A ratio and not a millisecond figure: see the A/B comment in the perf test.
- * Measured here at 1.0-1.2x; 2.0 leaves room for a loaded CI shard while still
- * failing a per-frame raycast per mark, which is what the budget prevents.
+ * Per frame, because the two orbits need not draw the same number of them, and
+ * a total mixes "each frame got dearer" with "there were more frames"; the
+ * second has its own bounds below. The number is the one the total used.
  */
 const ORBIT_COST_CEILING = 2.0;
+
+/** Rendered frames the marks may add to the drag, relative to the bare one. */
+const DRAG_FRAMES_CEILING = 1.5;
+
+/**
+ * Rendered frames allowed after the hand lets go. The camera has no inertia,
+ * so what is left is the drag's own last frame and the one that draws the
+ * re-placed marks: 2-3 measured, against 6-7 (and ~150 more inside the drag)
+ * when the seat pass asked for a frame per slice.
+ */
+const FRAMES_AFTER_RELEASE_MAX = 5;
 
 interface MarkBox {
   id: string;
@@ -286,6 +298,33 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
     // timeout tells a reader nothing about which of two orbits, one reseat and
     // eleven waits it ran out of patience during.
     test.setTimeout(420_000);
+    // Time every animation callback that rendered the scene, and count the
+    // hit-tests made inside one. Blocking time cannot see those: under software
+    // GL a frame blocks for 100-1000 ms of rasterising and 21 raycasts are ~6
+    // of them. The flag drops in a microtask queued AFTER the callback's own,
+    // so work the frame hands to a microtask still counts as the frame's.
+    await page.addInitScript(() => {
+      const w = window as unknown as {
+        __loftRenderTick?: number;
+        __frameScript: number[];
+        __inFrame: boolean;
+      };
+      w.__frameScript = [];
+      w.__inFrame = false;
+      const request = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) =>
+        request((time) => {
+          const tick = w.__loftRenderTick;
+          const start = performance.now();
+          w.__inFrame = true;
+          callback(time);
+          queueMicrotask(() => {
+            w.__inFrame = false;
+          });
+          if (w.__loftRenderTick !== tick)
+            w.__frameScript.push(performance.now() - start);
+        });
+    });
     const account = await seedSession(page);
     const part = await createPartViaApi(page, account.token, "Shaft coupling");
     await seedShaftCoupling(page, account.token, part.id);
@@ -308,6 +347,31 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
     const box = await viewport.boundingBox();
     const cx = Math.round((box?.x ?? 0) + (box?.width ?? 0) / 2);
     const cy = Math.round((box?.y ?? 0) + (box?.height ?? 0) / 2);
+
+    // The app's own copy of three, at the URL the hit-test module imports.
+    await page.evaluate(async () => {
+      const probe = await fetch("/src/viewport/edgeBandProbe.ts");
+      const url = /"([^"]*\/deps\/three\.js[^"]*)"/.exec(
+        await probe.text(),
+      )?.[1];
+      if (url === undefined)
+        throw new Error("edgeBandProbe no longer imports three");
+      const { Raycaster } = (await import(url)) as {
+        Raycaster: {
+          prototype: { intersectObject: (...args: unknown[]) => unknown };
+        };
+      };
+      const w = window as unknown as {
+        __inFrame: boolean;
+        __hitTests: { inFrame: number; between: number };
+      };
+      w.__hitTests = { inFrame: 0, between: 0 };
+      const original = Raycaster.prototype.intersectObject;
+      Raycaster.prototype.intersectObject = function (...args) {
+        w.__hitTests[w.__inFrame ? "inFrame" : "between"] += 1;
+        return original.apply(this, args);
+      };
+    });
 
     /*
       AN A/B IN ONE RUN, NOT AN ABSOLUTE CEILING — and that distinction is the
@@ -337,7 +401,21 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
         observer.observe({ entryTypes: ["longtask"] });
         w.__obs = observer;
       });
+      const rendered = () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __frameScript: number[] }).__frameScript
+              .length,
+        );
       await page.mouse.move(cx, cy);
+      await page.waitForTimeout(500);
+      const first = await rendered();
+      await page.evaluate(() => {
+        (window as unknown as { __hitTests: object }).__hitTests = {
+          inFrame: 0,
+          between: 0,
+        };
+      });
       await page.mouse.down();
       for (let i = 1; i <= 40; i += 1) {
         await page.mouse.move(
@@ -346,16 +424,44 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
         );
       }
       await page.mouse.up();
-      await waitForFrames(page, 12);
-      const tasks = await page.evaluate(
-        () => (window as unknown as { __longTasks: number[] }).__longTasks,
-      );
+      const released = await rendered();
+      // Until the scene has drawn nothing for a second and a half: the count
+      // after release is the claim, so it must not be cut short.
+      let last = -1;
+      for (let now = released; now !== last; now = await rendered()) {
+        last = now;
+        await page.waitForTimeout(1_500);
+      }
+      const { tasks, script, hitTests } = await page.evaluate((from) => {
+        const w = window as unknown as {
+          __longTasks: number[];
+          __frameScript: number[];
+          __hitTests: { inFrame: number; between: number };
+        };
+        return {
+          tasks: w.__longTasks,
+          script: w.__frameScript.slice(from),
+          hitTests: w.__hitTests,
+        };
+      }, first);
       const total = tasks.reduce((a, b) => a + b, 0);
+      const cost = {
+        dragFrames: released - first,
+        framesAfter: last - released,
+        blockedPerFrame: total / Math.max(1, last - first),
+        hitTests,
+        script:
+          [...script].sort((a, b) => a - b)[Math.floor(script.length / 2)] ?? 0,
+      };
       console.log(
-        `    [PICKMARK] orbit ${label}: ${tasks.length} long tasks, ` +
-          `${total.toFixed(0)}ms blocked, worst ${(tasks.length === 0 ? 0 : Math.max(...tasks)).toFixed(1)}ms`,
+        `    [PICKMARK] orbit ${label}: ${cost.dragFrames} frames + ` +
+          `${cost.framesAfter} after release, ` +
+          `${cost.blockedPerFrame.toFixed(0)}ms blocked and ` +
+          `${cost.script.toFixed(1)}ms script (median) per frame; ` +
+          `hit-tests ${hitTests.inFrame} in frames, ${hitTests.between} between; ` +
+          `${tasks.length} long tasks, ${total.toFixed(0)}ms blocked`,
       );
-      return total;
+      return cost;
     };
 
     const bare = await orbit("no marks");
@@ -373,14 +479,27 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
     await expectSeatsSettled(page, "21 marks mounted");
     const armed = await orbit("21 marks + seats");
 
-    console.log(
-      `    [PICKMARK] marks cost ${(armed - bare).toFixed(0)}ms of blocking ` +
-        `over 40 drag steps (${(bare === 0 ? 0 : (armed / bare - 1) * 100).toFixed(0)}%)`,
-    );
+    // Non-vacuity: both orbits really drew the scene being dragged.
+    expect(bare.dragFrames).toBeGreaterThan(10);
+    expect(armed.dragFrames).toBeGreaterThan(10);
     expect(
-      armed,
-      "mounting the marks and reseating them must not multiply the orbit's cost",
-    ).toBeLessThan(bare * ORBIT_COST_CEILING);
+      armed.dragFrames,
+      "the marks must not make the drag draw more frames",
+    ).toBeLessThan(bare.dragFrames * DRAG_FRAMES_CEILING);
+    expect(
+      armed.framesAfter,
+      "a still camera must not keep drawing while the marks are re-placed",
+    ).toBeLessThanOrEqual(FRAMES_AFTER_RELEASE_MAX);
+    expect(
+      armed.blockedPerFrame,
+      "the marks must not multiply what a frame of the orbit costs",
+    ).toBeLessThan(bare.blockedPerFrame * ORBIT_COST_CEILING);
+    // Non-vacuity: the counter is live (picks and the seat pass both land here).
+    expect(armed.hitTests.between).toBeGreaterThan(0);
+    expect(
+      armed.hitTests.inFrame,
+      "a rendered frame must not hit-test for the marks",
+    ).toBe(0);
 
     /*
       And the orbit left the seats CORRECT, not merely cheap — a recompute that
