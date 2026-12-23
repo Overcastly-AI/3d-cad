@@ -13,7 +13,9 @@
  */
 import { Line } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
-import { BufferGeometry, Float32BufferAttribute } from "three";
+import { BufferGeometry, Float32BufferAttribute, type Plane } from "three";
+
+import { useSectionClip } from "./sectionView";
 
 /** Concatenate several position buffers into one draw. */
 export function concatPositions(
@@ -41,7 +43,17 @@ export interface SegmentsProps {
    * the one component that needed it.
    */
   opacity?: number;
+  /** False: the line takes no raycast, so it cannot catch a pick or a probe. */
+  raycastable?: boolean;
+  /** The section's clip, for a line that belongs to the body it cuts. */
+  clippingPlanes?: Plane[];
 }
+
+/** One identity for "no section", so an unsectioned line never re-renders. */
+const NO_PLANES: Plane[] = [];
+
+/** A raycast that hits nothing (three's `Object3D.raycast` contract). */
+function noRaycast(): void {}
 
 /** One un-tonemapped line layer with GPU-resource disposal. */
 export function Segments({
@@ -50,6 +62,8 @@ export function Segments({
   depthTest = true,
   renderOrder = 0,
   opacity = 1,
+  raycastable = true,
+  clippingPlanes = NO_PLANES,
 }: SegmentsProps) {
   const geometry = useMemo(() => {
     const g = new BufferGeometry();
@@ -63,11 +77,13 @@ export function Segments({
       geometry={geometry}
       frustumCulled={false}
       renderOrder={renderOrder}
+      {...(raycastable ? {} : { raycast: noRaycast })}
     >
       <lineBasicMaterial
         color={color}
         toneMapped={false}
         depthTest={depthTest}
+        clippingPlanes={clippingPlanes}
         depthWrite={false}
         transparent
         opacity={opacity}
@@ -109,6 +125,11 @@ export interface HighlightLinesProps {
   xrayOpacity: number;
   /** Base draw order; the two passes sit at this and this + 1. */
   renderOrder?: number;
+  /**
+   * False for a display-only highlight (the fillet edge preview): neither
+   * pass takes a raycast, so it cannot catch a pick or a gauge probe.
+   */
+  raycastable?: boolean;
 }
 
 /**
@@ -140,7 +161,8 @@ export interface HighlightLinesProps {
  *    camera, at full strength wherever the geometry is genuinely visible.
  *
  * Neither pass writes depth, so a highlight can never occlude what is behind
- * it. `FaceTrace` reached this same shape first, for the face half of the same
+ * it. Both are cut by the SECTION VIEW with the body they lie on, so an edge
+ * the plane crosses highlights only the part still there. `FaceTrace` reached this same shape first, for the face half of the same
  * problem; this is the edge half, and the two now say it the same way.
  */
 export function HighlightLines({
@@ -149,8 +171,11 @@ export function HighlightLines({
   widthPx,
   xrayOpacity,
   renderOrder = 0,
+  raycastable = true,
 }: HighlightLinesProps) {
   const points = useMemo(() => segmentPoints(positions), [positions]);
+  const clip = useSectionClip();
+  const planes = useMemo(() => (clip === null ? NO_PLANES : [clip]), [clip]);
   if (points === null) return null;
   return (
     <group>
@@ -160,6 +185,8 @@ export function HighlightLines({
         depthTest={false}
         opacity={xrayOpacity}
         renderOrder={renderOrder}
+        raycastable={raycastable}
+        clippingPlanes={planes}
       />
       <Line
         points={points}
@@ -168,10 +195,12 @@ export function HighlightLines({
         lineWidth={widthPx}
         toneMapped={false}
         depthWrite={false}
+        clippingPlanes={planes}
         polygonOffset
         polygonOffsetFactor={-4}
         polygonOffsetUnits={-4}
         renderOrder={renderOrder + 1}
+        {...(raycastable ? {} : { raycast: noRaycast })}
       />
     </group>
   );

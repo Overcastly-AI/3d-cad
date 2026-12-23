@@ -62,7 +62,7 @@
 import { type CSSProperties, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Vector3 } from "three";
-import type { Object3D } from "three";
+import type { Object3D, Plane } from "three";
 import type { RootState, RootStore } from "@react-three/fiber";
 
 import {
@@ -72,6 +72,7 @@ import {
   type ScreenPoint,
   slotTransform,
 } from "./pickMarkProjection";
+import { currentSectionClip, isRemoved } from "./sectionView";
 
 /**
  * How far a mark must move on screen before its transform is rewritten, in CSS
@@ -79,6 +80,37 @@ import {
  * and a still camera should cost nothing at all.
  */
 const EPS = 0.001;
+
+/**
+ * MARKS ONLY NEAR THE CURSOR ONCE THE MODEL IS BUSY (benchmark 2026-12, top-15
+ * item 1). The benchmark enclosure armed 100+ diamonds and squares at once,
+ * buried ghosts included, and the model read as confetti. The geometry is the
+ * hit-test now (the edge band, the pick surface), so a mark is the keyboard,
+ * touch and screen-reader target, and it only needs to be SEEN where the hand
+ * is. Above {@link BUSY_MARKS} marks, a mark further than
+ * {@link NEAR_CURSOR_PX} from the pointer fades out; a focused or picked mark
+ * always shows. A faded mark keeps its pointer target, which is safe exactly
+ * because a pointer on it is near it, so it is visible by then. A finger has no
+ * hover to bring it out, so on a touch screen a faded mark lets the tap through
+ * to the geometry, which is the hit-test anyway.
+ */
+export const BUSY_MARKS = 24;
+/** How close (CSS px) the pointer must be for a mark to show in a busy pick. */
+export const NEAR_CURSOR_PX = 110;
+
+/**
+ * The one rule the fade needs, injected once per document: CSS can say "not
+ * focused, not picked" (`:focus-within`, `:has`) where an inline style cannot.
+ */
+const FAR_RULE = `[data-pick-far="true"]:not(:focus-within):not(:has([aria-pressed="true"])){opacity:0}[data-pick-slot]{transition:opacity 90ms linear}@media (hover:none){[data-pick-far="true"]:not(:focus-within) *{pointer-events:none!important}}`;
+
+function ensureFarRule(doc: Document): void {
+  if (doc.getElementById("pick-mark-far-rule") !== null) return;
+  const style = doc.createElement("style");
+  style.id = "pick-mark-far-rule";
+  style.textContent = FAR_RULE;
+  doc.head.appendChild(style);
+}
 
 /** The host: spans nothing, styles nothing, stacks nothing. See the docblock. */
 const HOST_STYLE =
@@ -122,6 +154,8 @@ export interface PickMarkSlot {
   /** Has this slot ever been placed? An unplaced slot must not be trusted to
    * have a meaningful `lastX`/`lastY`. */
   placed: boolean;
+  /** Last written "far from the cursor" state (see {@link BUSY_MARKS}). */
+  far: boolean;
 }
 
 let nextSlotId = 0;
@@ -143,6 +177,7 @@ export function createPickMarkSlot(
     lastZoom: 0,
     visible: true,
     placed: false,
+    far: false,
   };
 }
 
@@ -159,6 +194,7 @@ function SlotList({
       {slots.map((slot) => (
         <div
           key={slot.id}
+          data-pick-slot=""
           style={SLOT_STYLE}
           ref={(el: HTMLDivElement | null) => {
             slot.el = el;
@@ -198,9 +234,23 @@ export class PickMarkLayer {
   private slots: PickMarkSlot[] = [];
   private renderQueued = false;
   private disposed = false;
+  /** The section view's clip plane for this pass, or null (`readCamera`). */
+  private clip: Plane | null = null;
   /** Slots whose element has just committed and has never been positioned. */
   private pendingPlacement: PickMarkSlot[] = [];
   private placeQueued = false;
+  /** Where the pointer is over the canvas (CSS px), or null when it is off. */
+  private pointer: { x: number; y: number } | null = null;
+  private readonly pointerTarget: HTMLElement;
+  private readonly onPointerMove = (event: PointerEvent) => {
+    const box = this.pointerTarget.getBoundingClientRect();
+    this.pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
+    this.updateFar();
+  };
+  private readonly onPointerLeave = () => {
+    this.pointer = null;
+    this.updateFar();
+  };
   /** r3f wants a ref object; this is the frame callback's home. */
   private readonly frameRef: { current: (state: RootState) => void };
 
@@ -214,6 +264,13 @@ export class PickMarkLayer {
     hostTarget(state).appendChild(this.host);
 
     this.root = createRoot(this.host);
+
+    // The pointer, in the host's coordinates, for the busy fade. Listened on
+    // the element the marks hang in, so a pointer over a mark counts too.
+    this.pointerTarget = hostTarget(state);
+    ensureFarRule(this.host.ownerDocument);
+    this.pointerTarget.addEventListener("pointermove", this.onPointerMove);
+    this.pointerTarget.addEventListener("pointerleave", this.onPointerLeave);
 
     // Subscribed ONCE, through the same seam `useFrame` uses, rather than once
     // per mark: r3f re-sorts `internal.subscribers` on every subscription, so
@@ -276,6 +333,8 @@ export class PickMarkLayer {
     if (this.disposed) return;
     this.disposed = true;
     this.unsubscribe();
+    this.pointerTarget.removeEventListener("pointermove", this.onPointerMove);
+    this.pointerTarget.removeEventListener("pointerleave", this.onPointerLeave);
     queueMicrotask(() => {
       this.root.unmount();
       this.host.remove();
@@ -301,6 +360,7 @@ export class PickMarkLayer {
       const state = this.store.getState();
       this.readCamera(state);
       for (const waiting of pending) this.write(waiting, state);
+      this.updateFar();
     });
   }
 
@@ -310,10 +370,37 @@ export class PickMarkLayer {
     const state = this.store.getState();
     this.readCamera(state);
     for (const slot of this.slots) this.write(slot, state);
+    this.updateFar();
+  }
+
+  /**
+   * The busy fade: which marks are too far from the pointer to show. A write
+   * only on a transition, so a still pointer over a still camera costs a
+   * comparison per mark.
+   */
+  private updateFar(): void {
+    const busy = this.slots.length > BUSY_MARKS;
+    const pointer = this.pointer;
+    const reach = NEAR_CURSOR_PX * NEAR_CURSOR_PX;
+    for (const slot of this.slots) {
+      const el = slot.el;
+      if (el === null) continue;
+      const far =
+        busy &&
+        (pointer === null ||
+          !slot.placed ||
+          (slot.lastX - pointer.x) ** 2 + (slot.lastY - pointer.y) ** 2 >
+            reach);
+      if (far === slot.far) continue;
+      slot.far = far;
+      if (far) el.dataset["pickFar"] = "true";
+      else delete el.dataset["pickFar"];
+    }
   }
 
   /** The camera facts every mark in a pass shares. Hoisted once per pass. */
   private readCamera(state: RootState): void {
+    this.clip = currentSectionClip();
     state.camera.updateMatrixWorld();
     cameraPos.setFromMatrixPosition(state.camera.matrixWorld);
     state.camera.getWorldDirection(cameraDir);
@@ -339,9 +426,17 @@ export class PickMarkLayer {
       screen,
     );
 
+    // A mark whose anchor the section view cut away is hidden, not merely
+    // drawn buried: what the section removed is not pickable (Fusion,
+    // SolidWorks). Decided before the unmoved-mark early return, so turning
+    // the section on or sliding it re-decides a still mark.
+    const visible =
+      !isBehindCamera(worldPos, cameraPos, cameraDir, scratch) &&
+      (this.clip === null || !isRemoved(this.clip, worldPos));
     const zoom = state.camera.zoom;
     if (
       slot.placed &&
+      visible === slot.visible &&
       Math.abs(slot.lastZoom - zoom) <= EPS &&
       Math.abs(slot.lastX - screen.x) <= EPS &&
       Math.abs(slot.lastY - screen.y) <= EPS
@@ -349,7 +444,6 @@ export class PickMarkLayer {
       return;
     }
 
-    const visible = !isBehindCamera(worldPos, cameraPos, cameraDir, scratch);
     if (visible !== slot.visible || !slot.placed) {
       slot.visible = visible;
       el.style.display = visible ? "block" : "none";

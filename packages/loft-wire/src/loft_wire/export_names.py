@@ -5,11 +5,14 @@ module from growing; the rule and its decision are unchanged.
 """
 
 import re
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from pydantic import StringConstraints
 
 from loft_wire.names import CLEAN_UNSAFE_NAME_CHARS
+
+if TYPE_CHECKING:
+    from loft_wire.features import ExportTreeRequest
 
 #: Upper bound for a document name carried on an export request (matches
 #: ``PartName`` / ``AssemblyName``, which is where these values come from).
@@ -54,3 +57,16 @@ def document_slug(name: str) -> str:
     for a part.
     """
     return re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-")
+
+
+def export_tree_filename(request: "ExportTreeRequest") -> str:
+    """Deterministic download filename for a tree export (Content-Disposition).
+
+    Named after the PART (``motor-mount-bracket.step``) when the request carries
+    the document name, so what lands in Downloads is what a vendor can read
+    (audit N4). Falls back to ``part-<id>.<format>`` when it does not — still
+    unique, never a collision. Byte-stable for identical requests either way
+    (determinism is a feature, RESEARCH §9).
+    """
+    slug = document_slug(request.name) if request.name is not None else ""
+    return f"{slug or f'part-{request.part_id}'}.{request.format}"

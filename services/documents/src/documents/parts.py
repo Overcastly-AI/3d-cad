@@ -387,9 +387,11 @@ async def update_part(
         and request.length_unit is None
         and request.materials is None
         and request.body_names is None
+        and request.appearances is None
     ):
         raise ValidationApiError(
-            "Provide at least one of name, length_unit, materials or body_names.",
+            "Provide at least one of name, length_unit, materials, body_names "
+            "or appearances.",
             code="empty_part_update",
         )
     part = await get_owned_part(session, owner_id, part_id, for_update=True)
@@ -420,6 +422,11 @@ async def update_part(
         part.body_names = [
             entry.model_dump(mode="json") for entry in request.body_names
         ] or None
+    if request.appearances is not None:
+        # Wholesale replacement, as body names: an empty list is stored NULL.
+        part.appearances = [
+            entry.model_dump(mode="json") for entry in request.appearances
+        ] or None
     part.tree_version += 1
     if request.materials is None and part.last_eval_tree_version is not None:
         # Carry the last-evaluate record FORWARD (feature-tree.md §4.4a) for a
@@ -428,7 +435,8 @@ async def update_part(
         # §U1). Letting the version bump mark the record stale would be a false
         # "unknown" — renaming a part would grey out its health — so the claim
         # follows the version it is still true of. A body rename is display
-        # metadata too (BODY-NAMES). A MATERIAL change is excluded
+        # metadata too (BODY-NAMES), and so is an
+        # appearance (APPEARANCE). A MATERIAL change is excluded
         # from that carry-forward on purpose: the evaluated mass is derived from
         # the material, so the recorded result really does describe a state that
         # no longer holds, and 'stale' is the honest verdict. EVERY other write

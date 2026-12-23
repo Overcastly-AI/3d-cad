@@ -57,7 +57,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { useRegisterArmedPick } from "./armedPicks";
 import { PickMark } from "./PickMark";
-import { pickMarkLayerCount } from "./pickMarkLayer";
+import { BUSY_MARKS, pickMarkLayerCount } from "./pickMarkLayer";
+import { useSectionStore } from "./sectionView";
 
 // r3f's catalogue is populated by `<Canvas>`, which needs a GPU. Booting the
 // root by hand is what lets the real component tree run in jsdom.
@@ -318,6 +319,51 @@ describe("the shared pick mark host", () => {
     }
   });
 
+  it("shows a busy pick's marks only near the cursor", async () => {
+    // Benchmark 2026-12, top-15 item 1: 100+ marks read as confetti. Above
+    // BUSY_MARKS a mark further than NEAR_CURSOR_PX from the pointer fades,
+    // and a pointer off the canvas shows none.
+    const harness = boot();
+    await mount(harness, PickMark, BUSY_MARKS + 6, 0.5);
+    const slotOf = (i: number) =>
+      document.querySelector(`[data-testid='face-${i}']`)?.parentElement;
+    const far = (i: number) => slotOf(i)?.dataset["pickFar"] === "true";
+    expect(far(0)).toBe(true);
+    // jsdom lays nothing out, so the host box is at 0,0 and the pointer's
+    // client point IS its canvas point: put it on the middle mark.
+    const middle = Math.floor((BUSY_MARKS + 6) / 2);
+    const at = /translate3d\(([-\d.]+)px,([-\d.]+)px/.exec(
+      slotOf(middle)?.style.transform ?? "",
+    );
+    expect(at).not.toBeNull();
+    await act(async () => {
+      harness.host.dispatchEvent(
+        new MouseEvent("pointermove", {
+          bubbles: true,
+          clientX: Number(at?.[1]),
+          clientY: Number(at?.[2]),
+        }),
+      );
+    });
+    expect(far(middle)).toBe(false);
+    expect(far(0)).toBe(true);
+    await act(async () => {
+      harness.host.dispatchEvent(new MouseEvent("pointerleave"));
+    });
+    expect(far(middle)).toBe(true);
+  });
+
+  it("never fades the marks of a sparse pick", async () => {
+    const harness = boot();
+    await mount(harness, PickMark, 4);
+    for (const i of [0, 1, 2, 3]) {
+      expect(
+        document.querySelector(`[data-testid='face-${i}']`)?.parentElement
+          ?.dataset["pickFar"],
+      ).toBeUndefined();
+    }
+  });
+
   it("follows a TRANSFORMED parent, not just the position prop", async () => {
     // The assembly mate overlay mounts its marks under
     // `<group position quaternion>` for the instance's pose. Reading the prop
@@ -366,6 +412,46 @@ describe("the shared pick mark host", () => {
       advance(performance.now(), false, state);
     });
     expect(slot()?.style.transform).not.toBe(before);
+  });
+
+  it("hides a mark the section view cut away, and shows it again when it goes off", async () => {
+    // SECTION VIEW: what the section removed is not pickable. A plane through
+    // the origin with normal +X removes x > 0.
+    const harness = boot();
+    await render(
+      harness,
+      <>
+        <PickMark position={[-2, 0, 0]} zIndexRange={[30, 10]}>
+          <PickNode shape="face" data-testid="kept" aria-label="Kept" />
+        </PickMark>
+        <PickMark position={[2, 0, 0]} zIndexRange={[30, 10]}>
+          <PickNode shape="face" data-testid="cut" aria-label="Cut" />
+        </PickMark>
+      </>,
+    );
+    const display = (id: string) =>
+      document.querySelector(`[data-testid='${id}']`)?.parentElement?.style
+        .display;
+    const frame = () =>
+      act(() => {
+        advance(performance.now(), false, harness.state());
+      });
+    expect(display("cut")).toBe("block");
+    try {
+      useSectionStore.setState({
+        active: true,
+        resolved: { point: [0, 0, 0], normal: [1, 0, 0] },
+      });
+      // The camera has not moved: the still-mark early return must not keep
+      // a cut mark showing.
+      frame();
+      expect(display("cut")).toBe("none");
+      expect(display("kept")).toBe("block");
+    } finally {
+      useSectionStore.setState({ active: false, resolved: null });
+    }
+    frame();
+    expect(display("cut")).toBe("block");
   });
 
   it("takes the host away when the last mark leaves", async () => {

@@ -42,6 +42,52 @@ async function waitForCube(page: Page): Promise<void> {
   });
 }
 
+test.describe("an open band menu owns its keys", () => {
+  test("Delete does not reach the selected feature behind the menu", async ({
+    page,
+  }) => {
+    const partId = await seedCubePart(page);
+    await page.goto(`/parts/${partId}`);
+    await waitForCube(page);
+    const deletes: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "DELETE") deletes.push(request.url());
+    });
+
+    await page.getByTestId("feature-select-1").click();
+    await page.getByTestId("create-more").click();
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("Backspace");
+    await expect(page.getByRole("menu")).toBeVisible();
+    await expect(page.getByTestId("feature-select-1")).toBeVisible();
+    expect(deletes).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+
+    // The control: with the menu shut, the same key does delete it.
+    await page.keyboard.press("Delete");
+    await expect(page.getByTestId("feature-select-1")).toHaveCount(0, {
+      timeout: 15_000,
+    });
+  });
+
+  test("Escape closes a menu whose rows are all disabled", async ({ page }) => {
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, "Empty");
+    await page.goto(`/parts/${part.id}`);
+    await page.getByTestId("inspect-more").click();
+    const rows = page.getByRole("menu").locator("button");
+    await expect(rows.first()).toBeVisible();
+    expect(await rows.count()).toBe(
+      await page.getByRole("menu").locator("button:disabled").count(),
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(page.getByTestId("inspect-more")).toBeFocused();
+  });
+});
+
 test.describe("the five most-used verbs have keys", () => {
   test("E R F C each open their editor, and K starts a sketch", async ({
     page,

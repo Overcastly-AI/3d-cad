@@ -4641,3 +4641,58 @@ extent and an absent `to_face` are not serialized. The kernel is
   intersection, build123d's default volume rule is off by about 5e-3 mm^3
   (the precise rule agrees with the analytic value to 1e-7), which is why the
   curved To Next test integrates with `BRepGProp` at 1e-9.
+
+## 32. Rule fillets and chamfers (FILLET-RULES, benchmark 2026-12 item 6)
+
+The `EdgeSelector` union (`loft_wire.edge_selectors`) gains two RULES and a
+tangent-chain flag, following Fusion 360's rule fillet and SolidWorks'
+FilletXpert and Tangent propagation. A rule is stored as the rule, never as
+the edges it found, and is resolved again on every rebuild
+(`geometry.kernel.edge_rules`).
+
+- **`between`**: every edge with one face in side `a` and the other in side
+  `b` (Fusion's "Between faces/features": ribs x floor, boss x wall).
+  **`feature_edges`**: every edge with a face in `source` (Fusion's "All
+  edges" of a feature). Both take `convexity` `all` / `concave` / `convex`
+  (Fusion's Topology option): the corner class is OCCT's own
+  `ChFi3d::DefineConnectType`, the one the blend builder orients a round by.
+  A tangent (smooth), seam or free edge is never taken.
+- **A side** is the faces of whole features plus picked planar faces. "The
+  faces of a feature" is the per-face provenance the viewport highlights a
+  selected feature with (§FINDINGS #9, `kernel.provenance`: the earliest
+  feature after which the face's supporting surface existed), read at the
+  rule's point in the tree. So what lights in the tree is what the rule
+  takes. A picked face stands for every face on its plane facing the same
+  way: ribs split the floor into five pieces and the floor is still one
+  side. It is resolved like every picked face (history name, then the
+  signature tiers); when no single face answers, its stored plane is used.
+  The enclosure needed the face form: the floor and the walls are one Shell
+  feature, and "ribs x Shell" also takes the 16 rib x wall corners and the
+  rib tops' wall edges (32 edges against the roots' 8,
+  `tests/test_edge_rules.py`).
+- **No edge is a warning, not an error.** A rule that finds nothing leaves
+  the body unchanged, the feature is `ok`, and `FeatureResult.warning`
+  carries `rule_no_edges` (the tree stays built, as Fusion keeps computing
+  past a rule that lost its faces). The old predicates and picks keep their
+  `no_fillet_edges` / `subshape_*` errors unchanged.
+- **Tangent chain.** OCCT rounds a tangent chain whatever edge list it is
+  given (ChFi3d contours; the kernel already expands picks to them,
+  `fillet_guard.tangent_chain`). Measured 2026-12-17 on OCCT 7.9: one edge of
+  a prism's top rim carries the round on across a kink of up to 5.70 deg and
+  stops at 5.75 deg, at r 0.3 and 2 alike: OCCT's angular tolerance is
+  0.1 rad. So `tangent_chain: true` (the dialog's default, as in SolidWorks)
+  puts the chain in the selection; `false` cannot stop a round at a tangent
+  vertex, and the dialog says so. Absent reads `false`: stored picks rebuild
+  exactly as before.
+- **Preview.** `POST /edge-preview` resolves a selector on the body before
+  the feature with the same resolver, attribution and names the feature
+  uses, and marks the edges the blend adds along a tangent chain as
+  `chained`, so a mis-pick that runs round a loop shows before Apply
+  (benchmark enclosure note 11).
+- Golden `fillet-rule-ribs-x-floor-enclosure-120x80x35-r0.5`: the enclosure
+  reduced to shell, ribs and bosses; one rule fillet takes exactly the 8
+  roots (closed-form volume, 0 error) and a fifth rib re-resolves to 10.
+- Limits: a pattern's copies are owned by the pattern (name the seed too);
+  a rule acts on the active body; a feature rule needs the provenance pass,
+  refused past `MAX_PROVENANCE_FACES` with `edge_rule_unavailable`; a face
+  side takes planar faces only.

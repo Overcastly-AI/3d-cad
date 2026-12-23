@@ -44,6 +44,7 @@ import { defaultChamferForm, defaultFilletForm } from "../../features/modify";
 import { defaultShellForm } from "../../features/shell";
 import { defaultDraftForm } from "../../features/draft";
 import { defaultHoleForm } from "../../features/hole";
+import { rememberedHoleSettings } from "../../features/holeSettings";
 import {
   preselectedEdges,
   preselectedFace,
@@ -55,7 +56,10 @@ import type { PickState } from "./usePickState";
 import type { EditorSeat } from "./useEditorSeat";
 import type { PickOverlays } from "./usePickOverlays";
 
-type FeatureOpenersParams = Pick<PartDocument, "lengthUnit" | "tree"> &
+type FeatureOpenersParams = Pick<
+  PartDocument,
+  "lengthUnit" | "tree" | "partId"
+> &
   Pick<PickState, "setHolePick" | "setHolePickError"> &
   Pick<
     EditorSeat,
@@ -64,6 +68,7 @@ type FeatureOpenersParams = Pick<PartDocument, "lengthUnit" | "tree"> &
   Pick<PickOverlays, "bodyFeatureId">;
 
 export function useFeatureOpeners({
+  partId,
   lengthUnit,
   tree,
   setHolePick,
@@ -247,9 +252,9 @@ export function useFeatureOpeners({
   // exist (canModify), so they mirror openCreatePattern's guard.
   // Both seed from the edges the cursor already has selected (UI-W3): picking
   // three edges and then choosing Fillet is how a modeller works, and until
-  // now that selection was thrown away at the door. A seeded editor opens in
-  // "pick" mode — the picks ARE the selector — and an empty one keeps the
-  // all-edges rule default.
+  // now that selection was thrown away at the door. Both open in "pick" mode
+  // (FILLET-RULES: edge pick is the default, as in Fusion 360 and SolidWorks;
+  // a rule is one click away), seeded with those picks when there are any.
   const openCreateFillet = useCallback(() => {
     const picked = preselectedEdges(
       usePreselectStore.getState(),
@@ -261,10 +266,7 @@ export function useFeatureOpeners({
     setEditor({
       kind: "fillet",
       mode: "create",
-      initial: {
-        ...defaultFilletForm(),
-        ...(picked.length > 0 ? { mode: "pick" as const } : {}),
-      },
+      initial: defaultFilletForm(),
       initialPicked: [...picked],
     });
   }, [bodyFeatureId]);
@@ -280,10 +282,7 @@ export function useFeatureOpeners({
     setEditor({
       kind: "chamfer",
       mode: "create",
-      initial: {
-        ...defaultChamferForm(),
-        ...(picked.length > 0 ? { mode: "pick" as const } : {}),
-      },
+      initial: defaultChamferForm(),
       initialPicked: [...picked],
     });
   }, [bodyFeatureId]);
@@ -347,11 +346,16 @@ export function useFeatureOpeners({
     setEditor({
       kind: "hole",
       mode: "create",
-      initial: defaultHoleForm(seed, lengthUnit),
+      // Reopens on the last hole written in this part (enclosure 7).
+      initial: defaultHoleForm(
+        seed,
+        lengthUnit,
+        rememberedHoleSettings(partId),
+      ),
     });
     setHolePickError(null);
     setHolePick(seed === null ? "face" : null);
-  }, [bodyFeatureId, lengthUnit]);
+  }, [bodyFeatureId, lengthUnit, partId]);
 
   // A mirror, like pattern/fillet/shell, reflects the current BODY about a
   // plane (no sketch profile) — it only needs a solid to exist (canModify), so

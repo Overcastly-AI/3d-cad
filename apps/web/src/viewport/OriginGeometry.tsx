@@ -82,6 +82,7 @@ import {
   usePartViewStore,
   type OriginAxisName,
 } from "./partView";
+import { NO_RAYCAST } from "./pickRaycast";
 
 /** Full sheet size (mm) when the part is empty — the picker's resting size. */
 const EMPTY_EXTENT_MM = 90;
@@ -183,7 +184,7 @@ function OriginPlane({
   const borderGeometry = usePositions(border);
   return (
     <group>
-      <mesh quaternion={quaternion} raycast={() => null}>
+      <mesh quaternion={quaternion} raycast={NO_RAYCAST}>
         <planeGeometry args={[extentMm, extentMm]} />
         <meshBasicMaterial
           color={sketch.planeFill}
@@ -197,7 +198,7 @@ function OriginPlane({
       <lineSegments
         geometry={borderGeometry}
         frustumCulled={false}
-        raycast={() => null}
+        raycast={NO_RAYCAST}
       >
         <lineBasicMaterial color={sketch.planeEdge} toneMapped={false} />
       </lineSegments>
@@ -283,7 +284,7 @@ function OriginMark({
       name={`origin-axis-${axis}`}
       geometry={geometry}
       frustumCulled={false}
-      raycast={() => null}
+      raycast={NO_RAYCAST}
       // DRAWN LAST, DELIBERATELY. A translucent object is sorted against the
       // other translucent objects by distance, and this mark sits at the world
       // origin — a near-tie with the camera-following ground grid. The tie
@@ -346,7 +347,7 @@ function OriginAxis({
       <lineSegments
         geometry={positiveGeometry}
         frustumCulled={false}
-        raycast={() => null}
+        raycast={NO_RAYCAST}
       >
         <lineBasicMaterial color={sketch.planeEdge} toneMapped={false} />
       </lineSegments>
@@ -355,7 +356,7 @@ function OriginAxis({
       <lineSegments
         geometry={negativeGeometry}
         frustumCulled={false}
-        raycast={() => null}
+        raycast={NO_RAYCAST}
         ref={(node) => node?.computeLineDistances()}
       >
         <lineDashedMaterial

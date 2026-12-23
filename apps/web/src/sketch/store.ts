@@ -98,9 +98,11 @@ import { mirrorAxisFor, toggleMirrorTarget, type MirrorAxis } from "./mirror";
 import { originIdentity } from "./origin";
 import { typedJoin, withNamedPointAt } from "./pointEntry";
 import type { DatumPlaneName, Point2D, SketchPlaneSpec } from "./plane";
+import { nextRequestNonce } from "./requestNonce";
 import { chainAfterResize, chainAngleReference, chainStep } from "./lineChain";
 import {
   applyPick,
+  boxSelection,
   toggleSelection,
   type PickMode,
   type SketchPick,
@@ -490,6 +492,12 @@ export interface SketchState {
    */
   selectAt: (point: Point2D, toleranceMm: number, mode?: PickMode) => void;
   /**
+   * BOX SELECT (benchmark 2026-12, bracket note 4): the entities a window or
+   * crossing box took. Replaces the selection, or with Shift/Ctrl held at the
+   * press ADDS to it, the same rule as a click (FB-14).
+   */
+  selectBox: (ids: readonly string[], add: boolean) => void;
+  /**
    * Toggle one exact pick into/out of the selection — the DOM fit-point
    * handles' path (a keyboard/pointer surface that names the pick directly,
    * rather than the coordinate raycast `selectAt` does). Stays a TOGGLE under
@@ -773,25 +781,6 @@ const rearmDimensionTool = (
         dimensionPlace: null,
         hint: null,
       };
-
-/**
- * The nonce every network request the store arms carries (trim/extend, offset,
- * mirror, fillet/chamfer). PartPage's effects fire once per NEW nonce and
- * remember the last one they served.
- *
- * ONE SEQUENCE FOR THE LIFE OF THE PAGE, NEVER DERIVED FROM THE LAST REQUEST
- * (helical-gear gaps G7 and G12). Each request used to be `previous.nonce + 1`,
- * and every success clears the request to null, so the next one started again
- * at 1: equal to the nonce the effect had just served, so it was dropped, and
- * `editBusy` stayed set with nothing in flight. The gear test's keyway saw it
- * as "Trim cut the circle top, then did nothing" and an Undo stuck on
- * "Finishing the last edit…": every second geometry edit of a session was lost.
- */
-let requestNonce = 0;
-const nextRequestNonce = (): number => {
-  requestNonce += 1;
-  return requestNonce;
-};
 
 /** Every action, over the recording `set` (never the raw one). */
 const createSketchState = (
@@ -1292,6 +1281,13 @@ const createSketchState = (
       hint: null,
     });
   },
+
+  selectBox: (ids, add) =>
+    set((state) => ({
+      selection: boxSelection(state.selection, ids, add),
+      selectedConstraint: null,
+      hint: null,
+    })),
 
   togglePick: (pick) =>
     set((state) => ({

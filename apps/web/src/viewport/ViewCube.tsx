@@ -51,7 +51,7 @@ import {
   useThree,
   type ThreeEvent,
 } from "@react-three/fiber";
-import { useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import type { Group } from "three";
 
 import { usePickArmed } from "./armedPicks";
@@ -104,7 +104,11 @@ function CubeBlock({
 /** Stable identity — a new object per render would re-style the canvas. */
 const YIELDED = { pointerEvents: "none" } as const;
 
-export function ViewCube() {
+/**
+ * Memoised: it takes no props, and a re-render of the page around it would
+ * hand its meshes new handlers, which redraws this canvas.
+ */
+export const ViewCube = memo(function ViewCube() {
   const requestDirection = useViewCommandStore(
     (state) => state.requestDirection,
   );
@@ -199,4 +203,4 @@ export function ViewCube() {
       </Canvas>
     </div>
   );
-}
+});

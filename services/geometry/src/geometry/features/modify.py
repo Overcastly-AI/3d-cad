@@ -9,12 +9,17 @@ them (mirror-semantics §4.3).
 
 import uuid
 
+from build123d import Edge
 from loft_wire.features import (
+    BetweenEdgesSelector,
     ChamferFeature,
     DraftFeature,
+    EdgeRuleSide,
     EdgeSelector,
     EvaluatedFeatureInput,
+    FeatureEdgesSelector,
     FeatureError,
+    FeatureWarning,
     FilletFeature,
     PickedEdgesSelector,
     ShellFeature,
@@ -48,7 +53,9 @@ from geometry.kernel import (
     select_edges,
     shell_body,
 )
+from geometry.kernel.edge_rules import RuleFaceSetUnavailableError
 from geometry.kernel.naming import OpHistory
+from geometry.kernel.provenance import attribute_faces
 from geometry.kernel.shell import offset_history
 
 
@@ -66,6 +73,75 @@ def _edges_target(
         return owner
     assert owner is not None, "callers gate on an active body"
     return owner
+
+
+def _select_edges(
+    selector: EdgeSelector,
+    body_id: uuid.UUID,
+    state: EvaluationState,
+    *,
+    empty_code: str,
+    chamfer: bool = False,
+) -> list[Edge] | FeatureError:
+    """The edges a fillet / chamfer takes on body *body_id*, or its typed error.
+
+    A RULE reads the per-face feature attribution at this point of the tree
+    (the faces the viewport lights for each feature), computed here and only
+    for a rule. A rule may come back EMPTY; the caller turns that into a
+    warning on an ok feature rather than an error.
+    """
+    body = state.bodies[body_id]
+    names = state.body_face_names(body_id)
+    owners: list[uuid.UUID | None] = []
+    if isinstance(selector, FeatureEdgesSelector | BetweenEdgesSelector) and any(
+        side.features for side in _rule_sides(selector)
+    ):
+        owners = attribute_faces(
+            body, state.provenance.freeze(), state.provenance.fingerprint_of
+        )
+    try:
+        return select_edges(
+            body,
+            selector,
+            tally=state.subshape_tally,
+            face_names=names,
+            owners=owners,
+            chamfer=chamfer,
+        )
+    except NoEdgesSelectedError as exc:
+        return FeatureError(code=empty_code, message=str(exc))
+    except RuleFaceSetUnavailableError as exc:
+        return FeatureError(code="edge_rule_unavailable", message=str(exc))
+    except SubshapeUnresolvedError as exc:
+        return FeatureError(code="subshape_unresolved", message=str(exc))
+    except SubshapeAmbiguousError as exc:
+        return FeatureError(code="subshape_ambiguous", message=str(exc))
+
+
+def _rule_sides(
+    selector: FeatureEdgesSelector | BetweenEdgesSelector,
+) -> list[EdgeRuleSide]:
+    if isinstance(selector, FeatureEdgesSelector):
+        return [selector.source]
+    return [selector.a, selector.b]
+
+
+def rule_no_edges_warning(verb: str) -> FeatureWarning:
+    """The ``rule_no_edges`` warning: the rule ran and found nothing to *verb*.
+
+    One wording for the feature and the dialog's preview."""
+    return FeatureWarning(
+        code="rule_no_edges",
+        message=(
+            f"This rule found no edge to {verb} on this rebuild, so the body is "
+            "unchanged. The features or faces it names may have been removed or "
+            "no longer meet; edit the rule or pick edges."
+        ),
+    )
+
+
+def _warn_no_rule_edges(state: EvaluationState, verb: str) -> None:
+    state.feature_warning = rule_no_edges_warning(verb)
 
 
 def _evaluate_fillet(
@@ -99,16 +175,13 @@ def _evaluate_fillet(
         return body_id
     active = state.bodies[body_id]
     names = state.body_face_names(body_id)
-    try:
-        edges = select_edges(
-            active, params.edges, tally=state.subshape_tally, face_names=names
-        )
-    except NoEdgesSelectedError as exc:
-        return FeatureError(code="no_fillet_edges", message=str(exc))
-    except SubshapeUnresolvedError as exc:
-        return FeatureError(code="subshape_unresolved", message=str(exc))
-    except SubshapeAmbiguousError as exc:
-        return FeatureError(code="subshape_ambiguous", message=str(exc))
+    edges = _select_edges(params.edges, body_id, state, empty_code="no_fillet_edges")
+    if isinstance(edges, FeatureError):
+        return edges
+    if not edges:
+        _warn_no_rule_edges(state, "round")
+        state.active_body_id = body_id
+        return None
 
     history, sources = OpHistory(), edge_sources(active, names, edges)
     try:
@@ -156,16 +229,15 @@ def _evaluate_chamfer(
         return body_id
     active = state.bodies[body_id]
     names = state.body_face_names(body_id)
-    try:
-        edges = select_edges(
-            active, params.edges, tally=state.subshape_tally, face_names=names
-        )
-    except NoEdgesSelectedError as exc:
-        return FeatureError(code="no_chamfer_edges", message=str(exc))
-    except SubshapeUnresolvedError as exc:
-        return FeatureError(code="subshape_unresolved", message=str(exc))
-    except SubshapeAmbiguousError as exc:
-        return FeatureError(code="subshape_ambiguous", message=str(exc))
+    edges = _select_edges(
+        params.edges, body_id, state, empty_code="no_chamfer_edges", chamfer=True
+    )
+    if isinstance(edges, FeatureError):
+        return edges
+    if not edges:
+        _warn_no_rule_edges(state, "bevel")
+        state.active_body_id = body_id
+        return None
 
     history, sources = OpHistory(), edge_sources(active, names, edges)
     try:

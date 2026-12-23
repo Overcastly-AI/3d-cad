@@ -2,11 +2,10 @@
  * THE SCENE HALF OF PICKMARK-OCCLUDE-1 — walk each edge's own polyline until a
  * point the BAND answers with is found, and publish that as the mark's seat.
  *
- * The decision is in `edgeMarkAnchor.ts`, which is pure. What is here is the
- * frame budget it has to respect, and that budget is the reason this was split
- * out of SEL-8 rather than smuggled into it: a hit-test per mark per frame is
- * the obvious way to write this and the obvious way to lose 60 fps on a part
- * with 21 edges.
+ * The decision is in `edgeMarkAnchor.ts`, which is pure. What is here is WHEN
+ * it runs: a hit-test per mark per frame is the obvious way to write this and
+ * the obvious way to lose 60 fps on a part with 21 edges, so the pass waits
+ * until the camera is still and never runs inside a rendered frame.
  *
  * ## The oracle is the BAND ITSELF, not a cheaper stand-in
  *
@@ -22,7 +21,7 @@
  * pointer will use a moment later. Whatever it answers, the mark cannot be
  * wrong about.
  *
- * ## What keeps it inside the budget
+ * ## What keeps it cheap
  *
  *  · **The mid-span first.** The convention is tried before anything else, so
  *    an edge whose mid-span is fine costs ONE hit-test and does not move.
@@ -39,7 +38,6 @@ import type { Vec3 } from "../api/measure";
 import { occtToScene, polylineAt } from "../measure/geometry";
 import {
   ANCHOR_END_INSET,
-  ANCHOR_FRAME_BUDGET,
   ANCHOR_SAMPLE_BUDGET,
   chooseAnchor,
   type EdgeAnchor,
@@ -81,8 +79,8 @@ const MARK_HALF_PX = 12;
  */
 const KEEP_OUT_QUANTUM_PX = 4;
 /**
- * Frames to wait, after the seats React COMMITTED match the ones this pass
- * published, before the stamp may say `settled`.
+ * ANIMATION frames to wait, after the seats React COMMITTED match the ones
+ * this pass published, before the stamp may say `settled`.
  *
  * `settled` is a claim about the SCREEN — specs read mark boxes the moment it
  * appears — and a published seat reaches the screen through three more hops:
@@ -92,9 +90,26 @@ const KEEP_OUT_QUANTUM_PX = 4;
  * `settled` while the measure mark for edge 18 was still drawn at its mid-span
  * fallback, 93 px from the seat the pass had already published; the next hover
  * frame moved it. Waiting for the commit is exact; the frames after it cover
- * the two hops this hook cannot observe, and cost ~50 ms once per settle.
+ * the two hops this hook cannot observe, and cost ~50 ms once per settle. They
+ * are not RENDERED frames for the edge pass: the mark layer asks for the one
+ * render a moved mark needs.
  */
 export const SEAT_CONFIRM_FRAMES = 3;
+
+/**
+ * How long the edges must have held still on screen before the seats are
+ * placed, in ms. Longer than a frame, so a moving camera never pays for seats
+ * its next frame throws away; short enough to be done before a hand that has
+ * stopped orbiting reaches a mark.
+ */
+export const SEAT_REST_MS = 50;
+
+/**
+ * How long one slice of the pass may hold the main thread, in ms: half a
+ * 60 fps frame. A slice always finishes the edge it started, and the next one
+ * is a new task, so input is answered in between.
+ */
+export const SEAT_SLICE_MS = 8;
 
 /**
  * The gauge chrome a mark must keep clear of: every element a gauge tags
@@ -514,14 +529,25 @@ function midSpanPlacement(edges: readonly EdgeMarkInput[]): EdgeMarkAnchor[] {
  * Where each edge's diamond belongs, recomputed when the camera or the offer
  * moves. With no oracle (`addressable` absent) every mark keeps its mid-span
  * and nothing is ever buried — the behaviour that predates this module.
+ *
+ * ## The pass runs at rest, BETWEEN rendered frames
+ *
+ * It used to run inside the frame callback, 24 hit-tests at a time, asking for
+ * another frame while it owed any. Placing a seat needs the camera and the
+ * geometry, not a drawing, so on the reference coupling every settle drew ~150
+ * identical frames, and an orbit paid for seats the next frame discarded. Now
+ * a rendered frame only checks whether the edges have moved on screen; once
+ * they have held still for `SEAT_REST_MS` the pass runs in tasks of
+ * `SEAT_SLICE_MS`, publishes ONCE, and draws nothing itself. While the camera
+ * moves the marks ride their edges at their last seats.
  */
 export function useEdgeMarkAnchors(
   edges: readonly EdgeMarkInput[],
   addressable?: AddressableAt,
 ): EdgeMarkAnchor[] {
   const camera = useThree((s) => s.camera);
-  const invalidate = useThree((s) => s.invalidate);
   const canvas = useThree((s) => s.gl.domElement);
+  const getState = useThree((s) => s.get);
 
   const ordinals = useMemo(() => edges.map((edge) => edge.index), [edges]);
   const fallback = useMemo(() => midSpanPlacement(edges), [edges]);
@@ -547,15 +573,11 @@ export function useEdgeMarkAnchors(
   const owed = useRef(0);
   /** The gauges on screen — see `GaugeKeepOuts`. */
   const keepOuts = useMemo(() => new GaugeKeepOuts(), []);
-  /** Round-robin position, deliberately NOT reset when the camera moves. */
-  const cursor = useRef(0);
   const working = useRef<EdgeMarkAnchor[]>(fallback);
   /** The input `working` was built for — see the reset in the frame. */
   const workingFor = useRef<readonly unknown[] | null>(null);
   /** The seats React last COMMITTED — see `SEAT_CONFIRM_FRAMES`. */
   const committed = useRef<readonly EdgeMarkAnchor[]>(fallback);
-  /** Frames since `committed` caught up with `published`. */
-  const confirmed = useRef(0);
   /** The other marks' seats and ranks — see `MarkCrowd`. */
   const crowd = useMemo(() => new MarkCrowd(), []);
   /** Re-passes spent on the current pose — see `MAX_CROWD_PASSES`. */
@@ -593,18 +615,25 @@ export function useEdgeMarkAnchors(
     };
   }, [canvas, addressable]);
 
-  useFrame((state) => {
-    const { width, height } = state.size;
-    // A gauge arrived, left or moved: every seat is owed a fresh answer.
-    // Gauges are read AFTER this frame (see `refreshAfterFrame`); a change
-    // re-owes every seat and asks for the frame that re-seats them.
-    if (addressable !== undefined) {
-      keepOuts.refreshAfterFrame(() => {
-        poseStamp.invalidate();
-        invalidate();
-      });
-    }
+  /** The oracle the current seats were judged by. */
+  const judgedBy = useRef<AddressableAt | undefined>(undefined);
+  /** The pending slice (timer) or confirm step (animation frame). */
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const confirming = useRef<number | null>(null);
 
+  const halt = () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    if (confirming.current !== null) cancelAnimationFrame(confirming.current);
+    timer.current = null;
+    confirming.current = null;
+  };
+
+  /**
+   * Owe every edge a fresh answer if the offer, the oracle, the gauges or the
+   * edges' place on screen has changed since the last look. Returns whether
+   * anything is newly owed.
+   */
+  const lookForMovement = (): boolean => {
     // The offer changed shape: start over rather than reading a stale
     // previous-anchor list against different polylines.
     // THE WORKING ARRAY MUST NEVER BE THE PUBLISHED ONE (board item #76).
@@ -624,52 +653,83 @@ export function useEdgeMarkAnchors(
     if (workingFor.current !== edges) {
       workingFor.current = edges;
       working.current = fallback.slice();
-      cursor.current = 0;
       poseStamp.invalidate();
     }
-
-    /*
-      QUANTISED, and that is not tidiness. `OrbitControls` damping decays
-      asymptotically, so the camera keeps changing by ever-smaller amounts
-      long after the orbit has visibly stopped — and since this callback asks
-      for a frame whenever it has work, an exact comparison makes the two feed
-      each other: every micro-change owes 21 fresh answers, the recompute
-      schedules the frame that produces the next micro-change, and the seats
-      never report settled. The stamp is taken ON SCREEN, in half-pixel cells
-      of the edges' projected ends and mid-spans (`seatPoseStamp.ts` says why
-      half a pixel is the bound): the matrix stamp it replaced, 1e-3 mm of
-      camera travel, re-owed the seats for ~100 more frames of damping tail
-      after the edges had stopped moving half a pixel.
-    */
-    if (poseStamp.update(probes, camera, width, height)) {
-      // A new pose owes every edge a fresh answer. The CURSOR is not reset:
-      // during a continuous orbit the camera changes every frame, and starting
-      // each pass at zero would mean only the first few edges were ever
-      // refreshed while the rest kept a pose-old seat indefinitely.
-      owed.current = edges.length;
-      confirmed.current = 0;
-      crowd.reset(fallback, working.current, camera, width, height, corners);
-      crowdPasses.current = 0;
-      movedInPass.current = false;
-      stampSeats("pending");
+    // A new oracle (a section switched on, a new band) may answer differently
+    // from the same camera.
+    if (judgedBy.current !== addressable) {
+      judgedBy.current = addressable;
+      poseStamp.invalidate();
     }
-    if (owed.current === 0 || edges.length === 0) {
-      // Settled only once the published seats are what is ON SCREEN.
-      if (
-        addressable !== undefined &&
-        (committed.current !== published.current ||
-          confirmed.current < SEAT_CONFIRM_FRAMES)
-      ) {
-        confirmed.current =
-          committed.current === published.current ? confirmed.current + 1 : 0;
-        stampSeats("pending");
-        invalidate();
-        return;
-      }
-      stampSeats("settled");
-      return;
-    }
+    // QUANTISED ON SCREEN, in half-pixel cells of the edges' projected ends
+    // and mid-spans: `seatPoseStamp.ts` says why that is the bound.
+    const { width, height } = getState().size;
+    if (!poseStamp.update(probes, camera, width, height)) return false;
+    owed.current = edges.length;
+    crowd.reset(fallback, working.current, camera, width, height, corners);
+    crowdPasses.current = 0;
+    movedInPass.current = false;
+    return true;
+  };
 
+  /** Place edge `i`'s mark against the current camera. */
+  const seatEdge = (i: number, oracle: AddressableAt) => {
+    const { width, height } = getState().size;
+    const polyline = (edges[i] as EdgeMarkInput).polyline;
+    const ordinal = ordinals[i] as number;
+    const start = occtToScene(polylineAt(polyline, 0));
+    const end = occtToScene(polylineAt(polyline, 1));
+    const anchor: EdgeAnchor = chooseAnchor(
+      (fraction) => {
+        const point = occtToScene(polylineAt(polyline, fraction));
+        // The cheap screen test first: a seat under a gauge is refused
+        // before it costs a raycast.
+        return keepOuts.clear(point, camera, canvas) && oracle(point, ordinal);
+      },
+      ANCHOR_SAMPLE_BUDGET,
+      ANCHOR_END_INSET,
+      (fraction) => {
+        const point = occtToScene(polylineAt(polyline, fraction));
+        return (
+          crowd.clear(i, point, camera, width, height) &&
+          (fraction === 0.5 ||
+            crowd.clearOfEnds(point, start, end, camera, width, height))
+        );
+      },
+      (fraction) =>
+        crowd.room(
+          i,
+          occtToScene(polylineAt(polyline, fraction)),
+          camera,
+          width,
+          height,
+        ),
+    );
+    const seat: EdgeMarkAnchor = {
+      position: occtToScene(polylineAt(polyline, anchor.at)),
+      buried: anchor.buried,
+    };
+    const before = working.current[i];
+    if (before === undefined || !samePlacement([before], [seat])) {
+      movedInPass.current = true;
+    }
+    working.current[i] = seat;
+    crowd.place(i, seat.position, seat.buried, camera, width, height);
+  };
+
+  /** Say `settled` once the published seats are what is ON SCREEN. */
+  const confirm = (frames: number) => {
+    confirming.current = requestAnimationFrame(() => {
+      confirming.current = null;
+      const seen = committed.current === published.current ? frames + 1 : 0;
+      if (seen < SEAT_CONFIRM_FRAMES) confirm(seen);
+      else stampSeats("settled");
+    });
+  };
+
+  /** One slice of the pass; it books the next one while any edge is owed. */
+  const slice = () => {
+    timer.current = null;
     if (addressable === undefined) {
       owed.current = 0;
       if (!samePlacement(published.current, fallback)) {
@@ -678,86 +738,82 @@ export function useEdgeMarkAnchors(
       }
       return;
     }
-
-    let spent = 0;
-    while (owed.current > 0 && spent < ANCHOR_FRAME_BUDGET) {
-      const i = cursor.current % edges.length;
-      cursor.current = (cursor.current + 1) % edges.length;
+    // The offer or the oracle may have changed since this slice was booked.
+    lookForMovement();
+    const deadline = performance.now() + SEAT_SLICE_MS;
+    while (owed.current > 0) {
+      seatEdge(edges.length - owed.current, addressable);
       owed.current -= 1;
-      const polyline = (edges[i] as EdgeMarkInput).polyline;
-      const ordinal = ordinals[i] as number;
-      const start = occtToScene(polylineAt(polyline, 0));
-      const end = occtToScene(polylineAt(polyline, 1));
-      const anchor: EdgeAnchor = chooseAnchor(
-        (fraction) => {
-          spent += 1;
-          const point = occtToScene(polylineAt(polyline, fraction));
-          // The cheap screen test first: a seat under a gauge is refused
-          // before it costs a raycast.
-          return (
-            keepOuts.clear(point, camera, canvas) && addressable(point, ordinal)
-          );
-        },
-        ANCHOR_SAMPLE_BUDGET,
-        ANCHOR_END_INSET,
-        (fraction) => {
-          const point = occtToScene(polylineAt(polyline, fraction));
-          return (
-            crowd.clear(i, point, camera, width, height) &&
-            (fraction === 0.5 ||
-              crowd.clearOfEnds(point, start, end, camera, width, height))
-          );
-        },
-        (fraction) =>
-          crowd.room(
-            i,
-            occtToScene(polylineAt(polyline, fraction)),
-            camera,
-            width,
-            height,
-          ),
-      );
-      const seat: EdgeMarkAnchor = {
-        position: occtToScene(polylineAt(polyline, anchor.at)),
-        buried: anchor.buried,
-      };
-      const before = working.current[i];
-      if (before === undefined || !samePlacement([before], [seat])) {
-        movedInPass.current = true;
+      // A mark that moved may have been the one a lower-ranked mark stepped
+      // around, or stepped INTO: when the pass was crowded at all, run it again
+      // so every mark is judged against its betters' final seats.
+      if (
+        owed.current === 0 &&
+        movedInPass.current &&
+        crowd.crowded &&
+        crowdPasses.current < MAX_CROWD_PASSES
+      ) {
+        crowdPasses.current += 1;
+        movedInPass.current = false;
+        crowd.crowded = false;
+        owed.current = edges.length;
       }
-      working.current[i] = seat;
-      crowd.place(i, seat.position, seat.buried, camera, width, height);
+      if (owed.current > 0 && performance.now() >= deadline) {
+        book(0);
+        return;
+      }
     }
-    // A mark that moved may have been the one a lower-ranked mark stepped
-    // around, or stepped INTO: when the pass was crowded at all, run it again
-    // so every mark is judged against its betters' final seats.
-    if (
-      owed.current === 0 &&
-      movedInPass.current &&
-      crowd.crowded &&
-      crowdPasses.current < MAX_CROWD_PASSES
-    ) {
-      crowdPasses.current += 1;
-      movedInPass.current = false;
-      crowd.crowded = false;
-      owed.current = edges.length;
-    }
-
     if (!samePlacement(published.current, working.current)) {
+      // The mark layer asks for the one render this needs.
       published.current = working.current.slice();
-      confirmed.current = 0;
       setAnchors(published.current);
+      confirm(0);
+    } else if (committed.current === published.current) {
+      // Nothing moved, so what is on screen is already right.
+      stampSeats("settled");
+    } else {
+      confirm(0);
     }
-    // ASK FOR ONE MORE FRAME, for two reasons that both end in a stale seat.
-    // (a) Work is carried across frames by the budget above, and with
-    // `frameloop="demand"` nothing else will schedule the frame that finishes
-    // it. (b) This callback is registered by an overlay that mounts BEFORE
-    // `CameraRig`, so within a frame it reads the camera the rig is about to
-    // move; on the LAST frame of a fit or an orbit the settled pose lands after
-    // this has run, and on a junction edge one pose of lag is the difference
-    // between the right edge and its neighbour. Either way the loop converges:
-    // once nothing is owed, the guard above returns before this line.
-    invalidate();
+  };
+
+  /** After a rendered frame: has anything the seats depend on moved? */
+  const look = () => {
+    // A gauge arrived, left or moved: every seat is owed a fresh answer.
+    if (addressable !== undefined && keepOuts.refresh()) poseStamp.invalidate();
+    if (lookForMovement()) book(SEAT_REST_MS);
+  };
+
+  // Through a ref: work booked before a re-render must run with the offer and
+  // the oracle of the render that is current when it fires.
+  const latest = useRef({ look, slice });
+  useLayoutEffect(() => {
+    latest.current = { look, slice };
+  });
+  const book = (delayMs: number) => {
+    halt();
+    stampSeats("pending");
+    timer.current = setTimeout(() => latest.current.slice(), delayMs);
+  };
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      halt();
+      // What was booked is gone with the timer: owe it again if we remount.
+      poseStamp.invalidate();
+    };
+  }, [poseStamp]);
+
+  // AFTER the frame, not in it: the camera rig and the gauges write their
+  // positions in frame callbacks of their own, which may run later than this
+  // one, and a camera's matrices are current only once the frame is drawn. A
+  // microtask runs when all of that has returned, so even a view that snaps in
+  // a single frame is seen.
+  useFrame(() => {
+    queueMicrotask(() => {
+      if (mounted.current) latest.current.look();
+    });
   });
 
   return anchors.length === edges.length ? anchors : fallback;

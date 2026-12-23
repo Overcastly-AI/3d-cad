@@ -306,3 +306,14 @@ export function replacementPick(
   }
   return first;
 }
+
+/** The selection after a box took `ids`: replaced, or added to (`add`). */
+export function boxSelection(
+  held: readonly SketchPick[],
+  ids: readonly string[],
+  add: boolean,
+): SketchPick[] {
+  const picks: SketchPick[] = ids.map((id) => ({ kind: "entity", id }));
+  if (!add) return picks;
+  return [...held.filter((h) => !picks.some((p) => samePick(p, h))), ...picks];
+}

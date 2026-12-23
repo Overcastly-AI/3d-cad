@@ -185,10 +185,13 @@ async function partWithBody(page: Page, name: string): Promise<Locator> {
   return fillet;
 }
 
-/** Real keyboard focus on `tool`: focus its right-hand neighbour, Shift+Tab. */
+/**
+ * Real keyboard focus on `tool`: focus its right-hand neighbour, then Left
+ * (the band is one Tab stop, walked with the arrows).
+ */
 async function keyboardFocus(neighbour: Locator, tool: Locator): Promise<void> {
   await neighbour.focus();
-  await neighbour.page().keyboard.press("Shift+Tab");
+  await neighbour.page().keyboard.press("ArrowLeft");
   await expect(tool).toBeFocused();
   expect(await tool.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
 }

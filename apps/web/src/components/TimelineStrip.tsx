@@ -59,7 +59,7 @@ import type {
 } from "../api/parts";
 import { featureTypeLabel } from "../features/featureLabels";
 import { usePrefetchIntent } from "../features/prefetch";
-import { projectionWarning } from "../features/subshapeResolution";
+import { featureWarning } from "../features/subshapeResolution";
 import {
   barSlotIndex,
   nearestSlotIndex,
@@ -371,7 +371,7 @@ export function TimelineStrip({
             const lost =
               index > slot
                 ? null
-                : projectionWarning(feature, resultById.get(feature.id));
+                : featureWarning(feature, resultById.get(feature.id));
             const rolledBack = index > slot;
             const suppressed =
               (feature.feature.suppressed ?? false) || status === "suppressed";

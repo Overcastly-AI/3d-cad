@@ -465,8 +465,9 @@ test("Cancel on a fillet edit restores its picks exactly and puts the timeline b
   await page.screenshot({
     path: `${SCREENSHOT_DIR}/fillet-edit-cancel-1280-${SHOT_TAG}.png`,
   });
-  await expect(page.getByTestId("fillet-edges")).toBeVisible();
-  await expect(page.getByTestId("selected-count")).toHaveCount(0);
+  await expect(page.getByTestId("selected-count")).toHaveText(
+    "No edges picked",
+  );
   await page.getByTestId("fillet-cancel").click();
   await expect(page.getByTestId("fillet-editor")).toHaveCount(0);
 

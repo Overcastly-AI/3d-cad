@@ -74,7 +74,6 @@ import {
   replacementPick,
   samePick,
   PICK_TOLERANCE_PX,
-  type SketchPick,
 } from "../sketch/pick";
 import { pickMark, type PickMarkKind } from "../sketch/pickMark";
 import { NEAR_MISS_MM, openEnds } from "../sketch/openEnds";
@@ -104,11 +103,15 @@ import {
   PointEntityInk,
   usePositionsGeometry,
 } from "./sketchInk";
-import { useSketchStore, type SketchState } from "../sketch/store";
+import { useSketchStore } from "../sketch/store";
 import { sketchFullyDefined } from "../sketch/solveFeedback";
 import { dragDraws, placesPoints, previewEntities } from "../sketch/tools";
 import { AdaptiveGrid } from "./AdaptiveGrid";
 import { usePointerHeld } from "./usePointerHeld";
+import { trackBoxDrag } from "./boxSelect";
+import { NO_RAYCAST } from "./pickRaycast";
+import { awaitingMirrorAxis, mirrorAxisCandidates } from "./mirrorAxis";
+import { entitiesInBox } from "./sketchBox";
 import type { SolvedSketchLayer } from "./solvedSketchLayer";
 export type { SolvedSketchLayer } from "./solvedSketchLayer";
 import { bluingRadiusMm, bluingWash } from "./bluingWash";
@@ -372,46 +375,6 @@ function DatumSheet({
   );
 }
 
-/** Is the sketcher waiting for the mirror's AXIS pick (its second phase)? */
-function awaitingMirrorAxis(state: SketchState): boolean {
-  return state.tool === "mirror" && state.mirror?.phase === "axis";
-}
-
-/**
- * THE candidate list for the mirror AXIS pick — one function, asked by both the
- * hover handler and the click handler, so the ghost can never promise a
- * reflection the click refuses to make.
- *
- * It includes the sketch's own frame (MIRROR-1). Mirroring a half-profile about
- * the centreline is the textbook symmetric part, and Fusion and Onshape both
- * mirror freely about the origin axes; here the frame was excluded at the pick,
- * so clicking the centreline did nothing and said nothing — a dead end with no
- * exit, and the one axis every sketch is guaranteed to have.
- *
- * `pickWithDatums` is the SAME seam the select tool picks through, taken with
- * no standing selection: drawn geometry wins wherever any is in range, and the
- * frame answers only where nothing drawn does. That ordering is load-bearing
- * rather than incidental — the idiomatic centreline is a construction line the
- * user drew ON an axis, and the axis lying invisibly under it must not steal a
- * click aimed at the line they can see.
- *
- * Only the AXIS phase asks. The TARGETS phase, and every other whole-curve tool
- * (trim/extend/offset/fillet/chamfer), still address drawn geometry only: the
- * frame is not theirs to cut, reflect or fillet.
- */
-function mirrorAxisCandidates(
-  state: SketchState,
-  at: Point2D,
-  toleranceMm: number,
-): SketchPick[] {
-  return pickWithDatums(
-    state.entities,
-    at,
-    toleranceMm,
-    datumFrame(state.datumFrameHalfMm),
-  );
-}
-
 /**
  * Invisible raycast target: pointer position + click-to-place (drawing
  * tools) or click-to-pick (select tool), in plane mm. Picking uses the RAW
@@ -560,6 +523,37 @@ function PointerCatcher({ basis }: { basis: PlaneBasis }) {
         notePressStart(e);
         strokeOpen.current = false;
         const store = useSketchStore.getState();
+        // BOX SELECT (benchmark 2026-12, bracket note 4): with the select
+        // tool, a left press on EMPTY sketch space starts a window (left to
+        // right: wholly inside) or crossing (right to left: touched) box, as
+        // SolidWorks and Fusion do. A press on geometry still picks it.
+        if (
+          store.tool === "select" &&
+          e.nativeEvent.button === 0 &&
+          !e.nativeEvent.altKey &&
+          e.nativeEvent.pointerType !== "touch" &&
+          pickWithDatums(
+            store.entities,
+            rawPlanePoint(e),
+            toleranceMm(e),
+            datumFrame(store.datumFrameHalfMm),
+            "replace",
+            store.selection,
+          ).length === 0
+        ) {
+          const add =
+            e.nativeEvent.shiftKey ||
+            e.nativeEvent.ctrlKey ||
+            e.nativeEvent.metaKey;
+          trackBoxDrag(e.nativeEvent, (drag, mode) => {
+            const canvas = gl.domElement.getBoundingClientRect();
+            const drawn = withoutDatums(useSketchStore.getState().entities);
+            const ids = entitiesInBox(drawn, basis, camera, canvas, drag, mode);
+            useSketchStore.getState().selectBox(ids, add);
+            invalidate();
+          });
+          return;
+        }
         // PRESS-DRAG-RELEASE (FB-15). The press places the first point, so the
         // rubber band follows the held pointer through the SAME `pending`
         // sequence the two-click path uses — one state machine, two gestures,
@@ -1297,9 +1291,6 @@ function DatumHandle({
     />
   );
 }
-
-/** r3f wants a raycast function, and this sheet must never eat a click. */
-const NO_RAYCAST = () => {};
 
 /**
  * LAYOUT BLUING — the dark ground the scribe reads against, laid on the face

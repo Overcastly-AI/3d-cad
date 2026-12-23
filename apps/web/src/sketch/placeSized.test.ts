@@ -119,4 +119,59 @@ describe("a typed closed profile", () => {
       store().constraints.filter((c) => c.kind === "coincident"),
     ).toHaveLength(4);
   });
+
+  it("four sides of 20 solve with no redundancy: the closing side is undimensioned (TYPED-RECT-OVERCONSTRAINED)", () => {
+    click({ x: 10, y: 0 });
+    for (let side = 0; side < 4; side++)
+      placeSized({ length: 20, angle: 90 }, {});
+    const [a, b, c, d] = lines();
+    const { constraints } = store();
+    const on = (id: string) =>
+      constraints
+        .filter((k) => k.kind !== "coincident")
+        .filter(
+          (k) =>
+            ("entity" in k && k.entity === id) ||
+            (k.kind === "angle" && (k.a === id || k.b === id)),
+        )
+        .map((k) => k.kind)
+        .sort();
+    // Three sides carry their length and their direction...
+    for (const side of [a, b, c]) {
+      expect(on(side!.id)).toEqual(["distance", expect.any(String)]);
+    }
+    // ...and the closing side carries neither: the coincident fixes it.
+    expect(on(d!.id)).toEqual([]);
+    // Counted: 4 lines x 4 = 16 unknowns; 4 corners x 2 + 3 sides x 2 = 14
+    // equations, every one independent, so 2 DOF (the square's position)
+    // remain and nothing is said twice. The old sketch said 18.
+    const unknowns = 4 * 4;
+    const equations = constraints.reduce(
+      (sum, k) => sum + (k.kind === "coincident" ? 2 : 1),
+      0,
+    );
+    expect(unknowns - equations).toBe(2);
+  });
+
+  it("keeps the closing side's length when another side was not typed", () => {
+    click({ x: 10, y: 0 });
+    placeSized({ length: 20, angle: 90 }, {});
+    placeSized({ length: 20, angle: 90 }, {});
+    // The third side is CLICKED, so it carries no length of its own.
+    const [a, b] = lines();
+    click({
+      x: b!.end.x + (a!.start.x - a!.end.x),
+      y: b!.end.y + (a!.start.y - a!.end.y),
+    });
+    placeSized({ length: 20, angle: 90 }, {});
+    expect(lines()).toHaveLength(4);
+    const closing = lines().at(-1)!;
+    expect(closing.end.x).toBeCloseTo(10, 9);
+    expect(closing.end.y).toBeCloseTo(0, 9);
+    expect(
+      store().constraints.some(
+        (k) => k.kind === "distance" && k.entity === closing.id,
+      ),
+    ).toBe(true);
+  });
 });

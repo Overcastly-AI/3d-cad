@@ -1,4 +1,3 @@
-import { ToolButton, ViewFitIcon } from "@loft/design";
 import { viewport } from "@loft/design/tokens";
 import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
@@ -27,9 +26,12 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { navigationControls, usePreferences } from "../settings/preferences";
 import { NavCue } from "../components/NavCue";
+import { SelectionFilterBar } from "../components/SelectionFilterBar";
 import { ViewBar } from "../components/ViewBar";
 import { VisibilityStamp } from "../components/VisibilityStamp";
 import { AdaptiveGrid } from "./AdaptiveGrid";
+import { useEdgePickStore } from "../features/edgePickStore";
+import { armedPickStore } from "./armedPicks";
 import { BenchBackdrop } from "./BenchBackdrop";
 import { cameraEaseStep } from "./cameraEase";
 import { publishViewQuaternion } from "./cameraOrientation";
@@ -60,15 +62,19 @@ import {
 import { groundShadowTexture } from "./groundShadow";
 import { ModelMesh, type BodyHighlight } from "./ModelMesh";
 import {
-  FIT_KEY,
   type FramedSketch,
   useSketchFitHotkey,
   useSketchFraming,
 } from "./useSketchFraming";
 import { OriginGeometry } from "./OriginGeometry";
 import { MateColumnStrip } from "./MateColumnStrip";
+import { SelectOtherMenu } from "./SelectOtherMenu";
+import { SelectionBox } from "./SelectionBox";
+import { SketchViewBar } from "./SketchViewBar";
+import { startPartBox } from "./boxSelect";
+import { useSelectionFilterKeys } from "./selectionFilter";
 import { ViewCube } from "./ViewCube";
-import { RenderProbe } from "./RenderProbe";
+import { RenderDemand } from "./RenderDemand";
 import {
   hiddenBodyCount,
   isolatedBodyLabel,
@@ -85,8 +91,8 @@ import {
 } from "./viewCommands";
 
 import {
-  BOOT_CAMERA_POSITION,
   CAMERA_FOV_DEG,
+  CANVAS_PROPS,
   EMPTY_RADIUS,
   FIT_FACTOR,
   ISO_DIR,
@@ -669,6 +675,11 @@ function CameraRig({
       // taken it by hand — the two ways a refit here would be a THEFT rather
       // than a courtesy.
       if (!owns || userMoved.current) return;
+      // Nor while a pick is ARMED: the modeller is aiming, and a pick that
+      // adds a chip grows the dialog, which used to re-frame the view under
+      // the second click (benchmark 2026-12, bracket note 11). Fusion and
+      // SolidWorks never move the camera because you picked something.
+      if (armedPickStore.getState().marks > 0) return;
       chromeFit.current = true;
       useViewCommandStore.getState().request("fit");
     };
@@ -748,6 +759,19 @@ function CameraRig({
     if (moved || justReleased) refitDue.current = true;
     if (!refitDue.current) return;
     if (handed || movedSinceProposal.current) return;
+    // NO RE-FRAME WHILE PICKING EDGES (benchmark 2026-12, bracket note 11). A
+    // fillet or chamfer preview appears with the FIRST pick, and its box joined
+    // to the body overran a zoomed-in frame, so the view pulled back and the
+    // second click, aimed from the old framing, took a different edge. That
+    // preview lies ON the edges the modeller just clicked, so it is in view by
+    // construction; the framing is theirs. (A pattern's copies are not, and
+    // keep their re-fit.) The debt is dropped, not held, so the camera does
+    // not lurch the moment the pick ends either.
+    const edgePick = useEdgePickStore.getState();
+    if (edgePick.active && edgePick.picking) {
+      refitDue.current = false;
+      return;
+    }
     // A pose is in flight: decide once it lands. Returning WITHOUT clearing
     // the debt is the point — the change was recorded above, so dropping it
     // here left a proposal that grew during any ease out of frame for good.
@@ -1091,62 +1115,6 @@ const ORBIT_BUTTONS: Record<
   },
 };
 
-/**
- * The sketcher's view rail: Fit, and only Fit (F-11).
- *
- * The part rail's frame, icon and key, SEATED BESIDE THE REFERENCE CUBE — not
- * on the part rail's bottom-centre seat, and that is measured, not taste. In
- * the part workspace a click on the canvas orbits or selects; in the sketcher
- * every click on the canvas DRAWS, so opaque chrome in the drawing field
- * steals drawing clicks. Bottom-centre is the worst place in that field: the
- * sketch rig parks the plane origin at the centre of the frame, so the plane's
- * -Y axis runs straight down into that seat. Measured at 1280x800: plane
- * (0, -55) mm projected to (640, 716) and `elementFromPoint` there returned
- * THIS button, so a line started on the axis became a Fit instead
- * (`constraints.spec` "laptop: the new glyphs stay usable" went red). The
- * cube's corner is already chrome and is off both axes, and the pair reads as
- * one instrument: orientation, and framing, side by side.
- *
- * It is not the part rail with buttons hidden: the named
- * snaps and the projection toggle are absent because the sketch rig holds the
- * view normal-on to the plane and in perspective (see `ProjectionRig`), and a
- * control that cannot do what it says is chrome that lies (mandate 3a-c). The
- * reference cube already carries orientation here (`AuthoringViewCube`).
- *
- * The label says "Fit sketch" because that is what it frames — the drawn
- * profile, not the model — and a verb must name what it does.
- */
-function SketchViewBar({ onFit }: { onFit: () => void }) {
-  return (
-    // The cube's own seat box (the tokens `ViewCube` is placed with), inert,
-    // so the bar can hang off its LEFT edge centred on the cube without a
-    // single new number. `!pointer-events-none` beats the HUD layer's
-    // `[&>*]:pointer-events-auto`: this box overlaps the cube and must never
-    // take a click meant for it.
-    <div className="!pointer-events-none absolute bottom-view-cube right-view-cube h-view-cube w-view-cube">
-      <div
-        data-testid="sketch-view-bar"
-        role="toolbar"
-        aria-label="Sketch view"
-        // Charged as chrome, so a fit frames the sketch clear of it
-        // (`fitFraming.ts`).
-        data-viewport-chrome="view-bar"
-        className="pointer-events-auto absolute right-full top-1/2 mr-2 flex -translate-y-1/2 items-stretch border border-hairline bg-anvil shadow-float"
-      >
-        <ToolButton
-          icon={<ViewFitIcon />}
-          label="Fit sketch"
-          caption="Frame everything drawn on this plane"
-          {...(FIT_KEY === null ? {} : { shortcut: FIT_KEY })}
-          tooltipSide="top"
-          data-testid="sketch-view-fit"
-          onClick={onFit}
-        />
-      </div>
-    </div>
-  );
-}
-
 export interface ViewportProps {
   glb?: ArrayBuffer | undefined;
   /** Extra scene content rendered inside the Canvas (e.g. the sketch layer). */
@@ -1253,6 +1221,8 @@ export function Viewport({
   groundShadow = true,
 }: ViewportProps) {
   const reducedMotion = useReducedMotion();
+  // The selection filter keys (X faces, E edges) while a pick is armed.
+  useSelectionFilterKeys();
   // The user's navigation preferences (#58) — orbit/pan/zoom sensitivity and
   // the scroll-direction flip, which is carried by the SIGN of `zoomSpeed`
   // (see `navigationControls`). Read here, applied to the one orbit rig that
@@ -1540,6 +1510,11 @@ export function Viewport({
     (event: ReactPointerEvent) => {
       const controls = orbitRef.current;
       if (controls === null) return;
+      // A left press on empty space while a pick takes a box draws the box.
+      if (rotateEnabled && startPartBox(event)) {
+        controls.mouseButtons = ORBIT_BUTTONS.drawing;
+        return;
+      }
       controls.mouseButtons = rotateEnabled
         ? ORBIT_BUTTONS.unlocked
         : event.altKey
@@ -1634,14 +1609,8 @@ export function Viewport({
         background: `radial-gradient(120% 85% at 50% 30%, ${viewport.atmosphere.horizon} 0%, ${viewport.background} 55%, ${viewport.atmosphere.abyss} 100%)`,
       }}
     >
-      <Canvas
-        className="!absolute inset-0"
-        frameloop="demand"
-        dpr={[1, 2]}
-        gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
-        camera={{ fov: CAMERA_FOV_DEG, position: BOOT_CAMERA_POSITION }}
-      >
-        <RenderProbe />
+      <Canvas className="!absolute inset-0" {...CANVAS_PROPS}>
+        <RenderDemand />
         {groundGrid ? (
           <AdaptiveGrid
             position={[0, -0.05, 0]}
@@ -1741,7 +1710,11 @@ export function Viewport({
         <OrbitControls
           ref={orbitRef}
           makeDefault
-          enableDamping={!reducedMotion}
+          // NO ORBIT INERTIA. The camera stops when the hand stops, as in
+          // Fusion 360, SolidWorks and Onshape: a coasting view moved the model
+          // under a click made just after a drag, and the click took whatever
+          // had drifted under the cursor (benchmark 2026-12, enclosure note 2).
+          enableDamping={false}
           // Always enabled — `enableRotate` gates the rotate MOVE handler as
           // well as the press, so the lock lives in `mouseButtons` instead
           // (see above), where it can move orbit to another button rather
@@ -1775,6 +1748,13 @@ export function Viewport({
             nothing unless a mate pick has published a column with more than one
             candidate, so it costs the part and drawing workspaces nothing. */}
         <MateColumnStrip />
+        {/* Select Other (Alt-click / click-and-hold while picking): draws
+            nothing until opened. */}
+        <SelectOtherMenu />
+        {/* Faces / edges / vertices filter, while a pick is armed. */}
+        <SelectionFilterBar />
+        {/* The box being dragged, window or crossing. */}
+        <SelectionBox />
         {viewNav ? <ViewCube /> : null}
         {viewNav ? <ViewBar /> : null}
         {sketchFitShown ? <SketchViewBar onFit={requestSketchFit} /> : null}

@@ -79,6 +79,7 @@ import {
   useFormulaSessionStore,
 } from "../../features/fieldFormulas";
 import { usePreselectStore } from "../../features/preselect";
+import { useHoleSettingsStore } from "../../features/holeSettings";
 import { pluginErrorSentence } from "../../features/customFeature";
 import type { EditorFormulas } from "./useEditorFormulas";
 import type { PartDocument } from "./usePartDocument";
@@ -154,6 +155,8 @@ export function useFeatureSubmit({
       isCreate: boolean,
       featureId: string | undefined,
       fallbackMessage: string,
+      /** Runs once the server has accepted the write, before the refresh. */
+      onSaved?: () => void,
     ) => {
       setEditorSaving(true);
       setEditorError(null);
@@ -194,6 +197,7 @@ export function useFeatureSubmit({
           // The reply carries the version the write PRODUCED: the staleness
           // denominator, in hand a full refetch before either cache has it.
           noteWrittenTreeVersion(response.tree_version);
+          onSaved?.();
           setSelectedFeatureId(response.feature.id);
           setLastSavedFeatureId(response.feature.id);
           setRebuildNoticeDismissed(false);
@@ -464,9 +468,12 @@ export function useFeatureSubmit({
         current.mode === "create",
         current.featureId,
         "The hole could not be saved.",
+        // The next new hole in this part opens on this one's size, depth and
+        // type (enclosure 7), once the server has taken it.
+        () => useHoleSettingsStore.getState().remember(partId, params),
       );
     },
-    [editor, features, runFeatureSave],
+    [editor, features, runFeatureSave, partId],
   );
 
   const submitDatum = useCallback(

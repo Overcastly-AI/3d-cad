@@ -9,6 +9,11 @@ export type PartResponse = components["schemas"]["PartResponse"];
 /** A body rename (BODY-NAMES), keyed by the id of the feature or plugin
  * member that created the body. */
 export type BodyName = components["schemas"]["BodyName"];
+/** A body's appearance (APPEARANCE): a named finish and its sRGB colour,
+ * keyed like a body rename. */
+export type BodyAppearance = components["schemas"]["BodyAppearance"];
+/** The named finishes, plus "custom". */
+export type AppearanceFinish = BodyAppearance["finish"];
 /** Document display unit — the single source is the generated contract. */
 export type LengthUnit = PartResponse["length_unit"];
 /**

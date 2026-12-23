@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Notice, NumberField } from "@loft/design";
 
+import { BandOverlay } from "../components/BandOverlay";
 import type { DrawingBomLine, ViewProjection } from "../api/drawings";
 import { Breadcrumb } from "../components/Breadcrumb";
 import { DimensionAuthorMenu } from "../components/DimensionAuthorMenu";
@@ -397,7 +398,7 @@ export function DrawingPage() {
             sketch strip's offset-plane idiom), so the Sheet actions stay one
             row above. Pre-layout only — a section is a lone-view sheet in v1. */}
         {sectionOpen && !hasLayout ? (
-          <div className="absolute left-3 top-full z-overlay mt-2">
+          <BandOverlay className="left-3">
             <SectionAuthorPanel
               datumPlanes={sectionDatumOptions}
               loadingDatums={sectionPartTreeQuery.isFetching}
@@ -406,7 +407,7 @@ export function DrawingPage() {
               busy={busy}
               error={sectionError}
             />
-          </div>
+          </BandOverlay>
         ) : null}
       </TopToolbar>
 

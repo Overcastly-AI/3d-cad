@@ -273,6 +273,16 @@ export function partVerbKey(id: PartVerbId): string | undefined {
 export const KEY_ISOLATE = "v";
 
 /**
+ * SELECTION FILTERS while a pick is armed (benchmark 2026-12, top-15 item 1):
+ * SolidWorks' X (faces) and E (edges). E is free then because every create
+ * verb is locked while a command is open; SolidWorks' V (vertices) is not
+ * bound, because V is body visibility here and stays live during a command.
+ * Read by `viewport/selectionFilter.ts`.
+ */
+export const KEY_FILTER_FACES = "x";
+export const KEY_FILTER_EDGES = "e";
+
+/**
  * Save a named version (LOFT-VERSIONS): Fusion's "Save" chord, which there
  * too asks for a description. The part workspace takes it, so the browser's
  * "Save page" never opens over a model.
@@ -305,6 +315,11 @@ export const CHORD_COPY_INSTANCE = `Ctrl+${KEY_COPY_INSTANCE.toUpperCase()}`;
  * accessible name where a user meets it.
  */
 export const KEY_REORDER_EARLIER = "ArrowUp";
+/**
+ * Delete the selected feature (tree row or timeline chip), as in Fusion 360.
+ * Backspace does the same, for keyboards with no Delete key.
+ */
+export const KEY_DELETE_FEATURE = "Delete";
 export const KEY_REORDER_LATER = "ArrowDown";
 
 /** How the sheet prints an arrow the handler names by its `event.key`. */
@@ -430,6 +445,29 @@ export function shortcutGroups(): ShortcutGroup[] {
       ],
     },
     {
+      title: "Picking",
+      note: "While a command asks for faces and edges in the viewport.",
+      shortcuts: [
+        {
+          keys: KEY_FILTER_FACES.toUpperCase(),
+          action: "Faces filter on or off",
+        },
+        {
+          keys: KEY_FILTER_EDGES.toUpperCase(),
+          action: "Edges filter on or off",
+        },
+        {
+          keys: "Alt+click",
+          action: "Select Other: everything under the cursor",
+        },
+        {
+          keys: "Drag",
+          action: "Box select",
+          when: "from empty space; left to right takes what is inside, right to left what it crosses",
+        },
+      ],
+    },
+    {
       title: "Assembly",
       note: "In an assembly workspace, with a component selected.",
       shortcuts: [
@@ -450,14 +488,13 @@ export function shortcutGroups(): ShortcutGroup[] {
       title: "Feature tree",
       note: "With a row selected. The row's number is also a drag handle.",
       shortcuts: [
+        // The two arrows share a row so Delete fits the 1280x800 card.
         {
-          keys: `Alt+${ARROW_GLYPH[KEY_REORDER_EARLIER]}`,
-          action: "Move the feature earlier in the build",
+          keys: `Alt+${ARROW_GLYPH[KEY_REORDER_EARLIER]}/${ARROW_GLYPH[KEY_REORDER_LATER]}`,
+          action: "Move the feature earlier or later in the build",
         },
-        {
-          keys: `Alt+${ARROW_GLYPH[KEY_REORDER_LATER]}`,
-          action: "Move it later",
-        },
+        // The confirm names the dependents itself when there are any.
+        { keys: KEY_DELETE_FEATURE, action: "Delete the feature" },
       ],
     },
     {
