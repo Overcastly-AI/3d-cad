@@ -1176,6 +1176,12 @@
             ],
             "description": "Content address of the previewed part's mesh (every body), fetched like any body mesh; null when the blend was not built",
             "title": "Mesh Glb Id"
+          },
+          "too_large": {
+            "default": false,
+            "description": "``error`` is that ``size_mm`` does not fit beside a picked edge, so a smaller one may build",
+            "title": "Too Large",
+            "type": "boolean"
           }
         },
         "title": "BlendPreviewResult",

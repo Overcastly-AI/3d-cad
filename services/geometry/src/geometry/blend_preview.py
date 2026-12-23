@@ -39,7 +39,9 @@ from geometry.features.state import INVALID_BODY_MESSAGE
 from geometry.features.tree import TreeEvaluation, snapshot_shape, tree_has_twist
 from geometry.kernel import (
     ChamferError,
+    ChamferSizeError,
     FilletError,
+    FilletSizeError,
     chamfer_body,
     fillet_body,
     tessellate_glb,
@@ -104,7 +106,9 @@ def _build(
         return BlendPreviewResult(error=str(exc))
     except (FilletError, ChamferError) as exc:
         return BlendPreviewResult(
-            error=str(exc), failed_edges=_failing_edges(body, chosen, request)
+            error=str(exc),
+            too_large=isinstance(exc, FilletSizeError | ChamferSizeError),
+            failed_edges=_failing_edges(body, chosen, request),
         )
     worked_on = body if history.worked_on is None else history.worked_on
     if not new_geometry_is_valid(blended, [worked_on]):

@@ -137,6 +137,11 @@ class BlendPreviewResult(BaseModel):
         description="Why the blend cannot be built: the message the feature's "
         "error (or a rule's no-edge warning) would carry",
     )
+    too_large: bool = Field(
+        default=False,
+        description="``error`` is that ``size_mm`` does not fit beside a picked "
+        "edge, so a smaller one may build",
+    )
     failed_edges: list[int] = Field(
         default_factory=list[int],
         description="When the kernel can tell: the edges that fail, as "

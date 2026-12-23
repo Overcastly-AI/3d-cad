@@ -40,7 +40,6 @@ from geometry.kernel.fillet_guard import (
 )
 from geometry.kernel.fillet_isolation import (
     BlendCrashed,
-    BlendFailed,
     BlendTimedOut,
     needs_isolation,
     run_isolated,
@@ -55,6 +54,17 @@ from geometry.kernel.types import BodyShape
 class ChamferError(RuntimeError):
     """The OCCT chamfer failed or produced an unsupported result (e.g. a
     distance too large for the local geometry, self-intersecting the body)."""
+
+
+class ChamferSizeError(ChamferError):
+    """The chamfer does not fit the faces beside a picked edge: OCCT could not build
+    it, or built it by merging or severing a lump."""
+
+    def __init__(self, distance_mm: float) -> None:
+        super().__init__(
+            f"The {distance_mm:g} mm distance does not fit next to a picked edge. "
+            "Try a smaller distance."
+        )
 
 
 class ChamferTimeoutError(ChamferError):
@@ -138,16 +148,12 @@ def chamfer_body(
         turning = chain_turns(body, edges, chamfer=True)
         if turning is not None:
             raise ChamferError(
-                "Chamfer failed in the kernel: the tangent chain of the picked "
+                "The tangent chain of the picked "
                 f"edges ({turning} edges) turns from convex to concave, and one "
                 "chamfer cannot bevel through that turn. The body is left as it "
                 "was."
             ) from exc
-        cause = exc.args[0] if isinstance(exc, BlendFailed) else type(exc).__name__
-        raise ChamferError(
-            f"Chamfer failed in the kernel ({cause}); the distance "
-            f"({distance_mm} mm) may be too large for an adjacent face."
-        ) from exc
+        raise ChamferSizeError(distance_mm) from exc
     if history is not None:
         # Report against the CALLER's edges (the names were taken on those),
         # and say which copy the result was built on (names re-anchor on it).
@@ -158,11 +164,7 @@ def chamfer_body(
         history.worked_on = work
 
     if len(solids) != lump_count:
-        raise ChamferError(
-            f"Chamfer produced {len(solids)} lumps from a {lump_count}-lump body "
-            "(it merged or severed a lump); the distance may be too large for an "
-            "adjacent face (design §7.6 / §MB-4)."
-        )
+        raise ChamferSizeError(distance_mm)
     # clean() removes redundant seam faces/edges the operation can leave behind,
     # keeping topology counts meaningful (and golden-assertable). k==1 returns a
     # bare cleaned Solid (byte-identical); a multi-lump body reassembles in the

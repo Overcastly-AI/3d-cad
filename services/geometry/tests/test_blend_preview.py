@@ -11,21 +11,25 @@ it untouched.
 # pyright: reportUnknownArgumentType=false, reportUnknownVariableType=false
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
 import pytest
+from geometry import blend_preview
 from geometry.blend_preview import evaluate_blend_preview
 from geometry.edge_preview import evaluate_edge_preview
 from geometry.features import evaluate_tree
 from geometry.kernel.edges import edge_signature_dto
 from geometry.mesh_store import fetch_mesh_glb
+from geometry.overlay import evaluate_overlay
 from loft_wire.edge_preview import (
     BlendPreviewRequest,
     BlendPreviewResult,
     EdgePreviewRequest,
 )
 from loft_wire.features import EvaluateTreeRequest
+from loft_wire.overlay import OverlayRequest
 
 GOLDENS = Path(__file__).resolve().parent.parent / "goldens"
 RIBS = "fillet-rule-ribs-x-floor-enclosure-120x80x35-r0.5"
@@ -211,13 +215,26 @@ def test_each_tangent_edge_belongs_to_the_pick_that_reaches_it() -> None:
         assert [row.is_pick for row in rows].count(True) == 1
 
 
+def test_a_chamfer_too_large_is_said_in_the_engineers_words() -> None:
+    tree = _step_block()
+    preview = _preview(tree, _picks(tree, NOSE), 12.5, chamfer=True)
+    assert preview.too_large
+    assert preview.error == (
+        "The 12.5 mm distance does not fit next to a picked edge. "
+        "Try a smaller distance."
+    )
+
+
 def test_a_radius_too_large_names_the_edge_that_fails() -> None:
     """R12 fits the step's root (20 up, 20 out) but not the 10 tall nose."""
     tree = _step_block()
     edges = _picks(tree, ROOT, NOSE)
     preview = _preview(tree, edges, 12.0)
     assert preview.mesh_glb_id is None and preview.faces == []
-    assert preview.error is not None and "Fillet failed" in preview.error
+    assert preview.too_large
+    assert preview.error == (
+        "The 12 mm radius does not fit next to a picked edge. Try a smaller radius."
+    )
     rows = evaluate_edge_preview(
         EdgePreviewRequest.model_validate({"tree": tree, "edges": edges})
     ).edges
@@ -308,3 +325,143 @@ def test_a_second_body_stays_in_the_previewed_part() -> None:
     assert preview.mesh_glb_id == built.mesh_glb_id
     [face] = preview.faces
     assert face.corner == "convex"
+
+
+def _id(n: int) -> str:
+    return f"00000000-0000-0000-0000-0000000f4{n:03d}"
+
+
+def _box(
+    n: int, x0: float, y0: float, x1: float, y1: float, height: float, **extrude: Any
+) -> list[dict[str, Any]]:
+    """Features *n* and *n + 1*: a rectangle on XY and its extrude."""
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    lines = [
+        {
+            "id": f"l{i}",
+            "kind": "line",
+            "start": {"x": corners[i][0], "y": corners[i][1]},
+            "end": {"x": corners[(i + 1) % 4][0], "y": corners[(i + 1) % 4][1]},
+        }
+        for i in range(4)
+    ]
+    plane = {"kind": "datum_plane", "plane": "XY"}
+    sketch = {"plane": plane, "entities": lines, "constraints": []}
+    params = {
+        "profile": {"kind": "feature", "feature_id": _id(n)},
+        "distance_mm": height,
+        "operation": "add",
+        **extrude,
+    }
+    return [
+        {"id": _id(n), "feature": {"type": "sketch", "version": 1, "params": sketch}},
+        {
+            "id": _id(n + 1),
+            "feature": {"type": "extrude", "version": 1, "params": params},
+        },
+    ]
+
+
+def _touching_bodies() -> dict[str, Any]:
+    """Body A, a 20 mm cube with a pocket through the middle of its x = 20 top
+    edge; body B, ACTIVE, a wider block standing against that face. A's 8 mm
+    edge at (20, 4, 20) lies along B's 40 mm one, so B matches it too, less
+    certainly: the case where "the first body it resolves on" is the wrong one."""
+    return {
+        "part_id": _id(0),
+        "tree_version": 1,
+        "features": [
+            *_box(1, 0, 0, 20, 20, 20),
+            *_box(3, 15, 8, 20, 12, 20, operation="cut"),
+            *_box(5, 15, 8, 20, 12, 15),
+            *_box(7, 20, -10, 60, 30, 20, merge=False),
+        ],
+    }
+
+
+def _overlay_picks(tree: dict[str, Any], *wanted: tuple[Any, float]) -> Any:
+    """The picks the viewport makes: the overlay's own edge at each
+    (midpoint, length)."""
+    overlay = evaluate_overlay(OverlayRequest.model_validate({"tree": tree}))
+    refs: list[dict[str, Any]] = []
+    for mid, length in wanted:
+        [signature] = [
+            e.signature
+            for e in overlay.edges
+            if abs(e.signature.length_mm - length) < 1e-6
+            and (e.signature.midpoint.x, e.signature.midpoint.y, e.signature.midpoint.z)
+            == pytest.approx(mid, abs=1e-6)
+        ]
+        refs.append(
+            {
+                "kind": "subshape",
+                "feature_id": tree["features"][-1]["id"],
+                "subshape_type": "edge",
+                "selector": {
+                    "selector_version": 1,
+                    "signature": signature.model_dump(mode="json"),
+                },
+            }
+        )
+    return {"kind": "edges", "refs": refs}
+
+
+def _create(tree: dict[str, Any], edges: Any, size: float, *, chamfer: bool) -> Any:
+    """The tree with the feature Create would append, evaluated."""
+    key = "distance_mm" if chamfer else "radius_mm"
+    feature = {
+        "id": _id(99),
+        "feature": {
+            "type": "chamfer" if chamfer else "fillet",
+            "version": 1,
+            "params": {key: size, "edges": edges},
+        },
+    }
+    return evaluate_tree(
+        EvaluateTreeRequest.model_validate(
+            {**tree, "features": [*tree["features"], feature]}
+        )
+    )
+
+
+@pytest.mark.parametrize("chamfer", [False, True], ids=["fillet", "chamfer"])
+def test_the_preview_blends_the_body_create_blends(
+    chamfer: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tree = _touching_bodies()
+    edges = _overlay_picks(tree, ((20.0, 4.0, 20.0), 8.0))
+    volumes: list[float] = []
+    tessellate = blend_preview.tessellate_glb
+
+    def weigh(shape: Any, *args: Any, **kwargs: Any) -> Any:
+        volumes.append(shape.volume)
+        return tessellate(shape, *args, **kwargs)
+
+    monkeypatch.setattr(blend_preview, "tessellate_glb", weigh)
+    preview = _preview(tree, edges, 2.0, chamfer=chamfer)
+    built = _create(tree, edges, 2.0, chamfer=chamfer)
+    assert preview.error is None
+    # A alone is cut, by the closed form; B keeps its 32 000 mm3.
+    corner = 2.0 if chamfer else 4.0 - math.pi
+    first, second = (body.volume for body in built.bodies.values())
+    assert first == pytest.approx(7900.0 - 8.0 * corner)
+    assert second == pytest.approx(32000.0)
+    assert volumes == [pytest.approx(first + second)]
+    assert preview.mesh_glb_id == built.result.mesh_glb_id
+
+
+@pytest.mark.parametrize("chamfer", [False, True], ids=["fillet", "chamfer"])
+def test_picks_on_two_bodies_are_refused_as_create_refuses_them(chamfer: bool) -> None:
+    tree = _touching_bodies()
+    edges = _overlay_picks(tree, ((20.0, 4.0, 20.0), 8.0), ((60.0, 10.0, 20.0), 40.0))
+    error = _create(tree, edges, 2.0, chamfer=chamfer).result.features[-1].error
+    assert error is not None and error.code == "subshapes_on_several_bodies"
+    preview = _preview(tree, edges, 2.0, chamfer=chamfer)
+    assert preview.mesh_glb_id is None
+    assert preview.error == error.message
+    listed = evaluate_edge_preview(
+        EdgePreviewRequest.model_validate(
+            {"tree": tree, "edges": edges, "chamfer": chamfer}
+        )
+    )
+    assert listed.error == error.message

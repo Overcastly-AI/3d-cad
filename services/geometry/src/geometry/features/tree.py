@@ -62,6 +62,7 @@ from geometry.kernel.healing import body_is_valid
 from geometry.kernel.lumps import lump_count
 from geometry.kernel.naming import BodyNames
 from geometry.kernel.provenance import FaceProvenance, FaceProvenanceRecorder
+from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
 from geometry.kernel.types import BodyShape
 from geometry.mesh_store import store_mesh_glb
@@ -200,8 +201,11 @@ class TreeEvaluation:
     #: hand-built evaluation (tests), which reads as an empty history.
     provenance_recorder: FaceProvenanceRecorder | None = None
     #: The history-based face names of every body (DESIGN-INTENT-REFS), the same
-    #: objects the evaluator state holds. Read through :meth:`face_names`.
-    topo_names: list[BodyNames] = field(default_factory=list[BodyNames])
+    #: objects the evaluator state holds, by base feature id. Read through
+    #: :meth:`face_names` / :meth:`body_face_names`.
+    topo_names: dict[uuid.UUID, BodyNames] = field(
+        default_factory=dict[uuid.UUID, BodyNames]
+    )
     #: The last-good bodies by base feature id, tree-ordered (the same objects
     #: the evaluator state holds; empty when the body set was invalidated). The
     #: cut list measures each one (:mod:`geometry.body_extents`).
@@ -211,6 +215,23 @@ class TreeEvaluation:
     #: The body a predicate fillet / chamfer appended at the tip would modify
     #: (the build's ``state.active_body_id``); ``None`` without a body.
     active_body_id: uuid.UUID | None = None
+    _bounds: dict[uuid.UUID, Bounds] = field(
+        default_factory=dict[uuid.UUID, Bounds], repr=False
+    )
+
+    def body_face_names(self, body_id: uuid.UUID) -> list[str | None]:
+        """Body *body_id*'s face names, as the build's own state reads them
+        (:meth:`EvaluationState.body_face_names`)."""
+        body = self.bodies[body_id]
+        names = self.topo_names.get(body_id)
+        return [None] * len(body.faces()) if names is None else names.face_names(body)
+
+    def body_bounds(self, body_id: uuid.UUID) -> Bounds:
+        """Body *body_id*'s box, taken once per evaluation."""
+        held = self._bounds.get(body_id)
+        if held is None:
+            held = self._bounds[body_id] = shape_bounds(self.bodies[body_id])
+        return held
 
     def face_names(self, body: BodyShape | None = None) -> list[str | None]:
         """The name of each face of *body* (default :attr:`body`, or one of
@@ -221,7 +242,7 @@ class TreeEvaluation:
             return []
         out: list[str | None] = []
         for face in body.faces():
-            names = (n.name_of(face) for n in self.topo_names)
+            names = (n.name_of(face) for n in self.topo_names.values())
             out.append(next((name for name in names if name is not None), None))
         return out
 
@@ -1229,7 +1250,7 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
         unfold_body=state.sheet_metal_unfold_body,
         datum_planes=dict(state.datum_planes),
         provenance_recorder=state.provenance,
-        topo_names=list(state.topo_names.values()),
+        topo_names=dict(state.topo_names),
         bodies={} if body_invalidated else dict(state.bodies),
         active_body_id=None if body_invalidated else state.active_body_id,
     )

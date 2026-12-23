@@ -1416,6 +1416,12 @@ export interface components {
              * @description Content address of the previewed part's mesh (every body), fetched like any body mesh; null when the blend was not built
              */
             mesh_glb_id?: string | null;
+            /**
+             * Too Large
+             * @description ``error`` is that ``size_mm`` does not fit beside a picked edge, so a smaller one may build
+             * @default false
+             */
+            too_large: boolean;
         };
         /**
          * BodyAppearance

@@ -23,12 +23,13 @@ from loft_wire.features import (
     BetweenEdgesSelector,
     EdgeSelector,
     FeatureEdgesSelector,
+    FeatureError,
     PickedEdgesSelector,
 )
 
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
-from geometry.features.modify import rule_no_edges_warning
+from geometry.features.modify import edges_target, rule_no_edges_warning
 from geometry.features.tree import TreeEvaluation
 from geometry.kernel import (
     NoEdgesSelectedError,
@@ -47,9 +48,16 @@ from geometry.kernel.fillet_guard import tangent_contours
 from geometry.kernel.overlay import edge_polyline
 from geometry.kernel.types import BodyShape
 
+
+class SelectionRefusedError(Exception):
+    """The picks name no one body (they lie on several, or match several equally
+    well): carries the message the feature's own error would."""
+
+
 #: What :func:`select_on_target` raises when a selector cannot be resolved: the
 #: messages the feature's own error would carry.
 SELECTION_ERRORS = (
+    SelectionRefusedError,
     NoEdgesSelectedError,
     SubshapeUnresolvedError,
     SubshapeAmbiguousError,
@@ -150,35 +158,21 @@ def select_on_target(
 ) -> tuple[BodyShape, list[Edge]]:
     """The body the feature would modify, and the edges *selector* takes on it.
 
-    As the build does (``geometry.features.modify._edges_target``): a rule or
-    predicate acts on the ACTIVE body of a multi-body part, and picked edges on
-    the body that owns them, which here is the first body (active first, then
-    tree order) on which every pick resolves. A single-body part has one
-    candidate. Raises the last candidate's resolution error when none takes.
+    The body is the build's own answer
+    (:func:`geometry.features.modify.edges_target`), so a preview blends the
+    body Create would. Raises :data:`SELECTION_ERRORS`, among them
+    :class:`SelectionRefusedError` with the feature's message when the picks
+    name no one body.
     """
-    bodies = evaluation.bodies
-    whole = evaluation.body
-    assert whole is not None, "callers gate on a body"
-    active = evaluation.active_body_id
-    if len(bodies) <= 1 or active is None or active not in bodies:
-        candidates = [whole]
-    elif isinstance(selector, PickedEdgesSelector):
-        candidates = [bodies[active], *(b for k, b in bodies.items() if k != active)]
-    else:
-        candidates = [bodies[active]]
+    owner = edges_target(selector, evaluation)
+    if isinstance(owner, FeatureError):
+        raise SelectionRefusedError(owner.message)
+    body = evaluation.bodies[owner]
     is_rule = isinstance(selector, FeatureEdgesSelector | BetweenEdgesSelector)
-    for position, body in enumerate(candidates):
-        try:
-            chosen = select_edges(
-                body,
-                selector,
-                face_names=evaluation.face_names(body),
-                owners=evaluation.face_owners(body) if is_rule else (),
-                chamfer=chamfer,
-            )
-        except (SubshapeUnresolvedError, SubshapeAmbiguousError):
-            if position == len(candidates) - 1:
-                raise
-            continue
-        return body, chosen
-    raise AssertionError("unreachable: the last candidate returns or raises")
+    return body, select_edges(
+        body,
+        selector,
+        face_names=evaluation.body_face_names(owner),
+        owners=evaluation.face_owners(body) if is_rule else (),
+        chamfer=chamfer,
+    )
