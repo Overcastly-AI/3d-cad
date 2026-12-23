@@ -46,6 +46,11 @@
  *    (none), `mixed` (a prefix) — and each group carries `data-labels` so a
  *    test, and the CSS in `ToolButton`, can read the decision per group.
  *
+ * 4. **The band is one Tab stop** (`useRovingTabStop`): a `role="toolbar"`
+ *    whose buttons are walked with the arrows, so adding a tool never pushes
+ *    the rest of the page further from the keyboard. Anything a strip hangs
+ *    below the band with controls of its own carries `data-band-overlay`.
+ *
  * The band also owns its page-level stacking layer (`z-band`, above the
  * floating panels): its tooltips and flyout menus hang into the viewport and
  * must never render behind a panel (audit P1). The band itself never
@@ -55,6 +60,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { HTMLAttributes } from "react";
 
 import { cx } from "../cx";
+import { useRovingTabStop } from "./useRovingTabStop";
 
 /**
  * The label tier the band measured itself into: every group labeled, none of
@@ -77,11 +83,13 @@ export type CommandBandProps = HTMLAttributes<HTMLDivElement>;
 export function CommandBand({
   className,
   children,
+  onKeyDown,
   ...rest
 }: CommandBandProps) {
   const bandRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const [tier, setTier] = useState<CommandBandTier>("labeled");
+  const roving = useRovingTabStop(bandRef);
 
   const measure = useCallback(() => {
     const band = bandRef.current;
@@ -166,7 +174,13 @@ export function CommandBand({
   return (
     <div
       ref={bandRef}
+      role="toolbar"
+      aria-label="Tools"
       data-band-tier={tier}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        roving.onKeyDown(event);
+      }}
       className={cx(
         // `relative` anchors transient sheets (`top-full` overlays) below the
         // band; `overflow-x-clip` is guarantee #1 above (X only — Y stays

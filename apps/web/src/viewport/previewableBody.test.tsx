@@ -4,7 +4,12 @@
  * here has to ask for its own frame. The real demand loop runs against a
  * renderer that writes down what each frame would show.
  */
-import { createRoot, extend } from "@react-three/fiber";
+import {
+  createRoot,
+  extend,
+  type RootState,
+  useThree,
+} from "@react-three/fiber";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { act, type ReactNode } from "react";
@@ -16,6 +21,8 @@ import { viewport } from "@loft/design/tokens";
 import { useBlendPreviewStore } from "../features/blendPreviewStore";
 import { useBlendPreview } from "../routes/part/useBlendPreview";
 import { PreviewableBody } from "./PreviewableBody";
+import { usePartViewStore } from "./partView";
+import { useSectionStore } from "./sectionView";
 import { SteadySize } from "./SteadySize";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- `extend` takes r3f's Catalogue.
@@ -45,6 +52,11 @@ vi.mock("./studioMatcap", async (original) => ({
 /** What the last frame drew: each visible body, with its first face's tint. */
 let drawn: { body: string; tint: string | null }[];
 let frames: number;
+let state: RootState;
+function Probe() {
+  state = useThree();
+  return null;
+}
 let root: ReturnType<typeof createRoot>;
 let canvas: HTMLCanvasElement;
 
@@ -80,6 +92,7 @@ const mount = (
     root.render(
       <>
         <SteadySize />
+        <Probe />
         <PreviewableBody glb={glb} partId={partId} />
       </>,
     ),
@@ -248,4 +261,64 @@ it("refuses a held preview of another document, whatever the store says", async 
   await mount(undefined, "b");
   await settle();
   expect(drawn).toEqual([]);
+});
+
+it("a section clips and caps the preview, and picks stay the part's", async () => {
+  const cutAt = async (x: number) => {
+    await act(async () =>
+      useSectionStore.setState({
+        active: true,
+        resolved: { point: [x, 0, 0], normal: [1, 0, 0] },
+      }),
+    );
+    await settle();
+  };
+  const before = state.events.compute;
+  try {
+    await cutAt(2);
+    await show("convex");
+    const part = usePartViewStore.getState().pickGeometry;
+    expect(part).not.toBeNull();
+    const cut = () => {
+      const planes: number[] = [];
+      let caps = 0;
+      state.scene.traverseVisible((node) => {
+        if (node.name === "section-cap") caps += 1;
+        if (!(node instanceof THREE.Mesh)) return;
+        if (node.name !== "blend-preview-body") return;
+        for (const plane of (node.material as THREE.Material).clippingPlanes ??
+          [])
+          planes.push(plane.constant);
+      });
+      return { planes, caps };
+    };
+    expect(drawn.map(({ body }) => body)).toEqual(["blend-preview-body"]);
+    expect(cut()).toEqual({ planes: [2], caps: 1 });
+
+    // The plane moves under an open preview: both follow, and a pick ray is
+    // narrowed by where the plane IS, once.
+    await cutAt(6);
+    expect(cut()).toEqual({ planes: [6], caps: 1 });
+    state.camera.position.set(100, 0, 0);
+    state.camera.lookAt(0, 0, 0);
+    state.camera.updateMatrixWorld();
+    state.events.compute?.(
+      { offsetX: 400, offsetY: 300 } as unknown as Parameters<
+        NonNullable<typeof state.events.compute>
+      >[0],
+      state,
+    );
+    expect(state.raycaster.near).toBeCloseTo(94, 3);
+
+    // The preview takes no part in what picks read.
+    await act(async () => useBlendPreviewStore.getState().clear());
+    await settle();
+    expect(usePartViewStore.getState().pickGeometry).toBe(part);
+    expect(drawn.map(({ body }) => body)).toEqual(["model-body"]);
+  } finally {
+    await act(async () =>
+      useSectionStore.setState({ active: false, resolved: null }),
+    );
+  }
+  expect(state.events.compute).toBe(before);
 });

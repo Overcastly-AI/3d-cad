@@ -202,6 +202,12 @@ interface PartViewState {
    * its edges through the band corridor. Same fact, both directions.
    */
   pickHiddenFaces: ReadonlySet<number>;
+  /**
+   * The ordinals a SECTION does not cap: every hidden face and every ghosted
+   * one. The bodies cut solid on screen are the rest, so this is also what the
+   * section centres itself on. Published and released with the two above.
+   */
+  pickUncappedFaces: ReadonlySet<number>;
 
   setSubject: (subjectId: string) => void;
   setBodies: (bodies: readonly PartBodyView[]) => void;
@@ -210,6 +216,7 @@ interface PartViewState {
   setPartitioned: (partitioned: boolean) => void;
   setPickGeometry: (geometry: BufferGeometry | null) => void;
   setPickHiddenFaces: (ordinals: ReadonlySet<number>) => void;
+  setPickUncappedFaces: (ordinals: ReadonlySet<number>) => void;
   /**
    * The publisher is going away: drop the mesh AND the ordinals that index it,
    * in one write.
@@ -238,6 +245,7 @@ export const usePartViewStore = create<PartViewState>((set, get) => ({
   addressedKey: null,
   pickGeometry: null,
   pickHiddenFaces: NO_HIDDEN_FACES,
+  pickUncappedFaces: NO_HIDDEN_FACES,
 
   setSubject: (subjectId) => {
     if (get().subjectId === subjectId) return;
@@ -251,6 +259,7 @@ export const usePartViewStore = create<PartViewState>((set, get) => ({
       addressedKey: null,
       pickGeometry: null,
       pickHiddenFaces: NO_HIDDEN_FACES,
+      pickUncappedFaces: NO_HIDDEN_FACES,
     });
   },
   setBodies: (bodies) => {
@@ -278,10 +287,23 @@ export const usePartViewStore = create<PartViewState>((set, get) => ({
     if (sameOrdinals(get().pickHiddenFaces, pickHiddenFaces)) return;
     set({ pickHiddenFaces });
   },
+  setPickUncappedFaces: (pickUncappedFaces) => {
+    if (sameOrdinals(get().pickUncappedFaces, pickUncappedFaces)) return;
+    set({ pickUncappedFaces });
+  },
   releasePickSubject: () => {
-    const { pickGeometry, pickHiddenFaces } = get();
-    if (pickGeometry === null && pickHiddenFaces.size === 0) return;
-    set({ pickGeometry: null, pickHiddenFaces: NO_HIDDEN_FACES });
+    const { pickGeometry, pickHiddenFaces, pickUncappedFaces } = get();
+    if (
+      pickGeometry === null &&
+      pickHiddenFaces.size === 0 &&
+      pickUncappedFaces.size === 0
+    )
+      return;
+    set({
+      pickGeometry: null,
+      pickHiddenFaces: NO_HIDDEN_FACES,
+      pickUncappedFaces: NO_HIDDEN_FACES,
+    });
   },
   setAddressed: (addressedKey) => {
     if (get().addressedKey === addressedKey) return;

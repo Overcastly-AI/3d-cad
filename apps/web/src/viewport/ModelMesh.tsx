@@ -863,6 +863,15 @@ export function ModelMesh({
   useEffect(() => {
     if (!preview) setPickHiddenFaces(bodyFaceState.hidden);
   }, [bodyFaceState, preview, setPickHiddenFaces]);
+  // What a section leaves uncapped (hidden and ghosted bodies).
+  const uncappedFaces = useMemo(
+    () => new Set([...bodyFaceState.hidden, ...bodyFaceState.ghosted]),
+    [bodyFaceState],
+  );
+  useEffect(() => {
+    if (!preview)
+      usePartViewStore.getState().setPickUncappedFaces(uncappedFaces);
+  }, [preview, uncappedFaces]);
   useEffect(() => {
     if (!preview) setPartitioned(perBodyFaces !== null);
   }, [perBodyFaces, preview, setPartitioned]);
@@ -953,8 +962,11 @@ export function ModelMesh({
    */
   const raycast = useMemo(
     () =>
-      drawnSurfaceRaycast(hiddenTriangleTest(geometry, bodyFaceState.hidden)),
-    [geometry, bodyFaceState],
+      drawnSurfaceRaycast(
+        hiddenTriangleTest(geometry, bodyFaceState.hidden),
+        hiddenTriangleTest(geometry, uncappedFaces),
+      ),
+    [geometry, bodyFaceState, uncappedFaces],
   );
 
   if (geometry === null) {
@@ -1021,6 +1033,7 @@ export function ModelMesh({
           clip={clip}
           plane={sectionPlane}
           grouped={bodyStatesActive}
+          picks={!preview}
         />
       ) : null}
     </group>

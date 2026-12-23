@@ -20,7 +20,8 @@ import { Raycaster, Vector2, Vector3 } from "three";
 import type { Camera, Intersection, Object3D, Plane } from "three";
 
 import { resolveBandIntersections, type BandIntersection } from "./edgeBand";
-import { clipRayToKept, isRemoved } from "./sectionView";
+import { isSectionCapHit } from "./sectionCapHit";
+import { castKept, isRemoved } from "./sectionView";
 
 /**
  * How far in front of an edge a surface may be, at the edge's own pixel, and
@@ -90,36 +91,17 @@ export interface BandProbeTargets {
   clip?: Plane | null;
 }
 
-/** Drop, in place, every hit on the section's removed side. */
+/** Drop, in place, every BAND hit on the section's removed side. */
 function keepSectioned(hits: Intersection[], clip: Plane | null | undefined) {
   if (clip === null || clip === undefined) return;
   let kept = 0;
   for (const hit of hits) {
-    const point = (hit as BandProbeHit).pointOnLine ?? hit.point;
-    if (!isRemoved(clip, point)) hits[kept++] = hit;
+    // A surface hit was cast over the kept half already (`castKept`), and the
+    // cap's own hit lies ON the plane, where rounding could call it removed.
+    const point = (hit as BandProbeHit).pointOnLine;
+    if (point === undefined || !isRemoved(clip, point)) hits[kept++] = hit;
   }
   hits.length = kept;
-}
-
-/**
- * Run a surface raycast over the KEPT half of the ray only. The drawn surface
- * reports its nearest hit alone (`drawnSurfaceRaycast`), so dropping a removed
- * hit afterwards would lose the kept wall behind it, and with it the
- * occlusion; narrowing the ray first makes the kept wall the nearest hit.
- */
-function castKept(
-  raycaster: Raycaster,
-  clip: Plane | null | undefined,
-  cast: () => void,
-): void {
-  if (clip === null || clip === undefined) {
-    cast();
-    return;
-  }
-  const { near, far } = raycaster;
-  if (clipRayToKept(clip, raycaster.ray, raycaster)) cast();
-  raycaster.near = near;
-  raycaster.far = far;
 }
 
 /**
@@ -194,7 +176,8 @@ const stackHits: Intersection[] = [];
  * {@link resolveBandAt}, nothing is refused for being hidden: every edge whose
  * corridor the cursor is in, and every drawn face the ray pierces, once each at
  * its nearest crossing. What the section view removed is not drawn, so it is
- * not listed either. `faceColumn` is the surface mesh's all-faces raycast
+ * not listed either, and nor is anything behind the CUT FACE: the list reaches
+ * through a model's near walls, but the cut is there to be looked at. `faceColumn` is the surface mesh's all-faces raycast
  * (`faceColumnRaycast`), bound by the caller.
  */
 export function stackAt(
@@ -215,6 +198,8 @@ export function stackAt(
     const edge = targets.edgeOfSegment[hit.faceIndex];
     if (edge === undefined) continue;
     // Depth of the edge itself, not of where the ray passes it.
+    if (hit.pointOnLine !== undefined && capHides(hit.pointOnLine, targets))
+      continue;
     const depth =
       hit.pointOnLine === undefined
         ? hit.distance
@@ -265,18 +250,83 @@ export function pointVisible(
   if (surface === null) return true;
   projected.copy(point).project(camera);
   if (projected.z > 1) return false;
-  ownNdc.set(projected.x, projected.y);
+  const { x, y } = projected;
+  const own = clearAt(x, y, point, camera, height, surface, clip);
+  if (own !== "cap") return own === "clear";
+  // The cut face stops AT the edges it is cut from (a floor's corner seen end
+  // on), where one ray is a coin toss. So an edge is behind the cap only when
+  // the pixels around it are too.
+  const dy = (2 * CAP_RIM_PX) / height;
+  const dx = dy / aspectOf(camera);
+  return (
+    clearAt(x + dx, y, point, camera, height, surface, clip) === "clear" ||
+    clearAt(x - dx, y, point, camera, height, surface, clip) === "clear" ||
+    clearAt(x, y + dy, point, camera, height, surface, clip) === "clear" ||
+    clearAt(x, y - dy, point, camera, height, surface, clip) === "clear"
+  );
+}
+
+/** How far around an edge's pixel the cut face must reach to hide it, px. */
+const CAP_RIM_PX = 1.5;
+
+/** Width over height of the camera's view. */
+function aspectOf(camera: Camera): number {
+  const c = camera as unknown as {
+    isOrthographicCamera?: boolean;
+    aspect?: number;
+    left?: number;
+    right?: number;
+    top?: number;
+    bottom?: number;
+  };
+  if (c.isOrthographicCamera === true) {
+    return (
+      ((c.right ?? 1) - (c.left ?? -1)) / ((c.top ?? 1) - (c.bottom ?? -1))
+    );
+  }
+  return c.aspect ?? 1;
+}
+
+/** What stands in front of `point` along the ray through this NDC pixel. */
+function clearAt(
+  ndcX: number,
+  ndcY: number,
+  point: Vector3,
+  camera: Camera,
+  height: number,
+  surface: Object3D,
+  clip: Plane | null | undefined,
+): "clear" | "surface" | "cap" {
+  ownNdc.set(ndcX, ndcY);
   ownRaycaster.setFromCamera(ownNdc, camera);
   ownHits.length = 0;
   castKept(ownRaycaster, clip, () =>
     ownRaycaster.intersectObject(surface, false, ownHits),
   );
   const first = ownHits[0];
-  if (first === undefined) return true;
+  if (first === undefined) return "clear";
   const distance = ownRaycaster.ray.origin.distanceTo(point);
   const tolerance =
     EDGE_VISIBLE_TOLERANCE_PX * worldPerPixel(camera, distance, height);
-  return first.distance >= distance - tolerance;
+  if (first.distance >= distance - tolerance) return "clear";
+  return isSectionCapHit(first) ? "cap" : "surface";
+}
+
+/**
+ * Is a point behind the section's cut face at its own pixel? The cut face is
+ * the first thing a ray from the removed side meets, so "not visible, and the
+ * cap is what its own ray met" is the whole question.
+ */
+function capHides(point: Vector3, targets: BandProbeTargets): boolean {
+  const { camera, height, surface, clip } = targets;
+  if (surface === null || clip === null || clip === undefined) return false;
+  projected.copy(point).project(camera);
+  if (
+    clearAt(projected.x, projected.y, point, camera, height, surface, clip) !==
+    "cap"
+  )
+    return false;
+  return !pointVisible(point, camera, height, surface, clip);
 }
 
 /** Is any drawn surface under this NDC point? A box starts only off it. */

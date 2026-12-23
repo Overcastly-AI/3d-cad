@@ -31,11 +31,10 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import { Vector3 } from "three";
-import type { Group, Plane } from "three";
+import type { Group, Matrix4, Plane } from "three";
 
 import type { Vec3 } from "../api/measure";
 import { useCommandActionStore } from "../features/commandActions";
@@ -73,13 +72,22 @@ const EDGE_Z_RANGE: [number, number] = [17, 0];
 /** Scratch for projecting marks and edges in the pointer handlers. */
 const projectScratch = new Vector3();
 
-/** Whether the section view removed every point of an edge. */
+/**
+ * Whether the section view removed every point of an edge. The clip plane is
+ * in world space, so the edge is carried there by its layer's own matrix.
+ */
 const cutScratch = new Vector3();
-function edgeCutAway(clip: Plane, polyline: readonly Vec3[]): boolean {
+function edgeCutAway(
+  clip: Plane,
+  polyline: readonly Vec3[],
+  world: Matrix4 | null,
+): boolean {
   if (polyline.length === 0) return false;
-  return polyline.every((v) =>
-    isRemoved(clip, cutScratch.set(...occtToScene(v))),
-  );
+  return polyline.every((v) => {
+    cutScratch.set(...occtToScene(v));
+    if (world !== null) cutScratch.applyMatrix4(world);
+    return isRemoved(clip, cutScratch);
+  });
 }
 
 /** A located accessible name for a pickable edge (from its OCCT mid-span). */
@@ -105,7 +113,7 @@ export function EdgePickOverlay() {
   const invalidate = useThree((s) => s.invalidate);
   const camera = useThree((s) => s.camera);
   const canvas = useThree((s) => s.gl.domElement);
-  const groupRef = useRef<Group>(null);
+  const [group, setGroup] = useState<Group | null>(null);
   const hiddenPicks = useHiddenPicks();
   const sectionClip = useSectionClip();
   /**
@@ -167,13 +175,15 @@ export function EdgePickOverlay() {
    */
   const offered = useMemo(() => {
     if (overlay === null) return [];
+    group?.updateWorldMatrix(true, false);
+    const world = group?.matrixWorld ?? null;
     return overlay.edges.flatMap((edge, index) =>
       hiddenPicks.isHiddenEdge(edge.polyline) ||
-      (sectionClip !== null && edgeCutAway(sectionClip, edge.polyline))
+      (sectionClip !== null && edgeCutAway(sectionClip, edge.polyline, world))
         ? []
         : [{ edge, index }],
     );
-  }, [overlay, hiddenPicks, sectionClip]);
+  }, [overlay, hiddenPicks, sectionClip, group]);
 
   const offeredIndices = useMemo(
     () => new Set(offered.map(({ index }) => index)),
@@ -295,7 +305,7 @@ export function EdgePickOverlay() {
       const box = canvas.getBoundingClientRect();
       const px = clientX - box.left;
       const py = clientY - box.top;
-      const world = groupRef.current?.matrixWorld ?? null;
+      const world = group?.matrixWorld ?? null;
       const toScreen = (p: readonly [number, number, number]) => {
         projectScratch.set(p[0], p[1], p[2]);
         if (world !== null) projectScratch.applyMatrix4(world);
@@ -329,7 +339,7 @@ export function EdgePickOverlay() {
         return path;
       });
     },
-    [canvas, camera, offered, anchors],
+    [canvas, camera, offered, anchors, group],
   );
 
   const clickMark = useCallback(
@@ -501,7 +511,7 @@ export function EdgePickOverlay() {
   if (overlay === null) return null;
 
   return (
-    <group ref={groupRef} userData={ANNOTATION_LAYER}>
+    <group ref={setGroup} userData={ANNOTATION_LAYER}>
       {/* The hit-test: a 24 px screen-space corridor along every edge. */}
       <EdgeBandLayer
         edges={bandEdges}

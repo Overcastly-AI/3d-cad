@@ -14,6 +14,8 @@
  */
 import { expect, test, type Page } from "./fixtures";
 
+import { section } from "@loft/design/tokens";
+
 import {
   installSceneProbe,
   namedWorldBox,
@@ -21,7 +23,12 @@ import {
 } from "./invariants";
 import { seedCube } from "./partSeed";
 import { ribRootEdges, seedRibEnclosure } from "./ribEnclosure";
-import { createPartViaApi, seedSession, waitForFrames } from "./support";
+import {
+  countTokenPixels,
+  createPartViaApi,
+  seedSession,
+  waitForFrames,
+} from "./support";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -232,4 +239,38 @@ test("the Preview box turns it off for the session", async ({ page }) => {
   await expect
     .poll(async () => (await canvasLook(page)).image, { timeout: 30_000 })
     .toBe(plain.image);
+});
+
+test("a section cuts the previewed body as it cuts the part", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await openPart(page, "Preview section", seedCube);
+  // An edge ACROSS the front section: half of its round is on the kept side.
+  const look = async () => {
+    await page.getByTestId("new-fillet").click();
+    await page.getByTestId("fillet-radius").fill("4");
+    await pick(page, "20, 10, 20");
+    await shown(page);
+    await page.mouse.move(5, 5);
+    await waitForCameraStill(page, { timeoutMs: 90_000 });
+    await waitForFrames(page, 6);
+    const { orange } = await canvasLook(page);
+    const cap = await countTokenPixels(page, section.capFill, 10);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("fillet-editor")).toHaveCount(0);
+    return { orange, cap };
+  };
+  const whole = await look();
+  await page.getByTestId("inspect-more").click();
+  await page.getByTestId("section-tool").click();
+  await expect(page.getByTestId("section-readout")).toHaveAttribute(
+    "data-offset-mm",
+    "-10",
+  );
+  const cut = await look();
+  expect(whole.cap).toBeLessThan(200);
+  expect(cut.cap).toBeGreaterThan(2_000);
+  expect(cut.orange).toBeGreaterThan(50);
+  expect(cut.orange).toBeLessThan(whole.orange * 0.8);
 });
