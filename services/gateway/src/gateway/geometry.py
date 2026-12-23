@@ -27,7 +27,12 @@ from loft_wire.drawings import (
     EvaluateDrawingViewsRequest,
     EvaluateDrawingViewsResult,
 )
-from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult
+from loft_wire.edge_preview import (
+    BlendPreviewRequest,
+    BlendPreviewResult,
+    EdgePreviewRequest,
+    EdgePreviewResult,
+)
 from loft_wire.features import (
     EvaluateTreeRequest,
     PrefetchRequest,
@@ -651,6 +656,23 @@ async def edge_preview(
     if upstream.status_code != 200:
         _raise_upstream_error(upstream)
     return EdgePreviewResult.model_validate_json(upstream.content)
+
+
+@router.post("/blend-preview", dependencies=[COMPUTE_RATE_LIMIT])
+async def blend_preview(
+    request: BlendPreviewRequest, user: CurrentUser, http_request: Request
+) -> BlendPreviewResult:
+    """Proxy a stateless preview of a draft fillet/chamfer's result to geometry.
+
+    Auth-protected and identity-free upstream, as the edge-preview proxy is. The
+    mesh it names is fetched through ``GET /meshes/{mesh_glb_id}``; upstream
+    envelopes (``tree_overlay_failed``, ``blend_preview_failed``) are re-surfaced
+    verbatim.
+    """
+    upstream = await _forward(http_request, user, "/api/v1/blend-preview", request)
+    if upstream.status_code != 200:
+        _raise_upstream_error(upstream)
+    return BlendPreviewResult.model_validate_json(upstream.content)
 
 
 @router.post("/sketch/trim", dependencies=[COMPUTE_RATE_LIMIT])

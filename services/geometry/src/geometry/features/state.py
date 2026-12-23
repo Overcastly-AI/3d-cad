@@ -49,6 +49,13 @@ from geometry.sketch import (
     SolvedSketch,
 )
 
+#: What :class:`InvalidBodyError` says, on a feature and on a blend preview.
+INVALID_BODY_MESSAGE = (
+    "This feature produced a body OCCT rejects as an invalid solid "
+    "(BRepCheck), so its volume, mesh and STEP export cannot be "
+    "trusted. The part is left at the last valid feature."
+)
+
 
 class InvalidBodyError(RuntimeError):
     """A feature produced a shape ``BRepCheck`` rejects as a solid (CM-6).
@@ -192,7 +199,7 @@ class EvaluationState:
     #: attribute each final face to the feature that created or last modified it, so
     #: the frontend can highlight one feature's faces instead of clay-swapping the
     #: whole body. Each snapshot is fingerprinted off exactly the shape the final
-    #: tessellation is built from (:func:`_snapshot_shape` — bare solid or flattened
+    #: tessellation is built from (:func:`snapshot_shape` — bare solid or flattened
     #: Compound), so a face matches across snapshots by geometry.
     #:
     #: It holds fingerprints and NOT the snapshot B-reps (PERF-5b): retaining bodies
@@ -476,11 +483,7 @@ class EvaluationState:
                 this method has NOT overwritten — is what the viewport shows.
         """
         if not new_geometry_is_valid(shape, consumed):
-            raise InvalidBodyError(
-                "This feature produced a body OCCT rejects as an invalid solid "
-                "(BRepCheck), so its volume, mesh and STEP export cannot be "
-                "trusted. The part is left at the last valid feature."
-            )
+            raise InvalidBodyError(INVALID_BODY_MESSAGE)
         return shape
 
     def set_active_body(

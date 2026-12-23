@@ -57,6 +57,7 @@ LARGE_BODY_ROUTES: Final[frozenset[Operation]] = frozenset(
         ("POST", "/api/v1/geometry/assembly/evaluate"),
         ("POST", "/api/v1/geometry/assembly/export"),
         ("POST", "/api/v1/geometry/assembly/interference"),
+        ("POST", "/api/v1/geometry/blend-preview"),
         ("POST", "/api/v1/geometry/drawing/evaluate"),
         ("POST", "/api/v1/geometry/edge-preview"),
         ("POST", "/api/v1/geometry/measure"),

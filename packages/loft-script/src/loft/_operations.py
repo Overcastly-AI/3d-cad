@@ -657,6 +657,16 @@ POST_GEOMETRY_ASSEMBLY_INTERFERENCE: Final = Operation(
     required_query=(),
 )
 
+POST_GEOMETRY_BLEND_PREVIEW: Final = Operation(
+    operation_id="blend_preview_api_v1_geometry_blend_preview_post",
+    method="POST",
+    path="/api/v1/geometry/blend-preview",
+    request_model="BlendPreviewRequest",
+    response_model="BlendPreviewResult",
+    path_params=(),
+    required_query=(),
+)
+
 POST_GEOMETRY_DRAWING_EVALUATE: Final = Operation(
     operation_id="drawing_evaluate_api_v1_geometry_drawing_evaluate_post",
     method="POST",
@@ -1276,6 +1286,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "assembly_evaluate_api_v1_geometry_assembly_evaluate_post": POST_GEOMETRY_ASSEMBLY_EVALUATE,
         "assembly_export_api_v1_geometry_assembly_export_post": POST_GEOMETRY_ASSEMBLY_EXPORT,
         "assembly_interference_api_v1_geometry_assembly_interference_post": POST_GEOMETRY_ASSEMBLY_INTERFERENCE,
+        "blend_preview_api_v1_geometry_blend_preview_post": POST_GEOMETRY_BLEND_PREVIEW,
         "drawing_evaluate_api_v1_geometry_drawing_evaluate_post": POST_GEOMETRY_DRAWING_EVALUATE,
         "edge_preview_api_v1_geometry_edge_preview_post": POST_GEOMETRY_EDGE_PREVIEW,
         "export_api_v1_geometry_export_post": POST_GEOMETRY_EXPORT,

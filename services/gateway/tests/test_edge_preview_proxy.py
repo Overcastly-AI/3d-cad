@@ -35,7 +35,7 @@ REQUEST: dict[str, Any] = {
 }
 
 
-def _register(client: TestClient) -> dict[str, str]:
+def register(client: TestClient) -> dict[str, str]:
     response = client.post(
         "/api/v1/auth/register",
         json={"email": "alice@example.com", "password": "hunter2-passphrase"},
@@ -50,6 +50,8 @@ RESULT = EdgePreviewResult(
             index=0,
             polyline=[Vec3(x=0.0, y=0.0, z=0.0), Vec3(x=10.0, y=0.0, z=0.0)],
             chained=False,
+            corner="convex",
+            length_mm=10.0,
         )
     ]
 )
@@ -63,7 +65,7 @@ def test_edge_preview_proxies_typed_result(db_url: str) -> None:
         return httpx.Response(200, content=RESULT.model_dump_json())
 
     with make_client(db_url, handler) as client:
-        bearer = _register(client)
+        bearer = register(client)
         response = client.post(
             "/api/v1/geometry/edge-preview", json=REQUEST, headers=bearer
         )
@@ -87,7 +89,7 @@ def test_an_empty_rule_side_is_a_422_at_the_gateway(db_url: str) -> None:
 
     bad: dict[str, Any] = {**REQUEST, "edges": {"kind": "feature_edges", "source": {}}}
     with make_client(db_url, handler) as client:
-        bearer = _register(client)
+        bearer = register(client)
         response = client.post(
             "/api/v1/geometry/edge-preview", json=bad, headers=bearer
         )

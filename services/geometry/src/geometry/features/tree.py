@@ -85,7 +85,7 @@ from geometry.sketch import (
 )
 
 
-def _snapshot_shape(bodies: dict[uuid.UUID, BodyShape]) -> BodyShape:
+def snapshot_shape(bodies: dict[uuid.UUID, BodyShape]) -> BodyShape:
     """The current body set as ONE shape — a bare :class:`~build123d.Solid` (a
     single body) or a FLATTENED :class:`~build123d.Compound` of every body's lumps
     (multi-body §MB-4).
@@ -705,7 +705,7 @@ def _dispatch_one(
             # intermediate body still dies as before; the recorder keeps its
             # faces and fingerprints them only when somebody reads provenance.
             if state.bodies:
-                state.provenance.record(item.id, _snapshot_shape(state.bodies))
+                state.provenance.record(item.id, snapshot_shape(state.bodies))
     else:
         results.append(FeatureResult(feature_id=item.id, status="error", error=error))
 
@@ -1163,9 +1163,9 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
         # ``glb_stats`` sums over. Both are deterministic (RESEARCH §9).
         # The tessellated shape — a bare solid (one body) or a FLATTENED Compound
         # of every body's lumps (§MB-4). Same construction the provenance
-        # snapshots use (:func:`_snapshot_shape`), so the final faces match the
+        # snapshots use (:func:`snapshot_shape`), so the final faces match the
         # last snapshot exactly (CLAUDE.md DRY).
-        shape = _snapshot_shape(state.bodies)
+        shape = snapshot_shape(state.bodies)
         # Each body is measured with ITS OWN material's density (override, else
         # the document default, else none — docs/design/materials.md §2), so a
         # part that mixes materials rolls up a genuinely mass-weighted centre of

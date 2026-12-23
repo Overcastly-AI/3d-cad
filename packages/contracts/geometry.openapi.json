@@ -374,6 +374,139 @@
         "title": "BetweenEdgesSelector",
         "type": "object"
       },
+      "BlendPreviewFace": {
+        "description": "One face of the previewed body the blend created.",
+        "properties": {
+          "corner": {
+            "description": "The corner it blends: ``concave`` added material, ``convex`` removed it",
+            "enum": [
+              "concave",
+              "convex",
+              "mixed",
+              "other"
+            ],
+            "title": "Corner",
+            "type": "string"
+          },
+          "index": {
+            "description": "Face ordinal in the previewed mesh",
+            "title": "Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "corner"
+        ],
+        "title": "BlendPreviewFace",
+        "type": "object"
+      },
+      "BlendPreviewRequest": {
+        "description": "Build the draft fillet/chamfer *edges* + *size_mm* on *tree*'s body.",
+        "properties": {
+          "chamfer": {
+            "default": false,
+            "description": "Read tangent chains with the chamfer builder (a chamfer dialog) rather than the fillet builder",
+            "title": "Chamfer",
+            "type": "boolean"
+          },
+          "edges": {
+            "description": "The selector to preview",
+            "discriminator": {
+              "mapping": {
+                "all_edges": "#/components/schemas/AllEdgesSelector",
+                "axis_parallel": "#/components/schemas/AxisParallelEdgesSelector",
+                "between": "#/components/schemas/BetweenEdgesSelector",
+                "edges": "#/components/schemas/PickedEdgesSelector",
+                "feature_edges": "#/components/schemas/FeatureEdgesSelector"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AllEdgesSelector"
+              },
+              {
+                "$ref": "#/components/schemas/AxisParallelEdgesSelector"
+              },
+              {
+                "$ref": "#/components/schemas/PickedEdgesSelector"
+              },
+              {
+                "$ref": "#/components/schemas/FeatureEdgesSelector"
+              },
+              {
+                "$ref": "#/components/schemas/BetweenEdgesSelector"
+              }
+            ],
+            "title": "Edges"
+          },
+          "size_mm": {
+            "description": "The fillet radius, or the chamfer distance when ``chamfer``",
+            "exclusiveMinimum": 0.0,
+            "title": "Size Mm",
+            "type": "number"
+          },
+          "tree": {
+            "$ref": "#/components/schemas/EvaluateTreeRequest",
+            "description": "The feature tree whose last-good body the selector resolves against (the tree before the fillet/chamfer)"
+          }
+        },
+        "required": [
+          "tree",
+          "edges",
+          "size_mm"
+        ],
+        "title": "BlendPreviewRequest",
+        "type": "object"
+      },
+      "BlendPreviewResult": {
+        "description": "The part with the draft blend applied, or why it cannot be built.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the blend cannot be built: the message the feature's error (or a rule's no-edge warning) would carry",
+            "title": "Error"
+          },
+          "faces": {
+            "description": "The faces the blend created, by ordinal",
+            "items": {
+              "$ref": "#/components/schemas/BlendPreviewFace"
+            },
+            "title": "Faces",
+            "type": "array"
+          },
+          "failed_edges": {
+            "description": "When the kernel can tell: the edges that fail, as ``PreviewEdge.index`` of the same tree and selector",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Failed Edges",
+            "type": "array"
+          },
+          "mesh_glb_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Content address of the previewed part's mesh (every body), fetched like any body mesh; null when the blend was not built",
+            "title": "Mesh Glb Id"
+          }
+        },
+        "title": "BlendPreviewResult",
+        "type": "object"
+      },
       "BodyAppearance": {
         "description": "One body's appearance, keyed by the body's identity (multi-body \u00a7MB-0).",
         "properties": {
@@ -9861,10 +9994,44 @@
             "title": "Chained",
             "type": "boolean"
           },
+          "corner": {
+            "description": "The corner this edge's faces make",
+            "enum": [
+              "concave",
+              "convex",
+              "mixed",
+              "other"
+            ],
+            "title": "Corner",
+            "type": "string"
+          },
           "index": {
             "description": "Transient body.edges() index (this tree)",
             "title": "Index",
             "type": "integer"
+          },
+          "is_pick": {
+            "default": false,
+            "description": "This edge IS the pick ``pick`` names, not one its tangent chain reached",
+            "title": "Is Pick",
+            "type": "boolean"
+          },
+          "length_mm": {
+            "description": "The edge's length",
+            "title": "Length Mm",
+            "type": "number"
+          },
+          "pick": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For PICKED edges: the position in ``edges.refs`` of the pick that takes this edge (the pick itself, or the one whose tangent chain reaches it); null for a predicate or rule",
+            "title": "Pick"
           },
           "polyline": {
             "description": "World-mm polyline at the tree's linear_deflection",
@@ -9878,7 +10045,9 @@
         "required": [
           "index",
           "polyline",
-          "chained"
+          "chained",
+          "corner",
+          "length_mm"
         ],
         "title": "PreviewEdge",
         "type": "object"
@@ -14487,6 +14656,49 @@
         },
         "summary": "Assembly Pattern Counts Route",
         "tags": [
+          "geometry"
+        ]
+      }
+    },
+    "/api/v1/blend-preview": {
+      "post": {
+        "description": "The part with a draft fillet/chamfer built, before Apply.\n\n**Stateless**: recomputes ``request.tree``, resolves ``request.edges`` as\n``/edge-preview`` does and runs the feature's own blend at ``size_mm`` on\nits last-good body, returning the result's mesh by content address\n(``GET /meshes/{id}``) and which of its faces the blend created. Nothing is\nstored in the tree. A blend that cannot be built is a 200 with ``error``\nand, when the kernel can tell, the edges that fail. See\n:mod:`loft_wire.edge_preview`.",
+        "operationId": "blend_preview_api_v1_blend_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlendPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlendPreviewResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Blend Preview",
+        "tags": [
+          "geometry",
           "geometry"
         ]
       }
