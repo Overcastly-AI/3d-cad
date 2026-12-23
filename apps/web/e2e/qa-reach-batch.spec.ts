@@ -492,6 +492,12 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     await page.getByTestId("pattern-axis-x").fill(String(drilled.centre.x));
     await page.getByTestId("pattern-axis-y").fill(String(drilled.centre.y));
     await page.getByTestId("pattern-submit").click();
+    // Closed means saved: read any sooner and the authority answers with the
+    // one-hole body, which the panel also shows for a moment.
+    await expect(page.getByTestId("pattern-editor")).toHaveCount(0);
+    await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
+      timeout: 30_000,
+    });
     const six = await apiVolume(page, account.token, part.id);
     await expectPanelSettlesOn(page, six, "6-up pattern");
 
