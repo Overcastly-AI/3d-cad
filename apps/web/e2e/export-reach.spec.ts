@@ -49,27 +49,41 @@ async function seedCubePart(page: Page): Promise<string> {
   return part.id;
 }
 
+/** The focused element's test id, and whether it is in the command band. */
+async function focused(
+  page: Page,
+): Promise<{ id: string | null; inBand: boolean }> {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    return {
+      id: el?.getAttribute("data-testid") ?? null,
+      inBand: el?.closest('[data-testid="top-toolbar"]') != null,
+    };
+  });
+}
+
 /**
- * How many Tab presses from the start of the document until `testId` holds
- * focus, or null within `limit`.
- *
- * Reload before calling this twice on one page: Chromium remembers the
- * sequential focus navigation starting point, so a second walk resumes from
- * where the first stopped and reports a distance that is too small.
+ * How many key presses from the start of the document until `testId`, a tool
+ * near the band's end, holds focus: Tab to the band, End, then Left. Null when
+ * the band or the tool is not found.
  */
-async function tabDistance(
+async function bandDistance(
   page: Page,
   testId: string,
-  limit = 80,
 ): Promise<number | null> {
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur?.());
-  for (let i = 1; i <= limit; i += 1) {
+  let presses = 0;
+  do {
+    if (presses === 20) return null;
     await page.keyboard.press("Tab");
-    const hit = await page.evaluate(
-      (id) => document.activeElement?.getAttribute("data-testid") === id,
-      testId,
-    );
-    if (hit) return i;
+    presses += 1;
+  } while (!(await focused(page)).inBand);
+  await page.keyboard.press("End");
+  presses += 1;
+  for (let i = 0; i < 10; i += 1) {
+    if ((await focused(page)).id === testId) return presses;
+    await page.keyboard.press("ArrowLeft");
+    presses += 1;
   }
   return null;
 }
@@ -114,7 +128,7 @@ test.describe("Export is reachable", () => {
     expect(content).toContain("END-ISO-10303-21");
   });
 
-  test("is a short Tab walk from the start of the document", async ({
+  test("is a short keyboard walk from the start of the document", async ({
     page,
   }) => {
     const partId = await seedCubePart(page);
@@ -123,17 +137,32 @@ test.describe("Export is reachable", () => {
       timeout: 30_000,
     });
 
-    const band = await tabDistance(page, "part-export-band-step");
-    expect(band).not.toBeNull();
-    // Measured 30 on this exact part at 1600x1000 (the band's last group, after
-    // History / Create / Modify / Sheet metal / Inspect), against 53 for the
-    // panel cell before this ticket. The bound is deliberately just above the
-    // measurement: adding a whole tool GROUP ahead of export should have to be
-    // a decision, not an accident. Decided 2026-10-17: the Build group (Wall,
-    // Deck, BUILD ▾) sits ahead of export and measures 36; every further Build
-    // tool on the row raises this, until the band is one roving Tab stop
-    // (TOOLBAR-ROVING-TABINDEX).
-    expect(band ?? 999).toBeLessThanOrEqual(36);
+    const presses = await bandDistance(page, "part-export-band-step");
+    // The band is ONE Tab stop (WAI-ARIA toolbar), so a new tool costs this
+    // walk nothing. It was 53 presses from the panel, then 36 when every tool
+    // was its own stop. The bound is the measurement, 11: a control added ahead of
+    // the band, or a format after STEP, has to be a decision.
+    expect(presses).not.toBeNull();
+    expect(presses ?? 999).toBeLessThanOrEqual(11);
+
+    // One Tab leaves the band, and Shift+Tab comes back to the same tool.
+    await page.keyboard.press("Tab");
+    expect((await focused(page)).inBand).toBe(false);
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.getByTestId("part-export-band-step")).toBeFocused();
+  });
+
+  test("a gated tool is still walked to, so its reason is read", async ({
+    page,
+  }) => {
+    const account = await seedSession(page);
+    const part = await createPartViaApi(page, account.token, "Empty");
+    await page.goto(`/parts/${part.id}`);
+    const step = page.getByTestId("part-export-band-step");
+    await expect(step).toBeDisabled({ timeout: 30_000 });
+    expect(await bandDistance(page, "part-export-band-step")).not.toBeNull();
+    await expect(step).toBeFocused();
+    await expect(step).toHaveAccessibleDescription(/No body/);
   });
 
   test("keeps the panel strip's honest reason in the band when there is no body", async ({
