@@ -26,7 +26,11 @@ import {
   toOriginPick,
 } from "../assembly/jointOrigins";
 import type { JointOriginPick } from "../assembly/joints";
-import { occtPointToScene, scenePointToOcct } from "../assembly/placement";
+import {
+  occtPointToScene,
+  scenePointToOcct,
+  type Vec3,
+} from "../assembly/placement";
 import type { SceneInstance } from "./AssemblyScene";
 import { CylinderHighlight } from "./CylinderHighlight";
 import { PickMark } from "./PickMark";
@@ -56,6 +60,9 @@ const SHAPE: Record<OriginCandidate["kind"], "face" | "center" | "vertex"> = {
   edge_point: "vertex",
   cylinder_axis: "center",
 };
+
+const samePoint = (a: Vec3, b: Vec3) =>
+  Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-4;
 
 export function JointOriginLayer({
   instances,
@@ -138,6 +145,15 @@ export function JointOriginLayer({
         const shown = new Map<string, OriginCandidate>();
         for (const c of candidates) {
           if (c.standing || c.key === pickedKey) shown.set(c.key, c);
+        }
+        // A cylinder's end sits on its rim's centre: draw the one on offer, or
+        // the two stacked marks read as lit whether they are or not.
+        for (const end of hovered?.revealed ?? []) {
+          if (end.kind !== "cylinder_axis") continue;
+          for (const [key, c] of shown) {
+            if (c.key !== pickedKey && samePoint(c.point, end.point))
+              shown.delete(key);
+          }
         }
         for (const c of hovered?.revealed ?? []) shown.set(c.key, c);
         return (
