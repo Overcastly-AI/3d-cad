@@ -14,10 +14,14 @@
  */
 import { expect, test, type Page } from "./fixtures";
 
-import { installSceneProbe, namedWorldBox } from "./invariants";
+import {
+  installSceneProbe,
+  namedWorldBox,
+  waitForCameraStill,
+} from "./invariants";
 import { seedCube } from "./partSeed";
 import { ribRootEdges, seedRibEnclosure } from "./ribEnclosure";
-import { createPartViaApi, seedSession } from "./support";
+import { createPartViaApi, seedSession, waitForFrames } from "./support";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -49,6 +53,29 @@ function shown(page: Page, state = "shown") {
     state,
     { timeout: 60_000 },
   );
+}
+
+/** The drawn 3D canvas itself: its image, and how many pixels are orange. */
+function canvasLook(page: Page): Promise<{ image: string; orange: number }> {
+  return page.evaluate(() => {
+    const gl = document.querySelector<HTMLCanvasElement>(
+      '[data-testid="viewport"] canvas',
+    );
+    if (gl === null) throw new Error("no canvas");
+    const copy = document.createElement("canvas");
+    copy.width = gl.width;
+    copy.height = gl.height;
+    const ink = copy.getContext("2d");
+    if (ink === null) throw new Error("no 2d context");
+    ink.drawImage(gl, 0, 0);
+    const { data } = ink.getImageData(0, 0, copy.width, copy.height);
+    let orange = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
+      if (r > 90 && r - b > 60 && g < r * 0.75) orange += 1;
+    }
+    return { image: copy.toDataURL(), orange };
+  });
 }
 
 async function notShown(page: Page): Promise<void> {
@@ -180,6 +207,29 @@ test("the Preview box turns it off for the session", async ({ page }) => {
   await pick(page, "10, 0, 20");
   await expect(page.getByTestId("fillet-pick-row-0")).toContainText("convex");
   await notShown(page);
+
+  // On a scene that is otherwise settled, each change has to draw itself: the
+  // preview arriving (in the convex tint), going, and a hovered row's edge.
+  await waitForCameraStill(page, { timeoutMs: 90_000 });
+  await page.mouse.move(5, 5);
+  await waitForFrames(page, 4);
+  const plain = await canvasLook(page);
   await box.click();
   await shown(page);
+  await expect
+    .poll(async () => (await canvasLook(page)).orange, { timeout: 30_000 })
+    .toBeGreaterThan(plain.orange + 50);
+  await box.click();
+  await notShown(page);
+  await expect
+    .poll(async () => (await canvasLook(page)).image, { timeout: 30_000 })
+    .toBe(plain.image);
+  await page.getByTestId("fillet-pick-row-0").hover();
+  await expect
+    .poll(async () => (await canvasLook(page)).image, { timeout: 30_000 })
+    .not.toBe(plain.image);
+  await page.mouse.move(5, 5);
+  await expect
+    .poll(async () => (await canvasLook(page)).image, { timeout: 30_000 })
+    .toBe(plain.image);
 });

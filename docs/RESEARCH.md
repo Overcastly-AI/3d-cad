@@ -80,7 +80,7 @@ Rules the solver keeps:
   by declaration index, and `pyproject.toml` for the `+loft.1` version.
 
   **What the patch changes for existing parts.** Within one chunk, address
-  order *is* declaration order. So the goldens are byte-identical, and so
+  order _is_ declaration order. So the goldens are byte-identical, and so
   are 438 sketches (every sketch in the goldens plus 300 generated ones)
   against the PyPI wheel. Sketches past 64 parameters are another matter.
   The PyPI wheel gave them a layout that fresh processes often, but not
@@ -94,7 +94,7 @@ Rules the solver keeps:
   (entities, then virtual-sharp points) before any fixed one; the patch
   preserves that order.
 
-  *Rejected:* allocating the parameters ourselves in one contiguous block
+  _Rejected:_ allocating the parameters ourselves in one contiguous block
   (the binding owns the storage and exposes no pointer API); a canonical
   second solve (it would run in the same address-ordered layout, so it is not
   canonical). The patch is not upstream yet, so `uv sync` compiles it (a
@@ -111,6 +111,7 @@ Rules the solver keeps:
   patch by editing the tree, regenerating the patch, and bumping the
   `+loft.N` version: uv rebuilds a path dependency only when its
   `pyproject.toml` changes.
+
 - **A projected entity is fixed solver geometry** (SKETCH-PROJECT-EDGES,
   as FreeCAD treats external geometry). Every parameter of a projected line,
   arc or circle is declared fixed, the radius included, so it adds 0 DOF and
@@ -121,7 +122,7 @@ Rules the solver keeps:
   all-fixed parameters they are a constraint with no unknowns, which the
   diagnosis reports redundant, so `geometry.sketch.projected` clears them by
   tag (tags count from 1 and only arcs take one while entities are added).
-  *Rejected:* free parameters pinned by internal constraints (the solver
+  _Rejected:_ free parameters pinned by internal constraints (the solver
   would still move them within its tolerance, so the body's geometry would
   not come back bit for bit) and patching the binding (a vendored change for
   one call).
@@ -813,13 +814,14 @@ arc whose axis is parallel to the normal (CCW kept by swapping the ends when
 the axis is antiparallel). A tilted circle is an ellipse, and an ellipse or
 B-spline has no exact sketch entity: those are `unsupported_curve`, never a
 fit-point approximation (SKETCH-PROJECT-SPLINE). Rules:
-- *Sick, as in Fusion.* An edge that does not resolve, resolves to several,
+
+- _Sick, as in Fusion._ An edge that does not resolve, resolves to several,
   has no body, projects to nothing (`degenerate`) or to another kind
   (`kind_changed`) leaves the entity at its stored coordinates, which are its
   last good projection, and the sketch stays `ok`; `SolvedSketchData.
-  projections` says why. Failing the sketch would take every feature after it
+projections` says why. Failing the sketch would take every feature after it
   down for an edge the user may not need.
-- *A geometric re-find keeps the edge (EDGE-REF-CONCENTRIC, every consumer).*
+- _A geometric re-find keeps the edge (EDGE-REF-CONCENTRIC, every consumer)._
   The durable circle tier was invariant under a radius change, so with a
   shell deleted the rim's inner R3 arc re-found the outer R5 arc concentric
   with it, and a fillet, chamfer or projection moved there with no error.
@@ -836,15 +838,15 @@ fit-point approximation (SKETCH-PROJECT-SPLINE). Rules:
   For circles, tier 2 now differs from tier 1 only past the strict
   tolerances. Drawings dimension anchors keep their own radius-blind copy on
   purpose: a diameter dimension should re-measure a resized hole.
-- *A line's ends keep their slot.* Signature ends are canonical
+- _A line's ends keep their slot._ Signature ends are canonical
   (lexicographic) and an edit can swap them, but a constraint names `start` or
   `end`. An edge still on its stored line keeps its order; otherwise the end
   touching the stored `end_a_topo_name` face is the stored `end_a`
   (the partial-flange rule of 58f1fa3), and without one the assignment with the
   least summed distance to the stored ends wins.
-Goldens `revise-width-lip-projected-rim-130x80x35` and the inset variant
-(`point_line_distance` off the projected rim) agree with closed forms to
-2e-10 mm^3.
+  Goldens `revise-width-lip-projected-rim-130x80x35` and the inset variant
+  (`point_line_distance` off the projected rim) agree with closed forms to
+  2e-10 mm^3.
 
 **Projected edges in a profile (QA-PROJECTED-PROFILE, 2026-10-10).** A
 projected curve bounds a profile only where it helps close a region, as in
@@ -866,7 +868,7 @@ a loop closed partly or wholly by projected curves is kept (Fusion's
 project-a-face profile). Junctions use the wire tolerance (1e-4 mm), entity
 order and first-come junctions make it deterministic, and a sketch with no
 projected curve selects exactly what it did, so every existing golden is
-byte-identical. *Rejected:* excluding projected curves outright (breaks a
+byte-identical. _Rejected:_ excluding projected curves outright (breaks a
 region closed by a projected edge) and a full planar arrangement (Fusion's
 region split at every crossing; needs profile picking first). The sketcher's
 live open-end marks (`openEnds.ts`, no kernel round trip) never flag a
@@ -877,7 +879,8 @@ projected curve's end but still let it meet a sketch end. Golden
 December benchmark's enclosure lip needed a hand-drawn sketch (top-15 item 4,
 enclosure note 3); SolidWorks does it with Convert Entities + Offset
 Entities, Fusion 360 with Project + Offset. Decisions:
-- *A face projects as its edges.* Clicking a face in Project projects the
+
+- _A face projects as its edges._ Clicking a face in Project projects the
   edges of its loops, outer and inner (a prompt toggle keeps the outer loop
   only); a double-clicked edge projects its loop. Each edge is the existing
   per-edge projection (one `SketchProjection` per entity, the picked-edge
@@ -887,7 +890,7 @@ Entities, Fusion 360 with Project + Offset. Decisions:
   new fillet on the rim) does not grow the sketch; the lost edges go sick.
   The pick is one undoable edit. Onto an offset plane the projection is the
   same normal projection as before.
-- *An offset is a constraint: `OffsetConstraint` (kind `offset`).* It is a
+- _An offset is a constraint: `OffsetConstraint` (kind `offset`)._ It is a
   `LinearDimensionConstraint` (driving, named, expression-capable; a driven
   offset is refused) holding the ordered `source` chain, one copy per source
   curve in `entities`, and `flip`. Like SolidWorks' offset relation plus its
@@ -900,7 +903,7 @@ Entities, Fusion 360 with Project + Offset. Decisions:
   distance per line, concentric plus a radius DIFFERENCE per arc, which
   planegcs has no constraint for, and the join topology would have to be
   encoded and could change with the distance).
-- *Sides and joins follow SolidWorks and Fusion.* A closed chain offsets
+- _Sides and joins follow SolidWorks and Fusion._ A closed chain offsets
   outward by default, an open one to the left of its direction (the clicked
   curve's own direction); Flip takes the other side. Tangent joins meet as
   computed; a sharp corner is extended or trimmed to where the two offset
@@ -909,24 +912,24 @@ Entities, Fusion 360 with Project + Offset. Decisions:
   We do not insert arcs at convex corners: SolidWorks, Fusion, Onshape and
   AutoCAD all keep the sharp corner. One copy per source curve keeps the
   association 1:1.
-- *Sick, never moved.* A collapsed arc or segment (radius or length to zero,
+- _Sick, never moved._ A collapsed arc or segment (radius or length to zero,
   or reversed), two offsets that no longer meet, a chain no longer joined
   end to end, or a copy of a different kind leaves every copy at its stored
   coordinates, the sketch `ok`, and `SolvedSketch.offsets` (absent when the
   sketch has no offset, so every existing payload is byte-identical) says
   why. A deleted source or copy drops the constraint (the web's reconcile),
   leaving free curves.
-- *One computation.* `POST /sketch/offset-chain` (the Offset tool's live
+- _One computation._ `POST /sketch/offset-chain` (the Offset tool's live
   preview and its commit) and every solve call the same
   `geometry.sketch.offset_chain.offset_curves`. The chain a click selects is
   every curve of the clicked one's construction flag joined end to end
   (1e-4 mm, the profile wire tolerance), stopping where three or more ends
   meet. "Make the chain construction" on commit is SolidWorks' "Construction
   geometry: Base geometry".
-Golden `revise-width-lip-offset-projected-rim-130x80x35`: the rim's 16 edges
-projected, the outer 8 as construction and offset 1 mm inward, extruded
-1.5 mm, then only the base width retyped 120 -> 130; the closed form agrees
-to 2e-10 mm^3 and an independent build123d `offset_2d` build to the same.
+  Golden `revise-width-lip-offset-projected-rim-130x80x35`: the rim's 16 edges
+  projected, the outer 8 as construction and offset 1 mm inward, extruded
+  1.5 mm, then only the base width retyped 120 -> 130; the closed form agrees
+  to 2e-10 mm^3 and an independent build123d `offset_2d` build to the same.
 
 **Hole names (HOLE-NAMES, 2026-10-08).** EDGE-REF-CONCENTRIC left a
 resized hole's chamfered rim with no tier that could follow it: the geometric
@@ -964,6 +967,7 @@ TODAY would store, computed by the pick side's own code (`face_names[i]`,
 `edge_names(runs=False)`, `EdgeEnds.at`), on a cold rebuild of the whole
 tree at the part's CURRENT sizes (`POST /api/v1/ref-names`,
 `geometry/features/ref_backfill.py`), and only when:
+
 - the strict tier alone matches exactly one subshape. A pick that resolves
   only through the durable, adjacent or named tiers was made on another
   version of the part; which subshape it meant is a guess, and a stored name
@@ -1365,17 +1369,18 @@ interleaved A/B). A profile of `housing_tree(200)` decided against the plan.
   one ran at load 18-25 with memory pressure, so its outliers (76 s, 303 s)
   are the host, not the code:
 
-| median (min..max)  | base, load ~9        | local, load ~9       | base, load ~20        | final, load ~20       |
-| ------------------ | -------------------- | -------------------- | --------------------- | --------------------- |
-| N=100 warm         | 4.54 (4.53..5.75) s  | 4.38 (4.27..5.09) s  | 11.39 (11.15..12.19) s | 9.12 (6.94..76.84) s  |
-| N=200 warm         | 21.79 (15.80..24.15) s | 15.68 (12.95..16.84) s | 45.31 (37.11..46.62) s | 33.84 (27.35..36.68) s |
-| N=100 fresh        |                      |                      | 20.40 (17.13..22.77) s | 18.57 (15.10..19.85) s |
-| N=200 fresh        |                      |                      | 53.23 (42.16..125.98) s | 46.56 (43.85..303.55) s |
+| median (min..max) | base, load ~9          | local, load ~9         | base, load ~20          | final, load ~20         |
+| ----------------- | ---------------------- | ---------------------- | ----------------------- | ----------------------- |
+| N=100 warm        | 4.54 (4.53..5.75) s    | 4.38 (4.27..5.09) s    | 11.39 (11.15..12.19) s  | 9.12 (6.94..76.84) s    |
+| N=200 warm        | 21.79 (15.80..24.15) s | 15.68 (12.95..16.84) s | 45.31 (37.11..46.62) s  | 33.84 (27.35..36.68) s  |
+| N=100 fresh       |                        |                        | 20.40 (17.13..22.77) s  | 18.57 (15.10..19.85) s  |
+| N=200 fresh       |                        |                        | 53.23 (42.16..125.98) s | 46.56 (43.85..303.55) s |
 
-  On an idle host the base took 7.26 s (7.15..7.35) at N=100 and 18.93 s
-  (17.66..19.39) at N=200 fresh. At N=200 the change saves about a quarter
-  (warm 21.8 -> 15.7 s at load 9, 45.3 -> 33.8 s at load 20); at N=100 it is
-  within the spread. Neither 10 s at N=200 nor 3 s at N=100 is reached.
+On an idle host the base took 7.26 s (7.15..7.35) at N=100 and 18.93 s
+(17.66..19.39) at N=200 fresh. At N=200 the change saves about a quarter
+(warm 21.8 -> 15.7 s at load 9, 45.3 -> 33.8 s at load 20); at N=100 it is
+within the spread. Neither 10 s at N=200 nor 3 s at N=100 is reached.
+
 - **What stands in the way of 10 s / 3 s.** Every feature still pays several
   whole-body O(faces) passes that the local boolean does not touch. At N=200,
   with the local path, a hole costs ~114 ms: General Fuse 32 %, the whole-body
@@ -1595,7 +1600,7 @@ name. PART-PARAMETERS (BACKLOG) builds that, and absorbs SKETCH-EXPR-TRIG.
 - **Language.** `+ - * /`, unary sign, parentheses, ASCII decimals (no
   exponent form), `pi`, unit suffixes on a number (`mm cm m in ft deg rad`),
   and calls on a closed whitelist: `sin cos tan` (degrees in), `asin acos atan
-  atan2` (degrees out), `sqrt abs min max round floor ceil`, `rad()` (degrees
+atan2` (degrees out), `sqrt abs min max round floor ceil`, `rad()` (degrees
   to a plain number of radians) and `deg()` (radians to an angle). `round` is
   half away from zero, as in a spreadsheet. `tan` of an odd multiple of 90
   and `atan2(0, 0)` are domain errors, not 1.6e16 and 0.
@@ -1632,13 +1637,13 @@ name. PART-PARAMETERS (BACKLOG) builds that, and absorbs SKETCH-EXPR-TRIG.
   that reports a loop as its chain, `a -> b -> a`.
 - **Storage** (step 3, alembic `0018_part_parameters`): `parts.parameters`
   JSONB NOT NULL default `[]`, ordered `{id, name, expression, unit, comment,
-  value}`; `features.expressions` JSONB nullable, JSON pointer to expression,
+value}`; `features.expressions` JSONB nullable, JSON pointer to expression,
   where the pointer must hit an int or float leaf (else 422). The wire
   envelope gains `expressions: dict[str, str] | None`, excluded when None so
   existing dumps stay byte-identical. `loft_wire/parameters.py` holds
   `PartParameter`, `PartParametersUpdate{expected_tree_version,
-  parameters}` and the response; `EvaluatedFeatureInput.input_error:
-  FeatureError | None`, excluded when None.
+parameters}` and the response; `EvaluatedFeatureInput.input_error:
+FeatureError | None`, excluded when None.
 - **Undo and versions.** `PUT /parts/{id}/parameters` replaces the whole
   table under optimistic concurrency: one tree mutation, one history
   snapshot. Snapshots carry parameters and expressions (an old snapshot reads
@@ -1816,7 +1821,7 @@ you can drag it.
   reverse, X is kept, so a flip changes only which way the frame faces.
   Quarter turns then rotate X about the flipped Z by right-handed 90° steps.
 - **Alignment.** `F_B = F_A ∘ Trans(0, 0, offset + lin) ∘ RotZ(angle + rot)
-  ∘ RotX(180°)`: origins coincide, Z axes are OPPOSED and X axes aligned
+∘ RotX(180°)`: origins coincide, Z axes are OPPOSED and X axes aligned
   (face to face, the legacy `flush`). `offset_mm` / `angle_deg` shift along
   and turn about A's Z; `rot` / `lin` are the free motion.
 - **Rows.** Rigid: position (3) plus orientation rotation vector (3). Revolute:
@@ -1861,8 +1866,7 @@ limit stops motion; it does not remove the degree of freedom.
 
 - **Rows.** Cylindrical: B's origin on A's axis line, `w - (w·z_A) z_A`
   (rank 2), plus `z_B + z_A` (rank 2): 4, leaving 2 DOF. Planar: `z_B + z_A`
-  (rank 2) plus the normal distance `(p_B - p_A)·z_A - offset` (1): 3, leaving
-  3. Ball: `p_B - (p_A + offset·z_A)`: 3, leaving 3. `offset_mm` on a planar
+  (rank 2) plus the normal distance `(p_B - p_A)·z_A - offset` (1): 3, leaving 3. Ball: `p_B - (p_A + offset·z_A)`: 3, leaving 3. `offset_mm` on a planar
   joint is the gap between the planes; on a ball it shifts the centre along
   A's Z; a ball ignores `angle_deg`.
 - **Drives.** `rot_deg` drives cylindrical and planar (as revolute), `lin_mm`
@@ -1987,29 +1991,29 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Lumber.** US dimensional lumber (nominal inches) is the first library;
   metric CLS and European sizes come later (founder, 2026-10-15).
 - **Decided while building the registry** (PLUGIN-REGISTRY, 2026-10-16):
-  - *Storage.* A custom feature is an ordinary `features` row,
+  - _Storage._ A custom feature is an ordinary `features` row,
     `type: "custom"`, params `{plugin_id, plugin_version, inputs, expansion}`.
     No schema change and no migration. `custom` is in the authored union
     (`FeatureCreate`/`FeatureResponse`) but not in the base `Feature` union, so
     the geometry contract did not change.
-  - *Member ids.* Feature ids are UUIDs on every wire, so the stable name
+  - _Member ids._ Feature ids are UUIDs on every wire, so the stable name
     `<feature-id>/<role>/<n>` travels as `uuid5` of that string. Duplicate and
     `.loft` re-mint carry the member ids with their feature. A later pick on a
     member is validated against the member's type, and its dependency edge
     goes to the custom feature's row.
-  - *Units through names.* An input's name carries its unit, as a base field's
+  - _Units through names._ An input's name carries its unit, as a base field's
     does (`*_mm` length, `*_deg` angle, a count is an int). That lets a §20
     formula drive `/inputs/<name>` with no change to the expression code.
-  - *Re-expansion.* Documents expands on every write and in every evaluation
+  - _Re-expansion._ Documents expands on every write and in every evaluation
     request. A `.loft` export or version refreshes the stored expansion. A
     failed re-expansion at evaluation keeps the stored members and sends them
     with an `input_error`, `parameter_value_invalid` with the plugin code in
     the message. Geometry's input-error codes are unchanged.
-  - *Missing plugin.* A part whose plugin or pinned version this server lacks
+  - _Missing plugin._ A part whose plugin or pinned version this server lacks
     rebuilds from the stored expansion. The feature can be renamed or saved
     unchanged, and any other edit is `plugin_read_only`. An imported
     expansion's ids and references are checked even without the plugin.
-  - *Caps.* The effective size cap is the evaluation request's
+  - _Caps._ The effective size cap is the evaluation request's
     `MAX_TREE_FEATURES` (1,000) on the whole tree counted AFTER expansion (a
     custom feature counts its members). Every write that can grow the tree
     checks it: create and edit a feature, a `.loft` import (versions
@@ -2025,11 +2029,11 @@ and reframe it, a material per member, and a cut list that is always current.
     expander yields, plus a final check: an
     in-process first-party plugin cannot be pre-empted, so the third-party
     sandbox must hard-kill.
-  - *Members obey the write rules.* A stored member (with or without its
+  - _Members obey the write rules._ A stored member (with or without its
     plugin) may not be an `import` after a body or a deprecated extrude
     twist, and an edit whose re-expansion drops or retypes a member a later
     feature references is the delete's 409 `feature_has_dependents`.
-  - *Twisted prism 1.0.0.* It expands to `[axis_plane/0]`, `path/0` and
+  - _Twisted prism 1.0.0._ It expands to `[axis_plane/0]`, `path/0` and
     `sweep/0`. The path is placed exactly, with no kernel, when the profile
     sits on an origin plane or a chain of offset planes. A profile on any
     other plane is `plugin_input_unsupported`; use Sweep with twist there.
@@ -2037,35 +2041,35 @@ and reframe it, a material per member, and a cut list that is always current.
     rebuild byte-identical.
 - **Decided while building the deck** (DECK, 2026-10-17; Medeek Deck, Chief
   Architect and IRC R507 prescriptive practice):
-  - *Members.* Each member is a plan rectangle on a shared `XY` level datum
+  - _Members._ Each member is a plan rectangle on a shared `XY` level datum
     (one per distinct bottom elevation) extruded up as a new body, so joists
     along either axis and blocking need no per-member datum. Roles emit in
     the cut list's order (ledger, rim, beam, joist, blocking, post, deck,
     guard).
-  - *Materials.* A member's metadata material is applied to its body at
+  - _Materials._ A member's metadata material is applied to its body at
     evaluation (`loft_wire.materials.with_member_materials`): the user's
     per-body override wins, then the member's, then the part default. It is
     derived per request and never written to the stored assignment.
-  - *Support.* A ledger carries joist ends, so joists along the house need a
+  - _Support._ A ledger carries joist ends, so joists along the house need a
     freestanding deck (`plugin_input_unsupported` otherwise). Freestanding
     swaps the ledger for a house-side rim and a second beam at the same
     setback. Ledger and rims are cut from the joist size, tops flush.
-  - *Beam.* The setback is outer edge to beam centre (the cantilever). A
+  - _Beam._ The setback is outer edge to beam centre (the cantilever). A
     dropped beam bears the joists; a flush one is level with them and the
     joists are cut at it. Posts run grade to the beam's underside, so post
     height follows from deck height, joist and beam (footings later).
-  - *Decking.* Whole boards from the house side across the joists; the count
+  - _Decking._ Whole boards from the house side across the joists; the count
     is the fewest covering projection + overhang, so the last board may
     overhang more (B1: 2.125 in). The overhang also runs past both end joists.
-  - *Guard* (optional, off for B1 as the spec's volume excludes it): 4x4
+  - _Guard_ (optional, off for B1 as the spec's volume excludes it): 4x4
     posts on the decking at every corner and where a side meets the house,
     at most 6 ft on centres; 2x4 rails on edge, top 36 in above the decking
     and bottom 3.5 in above it; 2x2 balusters, no clear gap over 4 in.
-  - *Units.* Inputs are mm on the wire and rounded to 1e-9 in inside, so a
+  - _Units._ Inputs are mm on the wire and rounded to 1e-9 in inside, so a
     width typed as "16 ft" builds exactly 192 in.
 - **Decided while building the wall** (STUD-WALL, 2026-10-17; Chief
   Architect, Medeek Wall and Revit):
-  - *Placement.* A wall is a start point, a direction (degrees
+  - _Placement._ A wall is a start point, a direction (degrees
     counterclockwise from +X, seen from above) and a length. The line is the
     exterior framing face and the framing lies to its right, so walls drawn
     clockwise round a building have their exterior outside, as Chief
@@ -2073,17 +2077,17 @@ and reframe it, a material per member, and a cut list that is always current.
     A `side` choice flips it (Revit's flip arrows). A base elevation lifts a
     wall onto a floor. Multiples of 90° use exact cos and sin, so an axis
     wall carries no 1e-16 noise.
-  - *Height* is plate to plate (underside of the bottom plate to the top of
+  - _Height_ is plate to plate (underside of the bottom plate to the top of
     the top plate), Chief Architect's and Medeek's measure; studs are that
     less the plates (97.125 -> the 92.625 precut). The plates and studs are
     the stud profile, so a 2x6 wall is 5.5 deep.
-  - *Layout* from the start: 0.75, then on the spacing, an end stud flush,
+  - _Layout_ from the start: 0.75, then on the spacing, an end stud flush,
     a layout stud that would overlap it dropped (the deck's joist rule).
     Plates butt at corners; lapped plates and corner assemblies are later.
-  - *Members* are plan polygons on shared level datums extruded up, as the
+  - _Members_ are plan polygons on shared level datums extruded up, as the
     deck's, in the cut list's order (stud, top plate, bottom plate); PT
     bottom plate and SPF studs and top plates by default.
-  - *The openings seam.* The wall is laid out as pieces in its own frame
+  - _The openings seam._ The wall is laid out as pieces in its own frame
     (`wall_pieces`: u along, v across, z up) and only then placed
     (`WallFrame`). WINDOW-DOOR adds the hosted openings to that local list
     (kings, jacks, header, cripples, sill replacing the layout studs inside
@@ -2091,7 +2095,7 @@ and reframe it, a material per member, and a cut list that is always current.
     later features that name the wall as host. No stored wall has an
     opening yet, so that is additive to 1.0.0: no stored expansion changes.
     A roof or an opening reads a wall's geometry through `WallSpec`.
-  - *Cut length of a turned wall.* The cut list measures each body in its
+  - _Cut length of a turned wall._ The cut list measures each body in its
     own frame (CUT-LIST), so a 30° wall lists the same lengths; golden
     `plugin-wall-v1-144-30deg` matches an independent build123d script. Its
     STEP round trip moves the volume by 6e-4 mm³, which is OCCT's (a plain
@@ -2099,22 +2103,22 @@ and reframe it, a material per member, and a cut list that is always current.
     bound.
 - **Decided while building windows and doors** (WINDOW-DOOR, 2026-10-17;
   Revit, Chief Architect, common platform framing):
-  - *Hosting on the wire.* A `FeatureReferenceInput` may list `plugin_ids`
+  - _Hosting on the wire._ A `FeatureReferenceInput` may list `plugin_ids`
     (the picked custom feature's plugin) and be the manifest's one `host`
     input, as a Revit window family's host category is Walls. The form
     offers only walls; a host that is missing, later, not custom or another
     plugin is refused before the opening's plugin runs.
-  - *The wall frames, the opening does not.* As Chief Architect's wall
+  - _The wall frames, the opening does not._ As Chief Architect's wall
     framing includes its openings, `loft.wall` builds the kings, jacks,
     header, cripples and sill; `loft.window` and `loft.door` expand to no
     member (the unit body is WINDOW-DOOR-UNIT). Their own expansion only
     checks that they fit their wall, so a refusal lands on their field.
-  - *Hosted inputs, not expansions.* The registry gives a host the LATER
+  - _Hosted inputs, not expansions._ The registry gives a host the LATER
     features naming it (`ExpandInputs.hosted`: pin, name, resolved inputs).
     Nothing crosses the other way and expansions never cross, so there is
     no cycle and the order stays the tree's. The wall sorts its openings
     along itself, so the tree order of openings changes nothing.
-  - *Writes.* Creating, editing (including a change of host), suppressing
+  - _Writes._ Creating, editing (including a change of host), suppressing
     or deleting an opening re-expands its old and new hosts in the same
     transaction; a wall that cannot frame it refuses the write (422 naming
     the opening, or the delete's 409 when a referenced member would go).
@@ -2122,14 +2126,14 @@ and reframe it, a material per member, and a cut list that is always current.
     refused. A suppressed opening is not framed, as any suppressed feature
     has no effect. A parameter that drives a door re-frames its wall even
     when the wall reads no parameter.
-  - *Inputs.* Unit width and height plus a rough-opening allowance each way
+  - _Inputs._ Unit width and height plus a rough-opening allowance each way
     (door 2 x 2.5, window 0.5 x 0.5: B2's 38 x 82.5 and 24.5 x 36.5), the
     offset of the unit's centre from the wall's start, a 2x6 to 2x12 header,
     and for a window the head height: the rough opening's top (the header's
     underside) above the wall's base, 82.5 by default so window and door
     heads align. A door's rough opening stands on the wall's base and the
     bottom plate is cut out of it.
-  - *Members.* Kings full height outside jacks; the header is two plies on
+  - _Members._ Kings full height outside jacks; the header is two plies on
     edge over the jacks at the wall's two faces (the spacer is not a
     member); top cripples, and for a window bottom cripples under a flat
     sill, at the layout centres inside the header and the rough opening.
@@ -2137,55 +2141,55 @@ and reframe it, a material per member, and a cut list that is always current.
     is a "Stud" (the same precut, listed with the studs as buildings.md
     does) and both cripples are "Cripple"; their roles stay distinct so
     member ids hold.
-  - *Fit.* An opening must keep its kings between the wall's end studs, its
+  - _Fit._ An opening must keep its kings between the wall's end studs, its
     header under the top plate and a window's sill on the bottom plate, and
     two openings' framing may touch but not overlap; each refusal names the
     opening and the field to change.
-  - *No float overlaps.* Every face two members share is computed once and
+  - _No float overlaps._ Every face two members share is computed once and
     used by both, and levels are shared by height rounded to 1e-9 in, so a
     sweep over positions and sizes finds no two members overlapping at all.
-  - *Version.* The opening roles were added to `loft.wall` 1.0.0 without a
+  - _Version._ The opening roles were added to `loft.wall` 1.0.0 without a
     new version, because no stored wall had an opening; its no-openings
     goldens are byte-identical.
 - **Decided while building the roof** (ROOF, 2026-10-17; framing-square
   practice, Chief Architect roof framing and Medeek Truss rafter roofs):
-  - *Pitch.* Rise per 12 of run, as a choice of 1/12 .. 24/12 shown as
+  - _Pitch._ Rise per 12 of run, as a choice of 1/12 .. 24/12 shown as
     "6/12" (Medeek's pitch list). It is the smallest honest form of
     PLUGIN-PITCH-INPUT: no wire change, and the stored value
     (`rise_6`) reads as what it is. Half pitches and a formula-driven pitch
     need a ratio input kind (a wire change), left for when a user asks.
-  - *Bearing.* The roof takes its bearing as numbers: the span between the
+  - _Bearing._ The roof takes its bearing as numbers: the span between the
     walls' outer faces, the length along the ridge, the plate height and the
     plate width, with the walls at Y 0 and Y span (B2's frame, as the deck
     sits at the origin). Reading them from two picked Wall features waits for
     STUD-WALL's inputs (BACKLOG note ROOF-BEARING-WALLS).
-  - *Members.* Each rafter is one side profile on a `YZ` plane at its X (an
+  - _Members._ Each rafter is one side profile on a `YZ` plane at its X (an
     offset datum shared by the pair at that X), extruded its thickness as
     its own body; the ridge is its section on `YZ` run the length. Layout is
     the wall's: half a thickness from X 0, then every spacing, the far end
     rafter flush, a layout rafter that would overlap it dropped.
-  - *Cuts.* The overhang is level, from the wall's outer face to the tail's
+  - _Cuts._ The overhang is level, from the wall's outer face to the tail's
     plumb cut. The birdsmouth heel is on the wall's outer face; the seat takes
     the full plate unless the heel would pass 1/3 of the depth, then shortens
     from the inside. No overhang cuts the rafter flush at the wall line.
-  - *Ridge.* Its top is flush with the rafters' top edge at its face (the
+  - _Ridge._ Its top is flush with the rafters' top edge at its face (the
     sheathing plane touches it), and it must be at least as deep as the
     rafters' plumb cut (IRC R802.3), else `plugin_input_unsupported`.
-  - *Cut length.* The cut list measures a rafter's overall length from its
+  - _Cut length._ The cut list measures a rafter's overall length from its
     body (line length + depth x rise/12, a SolidWorks weldment's length); the
     line length (79.660) is checked on the STEP's faces in the golden test.
-  - *Heel rule wording.* The 1/3 rule compares the vertical heel with the
+  - _Heel rule wording._ The 1/3 rule compares the vertical heel with the
     rafter's square-cut depth (5.5), not its plumb depth (6.149), so it is
     conservative: it shortens the seat a little before a framer would have to.
 - **Decided while building the hip roof** (ROOF-HIP, 2026-10-17; Chief
   Architect's roof styles, Medeek's rafter roof types, framing-square hip
   practice in buildings.md):
-  - *Style, not a new tool.* `loft.roof` 1.1.0 adds Style (Gable, the
+  - _Style, not a new tool._ `loft.roof` 1.1.0 adds Style (Gable, the
     default, or Hip) and a hip size (2x8). Gable runs 1.0.0's own expander,
     so it is B2's roof member for member under the same ids; 1.0.0 stays
     registered and every stored 1.0.0 roof expands byte-identically. New
     roofs are inserted at 1.1.0.
-  - *Jacks.* A jack is its side profile, run past the hip, intersected (a
+  - _Jacks._ A jack is its side profile, run past the hip, intersected (a
     Boolean) with a vertical prism of its plan outline whose one slanted edge
     is the hip's side face. The cheek is then a plumb plane 45 deg in plan,
     which is exactly the cut a framer makes with the saw bevelled 45 deg along
@@ -2194,7 +2198,7 @@ and reframe it, a material per member, and a cut list that is always current.
     Jacks are laid out on the spacing outward from the ridge-end and king
     commons and framed while their short point clears the seat; a shorter
     layout point would be a tail jack, a later rung (ROOF-TAIL-JACKS).
-  - *Hips.* A hip's side profile (top centreline the drop below the planes,
+  - _Hips._ A hip's side profile (top centreline the drop below the planes,
     so its edges lie in them) is sketched on a midplane datum between the YZ
     and an XZ plane through its corner, extruded symmetric its thickness,
     intersected with the box its double cheeks bound (the fascia corner, and
@@ -2203,18 +2207,18 @@ and reframe it, a material per member, and a cut list that is always current.
     centreline at 6/12). Dropped, not backed (ROOF-HIP-BACKING). The cutters
     are consumed by their Booleans, so mass, the body list and the cut list
     see members only.
-  - *Refusals.* Hips shallower than the commons' plumb cut, and a length
+  - _Refusals._ Hips shallower than the commons' plumb cut, and a length
     under span + one rafter thickness (the ridge-end commons would overlap;
     a pyramid is ROOF-PYRAMID), are `plugin_input_unsupported`. ROOF-OVERHANG
     -MIN: in 1.1.0 the overhang is 0 or at least 1/16 in (2.54e-8 mm broke
     the kernel); 1.0.0's released manifest is unchanged.
-  - *No coincident faces.* A cutter's outline and a trimmed member's uncut
+  - _No coincident faces._ A cutter's outline and a trimmed member's uncut
     profile run 2 in past every face they do not make, so no cutter face
     coincides with a member's (DECK's float class). A kernel sweep over seven
     roofs (1/12 to 18/12, spans 48 to 200, ridge-end commons touching, 16,
     19.2 and 24 o.c., overhangs 0, 1/16 and 36, 2x8 commons) finds one solid
     per member and no overlap.
-  - *Numbers.* The product manager's hand numbers were checked in a kernel
+  - _Numbers._ The product manager's hand numbers were checked in a kernel
     before use: an independent build123d script that builds each member
     another way (its plan prism cut to the slab between its two planes, less
     the seat) agrees with the closed form to 1.4e-6 mm^3 and with the plugin
@@ -2223,27 +2227,27 @@ and reframe it, a material per member, and a cut list that is always current.
     corrected in buildings.md. The STEP round trip drifts 1.2e-4 / 2.3e-4
     mm^3 (OCCT rounding sloped coordinates; the twin drifts too and its ridge
     does not), inside the roof goldens' 1e-3 (ROOF-TWIN-DRIFT-TEST).
-  - *Seam for ROOF-VALLEY.* The hip is built from a `Footprint`'s eaves and
+  - _Seam for ROOF-VALLEY._ The hip is built from a `Footprint`'s eaves and
     convex corners; 1.2.0 replaces the typed rectangle with the loop of the
     picked walls' outer faces, whose reflex corners carry valleys.
 - **Decided while building the valley roof** (ROOF-VALLEY, 2026-10-17;
   Revit's Roof by Footprint, Chief Architect's roof from walls,
   framing-square valley practice in buildings.md):
-  - *Picking walls is a wire input kind.* `loft-wire` gains
+  - _Picking walls is a wire input kind._ `loft-wire` gains
     `FeatureListInput` (`kind: "features"`): several earlier features of
     given types and plugins, stored in pick order as a list of `FeatureRef`,
     no repeats, an empty pick stored as no value. Documents materialises one
     dependency edge per pick (slot `inputs/<name>/<i>`), so a picked wall
     cannot be deleted under its roof. The form renders it as a checklist of
     the earlier walls; the viewport pick is a later nicety.
-  - *1.2.0, additive.* `walls` and a valley size join 1.1.0's inputs. With
+  - _1.2.0, additive._ `walls` and a valley size join 1.1.0's inputs. With
     no walls, Hip runs on the typed rectangle; with walls, the footprint is
     the loop of their outer faces: each wall end must meet exactly one
     perpendicular wall's line within a wall thickness (butted or not), the
     framing must face in, the plates be one height and one stud size. Gable
     on picked walls is refused (it needs Revit's per-wall "defines slope").
     1.0.0 and 1.1.0 expand byte-identically (their goldens pass untouched).
-  - *Canonical shapes.* A rectangle or an L is mapped by an isometry onto a
+  - _Canonical shapes._ A rectangle or an L is mapped by an isometry onto a
     canonical one, framed there and mapped back, so every orientation and
     mirror frames the same members (a test turns B4 through all eight). The
     skeleton is closed form: the L's wider arm is a hipped rectangle; the
@@ -2256,7 +2260,7 @@ and reframe it, a material per member, and a cut list that is always current.
     ends in the inside corner of the wing ridge's face and that hip's.
     Refused: other shapes, arms under 48 in or less than 24 in proud, arms
     differing by 0 < d < 12 in, and a wider arm shorter than its width + t.
-  - *Members from the plan.* Each plane's layout lines (commons every
+  - _Members from the plan._ Each plane's layout lines (commons every
     spacing from each ridge-end common's centre, as B4 lists them; jacks
     outward) are clipped to the plane's face less the half thicknesses of
     what bounds it, and named by their ends: common, jack, valley jack,
@@ -2265,7 +2269,7 @@ and reframe it, a material per member, and a cut list that is always current.
     member's own frame, so cheeks, double cheeks and the valley's V notch
     are one routine. A line whose valley cheek would cut its seat, or whose
     member would be under 2 in, is not framed.
-  - *ROOF-HIP-TAIL.* Hip and valley tails are ripped parallel to the top
+  - _ROOF-HIP-TAIL._ Hip and valley tails are ripped parallel to the top
     to the depth at which the lowest edge meets the commons' undersides:
     plumb, the commons' 6.149 less the drop 0.265 on the centreline. The
     fascia line is straight (a hip's tail point and a valley's notch edges
@@ -2274,9 +2278,9 @@ and reframe it, a material per member, and a cut list that is always current.
     29 779.071 in³ against the hand 30 054.875 (which the independent
     script reproduces without the rip). The rip steps to full depth inside
     the walls, where the seat removes the step.
-  - *Bounded.* A 1.2.0 roof of more than 160 members is refused (ROOF-HIP-
+  - _Bounded._ A 1.2.0 roof of more than 160 members is refused (ROOF-HIP-
     SIZE); cutters stand on a datum below the lowest tail, not on Z 0.
-  - *Numbers.* The PM's closed-form B4 numbers (52 members, 30 054.875,
+  - _Numbers._ The PM's closed-form B4 numbers (52 members, 30 054.875,
     valley jacks 51.641 and 24.808, the cripple 24.461) held in an
     independent build123d script before use; the plugin matches it body for
     body (symmetric differences 0, the whole within 1.1e-4 mm³). A rafter
@@ -2284,44 +2288,44 @@ and reframe it, a material per member, and a cut list that is always current.
     1e-9 in tilted a jack's top enough to move it 2e-5 mm³.
 - **Decided while building the floor** (FLOOR-FRAME, 2026-10-17; Chief
   Architect's floor framing, Medeek Foundation, common platform framing):
-  - *A rectangle, as a wall is a line.* Start corner, direction (degrees from
+  - _A rectangle, as a wall is a line._ Start corner, direction (degrees from
     +X), width along it and depth to its left, so the default floor is
     X 0..width, Y 0..depth, B2's frame. The base elevation is the top of the
     foundation (the sills' underside). Walls stand on the floor through their
     own base elevation, set to the joists' top (B5: 8.75); no wall input
     reads the floor, as hosting by inputs keeps the order the tree's.
-  - *Framing.* Joists run along the depth by default, or along the width.
+  - _Framing._ Joists run along the depth by default, or along the width.
     Rims run the full length across the joist ends; the end joists are the
     other two sides, flush, between the rims. Rims and end joists are cut
     from the joist size, tops flush. Layout is the deck's and the wall's
     (half a thickness, every spacing, the far end joist flush, a layout
     joist that would overlap it dropped), in the floor's own copy so a deck
     or wall change cannot move a stored floor.
-  - *Sill plates* (on by default, PT 2x6, Chief's mudsill): laid flat under
+  - _Sill plates_ (on by default, PT 2x6, Chief's mudsill): laid flat under
     the rims and end joists, outer edges flush, butted as wall plates are:
     full length under the rims, between them under the end joists (B5: 2 at
     144, 2 at 109). Joists and rims default to SPF, as the wall's studs.
     Anchor bolts, sill gaskets, doubled joists under walls, openings,
     blocking and beams are later rungs.
-  - *Ids by slot.* Member ids are `<feature>/<role>/<n>` with an integer `n`,
+  - _Ids by slot._ Member ids are `<feature>/<role>/<n>` with an integer `n`,
     so the floor picks `n` to name the place, not the rank: `joist/0` and
     `joist/1` are the end joists and `joist/k+1` the layout joist k spacings
     from the start. Widening adds joists after the ones it had, so a hole on
     any joist stays on it (WALL-MEMBER-RENUMBER is the same bug in 1.0.0's
     wall and deck, which count by rank). It needs no wire change.
-  - *No float overlaps.* A layout joist within 1e-9 in of the end joist (the
+  - _No float overlaps._ A layout joist within 1e-9 in of the end joist (the
     drop rule's slack) takes the end joist's face, so the pieces never
     overlap even by 1e-10. A plugin sweep of 400 random floors (any size in
     mm, every spacing, profile and direction) finds no pair overlapping by
     any amount; a kernel sweep of six floors (turned 30, -45 and 117.3 deg,
     along the width, a joist touching the end joist, no sill, 2x6 to 2x12)
     probes every pair whose boxes overlap at all and finds none.
-  - *Numbers.* The PM's B5 figures (10 joists at 117, 20 030.25 in³;
+  - _Numbers._ The PM's B5 figures (10 joists at 117, 20 030.25 in³;
     13 and 23 847.375 at 12 in o.c.) held in an independent build123d script
     of the spec's boxes before use, with no interference; the STEP matches
     that script solid for solid. Goldens `b5-floor-2x8-16oc`, `-12oc` and
     `b5-shed-walls-on-floor` (B2's walls on it, 45 631.875 in³).
-  - *The subfloor seam* (SHEATHING). The framing is a pure list of pieces in
+  - _The subfloor seam_ (SHEATHING). The framing is a pure list of pieces in
     the floor's frame (`floor_pieces`), placed only at emission, and
     `FloorSpec.framing_top` is the joists' top. A 1.1.0 adds a Subfloor input
     and appends its panels at that height, moving no framing member, so 1.0.0
@@ -2329,7 +2333,7 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while building the timber frame** (TIMBER-FRAME, 2026-10-17;
   Cadwork's and hsbCAD's joint tools, the SketchUp timber framing
   extensions, buildings.md B6):
-  - *One placement cuts both members.* A joint is emitted after the
+  - _One placement cuts both members._ A joint is emitted after the
     members as base features: one rectangle sketch extruded twice, once
     as the tenon (a `boolean` union onto the beam, which consumes it) and
     once as the mortise cutter (subtracted from the post); one Ø1 circle
@@ -2339,19 +2343,19 @@ and reframe it, a material per member, and a cut list that is always current.
     no tolerance to drift (the drawbore offset is not modelled). A test
     finds, on the STEP, exactly three hole walls on each peg's axis, two
     in the post's cheeks and one in the tenon, contiguous end to end.
-  - *Clearance convention: line to line.* The tenon is exactly its mortise
+  - _Clearance convention: line to line._ The tenon is exactly its mortise
     and the peg exactly its holes, as hsbCAD and Cadwork draw a joint with
     their clearances at zero; mating faces coincide and touch, no two
     bodies share volume (probed pairwise), and the bodies together are
     exactly the members' shoulder boxes. That is why one joint is 8 775
     in³ and B6 56 025. A shop's clearances are a later input
     (TIMBER-CLEARANCE).
-  - *Sections.* `loft-wire` gains the S4S timbers 6x8 to 12x12 at PS 20's
+  - _Sections._ `loft-wire` gains the S4S timbers 6x8 to 12x12 at PS 20's
     green sizes, 1/2 in under nominal (8x8 is 7.5 x 7.5), and the material
     white oak (NDS G 0.73 at 12 %, 759 kg/m³). Posts are square; a beam
     lies with its larger face vertical, flush with the frame's outside (an
     inner bent's tie beam centred), and may be no wider than its posts.
-  - *Joints.* Tenons 1.5 thick, the beam's depth less 1.5 wide, 4 long,
+  - _Joints._ Tenons 1.5 thick, the beam's depth less 1.5 wide, 4 long,
     centred; the peg 2 in from the shoulder at the tenon's mid-height,
     through the post's full depth. An inner bent's post takes a girt from
     each side at one height, so those two tenons are each half the post
@@ -2359,15 +2363,15 @@ and reframe it, a material per member, and a cut list that is always current.
     diameter) is refused. Girts sit wholly below the tie beams, so a
     post's mortises and bores never meet (an overlap sweep of five frames,
     up to 8 bents and 12x12 posts, checks it).
-  - *Cut list.* Members carry metadata as every building plugin; a beam's
+  - _Cut list._ Members carry metadata as every building plugin; a beam's
     length is measured with its tenons (137 for B6's tie beam, as a
     weldment cut list measures), and the peg's section is named "Ø1" with
     no stock length.
-  - *Bounded.* 2 to 8 bents, width 6 to 40 ft, length 6 to 80 ft. Eight
+  - _Bounded._ 2 to 8 bents, width 6 to 40 ft, length 6 to 80 ft. Eight
     bents at the largest size are 44 joints, 573 features and an 11 s
     build (the hip roof's worst was 32 s of the gateway's 90), well inside
     the 1 000-feature tree.
-  - *Numbers.* The product manager's arithmetic (8 775, 56 025, 58 725
+  - _Numbers._ The product manager's arithmetic (8 775, 56 025, 58 725
     in³) held in an independent build123d script before any golden was
     recorded; the goldens' every mass property is the closed form (area
     5 025 + 14π in² for a joint), which the kernel meets to 1.2e-6 mm³ (the
@@ -2375,7 +2379,7 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while fixing renumbered members** (WALL-MEMBER-RENUMBER,
   2026-10-17; SolidWorks, Fusion and Onshape reference handling, Chief
   Architect's framing):
-  - *The bug.* 1.0.0 names a member `<role>/<n>`, n its order of emission.
+  - _The bug._ 1.0.0 names a member `<role>/<n>`, n its order of emission.
     Moving B2's door 72 -> 48 turns the front wall's `stud/6` from the stud
     at 128 along the wall into the end stud at 143.25, and widening B1 turns
     `joist/12` from the end joist into the layout joist at 192. A Boolean
@@ -2385,12 +2389,12 @@ and reframe it, a material per member, and a cut list that is always current.
     another; Onshape's queries identify a patterned instance by its place in
     the pattern, not by a running count; Chief Architect keys a framing
     member to its layout position so a manual edit survives a rebuild.
-  - *Names, not ordinals.* `ExpandedMember` gains an optional `name`; a
+  - _Names, not ordinals._ `ExpandedMember` gains an optional `name`; a
     named member's id is `uuid5(<feature-id>/<role>/<name>)`. An unnamed
     member's id is unchanged, so every stored 1.0.0 expansion and every 1.0.0
     golden is byte-identical. A name is lowercase slash-separated segments,
     the first starting with a letter, so it never reads as an index.
-  - *What a name says.* Wall 1.1.0: a layout stud by its slot (`start`,
+  - _What a name says._ Wall 1.1.0: a layout stud by its slot (`start`,
     `slot/n` at n x spacing from the start, `end`), a cripple by the slot
     it stands at, an opening's kings, jacks, header plies and sill by the
     opening's feature id and their order in it (`opening/<id>/0`), the
@@ -2404,16 +2408,16 @@ and reframe it, a material per member, and a cut list that is always current.
     number is a share of the length, not a place, so deck 1.1.0 still lists
     `post`, `guard_post`, `rail` and `baluster` as renumbered roles and the
     guard below refuses a move of a referenced one (the end post included).
-  - *Copies.* A name can hold a feature id (`opening/<door-id>/0`), so
+  - _Copies._ A name can hold a feature id (`opening/<door-id>/0`), so
     duplicate and `.loft` import rewrite every name segment through the id
     map, and derive the member's new id from the rewritten name; the copy's
     stored expansion is then exactly its own re-expansion.
-  - *1.1.0 is 1.0.0 renamed.* Same members, same order, same geometry, so
+  - _1.1.0 is 1.0.0 renamed._ Same members, same order, same geometry, so
     the cut list and every golden's bodies are unchanged; a test proves it
     member for member over 14 wall and deck cases. New walls and decks are
     inserted at 1.1.0. Stored ones stay pinned (§23 "Determinism and
     versions").
-  - *The 1.0.0 guard.* A plugin release lists its renumbered roles (every
+  - _The 1.0.0 guard._ A plugin release lists its renumbered roles (every
     1.0.0 wall and deck role whose ordinal can pass to another member; not
     top plates, rims, the ledger or boards). Documents compares a referenced
     member's placement before and after a re-expansion: its feature with
@@ -2425,24 +2429,24 @@ and reframe it, a material per member, and a cut list that is always current.
     wall keeps its studs' placements and is allowed. The check is
     conservative: a 1.0.0 joist that only grows longer is refused too,
     because an ordinal id cannot tell growth from a renumber.
-  - *Parameter edits.* The parameter `PUT` now refuses a re-expansion that
+  - _Parameter edits._ The parameter `PUT` now refuses a re-expansion that
     drops or moves a referenced member, as an edit of the feature does; it
     used to store it and leave the reference to fail at rebuild.
-  - *No silent upgrade.* Re-pinning a 1.0.0 wall to 1.1.0 renames every
+  - _No silent upgrade._ Re-pinning a 1.0.0 wall to 1.1.0 renames every
     member, so it is refused while a member is referenced (the existing
     vanished-member 409). Rebinding by (role, index), which 1.1.0 keeps
     identical to 1.0.0's for the same inputs, is WALL-UPDATE-REBIND.
-  - *Openings and roofs.* Doors, windows and the 1.2.0 roof read a wall's
+  - _Openings and roofs._ Doors, windows and the 1.2.0 roof read a wall's
     stored inputs (`WallSpec`), which 1.1.0 keeps, so they host in and bear
     on a 1.1.0 wall as on a 1.0.0 one. An opening checks its fit by its
     wall's release rules.
-  - *Coincident faces.* 1.0.0 decides which layout studs an opening replaces
+  - _Coincident faces._ 1.0.0 decides which layout studs an opening replaces
     with exact float comparisons, so two faces that meet exactly in decimal
     (400 mm centres, a 600 mm door) differ by an ulp and a touching stud is
     dropped or a cripple is lost: 203 of 2 044 constructed touching cases.
     1.1.0 counts faces within 1e-9 in as touching and matches exact
     arithmetic in all of them. The deck's comparisons already carried 1e-9.
-  - *Goldens.* `b2-walls-v1.1-hole-stud-128` / `-door-moved-24` and
+  - _Goldens._ `b2-walls-v1.1-hole-stud-128` / `-door-moved-24` and
     `plugin-deck-v1.1-b1-16ft` / `-20ft-hole-end-joist` are the 1.0.0 goldens'
     bodies at 1.1.0 with the hole, derived from the base goldens' hand
     numbers and the cylinder's closed form; the kernel meets them to
@@ -2452,15 +2456,15 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while fixing renumbered roof members** (ROOF-MEMBER-RENUMBER,
   2026-10-18; the wall's rules above, Chief Architect's and Medeek's rafter
   layout from a ridge end, framing-square practice):
-  - *The bug.* `loft.roof` 1.0.0-1.2.0 number members in emission order.
+  - _The bug._ `loft.roof` 1.0.0-1.2.0 number members in emission order.
     Lengthening B3 by one spacing (144 -> 168) turns 1.2.0's `common/3` from
     the front ridge-end common at X 60 into the left king common (a back
     common is emitted first); the 1.0.0 gable's `rafter/12` passes from the
     front end rafter to a layout rafter.
-  - *1.3.0 is 1.2.0 renamed.* Same inputs, members, order and geometry
+  - _1.3.0 is 1.2.0 renamed._ Same inputs, members, order and geometry
     (a test proves it member for member over ten gable, hip and L cases),
     every member named; new roofs are inserted at 1.3.0.
-  - *What a name says.* A PLANE by the way its wall faces in the world
+  - _What a name says._ A PLANE by the way its wall faces in the world
     (`front` is -Y, `left` -X; `_notch` for the two walls at an L's inside
     corner), never by the canonical frame or the pick, so picking the walls
     in another order, or redrawing them, renames nothing, and no name embeds
@@ -2476,7 +2480,7 @@ and reframe it, a material per member, and a cut list that is always current.
     by base, offset (to 1e-9 in) and flip (`yz/59.25`). Nothing is numbered
     by count, so a length, overhang or pitch change keeps the name of every
     member that stays; members of the far end keep theirs and move with it.
-  - *The guard.* 1.0.0-1.2.0 list their renumbered roles (1.2.0: all but the
+  - _The guard._ 1.0.0-1.2.0 list their renumbered roles (1.2.0: all but the
     valley; 1.1.0: all but its four corner hips and its ridge; 1.0.0:
     planes, sections, rafters), so WALL-MEMBER-RENUMBER's placement check
     refuses an edit to an old roof that moves a referenced member. It also
@@ -2484,7 +2488,7 @@ and reframe it, a material per member, and a cut list that is always current.
     A write to a wall now re-expands the roofs that pick it and runs the
     same check (a roof the new walls cannot frame still reports that at
     rebuild, so a wall can be redrawn in steps).
-  - *Coincident layout lines.* An L's wing jacks are laid out from the king
+  - _Coincident layout lines._ An L's wing jacks are laid out from the king
     toward the narrow arm's ridge end, and where that lands on the flush
     ridge-end common (arms differing by twice a multiple of the spacing) it
     can arrive an ulp off; 1.2.0 deduplicated positions exactly and framed
@@ -2492,7 +2496,7 @@ and reframe it, a material per member, and a cut list that is always current.
     lines within 1e-9 in as one, the first series (king, ridge layout,
     jacks) naming it. No other comparison in the roof layout drops or
     doubles a member: the rest carry 1e-9 or wider margins.
-  - *1.2.0 fixed in place* (ROOF-L-DOUBLED-COMMON, 2026-10-21, as
+  - _1.2.0 fixed in place_ (ROOF-L-DOUBLED-COMMON, 2026-10-21, as
     HOLE-ACTIVE-BODY fixed stored holes): every evaluation re-expands a
     stored roof, so 1.2.0 itself now frames one common there. It still lays
     the twin out and numbers it (indices are 1.2.0's ids), then drops the
@@ -2506,7 +2510,7 @@ and reframe it, a material per member, and a cut list that is always current.
     expansion less one common of 383.727405 in^3 (closed form and an
     independent script), no interference, one Common fewer in the cut list;
     every other roof golden byte-identical.
-  - *Goldens.* `b3-hip-v1.3-hole-common` / `-168-hole-common` and
+  - _Goldens._ `b3-hip-v1.3-hole-common` / `-168-hole-common` and
     `b3-hip-v1.3-hole-jack` / `-8-12-hole-jack`: B3 at 1.3.0 with a 1 in
     hole through the front ridge-end common (lengthened by 24) and through
     the jack at X 36 (re-pitched to 8/12). Derived from `b3-hip-6-12` and
@@ -2517,51 +2521,51 @@ and reframe it, a material per member, and a cut list that is always current.
     1.2e-7 mm³.
 - **Decided while building the floor** (FLOOR-FRAME, 2026-10-17; Chief
   Architect's floor framing, Medeek Foundation, common platform framing):
-  - *A rectangle, as a wall is a line.* Start corner, direction (degrees from
+  - _A rectangle, as a wall is a line._ Start corner, direction (degrees from
     +X), width along it and depth to its left, so the default floor is
     X 0..width, Y 0..depth, B2's frame. The base elevation is the top of the
     foundation (the sills' underside). Walls stand on the floor through their
     own base elevation, set to the joists' top (B5: 8.75); no wall input
     reads the floor, as hosting by inputs keeps the order the tree's.
-  - *Framing.* Joists run along the depth by default, or along the width.
+  - _Framing._ Joists run along the depth by default, or along the width.
     Rims run the full length across the joist ends; the end joists are the
     other two sides, flush, between the rims. Rims and end joists are cut
     from the joist size, tops flush. Layout is the deck's and the wall's
     (half a thickness, every spacing, the far end joist flush, a layout
     joist that would overlap it dropped), in the floor's own copy so a deck
     or wall change cannot move a stored floor.
-  - *Sill plates* (on by default, PT 2x6, Chief's mudsill): laid flat under
+  - _Sill plates_ (on by default, PT 2x6, Chief's mudsill): laid flat under
     the rims and end joists, outer edges flush, butted as wall plates are:
     full length under the rims, between them under the end joists (B5: 2 at
     144, 2 at 109). Joists and rims default to SPF, as the wall's studs.
     Anchor bolts, sill gaskets, doubled joists under walls, openings,
     blocking and beams are later rungs.
-  - *Ids by slot.* Member ids are `<feature>/<role>/<n>` with an integer `n`,
+  - _Ids by slot._ Member ids are `<feature>/<role>/<n>` with an integer `n`,
     so the floor picks `n` to name the place, not the rank: `joist/0` and
     `joist/1` are the end joists and `joist/k+1` the layout joist k spacings
     from the start. Widening adds joists after the ones it had, so a hole on
     any joist stays on it (WALL-MEMBER-RENUMBER is the same bug in 1.0.0's
     wall and deck, which count by rank). It needs no wire change.
-  - *No float overlaps.* A layout joist within 1e-9 in of the end joist (the
+  - _No float overlaps._ A layout joist within 1e-9 in of the end joist (the
     drop rule's slack) takes the end joist's face, so the pieces never
     overlap even by 1e-10. A plugin sweep of 400 random floors (any size in
     mm, every spacing, profile and direction) finds no pair overlapping by
     any amount; a kernel sweep of six floors (turned 30, -45 and 117.3 deg,
     along the width, a joist touching the end joist, no sill, 2x6 to 2x12)
     probes every pair whose boxes overlap at all and finds none.
-  - *Numbers.* The PM's B5 figures (10 joists at 117, 20 030.25 in³;
+  - _Numbers._ The PM's B5 figures (10 joists at 117, 20 030.25 in³;
     13 and 23 847.375 at 12 in o.c.) held in an independent build123d script
     of the spec's boxes before use, with no interference; the STEP matches
     that script solid for solid. Goldens `b5-floor-2x8-16oc`, `-12oc` and
     `b5-shed-walls-on-floor` (B2's walls on it, 45 631.875 in³).
-  - *The subfloor seam* (SHEATHING). The framing is a pure list of pieces in
+  - _The subfloor seam_ (SHEATHING). The framing is a pure list of pieces in
     the floor's frame (`floor_pieces`), placed only at emission, and
     `FloorSpec.framing_top` is the joists' top. A 1.1.0 adds a Subfloor input
     and appends its panels at that height, moving no framing member, so 1.0.0
     stays byte-identical.
 - **Decided while building sheathing** (SHEATHING, 2026-10-17; Chief
   Architect's wall and floor structure layers, Medeek's sheathing options):
-  - *An option on the host, a new version each.* `loft.wall` 1.2.0 adds
+  - _An option on the host, a new version each._ `loft.wall` 1.2.0 adds
     Exterior sheathing (None by default, 7/16 OSB, 15/32 plywood) and
     `loft.floor` 1.1.0 adds Subfloor (23/32 plywood by default, or None).
     Each new version's expansion is the previous version's, member for
@@ -2572,37 +2576,37 @@ and reframe it, a material per member, and a cut list that is always current.
     1.2.0 wall is a 1.1.0 wall byte for byte. The panels read only the
     wall's spec and its openings, never the stud layout, so wall.py is
     unchanged.
-  - *Panels are named by place*, as 1.1.0 names studs: `exterior/<col>/<row>`
+  - _Panels are named by place_, as 1.1.0 names studs: `exterior/<col>/<row>`
     (the 48 in strip from the wall's start, and the piece of it from the
     bottom where an opening cuts it in two) and `row/<r>/<c>` for the
     subfloor, with their sections and planes, so moving a door keeps every
     panel's id on the panel at that place.
-  - *Wall panels.* The full wall height (base of the bottom plate to the top
+  - _Wall panels._ The full wall height (base of the bottom plate to the top
     of the top plate) on the exterior face, outside the framing, 48 in wide
     from the wall's start with the last cut to the end. Every hosted door's and window's rough opening is cut out; an
     opening inside a panel is a hole, one across a panel joint notches both,
     and a panel an opening cuts in two is two panels. A panel's outline is
     the panel rectangle less the openings, traced as a rectilinear region on
     the cut edges, so each corner is an input coordinate.
-  - *Wall planes.* An axis wall's panels are sketched on `XZ` or `YZ` offset
+  - _Wall planes._ An axis wall's panels are sketched on `XZ` or `YZ` offset
     to the face (exact) and extruded outward; any other direction on a plane
     through +Z at the outward normal's angle from `YZ`, offset to the face. A
     kernel sweep (30 and 117.3 deg walls with a door and window across panel
     joints, a window hole, a left-side wall, turned and width-joisted floors)
     finds every panel valid and no shared volume with the framing.
-  - *Subfloor.* 4x8 panels on the joists' top, the long edge across the
+  - _Subfloor._ 4x8 panels on the joists' top, the long edge across the
     joists, rows 48 along the joists from the start and every other row
     starting with a 48 piece (staggered 4 ft); the floor's edges cut the last
     panels. Walls standing on a sheathed floor take the subfloor's top as
     their base elevation (B5: 9.46875).
-  - *Sheet goods* (`loft_wire.sheet_goods`): a product is a material at a
+  - _Sheet goods_ (`loft_wire.sheet_goods`): a product is a material at a
     nominal thickness (APA panels are built to it), with the 4x8, 4x9 and
     4x10 sheets; OSB 641 and plywood 577 kg/m³ (40 and 36 lb/ft³). The cut
     list measures a panel (thickness its thinnest extent, net area its volume
     over that) and cuts it from the shortest sheet covering its other two
     extents; panels group by product, material and sheet, and a line buys
     ceil(net area / sheet area) sheets, Chief Architect's count.
-  - *Outside corners are lapped* (SHEATHING review, WALL-SHEATHING-CORNER):
+  - _Outside corners are lapped_ (SHEATHING review, WALL-SHEATHING-CORNER):
     butted corners left 3.9375 in of bare end grain at each B2 corner and the
     count a sheet short. Where wall B butts wall T (B's end on T's interior
     face, B's face flush with T's end, square, same base), B's plane carries
@@ -2612,7 +2616,7 @@ and reframe it, a material per member, and a cut list that is always current.
     emits it, and the rip is the same in any tree order. Lone walls and other
     joints keep butt ends. Openings within 1/8 in of a joint snap to it (the
     trade's minimum rip).
-  - *Numbers.* The BACKLOG's figures held in an independent exact-rational
+  - _Numbers._ The BACKLOG's figures held in an independent exact-rational
     script before use (12 panels, 45 893 in², 9 sheets); with the corners
     lapped, re-derived the same way, B2's walls are 16 panels, 47 422.71875
     in², 20 747.439453125 in³ and 10 sheets of 4x9; B5's subfloor 6 panels,
@@ -2624,7 +2628,7 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while building the outline** (BUILDING-OUTLINE, 2026-10-22;
   Chief Architect's floors and roofs from the exterior wall loop, Revit's
   walls on picked lines and Roof by Footprint with "Defines Slope"):
-  - *One sketch, read without a solver.* Plugins run in documents, which
+  - _One sketch, read without a solver._ Plugins run in documents, which
     has no sketch solver (§2), so `loft_plugins.builtin.outline` reads the
     loop from the sketch's constraints in closed form: the non-construction
     lines close one loop (ends joined by `coincident`, read symbolically),
@@ -2643,7 +2647,7 @@ and reframe it, a material per member, and a cut list that is always current.
     documents-resolved ones (§20), so a dimension edit re-reads the outline
     in the same rebuild. Lines run along the sketch axes in this rung; a
     turned house needs angle dimensions read (OUTLINE-ANGLES).
-  - *The outline is the framing's outside face*, walked clockwise from the
+  - _The outline is the framing's outside face_, walked clockwise from the
     sketch's first line (the framing on each line's right, §23 "Placement").
     `loft.wall` 1.3.0 frames one wall per line: lines along the first line's
     direction run THROUGH (to an outside corner, a wall's depth past an
@@ -2655,24 +2659,24 @@ and reframe it, a material per member, and a cut list that is always current.
     outside corner (WALL-SHEATHING-CORNER's rip) and at an inside corner stops
     the through wall's at the corner and starts the fitted wall's the
     sheathing's thickness clear, so no two panels overlap.
-  - *On floor* (SHEATHING-WALL-BASE): a wall stands on a picked
+  - _On floor_ (SHEATHING-WALL-BASE): a wall stands on a picked
     `loft.floor`'s top, its subfloor's when it has one, read from the floor's
     inputs (hosting by inputs, no member read).
-  - *Floor* 1.2.0 fills a rectangular outline, its width along the first
+  - _Floor_ 1.2.0 fills a rectangular outline, its width along the first
     line walked counter-clockwise (the inside on its left): B7's floor is the
     typed floor exactly. Other shapes later (FLOOR-OUTLINE-SHAPES).
-  - *Openings* 1.1.0 name their wall of an outline by its line
+  - _Openings_ 1.1.0 name their wall of an outline by its line
     (`wall_segment`, a new wire input kind `segments`: sketch line ids of the
     outline another input leads to). 1.0.0 openings cannot sit in an outline
     wall; nothing stored is affected, as outline walls are new.
-  - *Roof* 1.4.0: Defines Slope is a `segments` pick of the outline wall's
+  - _Roof_ 1.4.0: Defines Slope is a `segments` pick of the outline wall's
     lines. Gable: two opposite walls of a rectangle, the ridge between and
     parallel to them, the plate read from the walls, placed anywhere and
     along X or Y (rafters on `XZ` planes along Y); at the origin along X it
     is 1.3.0's gable byte for byte. Hip: every wall (empty is every wall, as
     Revit's default), 1.3.0's hip on the outline's corners. One wall, two
     adjacent or three are later rungs (shed, Dutch gable, ROOF-GABLE-END-HIP).
-  - *The tails cross the wall sheathing.* The heel is on the framing's
+  - _The tails cross the wall sheathing._ The heel is on the framing's
     outside face, so a 12 in tail passes through the eave wall's OSB below
     the plate's top: the round's typed B7 shares 43.1005859375 in^3 between
     its 26 tails and the OSB (36 interfering pairs). Framers notch the
@@ -2682,11 +2686,11 @@ and reframe it, a material per member, and a cut list that is always current.
     The panel then meets the rafter face to face. A hip on sheathed outline
     walls is refused until its hips and jacks are notched too
     (ROOF-HIP-SHEATHING-NOTCH: 1.5.0, below).
-  - *Re-expansion follows picks of picks*: a write re-expands the features
+  - _Re-expansion follows picks of picks_: a write re-expands the features
     picking it and theirs in turn, so one dimension edit stores the walls',
     floor's and roof's new expansions in the same write; every evaluation
     re-expands everything anyway.
-  - *Numbers.* B7 on its outline is the QA-B7-HOUSE round's typed build
+  - _Numbers._ B7 on its outline is the QA-B7-HOUSE round's typed build
     member for member (217 bodies) but for the 26 notches: 264 895.4795 less
     43.1005859375 = 264 852.3788656 in^3 (analytic: the boxes and panels in
     exact rationals, the rafters by the shoelace), no interference, the
@@ -2696,7 +2700,7 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while measuring openings from either end** (OPENING-FROM-END,
   2026-10-23; Revit's and Chief Architect's temporary dimensions read from
   either wall end, and an opening stays put in plan when the far end moves):
-  - *Measured from.* `loft.window` and `loft.door` 1.2.0 add `measure_from`
+  - _Measured from._ `loft.window` and `loft.door` 1.2.0 add `measure_from`
     (Start, End or Centre of the host wall, or of its wall of an outline)
     before the distance, `offset_mm`, which now runs from that point to the
     unit's centre: the wall's length less it from the End, half the length
@@ -2707,7 +2711,7 @@ and reframe it, a material per member, and a cut list that is always current.
     the B2 goldens). The wall reads the reference for every hosted opening,
     and an outline wall measures on its own wall's spec (a fitted wall's
     ends are the through walls' inside faces, where its framing stops).
-  - *A new opening measures from the end nearer the part origin*, so a house
+  - _A new opening measures from the end nearer the part origin_, so a house
     dimensioned from its origin corner keeps its openings when it grows. That
     is a WRITE-TIME choice, not a stored rule: a rule re-read on every
     rebuild would flip the reference, and move the opening, when the house
@@ -2717,7 +2721,7 @@ and reframe it, a material per member, and a cut list that is always current.
     the formulas resolve). A tie is the start. A stored opening never holds
     `nearer`; the expander resolves it the same way if handed one (a script's
     preview), so the two can never disagree.
-  - *Numbers.* B7 at 1.2.0 placed as a user does (every opening at its
+  - _Numbers._ B7 at 1.2.0 placed as a user does (every opening at its
     default) is `b7-outline` body for body; the left window moved 60 -> 84
     and the house grown to 336 is 1.1.0 with the three front offsets re-typed
     from X 336 (252, 192, 108), and the independent script's at 336 with the
@@ -2729,7 +2733,7 @@ and reframe it, a material per member, and a cut list that is always current.
   and ROOF-THROUGH-SHEATHING-UPDATE, 2026-10-23; framers' notching, Revit's
   roof cutting an attached wall, Fusion's out-of-date marker and Revit's
   family reload on request, the product manager's call of 2026-10-23):
-  - *1.5.0 notches the walls it bears on.* `loft.roof` 1.5.0 is 1.4.0's
+  - _1.5.0 notches the walls it bears on._ `loft.roof` 1.5.0 is 1.4.0's
     members, then one cut per member that meets a picked wall's sheathing:
     the member's own section, extruded as the member is (one side for a
     common or jack, symmetric for a hip), cutting exactly the panels it
@@ -2738,7 +2742,7 @@ and reframe it, a material per member, and a cut list that is always current.
     gable on an outline (1.4.0's notches, byte for byte). A roof on its typed
     bearing picks no walls and is 1.3.0's exactly. New roofs are inserted at
     1.5.0. 1.0.0-1.4.0 are unchanged.
-  - *Measured on the expansions, never the layouts.* `roof_sheathing` reads
+  - _Measured on the expansions, never the layouts._ `roof_sheathing` reads
     each roof body from its members: a side profile on an axis plane, or on
     a midplane extruded symmetric, and the plan prisms that trim it. Each
     panel is read as a box with its openings. The shared volume is exact:
@@ -2747,13 +2751,13 @@ and reframe it, a material per member, and a cut list that is always current.
     between the stations where a bound passes a profile corner, so Simpson's
     rule on each piece is exact. The same code measures any roof release on
     any wall release.
-  - *Each notch removes only the overlap.* The cut is the untrimmed sweep,
+  - _Each notch removes only the overlap._ The cut is the untrimmed sweep,
     so a pair is notched only where no trim acts inside the panel's plan:
     every intersect prism holds it, and no seat meets it. Elsewhere the roof
     is refused, never notched wrong: a hip with an overhang under the
     sheathing's thickness (its cheeks then cut inside the OSB), or a valley
     cheek inside the OSB (ROOF-VALLEY-SHEATHING-NOTCH). B4-like Ls frame.
-  - *Stored roofs are warned, never changed.* Documents measures every
+  - _Stored roofs are warned, never changed._ Documents measures every
     stored roof against every earlier wall's sheathing, less what its own
     cuts notch, and the feature carries `roof_through_sheathing`, which names
     the volume and the pairs. When the roof picks its walls and a newer
@@ -2763,7 +2767,7 @@ and reframe it, a material per member, and a cut list that is always current.
     later release left typed) gets the warning only. The QA round's typed
     B7 gable is one of these: 43.1006 in³ over 36 pairs, warned, with no
     update; B7 on an outline is the fix.
-  - *Numbers.* B3's hip on B2's sheathed walls shares 33.2551166 in³ with
+  - _Numbers._ B3's hip on B2's sheathed walls shares 33.2551166 in³ with
     the OSB over 30 pairs: 22 tails of 1.5 x 1/2 x (3.5 x 7/16 + (7/16)² / 2)
     = 1.22021484375, and 4 corners where the hip's ripped tail crosses both
     walls' OSB, 2√2 a s heel - k s a² + √2 k a s² = 1.602597506 (a 0.75, s
@@ -2776,7 +2780,7 @@ and reframe it, a material per member, and a cut list that is always current.
   2026-10-23; Chief Architect's and Revit's window and door families are
   picked by type, which for US units is the call size, and draw the unit in
   the hosted opening):
-  - *Call size.* Four digits, feet and inches of the width then the height:
+  - _Call size._ Four digits, feet and inches of the width then the height:
     `3040` is 3'0" x 4'0", `3068` 3'0" x 6'8" (`loft_wire.opening_units`;
     windows 2020-6040, doors 2068-3068 and 3080). For a window the code names
     the UNIT (B2's and B7's typed 24 x 36 and 36 x 48 units); for a door the
@@ -2784,7 +2788,7 @@ and reframe it, a material per member, and a cut list that is always current.
     by its rough opening, and some makers use their own codes), so a maker's
     catalogue states its own sizes and rough openings; Loft's built-in one
     follows the B2/B7 references.
-  - *Rough openings, standard framing practice:* a window's is the unit plus
+  - _Rough openings, standard framing practice:_ a window's is the unit plus
     1/2 in each way (the shim space window makers' installation instructions
     call for: 1/4 in a side), a door's the slab plus 2 in wide and 2-1/2 in
     tall (two 3/4 in jambs, shims, the head jamb and the threshold), the
@@ -2793,14 +2797,14 @@ and reframe it, a material per member, and a cut list that is always current.
     recorded the same rule (§23, WINDOW-DOOR). Because these are exactly
     1.0.0-1.2.0's default allowances, a picked size frames byte-identically
     to the same size typed.
-  - *Release.* `loft.window`/`loft.door` 1.3.0 add Size (the catalogue
+  - _Release._ `loft.window`/`loft.door` 1.3.0 add Size (the catalogue
     codes, default 3040 and 3068, and Custom, which reads the 1.2.0 typed
     size and allowances, now labelled Custom) and Unit ("Frame and glass" /
     "Frame and slab", or "Rough opening only"). The wall reads a hosted
     opening's rough opening through one function (`wall.unit_size`), so
     every wall release frames a 1.3.0 opening, and 1.0.0-1.2.0 openings
     have no `size` and frame as before.
-  - *Drawing convention* (not a maker's section, as a family's default
+  - _Drawing convention_ (not a maker's section, as a family's default
     geometry is not): a window is a frame 2 in wide round the glass and
     3-1/4 in deep (a vinyl new-construction frame), its outside face on the
     framing's exterior face, and one 1/4 in pane (two 1/8 in lites of glass,
@@ -2813,11 +2817,11 @@ and reframe it, a material per member, and a cut list that is always current.
     a plane parallel to the wall face (the face plane offset into the wall:
     the `XZ`/`YZ` datum on an axis wall, the face's turned plane on any other)
     and extruded inward as a new body.
-  - *Materials and mass:* `pvc` (rigid PVC, 1400 kg/m³; the frame body is
+  - _Materials and mass:_ `pvc` (rigid PVC, 1400 kg/m³; the frame body is
     the frame's envelope, so it weighs as solid PVC, an upper bound on a
     hollow extrusion) and `glass` (soda-lime, 2500 kg/m³) join the library;
     a door's frame and slab are SPF (a solid wood slab).
-  - *Cut list and price:* a unit is bought whole, so its bodies are one
+  - _Cut list and price:_ a unit is bought whole, so its bodies are one
     piece: `MemberMetadata.unit` (`kind`, `key`, `counted`) marks every body,
     the cut list lists the unit on its counted body (the frame) and skips the
     rest, grouping by system (Walls, the opening plugin's, as CUT-LIST-PANEL
@@ -2826,20 +2830,20 @@ and reframe it, a material per member, and a cut list that is always current.
     frame's) and profile `window_3040`, unit Each, no stock length or sheet.
     A custom size has no key and stays unpriced. The field is absent unless
     set, so every stored expansion and golden members.json reads as before.
-  - *Numbers.* B7 with its six openings picked by size (3068, 3040 x 3,
+  - _Numbers._ B7 with its six openings picked by size (3068, 3040 x 3,
     2030 x 2) frames b7-outline's 217 bodies exactly and adds 12 unit bodies,
     12 064.5 in³ by hand (3 x 1392 + 2 x 888 + 6112.5): 229 bodies,
     276 916.8788656 in³, no interference; the cut list gains Door 3068 x 1,
     Window 3040 x 3 and Window 2030 x 2, each one priced line. Golden
     `b7-units`.
-  - *A maker's line* is a catalogue (`OpeningUnitSize` rows) fed to the same
+  - _A maker's line_ is a catalogue (`OpeningUnitSize` rows) fed to the same
     Size choice; the built-in openings read the built-in catalogue. Wiring a
     maker plugin id into the wall's hosted-opening lookup is not built yet.
 - **Decided while turning the floor's joists** (FLOOR-JOIST-SPAN,
   2026-10-23; Chief Architect frames a floor across its shorter span with a
   joist-direction arrow you can turn, Revit's floor has a picked span
   direction):
-  - *Joists bear on.* `loft.floor` 1.3.0 replaces Joist direction, in place,
+  - _Joists bear on._ `loft.floor` 1.3.0 replaces Joist direction, in place,
     with Joists bear on: Long walls (the default), Front and back, or Left
     and right, the walls under the rims. Long walls bears on the longer pair
     so the joists span the shorter way, as framers frame it; a square bears
@@ -2848,17 +2852,17 @@ and reframe it, a material per member, and a cut list that is always current.
     an outline (the walls facing -Y and +Y, the world sides walls are named
     by). B5's default 144 x 120 floor is unchanged: its long walls are the
     width's.
-  - *The rectangle from its corners.* 1.2.0 took the width along the
+  - _The rectangle from its corners._ 1.2.0 took the width along the
     outline's first line, so B7 drawn from a corner up its side framed 24 ft
     2x10 joists. 1.3.0 reads the start corner as the least X and Y, the
     width along +X and the depth along +Y, so every drawing of one rectangle
     (any corner, either way round) frames the same members with the same
     ids. Where 1.2.0 read B7's Rectangle-tool drawing it is 1.2.0's floor
     byte for byte.
-  - *Stored floors.* 1.0.0-1.2.0 are untouched and pinned by their goldens;
+  - _Stored floors._ 1.0.0-1.2.0 are untouched and pinned by their goldens;
     a 1.3.0 refuses the retired `joist_direction` input as any unknown
     input. A wall on a 1.3.0 floor reads its top through the same rewrite.
-  - *Numbers.* B7's floor (288 x 192, 2x10 at 16, PT 2x6 sills, 23/32
+  - _Numbers._ B7's floor (288 x 192, 2x10 at 16, PT 2x6 sills, 23/32
     subfloor) on Long walls: 19 joists at 189, rims at 288, sills 2 at 288
     and 2 at 181, 14 panels, 105 299.625 in³. On Left and right: 13 joists
     at 285, rims at 192, sills 2 at 192 and 2 at 277, 15 panels,
@@ -2868,7 +2872,7 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while filling a 2x6 wall's header** (HEADER-PLIES, 2026-10-23;
   IRC R602.7 and Table R602.7(1), common platform framing, APA's Advanced
   Framing guide for the insulated header):
-  - *Practice.* A built-up header is the wall's thickness, so both faces
+  - _Practice._ A built-up header is the wall's thickness, so both faces
     of the wall are flush for sheathing and drywall. The IRC sizes headers
     by span as plies of 2x lumber (Table R602.7(1)'s "2-2x8", "3-2x10"). In
     a 2x4 wall, two plies with a 1/2 in plywood spacer make the 3-1/2 in
@@ -2877,13 +2881,13 @@ and reframe it, a material per member, and a cut list that is always current.
     with rigid foam between (an insulated header, which trades a ply for
     R-value). 1.0.0-1.3.0 framed two plies at the faces in every wall,
     which is right in 2x4 and leaves a 2-1/2 in void in 2x6.
-  - *Where the choice lives.* On the opening, as a Header build next to the
+  - _Where the choice lives._ On the opening, as a Header build next to the
     header's size: Chief Architect's door and window specifications carry
     an opening's header settings, and the header's depth was already
     per opening (sized by the span). The wall still frames it, and stored
     walls need no new version. The backlog item proposed a wall option;
     an opening input pins every stored wall and opening as it is.
-  - *Release.* `loft.window`/`loft.door` 1.4.0 add Header build after
+  - _Release._ `loft.window`/`loft.door` 1.4.0 add Header build after
     Header: "Fill the wall" (default) or "Two plies, foam between". Fill
     is as many plies as fit with at least 1/2 in between each two, the outer
     two flush with the faces and the rest evenly spaced
@@ -2894,17 +2898,17 @@ and reframe it, a material per member, and a cut list that is always current.
     no `header_build` and frame two plies, so every stored expansion and
     golden is byte-identical; in a 2x4 wall a 1.4.0 opening frames exactly
     what 1.3.0 frames.
-  - *Cut list and price.* Each ply is a Header member of the header's
+  - _Cut list and price._ Each ply is a Header member of the header's
     profile, so a 2x6 wall's header line reads 3 per opening and the book
     prices the plies like any 2x stock.
-  - *Numbers.* B2 in 2x6 (sides 109 between 5-1/2 in front and back walls)
+  - _Numbers._ B2 in 2x6 (sides 109 between 5-1/2 in front and back walls)
     with its 3068 door and 2030 window at 1.4.0: 66 bodies, all 2x6, 5479 in
     of lumber, 45 201.75 in³ by hand, the headers 3 x 41 and 3 x 27.5, and
     no interference. Golden `b2-2x6-walls-header-plies`.
 - **Decided while updating stored features** (OPENING-UPDATE, 2026-10-28;
   Onshape's custom-feature update and Part Studio "Update all", Fusion's
   out-of-date badge on linked content):
-  - *The map is explicit, per release pair.* A released manifest is frozen,
+  - _The map is explicit, per release pair._ A released manifest is frozen,
     so "same names, defaults for the rest" would let a later default change
     what an old feature means. `loft_plugins.updates` declares each update
     a stored release may take and a pure map of its inputs. Openings
@@ -2918,7 +2922,7 @@ and reframe it, a material per member, and a cut list that is always current.
     with no map is offered nothing: `loft.floor` 1.2.0, whose Joist
     direction 1.3.0 replaced and which needs the outline to map, and
     `loft.wall` 1.0.0-1.1.0, whose ids 1.1.0 renamed.
-  - *One edit.* `POST .../features/plugin-updates` updates the named
+  - _One edit._ `POST .../features/plugin-updates` updates the named
     features, or every one offered (`feature_ids` null), in tree order, each
     as a params edit would be: re-pinned, re-expanded against the tree as it
     now stands, then its hosts and pickers re-laid, refused (422/409) as
@@ -2929,7 +2933,7 @@ and reframe it, a material per member, and a cut list that is always current.
     and row menu offer "Update to x.y.0", and the tree offers one "Update
     all Build features". The roof's own warning action now goes through the
     same route when the release it names is the one offered.
-  - *Spacers are the opening's members.* `loft.window`/`loft.door` 1.5.0
+  - _Spacers are the opening's members._ `loft.window`/`loft.door` 1.5.0
     have 1.4.0's inputs exactly and draw what fills the gaps between the
     header's plies as their own members, since a released wall manifest
     cannot gain a role: a 1/2 in plywood spacer in each 1/2 in gap (two in
@@ -2942,7 +2946,7 @@ and reframe it, a material per member, and a cut list that is always current.
     of 1/2 plywood cut to size under Walls (no panel gap), counted by the
     sheets they are cut from. Foam is listed by its size and is not yet
     priced: no foam product is sold at a header gap's 2-1/2 in or 4-1/4 in.
-  - *Numbers.* `b7-outline` updated: the walls and roof expand exactly as
+  - _Numbers._ `b7-outline` updated: the walls and roof expand exactly as
     before, and the door and five windows frame 18 plies (12 before; the
     face plies keep their ids) and draw 12 spacers 5.5 wide, 2 x 41, 6 x
     39.5 and 4 x 27.5 (429 in, 2 359.5 in², 1 179.75 in³) from one 4x8:
@@ -2953,7 +2957,7 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while updating every Build release** (PLUGIN-UPDATE-ALL,
   2026-10-29; Onshape's custom-feature update, where new parameters take
   their defaults; VISION's delegated decision of the same date):
-  - *Every stored release maps to its newest.* Besides the openings, walls
+  - _Every stored release maps to its newest._ Besides the openings, walls
     and roofs above: `loft.floor` 1.2.0 -> 1.3.0 sets Joists bear on to the
     first of Long walls, Front and back, Left and right whose expansion
     frames 1.2.0's joists, rims and sills member for member (the map reads
@@ -2972,7 +2976,7 @@ and reframe it, a material per member, and a cut list that is always current.
     1.0.0 (ordinal ids), `loft.floor` 1.0.0-1.1.0 and `loft.roof`
     1.0.0-1.1.0 (typed releases from before the outline). The maps are one
     row each in `updates._TABLE`.
-  - *An update never moves a member silently.* A stored member the update
+  - _An update never moves a member silently._ A stored member the update
     drops or builds differently, or one built on such a member, is re-laid
     (`updates.relaid`, compared by id and feature). The offer names the
     re-laid bodies (`relays`: "Re-lays 19 joists, 2 rims, 4 sills and 20
@@ -2980,12 +2984,12 @@ and reframe it, a material per member, and a cut list that is always current.
     offered on its feature alone; Update all leaves it and lists it. A
     floor whose framing lands where it was but is rewritten counts as
     re-laid too: its member ids and faces are new.
-  - *Update all omits and warns.* It skips a feature whose update is
+  - _Update all omits and warns._ It skips a feature whose update is
     refused, with every row it touched restored, and lists it with the
     refusal (`skipped_updates`, reason `refused`), with each separate one
     (reason `separate`); the rest update in one step. Named features stay
     all or nothing.
-  - *New inputs take their defaults, named.* An update may add members
+  - _New inputs take their defaults, named._ An update may add members
     (ceiling joists, pier footings, header spacers), so the offer
     (`plugin_update`) carries `adds` ("3 pier footings", "3 post bases"),
     read by a dry run of the update against the tree as stored: the row
@@ -2994,18 +2998,18 @@ and reframe it, a material per member, and a cut list that is always current.
     vents, access doors). The summary starts with them; the badge's title
     names them. An update that changes no member byte for byte is `quiet`:
     no badge, not counted by the strip, but Update all takes it.
-  - *The editor asks.* Its Update re-pins the STORED feature, so with
+  - _The editor asks._ Its Update re-pins the STORED feature, so with
     unsaved form edits it first asks to discard them (dismiss keeps them).
-  - *Numbers.* B7 saved at batch48's releases, one Update all: nothing out
+  - _Numbers._ B7 saved at batch48's releases, one Update all: nothing out
     of date, B7 built fresh today member for member, 264 852.3789 + 1 769.625
-    + 1 179.75 + 22 887.596423 = 290 689.3503 in³ (the kernel's
-    290 689.350289), 246 bodies, no interference. Golden `b7-update-all`.
-    B1 at deck 1.1.0 gains 3 piers of 7 238.23 in³ (8 bags) and 3 post
-    bases, every 1.1.0 member kept under its id; B9 at foundation 1.0.0
-    lists 5 vents and 1 access door and is 1.1.0's B9 exactly.
+    - 1 179.75 + 22 887.596423 = 290 689.3503 in³ (the kernel's
+      290 689.350289), 246 bodies, no interference. Golden `b7-update-all`.
+      B1 at deck 1.1.0 gains 3 piers of 7 238.23 in³ (8 bags) and 3 post
+      bases, every 1.1.0 member kept under its id; B9 at foundation 1.0.0
+      lists 5 vents and 1 access door and is 1.1.0's B9 exactly.
 - **Decided while naming member bodies** (BODY-NAMES, 2026-10-23; Fusion's
   browser and its STEP export, SolidWorks' multibody import):
-  - *The name.* A member's body is `<feature> · <member>`, the member as the
+  - _The name._ A member's body is `<feature> · <member>`, the member as the
     unfolded tree labels it: the role's title and its place, in expansion
     order, among the feature's members whose roles share that title
     (`Front wall · Stud 3`), no number when the title has one member
@@ -3015,13 +3019,13 @@ and reframe it, a material per member, and a cut list that is always current.
     same inputs expand in the same order, so the names are deterministic; a
     rename keys on the member id, never on the number. Other bodies keep
     "Body n".
-  - *Renames.* A rename is stored on the part (`parts.body_names`, migration
+  - _Renames._ A rename is stored on the part (`parts.body_names`, migration
     0026), keyed like a per-body material by the id that created the body,
     and wins over the member's name; a blank name, or the member's own,
     clears it. It is display metadata: the last evaluate stays current. A
     duplicate and a `.loft` file carry it (an optional `tree.json` field,
     absent when empty, so stored files and version digests are unchanged).
-  - *STEP.* Fusion writes a component's bodies as named solids of one
+  - _STEP._ Fusion writes a component's bodies as named solids of one
     product, and SolidWorks reads them back as named bodies of one part. So
     the name goes on each body's `MANIFOLD_SOLID_BREP`, and the part stays
     one `PRODUCT` named after the part; a product per body would turn every
@@ -3031,7 +3035,7 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while building the slab** (SLAB, 2026-10-23; Chief Architect's
   and Revit's foundation tools build a slab from the exterior wall loop and
   list its concrete, rebar and bolts in the materials list):
-  - *One pour, one body.* `loft.slab` 1.0.0 fills the outline sketch (any
+  - _One pour, one body._ `loft.slab` 1.0.0 fills the outline sketch (any
     loop the outline reader accepts) or a typed rectangle placed as the
     floor's. The plate is extruded down from its top (Z 0 by default) as a
     new body; the thickened edge's ring (the outline less the outline inset
@@ -3042,21 +3046,21 @@ and reframe it, a material per member, and a cut list that is always current.
     rectangle. The plate's extrude carries the metadata, since a body's id
     is the feature that started it. An outline too narrow for the ring is
     refused, never built inside out.
-  - *Listed, not drawn.* Rebar and anchor bolts would sit inside the
+  - _Listed, not drawn._ Rebar and anchor bolts would sit inside the
     concrete and fail the no-interference rule, so they are member metadata
     (`MemberMetadata.rebar`, `.anchor_bolts`), never bodies. The pour carries
     its loops (2 #4 on the edge's centreline: the outline inset by half the
     edge width, P - 4w for any rectilinear loop); each bottom-plate piece on
     a slab carries `anchor_bolts`, and the cut list counts its bolts from the
     plate's MEASURED length (IRC R403.1.6), as every length is measured.
-  - *Walls on a slab: `loft.wall` 1.4.0.* 1.3.0's On floor accepts
+  - _Walls on a slab: `loft.wall` 1.4.0._ 1.3.0's On floor accepts
     `loft.floor` only and a released manifest is immutable, so 1.4.0 widens
     the pick to `loft.slab` (base = the slab's top, read from its inputs)
     and marks its bottom plates; with no slab it is 1.3.0 member for member.
     A 1.3.0 wall at a typed base of Z 0 also stands on the slab, but lists
     no bolts. B8's walls, openings and roof on the slab are b7-outline's
     less its floor, lowered 11.46875 in, body for body.
-  - *Concrete by the yard.* A pour is listed by its measured volume (46 656
+  - _Concrete by the yard._ A pour is listed by its measured volume (46 656
     in³ per yd³, to 2 places) and ORDERED with its waste allowance (5 % by
     default, the slab's Concrete waste input; VISION 2026-10-23) rounded up
     to 1/4 yd³; the price book's `ready_mix` is priced per `cubic_yard`, the
@@ -3064,7 +3068,7 @@ and reframe it, a material per member, and a cut list that is always current.
     20 ft (a closed loop of L takes ceil(L / 18 ft) sticks), a bolt
     `anchor_bolt_1_2` Each with neither stock nor sheet (migration 0027).
     Pours, rebar and bolts list under Foundation, the first system.
-  - *Numbers.* B8: 221 184 + 87 552 = 308 736 in³, 6.62 yd³ net, 6.95 with
+  - _Numbers._ B8: 221 184 + 87 552 = 308 736 in³, 6.62 yd³ net, 6.95 with
     5 %, 7.00 ordered (6.75 with no allowance); 2 loops of 912 (76 ft),
     10 sticks; 19 bolts (3 + 3 + 5 + 4 + 4). B2's plain slab 69 120 in³,
     1.48 yd³, 1.75 ordered. Goldens `b8-slab-house` (179 bodies, the slab's
@@ -3072,7 +3076,7 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while framing partitions** (INTERIOR-WALLS, 2026-10-23; Chief
   Architect's Interior Wall tool, Revit's interior wall type and "Wall
   Centerline" location line, IRC R702.3.5 and GA-216 for the board):
-  - *Two releases.* `loft.interior_wall` 1.0.0 frames one partition per
+  - _Two releases._ `loft.interior_wall` 1.0.0 frames one partition per
     plan line; `loft.wall` 1.4.0 is 1.3.0 member for member plus the
     backing of every partition that meets it (as it frames the openings it
     hosts) and an optional inside gypsum (None by default). A partition
@@ -3082,14 +3086,14 @@ and reframe it, a material per member, and a cut list that is always current.
     1.4.0 rather than leave their backing out. `loft.door` 1.4.0's host may
     also be an Interior wall, its Wall then the partition's line; widening
     the host's plugins changes no stored door.
-  - *Which lines.* The outline reader prunes every line with an end that
+  - _Which lines._ The outline reader prunes every line with an end that
     joins no other line, and every line joined only to such lines; what is
     left is the loop, read exactly as before (`outline.read_plan`). Every
     stored outline reads the same; a sketch with stray lines, refused
     before, now reads its loop. A separate partition sketch (all its lines
     are partitions) must come before the walls, since the walls frame the
     backing from it and see only the features before them.
-  - *Where a partition runs.* Its line's axis is a constraint and its
+  - _Where a partition runs._ Its line's axis is a constraint and its
     across position is solved from the dimensions, as the outline's
     corners, and must be fully defined. Loft's sketcher has no point-on-line
     constraint, so a line's ends say nothing a solve keeps; the partition
@@ -3102,7 +3106,7 @@ and reframe it, a material per member, and a cut list that is always current.
     the line was drawn from. Refused: an L or a cross between partitions
     (later rungs), a run that meets no wall, a T at a wall's end or corner,
     and backing that would land in an opening's framing.
-  - *Backing.* Ladder blocking by default (flat blocks of the partition's
+  - _Backing._ Ladder blocking by default (flat blocks of the partition's
     stud size across the bay between the studs either side, centred every
     24 in above the bottom plate's top while they fit under the top plates:
     3 on a 92-5/8 in stud), flush with the face the partition meets; it adds
@@ -3110,7 +3114,7 @@ and reframe it, a material per member, and a cut list that is always current.
     A layout stud under the partition splits the ladder. The three-stud
     choice adds two full-height studs of the wall's size flanking the
     partition and drops the layout studs they displace (never an end stud).
-  - *Gypsum.* 1/2 in by default (5/8 Type X a choice), hung horizontally:
+  - _Gypsum._ 1/2 in by default (5/8 Type X a choice), hung horizontally:
     48 in courses down from the top of the top plate, a remainder at the
     floor of 3 in or less left for the base, more a ripped course stopped
     1/2 in above the base; each face laid out from its wall's start in
@@ -3125,10 +3129,10 @@ and reframe it, a material per member, and a cut list that is always current.
     (`sheet_goods.SHEET_SIZES_FOR`), 846 kg/m³ (ASCE 7's 0.55 psf per
     1/8 in), listed under Walls (Chief's materials list keeps wallboard with
     the walls) and bought by area per sheet as every sheet good is.
-  - *Inheritance.* A partition is as tall as its walls and on their base
+  - _Inheritance._ A partition is as tall as its walls and on their base
     (the subfloor), with its own studs, spacing, top plate and materials
     (SPF bottom plate: it stands on a subfloor, not concrete).
-  - *Numbers.* B10: B7 with P1 (X 180, Y 186.5 -> 5.5, 181 long, 13 studs)
+  - _Numbers._ B10: B7 with P1 (X 180, Y 186.5 -> 5.5, 181 long, 13 studs)
     and P2 (Y 132, X 282.5 -> 181.75, 100.75 long) and a 2868 in P2 centred
     on X 232: 4 ladders of 3 blocks 14.5 long, 20 gypsum panels of
     48 130.5 in² (11 sheets of 4x8), 67 bodies of 45 623.25 in³ by hand on
@@ -3137,7 +3141,7 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while building casework** (CASEWORK, 2026-10-23; Mozaik's and
   Cabinet Vision's runs and material lists, the 32 mm frameless box, Blum's
   hinge table, `docs/reference-parts/casework.md`):
-  - *One feature, a list input.* A run is one `loft.cabinets` feature with
+  - _One feature, a list input._ A run is one `loft.cabinets` feature with
     an ordered list of boxes, as Mozaik places a run; a cabinet is a run of
     one. The manifest gains a generic `list` input: rows of length, angle,
     count and choice fields (never a pick, never superseded), stored as
@@ -3148,7 +3152,7 @@ and reframe it, a material per member, and a cut list that is always current.
     form offers plain numbers on rows, since adding or removing a row would
     move a formula to another row. The stored-value union is tried left to
     right, so a list of picks is never read as rows.
-  - *Placement.* On a `loft.wall` (a line wall or one line of an outline,
+  - _Placement._ On a `loft.wall` (a line wall or one line of an outline,
     as an opening picks it), the backs on the framing's inside face plus a
     typed Back gap (1/2 in for gypsum until INTERIOR-WALLS gives walls an
     inside finish), from the wall's start or end, standing on the wall's
@@ -3159,7 +3163,7 @@ and reframe it, a material per member, and a cut list that is always current.
     (an offset `YZ`/`XZ` datum on the axes, an offset of one plane turned
     about Z otherwise), extruded along it. Plan points are not rounded on a
     turned run: a 1e-9 in rounding moved its volume 8.7e-4 mm^3.
-  - *The box* (frameless, full overlay; casework.md's conventions): sides
+  - _The box_ (frameless, full overlay; casework.md's conventions): sides
     full height, notched 3 x 4.5 for the toe kick; bottom and back between
     them, the bottom in front of the back, the back from the toe to the top;
     a base or vanity has a front and a back 4 in stretcher, a wall or tall
@@ -3178,14 +3182,14 @@ and reframe it, a material per member, and a cut list that is always current.
     frame opening, centred; the frame covers the carcass's edges, so only
     shelves and fronts are banded. Fillers are 3/4 panels in the plane of
     their neighbour's fronts (frameless) or frame, over its front zone.
-  - *What a member says.* Its sheet product, material, plywood grain as a
+  - _What a member says._ Its sheet product, material, plywood grain as a
     world direction (along a side's, back's or front's height, along the
     run for bottoms, stretchers, shelves and toe kicks; melamine has none),
     its edge banding's length and material, and its hardware. Banding is
     the plugin's statement, not measured: the cut list cannot tell a front
     edge from a back one, and a notched side's front edge (30 in) is not an
     extent of it (34.5).
-  - *Cut list.* Cabinet panels are sheet goods listed under Casework, cut
+  - _Cut list._ Cabinet panels are sheet goods listed under Casework, cut
     to size: `sheets_to_cut` with no panel gap (sheathing's 1/8 in APA gap
     is not a cabinet joint), a grained panel laid with its grain along the
     sheet and never turned. C1's 3/4 plywood takes 2 sheets, its 1/2 and
@@ -3193,7 +3197,7 @@ and reframe it, a material per member, and a cut list that is always current.
     bought in whole feet; hinges and slide pairs one line per key, Each;
     all priced from the book (`edge_banding` per foot, `hinge` and
     `slide_<n>` Each, migration 0028).
-  - *Numbers.* C1 3 526.66796875 in^3, 282.4375 in (23.54 ft, 24 bought)
+  - _Numbers._ C1 3 526.66796875 in^3, 282.4375 in (23.54 ft, 24 bought)
     of banding, 2 hinges, a pair of 22 in slides; at 27 in 3 820.10546875
     in^3 and 303.4375 in; in face frame 3 561.58203125 in^3. C2 on B7's
     left wall (B10 is not built) touches nothing of B7, and B24 -> B21 ends
@@ -3203,14 +3207,14 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while building the crawl space** (CRAWL-SPACE, 2026-10-23;
   Chief Architect's foundation and Revit's foundation walls follow the
   exterior wall loop, footing and wall each with its own volume):
-  - *A pour each.* `loft.foundation` 1.0.0 extrudes the footing's ring
+  - _A pour each._ `loft.foundation` 1.0.0 extrudes the footing's ring
     (the outline offset out and in by the footing's reach past the stem)
     down from its top, then the stem's ring down from the stem's top to the
     footing's, each a NEW body, face to face: the footing is poured first
     and the stem formed on it (buildings.md: one body per pour). Both list
     `concrete` with the one allowance, so the cut list orders them on their
     sum (B9: 6.59 yd³, 7.00 ordered). The footing carries its rebar.
-  - *The floor is unchanged.* The stem's outside face is the outline and
+  - _The floor is unchanged._ The stem's outside face is the outline and
     its top is the picked floor's base elevation (Z 0 with none), so a
     `loft.floor` on the outline sits on it flush outside. The foundation
     picks the EARLIER floor ("Floor on it", as Chief builds the foundation
@@ -3222,13 +3226,13 @@ and reframe it, a material per member, and a cut list that is always current.
     kernel builds); a plate's `anchor_bolts` still counts its measured
     length. No floor: a 1.5 in sill and one sill per side are assumed. No
     wall or floor release changed.
-  - *Openings are scoped cuts.* Each vent and the access is a plan
+  - _Openings are scoped cuts._ Each vent and the access is a plan
     rectangle through the stem, 1 in clear of both faces and the top so no
     tool face lies on a stem face, cut DOWN from above the top with
     `cut_bodies` = the stem, so the sill above and the footing below are
     never touched. An opening below grade (R408.4 would need an areaway),
     into a corner's crossing stem, or overlapping another is refused.
-  - *Vent layout* (R408.1): ``max(corners, ceil(area / 150 / net))`` vents,
+  - _Vent layout_ (R408.1): `max(corners, ceil(area / 150 / net))` vents,
     the area inside the stem and the net area typed (72 in² default, a
     maker's figure). Each corner's vent sits 24 in from it on its longer
     line (ties: front or back); the rest go round the lines without the
@@ -3237,12 +3241,12 @@ and reframe it, a material per member, and a cut list that is always current.
     numbered by that line rank, never by the corner the sketch was drawn
     from. The access (R408.4 through a wall: 16 x 24 min) is centred on the
     longest line facing the picked side, back by default.
-  - *R317.1 is advice.* A crawl under 18 in builds and carries
+  - _R317.1 is advice._ A crawl under 18 in builds and carries
     `crawl_height_low` on the feature (documents, from its stored input),
     shown in its editor; the refusal is kept for geometry that would be
     wrong (an opening below grade), not for a code choice the engineer may
     meet with treated joists.
-  - *Numbers.* B9: the footing 118 784 in³, the stem 196 736 - 5 x 1 024 -
+  - _Numbers._ B9: the footing 118 784 in³, the stem 196 736 - 5 x 1 024 -
     3 072 = 188 544: 307 328 in³; loops of 968 and 888, 10 sticks; 18 bolts.
     Golden `b9-crawl-space`: b7-outline's 217 bodies plus the footing (10
     faces) and the stem (33 faces), 219 in all, matched solid for solid to
@@ -3250,12 +3254,12 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided for the foundation takeoff** (FOUNDATION-TAKEOFF, 2026-10-28;
   Chief Architect's materials list carries foundation vents and the access
   door Each, and a crew pours and inspects the footing before the stem):
-  - *A delivery per pour.* The cut list's concrete lines are one per member
+  - _A delivery per pour._ The cut list's concrete lines are one per member
     (Footing, Stem wall, Slab), and a line orders the sum of each pour's
     `net x (1 + waste)` rounded up to 1/4 yd³, never the sum rounded once,
     so a placed part's copies are a truck each too. B9: 2.55 -> 2.75 and
     4.04 -> 4.25, 7.00 in all as before; B8's one pour still 7.00.
-  - *Vents and the access door are listed, by size.* `loft.foundation`
+  - _Vents and the access door are listed, by size._ `loft.foundation`
     1.1.0 builds exactly 1.0.0's members and adds `foundation_openings` to
     the stem's metadata (item, width, height, quantity per size, as cut);
     the cut list lists one Each line per item and size ("Vent 16 x 8",
@@ -3269,18 +3273,18 @@ and reframe it, a material per member, and a cut list that is always current.
   2026-10-28; Chief Architect's deck room places a post footing under every
   automatic post, Deck Room Defaults; US deck builders pour round piers from
   80 lb bags):
-  - *A new version.* `loft.deck` 1.2.0 is 1.1.0 plus six inputs (Footings,
+  - _A new version._ `loft.deck` 1.2.0 is 1.1.0 plus six inputs (Footings,
     diameter, depth, concrete, waste, post bases), so a stored 1.0.0 or
     1.1.0 deck expands byte for byte (its goldens untouched) and 1.2.0 with
     Footings off emits 1.1.0's members exactly.
-  - *A pier is a cylinder body.* A circle sketched on a level datum at the
+  - _A pier is a cylinder body._ A circle sketched on a level datum at the
     footing's bottom (Z -depth) and extruded up to grade, a NEW body: three
     faces, three edges (two circles and the seam), so the cut list measures
     its volume and the kernel runs no boolean. Its top meets its post's foot
     face to face at Z 0. It is named as its post (`outer/end`), emitted
     after the posts, and shared out with them (`renumbered_roles`). Two piers
     that would overlap are refused (`footing_diameter_mm`).
-  - *Bought in bags.* An 80 lb bag yields 0.60 ft³ (as sold; independently,
+  - _Bought in bags._ An 80 lb bag yields 0.60 ft³ (as sold; independently,
     80 lb of premix and ~3 qt of water make ~86 lb of fresh concrete at
     ~144 lb/ft³: 0.599 ft³, and 27 / 0.60 = 45 bags a yd³). The cut list
     sums a line's piers and orders `ceil(ft³ x 1.05 / 0.60)` whole bags
@@ -3290,61 +3294,61 @@ and reframe it, a material per member, and a cut list that is always current.
     own delivery (a footing, then its stem), but a deck's piers fill from
     one truck, so they carry `ConcretePour.one_delivery` and their line rounds
     the sum once (B1: 0.16 -> 0.25 yd³, not 3 x 0.25).
-  - *Post bases* are listed from the pour (`ConcretePour.post_base`), one
+  - _Post bases_ are listed from the pour (`ConcretePour.post_base`), one
     per pier, by post size (ABU44, ABU46, ABU66 class), priced Each in
     `steel_1018` as casework hardware is (no galvanized-steel material yet).
-  - *Foundation.* Every pour lists under Foundation whichever plugin poured
+  - _Foundation._ Every pour lists under Foundation whichever plugin poured
     it, so a deck's piers and bases sit with a slab's concrete, before the
     Deck framing.
-  - *Goldens.* `plugin-deck-v1.2-b1-footings-16ft` and `-20ft`: B1's 46 (50)
+  - _Goldens._ `plugin-deck-v1.2-b1-footings-16ft` and `-20ft`: B1's 46 (50)
     boxes plus 3 (4) cylinders, every mass property analytic (768π in³ a
     pier) and matched to 1.7e-6 mm³; each pier meshes on 126 segments.
 - **Decided while tying the gable** (CEILING-JOISTS, 2026-10-28; Chief
   Architect's Build Framing lays ceiling joists out with the roof, in the
   rafter direction; IRC R802.5.2 makes the joists at the plates the rafter
   ties):
-  - *A roof option, not a feature.* `loft.roof` 1.6.0 adds Ceiling joists
+  - _A roof option, not a feature._ `loft.roof` 1.6.0 adds Ceiling joists
     (Beside each common, the default, or None), their size (2x8) and
     material (SPF). 1.0.0-1.5.0 are unchanged and every stored roof expands
     by its pin; 1.6.0 with None, a hip, or a typed bearing is 1.5.0 member
     for member, and with joists it is 1.5.0's members, then per joist its
     datum, section and body (role `ceiling_joist`, named by the common's
     layout slot, so lengthening the roof renames none).
-  - *Only on picked walls.* Chief builds ceiling joists from the rooms its
+  - _Only on picked walls._ Chief builds ceiling joists from the rooms its
     walls enclose; a typed bearing knows no walls, so it frames none (the
     input says so). A hip frames none yet: its joists would stop at the
     hip jacks (BACKLOG note CEILING-JOISTS-HIP).
-  - *Placement.* One joist per INNER common pair, face to face with the
+  - _Placement._ One joist per INNER common pair, face to face with the
     rafters' far face (+X for a ridge along X, +Y along Y: the side the
     rafter is extruded to), its bottom on the plates' top, one piece from
     one bearing wall's outside face to the other's. The gable-end rafters
     get none (the gable wall carries the ceiling edge). A layout common too
     near the end rafter for a joist on its far face takes it on its near
     face.
-  - *A joist that cannot fit warns, never blocks* (Chief warns). If the
+  - _A joist that cannot fit warns, never blocks_ (Chief warns). If the
     chosen joist's top would pass the ridge board's underside (a low pitch:
     B7 at 1/12 with a 2x8 under a 2x10 ridge), the roof builds without
     joists and carries `ceiling_joists_omitted`, naming both heights and the
     deepest joist that fits (a 2x6 there), or a steeper pitch or deeper
     ridge when none does. Documents raises it from the stored roof by
     re-running the pure expansion (`roof_outline.ceiling_joist_note`).
-  - *An update adds the joists* (PLUGIN-UPDATE-ALL, 2026-10-29, reversing
+  - _An update adds the joists_ (PLUGIN-UPDATE-ALL, 2026-10-29, reversing
     the first call, that it set Ceiling joists to None). The declared update
     of a roof 1.2.0-1.5.0 to 1.6.0 carries every input as it is, so Ceiling
     joists takes its default, Beside each common, as a new roof does, and
     its offer names them ("adds 11 ceiling joists"). A joist that cannot fit
     is left out with the warning above; the update never refuses.
-  - *The snip.* Each top corner is cut to the rafters' top plane, as a
+  - _The snip._ Each top corner is cut to the rafters' top plane, as a
     framer snips the joist so the sheathing lies flat: at the wall's outside
     face that plane is `plate - heel + plumb depth`, so the cut is `delta =
-    depth + heel - plumb` down the end and `delta / slope` along the top; a
+depth + heel - plumb` down the end and `delta / slope` along the top; a
     snip under 1e-6 in is left square. The joist is ONE sketched hexagon on
     its datum extruded its thickness: no boolean, no face shared with a
     cutter.
-  - *Cut list.* `ceiling_joist` is a one-piece role (NO-SPLICE-SPANS): a
+  - _Cut list._ `ceiling_joist` is a one-piece role (NO-SPLICE-SPANS): a
     joist is never spliced, and past 24 ft it lists no stock and says why.
     It is under Roof, its plugin's system.
-  - *Numbers.* B7 at 6/12: delta = 29/3 - 7.25 sqrt(1.25) = 1.560920, 2
+  - _Numbers._ B7 at 6/12: delta = 29/3 - 7.25 sqrt(1.25) = 1.560920, 2
     delta along, 2 088 - 3 delta^2 = 2 080.690584 in³ a joist, 11 at X c +
     0.75 .. c + 2.25 (c = 24 .. 264): 22 887.596423 in³, on 16 ft stock;
     13 at 28 ft; 8/12 re-snips them (delta 0.953251, 1.5 delta along).
@@ -3355,7 +3359,7 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while putting casework in B10** (CASEWORK-B10, 2026-10-29;
   Mozaik places a run on the room's walls, partitions among them, at their
   finished faces, and a wall's length is measured inside them):
-  - *A new release for the placement only.* `loft.cabinets` 1.1.0 is 1.0.0
+  - _A new release for the placement only._ `loft.cabinets` 1.1.0 is 1.0.0
     box for box, panel for panel and name for name; only the run's frame
     moves. 1.0.0 keeps its own placement and expands byte for byte (its
     goldens, pinned by `test_cabinets.py`, are unchanged). The drawer boxes
@@ -3364,11 +3368,11 @@ and reframe it, a material per member, and a cut list that is always current.
     1/4 bottom, 1 in narrower than the opening, as long as the longest
     slide that fits the inside depth, sides 2 in under the front), and C4's
     numbers are 1.0.0's.
-  - *Wall* may be a `loft.wall` or a `loft.interior_wall` (Wall line the
+  - _Wall_ may be a `loft.wall` or a `loft.interior_wall` (Wall line the
     partition, as a door picks it), and **Face** left or right of a
     partition looking along it from its start (its gypsum's `left` and
     `right`; a wall's run is on its inside face).
-  - *On the finished face.* The backs sit on the face's gypsum when it has
+  - _On the finished face._ The backs sit on the face's gypsum when it has
     one (a 1.4.0 wall's Inside gypsum, a partition's Gypsum), on the framing
     otherwise, plus the Back gap (0 now means on the board, not on the
     studs). Distance runs from the end of the finished face: the face's
@@ -3384,7 +3388,7 @@ and reframe it, a material per member, and a cut list that is always current.
     run must fit between the finished ends, and a run that would pass a
     partition meeting its face (the partition with its boards) is refused,
     naming it: Mozaik will not place a cabinet through a wall.
-  - *Numbers.* C2 on B10 with the walls' gypsum: the back wall's board takes
+  - _Numbers._ C2 on B10 with the walls' gypsum: the back wall's board takes
     1/2 in of the corner, so the filler is 3 (1.0.0's on B7 was 3.5): the
     sink stays centred on the window and the run still ends at Y 54
     (casework.md corrected: 91 panels, 26 266.109375 in^3, 29.8125 less).
@@ -3396,13 +3400,13 @@ and reframe it, a material per member, and a cut list that is always current.
     `c4-v3621-b10-p1` and `b10-inside-gypsum` (the walls' 27 inside boards,
     typed independently); every cabinet probed exactly against every house
     solid.
-  - *Pieces.* The cut list's Pieces total is every line's quantity but
+  - _Pieces._ The cut list's Pieces total is every line's quantity but
     banding's: each body once and each Each item by its count. A banding
     line's quantity is the panels it bands, already counted.
 - **Decided while building the stair** (STAIRS, 2026-10-29; Chief
   Architect's Stair tool and Build Framing, Revit's Stair by Component, IRC
   R311.7 and R312, AWC DCA6):
-  - *One feature, hosted by a pick.* `loft.stair` 1.0.0 picks an earlier
+  - _One feature, hosted by a pick._ `loft.stair` 1.0.0 picks an earlier
     `loft.deck` (an optional feature input, NOT a host: the deck's stored
     manifests and expansions stay frozen and byte-identical) and reads the
     deck's stored inputs for its height, decking and the overhang at the
@@ -3410,7 +3414,7 @@ and reframe it, a material per member, and a cut list that is always current.
     `board_count`. With no deck it is free, at a typed total rise, top
     nosing point, bottom elevation and direction (an interior stair). A deck
     edit re-lays the stair in the same write (documents' pickers).
-  - *Counting.* Risers `ceil(rise / max riser)`, every one equal (Chief and
+  - _Counting._ Risers `ceil(rise / max riser)`, every one equal (Chief and
     Revit); treads one fewer at the tread depth, nosing to nosing. Tread
     boards are the fewest whole boards covering the depth (2 x 5/4x6 +
     1/8 = 11.125 for 11), so each nosing sits `c` past its riser line (the
@@ -3418,7 +3422,7 @@ and reframe it, a material per member, and a cut list that is always current.
     put at `T - c` so the deck's edge to the top nosing is T too. Under a
     deck that line may not pass the rim's face; where it would, it sits on
     the face and the top step is deeper, refused past R311.7.5.2's 3/8 in.
-  - *The stringer is one cut profile.* A 2x12 (2x10 an option) side
+  - _The stringer is one cut profile._ A 2x12 (2x10 an option) side
     profile on a vertical datum at its face, extruded 1.5 in: its top edge
     through every tooth point, its bottom edge the board's depth square
     below, the notches cut out, the head level under the decking and plumb
@@ -3428,7 +3432,7 @@ and reframe it, a material per member, and a cut list that is always current.
     point to long point) and the throat `d - R T / sqrt(R^2 + T^2)` can be
     measured on the export. Stringers at most 18 in o.c. with both outer
     ones flush (DCA6).
-  - *Refused or warned, by name.* A layout that breaks R311.7 is refused
+  - _Refused or warned, by name._ A layout that breaks R311.7 is refused
     on write, the message leading with its section: width under 36
     (R311.7.1), a riser over 7-3/4 (R311.7.5.1), open risers past 30 in
     whose opening passes a 4 in sphere (R311.7.5.1), a tread under 10 or a
@@ -3454,7 +3458,7 @@ and reframe it, a material per member, and a cut list that is always current.
     (`stair_deck_guard`, on a deck before 1.3.0: DECK-GUARD-OPENING). The
     riser variance (3/8 in) is zero by construction; 4-3/8 in is the stair
     guard's sphere, not a variance (the brief had them crossed).
-  - *Treads, risers, handrail.* Treads are whole boards the stair's width;
+  - _Treads, risers, handrail._ Treads are whole boards the stair's width;
     closed risers 1x8 (added to the library) ripped to `R - t`, from the
     tread below to the one above, the top one under the decking and none
     under a free stair's floor (its header, unmodelled). The handrail is a
@@ -3462,9 +3466,9 @@ and reframe it, a material per member, and a cut list that is always current.
     side, its top the height above the nosing line from the top nosing to
     the lowest tread's (R311.7.8.4), on 4x4 posts outside that stringer at
     both ends and at most 6 ft apart, each up to the rail.
-  - *Cut list.* A new system, Stairs, after Deck. `stringer`, `handrail`
+  - _Cut list._ A new system, Stairs, after Deck. `stringer`, `handrail`
     and `handrail_post` are one-piece roles (NO-SPLICE-SPANS).
-  - *Numbers.* B1: 4 risers of 7.5, 3 treads (33 in), stringers at X 78,
+  - _Numbers._ B1: 4 risers of 7.5, 3 treads (33 in), stringers at X 78,
     95.25, 112.5 (17.25 o.c.), throat 5.053295, stringer 602.5 /
     sqrt(177.25) = 45.2547 in on 8 ft stock (no 6 ft lumber is sold); at
     36 in, 5 of 7.2, 4 treads, throat 5.225749 (the brief's 5.2258
@@ -3476,8 +3480,8 @@ and reframe it, a material per member, and a cut list that is always current.
 - **Decided while opening the deck's guard at its stair**
   (DECK-GUARD-OPENING, 2026-10-29; Chief Architect's deck railing breaks
   where a stair lands on the deck's edge, newels each side):
-  - *How the deck learns where the stair is: it reads its dependents'
-    inputs.* The stair picks the deck, so the stair is the later feature
+  - _How the deck learns where the stair is: it reads its dependents'
+    inputs._ The stair picks the deck, so the stair is the later feature
     and the dependency graph already runs deck -> stair. A deck that read
     the stair's MEMBERS (its stringers) would close a cycle, and one that
     owned an opening input would need a second, hand-kept copy of the
@@ -3494,7 +3498,7 @@ and reframe it, a material per member, and a cut list that is always current.
     deleted (`reexpand_hosts`) and the stair when the deck is written
     (`reexpand_pickers`), in the same write. Decks 1.0.0-1.2.0 receive the
     stair too and ignore it: frozen, byte for byte.
-  - *The opening.* `loft.deck` 1.3.0 breaks the guarded side a stair lands
+  - _The opening._ `loft.deck` 1.3.0 breaks the guarded side a stair lands
     on (front, left or right) between the stair's outer stringer faces,
     its position less and plus half its width (the stair's width is
     across those faces). Each run either side is laid out as a whole side
@@ -3514,7 +3518,7 @@ and reframe it, a material per member, and a cut list that is always current.
     (stair at X 18: 9 posts, rails 818 in, 72 balusters). With no stair
     1.3.0 is 1.2.0 member for member, and the stair stops warning
     `stair_deck_guard` on 1.3.0.
-  - *The update.* `loft.deck` 1.2.0 -> 1.3.0 (and 1.1.0 -> 1.3.0) carry
+  - _The update._ `loft.deck` 1.2.0 -> 1.3.0 (and 1.1.0 -> 1.3.0) carry
     every input. With no stair, or no guard, nothing changes and the
     update is quiet. A guarded deck with a stair gains posts and rails at
     the opening and its front's posts, rails and balusters move, which
@@ -3522,7 +3526,7 @@ and reframe it, a material per member, and a cut list that is always current.
     its badge says so (B1: "Re-lays 2 guard posts, 6 rails and 33
     balusters to open the guard at the stair. Adds 2 guard posts and 2
     rails.").
-  - *Numbers.* B1 guarded, stair at X 96: posts at X 1.75, 39, 76.25 and
+  - _Numbers._ B1 guarded, stair at X 96: posts at X 1.75, 39, 76.25 and
     115.75, 153, 190.25 on the front (faces at X 78 and 114), 10 in all
     (8 closed); rails 8 x 66.75 and 8 x 33.75, a course 402 in against
     445 (the front's 192 - 36 - 6 x 3.5 = 135 against 192 - 4 x 3.5 =
@@ -3534,7 +3538,7 @@ and reframe it, a material per member, and a cut list that is always current.
   Chief Architect's Build Framing frames a gable wall up to the roof with
   its studs in line with the wall below and carries the wall's layers up
   with it):
-  - *A roof option, as the ceiling joists.* `loft.roof` 1.7.0 adds Gable
+  - _A roof option, as the ceiling joists._ `loft.roof` 1.7.0 adds Gable
     ends (Studs and sheathing, the default, or None). 1.0.0-1.6.0 are
     unchanged and every stored roof expands by its pin; 1.7.0 with None, a
     hip or a typed bearing is 1.6.0 member for member (a typed bearing
@@ -3543,7 +3547,7 @@ and reframe it, a material per member, and a cut list that is always current.
     first line) its face plane, its studs (role `gable_stud`, named by the
     wall's slot, `e4/slot/3`) and its panels (`gable_sheathing`, named by
     the wall's column, `e4/exterior/1`, `e4/corner/start`).
-  - *The studs are the wall's.* One at each of the end wall's INNER layout
+  - _The studs are the wall's._ One at each of the end wall's INNER layout
     centres (`stud_centres` from its start: the start and end studs stand
     under the eave walls' rafters, where there is no triangle), in the
     wall's stud profile and material, the wall's depth deep, on its top
@@ -3557,7 +3561,7 @@ and reframe it, a material per member, and a cut list that is always current.
     from the front (Y 21.5 .. 181.5) and its right wall from the BACK
     (Y 170.5 .. 10.5, the mirror); the long points sum 262.791667 either
     way.
-  - *The sheathing goes to the TOP plane, not the underside* (the PM's
+  - _The sheathing goes to the TOP plane, not the underside_ (the PM's
     spec said the same plane as the studs). The OSB lies outside the
     framing, over the end rafter's outside face; stopped at the underside
     it would leave a 7.25 sqrt(1.25) = 8.11 in band of the end rafter bare
@@ -3568,18 +3572,18 @@ and reframe it, a material per member, and a cut list that is always current.
     rafters' top plane (peaked at the ridge line), in the wall's own
     columns and its corner rips (a through end wall has none: its face
     is the outline's). B7: 5 705.19 in^2 a gable, not 4 155.68.
-  - *Sheets.* The gable panels are separate pieces on the wall's line
+  - _Sheets._ The gable panels are separate pieces on the wall's line
     (Sheathing, 7/16 OSB); they fit 4x8 sheets, so they make a 4x8 line of
     their own beside the walls' 4x9s. `sheets_to_cut` counts them on their
     MEASURED extents, and a trapezoid's frame lies along its sloped edge
     (its second-largest face), so B7's 12 panels are cut from 6 sheets
     where bounding rectangles would nest in 4 (BACKLOG note).
-  - *A joist on an end wall's plate is left off.* At 291 the layout common
+  - _A joist on an end wall's plate is left off._ At 291 the layout common
     at 288 sits over the right wall and 1.6.0 laid its ceiling joist on
     that wall's plate, where the gable studs stand. With the gable ends
     framed the end wall carries the ceiling edge there, as at the end
     rafters, so 1.7.0 frames no joist that meets an end wall's extent.
-  - *An update adds them, and says so.* Per VISION's 2026-10-29 call every
+  - _An update adds them, and says so._ Per VISION's 2026-10-29 call every
     roof 1.2.0-1.6.0 maps to the newest, 1.7.0, Gable ends at its default
     (one row per map in `loft_plugins.updates`), so one Update all leaves
     no roof out of date; the badge names what it adds ("adds 11 ceiling
@@ -3587,7 +3591,7 @@ and reframe it, a material per member, and a cut list that is always current.
     A 1.6.0 roof whose joist lay on an end wall's plate (291 long) loses
     that joist: a re-lay, so its update is offered on its own. Golden
     `b7-update-all` gains the 34 bodies: 280, 299 949.387649 in^3.
-  - *Numbers.* B7 at 6/12: 11 studs a gable, long points d / 2 - 29/12 at
+  - _Numbers._ B7 at 6/12: 11 studs a gable, long points d / 2 - 29/12 at
     the higher face, 262.791667 in, 2 134 in^3 a gable; the OSB 5 705.19
     in^2 a gable, 4 992.04 in^3 for both; 8/12 re-cuts them (2d / 3 -
     29/12, 359.25 in; 7 358.36 in^2). Golden `b7-gable-ends`: 262 bodies,
@@ -3599,7 +3603,7 @@ and reframe it, a material per member, and a cut list that is always current.
   Architect's wall types carry a siding layer outside the sheathing, and its
   Materials List counts siding by area net of the openings, with corner
   boards and exterior casing as lines of their own):
-  - *A wall option, drawn as its layer.* `loft.wall` 1.5.0 adds Exterior
+  - _A wall option, drawn as its layer._ `loft.wall` 1.5.0 adds Exterior
     finish (None, the default; Lap, fibre cement 8-1/4 at 7 in; Vinyl,
     double 4, by the square; Cedar bevel 1/2 x 8 at 6-1/4 in) and Siding
     waste (10 %, 0-30). Siding is a material the user picks, as Chief's
@@ -3614,12 +3618,12 @@ and reframe it, a material per member, and a cut list that is always current.
     0.044, 15/32), not course by course (VISION 2026-10-29): what is bought
     is its measured area, and a lap course's geometry would multiply the
     bodies by 15 for no quantity a builder uses.
-  - *Foundation top to plate top.* On a floor the siding starts at the
+  - _Foundation top to plate top._ On a floor the siding starts at the
     floor's underside (its sills' bearing, Z 0 on B7), so it covers the rim;
     on a slab or no floor at the wall's base. The floor's rim has no OSB
     (SHEATHING-WALL-BASE), so over it the lap stands 7/16 in proud of the
     rim (BACKLOG note).
-  - *Corners and casing are 5/4x4, 1 x 3.5, standing on the sheathing.* The
+  - _Corners and casing are 5/4x4, 1 x 3.5, standing on the sheathing._ The
     siding butts them, as fibre-cement and cedar are installed: cut out
     round each casing's outer edge and stopped at each corner board's inner
     edge, so nothing overlaps. An outside corner is two identical boards,
@@ -3634,20 +3638,20 @@ and reframe it, a material per member, and a cut list that is always current.
     (BACKLOG note). Refused, naming the opening: a casing on a corner board,
     past the siding into an inside corner, below the siding, or on another
     casing.
-  - *The roof notches what it crosses.* The eave walls' siding and corner
+  - _The roof notches what it crosses._ The eave walls' siding and corner
     boards run to the plate under the rafter tails, so the tail notch every
     roof from 1.4.0 makes in the OSB now also cuts the siding and corner
     boards it crosses (listed after the OSB in its Objects To Cut). A wall
     before 1.5.0 has neither, so every stored roof expands byte for byte;
     the generic hip notch reads them the same way.
-  - *Gables follow the gable ends: the roof's.* Chief's gable wall is one
+  - _Gables follow the gable ends: the roof's._ Chief's gable wall is one
     wall to the roof plane and carries its wall type's siding up; here the
     roof frames and sheathes the gable (GABLE-END-STUDS), and the wall
     cannot see the later roof's plane, so `loft.roof` 1.8.0 carries the end
     walls' finish up over the gable OSB (`gable_siding`, one body a gable,
     the wall's product and allowance). With no finish 1.8.0 is 1.7.0
     exactly (VISION delegated log).
-  - *Bought by measured net area, once a line.* Siding bodies of one
+  - _Bought by measured net area, once a line._ Siding bodies of one
     product, material and allowance are one cut-list line under a new
     system, Siding and trim (after Sheathing; the trim lumber with them),
     ordering ceil(net x (1 + waste) / coverage) boards (1 008 in^2 a 12 ft
@@ -3655,7 +3659,7 @@ and reframe it, a material per member, and a cut list that is always current.
     is priced Each at 12 ft or per foot, vinyl per square (a new price unit,
     migration 0031). Fibre cement weighs 75 pcf (HardiePlank's 2.3 lb/ft^2
     of wall), western red cedar 388 kg/m^3 (NDS Western Cedars, G 0.36).
-  - *The PM's numbers, re-derived.* The siding drawn runs 939.5 in round B7
+  - _The PM's numbers, re-derived._ The siding drawn runs 939.5 in round B7
     between its corner boards on the OSB's face, not the framing's 960
     (which runs under the boards and ignores the OSB's 7/16 outset):
     102 023.83 in^2 gross; the cased openings are 13 565.75 (the door cased
@@ -3668,7 +3672,7 @@ and reframe it, a material per member, and a cut list that is always current.
     build123d script on STEP, nothing interfering, probed exactly, in B7,
     vinyl, cedar, 28 ft, 8/12, unsheathed, an L on a hip, turned, B8, B9
     and B10.
-  - *A kernel fault found on the way.* A profile's hole test used
+  - _A kernel fault found on the way._ A profile's hole test used
     build123d's `Face.is_inside`, OCCT's 3D solid classifier on a bare face,
     which calls every point outside once the face's plane is about 300 in
     from the origin: B7 at 28 ft could not draw its right wall's window
@@ -3677,7 +3681,7 @@ and reframe it, a material per member, and a cut list that is always current.
   Chief Architect stacks floors on levels, frames the floor of the level
   above on the walls below with Build Floor and cuts the well with Auto
   Stairwell; Revit hosts a floor on a level and cuts a shaft opening):
-  - *The floor stands on picked walls, not on a level object.* `loft.floor`
+  - _The floor stands on picked walls, not on a level object._ `loft.floor`
     1.4.0 adds On walls, a pick of `loft.wall` features (the roof's Pick
     Walls, so the form and its picker are the roof's). Its base is their
     plate (the top of the top plate) and it has no sills: its rims and end
@@ -3689,7 +3693,7 @@ and reframe it, a material per member, and a cut list that is always current.
     floor 1's walls do, so the roof on them is B7's raised, member for
     member. Elevation and the sill inputs are hidden while walls are
     picked.
-  - *A typed stairwell, framed as R502.10 and framing guides frame one.*
+  - _A typed stairwell, framed as R502.10 and framing guides frame one._
     Stairwell (None, or Framed opening: the clear opening's near corner
     along the floor's width and depth, and its two sizes; B7's well the
     defaults). Trimmers and headers are always doubled (R502.10 asks for it
@@ -3705,25 +3709,25 @@ and reframe it, a material per member, and a cut list that is always current.
     region cut, a panel split in two being two pieces (`row/r/c/k`).
     Hangers (a tail on its header, a doubled header on its trimmer: B7's 4
     single and 4 double) are not listed yet (BACKLOG FLOOR-HANGERS).
-  - *Updates are quiet.* Floor 1.3.0 -> 1.4.0 carries every input, so both
+  - _Updates are quiet._ Floor 1.3.0 -> 1.4.0 carries every input, so both
     new inputs are off and the floor is 1.3.0's member for member; 1.2.0
     goes straight to 1.4.0 through 1.3.0's map. No update adds a well or
     puts a floor on walls.
-  - *The stair reads the opening it is typed.* `loft.stair` 1.0.0 is
+  - _The stair reads the opening it is typed._ `loft.stair` 1.0.0 is
     released, so the free stair's headroom check reads its typed opening
     and floor depth (STAIRS-HEADROOM-DEFAULT stays a note). With STAIRS'
     closed treads the head is plumb 1.875 in behind the top nosing (0.75 +
     11.125 - 10), so a stair whose head is on the far header's face (Y 156)
     has its nosing at Y 154.125: the near header's face is 118.125 from it.
-  - *The PM's numbers, re-derived.* Levels, the well's framing (4 tails of
+  - _The PM's numbers, re-derived._ Levels, the well's framing (4 tails of
     31.5, 4 headers of 43.5, 5 220 in^2 out of the subfloor) and the stair
     (14 risers of 7.649554, 13 treads of 10, Y 26 to the far header) are
     the spec's. The headroom is 97.125 - 2.1875 R = 80.3916 in, not 97.125
     - 2R = 81.83: the spec put the floor's nosing on the header's face,
-    which would hang the stringers' heads 1.875 in inside the header. 80 in
-    needs 117.6131 in from the nosing (the spec's 117.61), 119.4881 between
-    the header faces; the 120 well passes with 0.39 to spare.
-  - *The tree bound.* B7 with its second storey, roof and stair sends
+      which would hang the stringers' heads 1.875 in inside the header. 80 in
+      needs 117.6131 in from the nosing (the spec's 117.61), 119.4881 between
+      the header faces; the 120 well passes with 0.39 to spare.
+  - _The tree bound._ B7 with its second storey, roof and stair sends
     1 078 features to geometry (a sketch and an extrude a body), over audit
     G2's 1000, which documents refused; `MAX_TREE_FEATURES` and
     `MAX_BODY_NAMES` are 1500 (1 078 features evaluate in 57 s cold; 2000
@@ -3734,7 +3738,7 @@ and reframe it, a material per member, and a cut list that is always current.
   Architect's roof planes carry a sheathing layer and a roofing layer, with
   fascia and rake boards, and its Materials List counts roofing in squares
   and drip edge by length; Revit's roof type is a compound of layers):
-  - *A roof option, the deck drawn, the covering listed.* `loft.roof` 1.9.0
+  - _A roof option, the deck drawn, the covering listed._ `loft.roof` 1.9.0
     adds Roofing (None, the default; Asphalt shingles) and Roofing waste
     (10 %, 0-30) to a gable on picked walls. Roofing is a material the user
     picks, as the wall's Exterior finish is, so a new roof and every roof
@@ -3746,7 +3750,7 @@ and reframe it, a material per member, and a cut list that is always current.
     pour: a shingle course is thinner than any section a builder reads and
     what is bought is the deck's measured area. A hip, a typed bearing and a
     gable with no eave overhang (no tails to hang a fascia on) take none.
-  - *The deck.* Square to the plane on the rafters' top plane, from the
+  - _The deck._ Square to the plane on the rafters' top plane, from the
     fascia's outer face up to the ridge line, so the two planes meet on
     that line with the vee a ridge vent leaves (a plumb cut would read
     longer than its sheet). Along the ridge it is flush with the end walls'
@@ -3759,7 +3763,7 @@ and reframe it, a material per member, and a cut list that is always current.
     at X 95.5625, 5/16 in onto the rafter at 96. B7's deck nests on 21
     sheets by the cut list's rule (the PM's layout on 19 by the same rule,
     20 by its hand count). Listed under Roof, not with the walls' OSB (`ROLE_SYSTEMS`).
-  - *Fascia and rake boards.* The fascia is the smallest 1x whose width
+  - _Fascia and rake boards._ The fascia is the smallest 1x whose width
     covers the tails' plumb cut (B7: 8.106 -> 1x10; a 1x12 at most, deeper
     is refused, a 2x fascia being a later rung), its top level with the
     rafters' top plane at its outer face so the deck rests on its edge, in
@@ -3773,7 +3777,7 @@ and reframe it, a material per member, and a cut list that is always current.
     found by clipping its section against each body's sketched loops), as a
     carpenter fits them under the rake trim. Trim takes the walls' finish's
     trim material, else SPF.
-  - *Bought as a roofer buys it.* Shingles 3 bundles a square and
+  - _Bought as a roofer buys it._ Shingles 3 bundles a square and
     underlayment by the 10-square roll, both ceil(net x (1 + waste) /
     coverage) once over the line; drip edge in 10 ft sticks lapped 2 in,
     ceil((L - 2) / 118) a run (a stick does not turn a corner); starter on
@@ -3783,20 +3787,20 @@ and reframe it, a material per member, and a cut list that is always current.
     Three library materials, listed not drawn: asphalt shingle (ASCE 7's
     asphaltum, 81 pcf, 1 300 kg/m^3), polypropylene (905) and 3105 aluminium
     (2.72 g/cm^3).
-  - *Trim nested on stock (TRIM-NESTING).* Casing, corner boards, fascia and
+  - _Trim nested on stock (TRIM-NESTING)._ Casing, corner boards, fascia and
     rake boards are one line per member, profile and material, cut from the
     shortest stock that covers the longest piece, first fit decreasing with
     a 1/8 in kerf: B7's 23 casing pieces take 14 8 ft sticks, not 23
     (`cuts_mm` lists the cuts). Framing is not nested: a joist or stud is a
     stick of its own, as framers buy them.
-  - *Gable panels by their plan rectangle (GABLE-SHEET-NESTING).* A body's
+  - _Gable panels by their plan rectangle (GABLE-SHEET-NESTING)._ A body's
     frame was its two largest perpendicular faces, so a gable trapezoid
     read along its sloped top. A panel (a right prism of its largest face,
     1 1/4 in thick or less) now takes the edge-face normal that boxes the
     face in the least area, keeping the largest edge face on a tie: B7's
     12 gable panels nest on 4 sheets, not 6; rectangles, boards and mitred
     casing measure as before.
-  - *Numbers.* B7 at 6/12: each plane 108.75 in plan, 121.5862 on the
+  - _Numbers._ B7 at 6/12: each plane 108.75 in plan, 121.5862 on the
     slope, by 288.875: 70 246.42 in^2, 4.8782 squares, 17 bundles, 1 roll;
     drip edge 1 064.09 in, 14 sticks; starter 48.15 ft (49), ridge cap
     24.07 ft (25); 24 deck panels on 21 sheets; 4 fascia boards on 14 ft, 4
@@ -3901,7 +3905,7 @@ Decisions, each Fusion's unless noted:
 - **A new feature type, not a Sweep option.** `pipe` takes a picked chain of
   curves (`loft_wire.pipe.PathSegment`: a sketch curve of an earlier sketch,
   construction curves included, or a model edge), an outside diameter and an
-  optional wall (Fusion's *Hollow*). No profile sketch: the section is centred
+  optional wall (Fusion's _Hollow_). No profile sketch: the section is centred
   on the path's start, normal to it, so the tube is centred on the path
   everywhere. One skeleton sketch feeds any number of Pipes. Operation is the
   sketch solids' `add`/`cut` + `merge` (Join / New Body / Cut).
@@ -4017,7 +4021,7 @@ property feeds a BOM column; Loft's price book feeds the cut list.
   would corrupt silently with CHECKs: no negative price, and a stock length
   exactly when the unit is `each`. Per-part prices are later.
 - **Lines are priced on the stock pieces bought** (`loft_wire.cut_list.
-  price_lines`, pure code the gateway applies to every part and assembly cut
+price_lines`, pure code the gateway applies to every part and assembly cut
   list). Stock quantity is one per piece until CUT-LIST-NESTING, so the
   offcut is paid for, not credited, as a yard invoices. The unit price per
   stock piece is the `each` price for that stock length, else per foot x the
@@ -4271,8 +4275,8 @@ An extrude, revolve, sweep, loft or pipe CUT removed material from the active
 body only, so a notch drawn across a top plate and three studs cut the plate
 and left the studs whole, and a cut through an earlier stud alone was
 refused (`cut_removed_nothing`). Fusion 360's Objects To Cut lists every body
-the tool meets, ticked; SolidWorks' Feature Scope has *All bodies* (applied
-on every rebuild, so a body added later is cut too) and *Selected bodies*.
+the tool meets, ticked; SolidWorks' Feature Scope has _All bodies_ (applied
+on every rebuild, so a body added later is cut too) and _Selected bodies_.
 
 - **`cut_bodies` on the five cut params** (`loft_wire/cut_bodies.py`):
   `"all"` is every body the tool meets, found on each rebuild (SolidWorks'
@@ -4340,10 +4344,13 @@ on every rebuild, so a body added later is cut too) and *Selected bodies*.
   member to an independent build123d construction of the 48 boxes typed
   from buildings.md (`tests/test_cut_objects_to_cut.py`, which also runs
   every cut verb across two blocks against build123d tools).
+
 ## 28. 3D sketch (SKETCH-3D)
-SolidWorks' *3D Sketch* and Fusion 360's 3D sketch, scoped to a tube frame's
+
+SolidWorks' _3D Sketch_ and Fusion 360's 3D sketch, scoped to a tube frame's
 skeleton (bike rounds 2 and 3: the chain and seat stays splay out of the
 frame plane, so no 2D sketch can hold them). Decisions:
+
 - **A new feature type, `sketch_3d`, not a sketch plane option.** It holds
   points (a world `position`, and an optional `snap`) and lines that join two
   of its points by id, so a chained skeleton shares its joints as SolidWorks'
@@ -4442,7 +4449,7 @@ in, `5' 6-1/2"` is 66.5 in and `-3/4` is −0.75 in.
 
 - The hyphenated `w-a/b` is a mixed number only in an imperial reading: an
   inch or foot document, or an entry that says so (`11-15/32"`, `11-15/32
-  in`, `5' 6-1/2"`). In a metric reading (mm/cm/m documents, the sketch
+in`, `5' 6-1/2"`). In a metric reading (mm/cm/m documents, the sketch
   dimension box, assembly spacing and offset) `100-10/2` is far likelier
   meant as 95 than 105, so it is not a length and is refused as ambiguous
   with both readings. `100 10/2` (space) and `100 - 10/2` stay unambiguous.
@@ -4547,6 +4554,7 @@ and re-serialize unchanged with no `param_version` bump. Goldens:
 `pattern-grid-holes-4x3-skip-2-100x80x10`,
 `pattern-grid-bosses-flip-extent-symmetric-100x60x10`,
 `pattern-circular-axis-cylinder-face-270-60x60x10`.
+
 ## 30. Extrude: several regions in one feature (MULTI-PROFILE-EXTRUDE)
 
 Fusion 360 and SolidWorks let one extrude take several closed areas of a
