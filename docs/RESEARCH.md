@@ -4697,7 +4697,8 @@ the edges it found, and is resolved again on every rebuild
   at most 2.5 s. A failed blend is a 200: it is an answer about the draft. The
   viewport draws that mesh in place of the part's, which stays mounted
   undrawn, so picks resolve against the body before the feature. The web asks
-  200 ms after the value rests, one request at a time, and drops stale
+  200 ms after the value rests and never while a pointer is held (a gauge
+  drag, an orbit), one request at a time, and drops stale
   answers.
 - Golden `fillet-rule-ribs-x-floor-enclosure-120x80x35-r0.5`: the enclosure
   reduced to shell, ribs and bosses; one rule fillet takes exactly the 8

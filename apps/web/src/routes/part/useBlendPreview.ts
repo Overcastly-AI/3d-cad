@@ -6,7 +6,9 @@
  *
  * It reads both stores by subscription, never by rendering, so a gauge drag
  * costs this hook one comparison per move; the request waits for the value to
- * rest (`latestOnly`). The body comes back by content address, under the same
+ * rest (`latestOnly`) and for the gauge to be let go: building and swapping a
+ * body per move is what a drag on a slow machine feels, and the gauge draws its
+ * own live outline meanwhile. The body comes back by content address, under the same
  * query key the part's own mesh uses, so saving the previewed value finds its
  * mesh already here.
  */
@@ -25,6 +27,7 @@ import {
   useEdgePreviewStore,
 } from "../../features/edgePreviewStore";
 import { latestOnly } from "../../features/latestOnly";
+import { watchPointerHeld } from "../../features/pointerHeld";
 
 /** How long the value must rest before the server is asked. */
 export const PREVIEW_QUIET_MS = 200;
@@ -126,6 +129,13 @@ export function useBlendPreview(
           edges: [],
         }),
     });
+    /** What a held gauge has asked for, to be built when it is let go. */
+    let dragged: Draft | null = null;
+    const pointer = watchPointerHeld(() => {
+      if (dragged === null) return;
+      job.submit(dragged);
+      dragged = null;
+    });
     let asked: { request: EdgePreviewRequest; sizeMm: number } | null = null;
     const sync = () => {
       const { enabled, sizeMm } = preview.getState();
@@ -133,6 +143,7 @@ export function useBlendPreview(
       if (!enabled || sizeMm === null || request === null) {
         if (asked === null) return;
         asked = null;
+        dragged = null;
         job.cancel();
         preview.getState().clear();
         return;
@@ -140,7 +151,14 @@ export function useBlendPreview(
       if (asked?.request === request && asked.sizeMm === sizeMm) return;
       asked = { request, sizeMm };
       preview.getState().setUpdating();
-      job.submit({ ...request, sizeMm });
+      const draft = { ...request, sizeMm };
+      if (pointer.held()) {
+        job.cancel(); // an answer for before the drag must not land in it
+        dragged = draft;
+      } else {
+        dragged = null;
+        job.submit(draft);
+      }
     };
     const unsubscribe = [
       preview.subscribe(sync),
@@ -149,6 +167,7 @@ export function useBlendPreview(
     sync();
     return () => {
       for (const stop of unsubscribe) stop();
+      pointer.stop();
       job.cancel();
       preview.getState().clear();
     };
