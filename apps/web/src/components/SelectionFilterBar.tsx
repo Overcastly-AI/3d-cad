@@ -5,6 +5,10 @@
  * while a pick is armed. Off means a click in the
  * viewport will not take that kind (and the viewport stops pre-highlighting
  * it). The command sets the scope; see `viewport/selectionFilter.ts`.
+ *
+ * NOT declared as `data-viewport-chrome`, on purpose: a fit reserves a strip
+ * for everything that is, so a bar that comes and goes with the pick made the
+ * next fit (hiding a body fires one) shift the model under the cursor mid-pick.
  */
 import {
   FilterBodiesIcon,
@@ -41,7 +45,6 @@ export function SelectionFilterBar() {
       data-testid="selection-filter"
       role="toolbar"
       aria-label="Selection filter"
-      data-viewport-chrome="selection-filter"
       className="absolute top-3 left-1/2 flex -translate-x-1/2 items-stretch border border-hairline bg-anvil shadow-float"
     >
       {PICK_KINDS.filter((kind) => scope.accepts.includes(kind)).map((kind) => {
