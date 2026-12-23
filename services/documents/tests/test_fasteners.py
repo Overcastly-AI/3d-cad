@@ -128,7 +128,7 @@ def test_one_insert_fills_every_hole_from_one_part(client: TestClient) -> None:
         assert joint["a"]["instance_id"] == plate
         assert joint["a"]["signature"]["midpoint"]["x"] == x - 3.3
         assert joint["b"]["instance_id"] == screw["id"]
-        assert joint["b"]["flip"] is True
+        assert joint["b"]["flip"] is False
 
     lines = _get(client, f"/assemblies/{assembly}/bom")["lines"]
     assert [(line["name"], line["quantity"]) for line in lines] == [

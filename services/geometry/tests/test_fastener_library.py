@@ -170,13 +170,15 @@ def test_every_size_is_the_solid_its_table_row_describes(
     assert pytest.approx(-(spec.length_mm or 0.0), abs=1e-6) == box.min.Z
     assert pytest.approx(height_above_seat(spec.kind, spec.size), abs=1e-6) == box.max.Z
 
-    # The seat circle a joint is made to resolves, and its flipped frame
-    # points up the fastener: the head stands off the face it is seated on.
+    # The seat circle a joint is made to resolves, and faces out of the seat, so
+    # it meets the face around a hole with the head standing off it.
     frame = resolve_joint_origin(body, seat_origin(spec, uuid.UUID(int=1)))
     assert (frame.origin.x, frame.origin.y, frame.origin.z) == pytest.approx(
         (0.0, 0.0, 0.0), abs=1e-9
     )
-    assert (frame.z.x, frame.z.y, frame.z.z) == pytest.approx((0.0, 0.0, 1.0), abs=1e-9)
+    assert (frame.z.x, frame.z.y, frame.z.z) == pytest.approx(
+        (0.0, 0.0, -1.0), abs=1e-9
+    )
 
 
 def test_all_28_are_covered() -> None:

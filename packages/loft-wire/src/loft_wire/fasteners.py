@@ -298,9 +298,9 @@ def designation(spec: FastenerSpec) -> str:
 
 
 def seat_origin(spec: FastenerSpec, instance_id: uuid.UUID) -> JointOrigin:
-    """The fastener's side of its joint: the centre of its seat circle, flipped
-    because a joint lines the two Z axes up the same way and both point out of
-    their own bodies (seat down, hole face up)."""
+    """The fastener's side of its joint: the centre of its seat circle. A joint
+    sets the two faces against each other, so the seat lands on the face around
+    the hole with the head standing off it."""
     radius = seat_diameter(spec.kind, spec.size) / 2.0
     seam = Vec3(x=radius, y=0.0, z=0.0)
     return JointOrigin(
@@ -313,7 +313,6 @@ def seat_origin(spec: FastenerSpec, instance_id: uuid.UUID) -> JointOrigin:
             midpoint=Vec3(x=-radius, y=0.0, z=0.0),
             length_mm=2.0 * math.pi * radius,
         ),
-        flip=True,
     )
 
 
