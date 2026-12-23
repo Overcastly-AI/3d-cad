@@ -7,6 +7,9 @@
  * wall, top open) with three 1.2 mm ribs 14 mm tall across its floor at
  * x = 20/40/60, and a Ø8 x 30 bolt. Both are built through the real gateway.
  *
+ * 0. Opening: the section opens through the middle of the enclosure, and set
+ *    on its front face (offset 0) the cut face draws whole, steady, and stops
+ *    a pick.
  * 1. Section: the enclosure is cut through its ribs on the front (XZ) plane,
  *    the cut is CAPPED (cut-steel pixels where the walls and ribs are sliced),
  *    a pick passes through what the section removed, nothing about the part
@@ -348,6 +351,66 @@ test("the enclosure is sectioned through its ribs, capped, and still picks", asy
   await expect(page.getByTestId("section-panel")).toBeHidden();
   await waitForFrames(page, 4);
   expect(await namedWorldBox(page, "section-cap")).toBeNull();
+});
+
+test("a section opens inside the part, and its cut face is solid", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await installSceneProbe(page);
+  const account = await seedSession(page);
+  const part = await createPartViaApi(page, account.token, "Enclosure");
+  await seedEnclosure(page, account.token, part.id);
+  await openPart(page, part.id);
+  await page.getByTestId("inspect-more").click();
+  await page.getByTestId("section-tool").click();
+
+  // At once, through the middle, on every origin plane.
+  const readout = page.getByTestId("section-readout");
+  await expect(readout).toHaveAttribute("data-offset-mm", String(-D / 2));
+  await page.getByTestId("section-plane-YZ").click();
+  await expect(readout).toHaveAttribute("data-offset-mm", String(W / 2));
+  await page.getByTestId("section-plane-XZ").click();
+  await expect(readout).toHaveAttribute("data-offset-mm", String(-D / 2));
+
+  await page.getByTestId("view-front").click();
+  await expect(page.getByTestId("viewport")).toHaveAttribute(
+    "data-view",
+    "front",
+    { timeout: 20_000 },
+  );
+  await waitForCameraStill(page);
+  const offsetTo = async (mm: string) => {
+    const field = page.getByTestId("section-offset");
+    await field.fill(mm);
+    await field.press("Enter");
+    await expect(readout).toHaveAttribute("data-offset-mm", mm);
+    await page.mouse.move(5, 400);
+    await waitForFrames(page, 6);
+    return countTokenPixels(page, section.capFill, 10);
+  };
+  // Half way into the 2 mm front wall the cut face is the whole front; ON the
+  // front face it must draw exactly the same, not a flicker of both.
+  const inWall = await offsetTo("-1");
+  expect(inWall).toBeGreaterThan(20_000);
+  const onFace = await offsetTo("0");
+  expect(Math.abs(onFace - inWall) / inWall).toBeLessThan(0.02);
+
+  // Solid: the pointer reaches no face behind it.
+  const viewport = page.getByTestId("viewport");
+  const box = (await viewport.boundingBox())!;
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(middle.x - 4, middle.y - 4);
+  await page.mouse.move(middle.x, middle.y, { steps: 4 });
+  await waitForFrames(page, 3);
+  await expect(viewport).not.toHaveAttribute("data-hovered-face", /^\d+$/);
+  // The control: past the wall, the same pixel is the back wall's.
+  await offsetTo("-30");
+  await page.mouse.move(middle.x - 4, middle.y - 4);
+  await page.mouse.move(middle.x, middle.y, { steps: 4 });
+  await expect(viewport).toHaveAttribute("data-hovered-face", /^\d+$/, {
+    timeout: 10_000,
+  });
 });
 
 test("nothing the section removed can be picked by a fillet", async ({

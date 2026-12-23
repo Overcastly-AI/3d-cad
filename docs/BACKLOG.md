@@ -364,9 +364,7 @@ One line each. The founder triages weekly; most are closed without work.
 
 - APPEARANCE-RESTORE-UNDO: undoing a version restore brings back the old tree but keeps the restored colours (appearances are outside the history ring), and entries for bodies the old tree lacks stay listed (`versions.py:330`).
 - APPEARANCE-PRE-COLOUR-VERSION: restoring a version saved before appearances existed resets every body to grey; say so in the restore confirm.
-- SECTION-COPLANAR-CAP: Section view opens at offset 0; when a body face lies on that plane (any part sketched on XZ) the cap z-fights with the face. Open mid-body, or skip a coplanar cap.
 - FLAT-DXF-E2E: no e2e spec clicks Flat DXF (`export-flat-dxf`, now in Sheet metal ▾).
-- SECTION-EDGE-MATRIX: `edgeCutAway` (EdgePickOverlay.tsx) tests edges in scene space without the group's matrixWorld; correct only while that group has no transform.
 - FILLET-LOOP-RULE: a double-clicked loop is stored as its picked edges; it should be stored as a loop rule, as Fusion does, so a loop that gains an edge upstream is re-taken (next wave).
 - FILLET-RULE-PLANE-GAP: a picked face stands for every coplanar face on the body, even across a gap, which is more than Fusion takes.
 - FILLET-PREVIEW-STALE: the edge-preview highlights stay stale briefly after a tree change, until the new preview answers.
@@ -934,7 +932,6 @@ One line each. The founder triages weekly; most are closed without work.
 - PICK-BOX-GAPS: a box samples at most 64 points per edge span, so an edge seen only through a gap narrower than about 23 px on a 1500 px span can be missed; an edge with a vertex behind the camera is skipped entirely.
 - PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a cancelled pen press can still open Select Other.
 - SKETCH-BOX-POINTS: a sketch box takes curves only; a standalone point inside it is skipped.
-- SECTION-CAP-OCCLUDE: with a section on, an edge behind the solid CUT FACE still counts as visible to the edge band and the box, because the cap is drawn by stencil and no raycast meets it.
 - PICK-TOUCH-HYBRID: a faded pick mark lets a tap through only where the primary input has no hover; on a touch laptop a tap can still land on an unseen mark.
 - APPEARANCE-PER-FACE (benchmark 2026-12): appearances are per body only; per-face colour (Fusion's face override) needs a face-name-keyed list on the wire and a face colour in the STEP writer.
 - APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.
@@ -942,5 +939,4 @@ One line each. The founder triages weekly; most are closed without work.
 - APPEARANCE-UNDO: an appearance edit is outside the part history ring, so undo/redo neither reverts a colour nor restores one after undoing a version restore.
 - APPEARANCE-ORPHANS: an appearance whose body's creating feature is deleted stays stored (harmless, never drawn); nothing prunes it.
 - APPEARANCE-MULTIBODY-GREY: in the part viewport a multi-body part whose GLB cannot be partitioned per body draws every body grey rather than guess.
-- SECTION-CLIP-OVERLAYS: the section clips the model, pick marks, FaceTrace and the edge band, but the hover/pick edge highlight of an edge the plane crosses still draws its removed part, and surface-mark burial raycasts ignore the section.
 - E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.

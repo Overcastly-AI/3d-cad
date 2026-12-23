@@ -18,9 +18,14 @@
  * faces take no part (their draw groups get an invisible material), so a body
  * you switched off leaves no cap floating where it was.
  *
- * Neither the stencil passes nor the cap can be picked (`raycast` returns
- * nothing): a pick on a cut model lands on the material behind the cap, which
- * is the face the user can see an edge of.
+ * The stencil passes and the cap have no raycast of their own. The BODY's
+ * raycast answers for the cut face (`sectionCapHit.ts`): it is solid, so it
+ * hides what is behind it from every pick, and it is no B-rep face, so it
+ * cannot be picked itself.
+ *
+ * The body is clipped a hair inside the plane the cap is drawn on
+ * (`ScenePlane.clearance`), so a body face lying exactly on the plane is gone
+ * rather than fighting the cap for the same depth.
  */
 import { section } from "@loft/design/tokens";
 import { useThree } from "@react-three/fiber";
@@ -115,8 +120,8 @@ export interface SectionCapProps {
 /**
  * Pick the CUT model: while the section is on, every pointer ray is narrowed
  * to the kept half-space before r3f raycasts the scene (`clipRayToKept`), so
- * a click on the cap or through the removed half lands on the material the
- * user can see, never on a face the section cut away. The ray itself is
+ * a click through the removed half lands on the material the user can see,
+ * never on a face the section cut away or one behind the cut face. The ray itself is
  * untouched, so every consumer's distances read as they do without a section.
  * Restored exactly when the section goes off.
  */

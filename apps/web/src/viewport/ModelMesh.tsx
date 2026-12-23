@@ -835,6 +835,14 @@ export function ModelMesh({
   useEffect(() => {
     setPickHiddenFaces(bodyFaceState.hidden);
   }, [bodyFaceState, setPickHiddenFaces]);
+  // What a section leaves uncapped (hidden and ghosted bodies).
+  const uncappedFaces = useMemo(
+    () => new Set([...bodyFaceState.hidden, ...bodyFaceState.ghosted]),
+    [bodyFaceState],
+  );
+  useEffect(() => {
+    usePartViewStore.getState().setPickUncappedFaces(uncappedFaces);
+  }, [uncappedFaces]);
   useEffect(() => {
     setPartitioned(perBodyFaces !== null);
   }, [perBodyFaces, setPartitioned]);
@@ -924,8 +932,11 @@ export function ModelMesh({
    */
   const raycast = useMemo(
     () =>
-      drawnSurfaceRaycast(hiddenTriangleTest(geometry, bodyFaceState.hidden)),
-    [geometry, bodyFaceState],
+      drawnSurfaceRaycast(
+        hiddenTriangleTest(geometry, bodyFaceState.hidden),
+        hiddenTriangleTest(geometry, uncappedFaces),
+      ),
+    [geometry, bodyFaceState, uncappedFaces],
   );
 
   if (geometry === null) {
