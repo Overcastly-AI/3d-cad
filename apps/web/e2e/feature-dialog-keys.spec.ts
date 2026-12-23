@@ -143,6 +143,9 @@ function featureWrite(page: Page, partId: string) {
 }
 
 test.use({ deviceScaleFactor: 2 });
+// 2x frames on software GL are slow on a busy machine; the budget is for that,
+// and every assertion below keeps its own limit.
+test.describe.configure({ timeout: 180_000 });
 
 test.describe("feature dialogs — Enter, defaults and placement", () => {
   test("Enter drills after a face pick; O right after reopens on the last Ø", async ({
@@ -243,11 +246,18 @@ test.describe("feature dialogs — Enter, defaults and placement", () => {
     // Delete on the selected row removes the hole (nothing depends on it).
     const hole = page.getByTestId("feature-row").filter({ hasText: "Hole1" });
     await hole.click();
+    // A double press must send ONE delete, not two.
+    const deletes: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "DELETE") deletes.push(request.url());
+    });
+    await page.keyboard.press("Delete");
     await page.keyboard.press("Delete");
     await expect(hole).toHaveCount(0, { timeout: 10_000 });
     await expect(page.getByTestId("prop-volume")).toContainText("8,000", {
       timeout: 30_000,
     });
+    expect(deletes).toHaveLength(1);
   });
 
   test("Draft sits on the Modify band and previews the drafted body", async ({

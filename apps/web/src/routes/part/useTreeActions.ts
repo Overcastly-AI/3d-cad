@@ -314,13 +314,6 @@ export function useTreeActions({
     ],
   );
 
-  /**
-   * THE DELETE KEY on a selected feature (benchmark 2026-12, shaft 7): Fusion
-   * deletes on the key, and Undo brings it back, so a feature nothing depends
-   * on goes straight away. When something does, the key opens the same panel
-   * the row menu does, which names what would break; the server refuses that
-   * delete, so the panel offers none.
-   */
   // Set BEFORE the dependents fetch and held until the delete ends, so a
   // double press or key repeat cannot send a second DELETE: `deletingId` is
   // state and only lands a render later.
@@ -328,6 +321,14 @@ export function useTreeActions({
   useEffect(() => {
     if (deletingId === null) keyDeleteBusy.current = false;
   }, [deletingId]);
+
+  /**
+   * THE DELETE KEY on a selected feature (benchmark 2026-12, shaft 7): Fusion
+   * deletes on the key, and Undo brings it back, so a feature nothing depends
+   * on goes straight away. When something does, the key opens the same panel
+   * the row menu does, which names what would break; the server refuses that
+   * delete, so the panel offers none.
+   */
   const deleteFeatureFromKey = useCallback(
     (feature: FeatureResponse) => {
       if (deletingId !== null || keyDeleteBusy.current) return;
