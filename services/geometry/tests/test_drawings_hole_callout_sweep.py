@@ -42,6 +42,7 @@ from geometry.drawings.measure_holes import (
     hole_features,
     measure_hole,
 )
+from geometry.features.evaluate import rebuild_cache_stats, reset_rebuild_cache
 
 sys.path.insert(0, str(Path(__file__).parent))
 import test_drawings_hole_callouts as trees
@@ -352,6 +353,26 @@ def test_a_copied_hole_feature_counts_every_copy(
     count = f"{n}X " if n > 1 else ""
     assert set(texts) == {f"{count}{_DEPTHS[depth][1]}{_KINDS[kind][1]}"}
     assert len(texts) == n * (2 if kind == "simple" else 3 if kind == "csk" else 4)
+
+
+@pytest.mark.parametrize("copies", [c for c in _COPIES if c.startswith("body")])
+def test_a_copy_added_to_a_cached_part_keeps_its_names(copies: str) -> None:
+    """The copy is evaluated from the cached checkpoint of the tree before it, so
+    the cut's face names must survive the fork the cache hands out."""
+    seed = _tree("blind", "cbore", [(-10.0, 0.0)])
+    whole = [*seed, *_COPIES[copies][0]]
+
+    def names() -> tuple[str | None, ...]:
+        return tuple(trees._evaluate(whole)[1].face_names())  # pyright: ignore[reportPrivateUsage]
+
+    reset_rebuild_cache()
+    cold = names()
+    reset_rebuild_cache()
+    trees._evaluate(seed)  # pyright: ignore[reportPrivateUsage]
+    before = rebuild_cache_stats()
+    assert names() == cold
+    assert rebuild_cache_stats().hits == before.hits + 1, "it resumed the seed"
+    assert sum(1 for n in cold if n and n.endswith("cbore_wall")) == _COPIES[copies][1]
 
 
 _POINTS = [(-10.0, 0.0), (10.0, 0.0), (0.0, 12.0)]
