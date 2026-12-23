@@ -4,7 +4,8 @@
     "The unfold math is HAND-DERIVED in ../u-channel-edge-flange/expected.json: two 90-degree bends, each BA = 6.094689747964199 mm, flat_length = 30 + BA + 50 + BA + 30 = 107.1893794959284 mm, flat_area = 2143.787589918568 mm^2. This golden asserts the DRAWING-VIEW projection of that unfold.",
     "The flat pattern is a rectangle: 4 body edges (edge_role='body') plus one fold line per bend (edge_role='bend'). For the N=2 U-channel: body_edge_count = 4, bend_edge_count = 2.",
     "The bend table has two rows (bend-1, bend-2), each carrying angle_deg, inner radius_mm, direction, and bend_allowance_mm — the ordering is the unfold's deterministic fold-position order. Row values are the analytic nominals (radius 3 mm, BA 6.094689747964199 mm), asserted within the documented tolerance.",
-    "content_hash is the sha256 of the flat_pattern DrawingViewResult.model_dump_json() at scale 1:1 — a DETERMINISM PIN reproducible in-process AND across a fresh interpreter restart (§9 #4). Version-pinned like the unfold golden."
+    "content_hash is the sha256 of the flat_pattern DrawingViewResult.model_dump_json() at scale 1:1 — a DETERMINISM PIN reproducible in-process AND across a fresh interpreter restart (§9 #4). Version-pinned like the unfold golden.",
+    "content_hash was re-pinned once without a kernel bump, when DrawingViewResult gained the optional section_line and section_label (both null here): the same JSON without those two keys still hashes to the previous pin, ae79581c4273d1f6cb6b4ccad811c75866d63e7661c55edba9b2c88817c1a470, so no value in the view changed."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill). Measured deviation vs the analytic nominals is ~1.2e-13 (arc-fit inner radius), matching ../u-channel-edge-flange/expected.json. The 1e-9 ceiling gives ~4 orders of headroom while staying tighter than the standing kernel linear tolerance (1e-7 m).",
@@ -27,5 +28,5 @@
       "bend_allowance_mm": 6.094689747964199
     }
   ],
-  "content_hash": "ae79581c4273d1f6cb6b4ccad811c75866d63e7661c55edba9b2c88817c1a470"
+  "content_hash": "cf47fff051927f22aab3eb8c99fb7ae9456e8a28a8d4651ecec7734ef85d9f9f"
 }
