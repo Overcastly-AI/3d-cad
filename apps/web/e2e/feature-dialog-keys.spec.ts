@@ -224,7 +224,7 @@ test.describe("feature dialogs — Enter, defaults and placement", () => {
     await page.mouse.click(cx - 110, cy);
     await expect(page.getByTestId("hole-extra-point-0")).toBeVisible();
     await page.mouse.click(cx + 110, cy);
-    await expect(page.getByTestId("hole-point-count")).toHaveText("3 holes");
+    await expect(page.getByTestId("hole-count")).toHaveText("3 holes");
     // Adding stays armed until the dialog closes.
     await expect(page.getByTestId("hole-add-points")).toHaveAttribute(
       "aria-pressed",
