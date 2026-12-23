@@ -125,7 +125,7 @@ function EdgeRow({
           toggle(row.signature);
           setHoverEdge(null);
         }}
-        className="flex size-target-dense shrink-0 items-center justify-center text-gauge hover:text-brass focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass"
+        className="flex min-h-target-dense min-w-target-dense shrink-0 items-center justify-center text-gauge hover:text-brass focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass"
       >
         <CloseIcon size={10} aria-hidden />
       </button>
