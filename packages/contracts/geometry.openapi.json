@@ -2925,7 +2925,7 @@
         "type": "object"
       },
       "ConcentricMate": {
-        "description": "Two axes (from circular edges) made collinear (design \u00a72.1/\u00a72.3).\n\nThe bolt/pin half of the canonical joint: hole and shaft axes aligned. The\nresidual makes the two directions parallel and the two lines coincident\n(\u00a72.3).",
+        "description": "Two axes (circular edges or cylindrical faces, mixed freely) made collinear.\n\nThe bolt/pin half of the canonical joint: hole and shaft axes aligned. The\nresidual makes the two directions parallel and the two lines coincident\n(\u00a72.3).",
         "properties": {
           "a": {
             "$ref": "#/components/schemas/MateAxisRef",
@@ -3004,13 +3004,47 @@
             "$ref": "#/components/schemas/Vec3",
             "description": "Unit vector along the bend axis (full precision)"
           },
+          "axis_end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vec3"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the face ends along its axis, as `axis_start`"
+          },
           "axis_origin": {
             "$ref": "#/components/schemas/Vec3",
             "description": "A point on the bend axis line, world mm (full precision)"
           },
+          "axis_start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vec3"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the face starts along its axis: the axis point level with its boundary's far end on one side, world mm. The end with the smaller (x, y, z), so it does not depend on the kernel's axis sense. Absent on signatures stored before assembly axes used them (ASM-CYL-FACE-ORIGIN)."
+          },
           "centroid": {
             "$ref": "#/components/schemas/Vec3",
             "description": "Area centroid of the cylindrical face, world mm (full precision)"
+          },
+          "concave": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True for a bore (the face points at its axis), false for a shaft. Absent on older signatures.",
+            "title": "Concave"
           },
           "radius_mm": {
             "description": "Cylinder radius (mm) \u2014 the bend's inner radius, full precision",
@@ -3029,6 +3063,20 @@
             "default": "cylinder",
             "title": "Surface",
             "type": "string"
+          },
+          "topo_name": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "History-based name of the picked subshape (DESIGN-INTENT-REFS): which feature made it and from what, never where it is, so it survives a dimension edit that moves it. The resolver tries it after the exact signature and before the geometric tiers, and only when exactly one current subshape holds it. Absent on selectors authored before 2026-10-01 and on subshapes the kernel could not name; resolution is then unchanged.",
+            "title": "Topo Name"
           }
         },
         "required": [
@@ -7734,7 +7782,7 @@
         "type": "object"
       },
       "JointOrigin": {
-        "description": "One side of a joint: a frame on an instance's part body.\n\nThe origin is a point on picked geometry; the frame's Z axis is the face\nnormal (``face_centre``), the circle's axis (``circle_centre``) or the edge\ndirection (``edge_point``). ``flip`` reverses Z, and ``quarter_turns``\nrotates the frame about Z in 90 degree steps (Onshape's \"reorient\").",
+        "description": "One side of a joint: a frame on an instance's part body.\n\nThe origin is a point on picked geometry; the frame's Z axis is the face\nnormal (``face_centre``), the circle's axis (``circle_centre``), the edge\ndirection (``edge_point``) or the cylinder's axis (``cylinder_axis``: at an\nend, the way that end's rim would point; at the middle, from start to end).\n``flip`` reverses Z, and ``quarter_turns`` rotates the frame about Z in 90\ndegree steps (Onshape's \"reorient\").",
         "properties": {
           "at": {
             "anyOf": [
@@ -7750,7 +7798,7 @@
                 "type": "null"
               }
             ],
-            "description": "Which point of the edge, for `edge_point` only (required there, rejected on the other kinds)",
+            "description": "Which point of the edge or of the cylinder's axis, for `edge_point` and `cylinder_axis` only (required there, rejected on the other kinds)",
             "title": "At"
           },
           "flip": {
@@ -7766,11 +7814,12 @@
             "type": "string"
           },
           "kind": {
-            "description": "`face_centre` (a planar face, `signature` is a face signature), `circle_centre` (a circular edge) or `edge_point` (any edge, at `at`)",
+            "description": "`face_centre` (a planar face, `signature` is a face signature), `circle_centre` (a circular edge), `edge_point` (any edge, at `at`) or `cylinder_axis` (a cylindrical face, inside or outside, at `at` along its axis)",
             "enum": [
               "face_centre",
               "circle_centre",
-              "edge_point"
+              "edge_point",
+              "cylinder_axis"
             ],
             "title": "Kind",
             "type": "string"
@@ -7790,6 +7839,9 @@
               },
               {
                 "$ref": "#/components/schemas/EdgeSignature"
+              },
+              {
+                "$ref": "#/components/schemas/CylindricalFaceSignature"
               }
             ],
             "description": "Stage-1 signature of the picked face or edge (reused from features)",
@@ -8311,10 +8363,10 @@
         "type": "object"
       },
       "MateAxisRef": {
-        "description": "An axis derived from a CIRCULAR edge of an instance's part body (\u00a72.1).\n\nv1 derives an axis from a circular edge (``curve == \"circle\"``) \u2014 reusing\n:class:`~loft_wire.features.EdgeSignature`, whose seam-point centre and\nplane give the axis (design \u00a72.1). This deliberately avoids needing a\ncylindrical-face signature (a clean additive future member): a hole rim and\na shaft rim are both circular edges, enough for the canonical bolt joint.",
+        "description": "An axis of an instance's part body: a circular edge's or a cylinder's.\n\n``signature`` is either a circular edge (``curve == \"circle\"``, a hole or\nshaft rim), whose centre and plane give the axis, or a cylindrical face (a\nbore or a shaft; ASM-CYL-FACE-ORIGIN), whose own axis it is. The two shapes\nshare no required field, so rows stored with an edge load unchanged.",
         "properties": {
           "instance_id": {
-            "description": "The instance whose part body carries this axis edge",
+            "description": "The instance whose part body carries this axis",
             "format": "uuid",
             "title": "Instance Id",
             "type": "string"
@@ -8326,8 +8378,16 @@
             "type": "string"
           },
           "signature": {
-            "$ref": "#/components/schemas/EdgeSignature",
-            "description": "Stage-1 edge signature (curve == 'circle'; reused from features) whose centre + plane define the axis"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EdgeSignature"
+              },
+              {
+                "$ref": "#/components/schemas/CylindricalFaceSignature"
+              }
+            ],
+            "description": "Stage-1 signature of a circular edge (curve == 'circle') or of a cylindrical face; its axis is the mate's",
+            "title": "Signature"
           }
         },
         "required": [

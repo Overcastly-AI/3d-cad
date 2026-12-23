@@ -892,7 +892,7 @@ def match_face_records_tiered(
       run with every differently named face dropped too, so the name finds
       the picked face or nothing resolves. A face the body cannot name passes,
       and so does a piece of a split face whose qualifier alone differs (its
-      neighbours changed) unless another face holds the exact name (:func:`_may_be`);
+      neighbours changed) unless another face holds the exact name (:func:`may_be`);
     * a stored ``topo_name`` held by EXACTLY ONE current face wins when the
       geometric tiers 2-4 find nothing (the drafted wall that moved within its
       own plane) or find several including it (the name breaks the tie);
@@ -935,14 +935,14 @@ def _tiered(
     ]
     refused = False
     if strict and name is not None:
-        agreeing = [p for p in strict if _may_be(names, p, name)]
+        agreeing = [p for p in strict if may_be(names, p, name)]
         refused = len(agreeing) < len(strict)
         strict = agreeing
     if strict:
         return strict, "exact"
     geometric = _geometric_matches(signatures, record, target)
     if refused:
-        geometric = [p for p in geometric if _may_be(names, p, name)]
+        geometric = [p for p in geometric if may_be(names, p, name)]
     named = _named_position(names, name)
     if named is not None and (
         not geometric or any(indices[p] == indices[named] for p in geometric)
@@ -992,7 +992,7 @@ def same_face_base(held: str, name: str) -> bool:
     return any(base_face_name(n) == stored for n in (held, *aliases))
 
 
-def _may_be(names: Sequence[str | None], position: int, name: str | None) -> bool:
+def may_be(names: Sequence[str | None], position: int, name: str | None) -> bool:
     """Whether the face at *position* may stand for a reference stored as
     *name* (the strict tier's name check, JOINT-STRICT-WRONG-HOLE): the body
     cannot name it, it answers to *name*, or it has *name*'s base and no OTHER

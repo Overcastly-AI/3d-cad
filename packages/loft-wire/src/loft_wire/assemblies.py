@@ -66,6 +66,7 @@ from loft_wire.joints import JointMate, JointState
 from loft_wire.materials import MaterialAssignment
 from loft_wire.names import REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.omitted_occurrences import OmittedOccurrences
+from loft_wire.signatures import CylindricalFaceSignature
 from loft_wire.units import DEFAULT_LENGTH_UNIT, LengthUnit
 
 
@@ -257,26 +258,31 @@ class MateFaceRef(BaseModel):
 
 
 class MateAxisRef(BaseModel):
-    """An axis derived from a CIRCULAR edge of an instance's part body (§2.1).
+    """An axis of an instance's part body: a circular edge's or a cylinder's.
 
-    v1 derives an axis from a circular edge (``curve == "circle"``) — reusing
-    :class:`~loft_wire.features.EdgeSignature`, whose seam-point centre and
-    plane give the axis (design §2.1). This deliberately avoids needing a
-    cylindrical-face signature (a clean additive future member): a hole rim and
-    a shaft rim are both circular edges, enough for the canonical bolt joint.
+    ``signature`` is either a circular edge (``curve == "circle"``, a hole or
+    shaft rim), whose centre and plane give the axis, or a cylindrical face (a
+    bore or a shaft; ASM-CYL-FACE-ORIGIN), whose own axis it is. The two shapes
+    share no required field, so rows stored with an edge load unchanged.
     """
 
     kind: Literal["axis"] = "axis"
     instance_id: uuid.UUID = Field(
-        description="The instance whose part body carries this axis edge"
+        description="The instance whose part body carries this axis"
     )
-    signature: EdgeSignature = Field(
-        description="Stage-1 edge signature (curve == 'circle'; reused from "
-        "features) whose centre + plane define the axis"
+    signature: EdgeSignature | CylindricalFaceSignature = Field(
+        description="Stage-1 signature of a circular edge (curve == 'circle') "
+        "or of a cylindrical face; its axis is the mate's"
     )
 
+    @model_validator(mode="after")
+    def _cylinder_has_extent(self) -> Self:
+        if isinstance(self.signature, CylindricalFaceSignature):
+            self.signature.require_extent()
+        return self
 
-#: Discriminated mate-geometry reference: a planar face OR a circular-edge axis.
+
+#: Discriminated mate-geometry reference: a planar face OR an axis.
 MateGeometryRef = Annotated[MateFaceRef | MateAxisRef, Field(discriminator="kind")]
 
 
@@ -310,7 +316,7 @@ class CoincidentMate(BaseModel):
 
 
 class ConcentricMate(BaseModel):
-    """Two axes (from circular edges) made collinear (design §2.1/§2.3).
+    """Two axes (circular edges or cylindrical faces, mixed freely) made collinear.
 
     The bolt/pin half of the canonical joint: hole and shaft axes aligned. The
     residual makes the two directions parallel and the two lines coincident

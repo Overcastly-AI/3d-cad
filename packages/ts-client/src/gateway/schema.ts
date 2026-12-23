@@ -4911,7 +4911,7 @@ export interface components {
         };
         /**
          * ConcentricMate
-         * @description Two axes (from circular edges) made collinear (design §2.1/§2.3).
+         * @description Two axes (circular edges or cylindrical faces, mixed freely) made collinear.
          *
          *     The bolt/pin half of the canonical joint: hole and shaft axes aligned. The
          *     residual makes the two directions parallel and the two lines coincident
@@ -5386,10 +5386,19 @@ export interface components {
         CylindricalFaceSignature: {
             /** @description Unit vector along the bend axis (full precision) */
             axis_dir: components["schemas"]["Vec3"];
+            /** @description Where the face ends along its axis, as `axis_start` */
+            axis_end?: components["schemas"]["Vec3"] | null;
             /** @description A point on the bend axis line, world mm (full precision) */
             axis_origin: components["schemas"]["Vec3"];
+            /** @description Where the face starts along its axis: the axis point level with its boundary's far end on one side, world mm. The end with the smaller (x, y, z), so it does not depend on the kernel's axis sense. Absent on signatures stored before assembly axes used them (ASM-CYL-FACE-ORIGIN). */
+            axis_start?: components["schemas"]["Vec3"] | null;
             /** @description Area centroid of the cylindrical face, world mm (full precision) */
             centroid: components["schemas"]["Vec3"];
+            /**
+             * Concave
+             * @description True for a bore (the face points at its axis), false for a shaft. Absent on older signatures.
+             */
+            concave?: boolean | null;
             /**
              * Radius Mm
              * @description Cylinder radius (mm) — the bend's inner radius, full precision
@@ -5407,6 +5416,11 @@ export interface components {
              * @constant
              */
             surface: "cylinder";
+            /**
+             * Topo Name
+             * @description History-based name of the picked subshape (DESIGN-INTENT-REFS): which feature made it and from what, never where it is, so it survives a dimension edit that moves it. The resolver tries it after the exact signature and before the geometric tiers, and only when exactly one current subshape holds it. Absent on selectors authored before 2026-10-01 and on subshapes the kernel could not name; resolution is then unchanged.
+             */
+            topo_name?: string | null;
         };
         /**
          * DatumAlongPathParams
@@ -9775,14 +9789,16 @@ export interface components {
          * @description One side of a joint: a frame on an instance's part body.
          *
          *     The origin is a point on picked geometry; the frame's Z axis is the face
-         *     normal (``face_centre``), the circle's axis (``circle_centre``) or the edge
-         *     direction (``edge_point``). ``flip`` reverses Z, and ``quarter_turns``
-         *     rotates the frame about Z in 90 degree steps (Onshape's "reorient").
+         *     normal (``face_centre``), the circle's axis (``circle_centre``), the edge
+         *     direction (``edge_point``) or the cylinder's axis (``cylinder_axis``: at an
+         *     end, the way that end's rim would point; at the middle, from start to end).
+         *     ``flip`` reverses Z, and ``quarter_turns`` rotates the frame about Z in 90
+         *     degree steps (Onshape's "reorient").
          */
         JointOrigin: {
             /**
              * At
-             * @description Which point of the edge, for `edge_point` only (required there, rejected on the other kinds)
+             * @description Which point of the edge or of the cylinder's axis, for `edge_point` and `cylinder_axis` only (required there, rejected on the other kinds)
              */
             at?: ("start" | "mid" | "end") | null;
             /**
@@ -9799,10 +9815,10 @@ export interface components {
             instance_id: string;
             /**
              * Kind
-             * @description `face_centre` (a planar face, `signature` is a face signature), `circle_centre` (a circular edge) or `edge_point` (any edge, at `at`)
+             * @description `face_centre` (a planar face, `signature` is a face signature), `circle_centre` (a circular edge), `edge_point` (any edge, at `at`) or `cylinder_axis` (a cylindrical face, inside or outside, at `at` along its axis)
              * @enum {string}
              */
-            kind: "face_centre" | "circle_centre" | "edge_point";
+            kind: "face_centre" | "circle_centre" | "edge_point" | "cylinder_axis";
             /**
              * Quarter Turns
              * @description Rotate the frame about its Z axis by 90 degree steps (0-3)
@@ -9813,7 +9829,7 @@ export interface components {
              * Signature
              * @description Stage-1 signature of the picked face or edge (reused from features)
              */
-            signature: components["schemas"]["PlanarFaceSignature"] | components["schemas"]["EdgeSignature"];
+            signature: components["schemas"]["PlanarFaceSignature"] | components["schemas"]["EdgeSignature"] | components["schemas"]["CylindricalFaceSignature"];
         };
         /**
          * JointState
@@ -10368,19 +10384,18 @@ export interface components {
         };
         /**
          * MateAxisRef
-         * @description An axis derived from a CIRCULAR edge of an instance's part body (§2.1).
+         * @description An axis of an instance's part body: a circular edge's or a cylinder's.
          *
-         *     v1 derives an axis from a circular edge (``curve == "circle"``) — reusing
-         *     :class:`~loft_wire.features.EdgeSignature`, whose seam-point centre and
-         *     plane give the axis (design §2.1). This deliberately avoids needing a
-         *     cylindrical-face signature (a clean additive future member): a hole rim and
-         *     a shaft rim are both circular edges, enough for the canonical bolt joint.
+         *     ``signature`` is either a circular edge (``curve == "circle"``, a hole or
+         *     shaft rim), whose centre and plane give the axis, or a cylindrical face (a
+         *     bore or a shaft; ASM-CYL-FACE-ORIGIN), whose own axis it is. The two shapes
+         *     share no required field, so rows stored with an edge load unchanged.
          */
         MateAxisRef: {
             /**
              * Instance Id
              * Format: uuid
-             * @description The instance whose part body carries this axis edge
+             * @description The instance whose part body carries this axis
              */
             instance_id: string;
             /**
@@ -10389,8 +10404,11 @@ export interface components {
              * @constant
              */
             kind: "axis";
-            /** @description Stage-1 edge signature (curve == 'circle'; reused from features) whose centre + plane define the axis */
-            signature: components["schemas"]["EdgeSignature"];
+            /**
+             * Signature
+             * @description Stage-1 signature of a circular edge (curve == 'circle') or of a cylindrical face; its axis is the mate's
+             */
+            signature: components["schemas"]["EdgeSignature"] | components["schemas"]["CylindricalFaceSignature"];
         };
         /**
          * MateCreate

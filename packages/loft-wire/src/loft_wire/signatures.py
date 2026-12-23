@@ -311,3 +311,37 @@ class CylindricalFaceSignature(BaseModel):
     centroid: Vec3 = Field(
         description="Area centroid of the cylindrical face, world mm (full precision)"
     )
+    axis_start: Vec3 | None = Field(
+        default=None,
+        description="Where the face starts along its axis: the axis point level "
+        "with its boundary's far end on one side, world mm. The end with the "
+        "smaller (x, y, z), so it does not depend on the kernel's axis sense. "
+        "Absent on signatures stored before assembly axes used them "
+        "(ASM-CYL-FACE-ORIGIN).",
+    )
+    axis_end: Vec3 | None = Field(
+        default=None,
+        description="Where the face ends along its axis, as `axis_start`",
+    )
+    concave: bool | None = Field(
+        default=None,
+        description="True for a bore (the face points at its axis), false for a "
+        "shaft. Absent on older signatures.",
+    )
+    topo_name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=TOPO_NAME_MAX_LENGTH,
+        description=_TOPO_NAME_DESCRIPTION,
+    )
+
+    def require_extent(self) -> None:
+        """Refuse a signature that does not say where the face is along its axis
+        and which side of it is material: an assembly axis needs both to tell
+        two coaxial faces apart. Everything the selection overlay reports has
+        them; a pattern axis (the line alone) does not need them."""
+        if None in (self.axis_start, self.axis_end, self.concave):
+            raise ValueError(
+                "a cylindrical face named by a joint or a mate needs axis_start, "
+                "axis_end and concave"
+            )

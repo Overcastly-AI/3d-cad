@@ -8,8 +8,9 @@ instance, and names the motion left between them, the way a working engineer
 thinks about a hinge or a slide:
 
 - each side is a :class:`JointOrigin`: a point on picked geometry (the centre
-  of a planar face, the centre of a circular edge, or the start, middle or end
-  of an edge), named with the SAME stage-1 signatures the legacy mates reuse,
+  of a planar face, the centre of a circular edge, the start, middle or end of
+  an edge, or of the axis of a cylindrical face), named with the SAME stage-1
+  signatures the legacy mates reuse,
   plus ``flip`` / ``quarter_turns`` to reorient the frame about it;
 - ``motion`` is the joint kind: rigid, revolute, slider, cylindrical, planar or
   ball;
@@ -27,12 +28,17 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, Field, model_validator
 
 from loft_wire.geometry import Vec3
-from loft_wire.signatures import EdgeSignature, PlanarFaceSignature
+from loft_wire.signatures import (
+    CylindricalFaceSignature,
+    EdgeSignature,
+    PlanarFaceSignature,
+)
 
 #: Where on the picked geometry a joint origin sits.
-JointOriginKind = Literal["face_centre", "circle_centre", "edge_point"]
+JointOriginKind = Literal["face_centre", "circle_centre", "edge_point", "cylinder_axis"]
 
-#: Which point of an edge an ``edge_point`` origin sits on.
+#: Which point of its edge an ``edge_point`` origin sits on, or of the face's
+#: axis a ``cylinder_axis`` origin does (the two end centres and the middle).
 JointEdgePoint = Literal["start", "mid", "end"]
 
 #: The motion a joint leaves free between its two frames.
@@ -74,18 +80,21 @@ _Length = Annotated[
 ]
 
 #: A face or an edge signature. Not a tagged union: ``subshape_type`` defaults
-#: on both and stored payloads omit it, while the two shapes share no required
-#: field, so pydantic's smart union picks the one that fits.
-JointSignature = PlanarFaceSignature | EdgeSignature
+#: on each and stored payloads omit it, while no two of the shapes can be built
+#: from the same required fields, so pydantic's smart union picks the one that
+#: fits.
+JointSignature = PlanarFaceSignature | EdgeSignature | CylindricalFaceSignature
 
 
 class JointOrigin(BaseModel):
     """One side of a joint: a frame on an instance's part body.
 
     The origin is a point on picked geometry; the frame's Z axis is the face
-    normal (``face_centre``), the circle's axis (``circle_centre``) or the edge
-    direction (``edge_point``). ``flip`` reverses Z, and ``quarter_turns``
-    rotates the frame about Z in 90 degree steps (Onshape's "reorient").
+    normal (``face_centre``), the circle's axis (``circle_centre``), the edge
+    direction (``edge_point``) or the cylinder's axis (``cylinder_axis``: at an
+    end, the way that end's rim would point; at the middle, from start to end).
+    ``flip`` reverses Z, and ``quarter_turns`` rotates the frame about Z in 90
+    degree steps (Onshape's "reorient").
     """
 
     instance_id: uuid.UUID = Field(
@@ -93,8 +102,9 @@ class JointOrigin(BaseModel):
     )
     kind: JointOriginKind = Field(
         description="`face_centre` (a planar face, `signature` is a face "
-        "signature), `circle_centre` (a circular edge) or `edge_point` (any "
-        "edge, at `at`)"
+        "signature), `circle_centre` (a circular edge), `edge_point` (any "
+        "edge, at `at`) or `cylinder_axis` (a cylindrical face, inside or "
+        "outside, at `at` along its axis)"
     )
     signature: JointSignature = Field(
         description="Stage-1 signature of the picked face or edge (reused "
@@ -102,8 +112,9 @@ class JointOrigin(BaseModel):
     )
     at: JointEdgePoint | None = Field(
         default=None,
-        description="Which point of the edge, for `edge_point` only (required "
-        "there, rejected on the other kinds)",
+        description="Which point of the edge or of the cylinder's axis, for "
+        "`edge_point` and `cylinder_axis` only (required there, rejected on the "
+        "other kinds)",
     )
     flip: bool = Field(default=False, description="Reverse the frame's Z axis")
     quarter_turns: int = Field(
@@ -118,14 +129,26 @@ class JointOrigin(BaseModel):
         if self.kind == "face_centre":
             if not isinstance(self.signature, PlanarFaceSignature):
                 raise ValueError("a face_centre origin needs a planar-face signature")
+        elif self.kind == "cylinder_axis":
+            if not isinstance(self.signature, CylindricalFaceSignature):
+                raise ValueError(
+                    "a cylinder_axis origin needs a cylindrical-face signature"
+                )
+            self.signature.require_extent()
         elif not isinstance(self.signature, EdgeSignature):
             raise ValueError(f"a {self.kind} origin needs an edge signature")
         elif self.kind == "circle_centre" and self.signature.curve != "circle":
             raise ValueError("a circle_centre origin needs a circular edge")
-        if self.kind == "edge_point" and self.at is None:
-            raise ValueError("an edge_point origin needs `at` (start, mid or end)")
-        if self.kind != "edge_point" and self.at is not None:
-            raise ValueError("`at` applies to an edge_point origin only")
+        along = self.kind in ("edge_point", "cylinder_axis")
+        if along and self.at is None:
+            article = "an" if self.kind == "edge_point" else "a"
+            raise ValueError(
+                f"{article} {self.kind} origin needs `at` (start, mid or end)"
+            )
+        if not along and self.at is not None:
+            raise ValueError(
+                "`at` applies to an edge_point or a cylinder_axis origin only"
+            )
         return self
 
 

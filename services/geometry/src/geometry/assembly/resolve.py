@@ -16,7 +16,9 @@ as a feature's picked reference does (RESEARCH §21):
   the face and its deterministic plane's ``z_dir`` is the OUTWARD unit normal —
   the sign convention the solver's ``coincident`` residual expects (``flush`` ⇒
   ``n_a + n_b = 0``, the two outward normals anti-parallel, design §2.3).
-- a :class:`~loft_wire.assemblies.MateAxisRef` (``curve == "circle"``)
+- a :class:`~loft_wire.assemblies.MateAxisRef` on a cylindrical face resolves
+  through :func:`geometry.kernel.cylinder_axis.resolve_cylinder_faces` to that
+  face's own axis; one on a circular edge (``curve == "circle"``)
   resolves through :func:`geometry.kernel.edges.resolve_edge_durable`, then the
   circle's centre and axis direction come from the exact B-rep
   (``BRepAdaptor_Curve`` → ``gp_Circ``) — a hole rim or a shaft rim. The centre
@@ -72,6 +74,7 @@ from loft_wire.assemblies import (
 )
 from loft_wire.geometry import Vec3
 from loft_wire.joints import JointMate, JointOrigin
+from loft_wire.signatures import CylindricalFaceSignature
 from OCP.BRepAdaptor import BRepAdaptor_Curve
 
 from geometry.assembly.joint_origins import FaceNames, resolve_joint_origin
@@ -86,6 +89,7 @@ from geometry.assembly.protocol import (
     SolverMate,
 )
 from geometry.assembly.transform import Pose, as_vec3, as_vector
+from geometry.kernel.cylinder_axis import resolve_cylinder_faces
 from geometry.kernel.edges import resolve_edge_durable
 from geometry.kernel.faces import (
     SubshapeAmbiguousError,
@@ -184,16 +188,29 @@ def _resolve_face(
 def _resolve_axis(
     body: BodyShape, ref: MateAxisRef, face_names: FaceNames
 ) -> ResolvedAxis:
-    """Resolve a circular-edge ref to ``(circle centre, axis unit direction)``.
+    """Resolve an axis ref to ``(point on the axis, axis unit direction)``.
 
-    Resolves the edge with :func:`resolve_edge_durable` (exactly-one-or-error,
-    following a moved hole by its name), then
-    requires it be a CIRCLE and reads the centre + axis direction from the exact
-    B-rep (``BRepAdaptor_Curve`` → ``gp_Circ``). The centre lies on the axis line
-    and the axis direction is the circle's normal — the ``concentric`` residual
+    A cylindrical face gives its own axis, through the middle of the face; the
+    pieces of a split bore share it, so they are not ambiguous here.
+
+    For a circular edge, resolves the edge with :func:`resolve_edge_durable`
+    (exactly-one-or-error, following a moved hole by its name), then requires it
+    be a CIRCLE and reads the centre + axis direction from the exact B-rep
+    (``BRepAdaptor_Curve`` → ``gp_Circ``). The centre lies on the axis line and
+    the axis direction is the circle's normal — the ``concentric`` residual
     resolves the ± sense from the seed pose (design §2.2). A non-circular edge is
     a legible :class:`AssemblyDefinitionError`, never a wrong axis.
     """
+    if isinstance(ref.signature, CylindricalFaceSignature):
+        try:
+            wall = resolve_cylinder_faces(body, ref.signature, face_names)[0]
+        except _SUBSHAPE_ERRORS as exc:
+            raise AssemblyDefinitionError(
+                f"mate axis ref for instance {ref.instance_id}: {exc}"
+            ) from exc
+        return ResolvedAxis(
+            point=_vec3((wall.start + wall.end) * 0.5), direction=_vec3(wall.direction)
+        )
     try:
         edge = resolve_edge_durable(body, ref.signature, face_names=face_names).edge
     except _SUBSHAPE_ERRORS as exc:
