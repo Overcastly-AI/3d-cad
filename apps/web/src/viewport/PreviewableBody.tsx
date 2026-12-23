@@ -7,8 +7,13 @@
  * surface, the bounds and the per-body split, so picks resolve against the
  * body before the feature and the camera never re-frames for a preview. The
  * preview publishes nothing.
+ *
+ * With no `glb` (no body yet, or a saved feature still rebuilding) there is no
+ * part mesh, and only a preview that has just been SAVED is drawn: it holds the
+ * screen until the rebuilt body is here, instead of an empty viewport.
  */
 import { viewport } from "@loft/design/tokens";
+import { useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { BufferGeometry } from "three";
 
@@ -18,8 +23,14 @@ import { useViewportPickStamp } from "./pickStamp";
 
 export type { BodyHighlight } from "./ModelMesh";
 
-export function PreviewableBody({ onGeometry, ...props }: ModelMeshProps) {
-  const shown = useBlendPreviewStore((s) => s.shown);
+export function PreviewableBody({
+  glb,
+  onGeometry,
+  ...props
+}: Omit<ModelMeshProps, "glb"> & { glb: ArrayBuffer | undefined }) {
+  const shown = useBlendPreviewStore((s) =>
+    glb !== undefined || s.landing !== null ? s.shown : null,
+  );
   const updating = useBlendPreviewStore((s) => s.updating);
   /** The preview's mesh is parsed: only then does it replace the body. */
   const [drawn, setDrawn] = useState(false);
@@ -27,6 +38,12 @@ export function PreviewableBody({ onGeometry, ...props }: ModelMeshProps) {
     if (shown === null) setDrawn(false);
   }, [shown]);
   const previewing = shown !== null && drawn;
+  // A mesh that goes takes its own effects with it, and r3f asks for no frame
+  // on a removal: without this the last picture of it stays on the canvas.
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    invalidate();
+  }, [glb, shown, previewing, invalidate]);
 
   const tints = useMemo(
     () =>
@@ -65,7 +82,14 @@ export function PreviewableBody({ onGeometry, ...props }: ModelMeshProps) {
   );
   return (
     <>
-      <ModelMesh {...props} onGeometry={partGeometry} veiled={previewing} />
+      {glb !== undefined ? (
+        <ModelMesh
+          {...props}
+          glb={glb}
+          onGeometry={partGeometry}
+          veiled={previewing}
+        />
+      ) : null}
       {shown !== null ? (
         <ModelMesh
           preview

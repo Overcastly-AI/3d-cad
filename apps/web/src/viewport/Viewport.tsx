@@ -1648,21 +1648,19 @@ export function Viewport({
             />
           </mesh>
         ) : null}
-        {glb ? (
-          <PreviewableBody
-            glb={glb}
-            onGeometry={handleGeometry}
-            onError={handleError}
-            interactive={bodyInteractive}
-            selected={bodySelected}
-            selectedFaceIndices={bodySelectedFaces}
-            onHighlightChange={handleHighlight}
-            onFaceSelectionChange={handleFaceSelection}
-            onFaceHoverChange={handleFaceHover}
-            onVisibleBounds={setVisibleBounds}
-            onBodyViewChange={handleBodyView}
-          />
-        ) : null}
+        <PreviewableBody
+          glb={glb}
+          onGeometry={handleGeometry}
+          onError={handleError}
+          interactive={bodyInteractive}
+          selected={bodySelected}
+          selectedFaceIndices={bodySelectedFaces}
+          onHighlightChange={handleHighlight}
+          onFaceSelectionChange={handleFaceSelection}
+          onFaceHoverChange={handleFaceHover}
+          onVisibleBounds={setVisibleBounds}
+          onBodyViewChange={handleBodyView}
+        />
         {/* Origin planes + axes (UI-W2). Renders nothing until the browser
             enables a row, and never contributes to the camera fit. */}
         {viewNav ? <OriginGeometry bounds={bounds} /> : null}

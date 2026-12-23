@@ -69,6 +69,16 @@ function look(scene: THREE.Scene): typeof drawn {
   return out;
 }
 
+const mount = (glb: ArrayBuffer | undefined) =>
+  act(async () =>
+    root.render(
+      <>
+        <SteadySize />
+        <PreviewableBody glb={glb} />
+      </>,
+    ),
+  );
+
 beforeEach(async () => {
   drawn = [];
   frames = 0;
@@ -92,19 +102,18 @@ beforeEach(async () => {
           shadowMap: {},
         }) as unknown as THREE.WebGLRenderer,
     });
-    root.render(
-      <>
-        <SteadySize />
-        <PreviewableBody glb={new ArrayBuffer(1)} />
-      </>,
-    );
   });
+  await mount(new ArrayBuffer(1));
   await settle();
 });
 
 afterEach(async () => {
   await act(async () => {
-    useBlendPreviewStore.setState({ shown: null, updating: false });
+    useBlendPreviewStore.setState({
+      shown: null,
+      updating: false,
+      landing: null,
+    });
     root.unmount();
   });
   canvas.remove();
@@ -140,4 +149,29 @@ it("draws a preview that arrives, its new tint, and the body when it clears", as
   const settled = frames;
   await settle();
   expect(frames).toBe(settled);
+});
+
+it("holds a saved preview while the part has no mesh, then shows the rebuilt one", async () => {
+  await show("convex");
+  const preview = drawn;
+  await act(async () => {
+    useBlendPreviewStore.getState().land();
+    useBlendPreviewStore.getState().clear(); // the dialog closed
+  });
+  await mount(undefined); // the new version is evaluating
+  await settle();
+  expect(drawn).toEqual(preview);
+
+  await act(async () => useBlendPreviewStore.getState().rebuilt());
+  await mount(new ArrayBuffer(3));
+  await settle();
+  expect(drawn).toEqual([{ body: "model-body", tint: null }]);
+  expect(useBlendPreviewStore.getState().shown).toBeNull();
+});
+
+it("draws no unsaved preview over a part that has no mesh", async () => {
+  await show("convex");
+  await mount(undefined);
+  await settle();
+  expect(drawn).toEqual([]);
 });
