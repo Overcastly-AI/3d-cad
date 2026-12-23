@@ -10,7 +10,8 @@ import {
   useThree,
   type RootState,
 } from "@react-three/fiber";
-import { act } from "react";
+import { createRoot as createDomRoot } from "react-dom/client";
+import { act, useLayoutEffect, useState } from "react";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -108,6 +109,58 @@ describe("SteadySize", () => {
     await wait(60);
     expect(renders).toBeGreaterThan(settled);
     expect(state.size.width).toBe(900);
+  });
+
+  it("the canvas commits its pending state right behind the page, before other work", async () => {
+    // A gauge's live value lives in the canvas root at pointer-move priority;
+    // the page re-renders around it. See "What the redundant set was also doing".
+    let setLive: (value: number) => void = () => {};
+    let shown = 0;
+    function Grip() {
+      const [live, set] = useState(0);
+      setLive = set;
+      useLayoutEffect(() => {
+        shown = live;
+      }, [live]);
+      return null;
+    }
+    await act(async () => {
+      root.render(
+        <>
+          <SteadySize />
+          <Probe />
+          <Grip />
+        </>,
+      );
+    });
+    await wait(60);
+    const settled = renders;
+    // Outside `act`, which would flush every root and hide the difference.
+    const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    flags.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      // Queued FIRST, at normal priority, in the page's own React scheduler:
+      // it runs before the canvas's update unless that has been made urgent.
+      let shownThen: number | null = null;
+      const other = createDomRoot(document.createElement("div"));
+      function Other() {
+        useLayoutEffect(() => {
+          shownThen = shown;
+        }, []);
+        return null;
+      }
+      other.render(<Other />);
+      await Promise.resolve();
+      setLive(5);
+      void configure();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(shownThen).toBe(5);
+      other.unmount();
+    } finally {
+      flags.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    await wait(60);
+    expect(renders).toBe(settled);
   });
 
   it("without it the same re-render draws (r3f still needs the guard)", async () => {
