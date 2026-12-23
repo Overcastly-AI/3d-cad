@@ -439,7 +439,9 @@ def evaluate_drawing_views(
     # pick-side signature (adjacency + history name) as its edges' provenance, and
     # every dimension resolves through it — so a dimension follows its edge through
     # a resize the way a joint or a fillet does (QA-DRAWING-DIMS-DURABLE).
-    naming = body_naming(body, evaluation.face_names())
+    naming = body_naming(
+        body, evaluation.face_names(), evaluation.described_face_names()
+    )
     views: list[DrawingViewResult] = []
     frames: dict[ViewProjection, ViewDirection] = {}
     # The house views (HOUSE-DRAWINGS) read the bodies by their plugin roles,

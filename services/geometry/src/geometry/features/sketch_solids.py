@@ -445,7 +445,9 @@ def _evaluate_extrude_cut(
     state.set_active_body(body, generated, volume=volume)
     state.cut_bodies_met = [body_id]
     state.record_cut_tools(feature_id, tools, generated)
-    state.record_feature_tools(feature_id, "cut", list(tools), generated)
+    state.record_feature_tools(
+        feature_id, "cut", list(tools), names=state.last_cut_names
+    )
     return None
 
 

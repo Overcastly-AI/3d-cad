@@ -676,7 +676,7 @@ def measure_dimension(
             hole = measure_hole(
                 body,
                 resolved.edge,
-                None if naming is None else naming.face_names,
+                None if naming is None else naming.described_names,
                 holes,
             )
         except NotAHoleError as exc:

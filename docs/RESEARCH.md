@@ -4750,11 +4750,17 @@ skip I, O, Q (ASME Y14.3).
   it, its recess included, is refused. The recess rides along ("Ø6.6 THRU,
   CBORE Ø11 x 6.4 DEEP", "Ø6 THRU, CSK Ø12 x 90°", one line, ASME words), and
   its rim (`cbore_wall` / `csink_cone`) reads the same callout as the bore's.
-  Body-scope mirror and pattern copies carry the cut's face names, so a copy
-  reads as its seed does.
+  A body-scope mirror or pattern of a cut describes its copies apart from the
+  face names (`BodyNames.copies`), so a copy reads as its seed does. (Rejected:
+  naming them among the face names. A copy that merges with its original
+  renamed the original's face, and picks saved in unedited parts were lost.)
 - The count is the holes of that Ø on a parallel axis proven to read the same
   whole callout. If one cannot be read, or differs only in a recess no Hole
-  feature describes, the callout is refused: a count is right or absent.
+  feature describes, the callout is refused: a count is right or absent. So
+  does a hole broken by an edge or another cut: an arc of that Ø that a Hole
+  drilled, that goes more than 181 degrees round, or that meets another such
+  arc at a crease (four holes at a 4 mm pitch keep 174 degrees each). Slot
+  ends, rounded corners and half-round notches do not.
 - Depth is written "x 5 DEEP": the PDF base-14 font and a cp1252 DXF cannot
   carry the depth glyph. A non-hole is `dimension_wrong_type`.
 - Section by cutting line: `SectionCutLine(parent, a, b, through)` in the

@@ -281,7 +281,7 @@ def _feature_callout(features: list[dict[str, Any]], z: float, r: float = _R) ->
         and abs(e.arc_center.Z - z) < 1e-6
     )
     hole = measure_hole(
-        body, rim, evaluation.face_names(), hole_features(request.features)
+        body, rim, evaluation.described_face_names(), hole_features(request.features)
     )
     return format_hole_callout(hole)
 

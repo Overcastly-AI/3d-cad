@@ -116,6 +116,21 @@ _TILES: dict[str, _Tile] = {
     "D bore": _Tile(
         lambda: [_bore(_R, 10, -10) - Pos(6.5, 0, 0) * Box(10, 20, 20)], ()
     ),
+    "half-round notch": _Tile(lambda: [Pos(0, 20, 0) * Cylinder(_R, 20)], ()),
+    "breaks an edge": _Tile(
+        lambda: [Pos(0, 18.5, 0) * Cylinder(_R, 20)], ("Ø6 THRU",), reads=False
+    ),
+    "overlapping pair": _Tile(
+        lambda: [Pos(x, 0, 0) * Cylinder(_R, 20) for x in (-2.5, 2.5)],
+        ("Ø6 THRU",) * 2,
+        reads=False,
+    ),
+    # At a 4 mm pitch each of the four keeps only a 174 degree arc.
+    "overlapping four": _Tile(
+        lambda: [Pos(x, y, 0) * Cylinder(_R, 20) for x in (-2, 2) for y in (-2, 2)],
+        ("Ø6 THRU",) * 4,
+        reads=False,
+    ),
     "bars flush in the exit": _Tile(
         lambda: [_bore(_R, 10, -10)], ("BLOCKED",), lambda: _bars(-9.5), reads=False
     ),
@@ -188,13 +203,22 @@ def test_two_tiles_never_print_a_wrong_count_or_callout(pair: tuple[str, str]) -
     _assert_true(pair)
 
 
-@pytest.mark.parametrize("decoy", ["slot", "window", "D bore"])
+@pytest.mark.parametrize("decoy", ["slot", "window", "half-round notch"])
 @pytest.mark.parametrize("hole", ["through", "blind", "keyway"])
 def test_decoy_arcs_of_the_same_radius_leave_the_count_alone(
     hole: str, decoy: str
 ) -> None:
     texts = _assert_true((hole, decoy, hole))
     assert f"2X {_TILES[hole].says[0]}" in texts
+
+
+@pytest.mark.parametrize(
+    "broken", ["breaks an edge", "overlapping pair", "overlapping four", "D bore"]
+)
+def test_a_broken_hole_of_the_same_size_refuses_the_count(broken: str) -> None:
+    """More than half of a wall, or two walls of one size meeting at a crease, was
+    drilled: counting the plain holes alone would print a low number."""
+    assert set(_assert_true(("through", broken, "through"))) == {None}
 
 
 # --- the review's own parts -----------------------------------------------------------
@@ -331,7 +355,7 @@ def _feature_texts(features: list[dict[str, Any]]) -> list[str | None]:
             hole = measure_hole(
                 evaluation.body,
                 edge,
-                evaluation.face_names(),
+                evaluation.described_face_names(),
                 hole_features(request.features),
             )
             out.append(format_hole_callout(hole))
@@ -363,7 +387,7 @@ def test_a_copy_added_to_a_cached_part_keeps_its_names(copies: str) -> None:
     whole = [*seed, *_COPIES[copies][0]]
 
     def names() -> tuple[str | None, ...]:
-        return tuple(trees._evaluate(whole)[1].face_names())  # pyright: ignore[reportPrivateUsage]
+        return tuple(trees._evaluate(whole)[1].described_face_names())  # pyright: ignore[reportPrivateUsage]
 
     reset_rebuild_cache()
     cold = names()
@@ -383,6 +407,21 @@ _POINTS = [(-10.0, 0.0), (10.0, 0.0), (0.0, 12.0)]
 def test_one_hole_feature_with_three_points_reads_3x(kind: str, depth: str) -> None:
     texts = _feature_texts(_tree(depth, kind, _POINTS))
     assert set(texts) == {f"3X {_DEPTHS[depth][1]}{_KINDS[kind][1]}"}
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        [(-10.0, 0.0), (0.0, 0.0), (18.5, 0.0)],
+        [(-10.0, 0.0), (0.0, 0.0), (20.0, 0.0)],  # half a hole, known by its name
+        [(-10.0, 0.0), (0.0, -10.0), (5.0, 5.0), (10.0, 5.0)],
+    ],
+    ids=["breaks the edge", "centred on the edge", "two overlap"],
+)
+def test_a_point_that_breaks_out_or_overlaps_refuses_the_count(
+    points: list[tuple[float, float]],
+) -> None:
+    assert set(_feature_texts(_tree("thru", "simple", points))) == {None}
 
 
 @pytest.mark.parametrize("depth", _DEPTHS)

@@ -224,11 +224,20 @@ class BodyNames:
     enumeration index: an OCCT op may rewrite a shared subshape in place, and an
     index-aligned list would then silently name the wrong face. A face this map
     does not hold simply has no name.
+
+    ``copies`` names the faces a ``body``-scope mirror or pattern of a cut made,
+    after the faces they copy, for the readers that only ask what a face IS (the
+    hole callout, :meth:`described_names`). It is kept apart because every name
+    here takes part in resolving STORED references: naming the copies among them
+    renamed the faces a copy merged with, and saved picks stopped resolving.
     """
 
-    __slots__ = ("_by_geom", "_by_hash", "_by_key", "_entries")
+    __slots__ = ("_by_geom", "_by_hash", "_by_key", "_entries", "copies")
 
-    def __init__(self, entries: Iterable[_Entry] = ()) -> None:
+    def __init__(
+        self, entries: Iterable[_Entry] = (), copies: "BodyNames | None" = None
+    ) -> None:
+        self.copies = copies
         self._entries: tuple[_Entry, ...] = tuple(entries)
         self._by_hash: dict[int, list[_Entry]] = {}
         self._by_key: dict[SurfaceKey, list[_Entry]] = {}
@@ -275,6 +284,14 @@ class BodyNames:
             for face in explore_faces(body)
         ]
 
+    def described_name_of(self, face: Face) -> str | None:
+        """:meth:`name_of`, or what :attr:`copies` calls a face it leaves unnamed.
+        Never store it in a reference, and never resolve one with it."""
+        name = self.name_of(face)
+        if name is not None or self.copies is None:
+            return name
+        return self.copies.name_of(face)
+
     def fork(self, original: BodyShape, copy: BodyShape) -> "BodyNames":
         """These names re-anchored on *copy*, a ``BRepBuilderAPI_Copy`` of
         *original* (a rebuild-cache rung).
@@ -298,7 +315,8 @@ class BodyNames:
                 entries.append(
                     _Entry(twin, entry.name, entry.key, geom, entry.base, entry.aliases)
                 )
-        return BodyNames(entries)
+        copies = None if self.copies is None else self.copies.fork(original, copy)
+        return BodyNames(entries, copies)
 
 
 def _held(entry: _Entry) -> str | None:
@@ -312,6 +330,7 @@ def carry_names(
     sources: Sequence[BodyNames],
     generated: NameHook = (),
     merged: Sequence[MergedFaces] = (),
+    copied: NameHook = (),
 ) -> BodyNames:
     """Name every face of *body*, the result of an op on the bodies *sources*
     names, plus the faces the op's hook named in *generated*.
@@ -348,8 +367,25 @@ def carry_names(
     is new material, so it gets no name: an op without a hook names nothing,
     even on an old face's plane. Finally :func:`_qualify_splits` settles every
     name more than one face holds.
+
+    *copied* names the copies a ``body``-scope mirror or pattern cut. They go
+    into :attr:`BodyNames.copies`, carried by the same rules and never consulted
+    here, so the names above are exactly what they are without it.
     """
-    hook = BodyNames.of_pairs(generated)
+    names = _carry(body, sources, BodyNames.of_pairs(generated), merged)
+    copies = [source.copies for source in sources if source.copies is not None]
+    if copies or copied:
+        names.copies = _carry(body, copies, BodyNames.of_pairs(copied), merged)
+    return names
+
+
+def _carry(
+    body: BodyShape,
+    sources: Sequence[BodyNames],
+    hook: BodyNames,
+    merged: Sequence[MergedFaces] = (),
+) -> BodyNames:
+    """The rules of :func:`carry_names`, for one set of names."""
     olds = [*sources, *_merge_entries(merged, sources, hook)]
     holders = (*olds, hook)
     entries: list[_Entry] = []
@@ -870,11 +906,16 @@ def modified_names(
     ]
 
 
-def tool_face_names(tool: BodyShape, generated: NameHook) -> list[str | None]:
-    """The names of a feature's TOOL solid (aligned with ``tool.faces()``), from
-    the feature's naming hook, so a ``features``-scope pattern or mirror that
-    repeats the tool can name each copy's faces after the original's."""
-    return carry_names(tool, [], generated).face_names(tool)
+def tool_face_names(
+    tools: Sequence[BodyShape], generated: NameHook
+) -> list[list[str | None]]:
+    """The names of a feature's TOOL solids (each aligned with its ``faces()``),
+    from the feature's naming hook, so a pattern or mirror that repeats the tools
+    can name each copy's faces after the original's. The hook is indexed once
+    for all the tools: a Hole of many points has one tool per point, and
+    indexing it per tool cost the square of the points."""
+    hook = BodyNames.of_pairs(generated)
+    return [_carry(tool, [], hook).face_names(tool) for tool in tools]
 
 
 def copied_names(

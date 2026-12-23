@@ -225,6 +225,17 @@ class TreeEvaluation:
             out.append(next((name for name in names if name is not None), None))
         return out
 
+    def described_face_names(self) -> list[str | None]:
+        """:meth:`face_names` of :attr:`body`, plus what each copy a
+        ``body``-scope mirror or pattern cut is a copy of. For reading a face (the
+        hole callout), never for storing or resolving a reference."""
+        out = self.face_names()
+        for i, face in enumerate([] if self.body is None else self.body.faces()):
+            if out[i] is None:
+                names = (n.described_name_of(face) for n in self.topo_names)
+                out[i] = next((name for name in names if name is not None), None)
+        return out
+
     @property
     def face_provenance(self) -> FaceProvenance:
         """Face FINGERPRINTS of the body set after each ok body-affecting feature

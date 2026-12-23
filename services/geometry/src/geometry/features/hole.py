@@ -293,7 +293,7 @@ def _evaluate_hole(
             tools.append(recess)
         tool_names.extend(hole_names(item.id, labelled, instance))
     state.record_cut_tools(item.id, tools, tool_names)
-    state.record_feature_tools(item.id, "cut", list(tools), tool_names)
+    state.record_feature_tools(item.id, "cut", list(tools), names=state.last_cut_names)
     return None
 
 

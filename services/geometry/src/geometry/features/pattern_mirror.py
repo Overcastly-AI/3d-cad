@@ -32,7 +32,11 @@ from loft_wire.geometry import Vec3
 from geometry.features.datum_sketch import (
     resolve_sketch_plane,
 )
-from geometry.features.naming_hooks import body_copy_names, placed_names
+from geometry.features.naming_hooks import (
+    body_copy_names,
+    body_scope_descriptions,
+    placed_names,
+)
 from geometry.features.owner import edge_owner_body_id
 from geometry.features.state import (
     EvaluationState,
@@ -702,27 +706,24 @@ def _evaluate_pattern(
     # records its tools from the pre-cut body (FINDINGS #1/#3). Opt-in, so an
     # unreferenced pattern pays neither the placement rebuild nor the retention.
     labels: tuple[tuple[int, int], ...] = () if placement is None else placement.labels
-    generated = list(
-        body_copy_names(
-            item.id,
-            [instance_label(label) for label in labels[: len(copies)]],
-            state,
-            active,
-            copies,
-        )
+    names = [instance_label(label) for label in labels]
+    # A repeated CUT leaves the names references resolve by alone: its copies are
+    # only described (BodyNames.copies). A repeated body names its instances.
+    generated = (
+        body_copy_names(item.id, names[: len(copies)], state, active, copies)
+        if tools is None
+        else ()
     )
-    if placed_tools and tools is not None:
-        cut = RecordedToolGroup("cut", list(tools), list(state.last_cut_names))
-        names = [instance_label(label) for label in labels]
-        for hook in placed_names(item.id, cut, placed_tools, names):
-            generated.extend(hook)
+    copied = body_scope_descriptions(
+        item.id, names, state, active, copies, placed_tools
+    )
     if item.id in state.tool_scope_ids:
         contribution = _pattern_contribution(active, geometry, tools, placement)
         seed = _body_pattern_seed(state, active, contribution, tools, item.id)
-        state.set_active_body(patterned, generated, volume=chain.volume)
+        state.set_active_body(patterned, generated, copied=copied, volume=chain.volume)
         state.record_feature_tool_groups(item.id, [seed, contribution])
         return None
-    state.set_active_body(patterned, generated, volume=chain.volume)
+    state.set_active_body(patterned, generated, copied=copied, volume=chain.volume)
     return None
 
 
@@ -1002,17 +1003,15 @@ def _evaluate_mirror(
             mirrored = mirror_cut(
                 active, tools, plane, images=whole, placed=placed, chain=chain
             )
-            generated = list(body_copy_names(item.id, ["m"], state, active, whole))
-            for tool, tool_names, image in zip(
-                tools if placed else [], state.last_cut_names, placed, strict=False
-            ):
-                generated.extend(copied_names(item.id, "m", tool, tool_names, image))
-            state.set_active_body(mirrored, generated, volume=chain.volume)
+            # The names references resolve by are left alone: the copies are
+            # only described (BodyNames.copies).
+            generated: NameHook = ()
         else:
-            images: list[BodyShape] = []
-            mirrored = mirror_union(active, plane, images=images, chain=chain)
-            generated = body_copy_names(item.id, ["m"], state, active, images)
-            state.set_active_body(mirrored, generated, volume=chain.volume)
+            whole, placed = [], []
+            mirrored = mirror_union(active, plane, images=whole, chain=chain)
+            generated = body_copy_names(item.id, ["m"], state, active, whole)
+        copied = body_scope_descriptions(item.id, ["m"], state, active, whole, placed)
+        state.set_active_body(mirrored, generated, copied=copied, volume=chain.volume)
     except MirrorError as exc:
         return FeatureError(code="mirror_failed", message=str(exc))
     return None
