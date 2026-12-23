@@ -183,6 +183,9 @@ _PART = uuid.UUID("00000000-0000-0000-0000-0000000c0de0")
 _SK, _EX, _HOLE = (f"00000000-0000-0000-0000-0000000000d{i}" for i in range(1, 4))
 
 
+_DATUM = "00000000-0000-0000-0000-0000000000d8"
+
+
 def _rect(fid: str) -> dict[str, Any]:
     pts = [(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]
     lines = [
@@ -364,3 +367,44 @@ def test_a_countersunk_hole_feature_reads_the_csk_from_its_mouth() -> None:
     )
     assert _feature_callout(features, 20.0, 6.0) == "Ø6 THRU, CSK Ø12 x 90°"
     assert _feature_callout(features, 0.0) == "Ø6 THRU, CSK Ø12 x 90°"
+
+
+@pytest.mark.parametrize(
+    "depth", [{"kind": "through_all"}, {"kind": "blind", "depth_mm": 10.0}]
+)
+@pytest.mark.parametrize(
+    "kind",
+    [
+        {"kind": "counterbore", "cbore_diameter_mm": 11.0, "cbore_depth_mm": 4.0},
+        {"kind": "countersink", "csink_diameter_mm": 12.0, "csink_angle_deg": 90.0},
+    ],
+)
+def test_a_recess_a_later_cut_made_shallower_is_refused(
+    depth: dict[str, Any], kind: dict[str, Any]
+) -> None:
+    """The top 2 mm is milled off after the hole: the recess is 2 mm shallower
+    (and a blind hole 8 deep, not 10), so the feature's numbers are stale. The
+    bore's own wall is untouched, so only the recess can tell."""
+    sketch, cut = (f"00000000-0000-0000-0000-0000000000d{i}" for i in (6, 7))
+    top = _rect(sketch)
+    top["feature"]["params"]["plane"] = {"kind": "feature", "feature_id": _DATUM}
+    datum = {
+        "id": _DATUM,
+        "feature": {
+            "type": "datum",
+            "version": 1,
+            "params": {
+                "kind": "offset",
+                "base": "XY",
+                "offset_mm": 18.0,
+            },
+        },
+    }
+    mill = _extrude(cut, sketch, 5.0, "normal")
+    mill["feature"]["params"]["operation"] = "cut"
+    _, milled = _evaluate([*_hole_tree(depth, kind), datum, top, mill])
+    top_z = milled.body.bounding_box().max.Z
+    assert top_z == pytest.approx(18.0, abs=1e-6)
+    wall_top = 16.0 if kind["kind"] == "counterbore" else 17.0
+    with pytest.raises(HoleNotReadableError):
+        _feature_callout([*_hole_tree(depth, kind), datum, top, mill], wall_top)

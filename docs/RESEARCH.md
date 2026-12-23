@@ -4689,7 +4689,9 @@ skip I, O, Q (ASME Y14.3).
   slanted mouth) is refused. A Hole feature's bore (named
   `<id>:hole:<n>:wall`) reads the feature's Ø, depth and type, as the Hole
   Wizard callout does (a counterbored hole's depth is from the face), only
-  while the geometry agrees; a later edit that changed it is refused. Its
+  while the geometry agrees; a later edit that changed it is refused (the
+  recess must still have its full depth and mouth: milling the face off
+  leaves the bore's own wall alone but makes every depth stale). Its
   recess rides along ("Ø6.6 THRU, CBORE Ø11 x 6.4 DEEP", "Ø6 THRU, CSK Ø12 x
   90°", one line, ASME words), and a counterbore or countersink rim
   (`cbore_wall` / `csink_cone`) reads the same callout as the bore's rim. The

@@ -586,6 +586,50 @@ def _recess_depth(params: HoleParamsV1) -> float:
     return 0.0
 
 
+def _recess_intact(
+    body: _Body,
+    bore: _Bore,
+    params: HoleParamsV1,
+    face_names: Sequence[str | None] | None,
+) -> bool:
+    """Is the feature's counterbore / countersink still on the body at its full
+    size? A later cut across the placement face leaves the bore's own wall alone,
+    so only the recess shows that the feature's depths (from the face) are stale.
+    Its faces must run square from end to end over exactly the feature's depth."""
+    recess = _recess(params)
+    if recess is None:
+        return True
+    assert face_names is not None  # `params` was found through them
+    if isinstance(recess, HoleCounterbore):
+        role, mouth = "cbore_wall", recess.cbore_diameter_mm / 2.0
+    else:
+        role, mouth = "csink_cone", recess.csink_diameter_mm / 2.0
+    wall = face_names[bore.walls[0]]
+    assert wall is not None
+    name = wall[: -len("wall")] + role
+    rims: list[tuple[float, float]] = []  # (axial position, radius)
+    for i, face in enumerate(body.faces):
+        if face_names[i] != name:
+            continue
+        for edge in face.edges():
+            if edge.geom_type == GeomType.LINE:
+                continue  # the seam
+            if edge.geom_type != GeomType.CIRCLE:
+                return False
+            ts = _edge_ts(edge, bore.origin, bore.direction)
+            if max(ts) - min(ts) > _TOUCH_MM:
+                return False
+            rims.append((ts[0], float(edge.radius)))
+    if not rims:
+        return False
+    lo, hi = min(t for t, _ in rims), max(t for t, _ in rims)
+    return (
+        abs(hi - lo - _recess_depth(params)) <= _TOUCH_MM
+        and all(min(t - lo, hi - t) <= _TOUCH_MM for t, _ in rims)
+        and abs(max(r for _, r in rims) - mouth) <= _TOUCH_MM
+    )
+
+
 def _read(
     body: _Body,
     bore: _Bore,
@@ -595,6 +639,11 @@ def _read(
     """The proven callout facts of *bore*, or :class:`HoleNotReadableError`."""
     low, high = _read_geometry(body, bore)
     params = _hole_feature(body, bore, face_names, holes)
+    if params is not None and not _recess_intact(body, bore, params, face_names):
+        raise HoleNotReadableError(
+            "This hole's counterbore or countersink no longer matches its Hole "
+            "feature (a later feature changed it). Dimension it by hand."
+        )
     if low is not None and high is not None and low.open and high.open:
         if params is not None and params.depth.kind != "through_all":
             raise HoleNotReadableError(
