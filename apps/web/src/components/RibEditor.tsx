@@ -132,10 +132,30 @@ export function RibEditor({
     : (ribSubmitBlocker(form, unit) ??
       (refusal === null ? null : "This rib cannot be built yet."));
   const canSubmit = blocker === null && !saving;
+  // Create waits for the kernel's word on THESE params: a fast Enter is held
+  // until the preview answers, then creates the rib or shows the refusal. A
+  // preview that cannot be fetched does not block: the rebuild decides then.
+  // An edit in the meantime lets the held Enter go.
+  const [held, setHeld] = useState<string | null>(null);
   const submit = useCallback(() => {
     const params = buildRibParams(form, unit);
-    if (params !== null && canSubmit) onSubmit(params);
+    if (params === null || !canSubmit) return;
+    const asked = useRibPreviewStore.getState();
+    const wanted = JSON.stringify(params);
+    if (asked.settled && JSON.stringify(asked.request) === wanted) {
+      onSubmit(params);
+    } else {
+      setHeld(wanted);
+    }
   }, [form, onSubmit, unit, canSubmit]);
+  useEffect(() => {
+    if (held === null) return;
+    const now = JSON.stringify(buildRibParams(form, unit));
+    if (held === now && !settled) return;
+    setHeld(null);
+    if (held === now) submit();
+  }, [held, settled, form, unit, submit]);
+  const checking = held !== null && !saving;
   useCommandBridge(submit, canSubmit);
 
   const onKeyDown = useCallback(
@@ -173,10 +193,18 @@ export function RibEditor({
               onClick={onCancel}
             />
             <PanelActionCell
-              label={saving ? "Saving…" : mode === "create" ? "Create" : "Save"}
+              label={
+                saving
+                  ? "Saving…"
+                  : checking
+                    ? "Checking…"
+                    : mode === "create"
+                      ? "Create"
+                      : "Save"
+              }
               caption="Enter"
               data-testid="rib-submit"
-              aria-busy={saving}
+              aria-busy={saving || checking}
               disabled={!canSubmit}
               disabledReason={blocker ?? undefined}
               onClick={submit}

@@ -63,10 +63,56 @@ describe("RibEditor", () => {
 
   it("commits on Enter", () => {
     const onSubmit = setup();
+    answer({ ...empty, volume_mm3: 5 });
     fireEvent.keyDown(screen.getByTestId("rib-thickness"), { key: "Enter" });
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ thickness_mm: 3, extent: "to_next" }),
     );
+  });
+
+  it("holds a fast Enter for the preview, then creates once", () => {
+    const onSubmit = setup();
+    const field = screen.getByTestId("rib-thickness");
+    fireEvent.change(field, { target: { value: "2" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByTestId("rib-submit").textContent).toContain("Checking");
+    answer({ ...empty, volume_mm3: 5 });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({ thickness_mm: 2 });
+  });
+
+  it("answers a fast Enter with the refusal", () => {
+    const onSubmit = setup();
+    fireEvent.click(screen.getByTestId("rib-submit"));
+    const error = { code: "rib_ends_open", message: "One end meets no wall." };
+    answer({ ...empty, error });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByTestId("rib-error").textContent).toBe(error.message);
+    // Nor does the next good preview create what nobody asked for again.
+    fireEvent.click(screen.getByTestId("rib-flip"));
+    answer({ ...empty, volume_mm3: 5 });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("lets a held Enter go when the form changes", () => {
+    const onSubmit = setup();
+    const field = screen.getByTestId("rib-thickness");
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.change(field, { target: { value: "4" } });
+    answer({ ...empty, volume_mm3: 5 });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("creates anyway when the preview cannot be fetched", () => {
+    const onSubmit = setup();
+    fireEvent.keyDown(screen.getByTestId("rib-thickness"), { key: "Enter" });
+    act(() => {
+      const { request, setFailure } = useRibPreviewStore.getState();
+      if (request !== null) setFailure(request, "offline");
+    });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it("shows the kernel's refusal and holds Create until it is cured", () => {

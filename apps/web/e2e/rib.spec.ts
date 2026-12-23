@@ -239,3 +239,58 @@ test("a gusset and a crossing web grow from short lines to the walls and the flo
     3,
   );
 });
+
+test("in an inch document a rib is typed, drawn, built and reopened in inches", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const part = await seedEnclosure(page);
+  await page.goto(`/parts/${part.id}`);
+  await waitSolved(page);
+  const unit = page.getByTestId("document-unit-select");
+  await unit.selectOption("in");
+  await expect(unit).toHaveValue("in", { timeout: 30_000 });
+  await waitSolved(page);
+
+  // 1/8 in is 3.175 mm. Enter comes straight after the typing, before the
+  // preview can have answered: it waits for the kernel's word, then creates.
+  await page.getByTestId("create-more").click();
+  await page.getByTestId("new-rib").click();
+  const editor = page.getByTestId("rib-editor");
+  await page.getByTestId("rib-thickness").fill("0.125");
+  await page.getByTestId("rib-thickness").press("Enter");
+  await expect(editor).toHaveCount(0, { timeout: 30_000 });
+  await waitSolved(page);
+  const gusset = GUSSET_AREA * 3.175;
+  expect(await apiVolume(page, part)).toBeCloseTo(SHELL + gusset, 3);
+
+  // A web 0.05 in thick (1.27 mm) and 1/4 in deep (6.35 mm), off the floor.
+  await page.getByTestId("create-more").click();
+  await page.getByTestId("new-rib").click();
+  await page.getByTestId("rib-direction-normal").click();
+  await page.getByTestId("rib-extent-depth").click();
+  await page.getByTestId("rib-depth").fill("0.25");
+  await page.getByTestId("rib-thickness").fill("0.05");
+  const web = 1.27 * 6.35 * (3 * 76 + 116 - 3 * 1.27);
+  await expectPreview(page, web);
+  await page.getByTestId("rib-submit").click();
+  await expect(editor).toHaveCount(0);
+  await waitSolved(page);
+  expect(await apiVolume(page, part)).toBeCloseTo(SHELL + gusset + web, 3);
+
+  // Reopened, the stored millimetres read back as the inches typed.
+  await page.getByTestId("feature-select-8").dblclick();
+  await expect(editor).toContainText("Edit web");
+  await expect(page.getByTestId("rib-thickness")).toHaveValue("0.05");
+  await expect(page.getByTestId("rib-depth")).toHaveValue("0.25");
+  await page.getByTestId("rib-cancel").click();
+
+  // A fast Enter on a rib the kernel refuses: the reason, and nothing written.
+  await page.getByTestId("feature-select-7").dblclick();
+  await expect(page.getByTestId("rib-thickness")).toHaveValue("0.125");
+  await page.getByTestId("rib-flip").click();
+  await page.getByTestId("rib-thickness").press("Enter");
+  await expect(page.getByTestId("rib-error")).toBeVisible({ timeout: 30_000 });
+  await expect(editor).toBeVisible();
+  expect(await apiVolume(page, part)).toBeCloseTo(SHELL + gusset + web, 3);
+});
