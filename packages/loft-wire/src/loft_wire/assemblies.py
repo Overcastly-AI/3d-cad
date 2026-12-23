@@ -39,6 +39,7 @@ from loft_wire.component_patterns import (
     PatternResponse,
     explicit_copies,
 )
+from loft_wire.fasteners import FastenerInfo, fastener_field
 from loft_wire.features import (
     MAX_TREE_FEATURES,
     DocumentName,
@@ -963,6 +964,7 @@ class EvaluatedInstance(BaseModel):
         "be empty. Omitted for a part instance, so a request without "
         "sub-assemblies dumps exactly as before they existed.",
     )
+    fastener: FastenerInfo | None = fastener_field()
 
 
 class EvaluateAssemblyRequest(BaseModel):
@@ -1401,6 +1403,14 @@ class InterferenceResult(BaseModel):
         "empty for a clash-free assembly. Includes any `unresolved` pairs whose "
         "exact boolean failed but whose bounding boxes overlap (surfaced, not "
         "hidden as clear)."
+    )
+    engagements: list[ClashPair] = Field(
+        default_factory=list[ClashPair],
+        exclude_if=_is_empty,
+        json_schema_extra=_drop_schema_default,
+        description="Threaded engagements (ASM-FASTENER-CLASH): a library "
+        "fastener's thread in the hole tapped for it, or in its nut. Intended, "
+        "so never in `clashes`. Omitted while empty.",
     )
     status: AssemblySolveStatus = Field(description="Assembly-level solve outcome")
     diagnosis: AssemblySolveDiagnosis | None = Field(

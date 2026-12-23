@@ -64,6 +64,7 @@ from loft_wire.export_names import (
 from loft_wire.export_names import DocumentName as DocumentName
 from loft_wire.export_names import document_slug as document_slug
 from loft_wire.export_names import export_tree_filename as export_tree_filename
+from loft_wire.fasteners import FastenerInfo, fastener_field
 from loft_wire.feature_expressions import (
     EXPRESSIONS_FIELD,
     STRIP_EXPRESSIONS,
@@ -2654,14 +2655,10 @@ class FeatureTreeResponse(BaseModel):
     )
     features: list[FeatureResponse]
     can_undo: bool = Field(
-        description="True when an earlier history snapshot exists to restore "
-        "(docs/design/undo-redo.md) — lets the toolbar disable undo without "
-        "a second call"
+        description="An earlier history snapshot exists (docs/design/undo-redo.md)"
     )
-    can_redo: bool = Field(
-        description="True when a later history snapshot exists to restore "
-        "(the history cursor is below the ring's top)"
-    )
+    can_redo: bool = Field(description="A later history snapshot exists")
+    fastener: FastenerInfo | None = fastener_field()
 
 
 class FeatureMutationResponse(BaseModel):

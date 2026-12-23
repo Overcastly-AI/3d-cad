@@ -81,7 +81,7 @@ def _clean_name(raw: str | None, fallback: str) -> str:
     return fallback[:_NAME_MAX] or "Imported"
 
 
-def _unique_name(base: str, used: set[str]) -> str:
+def unique_name(base: str, used: set[str]) -> str:
     """*base*, disambiguated with a `` (n)`` suffix against already-used names.
 
     Part names are unique per owner (a DB constraint); products can share a name
@@ -273,7 +273,7 @@ async def _create_assembly(
         for index, (product, body_id, body_step) in enumerate(bodied):
             part = part_by_body.get(body_id)
             if part is None:
-                part_name = _unique_name(_clean_name(product.name, name), used_names)
+                part_name = unique_name(_clean_name(product.name, name), used_names)
                 used_names.add(part_name)
                 part = await _add_import_part(session, owner_id, part_name, body_step)
                 part_by_body[body_id] = part

@@ -148,6 +148,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assemblies/{assembly_id}/fasteners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Insert Fasteners
+         * @description Put one fastener in each hole, seated on the face around its rim.
+         */
+        post: operations["insert_fasteners_api_v1_assemblies__assembly_id__fasteners_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assemblies/{assembly_id}/instances": {
         parameters: {
             query?: never;
@@ -783,6 +803,46 @@ export interface paths {
          *     the kernel-free write-time checks (:func:`_validate_dimension`).
          */
         post: operations["create_dimension_api_v1_drawings__drawing_id__views__view_id__dimensions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fasteners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fasteners
+         * @description The library: types, sizes, lengths, and the holes made for each size.
+         */
+        get: operations["get_fasteners_api_v1_fasteners_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fasteners/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Fastener
+         * @description The fastener as an evaluation carries it, before it is stored.
+         */
+        post: operations["preview_fastener_api_v1_fasteners_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2342,7 +2402,7 @@ export interface components {
              * @description Material for THIS body only
              * @enum {string}
              */
-            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105";
+            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener";
         };
         /**
          * BodyName
@@ -4670,6 +4730,8 @@ export interface components {
          *     starts from; ``grounded`` fixes it at that pose (0 DOF — the solver anchor).
          */
         EvaluatedInstance: {
+            /** @description Set when the part is a library fastener (FASTENER-LIBRARY): its designation and thread. Omitted otherwise. */
+            fastener?: components["schemas"]["FastenerInfo"] | null;
             /**
              * Features
              * @description The part's ordered feature prefix (feature-tree §4 contract), bounded by MAX_TREE_FEATURES (work bound, audit G2)
@@ -4941,6 +5003,230 @@ export interface components {
              * @description The planar faces to leave OPEN (each a stage-1 face SubshapeRef resolved against the current body), bounded by MAX_SELECTOR_REFS (work bound, audit G2). EMPTY = a fully-enclosed hollow (no opening) — a valid selection, not a 422 (design decision).
              */
             refs?: components["schemas"]["SubshapeRef"][];
+        };
+        /**
+         * FastenerCatalog
+         * @description The library (``GET /api/v1/fasteners``): served so no client holds a
+         *     second copy of the table.
+         */
+        FastenerCatalog: {
+            /** Holes */
+            holes: components["schemas"]["FastenerHoleSizes"][];
+            /** Types */
+            types: components["schemas"]["FastenerTypeInfo"][];
+        };
+        /**
+         * FastenerHole
+         * @description One hole to put a fastener in.
+         */
+        FastenerHole: {
+            /** @description The hole's rim (`circle_centre`): the fastener seats on the face around it, its head on the side that face looks to. `flip` puts the head on the other side. */
+            origin: components["schemas"]["JointOrigin"];
+            /** @description Where the preview solved the fastener, so it does not jump; the joint decides in any case. */
+            placement?: components["schemas"]["Placement"] | null;
+        };
+        /**
+         * FastenerHoleSizes
+         * @description The holes made for one thread size: what the dialog reads a picked
+         *     hole's diameter against.
+         */
+        FastenerHoleSizes: {
+            /**
+             * Clearance Coarse Mm
+             * @description ISO 273, coarse
+             */
+            clearance_coarse_mm: number;
+            /**
+             * Clearance Fine Mm
+             * @description ISO 273, fine
+             */
+            clearance_fine_mm: number;
+            /**
+             * Clearance Medium Mm
+             * @description ISO 273, medium
+             */
+            clearance_medium_mm: number;
+            /** Nominal Diameter Mm */
+            nominal_diameter_mm: number;
+            /** Pitch Mm */
+            pitch_mm: number;
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "m3" | "m4" | "m5" | "m6" | "m8" | "m10" | "m12";
+            /**
+             * Tapped Max Mm
+             * @description Largest 6H bore (ISO 965-2)
+             */
+            tapped_max_mm: number;
+            /**
+             * Tapped Min Mm
+             * @description Smallest 6H bore (ISO 965-2)
+             */
+            tapped_min_mm: number;
+        };
+        /**
+         * FastenerInfo
+         * @description What a library fastener part is: read from its feature tree, never
+         *     stored beside it, so it cannot disagree with the body.
+         */
+        FastenerInfo: {
+            /** Designation */
+            designation: string;
+            spec: components["schemas"]["FastenerSpec"];
+            /** @description Null for a washer, which has none. */
+            thread?: components["schemas"]["FastenerThread"] | null;
+        };
+        /**
+         * FastenerInsert
+         * @description ``POST /api/v1/assemblies/{id}/fasteners``.
+         */
+        FastenerInsert: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard on the assembly's doc_version
+             */
+            expected_version: number;
+            fastener: components["schemas"]["FastenerSpec"];
+            /** Holes */
+            holes: components["schemas"]["FastenerHole"][];
+        };
+        /** FastenerInsertResponse */
+        FastenerInsertResponse: {
+            graph: components["schemas"]["AssemblyGraphResponse"];
+            /**
+             * Instance Ids
+             * @description The new instances, per hole
+             */
+            instance_ids: string[];
+            /**
+             * Part Created
+             * @description False when a part of this size already existed and was reused
+             */
+            part_created: boolean;
+            /**
+             * Part Id
+             * Format: uuid
+             * @description The library part every hole instances
+             */
+            part_id: string;
+        };
+        /**
+         * FastenerPreview
+         * @description A fastener that is not stored yet, ready to append to an evaluation.
+         */
+        FastenerPreview: {
+            /** Designation */
+            designation: string;
+            /** @description The fastener as an evaluation carries it. The caller copies it once per hole under ids of its own. */
+            instance: components["schemas"]["EvaluatedInstance"];
+            /** @description The fastener's side of its joint. `instance_id` is `instance`'s; the caller replaces it with each copy's. */
+            seat: components["schemas"]["JointOrigin"];
+        };
+        /**
+         * FastenerSizeInfo
+         * @description One size of one fastener type, as the insert dialog offers it.
+         */
+        FastenerSizeInfo: {
+            /**
+             * Height Mm
+             * @description Height above the seat: the head, the nut or the washer.
+             */
+            height_mm: number;
+            /**
+             * Label
+             * @description 'M6'
+             */
+            label: string;
+            /**
+             * Lengths Mm
+             * @description The standard's lengths; empty for a nut or washer.
+             */
+            lengths_mm: number[];
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "m3" | "m4" | "m5" | "m6" | "m8" | "m10" | "m12";
+        };
+        /**
+         * FastenerSpec
+         * @description One fastener of the library: a type, a size and, for a screw or bolt, a
+         *     length its standard lists.
+         */
+        FastenerSpec: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            /**
+             * Length Mm
+             * @description Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
+             */
+            length_mm?: number | null;
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "m3" | "m4" | "m5" | "m6" | "m8" | "m10" | "m12";
+        };
+        /**
+         * FastenerThread
+         * @description A library fastener's thread, in its part's own frame (axis Z through the
+         *     origin): what the clash check needs to tell a threaded engagement from a
+         *     collision (ASM-FASTENER-CLASH).
+         */
+        FastenerThread: {
+            /**
+             * External
+             * @description True on a screw's shank, false in a nut.
+             */
+            external: boolean;
+            /**
+             * Major Min Mm
+             * @description Smallest 6g rod (ISO 965-2).
+             */
+            major_min_mm: number;
+            /**
+             * Minor Max Mm
+             * @description Largest 6H bore (ISO 965-2).
+             */
+            minor_max_mm: number;
+            /**
+             * Minor Min Mm
+             * @description Smallest 6H bore (ISO 965-2).
+             */
+            minor_min_mm: number;
+            /** Nominal Diameter Mm */
+            nominal_diameter_mm: number;
+            /** Pitch Mm */
+            pitch_mm: number;
+            /**
+             * Z Max Mm
+             * @description Where the thread ends along Z.
+             */
+            z_max_mm: number;
+            /**
+             * Z Min Mm
+             * @description Where the thread starts along Z.
+             */
+            z_min_mm: number;
+        };
+        /** FastenerTypeInfo */
+        FastenerTypeInfo: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            /** Sizes */
+            sizes: components["schemas"]["FastenerSizeInfo"][];
+            /** Standard */
+            standard: string;
+            /** Title */
+            title: string;
         };
         /**
          * FeatureCreate
@@ -5305,14 +5591,16 @@ export interface components {
         FeatureTreeResponse: {
             /**
              * Can Redo
-             * @description True when a later history snapshot exists to restore (the history cursor is below the ring's top)
+             * @description A later history snapshot exists
              */
             can_redo: boolean;
             /**
              * Can Undo
-             * @description True when an earlier history snapshot exists to restore (docs/design/undo-redo.md) — lets the toolbar disable undo without a second call
+             * @description An earlier history snapshot exists (docs/design/undo-redo.md)
              */
             can_undo: boolean;
+            /** @description Set when the part is a library fastener (FASTENER-LIBRARY): its designation and thread. Omitted otherwise. */
+            fastener?: components["schemas"]["FastenerInfo"] | null;
             /** Features */
             features: components["schemas"]["FeatureResponse"][];
             /**
@@ -7439,7 +7727,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105";
+            key: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener";
             /**
              * Name
              * @description Display name, e.g. 'Aluminium 6061'
@@ -7474,7 +7762,7 @@ export interface components {
              * Default Material
              * @description Material for every body without an override; null means the document has no material, so its mass is UNKNOWN (not zero).
              */
-            default_material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105") | null;
+            default_material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
         };
         /**
          * MaterialInput
@@ -7482,7 +7770,7 @@ export interface components {
          */
         MaterialInput: {
             /** Default */
-            default?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105") | null;
+            default?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
             /**
              * Description
              * @description Help text under the field.
@@ -7602,7 +7890,7 @@ export interface components {
              * Material
              * @description Library material of the member.
              */
-            material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105") | null;
+            material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
             /**
              * Nominal Size
              * @description Nominal size as sold, e.g. '2x8x12'.
@@ -9017,11 +9305,11 @@ export interface components {
             description: string;
             /**
              * Group
-             * @description Toolbar group the tool sits in.
+             * @description Where the tool is offered: `build` in a part's Build toolbar, `fastener` in an assembly's Insert fastener only (FASTENER-LIBRARY).
              * @default build
-             * @constant
+             * @enum {string}
              */
-            group: "build";
+            group: "build" | "fastener";
             /**
              * Id
              * @description Stable plugin id, e.g. 'loft.twisted_prism'.
@@ -9139,14 +9427,16 @@ export interface components {
         PluginUpdateResponse: {
             /**
              * Can Redo
-             * @description True when a later history snapshot exists to restore (the history cursor is below the ring's top)
+             * @description A later history snapshot exists
              */
             can_redo: boolean;
             /**
              * Can Undo
-             * @description True when an earlier history snapshot exists to restore (docs/design/undo-redo.md) — lets the toolbar disable undo without a second call
+             * @description An earlier history snapshot exists (docs/design/undo-redo.md)
              */
             can_undo: boolean;
+            /** @description Set when the part is a library fastener (FASTENER-LIBRARY): its designation and thread. Omitted otherwise. */
+            fastener?: components["schemas"]["FastenerInfo"] | null;
             /** Features */
             features: components["schemas"]["FeatureResponse"][];
             /**
@@ -9339,7 +9629,7 @@ export interface components {
              * @description Library material, e.g. 'spf_lumber'.
              * @enum {string}
              */
-            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105";
+            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener";
             /**
              * Price Cents
              * @description Price in the book's currency's minor unit (cents), as an integer: 398 is $3.98.
@@ -12440,6 +12730,44 @@ export interface operations {
             };
         };
     };
+    insert_fasteners_api_v1_assemblies__assembly_id__fasteners_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FastenerInsert"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FastenerInsertResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_instance_api_v1_assemblies__assembly_id__instances_post: {
         parameters: {
             query?: never;
@@ -13714,6 +14042,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DimensionMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fasteners_api_v1_fasteners_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FastenerCatalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_fastener_api_v1_fasteners_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FastenerSpec"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FastenerPreview"];
                 };
             };
             /** @description Validation Error */
