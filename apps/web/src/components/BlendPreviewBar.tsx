@@ -87,6 +87,11 @@ function Failure({
   const failed = usePickedEdges(unit).filter((row) => row.failed);
   // A selection that takes nothing is already said beside the selection.
   if (failure === null || result?.error || result?.warning) return null;
+  // The edge list for this selection is still on its way: the one held is the
+  // last selection's, and would name or count the wrong edges.
+  const listed = new Set(result?.edges.map((edge) => edge.index));
+  if (result !== null && failure.edges.some((index) => !listed.has(index)))
+    return null;
   return (
     <p
       role="alert"

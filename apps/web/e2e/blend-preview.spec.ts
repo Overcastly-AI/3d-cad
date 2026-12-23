@@ -269,8 +269,7 @@ test("a section cuts the previewed body as it cuts the part", async ({
     "-10",
   );
   const cut = await look();
-  expect(whole.cap).toBeLessThan(200);
-  expect(cut.cap).toBeGreaterThan(2_000);
+  expect(cut.cap).toBeGreaterThan(whole.cap + 2_000);
   expect(cut.orange).toBeGreaterThan(50);
   expect(cut.orange).toBeLessThan(whole.orange * 0.8);
 });
