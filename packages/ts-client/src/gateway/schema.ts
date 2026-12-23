@@ -1264,6 +1264,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/geometry/blend-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Blend Preview
+         * @description Proxy a stateless preview of a draft fillet/chamfer's result to geometry.
+         *
+         *     Auth-protected and identity-free upstream, as the edge-preview proxy is. The
+         *     mesh it names is fetched through ``GET /meshes/{mesh_glb_id}``; upstream
+         *     envelopes (``tree_overlay_failed``, ``blend_preview_failed``) are re-surfaced
+         *     verbatim.
+         */
+        post: operations["blend_preview_api_v1_geometry_blend_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geometry/drawing/evaluate": {
         parameters: {
             query?: never;
@@ -3243,6 +3268,86 @@ export interface components {
              * @enum {string}
              */
             kind: "between";
+        };
+        /**
+         * BlendPreviewFace
+         * @description One face of the previewed body the blend created.
+         */
+        BlendPreviewFace: {
+            /**
+             * Corner
+             * @description The corner it blends: ``concave`` added material, ``convex`` removed it
+             * @enum {string}
+             */
+            corner: "concave" | "convex" | "mixed" | "other";
+            /**
+             * Index
+             * @description Face ordinal in the previewed mesh
+             */
+            index: number;
+        };
+        /**
+         * BlendPreviewRequest
+         * @description Build the draft fillet/chamfer *edges* + *size_mm* on *tree*'s body.
+         */
+        BlendPreviewRequest: {
+            /**
+             * Chamfer
+             * @description Read tangent chains with the chamfer builder (a chamfer dialog) rather than the fillet builder
+             * @default false
+             */
+            chamfer: boolean;
+            /**
+             * Edges
+             * @description The selector to preview
+             */
+            edges: components["schemas"]["AllEdgesSelector"] | components["schemas"]["AxisParallelEdgesSelector"] | components["schemas"]["PickedEdgesSelector"] | components["schemas"]["FeatureEdgesSelector"] | components["schemas"]["BetweenEdgesSelector"];
+            /**
+             * Size Mm
+             * @description The fillet radius, or the chamfer distance when ``chamfer``
+             */
+            size_mm: number;
+            /** @description The feature tree whose last-good body the selector resolves against (the tree before the fillet/chamfer) */
+            tree: components["schemas"]["EvaluateTreeRequest"];
+        };
+        /**
+         * BlendPreviewResult
+         * @description The part with the draft blend applied, or why it cannot be built.
+         */
+        BlendPreviewResult: {
+            /**
+             * Error
+             * @description Why the blend cannot be built: the message the feature's error (or a rule's no-edge warning) would carry
+             */
+            error?: string | null;
+            /**
+             * Faces
+             * @description The faces the blend created, by ordinal
+             */
+            faces?: components["schemas"]["BlendPreviewFace"][];
+            /**
+             * Fail Together
+             * @description Each of ``failed_edges`` builds alone at ``size_mm``; they fail as a set
+             * @default false
+             */
+            fail_together: boolean;
+            /**
+             * Failed Edges
+             * @description When the kernel can tell: the edges that fail, as ``PreviewEdge.index`` of the same tree and selector
+             */
+            failed_edges?: number[];
+            /**
+             * Mesh Glb Id
+             * @description Content address of the previewed part's mesh (every body), fetched like any body mesh; null when the blend was not built
+             */
+            mesh_glb_id?: string | null;
+            /**
+             * Size Fit
+             * @description Whether ``size_mm`` is why the blend fails: ``too_large`` (the same edges build at a small size), ``unsure`` (the kernel gave no reason), or ``unrelated`` (``error`` says another one)
+             * @default unrelated
+             * @enum {string}
+             */
+            size_fit: "too_large" | "unsure" | "unrelated";
         };
         /**
          * BodyAppearance
@@ -12807,10 +12912,32 @@ export interface components {
              */
             chained: boolean;
             /**
+             * Corner
+             * @description The corner this edge's faces make
+             * @enum {string}
+             */
+            corner: "concave" | "convex" | "mixed" | "other";
+            /**
              * Index
              * @description Transient body.edges() index (this tree)
              */
             index: number;
+            /**
+             * Is Pick
+             * @description This edge IS the pick ``pick`` names, not one its tangent chain reached
+             * @default false
+             */
+            is_pick: boolean;
+            /**
+             * Length Mm
+             * @description The edge's length
+             */
+            length_mm: number;
+            /**
+             * Pick
+             * @description For PICKED edges: the position in ``edges.refs`` of the pick that takes this edge (the pick itself, or the one whose tangent chain reaches it); null for a predicate or rule
+             */
+            pick?: number | null;
             /**
              * Polyline
              * @description World-mm polyline at the tree's linear_deflection
@@ -18535,6 +18662,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InterferenceResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    blend_preview_api_v1_geometry_blend_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlendPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlendPreviewResult"];
                 };
             };
             /** @description Validation Error */

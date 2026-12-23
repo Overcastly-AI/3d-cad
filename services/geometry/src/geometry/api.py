@@ -65,7 +65,12 @@ from loft_wire.drawings import (
     artifact_filename,
     flat_pattern_filename,
 )
-from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult
+from loft_wire.edge_preview import (
+    BlendPreviewRequest,
+    BlendPreviewResult,
+    EdgePreviewRequest,
+    EdgePreviewResult,
+)
 from loft_wire.features import (
     EvaluateTreeRequest,
     EvaluateTreeResult,
@@ -125,6 +130,7 @@ from geometry.assembly import (
     export_assembly_reporting,
     import_step_assembly,
 )
+from geometry.blend_preview import evaluate_blend_preview
 from geometry.body_extents import evaluate_body_extents
 from geometry.drawing_store import (
     drawing_artifact_key,
@@ -932,6 +938,25 @@ def edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
     :mod:`loft_wire.edge_preview`.
     """
     return evaluate_edge_preview(request)
+
+
+@router.post(
+    "/blend-preview",
+    tags=["geometry"],
+    dependencies=[ADMISSION_CONTROL],
+)
+def blend_preview(request: BlendPreviewRequest) -> BlendPreviewResult:
+    """The part with a draft fillet/chamfer built, before Apply.
+
+    **Stateless**: recomputes ``request.tree``, resolves ``request.edges`` as
+    ``/edge-preview`` does and runs the feature's own blend at ``size_mm`` on
+    its last-good body, returning the result's mesh by content address
+    (``GET /meshes/{id}``) and which of its faces the blend created. Nothing is
+    stored in the tree. A blend that cannot be built is a 200 with ``error``
+    and, when the kernel can tell, the edges that fail. See
+    :mod:`loft_wire.edge_preview`.
+    """
+    return evaluate_blend_preview(request)
 
 
 _SketchEdit = Callable[[list[SketchEntity], str, Point2D], list[SketchEntity]]

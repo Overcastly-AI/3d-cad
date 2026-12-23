@@ -1285,8 +1285,21 @@ def _resolve_picked_edges(
     :func:`geometry.kernel.faces.resolve_faces` records for its own flag. The
     tier is still REPORTED to *tally*, once per ref (EDGE-RESOLVE-WARN-1).
     """
+    by_ref = picked_edges_by_ref(body, selector, tally, face_names)
+    chosen = {index: edge for matches in by_ref for index, edge in matches}
+    return [chosen[index] for index in sorted(chosen)]
+
+
+def picked_edges_by_ref(
+    body: BodyShape,
+    selector: PickedEdgesSelector,
+    tally: ResolutionTally | None = None,
+    face_names: Sequence[str | None] | None = None,
+) -> list[list[tuple[int, Edge]]]:
+    """The edges each ref of *selector* resolves to, with their ``body.edges()``
+    positions, one list per ref in ref order (:func:`_resolve_picked_edges`)."""
     records = enumerate_edges(body)
-    chosen: dict[int, Edge] = {}
+    out: list[list[tuple[int, Edge]]] = []
     for ref in selector.refs:
         matches, tier = _match_edge_records(
             body, records, ref.selector.signature, face_names
@@ -1299,9 +1312,8 @@ def _resolve_picked_edges(
             tally.note(tier)
         # A named match of several records is ONE picked edge an edit cut into
         # pieces (a run, see _record_names): a fillet rounds all of it.
-        for match in matches:
-            chosen[match.index] = match.edge
-    return [chosen[index] for index in sorted(chosen)]
+        out.append([(match.index, match.edge) for match in matches])
+    return out
 
 
 def _is_axis_parallel(edge: Edge, axis: Vector) -> bool:

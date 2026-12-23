@@ -594,8 +594,8 @@ class MetricsMiddleware:
     """Pure-ASGI request instrumentation (NOT ``BaseHTTPMiddleware``).
 
     ``BaseHTTPMiddleware`` wraps every request in an anyio task group and a
-    streaming bridge; that cost is fine for the one request-id middleware the
-    factory already pays for, and gratuitous for a stopwatch. This is the raw
+    streaming bridge, and hides a dropped connection from everything inside it
+    (see :class:`py_kit.app.RequestIdMiddleware`). This is the raw
     three-argument form, so the added work per request is a ``perf_counter``
     pair, a dict lookup and two metric updates — measured in
     ``docs/OBSERVABILITY.md``.

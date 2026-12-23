@@ -9,7 +9,8 @@ recently built) one.
 """
 
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from typing import Protocol
 
 from loft_wire.features import (
     EdgeSubshapeRef,
@@ -20,17 +21,29 @@ from loft_wire.features import (
 from loft_wire.geometry import Vec3
 from loft_wire.resolution_tiers import SUBSHAPE_RESOLUTION_TIERS
 
-from geometry.features.state import EvaluationState
 from geometry.kernel import edge_match_tier, face_match_tier
 from geometry.kernel.removal import Bounds
 from geometry.kernel.types import BodyShape
+
+
+class BodySet(Protocol):
+    """The bodies a pick is matched against: a rebuild's state while a feature
+    builds, or a finished evaluation when a preview asks the same question."""
+
+    @property
+    def bodies(self) -> Mapping[uuid.UUID, BodyShape]: ...
+    @property
+    def active_body_id(self) -> uuid.UUID | None: ...
+    def body_face_names(self, body_id: uuid.UUID) -> list[str | None]: ...
+    def body_bounds(self, body_id: uuid.UUID) -> Bounds: ...
+
 
 #: How certainly a body matches one reference: the tier, or ``None`` (no match).
 TierOf = Callable[[BodyShape, list[str | None]], SubshapeResolutionTier | None]
 
 
 def _owner(
-    state: EvaluationState, tier_of: TierOf, upstream: uuid.UUID, point: Vec3
+    state: BodySet, tier_of: TierOf, upstream: uuid.UUID, point: Vec3
 ) -> uuid.UUID | FeatureError | None:
     """The body ONE picked reference belongs to.
 
@@ -118,7 +131,7 @@ def _ambiguous(bodies: int, upstream: uuid.UUID) -> FeatureError:
 
 
 def face_owner_body_id(
-    face: SubshapeRef, state: EvaluationState
+    face: SubshapeRef, state: BodySet
 ) -> uuid.UUID | FeatureError | None:
     """The id of the body that OWNS the picked planar *face* (:func:`_owner`)."""
     signature = face.selector.signature
@@ -157,7 +170,7 @@ def _common_owner(
 
 
 def faces_owner_body_id(
-    faces: Sequence[SubshapeRef], state: EvaluationState
+    faces: Sequence[SubshapeRef], state: BodySet
 ) -> uuid.UUID | FeatureError | None:
     """The body every picked face belongs to; the active body for none."""
     if not faces:
@@ -166,7 +179,7 @@ def faces_owner_body_id(
 
 
 def edge_owner_body_id(
-    edge: EdgeSubshapeRef, state: EvaluationState
+    edge: EdgeSubshapeRef, state: BodySet
 ) -> uuid.UUID | FeatureError | None:
     """The id of the body that OWNS the picked *edge* (:func:`_owner`)."""
     signature = edge.selector.signature
@@ -179,7 +192,7 @@ def edge_owner_body_id(
 
 
 def edges_owner_body_id(
-    edges: Sequence[EdgeSubshapeRef], state: EvaluationState
+    edges: Sequence[EdgeSubshapeRef], state: BodySet
 ) -> uuid.UUID | FeatureError | None:
     """The body every picked edge belongs to (:func:`_owner` per edge)."""
     return _common_owner([edge_owner_body_id(ref, state) for ref in edges], "edges")

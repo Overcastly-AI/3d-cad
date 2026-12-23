@@ -19,7 +19,7 @@ from geometry.kernel.boolean import (
     boolean_bodies_measured,
 )
 from geometry.kernel.boolean_guard import BooleanIntegrityError, MeasuredBody
-from geometry.kernel.chamfer import ChamferError, chamfer_body
+from geometry.kernel.chamfer import ChamferError, ChamferSizeError, chamfer_body
 from geometry.kernel.datum import (
     DATUM_PLANES,
     build_datum_plane,
@@ -83,7 +83,7 @@ from geometry.kernel.faces import (
     resolve_face_plane,
     resolve_faces,
 )
-from geometry.kernel.fillet import FilletError, fillet_body
+from geometry.kernel.fillet import FilletError, FilletSizeError, fillet_body
 from geometry.kernel.hole import (
     HoleError,
     HoleInvalidDiameterError,
@@ -223,6 +223,7 @@ __all__ = [
     "BooleanError",
     "BooleanIntegrityError",
     "ChamferError",
+    "ChamferSizeError",
     "CutRemovedNothingError",
     "DisjointAddError",
     "DraftError",
@@ -233,6 +234,7 @@ __all__ = [
     "FaceProvenanceRecorder",
     "FaceResolutionError",
     "FilletError",
+    "FilletSizeError",
     "HoleError",
     "HoleInvalidDiameterError",
     "HoleOffBodyError",

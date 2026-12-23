@@ -12,6 +12,7 @@ envelopes, including geometry's 503 ``service_overloaded`` and its
 ``Retry-After``, are re-surfaced.
 """
 
+import asyncio
 from typing import Annotated, Any, NoReturn
 
 import httpx2 as httpx
@@ -27,7 +28,12 @@ from loft_wire.drawings import (
     EvaluateDrawingViewsRequest,
     EvaluateDrawingViewsResult,
 )
-from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult
+from loft_wire.edge_preview import (
+    BlendPreviewRequest,
+    BlendPreviewResult,
+    EdgePreviewRequest,
+    EdgePreviewResult,
+)
 from loft_wire.features import (
     EvaluateTreeRequest,
     PrefetchRequest,
@@ -68,6 +74,7 @@ from loft_wire.sketch_offset_mirror import (
     SketchOffsetRequest,
     SketchOffsetResult,
 )
+from py_kit.errors import ClientGoneError
 from pydantic import BaseModel, ValidationError
 
 from gateway.affinity import GeometryPool, forward_geometry, parse_worker_urls
@@ -164,6 +171,30 @@ async def _forward(
         service=_SERVICE,
         json_content=payload.model_dump_json(),
     )
+
+
+#: How often a droppable request looks whether its browser is still there.
+_GONE_POLL_S = 0.2
+
+
+async def _forward_droppable(
+    http_request: Request, user: User, path: str, payload: BaseModel
+) -> httpx.Response:
+    """:func:`_forward`, given up as soon as the browser does.
+
+    For answers only the open dialog wants. Closing the upstream call is what
+    lets geometry's admission gate skip a preview still QUEUED there (it asks
+    whether the caller is gone when its turn comes), so a saved feature's
+    rebuild does not wait behind it. One already running is not interrupted.
+    """
+    call = asyncio.ensure_future(_forward(http_request, user, path, payload))
+    try:
+        while not (await asyncio.wait({call}, timeout=_GONE_POLL_S))[0]:
+            if await http_request.is_disconnected():
+                raise ClientGoneError("The preview was abandoned.")
+        return await call
+    finally:
+        call.cancel()
 
 
 def _raise_upstream_error(upstream: httpx.Response) -> NoReturn:
@@ -651,6 +682,25 @@ async def edge_preview(
     if upstream.status_code != 200:
         _raise_upstream_error(upstream)
     return EdgePreviewResult.model_validate_json(upstream.content)
+
+
+@router.post("/blend-preview", dependencies=[COMPUTE_RATE_LIMIT])
+async def blend_preview(
+    request: BlendPreviewRequest, user: CurrentUser, http_request: Request
+) -> BlendPreviewResult:
+    """Proxy a stateless preview of a draft fillet/chamfer's result to geometry.
+
+    Auth-protected and identity-free upstream, as the edge-preview proxy is. The
+    mesh it names is fetched through ``GET /meshes/{mesh_glb_id}``; upstream
+    envelopes (``tree_overlay_failed``, ``blend_preview_failed``) are re-surfaced
+    verbatim.
+    """
+    upstream = await _forward_droppable(
+        http_request, user, "/api/v1/blend-preview", request
+    )
+    if upstream.status_code != 200:
+        _raise_upstream_error(upstream)
+    return BlendPreviewResult.model_validate_json(upstream.content)
 
 
 @router.post("/sketch/trim", dependencies=[COMPUTE_RATE_LIMIT])

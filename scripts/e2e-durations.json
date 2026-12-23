@@ -31,6 +31,7 @@
     "authoring-view-cube.spec.ts": 63.9,
     "axis-flip-probe.spec.ts": 57.3,
     "axis-inference.spec.ts": 50.8,
+    "blend-preview.spec.ts": 82.0,
     "bodies-built.spec.ts": 20.5,
     "body-status.spec.ts": 37.8,
     "camera-restore.spec.ts": 244.3,

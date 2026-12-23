@@ -588,7 +588,7 @@ def _qualify_splits(
     shared = {base: held for base, held in by_base.items() if len(held) > 1}
     out = list(entries)
     if shared:
-        neighbours = _face_neighbours(body, len(entries))
+        neighbours = face_neighbours(body, len(entries))
         for base, held in shared.items():
             keepers = [i for i in held if certain[i] and entries[i].name == base]
             keeper = keepers[0] if len(keepers) == 1 else None
@@ -635,7 +635,7 @@ def _split_name(base: str, around: Sequence[str | None]) -> str | None:
     return f"{base}/{digest}"
 
 
-def _face_neighbours(body: BodyShape, count: int) -> list[list[int]]:
+def face_neighbours(body: BodyShape, count: int) -> list[list[int]]:
     """For each face of *body* (explorer order), the indices of the OTHER faces
     it shares an edge with (a seam edge, shared with itself, adds nothing)."""
     faces = explore_faces(body)

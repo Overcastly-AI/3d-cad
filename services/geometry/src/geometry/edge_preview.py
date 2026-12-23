@@ -13,17 +13,23 @@ uses (:func:`geometry.kernel.fillet_guard.tangent_chain`). See
 # pyright: reportUnknownArgumentType=false
 
 from build123d import Edge
-from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult, PreviewEdge
+from loft_wire.edge_preview import (
+    BlendCorner,
+    EdgePreviewRequest,
+    EdgePreviewResult,
+    PreviewEdge,
+)
 from loft_wire.features import (
     BetweenEdgesSelector,
     EdgeSelector,
     FeatureEdgesSelector,
+    FeatureError,
     PickedEdgesSelector,
 )
 
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
-from geometry.features.modify import rule_no_edges_warning
+from geometry.features.modify import edges_target, rule_no_edges_warning
 from geometry.features.tree import TreeEvaluation
 from geometry.kernel import (
     NoEdgesSelectedError,
@@ -31,10 +37,45 @@ from geometry.kernel import (
     SubshapeUnresolvedError,
     select_edges,
 )
-from geometry.kernel.edge_rules import RuleFaceSetUnavailableError, edge_positions
-from geometry.kernel.fillet_guard import tangent_chain
+from geometry.kernel.edge_rules import (
+    EdgeCorner,
+    RuleFaceSetUnavailableError,
+    classify_edges,
+    edge_positions,
+)
+from geometry.kernel.edges import picked_edges_by_ref
+from geometry.kernel.fillet_guard import tangent_contours
 from geometry.kernel.overlay import edge_polyline
 from geometry.kernel.types import BodyShape
+
+
+class SelectionRefusedError(Exception):
+    """The picks name no one body (they lie on several, or match several equally
+    well): carries the message the feature's own error would."""
+
+
+#: What :func:`select_on_target` raises when a selector cannot be resolved: the
+#: messages the feature's own error would carry.
+SELECTION_ERRORS = (
+    SelectionRefusedError,
+    NoEdgesSelectedError,
+    SubshapeUnresolvedError,
+    SubshapeAmbiguousError,
+    RuleFaceSetUnavailableError,
+)
+
+_WIRE_CORNER: dict[EdgeCorner, BlendCorner] = {
+    "concave": "concave",
+    "convex": "convex",
+    "mixed": "mixed",
+    "smooth": "other",
+    "none": "other",
+}
+
+
+def edge_corners(body: BodyShape) -> list[BlendCorner]:
+    """The corner each edge of *body* makes, in ``body.edges()`` order."""
+    return [_WIRE_CORNER[record.corner] for record in classify_edges(body)]
 
 
 def evaluate_edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
@@ -54,21 +95,27 @@ def evaluate_edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
     selector = request.edges
     try:
         try:
-            body, chosen = _select_on_target(evaluation, selector, request.chamfer)
-        except (
-            NoEdgesSelectedError,
-            SubshapeUnresolvedError,
-            SubshapeAmbiguousError,
-            RuleFaceSetUnavailableError,
-        ) as exc:
+            body, chosen = select_on_target(evaluation, selector, request.chamfer)
+        except SELECTION_ERRORS as exc:
             return EdgePreviewResult(edges=[], error=str(exc))
         if not chosen:
             verb = "bevel" if request.chamfer else "round"
             return EdgePreviewResult(edges=[], warning=rule_no_edges_warning(verb))
         named = sorted(set(edge_positions(body, chosen)))
-        chain = tangent_chain(body, chosen, chamfer=request.chamfer)
-        chained = sorted(set(edge_positions(body, chain)) - set(named))
+        contours = [
+            edge_positions(body, contour)
+            for contour in tangent_contours(body, chosen, chamfer=request.chamfer)
+        ]
+        chained = sorted({i for contour in contours for i in contour} - set(named))
+        picks = _pick_of(evaluation, body, selector)
+        owner = dict(picks)
+        for contour in contours:
+            opener = picks.get(contour[0])
+            if opener is not None:
+                for index in contour:
+                    owner.setdefault(index, opener)
         edges = body.edges()
+        corners = edge_corners(body)
         deflection = request.tree.linear_deflection
         return EdgePreviewResult(
             edges=[
@@ -76,6 +123,10 @@ def evaluate_edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
                     index=i,
                     polyline=edge_polyline(edges[i], deflection),
                     chained=i in chained,
+                    corner=corners[i],
+                    length_mm=edges[i].length,
+                    pick=owner.get(i),
+                    is_pick=i in picks,
                 )
                 for i in [*named, *chained]
                 if i >= 0
@@ -87,40 +138,41 @@ def evaluate_edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
         ) from exc
 
 
-def _select_on_target(
+def _pick_of(
+    evaluation: TreeEvaluation, body: BodyShape, selector: EdgeSelector
+) -> dict[int, int]:
+    """For a PICKED selector: each picked edge's ``body.edges()`` position to
+    the position of its ref (the first, when two refs name one edge)."""
+    if not isinstance(selector, PickedEdgesSelector):
+        return {}
+    picks: dict[int, int] = {}
+    by_ref = picked_edges_by_ref(body, selector, face_names=evaluation.face_names(body))
+    for ref, matches in enumerate(by_ref):
+        for index, _ in matches:
+            picks.setdefault(index, ref)
+    return picks
+
+
+def select_on_target(
     evaluation: TreeEvaluation, selector: EdgeSelector, chamfer: bool
 ) -> tuple[BodyShape, list[Edge]]:
     """The body the feature would modify, and the edges *selector* takes on it.
 
-    As the build does (``geometry.features.modify._edges_target``): a rule or
-    predicate acts on the ACTIVE body of a multi-body part, and picked edges on
-    the body that owns them, which here is the first body (active first, then
-    tree order) on which every pick resolves. A single-body part has one
-    candidate. Raises the last candidate's resolution error when none takes.
+    The body is the build's own answer
+    (:func:`geometry.features.modify.edges_target`), so a preview blends the
+    body Create would. Raises :data:`SELECTION_ERRORS`, among them
+    :class:`SelectionRefusedError` with the feature's message when the picks
+    name no one body.
     """
-    bodies = evaluation.bodies
-    whole = evaluation.body
-    assert whole is not None, "callers gate on a body"
-    active = evaluation.active_body_id
-    if len(bodies) <= 1 or active is None or active not in bodies:
-        candidates = [whole]
-    elif isinstance(selector, PickedEdgesSelector):
-        candidates = [bodies[active], *(b for k, b in bodies.items() if k != active)]
-    else:
-        candidates = [bodies[active]]
+    owner = edges_target(selector, evaluation)
+    if isinstance(owner, FeatureError):
+        raise SelectionRefusedError(owner.message)
+    body = evaluation.bodies[owner]
     is_rule = isinstance(selector, FeatureEdgesSelector | BetweenEdgesSelector)
-    for position, body in enumerate(candidates):
-        try:
-            chosen = select_edges(
-                body,
-                selector,
-                face_names=evaluation.face_names(body),
-                owners=evaluation.face_owners(body) if is_rule else (),
-                chamfer=chamfer,
-            )
-        except (SubshapeUnresolvedError, SubshapeAmbiguousError):
-            if position == len(candidates) - 1:
-                raise
-            continue
-        return body, chosen
-    raise AssertionError("unreachable: the last candidate returns or raises")
+    return body, select_edges(
+        body,
+        selector,
+        face_names=evaluation.body_face_names(owner),
+        owners=evaluation.face_owners(body) if is_rule else (),
+        chamfer=chamfer,
+    )
