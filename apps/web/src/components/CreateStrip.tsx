@@ -253,6 +253,14 @@ export interface CreateStripProps {
   measuring?: boolean;
   /** Toggle the Measure tool (M). */
   onToggleMeasure?: () => void;
+  /** The section view is on (benchmark 2026-12, item 11). */
+  sectionActive?: boolean;
+  /** Turn the section view on or off. Undefined: the tool is not offered. */
+  onToggleSection?: () => void;
+  /** The Appearance panel is open. */
+  appearanceOpen?: boolean;
+  /** Open or close the Appearance panel. Undefined: not offered. */
+  onToggleAppearance?: () => void;
   /**
    * The command currently open in an editor (e.g. "Fillet"), or null. While a
    * command is open the band RECEDES to an in-command bar — the active command
@@ -507,6 +515,10 @@ export function CreateStrip({
   canMeasure = false,
   measuring = false,
   onToggleMeasure,
+  sectionActive = false,
+  onToggleSection,
+  appearanceOpen = false,
+  onToggleAppearance,
   cutListOpen = false,
   onToggleCutList,
   onOpenDrawing,
@@ -778,24 +790,12 @@ export function CreateStrip({
         ]),
   ];
   /**
-   * MODIFY ▾ — Draft (in Fusion's Modify menu, not on its toolbar; mold
-   * release is a specialist's verb, and `D` still opens it from the keyboard)
-   * and Combine (inert on every single-body part, which is most of them).
+   * MODIFY ▾ — Combine (inert on every single-body part, which is most of
+   * them). Draft used to live here too and moved onto the band (benchmark
+   * 2026-12, enclosure 1): an engineer looking for it under Modify did not
+   * find it behind the caret.
    */
   const modifyMore: FlyoutItem[] = [
-    {
-      key: "draft",
-      icon: <VerbGlyph verb="draft" />,
-      label: "Draft",
-      shortcut: "D",
-      "data-testid": "new-draft",
-      "aria-label":
-        "Draft — taper picked faces for mold release about a neutral plane (D)",
-      available: draftReady,
-      requires: "a body",
-      disabled: locked || !draftReady,
-      onSelect: () => onDraft?.(),
-    },
     {
       key: "combine",
       icon: <VerbGlyph verb="boolean" />,
@@ -806,6 +806,100 @@ export function CreateStrip({
       requires: "two bodies",
       disabled: locked || !combineReady,
       onSelect: () => onCombine?.(),
+    },
+    // Fusion's Appearance sits under MODIFY: colour a body, not what it is
+    // made of. Reached a few times per part, so a menu row, not a band cell.
+    ...(onToggleAppearance === undefined
+      ? []
+      : [
+          {
+            key: "appearance",
+            icon: <VerbGlyph verb="appearance" />,
+            label: "Appearance",
+            checked: appearanceOpen,
+            "data-testid": "appearance-tool",
+            "aria-label":
+              "Appearance — colour the bodies with a finish or a custom colour",
+            available: canMeasure,
+            requires: "a body",
+            disabled: locked || !canMeasure,
+            onSelect: onToggleAppearance,
+          },
+        ]),
+  ];
+  /**
+   * INSPECT ▾ — Section view (Fusion's Section Analysis, SolidWorks' Section
+   * View): a VIEW of the body cut by a plane, never a feature. Measure stays
+   * the group's button, as in Fusion's INSPECT; the eyebrow lights while the
+   * section is on, so a view switched on from the menu stays visible.
+   */
+  const inspectMore: FlyoutItem[] =
+    onToggleSection === undefined
+      ? []
+      : [
+          {
+            key: "section",
+            icon: <VerbGlyph verb="section" />,
+            label: "Section view",
+            checked: sectionActive,
+            "data-testid": "section-tool",
+            "aria-label": sectionActive
+              ? "Section view — turn the section view off"
+              : "Section view — cut the view of the body by a plane (view only)",
+            available: canMeasure,
+            requires: "a body",
+            disabled: locked || !canMeasure,
+            onSelect: onToggleSection,
+          },
+        ];
+
+  // Corner relief is the sheet's least-used verb (it needs two edge flanges
+  // meeting at a corner), so it gives Draft its seat on the Modify row at the
+  // 1280 floor (benchmark 2026-12, enclosure 1).
+  const sheetMetalMore: FlyoutItem[] = [
+    {
+      key: "corner-relief",
+      icon: <VerbGlyph verb="sheet_metal_corner_relief" />,
+      label: "Corner relief",
+      "data-testid": "new-corner-relief",
+      "aria-label": cornerReliefReady
+        ? "Corner relief — notch the shared corner of two adjacent edge flanges"
+        : "Corner relief — add two edge flanges that meet at a corner first",
+      available: cornerReliefReady,
+      requires: "two edge flanges",
+      disabled: locked || !cornerReliefReady,
+      onSelect: () => onNewCornerRelief?.(),
+    },
+    // Hem and the flat DXF follow Corner relief into the menu so the Inspect
+    // group's Section view fits ahead of Export (36 Tab stops) at 1280. Hem is
+    // a finishing fold, reached once a part; Flat pattern keeps its button.
+    {
+      key: "hem",
+      icon: <VerbGlyph verb="sheet_metal_hem" />,
+      label: "Hem",
+      "data-testid": "new-hem",
+      "aria-label":
+        "Hem — fold a straight edge of the sheet 180° back onto itself (closed or open)",
+      available: hemReady,
+      requires: "a base flange",
+      disabled: locked || !hemReady,
+      onSelect: () => onNewHem?.(),
+    },
+    // The deliverable of a flat pattern is a CUT path (AUDIT-PRODUCT F-2a):
+    // the profile-only 1:1 DXF, not a drawing with its border deleted by hand.
+    // In this group, not EXPORT, because the Export cells all write the solid.
+    {
+      key: "flat-dxf",
+      icon: <VerbGlyph verb="flat_pattern" />,
+      label: exportingFlatDxf ? "Writing flat DXF…" : "Flat DXF",
+      "data-testid": "export-flat-dxf",
+      "aria-label":
+        "Flat DXF — download the flat pattern as a 1:1 DXF cut path (outline and fold lines only)",
+      // Mid-write the row is busy, not missing its flange.
+      available: flatDxfReady || exportingFlatDxf,
+      requires: "a base flange",
+      disabled: locked || !flatDxfReady,
+      onSelect: () => onExportFlatDxf?.(),
     },
   ];
 
@@ -1107,6 +1201,7 @@ export function CreateStrip({
           labelPriority={LABEL_PRIORITY.modify}
           more={modifyMore}
           moreTestId="modify-more"
+          moreActive={appearanceOpen}
         >
           <ToolButton
             {...withNextStep(
@@ -1175,6 +1270,21 @@ export function CreateStrip({
             onClick={onShell}
           />
           <ToolButton
+            icon={<VerbGlyph verb="draft" />}
+            showLabel
+            label="Draft"
+            shortcut="D"
+            data-testid="new-draft"
+            aria-label={
+              draftReady
+                ? "Draft — taper picked faces for mold release about a neutral plane (D)"
+                : "Draft — create a body first"
+            }
+            caption={captionFor(draftReady, "Create a body first")}
+            disabled={locked || !draftReady}
+            onClick={() => onDraft?.()}
+          />
+          <ToolButton
             {...withNextStep(
               "new-hole",
               "hole",
@@ -1227,6 +1337,8 @@ export function CreateStrip({
         <ToolGroup
           eyebrow="Sheet metal"
           labelPriority={LABEL_PRIORITY.sheetMetal}
+          more={sheetMetalMore}
+          moreTestId="sheet-metal-more"
         >
           <ToolButton
             icon={<VerbGlyph verb="sheet_metal_base_flange" />}
@@ -1260,34 +1372,6 @@ export function CreateStrip({
             onClick={onNewEdgeFlange}
           />
           <ToolButton
-            icon={<VerbGlyph verb="sheet_metal_hem" />}
-            showLabel
-            label="Hem"
-            data-testid="new-hem"
-            aria-label={
-              hemReady
-                ? "Hem — fold a straight edge of the sheet 180° back onto itself (closed or open)"
-                : "Hem — add a base flange first"
-            }
-            caption={captionFor(hemReady, "Add a base flange first")}
-            disabled={locked || !hemReady}
-            onClick={onNewHem}
-          />
-          <ToolButton
-            icon={<VerbGlyph verb="sheet_metal_corner_relief" />}
-            showLabel
-            label="Corner relief"
-            data-testid="new-corner-relief"
-            aria-label={
-              cornerReliefReady
-                ? "Corner relief — notch the shared corner of two adjacent edge flanges"
-                : "Corner relief — add two edge flanges that meet at a corner first"
-            }
-            caption={captionFor(cornerReliefReady, "Needs two edge flanges")}
-            disabled={locked || !cornerReliefReady}
-            onClick={onNewCornerRelief}
-          />
-          <ToolButton
             icon={<VerbGlyph verb="flat_pattern" />}
             showLabel
             label="Flat pattern"
@@ -1304,43 +1388,17 @@ export function CreateStrip({
             disabled={locked || !flatPatternReady}
             onClick={onFlatPattern}
           />
-          {/*
-            The deliverable, next to the thing it delivers (AUDIT-PRODUCT F-2a).
-            A flat pattern exists to be CUT, so the step after seeing the blank is
-            sending it to a vendor — this writes the profile-only DXF cut path
-            directly, instead of the old route of authoring a drawing, exporting
-            it as DXF, and deleting the A4 border and title block by hand.
-
-            Here rather than in the Export group because a flat pattern is a
-            sheet-metal deliverable, not another format of the 3-D body: the
-            Export cells all write the solid, and dropping a 2-D cut path among
-            them would make that group mean two different things. It carries the
-            flat-pattern glyph for the same reason it carries that gate — same
-            subject, different verb, and the label says which.
-          */}
-          <ToolButton
-            icon={<VerbGlyph verb="flat_pattern" />}
-            showLabel
-            label="Flat DXF"
-            data-testid="export-flat-dxf"
-            aria-label={
-              canFlatPattern
-                ? "Flat DXF — download the flat pattern as a 1:1 DXF cut path (outline and fold lines only)"
-                : "Flat DXF — add a base flange first"
-            }
-            aria-busy={exportingFlatDxf}
-            caption={captionFor(
-              flatDxfReady,
-              exportingFlatDxf ? "Writing…" : "Add a base flange first",
-            )}
-            disabled={locked || !flatDxfReady}
-            onClick={onExportFlatDxf}
-          />
         </ToolGroup>
 
         {buildGroup}
 
-        <ToolGroup eyebrow="Inspect" labelPriority={LABEL_PRIORITY.inspect}>
+        <ToolGroup
+          eyebrow="Inspect"
+          labelPriority={LABEL_PRIORITY.inspect}
+          more={inspectMore}
+          moreTestId="inspect-more"
+          moreActive={sectionActive}
+        >
           <ToolButton
             icon={<VerbGlyph verb="measure" />}
             showLabel

@@ -88,8 +88,12 @@ export interface HoleFace {
   anchorId: string;
 }
 
-/** Which viewport pick the hole editor has armed: the face, or a point on it. */
-export type HolePickTarget = "face" | "point";
+/**
+ * Which viewport pick the hole editor has armed: the face, the (first) drill
+ * point on it, or MORE points — SolidWorks Hole Wizard positions, where every
+ * click on the face adds a hole and the pick stays armed until Enter or Esc.
+ */
+export type HolePickTarget = "face" | "point" | "add";
 
 /**
  * A face delivered from the viewport pick into the editor, tagged with a
@@ -105,6 +109,8 @@ export interface HoleFacePick {
 export interface HolePointPick {
   nonce: number;
   position: Vec3;
+  /** True when the point is ANOTHER hole (the `add` pick), not the first one. */
+  add?: boolean;
 }
 
 /** The editor's live face + position, mirrored up so the parent can draw the
@@ -113,6 +119,8 @@ export interface HolePointPick {
 export interface HolePreview {
   signature: PlanarFaceSignature | null;
   position: Vec3 | null;
+  /** The further drill points (world mm), drawn as their own crosshairs. */
+  extraPositions?: readonly Vec3[];
 }
 
 /**
@@ -131,6 +139,13 @@ export interface HoleForm {
    * what refuses to write a stale point (see {@link buildHoleParams}).
    */
   position: Vec3 | null;
+  /**
+   * Further drill points on the same face (world mm), each drilled with the
+   * same size, depth, type and thread: SolidWorks Hole Wizard positions. The
+   * first point is `position`; these are the rest, in the order they were
+   * placed. Empty for a one-point hole, which then stores no `extra_positions`.
+   */
+  extraPositions: Vec3[];
   /** Drill X in the face frame (see `./facePlacement`), as typed. */
   xInput: string;
   /** Drill Y in the face frame, as typed. */
@@ -215,15 +230,83 @@ export interface HoleForm {
 export function defaultHoleForm(
   seed: HoleFace | null | undefined,
   unit: LengthUnit,
+  remembered?: HoleSettings | null,
 ): HoleForm {
-  const form = emptyHoleForm();
+  const form =
+    remembered == null
+      ? emptyHoleForm()
+      : withHoleSettings(emptyHoleForm(), remembered, unit);
   return seed == null ? form : applyHoleFace(form, seed, unit);
+}
+
+/**
+ * What a new Hole takes from the last one written in this document session:
+ * the size, the depth and the type, as SolidWorks' Hole Wizard and Fusion's
+ * Hole dialog both reopen on the last hole you made. The placement is never
+ * remembered; it belongs to the face being drilled.
+ */
+export interface HoleSettings {
+  diameter_mm: number;
+  depth: HoleParams["depth"];
+  type?: HoleParams["type"];
+  thread?: HoleParams["thread"];
+}
+
+/** The settings a saved hole leaves behind for the next one. */
+export function holeSettingsOf(params: HoleParams): HoleSettings {
+  const settings: HoleSettings = {
+    diameter_mm: params.diameter_mm,
+    depth: params.depth,
+  };
+  if (params.type != null) settings.type = params.type;
+  if (params.thread != null) settings.thread = params.thread;
+  return settings;
+}
+
+/** Seed a fresh form's size, depth, type and thread from `settings`. */
+function withHoleSettings(
+  form: HoleForm,
+  settings: HoleSettings,
+  unit: LengthUnit,
+): HoleForm {
+  const type = settings.type;
+  const thread = settings.thread;
+  return {
+    ...form,
+    diameterInput: lengthInputValue(settings.diameter_mm, unit),
+    depthMode: settings.depth.kind === "blind" ? "blind" : "through_all",
+    depthInput:
+      settings.depth.kind === "blind"
+        ? lengthInputValue(settings.depth.depth_mm, unit)
+        : form.depthInput,
+    typeKind: type?.kind ?? "simple",
+    cboreDiameterInput:
+      type?.kind === "counterbore"
+        ? lengthInputValue(type.cbore_diameter_mm, unit)
+        : form.cboreDiameterInput,
+    cboreDepthInput:
+      type?.kind === "counterbore"
+        ? lengthInputValue(type.cbore_depth_mm, unit)
+        : form.cboreDepthInput,
+    csinkDiameterInput:
+      type?.kind === "countersink"
+        ? lengthInputValue(type.csink_diameter_mm, unit)
+        : form.csinkDiameterInput,
+    csinkAngleInput:
+      type?.kind === "countersink"
+        ? String(type.csink_angle_deg)
+        : form.csinkAngleInput,
+    tapped: thread != null,
+    threadNominalMm: thread?.nominal_diameter_mm ?? form.threadNominalMm,
+    threadPitchMm: thread?.pitch_mm ?? form.threadPitchMm,
+  };
 }
 
 function emptyHoleForm(): HoleForm {
   return {
     face: null,
     position: null,
+    extraPositions: [],
     xInput: "",
     yInput: "",
     diameterInput: "6",
@@ -262,6 +345,7 @@ export function formFromHoleParams(
       anchorId: params.face.feature_id,
     },
     position: params.position,
+    extraPositions: [...(params.extra_positions ?? [])],
     xInput: faceLocal
       ? storedLengthInput(faceX, unit)
       : lengthInputValue(point.x, unit),
@@ -332,8 +416,19 @@ export function applyHoleFace(
   face: HoleFace,
   unit: LengthUnit,
 ): HoleForm {
-  const next: HoleForm = { ...form, face };
   const previous = form.face;
+  // The further points ride with the face exactly as an authored first point
+  // does: same in-face X/Y, re-derived in the new face's frame.
+  const extraPositions =
+    previous === null
+      ? form.extraPositions
+      : form.extraPositions.map((p) =>
+          toWorldPoint(
+            faceFrame(face.signature),
+            toFacePoint(faceFrame(previous.signature), p),
+          ),
+        );
+  const next: HoleForm = { ...form, face, extraPositions };
   if (form.placementAuthored && previous !== null && form.position !== null) {
     // Carried through the FULL-PRECISION face point, not the rendered X/Y
     // strings: a re-pick of the same face must be a no-op on the position, and
@@ -362,6 +457,40 @@ export function applyHolePosition(
     position,
     unit,
   );
+}
+
+/** Add another drill point (the `add` pick). A repeat of a point is ignored. */
+export function addHolePosition(form: HoleForm, position: Vec3): HoleForm {
+  if (
+    samePoint(form.position, position) ||
+    form.extraPositions.some((p) => samePoint(p, position))
+  ) {
+    return form;
+  }
+  return {
+    ...form,
+    placementAuthored: true,
+    extraPositions: [...form.extraPositions, position],
+  };
+}
+
+/** Drop further point `index` (0 = the first of `extraPositions`). */
+export function removeHolePosition(form: HoleForm, index: number): HoleForm {
+  return {
+    ...form,
+    extraPositions: form.extraPositions.filter((_, i) => i !== index),
+  };
+}
+
+/** A further point as its face-frame X/Y, for the points list. */
+export function holePointLabel(
+  form: HoleForm,
+  position: Vec3,
+  unit: LengthUnit,
+): string {
+  if (form.face === null) return "";
+  const p = toFacePoint(faceFrame(form.face.signature), position);
+  return `X ${formatLength(p.x, unit)}, Y ${formatLength(p.y, unit)}`;
 }
 
 /**
@@ -767,6 +896,10 @@ export function buildHoleParams(
   };
   if (type !== undefined) params.type = type;
   if (thread !== undefined) params.thread = thread;
+  // Omitted for a one-point hole, so its bytes are what they always were.
+  if (form.extraPositions.length > 0) {
+    params.extra_positions = form.extraPositions.map((p) => ({ ...p }));
+  }
   if (form.faceLocal) {
     const exact = toFacePoint(faceFrame(form.face.signature), form.position);
     params.face_x_mm = faceCoordinate(

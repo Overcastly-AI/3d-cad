@@ -362,7 +362,25 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- APPEARANCE-RESTORE-UNDO: undoing a version restore brings back the old tree but keeps the restored colours (appearances are outside the history ring), and entries for bodies the old tree lacks stay listed (`versions.py:330`).
+- APPEARANCE-PRE-COLOUR-VERSION: restoring a version saved before appearances existed resets every body to grey; say so in the restore confirm.
+- SECTION-COPLANAR-CAP: Section view opens at offset 0; when a body face lies on that plane (any part sketched on XZ) the cap z-fights with the face. Open mid-body, or skip a coplanar cap.
+- FLAT-DXF-E2E: no e2e spec clicks Flat DXF (`export-flat-dxf`, now in Sheet metal ▾).
+- SECTION-EDGE-MATRIX: `edgeCutAway` (EdgePickOverlay.tsx) tests edges in scene space without the group's matrixWorld; correct only while that group has no transform.
+- FILLET-LOOP-RULE: a double-clicked loop is stored as its picked edges; it should be stored as a loop rule, as Fusion does, so a loop that gains an edge upstream is re-taken (next wave).
+- FILLET-RULE-PLANE-GAP: a picked face stands for every coplanar face on the body, even across a gap, which is more than Fusion takes.
+- FILLET-PREVIEW-STALE: the edge-preview highlights stay stale briefly after a tree change, until the new preview answers.
+- FILLET-RULES-FACE-PLANAR: a rule side takes planar faces only (the shared face-pick overlay); a cylindrical boss wall must be named through its feature.
+- FILLET-RULES-TANGENT-OFF: "Tangent chain" off cannot stop OCCT's own propagation along G1 edges (kink < 0.1 rad), so the preview shows those chained edges in the hover brass; a truly unchained blend needs a split edge.
+- FILLET-RULES-PATTERN: faces made by a pattern belong to the pattern, so "ribs x floor" misses patterned rib copies unless the pattern feature is named too.
+- FILLET-RULES-CARD-HEIGHT: at 1280x800 the rule section scrolls inside the card (two feature lists); a compact feature picker would keep the preview count above the fold.
 - TYPED-RECT-OVERCONSTRAINED: a typed closed profile (four sides of 20 at 90°) stores a length on the closing side on top of the closing coincident, so a plain typed rectangle solves but shows the over-constrained warning; skip the closing side's length when the close lands on the start point.
+- DRAFT-PREVIEW-INCLINED: the Draft ghost is drawn on the client from the pick mesh; it is exact for faces parallel to the pull and approximate for inclined ones (the kernel result can differ slightly).
+- DELETE-CASCADE: Delete on a feature with dependents only opens the panel that names them; the server refuses the delete, so "delete with dependents" needs server work.
+- HOLE-EXTRA-FORMULA: extra Hole drill points are clicked positions only; they take no X/Y fields or formulas, unlike the first point.
+- HOLE-EXTRA-EXPRESSION: extra Hole points are stored as fixed world points, so they do not follow an expression-driven change to the first point or the body.
+- SAVING-TAIL-EDITOR: a shortcut held during a save opens its editor when the save ends; if the evaluate is still in flight the new editor can show "Saving…" for a moment.
+- QA-SEL4-LOAD: qa-sel4-verify "draft: OTHER prefix" and "a click on a DIFFERENT face" time out at 60 s under load 16 on the base commit too (reachability sweeps); not caused by this branch.
 - TYPED-180-DRIFT: a typed 180° continuation of a slanted segment records no collinear/parallel, so it can drift when other dimensions change.
 - TYPED-ANGLE-HV: a relative typed angle that lands on an axis is stored as H/V, so editing the reference segment later doesn't carry the new line with it.
 - TAP-EDIT-SAFARI: `editsOnClick` reads `pointerType` on the click event; browsers that deliver click as a plain MouseEvent (older Safari) make a tap select only.
@@ -741,7 +759,6 @@ One line each. The founder triages weekly; most are closed without work.
 - QA-DRAWING-CENTRE-LINES (after QA-DRAWING-CENTRE-MARKS): a hole seen side-on gets no centre line (Fusion draws one along its axis); centre marks have no per-view off switch, because views carry no display options yet.
 - CENTRE-DIM-SECTION-VIEW: hole-centre dimensions refuse in section and flat-pattern views (`dimension_not_placeable`), because measurement knows no projection frame for them; arcs (slot ends) get no centre mark.
 - QA-FILLET-PICK-REFRAME (minor): the camera sometimes reframes on a fillet edge pick, so the next click picks the wrong edge.
-- QA-FILLET-DEFAULT-MODE: fillet opens in "By rule, all edges"; Fusion opens in edge-pick.
 - QA-SKETCH-PLANE-REFRAME: the sketch plane pick reframes before the click, so a face click aimed from the old view lands on a datum plane.
 - QA-SKETCH-ON-FACE-DATUM: sketching on a face adds a Plane1 datum and puts the sketch origin at the face centre, not the part origin.
 - QA-JOINT-PICK-LABELS: the joint picker labels fillet-arc centres "Hole centre", and overlapping markers from two parts take the topmost.
@@ -865,6 +882,9 @@ One line each. The founder triages weekly; most are closed without work.
 - HOLE-OWNER-NO-MULTIBODY-FIXTURE (HOLE-ACTIVE-BODY review): no stored tree fixture exercises the owner path (0 of 89 resolver calls on a multi-body part); only `test_hole_owner_body.py` covers it.
 - HOLE-SCOPE-PATTERN: a pattern or mirror of a scoped hole repeats the bore in the owner body only.
 - FILLET-SEVERAL-BODIES: a fillet whose edges span two bodies is refused; Fusion fillets each body.
+- MENU-DELETE-BEHIND: Delete/Backspace with a band menu open still deletes the selected feature behind it (undo restores it); PartPage's Delete key should stand down while a Flyout is open.
+- MENU-ESC-ALL-DISABLED: a Flyout whose rows are all disabled keeps focus on its trigger, so Escape goes to the page and the menu stays open (Inspect with no body).
+- FLAT-DXF-BUSY-HIDDEN: Flat DXF closes its menu on click, so "Writing flat DXF…" is only seen by reopening it.
 - TOOLBAR-ROVING-TABINDEX: every command-band button is its own Tab stop, so each Build tool pushes Export one stop further (36 with Wall and Deck; `export-reach.spec.ts` bound raised 34 -> 36). The WAI-ARIA toolbar pattern (one Tab stop per group, arrows within), as Fusion's ribbon does, would end this.
 - OPENING-DRAG: a door or window moves by its Offset field; Revit and Chief Architect also drag it along its wall in the viewport (and show temporary dimensions to the nearest opening).
 - OPENING-HOST-MISSING-PLUGIN: a door whose plugin a server lacks is not handed to its wall there, so the wall (if that server has `loft.wall`) re-expands without framing it.
@@ -916,3 +936,11 @@ One line each. The founder triages weekly; most are closed without work.
 - GEAR-LOFT-CUT-COST: the 24x ruled helical gear's 3.6-19 s is section count times host load; ~41 % OCCT's B-spline cut and ~27 % the final adaptive volume at VOLUME_EPS 1e-10 (not a bug; RESEARCH §15b).
 - SKETCH-DOF-PER-ENTITY (benchmark 2026-12): fully-defined ink is whole-sketch only (free = blue, DOF 0 = scribe white) because the solver reports total DOF; per-entity black/blue as in SolidWorks and Fusion needs per-entity freedom from the solver.
 - E2E-LOAD-TIMEOUTS: under load average ~20 some craft9c, fillet-chamfer and constraints specs time out in fixture setup or at `fillet-mode-pick`; traces show setup waits, not assertion failures.
+- APPEARANCE-PER-FACE (benchmark 2026-12): appearances are per body only; per-face colour (Fusion's face override) needs a face-name-keyed list on the wire and a face colour in the STEP writer.
+- APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.
+- APPEARANCE-ASSEMBLY-MIXED: an assembly instance takes a part's appearance only when its coloured bodies share one colour; mixed-colour multi-body parts and parts inside nested sub-assemblies draw grey, and assembly STEP export carries no colours.
+- APPEARANCE-UNDO: an appearance edit is outside the part history ring, so undo/redo neither reverts a colour nor restores one after undoing a version restore.
+- APPEARANCE-ORPHANS: an appearance whose body's creating feature is deleted stays stored (harmless, never drawn); nothing prunes it.
+- APPEARANCE-MULTIBODY-GREY: in the part viewport a multi-body part whose GLB cannot be partitioned per body draws every body grey rather than guess.
+- SECTION-CLIP-OVERLAYS: the section clips the model, pick marks, FaceTrace and the edge band, but the hover/pick edge highlight of an edge the plane crosses still draws its removed part, and surface-mark burial raycasts ignore the section.
+- E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.

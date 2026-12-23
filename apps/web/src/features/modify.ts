@@ -6,12 +6,15 @@
  * `../api/parts`.
  *
  * Both features round/bevel a set of edges chosen one of two ways (the
- * `SelectionMode`): "By rule" — the geometric `EdgeSelector` predicate ("All
- * edges" / one entry per world axis), the fast path for rounding everything;
- * or "Pick edges" — click-specific edges named by stage-1 signature refs
- * (topological naming §10), so an engineer rounds ONE edge and leaves its
- * neighbour sharp. The picked signatures live in the edge-pick store (shared
- * with the viewport overlay); the size stays in the editor's form.
+ * `SelectionMode`): "Pick edges" (the default, as in Fusion 360 and
+ * SolidWorks) — click-specific edges named by stage-1 signature refs
+ * (topological naming §10), extended along their tangent chain unless that is
+ * switched off; or "By rule" — Fusion's rule fillet (edges between features or
+ * faces, all edges of features, concave or convex only) or a geometric
+ * predicate (all edges, one entry per world axis). A rule is stored as the
+ * rule and re-resolved on every rebuild (FILLET-RULES). The picked signatures
+ * live in the edge-pick store (shared with the viewport overlay); the size and
+ * the rule stay in the editor's form.
  */
 import type { LengthUnit } from "@loft/design";
 
@@ -19,34 +22,137 @@ import type {
   ChamferParams,
   EdgeSelector,
   EdgeSignature,
+  FeatureResponse,
   FilletParams,
+  PlanarFaceSignature,
 } from "../api/parts";
 import { parsePositiveLengthMm } from "../units/length";
 import { pickedEdgesSelector } from "./edge";
+import { BODY_AFFECTING_FEATURE_TYPES, faceSubshapeRef } from "./face";
 import { storedLengthInput, storedLengthMm } from "./storedNumber";
 import { fieldBlocker } from "./submitBlocker";
 
-/** How the fillet/chamfer chooses its edges: a predicate, or clicked edges. */
+/** How the fillet/chamfer chooses its edges: clicked edges, or a rule. */
 export type SelectionMode = "rule" | "pick";
 
-/** The flat id for the ruled edge-selector cell (predicate + axis in one list). */
-export type EdgeSelectorId = "all_edges" | "axis_x" | "axis_y" | "axis_z";
+/**
+ * The flat id for the rule cell. `between` and `feature_edges` are Fusion's
+ * rule fillet (FILLET-RULES); the rest are the geometric predicates.
+ */
+export type EdgeSelectorId =
+  "between" | "feature_edges" | "all_edges" | "axis_x" | "axis_y" | "axis_z";
+
+/** Which corners a rule keeps (Fusion's Topology option). */
+export type EdgeConvexity = "all" | "concave" | "convex";
 
 export interface EdgeSelectorOption {
   id: EdgeSelectorId;
   label: string;
 }
 
-/** The predicate choices, in a stable order (whole body first, then per axis). */
+/** The rule choices, the feature-aware ones first (Fusion's order). */
 export const EDGE_SELECTORS: readonly EdgeSelectorOption[] = [
-  { id: "all_edges", label: "All edges" },
+  { id: "between", label: "Between features / faces" },
+  { id: "feature_edges", label: "All edges of features" },
+  { id: "all_edges", label: "All edges of the body" },
   { id: "axis_x", label: "Edges parallel to X" },
   { id: "axis_y", label: "Edges parallel to Y" },
   { id: "axis_z", label: "Edges parallel to Z" },
 ];
 
-/** The `EdgeSelector` param for a ruled-cell id. */
-export function edgeSelector(id: EdgeSelectorId): EdgeSelector {
+/** One side of a rule: whole features (by id) and picked planar faces. */
+export interface RuleSideForm {
+  features: string[];
+  faces: PlanarFaceSignature[];
+}
+
+/** The rule half of a fillet/chamfer form (FILLET-RULES). */
+export interface EdgeRuleForm {
+  /** `between`: the first set; `feature_edges`: the features whose edges. */
+  a: RuleSideForm;
+  /** `between` only: the second set. */
+  b: RuleSideForm;
+  convexity: EdgeConvexity;
+}
+
+/** A feature a rule side can name: its id and the tree's name for it. */
+export interface RuleCandidate {
+  id: string;
+  name: string;
+}
+
+/**
+ * The features a rule can name, in tree order: every body-affecting row
+ * before `beforeId` (the feature under edit), or the whole tree for a new one,
+ * that is built (not rolled back or suppressed).
+ */
+export function ruleCandidates(
+  features: readonly FeatureResponse[],
+  beforeId: string | null,
+): RuleCandidate[] {
+  const end =
+    beforeId === null ? -1 : features.findIndex((f) => f.id === beforeId);
+  const rows = end < 0 ? features : features.slice(0, end);
+  return rows.flatMap((row) =>
+    BODY_AFFECTING_FEATURE_TYPES.has(row.feature.type) &&
+    !row.rolled_back &&
+    !(row.feature.suppressed ?? false)
+      ? [{ id: row.id, name: row.name }]
+      : [],
+  );
+}
+
+/** An empty rule: nothing named yet, both corners. */
+export function emptyEdgeRule(): EdgeRuleForm {
+  return {
+    a: { features: [], faces: [] },
+    b: { features: [], faces: [] },
+    convexity: "all",
+  };
+}
+
+function sideEmpty(side: RuleSideForm): boolean {
+  return side.features.length === 0 && side.faces.length === 0;
+}
+
+/** The wire side for a form side (empty lists omitted; faces anchored). */
+function wireSide(side: RuleSideForm, anchor: string) {
+  return {
+    ...(side.features.length > 0
+      ? {
+          features: side.features.map((id) => ({
+            kind: "feature" as const,
+            feature_id: id,
+          })),
+        }
+      : {}),
+    ...(side.faces.length > 0
+      ? { faces: side.faces.map((sig) => faceSubshapeRef(anchor, sig)) }
+      : {}),
+  };
+}
+
+/** The form side for a stored wire side. */
+function formSide(side: {
+  features?: { feature_id: string }[];
+  faces?: { selector: { signature: PlanarFaceSignature } }[];
+}): RuleSideForm {
+  return {
+    features: (side.features ?? []).map((ref) => ref.feature_id),
+    faces: (side.faces ?? []).map((ref) => ref.selector.signature),
+  };
+}
+
+/**
+ * The rule selector for a rule-cell id, or null when the rule names nothing
+ * yet (a side with no feature and no face) or a face needs an anchor and
+ * there is no body.
+ */
+export function edgeSelector(
+  id: EdgeSelectorId,
+  rule: EdgeRuleForm = emptyEdgeRule(),
+  anchor: string | null = null,
+): EdgeSelector | null {
   switch (id) {
     case "all_edges":
       return { kind: "all_edges" };
@@ -56,27 +162,70 @@ export function edgeSelector(id: EdgeSelectorId): EdgeSelector {
       return { kind: "axis_parallel", axis: "Y" };
     case "axis_z":
       return { kind: "axis_parallel", axis: "Z" };
+    case "feature_edges":
+      if (sideEmpty(rule.a) || anchor === null) return null;
+      return {
+        kind: "feature_edges",
+        source: wireSide(rule.a, anchor),
+        convexity: rule.convexity,
+      };
+    case "between":
+      if (sideEmpty(rule.a) || sideEmpty(rule.b) || anchor === null) {
+        return null;
+      }
+      return {
+        kind: "between",
+        a: wireSide(rule.a, anchor),
+        b: wireSide(rule.b, anchor),
+        convexity: rule.convexity,
+      };
+  }
+}
+
+/** Seed the rule-cell id from an existing selector (edit path). */
+export function edgeSelectorId(selector: EdgeSelector): EdgeSelectorId {
+  switch (selector.kind) {
+    case "axis_parallel":
+      return selector.axis === "X"
+        ? "axis_x"
+        : selector.axis === "Y"
+          ? "axis_y"
+          : "axis_z";
+    case "between":
+    case "feature_edges":
+      return selector.kind;
+    default:
+      return "all_edges";
+  }
+}
+
+/** Seed the rule half of a form from an existing selector (edit path). */
+export function edgeRuleFromSelector(selector: EdgeSelector): EdgeRuleForm {
+  switch (selector.kind) {
+    case "between":
+      return {
+        a: formSide(selector.a),
+        b: formSide(selector.b),
+        convexity: selector.convexity ?? "all",
+      };
+    case "feature_edges":
+      return {
+        a: formSide(selector.source),
+        b: { features: [], faces: [] },
+        convexity: selector.convexity ?? "all",
+      };
+    default:
+      return emptyEdgeRule();
   }
 }
 
 /**
- * Seed the ruled-cell id from an existing selector (edit path).
- *
- * The backend added a `{ kind: "edges" }` picked-edge selector (topological
- * naming — click-specific fillet/chamfer). The in-viewport picker that AUTHORS
- * it is a follow-up UI slice; until it lands, a persisted picked selector has no
- * predicate-cell equivalent, so this predicate chooser falls back to `all_edges`
- * (forward-compat, not a data change — the stored selector is untouched).
+ * The tangent-chain flag of a stored selector: true only when a pick stored
+ * it. A pick stored before the flag existed reads false, and so builds back
+ * unchanged on a no-op Save.
  */
-export function edgeSelectorId(selector: EdgeSelector): EdgeSelectorId {
-  if (selector.kind === "axis_parallel") {
-    return selector.axis === "X"
-      ? "axis_x"
-      : selector.axis === "Y"
-        ? "axis_y"
-        : "axis_z";
-  }
-  return "all_edges";
+export function storedTangentChain(selector: EdgeSelector): boolean {
+  return selector.kind === "edges" ? (selector.tangent_chain ?? false) : false;
 }
 
 /**
@@ -88,21 +237,70 @@ export function parseSizeMm(input: string, unit: LengthUnit): number | null {
   return parsePositiveLengthMm(input, unit);
 }
 
+/** The selection half of a fillet/chamfer form (shared by both). */
+export interface EdgeSelectionForm {
+  mode: SelectionMode;
+  edges: EdgeSelectorId;
+  /** Pick mode: extend each pick along its tangent chain. Absent: on. */
+  tangentChain?: boolean;
+  /** Rule mode, `between` / `feature_edges`: what the rule names. */
+  rule?: EdgeRuleForm;
+}
+
 /**
- * The edge selector from an editor's mode + predicate + picked signatures, or
- * null when it cannot be built (pick mode with no body anchor or no picks). The
- * shared fillet/chamfer bridge between the form (mode + predicate) and the
- * edge-pick store (signatures).
+ * The edge selector from an editor's form + picked signatures, or null when it
+ * cannot be built (pick mode with no body anchor or no picks; a rule that
+ * names nothing yet). The shared fillet/chamfer bridge between the form and
+ * the edge-pick store (signatures).
  */
 export function buildEdgeSelector(
   mode: SelectionMode,
   predicate: EdgeSelectorId,
   picked: readonly EdgeSignature[],
   bodyFeatureId: string | null,
+  options: Pick<EdgeSelectionForm, "tangentChain" | "rule"> = {},
 ): EdgeSelector | null {
-  return mode === "pick"
-    ? pickedEdgesSelector(bodyFeatureId, picked)
-    : edgeSelector(predicate);
+  if (mode === "pick") {
+    const selector = pickedEdgesSelector(bodyFeatureId, picked);
+    if (selector === null || selector.kind !== "edges") return selector;
+    return (options.tangentChain ?? true)
+      ? { ...selector, tangent_chain: true }
+      : selector;
+  }
+  return edgeSelector(predicate, options.rule, bodyFeatureId);
+}
+
+/** {@link buildEdgeSelector} over a whole form. */
+export function selectorFromForm(
+  form: EdgeSelectionForm,
+  picked: readonly EdgeSignature[],
+  bodyFeatureId: string | null,
+): EdgeSelector | null {
+  return buildEdgeSelector(form.mode, form.edges, picked, bodyFeatureId, form);
+}
+
+/** The form's selection half seeded from a stored selector (edit path). */
+function selectionFromSelector(selector: EdgeSelector): EdgeSelectionForm {
+  return {
+    mode: selector.kind === "edges" ? "pick" : "rule",
+    edges: edgeSelectorId(selector),
+    tangentChain: storedTangentChain(selector),
+    rule: edgeRuleFromSelector(selector),
+  };
+}
+
+/**
+ * A new fillet/chamfer's selection: Pick edges, tangent chain on, as Fusion
+ * 360 and SolidWorks open (benchmark 2026-12, bracket note 10). A switch to
+ * "By rule" lands on "Between features / faces".
+ */
+function defaultSelection(): EdgeSelectionForm {
+  return {
+    mode: "pick",
+    edges: "between",
+    tangentChain: true,
+    rule: emptyEdgeRule(),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -114,17 +312,15 @@ export function buildEdgeSelector(
  * used in "rule" mode. The picked signatures live in the edge-pick store, not
  * here (the viewport overlay writes them), so the form stays serialisable.
  */
-export interface FilletForm {
+export interface FilletForm extends EdgeSelectionForm {
   radiusInput: string;
-  mode: SelectionMode;
-  edges: EdgeSelectorId;
   /** The params as STORED, when editing (a no-op Save sends them back). */
   stored?: FilletParams;
 }
 
-/** The default new-fillet form: a 2 mm round of every edge — the common break. */
+/** The default new-fillet form: a 2 mm round of the edges you pick. */
 export function defaultFilletForm(): FilletForm {
-  return { radiusInput: "2", mode: "rule", edges: "all_edges" };
+  return { radiusInput: "2", ...defaultSelection() };
 }
 
 /** Seed the form from an existing fillet feature for editing (in `unit`). */
@@ -134,8 +330,7 @@ export function formFromFilletParams(
 ): FilletForm {
   return {
     radiusInput: storedLengthInput(params.radius_mm, unit),
-    mode: params.edges.kind === "edges" ? "pick" : "rule",
-    edges: edgeSelectorId(params.edges),
+    ...selectionFromSelector(params.edges),
     stored: params,
   };
 }
@@ -173,7 +368,7 @@ export function buildFilletParams(
     parseSizeMm,
   );
   if (radius === null) return null;
-  const edges = buildEdgeSelector(form.mode, form.edges, picked, bodyFeatureId);
+  const edges = selectorFromForm(form, picked, bodyFeatureId);
   if (edges === null) return null;
   return { radius_mm: radius, edges };
 }
@@ -184,22 +379,20 @@ export function buildFilletParams(
  * same situation (REASON-GATE-1). `verb` is the operation in the user's words
  * ("round", "bevel"), which is the only part that legitimately differs.
  *
- * In "By rule" mode the predicate always resolves, so this is silent there.
+ * A predicate always resolves; a feature rule waits for what it names.
  */
 function edgeSelectorBlocker(
-  form: { mode: SelectionMode; edges: EdgeSelectorId },
+  form: EdgeSelectionForm,
   picked: readonly EdgeSignature[],
   bodyFeatureId: string | null,
   verb: string,
 ): string | null {
-  if (
-    buildEdgeSelector(form.mode, form.edges, picked, bodyFeatureId) !== null
-  ) {
-    return null;
-  }
-  return bodyFeatureId === null
-    ? "Add a body before picking edges."
-    : `Click one or more edges to ${verb}.`;
+  if (selectorFromForm(form, picked, bodyFeatureId) !== null) return null;
+  if (bodyFeatureId === null) return "Add a body before picking edges.";
+  if (form.mode === "pick") return `Click one or more edges to ${verb}.`;
+  return form.edges === "between"
+    ? "Choose what each side of the rule takes."
+    : `Choose the features whose edges to ${verb}.`;
 }
 
 /**
@@ -235,17 +428,15 @@ export function canSubmitFillet(
 // Chamfer
 // ---------------------------------------------------------------------------
 /** The editable chamfer form — the fillet twin (distance in place of radius). */
-export interface ChamferForm {
+export interface ChamferForm extends EdgeSelectionForm {
   distanceInput: string;
-  mode: SelectionMode;
-  edges: EdgeSelectorId;
   /** The params as STORED, when editing (a no-op Save sends them back). */
   stored?: ChamferParams;
 }
 
-/** The default new-chamfer form: a 1 mm bevel of every edge. */
+/** The default new-chamfer form: a 1 mm bevel of the edges you pick. */
 export function defaultChamferForm(): ChamferForm {
-  return { distanceInput: "1", mode: "rule", edges: "all_edges" };
+  return { distanceInput: "1", ...defaultSelection() };
 }
 
 /** Seed the form from an existing chamfer feature for editing (in `unit`). */
@@ -255,8 +446,7 @@ export function formFromChamferParams(
 ): ChamferForm {
   return {
     distanceInput: storedLengthInput(params.distance_mm, unit),
-    mode: params.edges.kind === "edges" ? "pick" : "rule",
-    edges: edgeSelectorId(params.edges),
+    ...selectionFromSelector(params.edges),
     stored: params,
   };
 }
@@ -295,7 +485,7 @@ export function buildChamferParams(
     parseSizeMm,
   );
   if (distance === null) return null;
-  const edges = buildEdgeSelector(form.mode, form.edges, picked, bodyFeatureId);
+  const edges = selectorFromForm(form, picked, bodyFeatureId);
   if (edges === null) return null;
   return { distance_mm: distance, edges };
 }

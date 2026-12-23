@@ -306,6 +306,7 @@ test("model a plate with a closed hem by clicking: base flange → hem → flat 
   //    default is the only way this spec exercises that rule at all (an override
   //    would test the number the spec itself chose — this spec used to override
   //    to 1 mm, which is why the defect below sailed past it for weeks).
+  await page.getByTestId("sheet-metal-more").click();
   await expect(page.getByTestId("new-hem")).toBeEnabled();
   await page.getByTestId("new-hem").click();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
@@ -395,6 +396,7 @@ test("a closed hem REFUSES an open-hem radius, names the fix, and the editor rec
   await page.goto(`/parts/${partId}`);
   await authorBaseFlange(page);
 
+  await page.getByTestId("sheet-metal-more").click();
   await page.getByTestId("new-hem").click();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
   await page.getByTestId("hem-override-radius").click();
@@ -470,6 +472,7 @@ test("repairing an orphaned hem never meets a silent disabled Save (HEM-1B)", as
   await authorBaseFlange(page);
 
   // A hem with NO overrides — exactly what the audit authored.
+  await page.getByTestId("sheet-metal-more").click();
   await page.getByTestId("new-hem").click();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
   await pickTopEdge(page, "x", 1);
@@ -630,6 +633,7 @@ test("the radius the hem editor suggests is one the evaluator accepts", async ({
   await page.goto(`/parts/${partId}`);
   await authorBaseFlange(page);
 
+  await page.getByTestId("sheet-metal-more").click();
   await page.getByTestId("new-hem").click();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
 
@@ -706,6 +710,7 @@ test("an OPEN hem is authorable by clicking, and leaves one gauge of air", async
   await page.goto(`/parts/${partId}`);
   await authorBaseFlange(page);
 
+  await page.getByTestId("sheet-metal-more").click();
   await page.getByTestId("new-hem").click();
   await expect(page.getByTestId("hem-editor")).toBeVisible();
   await expect(page.getByTestId("hem-fold-readout")).toHaveText(
@@ -787,6 +792,8 @@ test("model a tray with a relieved corner by clicking: two edge flanges → corn
   await expect(page.getByTestId("feature-row")).toHaveCount(4);
 
   // Corner relief references the two edge-flange FEATURES (not an edge pick).
+  // Corner relief lives in the Sheet metal ▾ menu (Draft took its row seat).
+  await page.getByTestId("sheet-metal-more").click();
   await expect(page.getByTestId("new-corner-relief")).toBeEnabled();
   await page.getByTestId("new-corner-relief").click();
   await expect(page.getByTestId("corner-relief-editor")).toBeVisible();
@@ -917,6 +924,7 @@ test.describe("small laptop (1280×800)", () => {
     await page.goto(`/parts/${partId}`);
     await authorBaseFlange(page);
 
+    await page.getByTestId("sheet-metal-more").click();
     await page.getByTestId("new-hem").click();
     await expect(page.getByTestId("hem-editor")).toBeVisible();
     await pickTopEdge(page, "x", 1);

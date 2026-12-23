@@ -101,6 +101,17 @@ def _every_slot_tree() -> list[dict[str, Any]]:
             {"edges": {"kind": "edges", "refs": [_edge(3)]}, "distance_mm": 1.0},
         ),
         _feature(
+            "fillet",
+            {
+                "edges": {
+                    "kind": "between",
+                    "a": {"features": [{"kind": "feature", "feature_id": ANCHOR}]},
+                    "b": {"faces": [_face(10)]},
+                },
+                "radius_mm": 1.0,
+            },
+        ),
+        _feature(
             "shell",
             {"thickness_mm": 1.0, "faces": {"kind": "faces", "refs": [_face(1)]}},
         ),
@@ -229,7 +240,7 @@ def test_the_walk_yields_exactly_the_subshape_refs_iter_feature_refs_yields() ->
         ]
         assert [id(r) for r in walked] == [id(r) for r in expected]
         total += len(walked)
-    assert total == 20
+    assert total == 21
 
 
 def test_every_pointer_lands_on_its_ref_in_the_stored_json() -> None:
@@ -282,6 +293,7 @@ _KNOWN_SLOTS = {
     ("SketchProjection", "edge"),
     ("CircularPatternParamsV1", "axis_ref"),
     ("ExtrudeParamsV1", "to_face"),
+    ("EdgeRuleSide", "faces"),
 }
 
 

@@ -105,6 +105,8 @@ export interface ProjectionWarning {
   readonly sentence: string;
   /** What a dismissal is remembered against (this feature, as it is now). */
   readonly key: string;
+  /** The notice's stamp. */
+  readonly label: string;
 }
 
 /** The notice's stamp. */
@@ -134,5 +136,37 @@ export function projectionWarning(
     feature.updated_at,
     sick.map((status) => `${status.entity}:${status.reason ?? ""}`).join(","),
   ].join("|");
-  return { sick: sick.length, total: statuses.length, sentence, key };
+  return {
+    sick: sick.length,
+    total: statuses.length,
+    sentence,
+    key,
+    label: PROJECTION_LOST_LABEL,
+  };
+}
+
+/** The stamp of a rule fillet/chamfer that took no edge (FILLET-RULES). */
+export const RULE_NO_EDGES_LABEL = "No edges";
+
+/**
+ * The warning a feature that BUILT carries, or null: a sketch's lost
+ * projection, or the kernel's own `FeatureResult.warning` (a rule fillet or
+ * chamfer that found no edge this rebuild, so the body passed through
+ * unchanged). Never silent, never an error: the tree goes on building.
+ */
+export function featureWarning(
+  feature: FeatureResponse,
+  result: FeatureResult | undefined,
+): ProjectionWarning | null {
+  const lost = projectionWarning(feature, result);
+  if (lost !== null || result?.status !== "ok") return lost;
+  const warning = result.warning;
+  if (warning == null) return null;
+  return {
+    sick: 0,
+    total: 0,
+    sentence: warning.message,
+    key: ["warning", feature.id, feature.updated_at, warning.code].join("|"),
+    label: RULE_NO_EDGES_LABEL,
+  };
 }

@@ -246,3 +246,47 @@ describe("Flyout menu — stays inside the frame", () => {
     restore();
   });
 });
+
+describe("Flyout — a toggle row (Section view under INSPECT ▾)", () => {
+  function renderToggle(checked: boolean) {
+    return render(
+      <Flyout
+        variant="eyebrow"
+        label="Inspect"
+        active={checked}
+        data-testid="inspect-more"
+        items={[
+          {
+            key: "section",
+            icon: <svg aria-hidden />,
+            label: "Section view",
+            checked,
+            "data-testid": "section-tool",
+            onSelect: () => undefined,
+          },
+        ]}
+      />,
+    );
+  }
+
+  it("is a menuitemcheckbox that says it is on, and arms the trigger", () => {
+    renderToggle(true);
+    const trigger = screen.getByTestId("inspect-more");
+    expect(trigger).toHaveAttribute("data-active", "true");
+    fireEvent.click(trigger);
+    const row = screen.getByTestId("section-tool");
+    expect(row).toHaveAttribute("role", "menuitemcheckbox");
+    expect(row).toHaveAttribute("aria-checked", "true");
+    expect(row).toHaveTextContent("On");
+  });
+
+  it("reads off when off", () => {
+    renderToggle(false);
+    const trigger = screen.getByTestId("inspect-more");
+    expect(trigger).not.toHaveAttribute("data-active");
+    fireEvent.click(trigger);
+    const row = screen.getByTestId("section-tool");
+    expect(row).toHaveAttribute("aria-checked", "false");
+    expect(row).not.toHaveTextContent("On");
+  });
+});

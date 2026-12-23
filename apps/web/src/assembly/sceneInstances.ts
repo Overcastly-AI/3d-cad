@@ -34,6 +34,8 @@ export interface SceneInputs {
   preview: (id: string) => Placement | null;
   byMeshId: ReadonlyMap<string, InstanceGeometry>;
   visibility: VisibilityState;
+  /** A part's appearance tint (APPEARANCE), or null for the default grey. */
+  tintOf?: (partDocumentId: string) => string | null;
 }
 
 export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
@@ -74,6 +76,7 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
           visibility,
           groupId: instance.id,
           patternCopy: part.copy === true,
+          tint: input.tintOf?.(part.partDocumentId) ?? null,
         });
       }
       return;
@@ -92,6 +95,7 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
       transform: placementToScene(placement),
       geometry: geometryOf(row),
       visibility,
+      tint: input.tintOf?.(instance.ref_document_id) ?? null,
     });
   });
   // Component pattern copies (ASM-A3) and mirror twins (ASM-MIRROR-COMPONENT):
@@ -117,6 +121,10 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
       visibility: visibilityModeOf(input.visibility, seed.id),
       groupId: seed.id,
       patternCopy: true,
+      tint:
+        seed.ref_document_kind === "part"
+          ? (input.tintOf?.(seed.ref_document_id) ?? null)
+          : null,
     });
   }
   return out;

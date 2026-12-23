@@ -76,11 +76,20 @@ test.describe("fillet authoring", () => {
     await filletAction.click();
 
     // The keyboard-first editor: the radius field is focused, defaults to 2,
-    // and the edge selector is the honest predicate cell (defaults to all edges).
+    // and edges are picked by default (FILLET-RULES); "By rule" offers the
+    // whole-body predicate this test rounds with.
     const editor = page.getByTestId("fillet-editor");
     await expect(editor).toBeVisible();
     await expect(page.getByTestId("fillet-radius")).toBeFocused();
-    await expect(page.getByTestId("fillet-edges")).toHaveValue("all_edges");
+    await expect(page.getByTestId("fillet-mode-pick")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await page.getByTestId("fillet-mode-rule").click();
+    await page.getByTestId("fillet-edges").selectOption("all_edges");
+    await expect(page.getByTestId("fillet-preview-count")).toHaveText(
+      "Will round 12 edges",
+    );
 
     // Round every edge with a 5 mm radius; Enter commits.
     await page.getByTestId("fillet-radius").fill("5");
@@ -124,7 +133,8 @@ test.describe("chamfer authoring", () => {
     const editor = page.getByTestId("chamfer-editor");
     await expect(editor).toBeVisible();
     await expect(page.getByTestId("chamfer-distance")).toBeFocused();
-    await expect(page.getByTestId("chamfer-edges")).toHaveValue("all_edges");
+    await page.getByTestId("chamfer-mode-rule").click();
+    await page.getByTestId("chamfer-edges").selectOption("all_edges");
 
     // A 2 mm bevel of every edge; Enter commits.
     await page.getByTestId("chamfer-distance").fill("2");

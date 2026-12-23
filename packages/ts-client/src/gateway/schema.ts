@@ -1295,6 +1295,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/geometry/edge-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edge Preview
+         * @description Proxy a stateless fillet/chamfer edge-selection preview to geometry.
+         *
+         *     Auth-protected and identity-free upstream, as the overlay proxy is. The
+         *     shared :class:`EdgePreviewRequest` DTO validates here; upstream envelopes
+         *     (``tree_overlay_failed``, ``edge_preview_failed``) are re-surfaced verbatim.
+         */
+        post: operations["edge_preview_api_v1_geometry_edge_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geometry/export": {
         parameters: {
             query?: never;
@@ -3196,6 +3220,54 @@ export interface components {
             radius_mm: number;
         };
         /**
+         * BetweenEdgesSelector
+         * @description BETWEEN FEATURES / FACES: every edge with one face in ``a`` and the
+         *     other in ``b``.
+         *
+         *     Fusion 360's rule fillet "Between faces/features" (ribs x floor, boss x
+         *     wall). Re-resolved each rebuild, so adding a rib adds its root edges.
+         */
+        BetweenEdgesSelector: {
+            /** @description First set (e.g. the rib features) */
+            a: components["schemas"]["EdgeRuleSide"];
+            /** @description Second set (e.g. the floor face) */
+            b: components["schemas"]["EdgeRuleSide"];
+            /**
+             * Convexity
+             * @description Keep only inside corners (concave: roots), only outside corners (convex: tops), or both (all). Tangent (smooth) edges are never taken. Absent reads all.
+             * @enum {string}
+             */
+            convexity?: "all" | "concave" | "convex";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "between";
+        };
+        /**
+         * BodyAppearance
+         * @description One body's appearance, keyed by the body's identity (multi-body §MB-0).
+         */
+        BodyAppearance: {
+            /**
+             * Base Feature Id
+             * Format: uuid
+             * @description Id of the feature (or plugin member) that created the body
+             */
+            base_feature_id: string;
+            /**
+             * Color
+             * @description The body's sRGB colour, '#rrggbb'. Stored for a named finish too, so a consumer (the STEP writer) needs no copy of the palette.
+             */
+            color: string;
+            /**
+             * Finish
+             * @description The named finish (how the body is shaded), or 'custom'
+             * @enum {string}
+             */
+            finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+        };
+        /**
          * BodyLumpInfo
          * @description Per-body lump count of an evaluated tree (docs/design/multi-body.md §MB-4).
          *
@@ -3573,7 +3645,7 @@ export interface components {
              * Edges
              * @description Which edges of the current body to bevel (geometric predicate, not topological naming — design §2.4; same selector union as fillet)
              */
-            edges: components["schemas"]["AllEdgesSelector"] | components["schemas"]["AxisParallelEdgesSelector"] | components["schemas"]["PickedEdgesSelector"];
+            edges: components["schemas"]["AllEdgesSelector"] | components["schemas"]["AxisParallelEdgesSelector"] | components["schemas"]["PickedEdgesSelector"] | components["schemas"]["FeatureEdgesSelector"] | components["schemas"]["BetweenEdgesSelector"];
         };
         /**
          * ChoiceInput
@@ -6552,6 +6624,71 @@ export interface components {
             mode: "edge_length";
         };
         /**
+         * EdgePreviewRequest
+         * @description Resolve *edges* on the last-good body of *tree*.
+         */
+        EdgePreviewRequest: {
+            /**
+             * Chamfer
+             * @description Read tangent chains with the chamfer builder (a chamfer dialog) rather than the fillet builder
+             * @default false
+             */
+            chamfer: boolean;
+            /**
+             * Edges
+             * @description The selector to preview
+             */
+            edges: components["schemas"]["AllEdgesSelector"] | components["schemas"]["AxisParallelEdgesSelector"] | components["schemas"]["PickedEdgesSelector"] | components["schemas"]["FeatureEdgesSelector"] | components["schemas"]["BetweenEdgesSelector"];
+            /** @description The feature tree whose last-good body the selector resolves against (the tree before the fillet/chamfer) */
+            tree: components["schemas"]["EvaluateTreeRequest"];
+        };
+        /**
+         * EdgePreviewResult
+         * @description The edges a selector takes, or why it takes none.
+         */
+        EdgePreviewResult: {
+            /**
+             * Edges
+             * @description Selected edges then chained ones, body.edges() order within each group
+             */
+            edges: components["schemas"]["PreviewEdge"][];
+            /**
+             * Error
+             * @description Why the selector cannot be resolved (a picked edge that no longer exists, a predicate that matches nothing): the message the feature's error would carry
+             */
+            error?: string | null;
+            /** @description Set when a RULE finds no edge (rule_no_edges): the same warning the feature would carry */
+            warning?: components["schemas"]["FeatureWarning"] | null;
+        };
+        /**
+         * EdgeRuleSide
+         * @description A set of faces a rule is about: the faces of whole features, plus
+         *     picked faces. The two are unioned.
+         *
+         *     ``features``: every face of the body that the per-face provenance gives to
+         *     one of these features (the faces the tree lights when the feature is
+         *     selected). Naming a pattern names its copies; name the seed feature too
+         *     for the original.
+         *
+         *     ``faces``: picked planar faces. A picked face stands for every face of
+         *     the body on the SAME plane, facing the same way, so a floor that later
+         *     ribs split into pieces is still the whole floor. Each is resolved as any
+         *     picked face is (history name first, then the signature tiers); when the
+         *     face itself is gone, its stored plane is used.
+         */
+        EdgeRuleSide: {
+            /**
+             * Faces
+             * @description Picked planar faces; each takes every face of the body on its plane (a floor split by ribs stays one floor).
+             */
+            faces?: components["schemas"]["SubshapeRef"][];
+            /**
+             * Features
+             * @description Earlier body-affecting features whose faces this side takes (per-face provenance).
+             */
+            features?: components["schemas"]["FeatureRef"][];
+        };
+        /**
          * EdgeSelectorV1
          * @description Stage-1 edge selector payload: the geometric signature alone (§3, §4).
          *
@@ -7740,6 +7877,29 @@ export interface components {
             error: components["schemas"]["FeatureDependencyConflictError"];
         };
         /**
+         * FeatureEdgesSelector
+         * @description ALL EDGES OF A FEATURE: every edge with at least one face in ``source``.
+         *
+         *     Fusion 360's rule fillet "All edges" of a selected feature, with the
+         *     concave/convex filter of its Topology option: ``concave`` rounds a rib's
+         *     roots, ``convex`` its top edges. Re-resolved each rebuild.
+         */
+        FeatureEdgesSelector: {
+            /**
+             * Convexity
+             * @description Keep only inside corners (concave: roots), only outside corners (convex: tops), or both (all). Tangent (smooth) edges are never taken. Absent reads all.
+             * @enum {string}
+             */
+            convexity?: "all" | "concave" | "convex";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "feature_edges";
+            /** @description The features/faces whose edges are taken */
+            source: components["schemas"]["EdgeRuleSide"];
+        };
+        /**
          * FeatureError
          * @description Why one feature failed to evaluate (§4.3).
          */
@@ -8006,6 +8166,8 @@ export interface components {
             status: "ok" | "error" | "skipped" | "suppressed";
             /** @description For an ok feature that names picked edges/faces: which tier re-found them on this rebuild. Null when the feature has no picked subshape reference (or did not evaluate ok). A worst_tier other than 'exact' means the feature rebuilt on a best-effort re-match - worth a dismissable warning, never a refusal. */
             subshape_resolution?: components["schemas"]["SubshapeResolutionSummary"] | null;
+            /** @description A non-fatal finding on an ok feature: today a fillet or chamfer RULE that found no edge on this rebuild and left the body unchanged (rule_no_edges). Absent when there is nothing to say. */
+            warning?: components["schemas"]["FeatureWarning"] | null;
         };
         /**
          * FeatureSuppressRequest
@@ -8077,6 +8239,23 @@ export interface components {
             name?: string | null;
         };
         /**
+         * FeatureWarning
+         * @description A non-fatal finding on an ``ok`` feature, for the tree and the dialog.
+         *
+         *     ``rule_no_edges``: a fillet/chamfer rule found no edge on this rebuild, so
+         *     the feature left the body unchanged. Expected after some edits (the ribs it
+         *     named were deleted), and never silent.
+         */
+        FeatureWarning: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "rule_no_edges";
+            /** Message */
+            message: string;
+        };
+        /**
          * FilletFeature
          * @description ``{"type": "fillet", "version": 1, "params": {...}}`` envelope.
          */
@@ -8121,7 +8300,7 @@ export interface components {
              * Edges
              * @description Which edges of the current body to round (geometric predicate, not topological naming — design §2.4)
              */
-            edges: components["schemas"]["AllEdgesSelector"] | components["schemas"]["AxisParallelEdgesSelector"] | components["schemas"]["PickedEdgesSelector"];
+            edges: components["schemas"]["AllEdgesSelector"] | components["schemas"]["AxisParallelEdgesSelector"] | components["schemas"]["PickedEdgesSelector"] | components["schemas"]["FeatureEdgesSelector"] | components["schemas"]["BetweenEdgesSelector"];
             /**
              * Radius Mm
              * @description Fillet radius (mm)
@@ -8748,6 +8927,11 @@ export interface components {
              * @description Hole diameter (mm)
              */
             diameter_mm: number;
+            /**
+             * Extra Positions
+             * @description Further drill points on the same face (SolidWorks Hole Wizard positions): world mm, each projected onto the face plane like `position`, each drilled with the same diameter, depth, type and thread. `null`/omitted is a single hole at `position`. Each point is checked on its own: a point off the body is `hole_off_body`
+             */
+            extra_positions?: components["schemas"]["Vec3"][] | null;
             /** @description Planar face of an earlier body-affecting feature to drill into (the SAME stage-1 signature reference the on_face datum uses) */
             face: components["schemas"]["SubshapeRef"];
             /**
@@ -11520,6 +11704,11 @@ export interface components {
          */
         PartResponse: {
             /**
+             * Appearances
+             * @description The bodies' appearances (APPEARANCE), one per body, keyed by the id of the feature or plugin member that created it. Empty when every body is drawn in the default grey. An entry naming a body the tree no longer makes is inert.
+             */
+            appearances?: components["schemas"]["BodyAppearance"][];
+            /**
              * Body Names
              * @description The user's body renames (BODY-NAMES), one per body, keyed by the id of the feature or plugin member that created it. Empty when no body was renamed. A rename naming a body the tree no longer makes is inert.
              */
@@ -11605,6 +11794,11 @@ export interface components {
          *     evaluate stops applying (see ``materials`` below).
          */
         PartUpdate: {
+            /**
+             * Appearances
+             * @description Replace the part's WHOLE set of body appearances (APPEARANCE): one finish and colour per body, keyed by the id of the feature or plugin member that created it. Omitted/null leaves them untouched; an empty list clears them back to the default grey. Display metadata only: the recorded evaluate stays current.
+             */
+            appearances?: components["schemas"]["BodyAppearance"][] | null;
             /**
              * Body Names
              * @description Replace the part's WHOLE set of body renames (BODY-NAMES): one name per body, keyed by the id of the feature or plugin member that created it. A rename wins over a member body's own name ('Front wall · Stud 3'). Omitted/null leaves them untouched; an empty list clears them. Display metadata only: the recorded evaluate stays current.
@@ -12008,14 +12202,19 @@ export interface components {
          * @description SPECIFIC picked edges, named by stage-1 :class:`EdgeSignature` refs.
          *
          *     The topological-naming variant (design §2.4/§10) — the "the edge I clicked"
-         *     selection the predicates (``all_edges`` / ``axis_parallel``) structurally
-         *     cannot express: an engineer rounds ONE edge and leaves its neighbour sharp.
-         *     Each ref is an :class:`EdgeSubshapeRef` carrying an :class:`EdgeSignature`
-         *     the geometry service resolves against the current body — nearest-within-
-         *     tolerance, exactly one or an honest error. At least one ref (``min_length=1``
-         *     — an empty picked-edge selection is a request-validation 422, never a silent
-         *     no-op). Added BESIDE the predicates (design §7.6), not replacing them:
-         *     ``all_edges``/``axis_parallel`` remain the right tool for SET selections.
+         *     selection the predicates structurally cannot express. Each ref is an
+         *     :class:`EdgeSubshapeRef` the geometry service resolves against the current
+         *     body — nearest-within-tolerance, exactly one or an honest error. At least
+         *     one ref (an empty pick is a request-validation 422, never a silent no-op).
+         *
+         *     ``tangent_chain`` extends every resolved pick along its tangent neighbours
+         *     (edges that continue it with no kink at a shared vertex) on EVERY rebuild,
+         *     so the chain is a rule: if an edit adds a tangent arc to the loop, the
+         *     fillet follows it. OCCT's blend propagates along a tangent chain whatever
+         *     the edge list says (ChFi3d), so ``false`` cannot stop a round at a tangent
+         *     vertex; what ``true`` adds is that the chain is IN the selection, which is
+         *     what the dialog previews and what the fillet's face names are built from.
+         *     Absent reads ``false``, so a persisted pick rebuilds exactly as before.
          */
         PickedEdgesSelector: {
             /**
@@ -12028,6 +12227,11 @@ export interface components {
              * @description The specific picked edges (>= 1, bounded by MAX_SELECTOR_REFS — work bound, audit G2), each a stage-1 EdgeSignature reference resolved against the current body
              */
             refs: components["schemas"]["EdgeSubshapeRef"][];
+            /**
+             * Tangent Chain
+             * @description Extend each picked edge along its tangent neighbours on every rebuild (SolidWorks' Tangent propagation, Fusion's Tangent chain). Absent reads false: the picked edges alone, as before.
+             */
+            tangent_chain?: boolean;
         };
         /**
          * PipeFeature
@@ -12591,6 +12795,27 @@ export interface components {
              * @description Client-chosen identity of this intent (e.g. one per open editor). Namespaced per user by the gateway, so one client can never cancel another's speculation.
              */
             ticket: string;
+        };
+        /**
+         * PreviewEdge
+         * @description One edge the selector takes, drawable.
+         */
+        PreviewEdge: {
+            /**
+             * Chained
+             * @description Not named by the selector, but rounded anyway: the blend carries the round along this edge's tangent chain
+             */
+            chained: boolean;
+            /**
+             * Index
+             * @description Transient body.edges() index (this tree)
+             */
+            index: number;
+            /**
+             * Polyline
+             * @description World-mm polyline at the tree's linear_deflection
+             */
+            polyline: components["schemas"]["Vec3"][];
         };
         /**
          * PriceBookEntry
@@ -18343,6 +18568,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvaluateDrawingViewsResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edge_preview_api_v1_geometry_edge_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EdgePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EdgePreviewResult"];
                 };
             };
             /** @description Validation Error */

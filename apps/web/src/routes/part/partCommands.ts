@@ -29,6 +29,10 @@ export interface PartCommandInput {
   bodyCount: number;
   openers: Partial<Record<PartVerbId, () => void>>;
   measure: () => void;
+  /** Toggle the section view (benchmark 2026-12, item 11). */
+  section?: () => void;
+  /** Open the Appearance panel. */
+  appearance?: () => void;
   parameters: () => void;
   saveVersion: () => void;
   view: (kind: ViewKind) => void;
@@ -129,6 +133,30 @@ export function partCommands(input: PartCommandInput): CommandEntry[] {
       unavailable: null,
       run: input.measure,
     },
+    ...(input.section === undefined
+      ? []
+      : [
+          {
+            id: "section",
+            label: "Section view",
+            group: "Inspect",
+            keywords: ["section analysis", "cut", "clip", "cross section"],
+            unavailable: input.hasBody ? null : "needs a body",
+            run: input.section,
+          },
+        ]),
+    ...(input.appearance === undefined
+      ? []
+      : [
+          {
+            id: "appearance",
+            label: "Appearance",
+            group: "Inspect",
+            keywords: ["colour", "color", "finish", "paint", "material look"],
+            unavailable: input.hasBody ? null : "needs a body",
+            run: input.appearance,
+          },
+        ]),
     {
       id: "parameters",
       label: "Parameters",

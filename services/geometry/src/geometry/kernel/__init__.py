@@ -426,6 +426,7 @@ def export_solid(
     *,
     twisted: bool = False,
     solid_names: Sequence[str | None] | None = None,
+    solid_colors: Sequence[str | None] | None = None,
 ) -> bytes:
     """Export an already-built solid in *fmt* — the shared format dispatch.
 
@@ -452,7 +453,8 @@ def export_solid(
 
     *solid_names* (STEP only, BODY-NAMES) names each solid of *shape*, in its
     ``solids()`` order: ``MANIFOLD_SOLID_BREP('Front wall · Stud 3')``. ``None``
-    names none, and the file is byte-identical to before.
+    names none, and the file is byte-identical to before. *solid_colors*
+    (STEP only, APPEARANCE) colours them the same way, ``#rrggbb``.
 
     ``twisted`` (the body comes from a tree with a twisted extrude) meshes the
     helicoidal flanks with a bounded cost before STL/GLB, and REFUSES a 3MF of
@@ -462,7 +464,9 @@ def export_solid(
     """
     match fmt:
         case "step":
-            return export_step_bytes(shape, name=name, solid_names=solid_names)
+            return export_step_bytes(
+                shape, name=name, solid_names=solid_names, solid_colors=solid_colors
+            )
         case "stl":
             if twisted:
                 mesh_helicoidal_faces(shape, linear_deflection, angular_deflection)

@@ -94,6 +94,8 @@ export interface HolePointOverlayProps {
   edges: readonly OverlayEdge[] | null;
   /** The current drill position (world mm), or null — drives the selected cue. */
   position: Vec3 | null;
+  /** Further drill points of the same hole (world mm), each a crosshair. */
+  extraPositions?: readonly Vec3[];
   /** True while the POINT pick is armed — the snap nodes are live. */
   armed: boolean;
   /** Echo a picked world-space point up as the drill position. */
@@ -120,6 +122,7 @@ export function HolePointOverlay({
   vertices,
   edges,
   position,
+  extraPositions,
   armed,
   onPick,
 }: HolePointOverlayProps) {
@@ -154,6 +157,7 @@ export function HolePointOverlay({
     vertices,
     edges,
     position,
+    extraPositions,
     armed,
     hoverPoint,
     placementHidden,
@@ -209,10 +213,12 @@ export function HolePointOverlay({
     const { frame } = placement;
     const r = armMm * 0.24;
     const out: number[] = [];
-    pushSegment(out, at(frame, position, -r, 0), at(frame, position, r, 0));
-    pushSegment(out, at(frame, position, 0, -r), at(frame, position, 0, r));
+    for (const point of [position, ...(extraPositions ?? [])]) {
+      pushSegment(out, at(frame, point, -r, 0), at(frame, point, r, 0));
+      pushSegment(out, at(frame, point, 0, -r), at(frame, point, 0, r));
+    }
     return Float32Array.from(out);
-  }, [placement, position, armMm]);
+  }, [placement, position, extraPositions, armMm]);
 
   /** The candidate crosshair under the cursor — smaller than the live one. */
   const hoverPositions = useMemo(() => {

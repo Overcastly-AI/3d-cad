@@ -667,6 +667,16 @@ POST_GEOMETRY_DRAWING_EVALUATE: Final = Operation(
     required_query=(),
 )
 
+POST_GEOMETRY_EDGE_PREVIEW: Final = Operation(
+    operation_id="edge_preview_api_v1_geometry_edge_preview_post",
+    method="POST",
+    path="/api/v1/geometry/edge-preview",
+    request_model="EdgePreviewRequest",
+    response_model="EdgePreviewResult",
+    path_params=(),
+    required_query=(),
+)
+
 POST_GEOMETRY_EXPORT: Final = Operation(
     operation_id="export_api_v1_geometry_export_post",
     method="POST",
@@ -1267,6 +1277,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "assembly_export_api_v1_geometry_assembly_export_post": POST_GEOMETRY_ASSEMBLY_EXPORT,
         "assembly_interference_api_v1_geometry_assembly_interference_post": POST_GEOMETRY_ASSEMBLY_INTERFERENCE,
         "drawing_evaluate_api_v1_geometry_drawing_evaluate_post": POST_GEOMETRY_DRAWING_EVALUATE,
+        "edge_preview_api_v1_geometry_edge_preview_post": POST_GEOMETRY_EDGE_PREVIEW,
         "export_api_v1_geometry_export_post": POST_GEOMETRY_EXPORT,
         "measure_api_v1_geometry_measure_post": POST_GEOMETRY_MEASURE,
         "fetch_mesh_api_v1_geometry_meshes__mesh_glb_id__get": GET_GEOMETRY_MESHES_MESH_GLB_ID,

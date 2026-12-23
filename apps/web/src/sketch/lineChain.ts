@@ -17,6 +17,7 @@
  * line): the press-drag-release gesture is a single segment, so the next drag
  * starts a fresh line rather than being joined to the last one.
  */
+import type { SketchConstraint } from "./constraints";
 import { X_AXIS_REFERENCE, type AngleReference } from "./drawDimensions";
 import type { Point2D } from "./plane";
 import type { SnapAnchor } from "./snap";
@@ -135,4 +136,69 @@ export function chainAngleReference(
     };
   }
   return X_AXIS_REFERENCE;
+}
+
+/**
+ * TYPED-RECT-OVERCONSTRAINED: the dimensions a typed CLOSING side would add
+ * on top of the coincident that closes the loop, removed.
+ *
+ * Typing the last side of a profile back onto its first corner joins it there
+ * with a coincident (TYPED-POLYLINE-UNJOINED). When every other side of the
+ * chain already carries a length and a direction, that coincident fixes the
+ * closing side completely, so its own typed length is a second statement of
+ * the same fact: four sides of 20 at 90 deg solved, but read OVER-CONSTRAINED.
+ * Fusion and SolidWorks leave the closing side undimensioned. Its direction
+ * goes too: a relative angle always, and a Horizontal / Vertical when another
+ * side already fixes the chain's rotation.
+ *
+ * A chain with a side that is NOT fully typed keeps the closing side's numbers,
+ * since they are then the only statement of that side.
+ */
+export function withoutRedundantClosing(
+  entities: readonly SketchEntity[],
+  constraints: readonly SketchConstraint[],
+  closingId: string,
+): SketchConstraint[] {
+  const closing = entities.find((e) => e.id === closingId);
+  if (closing === undefined || closing.kind !== "line") return [...constraints];
+  // Walk back from the closing side's start, joint by joint, to its end.
+  const joinedTo = (id: string, point: "start" | "end") =>
+    constraints.flatMap((c) => {
+      if (c.kind !== "coincident") return [];
+      if (c.a.entity === id && c.a.point === point) return [c.b];
+      if (c.b.entity === id && c.b.point === point) return [c.a];
+      return [];
+    });
+  const chain: string[] = [];
+  let at = closingId;
+  for (let guard = 0; guard <= entities.length; guard += 1) {
+    const previous = joinedTo(at, "start").find((ref) => ref.point === "end");
+    if (previous === undefined) return [...constraints];
+    if (previous.entity === closingId) break;
+    if (chain.includes(previous.entity)) return [...constraints];
+    chain.push(previous.entity);
+    at = previous.entity;
+  }
+  if (chain.length < 2) return [...constraints];
+  const has = (id: string, kinds: readonly string[]) =>
+    constraints.some(
+      (c) =>
+        kinds.includes(c.kind) &&
+        (("entity" in c && c.entity === id) ||
+          (c.kind === "angle" && (c.a === id || c.b === id))),
+    );
+  const determined = chain.every(
+    (id) =>
+      has(id, ["distance"]) && has(id, ["horizontal", "vertical", "angle"]),
+  );
+  if (!determined) return [...constraints];
+  const rotationFixed = chain.some((id) => has(id, ["horizontal", "vertical"]));
+  return constraints.filter((c) => {
+    if (c.kind === "distance") return c.entity !== closingId;
+    if (c.kind === "angle") return c.a !== closingId && c.b !== closingId;
+    if (c.kind === "horizontal" || c.kind === "vertical") {
+      return !(rotationFixed && c.entity === closingId);
+    }
+    return true;
+  });
 }

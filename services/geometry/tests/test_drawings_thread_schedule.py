@@ -297,3 +297,14 @@ def test_route_stamps_the_thread_on_the_downloaded_artifact() -> None:
     assert b"M10x1.5" in response.content, (
         "the tapped designation did not reach the downloaded SVG — the route dropped it"
     )
+
+
+def test_a_multi_point_hole_counts_each_point() -> None:
+    """A tapped Hole with three positions is three tapped holes on the print."""
+    tree = _tapped_tree()
+    entry, params = _tapped_hole(6.0, 1.0, 8.0)
+    extra = [params.position.model_copy(update={"x": x}) for x in (16.0, 24.0)]
+    assert isinstance(entry.feature, HoleFeature)
+    entry.feature.params = params.model_copy(update={"extra_positions": extra})
+    rows = thread_schedule_rows([*tree.features, entry])
+    assert {r.designation: r.quantity for r in rows}["M6x1"] == 3

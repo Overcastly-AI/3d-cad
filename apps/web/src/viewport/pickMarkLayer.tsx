@@ -62,7 +62,7 @@
 import { type CSSProperties, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Vector3 } from "three";
-import type { Object3D } from "three";
+import type { Object3D, Plane } from "three";
 import type { RootState, RootStore } from "@react-three/fiber";
 
 import {
@@ -72,6 +72,7 @@ import {
   type ScreenPoint,
   slotTransform,
 } from "./pickMarkProjection";
+import { currentSectionClip, isRemoved } from "./sectionView";
 
 /**
  * How far a mark must move on screen before its transform is rewritten, in CSS
@@ -198,6 +199,8 @@ export class PickMarkLayer {
   private slots: PickMarkSlot[] = [];
   private renderQueued = false;
   private disposed = false;
+  /** The section view's clip plane for this pass, or null (`readCamera`). */
+  private clip: Plane | null = null;
   /** Slots whose element has just committed and has never been positioned. */
   private pendingPlacement: PickMarkSlot[] = [];
   private placeQueued = false;
@@ -314,6 +317,7 @@ export class PickMarkLayer {
 
   /** The camera facts every mark in a pass shares. Hoisted once per pass. */
   private readCamera(state: RootState): void {
+    this.clip = currentSectionClip();
     state.camera.updateMatrixWorld();
     cameraPos.setFromMatrixPosition(state.camera.matrixWorld);
     state.camera.getWorldDirection(cameraDir);
@@ -339,9 +343,17 @@ export class PickMarkLayer {
       screen,
     );
 
+    // A mark whose anchor the section view cut away is hidden, not merely
+    // drawn buried: what the section removed is not pickable (Fusion,
+    // SolidWorks). Decided before the unmoved-mark early return, so turning
+    // the section on or sliding it re-decides a still mark.
+    const visible =
+      !isBehindCamera(worldPos, cameraPos, cameraDir, scratch) &&
+      (this.clip === null || !isRemoved(this.clip, worldPos));
     const zoom = state.camera.zoom;
     if (
       slot.placed &&
+      visible === slot.visible &&
       Math.abs(slot.lastZoom - zoom) <= EPS &&
       Math.abs(slot.lastX - screen.x) <= EPS &&
       Math.abs(slot.lastY - screen.y) <= EPS
@@ -349,7 +361,6 @@ export class PickMarkLayer {
       return;
     }
 
-    const visible = !isBehindCamera(worldPos, cameraPos, cameraDir, scratch);
     if (visible !== slot.visible || !slot.placed) {
       slot.visible = visible;
       el.style.display = visible ? "block" : "none";

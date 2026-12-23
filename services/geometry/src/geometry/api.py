@@ -33,6 +33,7 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Response
+from loft_wire.appearances import solid_colors
 
 # Media types, filename rule, and the shared OpenAPI responses blocks live in
 # py-kit (single source of truth, shared with the gateway proxy).
@@ -64,6 +65,7 @@ from loft_wire.drawings import (
     artifact_filename,
     flat_pattern_filename,
 )
+from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult
 from loft_wire.features import (
     EvaluateTreeRequest,
     EvaluateTreeResult,
@@ -141,6 +143,7 @@ from geometry.drawings import (
     serialize_svg,
     thread_schedule_rows,
 )
+from geometry.edge_preview import evaluate_edge_preview
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
 from geometry.features.evaluate import tree_has_twist
@@ -911,6 +914,26 @@ def overlay(request: OverlayRequest) -> OverlayResult:
     return evaluate_overlay(request)
 
 
+@router.post(
+    "/edge-preview",
+    tags=["geometry"],
+    dependencies=[ADMISSION_CONTROL],
+)
+def edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
+    """The edges a fillet/chamfer selector takes, before Apply.
+
+    **Stateless**: recomputes ``request.tree`` and resolves ``request.edges`` on
+    its last-good body exactly as the fillet/chamfer evaluators do (same
+    resolver, same per-face feature attribution, same face names), returning
+    each edge's transient ``body.edges()`` index and polyline. Edges the blend
+    adds along a tangent chain come back marked ``chained``. A selector that
+    cannot be resolved is a 200 with ``error``; a rule that finds nothing a 200
+    with the feature's ``rule_no_edges`` warning. See
+    :mod:`loft_wire.edge_preview`.
+    """
+    return evaluate_edge_preview(request)
+
+
 _SketchEdit = Callable[[list[SketchEntity], str, Point2D], list[SketchEntity]]
 
 
@@ -1179,6 +1202,14 @@ def export_tree(request: ExportTreeRequest) -> Response:
                     for body in evaluation.result.bodies
                 ],
                 request.body_names,
+            ),
+            # APPEARANCE: each body's colour on its solids, the same way.
+            solid_colors=solid_colors(
+                [
+                    (body.base_feature_id, body.lumps)
+                    for body in evaluation.result.bodies
+                ],
+                request.appearances,
             ),
         )
     except (MeshExportNotManifoldError, MeshExportTooDenseError) as exc:

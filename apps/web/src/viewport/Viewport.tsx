@@ -85,8 +85,8 @@ import {
 } from "./viewCommands";
 
 import {
-  BOOT_CAMERA_POSITION,
   CAMERA_FOV_DEG,
+  CANVAS_PROPS,
   EMPTY_RADIUS,
   FIT_FACTOR,
   ISO_DIR,
@@ -1634,13 +1634,7 @@ export function Viewport({
         background: `radial-gradient(120% 85% at 50% 30%, ${viewport.atmosphere.horizon} 0%, ${viewport.background} 55%, ${viewport.atmosphere.abyss} 100%)`,
       }}
     >
-      <Canvas
-        className="!absolute inset-0"
-        frameloop="demand"
-        dpr={[1, 2]}
-        gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
-        camera={{ fov: CAMERA_FOV_DEG, position: BOOT_CAMERA_POSITION }}
-      >
+      <Canvas className="!absolute inset-0" {...CANVAS_PROPS}>
         <RenderProbe />
         {groundGrid ? (
           <AdaptiveGrid

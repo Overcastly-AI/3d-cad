@@ -342,6 +342,12 @@ test("a closed profile typed point by point is joined at every corner (TYPED-POL
     constraints.filter((c) => c.kind === "coincident"),
     JSON.stringify(constraints),
   ).toHaveLength(4);
+  // ...and the closing side's length is not said twice: the coincident fixes
+  // it (TYPED-RECT-OVERCONSTRAINED), so three lengths, not four.
+  expect(
+    constraints.filter((c) => c.kind === "distance"),
+    JSON.stringify(constraints),
+  ).toHaveLength(3);
 });
 
 /**

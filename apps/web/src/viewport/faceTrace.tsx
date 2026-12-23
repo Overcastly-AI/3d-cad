@@ -39,6 +39,7 @@ import { DoubleSide, LineBasicMaterial } from "three";
 import type { BufferGeometry, EdgesGeometry } from "three";
 
 import { subsetEdges, subsetSurface } from "./glbGeometry";
+import { useSectionClip } from "./sectionView";
 
 export interface FaceTraceProps {
   /** The body's mesh — the SAME partitioned geometry the pick raycasts. */
@@ -81,6 +82,10 @@ export function FaceTrace({
   fill = false,
 }: FaceTraceProps) {
   const color = selected ? viewport.facePick.selected : viewport.hover;
+  // SECTION VIEW: the trace is clipped with the body, so a face the section
+  // cut through traces only its kept part and a removed face traces nothing.
+  const clip = useSectionClip();
+  const clippingPlanes = useMemo(() => (clip === null ? [] : [clip]), [clip]);
   const empty =
     geometry === null || faceOrdinals === null || faceOrdinals.size === 0;
 
@@ -120,6 +125,10 @@ export function FaceTrace({
   useEffect(() => {
     xrayMaterial.color.set(color);
   }, [xrayMaterial, color]);
+  useEffect(() => {
+    xrayMaterial.clippingPlanes = clippingPlanes;
+    xrayMaterial.needsUpdate = true;
+  }, [xrayMaterial, clippingPlanes]);
 
   const points = useMemo(() => tracePoints(edges), [edges]);
 
@@ -151,6 +160,7 @@ export function FaceTrace({
               transparent
               opacity={viewport.facePick.hoverEdgeXrayOpacity}
               side={DoubleSide}
+              clippingPlanes={clippingPlanes}
               depthTest={false}
               depthWrite={false}
               toneMapped={false}
@@ -166,6 +176,7 @@ export function FaceTrace({
                   : viewport.facePick.hoverOpacity
               }
               side={DoubleSide}
+              clippingPlanes={clippingPlanes}
               depthWrite={false}
               toneMapped={false}
               polygonOffset
@@ -183,6 +194,7 @@ export function FaceTrace({
         lineWidth={viewport.facePick.hoverEdgeWidthPx}
         toneMapped={false}
         depthWrite={false}
+        clippingPlanes={clippingPlanes}
         polygonOffset
         polygonOffsetFactor={-4}
         polygonOffsetUnits={-4}
