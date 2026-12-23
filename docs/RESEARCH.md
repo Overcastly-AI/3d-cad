@@ -4717,14 +4717,30 @@ Code: `geometry.kernel.rib`.
   first other web of the feature, whichever is nearer, and only where it
   carries on a piece already kept, so it cannot appear in the next compartment.
   Corners are mitred; crossings and branches merge.
+- **Ends drawn on another web.** A square end is wrong there at any slant: one
+  corner stops short and the other pokes through. The end is pulled back clear
+  of the web it lands on and grown again to its near face
+  (`geometry.kernel.web_joints` finds how far back, by sampling; the kernel
+  does the trimming). When two ends lie in each other's webs, the one drawn on
+  the other's line lands and the other runs on. A one-sided corner that turns
+  by more than a right angle toward its thickness ends along the other line.
+  What cannot close (an end on the corner of another web, a line shorter than
+  its joint, two webs meeting along an edge) is refused: the finished tool must
+  have exactly two faces at every edge.
+- **Cost.** An end is cut by the body, then by the other webs nearest first,
+  each only if its box reaches what is left. CPU for a lattice in a tray, before
+  and after: 15 lines 23 s and 1.9 s, 25 lines 135 s and 3.5 s, 50 lines over
+  20 min (stopped) and 27 s. One rib takes at most 40 lines (12 s), well inside
+  the gateway's 90 s.
 - **Which way it grows** is read from the geometry, never from the order the
   line was drawn in: a chain is taken towards sketch +x (+y when upright), a
   rib grows to its right (sketch -y for a level line), a web against the
   sketch's normal. `flip` reverses. `one_side` is the sketch normal's side of a
   rib and the left (+y) side of a web.
 - **Refusals** (the body is left as it was): `rib_line_closed`,
-  `rib_line_unsupported`, `rib_ends_open` (an end or the depth runs past the
-  body), `rib_misses_body`, `rib_no_room`, `no_prior_body`.
+  `rib_line_unsupported`, `rib_too_many_lines`, `rib_ends_open` (an end runs
+  past the body), `rib_opening` (a web would run out through a hole in the floor
+  or a window), `rib_misses_body`, `rib_no_room`, `no_prior_body`.
 - **The join is checked.** The fused volume must be body + rib. The fast
   integrator is off by about 1 mm^3 on bodies with B-spline blends, so a miss
   is asked again with the exact one before it is refused.

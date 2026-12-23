@@ -472,7 +472,7 @@ def test_a_rib_does_not_leave_through_a_window() -> None:
     """A slot in both end walls at the web's line: refused, not poured out."""
     window = _rect("w", 25, 5, 35, 15)
     web = _web_features([line("e2", (20, 30), (60, 30))])
-    assert _error(_tray(window, *web)) == "rib_ends_open"
+    assert _error(_tray(window, *web)) == "rib_opening"
 
 
 @pytest.mark.parametrize("end", [40.0, 60.0])
@@ -486,7 +486,7 @@ def test_a_rib_does_not_pass_a_window_into_the_next_compartment(end: float) -> N
         _extrude(10, 9, 20.0, operation="cut"),
     ]
     web = _web_features([line("e2", (20, 30), (end, 30))])
-    assert _error(_tray(None, *divider, *slot, *web)) == "rib_ends_open"
+    assert _error(_tray(None, *divider, *slot, *web)) == "rib_opening"
 
 
 # --- the features around it -----------------------------------------------------------
@@ -580,6 +580,48 @@ def test_a_rib_follows_the_wall_it_was_grown_to() -> None:
     assert names[0] == names[1]
     ours = {n for n in names[0] if n.startswith(fid(22))}
     assert ours == {f"{fid(22)}:{role}" for role in ("top", "left:e1", "right:e1")}
+
+
+def test_a_fillet_and_a_sketch_on_the_rib_survive_an_edit() -> None:
+    """A round on the web's feet and a boss sketched on the web's top face, on a
+    tray that then grows from 60 to 70 deep, the web with it."""
+
+    def tree(depth: float) -> list[Any]:
+        features = _web([ACROSS])
+        features[0]["feature"]["params"]["entities"] = _rect("o", 0, 0, 100, depth)
+        features[3]["feature"]["params"]["entities"] = _rect("i", 2, 2, 98, depth - 2)
+        return features
+
+    # What a click on the web's top sends, at depth 60: 2 x 56 at z = 20.
+    signature = {
+        "subshape_type": "face",
+        "surface": "plane",
+        "normal": {"x": 0.0, "y": 0.0, "z": 1.0},
+        "centroid": {"x": 30.0, "y": 30.0, "z": 20.0},
+        "area_mm2": 112.0,
+    }
+    face = {
+        "kind": "subshape",
+        "feature_id": fid(22),
+        "subshape_type": "face",
+        "selector": {"selector_version": 1, "signature": signature},
+    }
+    datum = {"kind": "on_face", "face": face}
+    after = [
+        _rule_fillet(23, 22, 5, 1.0),
+        pb.feature(24, {"type": "datum", "version": 1, "params": datum}),
+        # 1 x 1 about the face's own origin, its middle.
+        _sketch_on(25, 24, _rect("b", -0.5, -0.5, 0.5, 0.5)),
+        _extrude(26, 25, 3.0),
+    ]
+    for depth in (60.0, 70.0):
+        bare = _volume(tree(depth))
+        filleted = _volume([*tree(depth), after[0]])
+        # Two feet along the floor and four up the walls, of 1 mm radius. They
+        # meet in four corners, each within a 1 mm cube.
+        roots = (2 * (depth - 6) + 4 * 17) * (1 - math.pi / 4)
+        assert roots < filleted - bare < roots + 4
+        assert _volume([*tree(depth), *after]) == pytest.approx(filleted + 3, abs=1e-6)
 
 
 def test_a_resumed_rebuild_is_the_cold_one() -> None:

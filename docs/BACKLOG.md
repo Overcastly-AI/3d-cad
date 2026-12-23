@@ -372,11 +372,14 @@ One line each. The founder triages weekly; most are closed without work.
 - FILLET-PREVIEW-STALE: the edge-preview highlights stay stale briefly after a tree change, until the new preview answers.
 - FILLET-RULES-FACE-PLANAR: a rule side takes planar faces only (the shared face-pick overlay); a cylindrical boss wall must be named through its feature.
 - FILLET-RULES-TANGENT-OFF: "Tangent chain" off cannot stop OCCT's own propagation along G1 edges (kink < 0.1 rad), so the preview shows those chained edges in the hover brass; a truly unchained blend needs a split edge.
-- RIB-DRAFT: Rib and Web have no draft angle (Fusion and SolidWorks offer one); a drafted slab needs a taper that survives mitred corners and curved lines. Draft the rib's faces afterwards.
+- RIB-DRAFT: Rib and Web have no draft angle (Fusion and SolidWorks offer one); a drafted slab needs a taper that survives mitred corners and curved lines. Draft the rib's faces afterwards. Likely the next step.
 - RIB-WEB-SPLINE: a Web refuses a spline line (`rib_line_unsupported`); its offset sides are not exact. A Rib takes one.
 - RIB-CURVE-PICK: a rib uses every line of its sketch; Fusion lets you pick some of them.
 - RIB-ACTIVE-BODY: a rib joins the active body only, not a chosen one.
 - RIB-PATTERN-REGROW: a patterned rib repeats the trimmed rib as built and does not re-grow to the walls at each copy (Onshape's "reapply").
+- RIB-BOSS-HOLE: a web line drawn to the centre of a boss with a blind screw hole also fills a strip across the hole. Kept literal for now: the preview shows it, and the hole can be placed after the web.
+- RIB-WIDE-SLOT: a web wider than a top-open slot in a divider passes through and fills the next compartment.
+- RIB-TANGENT-BOSS: a web tangent to a round boss leaves a line-contact edge.
 - SHELL-FILLETED-BYTES: an open box with its bottom edges filleted first and shelled after keeps its faces but not its edge order between processes (kernel/shell.py documents it); shell first, then round the inside.
 - FILLET-RULES-PATTERN: faces made by a pattern belong to the pattern, so "ribs x floor" misses patterned rib copies unless the pattern feature is named too.
 - FILLET-RULES-CARD-HEIGHT: at 1280x800 the rule section scrolls inside the card (two feature lists); a compact feature picker would keep the preview count above the fold.
