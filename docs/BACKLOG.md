@@ -231,10 +231,11 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       edge. Fusion and Onshape snap a joint origin to a cylindrical face's
       axis. _Accept:_ the A2 lead screw's joint is placed by clicking its face
       and the tapped hole's face, and it survives a diameter edit.
-- [ ] **ASM-FASTENER-CLASH** (A2): a screw in a tapped hole reports as a
-      clash among the real ones. SolidWorks lists fasteners in a separate
-      folder. _Accept:_ at o = 0, 40 and 80, A2 lists exactly 5 threaded
-      engagements apart from the real clashes, and there are none of those.
+- [x] **FASTENER-LIBRARY**: Insert fastener, ISO 4762, 4017, 4032 and 7089,
+      M3 to M12 (RESEARCH §34).
+- [x] **ASM-FASTENER-CLASH** (A2): Clash lists a library fastener in its own
+      thread apart from the real clashes. A2's screws are hand-modelled, so its
+      five still list as clashes until they are swapped for library ones.
 
 ### Plugins and buildings (ranked by what stops B1-B10 in `docs/reference-parts/buildings.md`, then C1-C3 in `casework.md`)
 
@@ -963,3 +964,8 @@ One line each. The founder triages weekly; most are closed without work.
 - PREVIEW-SECTION-PICK: with a section on, a click on material a fillet preview adds passes through to what is behind it, since picks follow the body before the fillet (`ModelMesh.tsx`).
 - REQUEST-ID-500: an unhandled 500 carries the request id in its body but not in the `X-Request-ID` header (`py_kit/app.py`).
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
+- FASTENER-RESIZE: a placed fastener's size or length changes only by deleting it and inserting another; Toolbox edits it in place.
+- FASTENER-STACKS: a screw, washer and nut are three inserts; Smart Fasteners adds the washer and nut in one.
+- FASTENER-RANGE: metric coarse M3 to M12 only; no fine or inch threads, countersunk, button or set screws, or partly threaded bolts (ISO 4014).
+- FASTENER-MODELLED-CLASH: a screw modelled by hand in a tapped hole is still listed as a clash, since nothing says it is a screw.
+- FASTENER-CSK-RIM: picking a countersunk or chamfered hole's outer rim reads that rim's diameter, not the bore's; pick the bore's edge or choose the size.

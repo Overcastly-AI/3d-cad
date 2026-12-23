@@ -1383,7 +1383,7 @@ export function AssemblyPage() {
               clashingInstanceIds={clashIds.measured}
               unverifiedInstanceIds={clashIds.unverifiedOnly}
               onPoseDrawn={onPoseDrawn}
-              bodiesPickable={movingId === null}
+              bodiesPickable={movingId === null && !fastening}
               onBodyPress={handles.onBodyPress}
             />
             <FastenerPreviewLayer fasteners={fasteners.previewed} />

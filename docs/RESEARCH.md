@@ -4800,3 +4800,49 @@ skip I, O, Q (ASME Y14.3).
   free letter in sheet order, and the next save of the drawing stores it, so
   deleting a section never re-letters an issued sheet.
 - An auto-placed section avoids the title block like any view.
+
+## 34. Fastener library (FASTENER-LIBRARY, ASM-FASTENER-CLASH)
+
+**Problem.** Benchmark 2026-12, "Two-part bolted assembly": a bolt had to be
+modelled by hand, and a screw in a tapped hole was listed among the clashes.
+
+**What the tools do.** Fusion's Insert > Fasteners and SolidWorks' Toolbox /
+Smart Fasteners take a standard, a size and the holes, seat one fastener per
+hole and draw threads as cosmetic. Both default the size from the hole.
+SolidWorks lists fasteners in their own folder of the interference report.
+
+**Decision: a fastener is a part document holding one built-in plugin feature**
+(`loft.fastener`, §23). It is versioned, billed, exported, copied and drawn
+like any part, the generator expands to ordinary base features, and there is no
+new table or migration. Its identity is read from the tree, so it survives
+`.loft`, copies and versions. Its feature is read-only: an edited "ISO 4762 M6
+x 20" would no longer be one. Rejected: STEP files in the repository (28 sizes
+times the lengths, no provenance), and a new document kind (every register,
+BOM and export path would need to learn it).
+
+**Dimensions** are in one table, `loft_wire/fasteners.py`, whose docstring
+says where each column comes from; every size was checked against a second
+source and is pinned in tests. The bodies use nominal (maximum) sizes. M6 nuts
+are 5.2 high (ISO 4032), not the 5.0 of DIN 934 that many shop tables print.
+ISO 273 clearances have one source and only choose a default.
+
+**Insert.** Each picked rim gets an instance on a rigid joint: the rim's
+circle centre against the fastener's seat circle. One write, one undo step.
+The owner's oldest part with the same specification is reused, so three holes
+are one line of quantity 3.
+- Size: the Hole feature's thread if the hole was tapped; else the ISO 273
+  range the diameter is in; else the tapping bore range (ISO 965-2). A
+  counterbore's mouth stands for the hole at its floor.
+- Length, always from the standard's list: through holes, the clamped stack
+  plus a nut and two threads; tapped, at least one diameter of engagement and
+  short of a blind bottom. The stack is every hole in line, up to a gap.
+- The preview is the server's own solve and interference check with unstored
+  fasteners appended, so a wrong size says what it runs into before OK.
+
+**Clash.** The shank is drawn at nominal diameter, so it overlaps the bore it
+is screwed into. That pair is an engagement, listed apart, only if all hold:
+one part is a library fastener; the bore is coaxial; the thread is the same
+(the Hole feature's callout, or with none a bore in the 6H range); and the
+whole overlap lies between the bore and the shank, along the threaded length.
+Anything else stays a clash: a head sunk in a block, a screw bottomed out, an
+M6 in a hole tapped M5, a pair whose boolean failed.

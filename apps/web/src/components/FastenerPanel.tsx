@@ -138,10 +138,10 @@ export function FastenerPanel({
             data-testid="fastener-designation"
             className="mt-1 font-data text-sm text-mist"
           >
-            {designation ?? "…"}
             {holes.length > 1 ? (
-              <span className="text-gauge"> × {holes.length}</span>
+              <span className="text-gauge">{holes.length} × </span>
             ) : null}
+            {designation ?? "…"}
           </p>
         </div>
       }
