@@ -10,10 +10,11 @@ excluded from the OpenAPI schema.
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
-from starlette.types import Lifespan
+from starlette.types import ASGIApp, Lifespan, Message, Receive, Scope, Send
 
 from py_kit.admission import AdmissionGate
 from py_kit.body_limit import BodyLimitMiddleware, BodyLimitPolicy
@@ -55,6 +56,41 @@ COMPRESSION_LEVEL = 6
 COMPRESSION_MINIMUM_SIZE = 1500
 
 _logger = get_logger("py_kit.app")
+
+
+class RequestIdMiddleware:
+    """Give each request an id: the caller's ``X-Request-ID``, or a new one.
+
+    It is on ``request.state`` (the error envelope, upstream calls), bound to
+    every log line, and echoed on the response.
+
+    PURE ASGI, and it has to stay so. ``BaseHTTPMiddleware`` (what
+    ``@app.middleware("http")`` builds) puts its own ``receive`` in front of the
+    app, behind which ``Request.is_disconnected()`` never turns true. The
+    admission gate and the gateway's droppable calls both ask that, so with it
+    every abandoned request still ran. ``test_disconnect.py`` holds this over a
+    real socket; a test client has no connection to drop.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope)
+        request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
+        request.state.request_id = request_id
+        clear_request_context()
+        bind_request_context(request_id=request_id)
+
+        async def send_with_id(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
+            await send(message)
+
+        await self.app(scope, receive, send_with_id)
 
 
 def create_app(
@@ -122,9 +158,8 @@ def create_app(
     # PERF-4. Registered BEFORE the request-id middleware so it ends up
     # INNERMOST — Starlette applies user middleware outermost-last, and gzip
     # must sit closest to the routes so it sees a complete, buffered body and
-    # can emit a correct ``Content-Length``. Outside the request-id
-    # BaseHTTPMiddleware it would only ever see a stream and fall back to
-    # chunked, dropping the length the browser uses for download progress.
+    # can emit a correct ``Content-Length``, the length the browser uses for
+    # download progress.
     #
     # WHEN THE FIRST STREAMING RESPONSE LANDS, READ THIS. Every response in the
     # product is buffered today, which is the only reason the placement above is
@@ -147,18 +182,7 @@ def create_app(
     if body_limit is not None:
         app.add_middleware(BodyLimitMiddleware, policy=body_limit)
 
-    @app.middleware("http")
-    async def request_id_middleware(
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
-    ) -> Response:
-        request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
-        request.state.request_id = request_id
-        clear_request_context()
-        bind_request_context(request_id=request_id)
-        response = await call_next(request)
-        response.headers[REQUEST_ID_HEADER] = request_id
-        return response
+    app.add_middleware(RequestIdMiddleware)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:

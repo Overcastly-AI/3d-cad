@@ -3,14 +3,18 @@ result proxy. Same harness as tests/test_edge_preview_proxy.py: auth-gated, the
 shared BlendPreviewRequest validated here, the typed result passed through, and
 no principal upstream."""
 
-import asyncio
+import http.client
+import json
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
 import httpx2 as httpx
 import pytest
 from gateway import geometry as proxy
+from gateway.main import GatewaySettings, build_app
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from loft_wire.edge_preview import (
@@ -19,10 +23,13 @@ from loft_wire.edge_preview import (
     BlendPreviewResult,
 )
 from loft_wire.parts import PRINCIPAL_HEADER
-from py_kit.errors import ClientGoneError
+from py_kit.admission import ADMISSION_CONTROL
+from py_kit.app import create_app
+from py_kit.config import BaseServiceSettings
+from py_kit.loopback import LoopbackServer
 from test_edge_preview_proxy import REQUEST as EDGES
 from test_edge_preview_proxy import register
-from test_overlay_proxy import db_url, make_client
+from test_overlay_proxy import TEST_JWT_SECRET, db_url, make_client
 
 __all__ = ["db_url"]
 
@@ -88,47 +95,69 @@ def test_unauthenticated_401_and_nothing_forwarded(db_url: str) -> None:
     assert seen == []
 
 
-class _Browser:
-    """A request whose browser has gone away (or has not)."""
-
-    def __init__(self, *, gone: bool) -> None:
-        self.gone = gone
-
-    async def is_disconnected(self) -> bool:
-        return self.gone
-
-
-@pytest.mark.parametrize("gone", [True, False])
-def test_an_abandoned_preview_drops_its_upstream_call(
-    gone: bool, monkeypatch: pytest.MonkeyPatch
+def test_an_abandoned_preview_never_runs_in_geometry(
+    db_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Closing the upstream call is what makes geometry skip a queued preview."""
-    dropped: list[bool] = []
+    """Browser -> gateway -> geometry over real sockets: the browser of a QUEUED
+    preview hangs up, the gateway drops its call, and geometry skips the job."""
+    ran: list[float] = []
+    started, release = threading.Event(), threading.Event()
+    geometry = create_app(BaseServiceSettings(), title="g", version="0")
 
-    async def slow(*_: object) -> httpx.Response:
-        try:
-            await asyncio.sleep(0.1)
-        except asyncio.CancelledError:
-            dropped.append(True)
-            raise
-        return httpx.Response(200)
+    @geometry.post("/api/v1/blend-preview", dependencies=[ADMISSION_CONTROL])
+    def blend(request: BlendPreviewRequest) -> BlendPreviewResult:
+        ran.append(request.size_mm)
+        started.set()
+        assert release.wait(20)
+        return RESULT
 
-    monkeypatch.setattr(proxy, "_forward", slow)
-    monkeypatch.setattr(proxy, "_GONE_POLL_S", 0.01)
-
-    async def ask() -> int:
-        answer = await proxy._forward_droppable(  # pyright: ignore[reportPrivateUsage]
-            _Browser(gone=gone),  # pyright: ignore[reportArgumentType]
-            None,  # pyright: ignore[reportArgumentType]
-            PATH,
-            RESULT,
+    monkeypatch.setattr(proxy, "_GONE_POLL_S", 0.02)
+    upstream = LoopbackServer(geometry)
+    upstream.start()
+    front = LoopbackServer(
+        build_app(
+            GatewaySettings(
+                geometry_url=upstream.url,
+                postgres_url=db_url,
+                loft_env="dev",
+                jwt_secret=TEST_JWT_SECRET,
+            )
         )
-        await asyncio.sleep(0)
-        return answer.status_code
+    )
+    front.start()
+    try:
+        with httpx.Client(base_url=front.url) as client:
+            headers = {
+                **register(client),  # pyright: ignore[reportArgumentType]
+                "Content-Type": "application/json",
+            }
 
-    if gone:
-        with pytest.raises(ClientGoneError):
-            asyncio.run(ask())
-    else:
-        assert asyncio.run(ask()) == 200
-    assert dropped == ([True] if gone else [])
+        def ask(size_mm: float) -> http.client.HTTPConnection:
+            connection = http.client.HTTPConnection("127.0.0.1", front.port, timeout=20)
+            body = json.dumps({**REQUEST, "size_mm": size_mm})
+            connection.request("POST", PATH, body=body, headers=headers)
+            return connection
+
+        def queued(count: int) -> None:
+            until = time.monotonic() + 10
+            while geometry.state.admission_gate._queued != count:
+                assert time.monotonic() < until
+                time.sleep(0.01)
+
+        running = ask(1.0)
+        assert started.wait(10)
+        abandoned = ask(2.0)
+        queued(1)
+        saved = ask(3.0)
+        queued(2)
+        abandoned.close()
+        time.sleep(0.5)  # the gateway's poll, then geometry's side of the hang-up
+        release.set()
+        for connection in (running, saved):
+            assert connection.getresponse().status == 200
+            connection.close()
+    finally:
+        release.set()
+        front.stop()
+        upstream.stop()
+    assert ran == [1.0, 3.0]
