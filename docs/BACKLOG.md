@@ -364,6 +364,8 @@ One line each. The founder triages weekly; most are closed without work.
 
 - APPEARANCE-RESTORE-UNDO: undoing a version restore brings back the old tree but keeps the restored colours (appearances are outside the history ring), and entries for bodies the old tree lacks stay listed (`versions.py:330`).
 - APPEARANCE-PRE-COLOUR-VERSION: restoring a version saved before appearances existed resets every body to grey; say so in the restore confirm.
+- SECTION-COPLANAR-CAP: Section view opens at offset 0; when a body face lies on that plane (any part sketched on XZ) the cap z-fights with the face. Open mid-body, or skip a coplanar cap.
+- FLAT-DXF-E2E: no e2e spec clicks Flat DXF (`export-flat-dxf`, now in Sheet metal ▾).
 - SECTION-EDGE-MATRIX: `edgeCutAway` (EdgePickOverlay.tsx) tests edges in scene space without the group's matrixWorld; correct only while that group has no transform.
 - FILLET-LOOP-RULE: a double-clicked loop is stored as its picked edges; it should be stored as a loop rule, as Fusion does, so a loop that gains an edge upstream is re-taken (next wave).
 - FILLET-RULE-PLANE-GAP: a picked face stands for every coplanar face on the body, even across a gap, which is more than Fusion takes.

@@ -58,6 +58,14 @@ export interface FlyoutItem {
    * name, and the vocabulary a CAD user already reads at a glance.
    */
   requires?: string;
+  /**
+   * A row that TOGGLES a view state (Section view on/off) rather than opening
+   * a command. Defined, the row is a `menuitemcheckbox` carrying
+   * `aria-checked`, and an "On" row prints that word in brass, so a state
+   * switched on from a menu still reads as on when the menu is reopened.
+   * `undefined` leaves the row an ordinary command.
+   */
+  checked?: boolean;
   "data-testid"?: string;
   "aria-label"?: string;
 }
@@ -273,8 +281,10 @@ export function Flyout({
               // same with or without a menu: a caret and a hover ink are all
               // the menu adds.
               cx(
-                "gap-0.5 px-1 pb-0.5 font-display text-2xs uppercase tracking-[0.16em] hover:text-mist",
-                open || active ? "text-brass" : "text-gauge",
+                "gap-0.5 px-1 pb-0.5 font-display text-2xs uppercase tracking-[0.16em]",
+                // No hover ink while armed: it would hide the state under the
+                // pointer that has just switched it on.
+                open || active ? "text-brass" : "text-gauge hover:text-mist",
               )
             : cx(
                 "gap-1.5 py-1.5",
@@ -356,7 +366,10 @@ export function Flyout({
                   itemRefs.current[index] = el;
                 }}
                 type="button"
-                role="menuitem"
+                role={
+                  item.checked === undefined ? "menuitem" : "menuitemcheckbox"
+                }
+                aria-checked={item.checked}
                 tabIndex={-1}
                 disabled={item.disabled}
                 data-testid={item["data-testid"]}
@@ -406,6 +419,14 @@ export function Flyout({
                     </span>
                   )}
                 </span>
+                {item.checked === true ? (
+                  <span
+                    aria-hidden
+                    className="font-display text-2xs uppercase tracking-[0.12em] text-brass"
+                  >
+                    On
+                  </span>
+                ) : null}
                 {item.shortcut ? <Kbd>{item.shortcut}</Kbd> : null}
               </button>
             );

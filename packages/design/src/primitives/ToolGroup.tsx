@@ -38,6 +38,12 @@ export interface ToolGroupProps extends HTMLAttributes<HTMLDivElement> {
   more?: readonly FlyoutItem[];
   /** Test hook for the "more" trigger. */
   moreTestId?: string;
+  /**
+   * A state switched on from the "more" menu (Section view) is live. The
+   * eyebrow trigger then reads armed, so the state does not vanish from the
+   * band once the menu closes.
+   */
+  moreActive?: boolean;
 }
 
 /**
@@ -55,6 +61,7 @@ export function ToolGroup({
   labelPriority = 0,
   more,
   moreTestId,
+  moreActive = false,
   className,
   children,
   ...rest
@@ -81,6 +88,7 @@ export function ToolGroup({
           triggerLabel={`More ${eyebrow} tools`}
           eyebrow={eyebrow}
           items={more}
+          active={moreActive}
           data-testid={moreTestId}
         />
       ) : eyebrow ? (

@@ -523,3 +523,31 @@ for (const [width, height] of [
     });
   });
 }
+
+test.describe("INSPECT ▾ holds Section view, and says when it is on (1280)", () => {
+  test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+
+  test("Section view toggles from the Inspect menu; the eyebrow stays armed", async ({
+    page,
+  }) => {
+    const part = await seedBodiedPart(page);
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("prop-volume")).toContainText("6,000", {
+      timeout: 30_000,
+    });
+    const trigger = page.getByTestId("inspect-more");
+    await expect(trigger).not.toHaveAttribute("data-active", "true");
+    await trigger.click();
+    const row = page.getByTestId("section-tool");
+    await expect(row).toHaveAttribute("aria-checked", "false");
+    await row.click();
+    await expect(page.getByTestId("section-panel")).toBeVisible();
+    // Closed, the menu leaves the state on the band: the eyebrow is armed.
+    await expect(trigger).toHaveAttribute("data-active", "true");
+    await trigger.click();
+    await expect(row).toHaveAttribute("aria-checked", "true");
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/toolbar-inspect-menu/band-1280-inspect-open.png`,
+    });
+  });
+});
