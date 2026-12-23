@@ -60,7 +60,7 @@ import {
   orthoZoomForDistance,
 } from "./projection";
 import { groundShadowTexture } from "./groundShadow";
-import { ModelMesh, type BodyHighlight } from "./ModelMesh";
+import { type BodyHighlight, PreviewableBody } from "./PreviewableBody";
 import {
   type FramedSketch,
   useSketchFitHotkey,
@@ -1649,7 +1649,7 @@ export function Viewport({
           </mesh>
         ) : null}
         {glb ? (
-          <ModelMesh
+          <PreviewableBody
             glb={glb}
             onGeometry={handleGeometry}
             onError={handleError}

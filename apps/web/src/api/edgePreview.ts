@@ -12,6 +12,8 @@ import type { EdgeSelector } from "./partTypes";
 
 export type EdgePreviewResult = components["schemas"]["EdgePreviewResult"];
 export type PreviewEdge = components["schemas"]["PreviewEdge"];
+/** The corner an edge makes, or a blend face fills or cuts. */
+export type BlendCorner = PreviewEdge["corner"];
 
 /**
  * The edges `edges` takes on part `partId`, on the body before

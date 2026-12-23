@@ -115,6 +115,19 @@ export const viewport = {
     /** Selected-feature B-rep edge emphasis — the selection brass. */
     edge: color.brass,
   },
+  /**
+   * The faces a fillet or chamfer would make, in its shaded preview: a filled
+   * CONCAVE corner cools, a cut CONVEX one warms, so taking the wrong one of
+   * two close edges shows at a glance. Blue against orange stays apart under
+   * every common colour deficiency, and the dialog writes the word beside the
+   * colour. Multiplies the studio matcap, so the round keeps its shading.
+   */
+  blendPreview: {
+    concave: "#5FA8F0",
+    convex: "#F0993A",
+    mixed: "#C79BFF",
+    other: "#E4BE85",
+  },
   /** Surface tint of a clashing/interfering body — multiplies the studio matcap
    * toward a warm red (matcaps carry no emissive channel), so the body reads
    * red-flushed but still metal. The single source `assembly.clashTint` reads. */
@@ -466,6 +479,8 @@ export const measure = {
   edgeHover: color.brassHover,
   /** A selected edge's highlighted polyline. */
   edgeSelected: color.brass,
+  /** An edge the open fillet or chamfer cannot be built on. */
+  edgeFailed: color.flag,
   /** The dimension line drawn between the two witness points + its end marks. */
   dimension: color.brass,
   /** Witness-point marker size (px, screen space — sizeAttenuation off). */

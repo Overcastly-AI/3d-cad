@@ -371,6 +371,7 @@ export function PartPage() {
     mode,
     tree,
     treeVersion,
+    evaluation,
     meshGlbId,
     editor,
     displayTree,

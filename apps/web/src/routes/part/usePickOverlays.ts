@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { fetchPartOverlay } from "../../api/measure";
 import { useEdgePickStore } from "../../features/edgePickStore";
+import { useBlendPreview } from "./useBlendPreview";
 import { useEdgePreview } from "./useEdgePreview";
 import { useSketchStore } from "../../sketch/store";
 import { useFacePickStore } from "../../features/facePickStore";
@@ -33,7 +34,7 @@ import type { EditorSeat } from "./useEditorSeat";
 
 type PickOverlaysParams = Pick<
   PartDocument,
-  "partId" | "mode" | "tree" | "treeVersion"
+  "partId" | "mode" | "tree" | "treeVersion" | "evaluation"
 > &
   Pick<
     PartBody,
@@ -51,6 +52,7 @@ export function usePickOverlays({
   mode,
   tree,
   treeVersion,
+  evaluation,
   meshGlbId,
   editor,
   displayTree,
@@ -251,6 +253,13 @@ export function usePickOverlays({
   // The fillet/chamfer edge preview (FILLET-RULES): what the open dialog's
   // selector takes, from the same body its edge picks come from.
   useEdgePreview(partId, treeVersion, editingFeatureId);
+  // ... and the body it would make, shaded in place of this one.
+  useBlendPreview(
+    partId,
+    treeVersion,
+    editingFeatureId,
+    evaluation.data?.tree_version,
+  );
 
   const edgePicking = useEdgePickStore((s) => s.active && s.picking);
   const edgePurpose = useEdgePickStore((s) => s.purpose);

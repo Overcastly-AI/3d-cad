@@ -24,7 +24,8 @@ import {
   type RuleCandidate,
 } from "../features/modify";
 import { EdgeSelectionSection } from "./EdgeSelectionSection";
-import { EdgePickChips } from "./EdgePickChips";
+import { BlendPreviewBar } from "./BlendPreviewBar";
+import { EdgePickBody } from "./EdgePickBody";
 import { EditorCard } from "./EditorCard";
 import { ValueField } from "./ValueField";
 import { gaugeWrite, useGaugeFedForm } from "./useGaugeFedForm";
@@ -109,8 +110,6 @@ export function ChamferEditor({
   }, [form.distanceInput, unit, onPreviewChange]);
 
   const picked = useEdgePickStore((s) => s.picked);
-  const overlayError = useEdgePickStore((s) => s.overlayError);
-  const clearPicks = useEdgePickStore((s) => s.clearPicks);
 
   const submit = useCallback(() => {
     const params = buildChamferParams(form, picked, bodyFeatureId, unit);
@@ -174,6 +173,11 @@ export function ChamferEditor({
               {error}
             </p>
           ) : null}
+          <BlendPreviewBar
+            prefix="chamfer"
+            sizeMm={parseSizeMm(form.distanceInput, unit)}
+            unit={unit}
+          />
           <div className="grid grid-cols-2 divide-x divide-hairline border border-t-0 border-hairline bg-anvil">
             <PanelActionCell
               label="Cancel"
@@ -237,48 +241,7 @@ export function ChamferEditor({
               picked={picked}
               bodyFeatureId={bodyFeatureId}
               candidates={candidates}
-              pickBody={
-                <>
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-body text-xs text-gauge">Edges</span>
-                    <button
-                      type="button"
-                      data-testid="chamfer-pick-clear"
-                      disabled={picked.length === 0}
-                      onClick={clearPicks}
-                      className="font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass disabled:text-gauge disabled:opacity-50"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                  <p
-                    data-testid="selected-count"
-                    aria-live="polite"
-                    className="font-data text-base text-mist"
-                  >
-                    {picked.length === 0
-                      ? "No edges picked"
-                      : picked.length === 1
-                        ? "1 edge picked"
-                        : `${picked.length} edges picked`}
-                  </p>
-                  <EdgePickChips unit={unit} data-testid="chamfer-pick-chips" />
-                  <p className="font-body text-xs text-gauge">
-                    Click an edge, or a face for all its edges. Double-click an
-                    edge for its loop. A large upstream change can move a picked
-                    edge.
-                  </p>
-                  {overlayError ? (
-                    <p
-                      role="alert"
-                      data-testid="chamfer-pick-error"
-                      className="font-body text-xs text-flag"
-                    >
-                      {overlayError}
-                    </p>
-                  ) : null}
-                </>
-              }
+              pickBody={<EdgePickBody prefix="chamfer" unit={unit} />}
             />
           </div>
         </div>
