@@ -252,6 +252,10 @@ class EvaluationState:
     #: predecessor only — locked) and :func:`_mirror_cut_tools` (the most recent
     #: cut, however far back — CM-1). Service-internal, like ``bodies``.
     last_cut_tools: list[Solid] | None = None
+    #: Each of :attr:`last_cut_tools`' face names (``None``: a tool with none), so a
+    #: ``body``-scope mirror or pattern of the cut names its copies as the
+    #: ``features`` scope does (DESIGN-INTENT-REFS). Replaced whole, never mutated.
+    last_cut_names: tuple[list[str | None] | None, ...] = ()
     #: The feature id that produced :attr:`last_cut_tools`, and the body those
     #: tools were cut FROM. The pattern compares the id against
     #: :attr:`prev_body_feature_id`; BOTH readers require the recorded body to still
@@ -364,7 +368,9 @@ class EvaluationState:
         names = self.topo_names.get(body_id)
         return [None] * len(body.faces()) if names is None else names.face_names(body)
 
-    def record_cut_tools(self, feature_id: uuid.UUID, tools: list[Solid]) -> None:
+    def record_cut_tools(
+        self, feature_id: uuid.UUID, tools: list[Solid], generated: NameHook = ()
+    ) -> None:
         """Record the removal tool(s) an ok CUT feature just subtracted.
 
         The ONE write path for :attr:`last_cut_tools` (extrude-CUT and Hole today):
@@ -385,8 +391,12 @@ class EvaluationState:
         the "v1 readers return an identical tool list" guarantee structural rather
         than measured. (Extending the cut slot to the other subtractive verbs is a
         real, separate improvement — filed in BACKLOG, not smuggled in here.)
+
+        *generated* is the feature's naming hook; the tools' face names are taken
+        from it (they name a repeat's faces and never change what it cuts).
         """
         self.last_cut_tools = tools
+        self.last_cut_names = tuple(tool_face_names(tool, generated) for tool in tools)
         self.last_cut_feature_id = feature_id
         self.last_cut_body_id = self.active_body_id
 

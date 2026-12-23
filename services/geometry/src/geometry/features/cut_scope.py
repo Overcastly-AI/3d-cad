@@ -156,6 +156,6 @@ def cut_scoped_bodies(
     if state.active_body_id not in cuts:
         state.active_body_id = next(iter(cuts))
     state.cut_bodies_met = list(cuts)
-    state.record_cut_tools(feature_id, list(tools))
+    state.record_cut_tools(feature_id, list(tools), generated)
     state.record_feature_tools(feature_id, "cut", list(tools), generated)
     return None

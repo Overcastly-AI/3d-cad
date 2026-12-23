@@ -825,16 +825,23 @@ def pattern_cut(
     placement: Placement,
     *,
     copies: list[BodyShape] | None = None,
+    placed_tools: list[BodyShape] | None = None,
     chain: ChainVolume | None = None,
 ) -> BodyShape:
     """Cut *tools* at every placement, with the VACUOUS-CUT FALLBACK (module
-    docstring): when no placed copy reaches the body, replicate the body."""
+    docstring): when no placed copy reaches the body, replicate the body.
+
+    For naming, *placed_tools* receives the tool copies the cut path subtracted,
+    or *copies* the body copies the fallback fused; never both."""
     if not placement.labels:
         return body
     placed = placement.apply(tools)
     if not removal_reaches_body(body, placed):
         return pattern_union(body, placement, copies=copies, chain=chain)
-    return _cut_and_finalize(body, placed, placement.total, chain)
+    result = _cut_and_finalize(body, placed, placement.total, chain)
+    if placed_tools is not None:
+        placed_tools.extend(placed)
+    return result
 
 
 def canonical_axis_sense(direction: Vector) -> Vector:
