@@ -510,14 +510,14 @@ def test_a_copy_with_a_split_hole_never_undercounts(
 ) -> None:
     """The slot splits the seed after the copy is made, or before it (a copied
     part then carries the split names inside its own)."""
-    if slot_first and "of the part" not in copies:
-        pytest.skip("the last cut is the slot, so the copy repeats the slot")
+    if slot_first and copies.startswith("body") and "of the part" not in copies:
+        pytest.skip("the last cut is the slot, so a body copy repeats the slot")
     extra, n = _COPIES[copies]
     seed, slot = _tree("thru", kind, [(-10.0, 0.0)]), _slot(-10.0, width)
     texts = set(
         _feature_texts([*seed, *slot, *extra] if slot_first else [*seed, *extra, *slot])
     )
-    if slot_first and width > 1.0:
+    if slot_first and width > 1.0 and "of the part" in copies:
         assert texts == {None}
     assert texts <= {None, f"{n}X Ø6 THRU{_KINDS[kind][1]}"}
 
