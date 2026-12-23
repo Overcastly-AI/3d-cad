@@ -938,7 +938,9 @@ _SHARED_IMMUTABLE_FIELDS = frozenset(
 #: Scratch owned by ONE feature's dispatch and replaced before the next
 #: (``_dispatch_one`` installs a fresh object), so a fork may share it: no
 #: feature evaluated after a rung ever sees the one the rung holds.
-_PER_FEATURE_SCRATCH_FIELDS = frozenset({"subshape_tally", "cut_bodies_met"})
+_PER_FEATURE_SCRATCH_FIELDS = frozenset(
+    {"subshape_tally", "cut_bodies_met", "feature_warning"}
+)
 
 
 def test_every_state_field_is_classified_for_the_fork() -> None:
