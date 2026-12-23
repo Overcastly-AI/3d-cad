@@ -1,0 +1,275 @@
+{
+  "part_id": "00000000-0000-0000-0000-0000000f3000",
+  "tree_version": 1,
+  "features": [
+    {
+      "id": "00000000-0000-0000-0000-0000000f3001",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XZ"
+          },
+          "entities": [
+            {
+              "id": "e1",
+              "kind": "line",
+              "start": {
+                "x": -50.0,
+                "y": 0
+              },
+              "end": {
+                "x": 50.0,
+                "y": 0
+              }
+            },
+            {
+              "id": "e2",
+              "kind": "line",
+              "start": {
+                "x": 50.0,
+                "y": 0
+              },
+              "end": {
+                "x": 51.572233378491234,
+                "y": 30.0
+              }
+            },
+            {
+              "id": "e3",
+              "kind": "line",
+              "start": {
+                "x": 51.572233378491234,
+                "y": 30.0
+              },
+              "end": {
+                "x": -51.572233378491234,
+                "y": 30.0
+              }
+            },
+            {
+              "id": "e4",
+              "kind": "line",
+              "start": {
+                "x": -51.572233378491234,
+                "y": 30.0
+              },
+              "end": {
+                "x": -50.0,
+                "y": 0
+              }
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f3002",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000f3001"
+          },
+          "distance_mm": 60.0,
+          "operation": "add",
+          "direction": "normal",
+          "extent": "symmetric"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f3003",
+      "feature": {
+        "type": "shell",
+        "version": 1,
+        "params": {
+          "thickness_mm": 2.0,
+          "faces": {
+            "kind": "faces",
+            "refs": [
+              {
+                "kind": "subshape",
+                "feature_id": "00000000-0000-0000-0000-0000000f3002",
+                "subshape_type": "face",
+                "selector": {
+                  "selector_version": 1,
+                  "signature": {
+                    "surface": "plane",
+                    "normal": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 1
+                    },
+                    "centroid": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 30.0
+                    },
+                    "area_mm2": 6188.668005418948
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f3004",
+      "feature": {
+        "type": "fillet",
+        "version": 1,
+        "params": {
+          "radius_mm": 4.0,
+          "edges": {
+            "kind": "edges",
+            "refs": [
+              {
+                "kind": "subshape",
+                "feature_id": "00000000-0000-0000-0000-0000000f3003",
+                "subshape_type": "edge",
+                "selector": {
+                  "selector_version": 1,
+                  "signature": {
+                    "curve": "line",
+                    "end_a": {
+                      "x": -48.10207086657024,
+                      "y": -28.0,
+                      "z": 2.0
+                    },
+                    "end_b": {
+                      "x": -48.10207086657024,
+                      "y": 28.0,
+                      "z": 2.0
+                    },
+                    "midpoint": {
+                      "x": -48.10207086657024,
+                      "y": 0.0,
+                      "z": 2.0
+                    },
+                    "length_mm": 56.0
+                  }
+                }
+              },
+              {
+                "kind": "subshape",
+                "feature_id": "00000000-0000-0000-0000-0000000f3003",
+                "subshape_type": "edge",
+                "selector": {
+                  "selector_version": 1,
+                  "signature": {
+                    "curve": "line",
+                    "end_a": {
+                      "x": 48.10207086657024,
+                      "y": -28.0,
+                      "z": 2.0
+                    },
+                    "end_b": {
+                      "x": 48.10207086657024,
+                      "y": 28.0,
+                      "z": 2.0
+                    },
+                    "midpoint": {
+                      "x": 48.10207086657024,
+                      "y": 0.0,
+                      "z": 2.0
+                    },
+                    "length_mm": 56.0
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f3005",
+      "feature": {
+        "type": "datum",
+        "version": 1,
+        "params": {
+          "kind": "offset",
+          "base": "XY",
+          "offset_mm": 20.0,
+          "flip": false
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f3006",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000f3005"
+          },
+          "entities": [
+            {
+              "id": "e1",
+              "kind": "line",
+              "start": {
+                "x": -48,
+                "y": 0
+              },
+              "end": {
+                "x": 30,
+                "y": 0
+              }
+            },
+            {
+              "id": "e2",
+              "kind": "line",
+              "start": {
+                "x": 20,
+                "y": -15
+              },
+              "end": {
+                "x": 20,
+                "y": 15
+              }
+            },
+            {
+              "id": "e3",
+              "kind": "line",
+              "start": {
+                "x": -46,
+                "y": 12
+              },
+              "end": {
+                "x": -46,
+                "y": -20
+              }
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000f3007",
+      "feature": {
+        "type": "rib",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000f3006"
+          },
+          "direction": "normal",
+          "thickness_mm": 1.5,
+          "side": "symmetric",
+          "extent": "to_next"
+        }
+      }
+    }
+  ]
+}

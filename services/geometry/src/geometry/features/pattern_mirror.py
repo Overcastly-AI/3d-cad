@@ -734,6 +734,7 @@ _MIRROR_REFLECTABLE_TYPES: frozenset[str] = frozenset(
         "sweep",
         "pipe",
         "loft",
+        "rib",
         "hole",
         "pattern",
         "mirror",
