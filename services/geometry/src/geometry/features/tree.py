@@ -253,7 +253,8 @@ class TreeEvaluation:
         out = self.face_names()
         for i, face in enumerate([] if self.body is None else self.body.faces()):
             if out[i] is None:
-                names = (n.described_name_of(face) for n in self.topo_names)
+                bodies = self.topo_names.values()
+                names = (n.described_name_of(face) for n in bodies)
                 out[i] = next((name for name in names if name is not None), None)
         return out
 
