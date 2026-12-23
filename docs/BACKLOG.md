@@ -929,6 +929,7 @@ One line each. The founder triages weekly; most are closed without work.
 - PICK-BOX-GAPS: a box samples at most 64 points per edge span, so an edge seen only through a gap narrower than about 23 px on a 1500 px span can be missed; an edge with a vertex behind the camera is skipped entirely.
 - PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a cancelled pen press can still open Select Other.
 - SKETCH-BOX-POINTS: a sketch box takes curves only; a standalone point inside it is skipped.
+- PICK-MARK-ORBIT-COST: `pick-mark-seat.spec.ts` "orbit budget" is red locally at 522d3c3a too: 21 edge marks make an orbit cost 5.4-5.7x a bare one on software GL (its ceiling is about 2x). Either the seats got dearer or the ratio does not hold on a loaded machine.
 - PICK-TOUCH-HYBRID: a faded pick mark lets a tap through only where the primary input has no hover; on a touch laptop a tap can still land on an unseen mark.
 - APPEARANCE-PER-FACE (benchmark 2026-12): appearances are per body only; per-face colour (Fusion's face override) needs a face-name-keyed list on the wire and a face colour in the STEP writer.
 - APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.
