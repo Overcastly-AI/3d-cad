@@ -131,6 +131,23 @@ describe("uniquePartDocumentIds", () => {
 });
 
 describe("buildEvaluateAssemblyRequest", () => {
+  it("carries a library fastener's thread, and nothing for a modelled part", () => {
+    const fastener = {
+      spec: { kind: "hex_nut" as const, size: "m6" as const },
+      designation: "ISO 4032 M6",
+    };
+    const requestFor = (tip: FeatureTreeResponse) =>
+      buildEvaluateAssemblyRequest(
+        { ...graph(), instances: [instance({})] },
+        new Map([["part-1", tip]]),
+      ).instances[0];
+    expect(
+      requestFor({ ...tree("part-1"), fastener } as FeatureTreeResponse)
+        ?.fastener,
+    ).toEqual(fastener);
+    expect(requestFor(tree("part-1"))).not.toHaveProperty("fastener");
+  });
+
   it("carries the graph identity, version, and deflection", () => {
     const req = buildEvaluateAssemblyRequest(
       graph(),

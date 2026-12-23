@@ -181,3 +181,38 @@ describe("AssemblyClashPanel — unverified pairs", () => {
     );
   });
 });
+
+describe("AssemblyClashPanel — threaded engagements", () => {
+  function renderWith(clashes: ClashPair[], engagements: ClashPair[]): void {
+    render(
+      <AssemblyClashPanel
+        instances={instances()}
+        result={{ ...result(clashes), engagements }}
+        busy={false}
+        error={null}
+      />,
+    );
+  }
+
+  it("lists a fastener in its thread apart, and calls nothing a clash", () => {
+    renderWith([], [pair("i-a", "i-b", 120)]);
+    expect(screen.getByTestId("clash-empty")).toHaveTextContent(
+      "No interferences found",
+    );
+    expect(screen.queryByTestId("clash-row")).toBeNull();
+    expect(screen.getByTestId("engagement-row")).toHaveTextContent(
+      "Plate 1 · Plate 2",
+    );
+  });
+
+  it("keeps a real clash in its own list beside an engagement", () => {
+    renderWith([pair("i-b", "i-c", 8)], [pair("i-a", "i-b", 120)]);
+    expect(screen.getAllByTestId("clash-row")).toHaveLength(1);
+    expect(screen.getAllByTestId("engagement-row")).toHaveLength(1);
+  });
+
+  it("draws no empty group", () => {
+    renderWith([pair("i-b", "i-c", 8)], []);
+    expect(screen.queryByTestId("engagement-list")).toBeNull();
+  });
+});
