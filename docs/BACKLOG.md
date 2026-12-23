@@ -37,145 +37,145 @@ In flight (not re-planned; the Notes and Next items they close are removed there
 - The test-shard reprice, a two-storey house QA journey, and the `docs/BUILDINGS.md` guide.
 
 1. [ ] **FRAMING-PLANS** (kernel-architect for members drawn in plan per
-   level and their tags; backend-builder for the sheet set; frontend-builder
-   for the strings). A permit desk asks for floor and roof framing plans
-   with each member's size, spacing and span, and B7's plan shows walls
-   only. Chief Architect draws a framing plan per floor and for the roof
-   with automatic framing labels; Revit tags a beam system `2x10 @ 16"
-   O.C.` on a structural plan. HOUSE-DRAWINGS gains one framing plan per
-   floor platform and one for the roof: members drawn from above, one tag
-   per run of like members (size, spacing, clear span in feet-inch),
-   doubled members and headers tagged by plies, hangers marked. _Accept:_
-   B7's floor plan draws 19 joists tagged once `2x10 @ 16" O.C.`, span
-   15'-1" (181, sill face to sill face), its rims and PT sills tagged; its
-   roof plan 26 commons `2x8 @ 24" O.C.`, span 7'-5 3/4" (96 - 5.5 - 0.75,
-   plate face to ridge face), the 2x10 ridge, 11 ceiling joists `2x8 @ 24"
-   O.C.` span 15'-1" and 11 gable studs a side `2x6 @ 16" O.C.`; each of
-   the 6 openings tagged `(3) 2x6` header; two-storey B7's floor 2 shows
-   17 joists, `(2) 2x10` trimmers and headers round a 3'-7 1/2" x 10'-0"
-   opening, 4 tails and 8 hangers; the sheets print in the plan's set.
+       level and their tags; backend-builder for the sheet set; frontend-builder
+       for the strings). A permit desk asks for floor and roof framing plans
+       with each member's size, spacing and span, and B7's plan shows walls
+       only. Chief Architect draws a framing plan per floor and for the roof
+       with automatic framing labels; Revit tags a beam system `2x10 @ 16"
+O.C.` on a structural plan. HOUSE-DRAWINGS gains one framing plan per
+       floor platform and one for the roof: members drawn from above, one tag
+       per run of like members (size, spacing, clear span in feet-inch),
+       doubled members and headers tagged by plies, hangers marked. _Accept:_
+       B7's floor plan draws 19 joists tagged once `2x10 @ 16" O.C.`, span
+       15'-1" (181, sill face to sill face), its rims and PT sills tagged; its
+       roof plan 26 commons `2x8 @ 24" O.C.`, span 7'-5 3/4" (96 - 5.5 - 0.75,
+       plate face to ridge face), the 2x10 ridge, 11 ceiling joists `2x8 @ 24"
+O.C.` span 15'-1" and 11 gable studs a side `2x6 @ 16" O.C.`; each of
+       the 6 openings tagged `(3) 2x6` header; two-storey B7's floor 2 shows
+       17 joists, `(2) 2x10` trimmers and headers round a 3'-7 1/2" x 10'-0"
+       opening, 4 tails and 8 hangers; the sheets print in the plan's set.
 2. [ ] **FOUNDATION-PLAN** (kernel-architect for the plan and a typical
-   section from the pours; backend-builder for the notes). The permit desk
-   asks for a foundation plan with a footing section, and B8 and B9 have
-   none. Chief Architect's foundation level draws stem walls with their
-   footings dashed, dimensioned, with vents and a wall section; Revit's
-   foundation plan shows footings as hidden lines and tags them. _Accept:_
-   B9's plan dimensions the stem 24'-0" x 16'-0" outside and 8" thick, the
-   footing dashed at 24'-8" x 16'-8" and 1'-4" wide, 5 vents `16x8` at
-   2'-0", 12'-0" and 22'-0" on the front and 2'-0" and 22'-0" on the back,
-   the `24x16` access at 12'-0" on the back, and notes 18 1/2" anchor bolts
-   at 6'-0" max, 12" from ends, and 2 #4 continuous; its section at X 72
-   draws the 16 x 8 footing's bottom 2'-10 1/2" and grade 1'-10 1/2" below
-   the stem's top; B8's plan shows the 4" slab with its 12" edge dashed
-   1'-0" inside, 19 bolts, and its section the edge 12" deep.
+       section from the pours; backend-builder for the notes). The permit desk
+       asks for a foundation plan with a footing section, and B8 and B9 have
+       none. Chief Architect's foundation level draws stem walls with their
+       footings dashed, dimensioned, with vents and a wall section; Revit's
+       foundation plan shows footings as hidden lines and tags them. _Accept:_
+       B9's plan dimensions the stem 24'-0" x 16'-0" outside and 8" thick, the
+       footing dashed at 24'-8" x 16'-8" and 1'-4" wide, 5 vents `16x8` at
+       2'-0", 12'-0" and 22'-0" on the front and 2'-0" and 22'-0" on the back,
+       the `24x16` access at 12'-0" on the back, and notes 18 1/2" anchor bolts
+       at 6'-0" max, 12" from ends, and 2 #4 continuous; its section at X 72
+       draws the 16 x 8 footing's bottom 2'-10 1/2" and grade 1'-10 1/2" below
+       the stem's top; B8's plan shows the 4" slab with its 12" edge dashed
+       1'-0" inside, 19 bolts, and its section the edge 12" deep.
 3. [ ] **SPAN-CHECK** (backend-builder for the tables as data and the
-   warnings; kernel-architect for spans measured on the members). No
-   mainstream CAD checks spans: builders read the IRC tables or the AWC
-   span calculator, and the reviewer checks the framing plan against them.
-   A warning, never a refusal, naming the table, its allowable span and the
-   measured clear span, on floor joists (R502.3.1(2): 40 psf live, 10
-   dead), rafters (R802.4.1(1): 20 psf roof live, ceiling not attached),
-   ceiling joists (R802.5.1(1): no storage) and headers (R602.7(1): 30 psf
-   ground snow, interpolated by building width as its footnote c allows);
-   a size the table lacks is checked as the nearest smaller one listed, or
-   noted as unchecked (an LVL). SPF #2 by default. Its spans feed
-   FRAMING-PLANS' tags. _Accept:_ B7 passes: joists 181 <= 15'-5" (185),
-   rafters 89.75 <= 14'-10" (178), ceiling joists 181 <= 18'-9" (225), the
-   door's `(3) 2x6` header, checked as 2-2x6, 38 <= 66.33 (72 - 17 x 4/12
-   at a 16 ft width); B7 30 ft deep warns on joists and ceiling joists
-   (349 > 185 and > 225) but not on rafters (173.75 <= 178); B7's joists
-   set to 2x8 warn (181 > 12'-3", 147); a 6'-0" front door (RO 74) warns
-   on 2-2x6 and clears with 3-2x8 (104.33).
+       warnings; kernel-architect for spans measured on the members). No
+       mainstream CAD checks spans: builders read the IRC tables or the AWC
+       span calculator, and the reviewer checks the framing plan against them.
+       A warning, never a refusal, naming the table, its allowable span and the
+       measured clear span, on floor joists (R502.3.1(2): 40 psf live, 10
+       dead), rafters (R802.4.1(1): 20 psf roof live, ceiling not attached),
+       ceiling joists (R802.5.1(1): no storage) and headers (R602.7(1): 30 psf
+       ground snow, interpolated by building width as its footnote c allows);
+       a size the table lacks is checked as the nearest smaller one listed, or
+       noted as unchecked (an LVL). SPF #2 by default. Its spans feed
+       FRAMING-PLANS' tags. _Accept:_ B7 passes: joists 181 <= 15'-5" (185),
+       rafters 89.75 <= 14'-10" (178), ceiling joists 181 <= 18'-9" (225), the
+       door's `(3) 2x6` header, checked as 2-2x6, 38 <= 66.33 (72 - 17 x 4/12
+       at a 16 ft width); B7 30 ft deep warns on joists and ceiling joists
+       (349 > 185 and > 225) but not on rafters (173.75 <= 178); B7's joists
+       set to 2x8 warn (181 > 12'-3", 147); a 6'-0" front door (RO 74) warns
+       on 2-2x6 and clears with 3-2x8 (104.33).
 4. [ ] **GARAGE** (kernel-architect for an Overhead door type on
-   `loft.opening` with an LVL header and doubled jacks, and goldens;
-   backend-builder for the door unit and the LVL priced). A detached
-   garage is the commonest permit job after a deck, and Loft has no
-   overhead door and no header past R602.7(1)'s sawn sizes (4-2x12 reaches
-   11'-8" at a 24 ft width; a 16 ft door takes an engineered beam). Chief
-   Architect's Garage Door type and Revit's overhead door family cut the
-   opening to the door's size from the slab, as Clopay and Wayne Dalton
-   size their rough openings. New reference B11 (`buildings.md`): 24 x 24
-   ft, 2x4 walls 9 ft (104 5/8 studs) on B8's slab, a 16 x 7 door centred
-   on the front. _Accept:_ concrete 437 760 in³ = 9.38 yd³, x 1.05 = 9.85,
-   **10.00 bought**; rebar 2 loops of 92 ft, **12 sticks**; the front
-   plate cut at X 48..240 into two 48s, **19 anchor bolts** (2 + 2, 5,
-   5 + 5); header 2-ply 1 3/4 x 11 7/8 LVL **198** (X 45..243, Z
-   84..95.875) on 4 jacks of 82.5 and 2 kings, 13 cripples of 10.25; 1
-   overhead door 16x7 Each; a 9 x 7 door gives a 114 header, 7 cripples
-   and still 19 bolts; no interference.
+       `loft.opening` with an LVL header and doubled jacks, and goldens;
+       backend-builder for the door unit and the LVL priced). A detached
+       garage is the commonest permit job after a deck, and Loft has no
+       overhead door and no header past R602.7(1)'s sawn sizes (4-2x12 reaches
+       11'-8" at a 24 ft width; a 16 ft door takes an engineered beam). Chief
+       Architect's Garage Door type and Revit's overhead door family cut the
+       opening to the door's size from the slab, as Clopay and Wayne Dalton
+       size their rough openings. New reference B11 (`buildings.md`): 24 x 24
+       ft, 2x4 walls 9 ft (104 5/8 studs) on B8's slab, a 16 x 7 door centred
+       on the front. _Accept:_ concrete 437 760 in³ = 9.38 yd³, x 1.05 = 9.85,
+       **10.00 bought**; rebar 2 loops of 92 ft, **12 sticks**; the front
+       plate cut at X 48..240 into two 48s, **19 anchor bolts** (2 + 2, 5,
+       5 + 5); header 2-ply 1 3/4 x 11 7/8 LVL **198** (X 45..243, Z
+       84..95.875) on 4 jacks of 82.5 and 2 kings, 13 cripples of 10.25; 1
+       overhead door 16x7 Each; a 9 x 7 door gives a 114 header, 7 cripples
+       and still 19 bolts; no interference.
 5. [ ] **ELECTRICAL-PLAN** (kernel-architect for `loft.electrical`
-   placing boxes on a room's wall faces; backend-builder for the counts
-   priced Each; frontend-builder for the plan's symbols). Promotes
-   MEP-PLACEHOLDERS, electrical first: many desks want an electrical plan
-   for a new dwelling, and electricians bid by the box. Chief Architect's
-   Auto Place Outlets sets receptacles at the room's code spacing, a
-   switch by each door and a light per room; Revit places hosted device
-   families. No wiring: receptacles so no point along the floor line of
-   wall space is over 6 ft from one (E3901.2.1; a doorway breaks the
-   space), one outdoor receptacle front and back (E3901.7), a switch at
-   the door's latch side for a ceiling light (E3903.2), a smoke alarm
-   (R314.3). _Accept:_ B7's one room, 916 of wall face less the door's 38
-   RO = 878, takes ceil(878 / 144) = **7** receptacles 125.43 apart, the
-   first 62.71 from a jamb, plus 2 outdoor, 1 switch, 1 light and 1 smoke
-   alarm, each a priced line and a plan symbol; at 28 ft (974), still 7.
+       placing boxes on a room's wall faces; backend-builder for the counts
+       priced Each; frontend-builder for the plan's symbols). Promotes
+       MEP-PLACEHOLDERS, electrical first: many desks want an electrical plan
+       for a new dwelling, and electricians bid by the box. Chief Architect's
+       Auto Place Outlets sets receptacles at the room's code spacing, a
+       switch by each door and a light per room; Revit places hosted device
+       families. No wiring: receptacles so no point along the floor line of
+       wall space is over 6 ft from one (E3901.2.1; a doorway breaks the
+       space), one outdoor receptacle front and back (E3901.7), a switch at
+       the door's latch side for a ceiling light (E3903.2), a smoke alarm
+       (R314.3). _Accept:_ B7's one room, 916 of wall face less the door's 38
+       RO = 878, takes ceil(878 / 144) = **7** receptacles 125.43 apart, the
+       first 62.71 from a jamb, plus 2 outdoor, 1 switch, 1 light and 1 smoke
+       alarm, each a priced line and a plan symbol; at 28 ft (974), still 7.
 6. [ ] **WINDOW-CATALOG** (backend-builder for the catalogue data and the
-   price line; frontend-builder for the picker; kernel-architect for the
-   opening version that reads it). Yards quote windows by catalogue code,
-   and framers frame the maker's minimum rough opening, which a nominal
-   3040 does not give. Chief Architect's 3D Library carries Andersen,
-   Pella and Marvin catalogues; Revit loads makers' families. A Catalogue
-   choice on a window: Andersen 400 Series Tilt-Wash double-hung first
-   (its published unit size and minimum rough opening for every call
-   size), Pella and doors after in the same data format. _Accept:_ B7's
-   three 36 x 48 windows set to TW2846 (unit 33 5/8 x 56 7/8, rough
-   opening 34 1/8 x 56 7/8) frame a 34 1/8 opening with its head at 82.5
-   and its rough sill at 25 5/8, headers **37 1/8** `(3) 2x6`, and list 3
-   `Andersen 400 TW2846` Each at the book's price; an unknown code is
-   refused naming the nearest call sizes.
+       price line; frontend-builder for the picker; kernel-architect for the
+       opening version that reads it). Yards quote windows by catalogue code,
+       and framers frame the maker's minimum rough opening, which a nominal
+       3040 does not give. Chief Architect's 3D Library carries Andersen,
+       Pella and Marvin catalogues; Revit loads makers' families. A Catalogue
+       choice on a window: Andersen 400 Series Tilt-Wash double-hung first
+       (its published unit size and minimum rough opening for every call
+       size), Pella and doors after in the same data format. _Accept:_ B7's
+       three 36 x 48 windows set to TW2846 (unit 33 5/8 x 56 7/8, rough
+       opening 34 1/8 x 56 7/8) frame a 34 1/8 opening with its head at 82.5
+       and its rough sill at 25 5/8, headers **37 1/8** `(3) 2x6`, and list 3
+       `Andersen 400 TW2846` Each at the book's price; an unknown code is
+       refused naming the nearest call sizes.
 
 In flight, specified in the tenth pass:
 
 - [ ] **HOUSE-DRAWINGS-2** (kernel-architect for elevation speed and the
-   plan's below-cut items; backend-builder for the yard-order merge and
-   feet-inch on every sheet; frontend-builder for the strings).
-   HOUSE-DRAWINGS gave B7 a plan, elevations and a yard order, but a crew
-   still scales widths off the plan, the yard reads one stock size on
-   several lines, and an L-shaped house gets its bounding box's strings.
-   Revit's elevations carry width and opening dimensions, and its plan's
-   view range shows what lies below the cut; Chief's Materials List orders
-   by stock. This adds elevation width strings to opening centres, the
-   plan's strings on every exterior face, items below the cut (base
-   cabinets, steps) drawn in projection, feet-inch on every sheet of an
-   imperial part, one yard-order line per size, stock length and material,
-   and fast elevations. Folds DRAWINGS-ELEVATION-WIDTHS,
-   DRAWINGS-PLAN-RECT-ONLY, DRAWINGS-PLAN-FLOOR-ITEMS,
-   DRAWINGS-IMPERIAL-ALL-SHEETS, DRAWINGS-YARD-ORDER-MERGE and
-   DRAWINGS-ELEVATION-SPEED. _Accept:_ B7's front elevation reads 24'-0"
-   and 5'-0", 7'-0", 7'-0", 5'-0", the back 12'-0" + 12'-0", each side
-   16'-0" and 8'-0" + 8'-0"; B4's plan strings its six faces 10'-0",
-   20'-0", 20'-0", 10'-0", 10'-0", 10'-0" (not a 20'-0" box); B10 with C2
-   shows the base run's 24 in depth on the plan; an ordinary drawing of
-   B7 prints 24'-0"; the yard order has one line per size, stock and
-   material, its Qty the sum of the lines it merges and its total the cut
-   list's to the cent; the 458-body house's four elevations in under 2 s
-   (6.8 s now) on the same host.
+      plan's below-cut items; backend-builder for the yard-order merge and
+      feet-inch on every sheet; frontend-builder for the strings).
+      HOUSE-DRAWINGS gave B7 a plan, elevations and a yard order, but a crew
+      still scales widths off the plan, the yard reads one stock size on
+      several lines, and an L-shaped house gets its bounding box's strings.
+      Revit's elevations carry width and opening dimensions, and its plan's
+      view range shows what lies below the cut; Chief's Materials List orders
+      by stock. This adds elevation width strings to opening centres, the
+      plan's strings on every exterior face, items below the cut (base
+      cabinets, steps) drawn in projection, feet-inch on every sheet of an
+      imperial part, one yard-order line per size, stock length and material,
+      and fast elevations. Folds DRAWINGS-ELEVATION-WIDTHS,
+      DRAWINGS-PLAN-RECT-ONLY, DRAWINGS-PLAN-FLOOR-ITEMS,
+      DRAWINGS-IMPERIAL-ALL-SHEETS, DRAWINGS-YARD-ORDER-MERGE and
+      DRAWINGS-ELEVATION-SPEED. _Accept:_ B7's front elevation reads 24'-0"
+      and 5'-0", 7'-0", 7'-0", 5'-0", the back 12'-0" + 12'-0", each side
+      16'-0" and 8'-0" + 8'-0"; B4's plan strings its six faces 10'-0",
+      20'-0", 20'-0", 10'-0", 10'-0", 10'-0" (not a 20'-0" box); B10 with C2
+      shows the base run's 24 in depth on the plan; an ordinary drawing of
+      B7 prints 24'-0"; the yard order has one line per size, stock and
+      material, its Qty the sum of the lines it merges and its total the cut
+      list's to the cent; the 458-body house's four elevations in under 2 s
+      (6.8 s now) on the same host.
 - [ ] **ROOF-SHED** (kernel-architect for `loft.roof`'s Shed style and
-   goldens). Sheds, lean-tos, porches and additions take a single slope,
-   and Loft's roofs are only gable or hip. Chief Architect builds a shed
-   roof from one wall that Defines Slope, with the opposite wall's plate
-   higher and the side walls framed up to the plane; Revit makes one from
-   a single slope-defining footprint edge. A Shed style: rafters from the
-   low wall to the high wall with a full-plate seat on each, no ridge,
-   overhangs at both ends, and the side walls' rake triangles framed as
-   GABLE-END-STUDS frames a gable. The high wall's height is typed, and a
-   plane that misses a plate by more than 1/16 in warns. Gambrel and
-   dormers after. _Accept:_ B2's walls, the back one 29.125 taller (3/12
-   over the 116.5 between the front plate's inner and the back plate's
-   outer top corners), under a 3/12 shed: 7 rafters 2x6 at X 0.75, 24,
-   ..., 120, 143.25, line 144 x √(1 + 1/16) = 148.4318, overall 149.8068
-   (14 ft stock), heels 0.875; 6 rake studs a side at Y 19.5, 35.5, ...,
-   99.5, long points (16k + 0.75) / 4 summing 85.125 (81.375 if laid out
-   from the back); no interference.
+      goldens). Sheds, lean-tos, porches and additions take a single slope,
+      and Loft's roofs are only gable or hip. Chief Architect builds a shed
+      roof from one wall that Defines Slope, with the opposite wall's plate
+      higher and the side walls framed up to the plane; Revit makes one from
+      a single slope-defining footprint edge. A Shed style: rafters from the
+      low wall to the high wall with a full-plate seat on each, no ridge,
+      overhangs at both ends, and the side walls' rake triangles framed as
+      GABLE-END-STUDS frames a gable. The high wall's height is typed, and a
+      plane that misses a plate by more than 1/16 in warns. Gambrel and
+      dormers after. _Accept:_ B2's walls, the back one 29.125 taller (3/12
+      over the 116.5 between the front plate's inner and the back plate's
+      outer top corners), under a 3/12 shed: 7 rafters 2x6 at X 0.75, 24,
+      ..., 120, 143.25, line 144 x √(1 + 1/16) = 148.4318, overall 149.8068
+      (14 ft stock), heels 0.875; 6 rake studs a side at Y 19.5, 35.5, ...,
+      99.5, long points (16k + 0.75) / 4 summing 85.125 (81.375 if laid out
+      from the back); no interference.
 
 ## Next
 
@@ -936,6 +936,17 @@ One line each. The founder triages weekly; most are closed without work.
 - GEAR-LOFT-CUT-COST: the 24x ruled helical gear's 3.6-19 s is section count times host load; ~41 % OCCT's B-spline cut and ~27 % the final adaptive volume at VOLUME_EPS 1e-10 (not a bug; RESEARCH §15b).
 - SKETCH-DOF-PER-ENTITY (benchmark 2026-12): fully-defined ink is whole-sketch only (free = blue, DOF 0 = scribe white) because the solver reports total DOF; per-entity black/blue as in SolidWorks and Fusion needs per-entity freedom from the solver.
 - E2E-LOAD-TIMEOUTS: under load average ~20 some craft9c, fillet-chamfer and constraints specs time out in fixture setup or at `fillet-mode-pick`; traces show setup waits, not assertion failures.
+- PICK-BOX-ORBIT (benchmark 2026-12, founder decision): while an edge set is being picked, a left-drag from EMPTY canvas draws a box instead of orbiting (SolidWorks' left-drag); a press on the model still orbits. Outside picks nothing changed.
+- PICK-FILTER-BODIES: the selection filter offers only what the armed pick accepts, so Bodies never shows yet; a fillet that takes a whole body's edges would be its first user. Vertices have no key because V is body visibility.
+- PICK-TOOLS-SCOPE: Select Other and box select are wired for edge picks (fillet, chamfer, edge flange, hem); face picks (shell, draft, sketch plane), hole points and measure have the filter or the mark fade only.
+- SELECT-OTHER-UNIT: Select Other rows name edge lengths in mm whatever the document unit.
+- ASSEMBLY-EDGE-INK: assembly instances still draw 1 px GL edges; `EdgeInk` is ready for `InstanceMesh`.
+- PICK-DRAG-RELEASE: an orbit drag that starts and ends on the model can pick an edge on release, because r3f clicks have no travel check (Alt-drags now do it too).
+- PICK-BOX-GAPS: a box samples at most 64 points per edge span, so an edge seen only through a gap narrower than about 23 px on a 1500 px span can be missed; an edge with a vertex behind the camera is skipped entirely.
+- PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a cancelled pen press can still open Select Other.
+- SKETCH-BOX-POINTS: a sketch box takes curves only; a standalone point inside it is skipped.
+- SECTION-CAP-OCCLUDE: with a section on, an edge behind the solid CUT FACE still counts as visible to the edge band and the box, because the cap is drawn by stencil and no raycast meets it.
+- PICK-TOUCH-HYBRID: a faded pick mark lets a tap through only where the primary input has no hover; on a touch laptop a tap can still land on an unseen mark.
 - APPEARANCE-PER-FACE (benchmark 2026-12): appearances are per body only; per-face colour (Fusion's face override) needs a face-name-keyed list on the wire and a face colour in the STEP writer.
 - APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.
 - APPEARANCE-ASSEMBLY-MIXED: an assembly instance takes a part's appearance only when its coloured bodies share one colour; mixed-colour multi-body parts and parts inside nested sub-assemblies draw grey, and assembly STEP export carries no colours.

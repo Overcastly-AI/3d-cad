@@ -73,10 +73,18 @@ import {
   type EdgeBandInput,
   EDGE_BAND_WIDTH_PX,
 } from "./edgeBand";
-import { resolveBandAt } from "./edgeBandProbe";
+import {
+  resolveBandAt,
+  stackAt,
+  surfaceAt,
+  type StackEntry,
+} from "./edgeBandProbe";
+import { edgesInBox } from "./boxEdges";
+import { useBoxSelectStore, type PartBoxTarget } from "./boxSelect";
+import { occtToScene } from "../measure/geometry";
 import { useSectionClip } from "./sectionView";
 import { faceOrdinalOfTriangle } from "./glbGeometry";
-import { PickSurface } from "./pickSurface";
+import { PickSurface, usePickSurfaceTarget } from "./pickSurface";
 import { useEdgeMarkAnchors, type EdgeMarkAnchor } from "./useEdgeMarkAnchors";
 
 /**
@@ -89,6 +97,12 @@ const probeProjected = new Vector3();
 export interface EdgeBandLayerProps {
   /** The pickable edges, each with the index a hit should report. */
   edges: readonly EdgeBandInput[];
+  /**
+   * Edges may be addressed (default). False when the selection filter has
+   * edges off: the pointer then addresses only faces, and the mark seats are
+   * still computed (the band stays the occlusion oracle).
+   */
+  edgesLive?: boolean;
   /**
    * Explicit raycast surface for the occlusion test. Omit in the part
    * workspace and the mesh `ModelMesh` publishes is used.
@@ -119,10 +133,27 @@ export interface EdgeBandLayerProps {
   onEdgeDoublePick?: (index: number, faceOrdinal: number | null) => void;
   /** A double-click on a face, clear of every edge's band. */
   onFaceDoublePick?: (ordinal: number) => void;
+  /**
+   * SELECT OTHER: everything under the cursor, nearest first, on an Alt-click
+   * (SolidWorks) or a click-and-hold (Fusion 360). `at` is the pointer in
+   * client px. Absent: neither gesture is claimed.
+   */
+  onStack?: (stack: StackEntry[], at: { x: number; y: number }) => void;
+  /**
+   * BOX SELECT: the edges a window (left to right: wholly inside) or crossing
+   * (right to left: touched) box takes, visible ones only. Absent: no box.
+   */
+  onBox?: (indices: number[]) => void;
 }
+
+/** How long a still press must be held to open Select Other (Fusion's hold). */
+export const HOLD_MS = 450;
+/** How far a held press may wander and still be a hold, in CSS px. */
+const HOLD_SLOP_PX = 5;
 
 export function EdgeBandLayer({
   edges,
+  edgesLive = true,
   geometry,
   onHover,
   onPick,
@@ -131,6 +162,8 @@ export function EdgeBandLayer({
   onFacePick,
   onEdgeDoublePick,
   onFaceDoublePick,
+  onStack,
+  onBox,
 }: EdgeBandLayerProps) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -141,6 +174,9 @@ export function EdgeBandLayer({
   );
   const lineRef = useRef<LineSegments2 | null>(null);
   const surfaceRef = useRef<Mesh | null>(null);
+  const canvas = useThree((s) => s.gl.domElement);
+  /** The same surface, raycast for EVERY face the ray pierces (Select Other). */
+  const column = usePickSurfaceTarget(geometry, undefined, true);
   // SECTION VIEW: the probe refuses every hit the section removed, so an edge
   // the user cannot see can neither highlight nor be picked.
   const clip = useSectionClip();
@@ -191,6 +227,144 @@ export function EdgeBandLayer({
     [camera, resolveAt],
   );
 
+  /**
+   * SELECT OTHER'S TWO GESTURES, on the DOM rather than through r3f: an
+   * Alt-click must not ALSO pick what is on top (r3f would run the band's
+   * click), and a hold must swallow the click its release produces. A window
+   * capture listener runs before r3f's, so it can claim either click outright.
+   */
+  useEffect(() => {
+    if (onStack === undefined) return;
+    const open = (clientX: number, clientY: number) => {
+      const line = lineRef.current;
+      if (line === null) return;
+      const box = canvas.getBoundingClientRect();
+      const ndcX = ((clientX - box.left) / box.width) * 2 - 1;
+      const ndcY = -((clientY - box.top) / box.height) * 2 + 1;
+      const surface = surfaceRef.current;
+      const stack = stackAt(
+        ndcX,
+        ndcY,
+        {
+          camera,
+          width: size.width,
+          height: size.height,
+          band: line,
+          surface,
+          edgeOfSegment: band.edgeOfSegment,
+          bias,
+          clip,
+        },
+        surface === null
+          ? null
+          : (raycaster, out) => column.raycast.call(surface, raycaster, out),
+      );
+      onStack(stack, { x: clientX, y: clientY });
+    };
+    let hold: ReturnType<typeof setTimeout> | null = null;
+    let swallowClick = false;
+    /** The last press, and whether it has wandered: a drag is not a click. */
+    let press = { x: 0, y: 0, travelled: false };
+    const cancelHold = () => {
+      if (hold !== null) clearTimeout(hold);
+      hold = null;
+    };
+    const onDown = (event: PointerEvent) => {
+      cancelHold();
+      swallowClick = false;
+      press = { x: event.clientX, y: event.clientY, travelled: false };
+      if (event.button !== 0 || event.altKey || event.pointerType === "touch")
+        return;
+      const { clientX, clientY } = event;
+      hold = setTimeout(() => {
+        hold = null;
+        swallowClick = true;
+        open(clientX, clientY);
+      }, HOLD_MS);
+    };
+    const onMove = (event: PointerEvent) => {
+      if (
+        press.travelled ||
+        Math.hypot(event.clientX - press.x, event.clientY - press.y) <=
+          HOLD_SLOP_PX
+      )
+        return;
+      press.travelled = true;
+      cancelHold();
+    };
+    const onClick = (event: MouseEvent) => {
+      if (swallowClick) {
+        swallowClick = false;
+        event.stopPropagation();
+        event.preventDefault();
+        return;
+      }
+      if (!event.altKey || event.target !== canvas || event.button !== 0)
+        return;
+      // An Alt-DRAG is a drag (Alt-orbit), wherever it ends.
+      if (press.travelled) return;
+      event.stopPropagation();
+      event.preventDefault();
+      open(event.clientX, event.clientY);
+    };
+    canvas.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", cancelHold);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      cancelHold();
+      canvas.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", cancelHold);
+      window.removeEventListener("click", onClick, true);
+    };
+  }, [onStack, canvas, camera, size, band, bias, column, clip]);
+
+  /**
+   * BOX SELECT, registered with the viewport's left-drag while this pick is
+   * armed. An edge is taken when its projected polyline passes the box rule
+   * and at least one of its points the box covers is visible (Fusion's and
+   * SolidWorks' default: a box takes what you can see, not what is behind).
+   */
+  useEffect(() => {
+    if (onBox === undefined) return;
+    const target: PartBoxTarget = {
+      startsBox: (press) => {
+        if (press.target !== canvas) return false;
+        const box = canvas.getBoundingClientRect();
+        const ndcX = ((press.clientX - box.left) / box.width) * 2 - 1;
+        const ndcY = -((press.clientY - box.top) / box.height) * 2 + 1;
+        return (
+          resolveAt(ndcX, ndcY) === null &&
+          !surfaceAt(ndcX, ndcY, camera, surfaceRef.current, clip)
+        );
+      },
+      select: (drag, mode) => {
+        const world = lineRef.current?.matrixWorld ?? null;
+        const inWorld = edges.map(({ index, polyline }) => ({
+          index,
+          points: polyline.map((v) => {
+            const point = new Vector3(...occtToScene(v));
+            return world === null ? point : point.applyMatrix4(world);
+          }),
+        }));
+        onBox(
+          edgesInBox(inWorld, drag, mode, {
+            camera,
+            canvas: canvas.getBoundingClientRect(),
+            surface: surfaceRef.current,
+            clip,
+          }),
+        );
+      },
+    };
+    useBoxSelectStore.getState().setPart(target);
+    return () => {
+      if (useBoxSelectStore.getState().part === target)
+        useBoxSelectStore.getState().setPart(null);
+    };
+  }, [onBox, canvas, camera, edges, resolveAt, clip]);
+
   const anchors = useEdgeMarkAnchors(
     edges,
     onAnchors === undefined ? undefined : addressable,
@@ -200,22 +374,29 @@ export function EdgeBandLayer({
     onAnchors?.(anchors);
   }, [anchors, onAnchors]);
 
+  /** What the POINTER addresses: the hit-test, unless edges are filtered out. */
+  const pointerAt = useCallback(
+    (ndcX: number, ndcY: number): number | null =>
+      edgesLive ? resolveAt(ndcX, ndcY) : null,
+    [edgesLive, resolveAt],
+  );
+
   const handleMove = useCallback(
     (event: { pointer: Vector2 }) => {
-      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const index = pointerAt(event.pointer.x, event.pointer.y);
       onHover(index);
       if (index !== null) onFaceHover?.(null);
     },
-    [resolveAt, onHover, onFaceHover],
+    [pointerAt, onHover, onFaceHover],
   );
 
   const handleSurfaceMove = useCallback(
     (ordinal: number | null, event: { pointer: Vector2 }) => {
-      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const index = pointerAt(event.pointer.x, event.pointer.y);
       onHover(index);
       onFaceHover?.(index === null ? ordinal : null);
     },
-    [resolveAt, onHover, onFaceHover],
+    [pointerAt, onHover, onFaceHover],
   );
 
   const handleOut = useCallback(() => {
@@ -225,18 +406,18 @@ export function EdgeBandLayer({
 
   const handleClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
-      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const index = pointerAt(event.pointer.x, event.pointer.y);
       if (index === null) return;
       event.stopPropagation();
       onPick?.(index);
     },
-    [resolveAt, onPick],
+    [pointerAt, onPick],
   );
 
   /** A click on the surface: an edge when one's band is there, else the face. */
   const handleSurfaceClick = useCallback(
     (ordinal: number | null, event: ThreeEvent<MouseEvent>) => {
-      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const index = pointerAt(event.pointer.x, event.pointer.y);
       if (index !== null) {
         event.stopPropagation();
         onPick?.(index);
@@ -246,7 +427,7 @@ export function EdgeBandLayer({
       event.stopPropagation();
       onFacePick(ordinal);
     },
-    [resolveAt, onPick, onFacePick],
+    [pointerAt, onPick, onFacePick],
   );
 
   /** The face the double-click's ray struck on the pick surface, if any. */
@@ -263,7 +444,7 @@ export function EdgeBandLayer({
 
   const handleDoubleClick = useCallback(
     (event: ThreeEvent<MouseEvent>) => {
-      const index = resolveAt(event.pointer.x, event.pointer.y);
+      const index = pointerAt(event.pointer.x, event.pointer.y);
       const ordinal = surfaceOrdinalOf(event);
       if (index !== null) {
         if (onEdgeDoublePick === undefined) return;
@@ -275,7 +456,7 @@ export function EdgeBandLayer({
       event.stopPropagation();
       onFaceDoublePick(ordinal);
     },
-    [resolveAt, onEdgeDoublePick, onFaceDoublePick, surfaceOrdinalOf],
+    [pointerAt, onEdgeDoublePick, onFaceDoublePick, surfaceOrdinalOf],
   );
 
   return (

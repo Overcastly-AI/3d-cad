@@ -273,6 +273,16 @@ export function partVerbKey(id: PartVerbId): string | undefined {
 export const KEY_ISOLATE = "v";
 
 /**
+ * SELECTION FILTERS while a pick is armed (benchmark 2026-12, top-15 item 1):
+ * SolidWorks' X (faces) and E (edges). E is free then because every create
+ * verb is locked while a command is open; SolidWorks' V (vertices) is not
+ * bound, because V is body visibility here and stays live during a command.
+ * Read by `viewport/selectionFilter.ts`.
+ */
+export const KEY_FILTER_FACES = "x";
+export const KEY_FILTER_EDGES = "e";
+
+/**
  * Save a named version (LOFT-VERSIONS): Fusion's "Save" chord, which there
  * too asks for a description. The part workspace takes it, so the browser's
  * "Save page" never opens over a model.
@@ -432,6 +442,29 @@ export function shortcutGroups(): ShortcutGroup[] {
           action: "Isolate it — or show everything again",
         },
         { keys: CHORD_SAVE_VERSION, action: "Save a version" },
+      ],
+    },
+    {
+      title: "Picking",
+      note: "While a command asks for faces and edges in the viewport.",
+      shortcuts: [
+        {
+          keys: KEY_FILTER_FACES.toUpperCase(),
+          action: "Faces filter on or off",
+        },
+        {
+          keys: KEY_FILTER_EDGES.toUpperCase(),
+          action: "Edges filter on or off",
+        },
+        {
+          keys: "Alt+click",
+          action: "Select Other: everything under the cursor",
+        },
+        {
+          keys: "Drag",
+          action: "Box select",
+          when: "from empty space; left to right takes what is inside, right to left what it crosses",
+        },
       ],
     },
     {

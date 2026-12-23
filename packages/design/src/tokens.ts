@@ -68,8 +68,15 @@ export const viewport = {
   gridMinor: "#232E3C",
   /** Default model surface material (the matcap body stop multiplies white). */
   modelSurface: color.aluminum,
-  /** B-rep edge overlay lines on the model — graphite scribe on aluminum. */
-  modelEdge: "#333B46",
+  /**
+   * B-rep edge ink on the model — "shaded with edges", near-black graphite on
+   * aluminum, as SolidWorks and Fusion 360 draw it by default (benchmark
+   * 2026-12, item 15: the old #333B46 at 1 device px read as grey on grey).
+   * ≈9:1 on the rest surface, ≈6:1 on the gold selection tint.
+   */
+  modelEdge: "#161B22",
+  /** Edge ink width, CSS px: crisp at 1x and still a line at 2x. */
+  modelEdgeWidthPx: 1.5,
   selection: color.brass,
   hover: color.brassHover,
   /**

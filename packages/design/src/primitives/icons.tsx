@@ -460,6 +460,45 @@ export const DatumIcon = (p: IconProps) => (
   </Icon>
 );
 
+// --- Selection filter -------------------------------------------------------
+//
+// One cube in the same parallelogram vocabulary, with the thing the filter
+// lets through drawn solid and the rest dashed: a face, an edge, a corner.
+
+const CUBE_FRONT = "M4 9 H15 V20 H4 Z";
+const CUBE_BACK = "M4 9 L9 4 H20 L15 9 M20 4 V15 L15 20";
+
+/** Faces filter: the front face drawn solid and washed. */
+export const FilterFacesIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d={CUBE_BACK} strokeDasharray="2 2" />
+    <path d={CUBE_FRONT} fill="currentColor" fillOpacity={0.3} />
+  </Icon>
+);
+
+/** Edges filter: one edge solid and heavy, the rest of the cube dashed. */
+export const FilterEdgesIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d={`${CUBE_BACK} ${CUBE_FRONT}`} strokeDasharray="2 2" />
+    <path d="M4 9 L9 4 H20" strokeWidth={2.4} />
+  </Icon>
+);
+
+/** Vertices filter: the dashed cube with one corner punched. */
+export const FilterVerticesIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d={`${CUBE_BACK} ${CUBE_FRONT}`} strokeDasharray="2 2" />
+    <circle cx={15} cy={9} r={2.4} fill="currentColor" stroke="none" />
+  </Icon>
+);
+
+/** Bodies filter: the whole cube solid. */
+export const FilterBodiesIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d={`${CUBE_BACK} ${CUBE_FRONT}`} />
+  </Icon>
+);
+
 // --- Modify features --------------------------------------------------------
 
 /** Fillet = a rounded inner corner (the radius arc rounds the vertex). */

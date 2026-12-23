@@ -20,7 +20,7 @@ import {
   Plane,
   Vector3,
 } from "three";
-import type { Camera } from "three";
+import type { Camera, Intersection, Raycaster } from "three";
 import {
   LineMaterial,
   LineSegments2,
@@ -29,7 +29,13 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { bandRadius, EDGE_BAND_WIDTH_PX, edgeOcclusionBias } from "./edgeBand";
-import { resolveBandAt, type BandProbeTargets } from "./edgeBandProbe";
+import {
+  pointVisible,
+  resolveBandAt,
+  stackAt,
+  surfaceAt,
+  type BandProbeTargets,
+} from "./edgeBandProbe";
 import { isRemoved } from "./sectionView";
 
 const W = 1280;
@@ -180,6 +186,47 @@ describe("resolveBandAt — a LONE hidden edge is refused (EDGE-HIDDEN-LONE)", (
   }
 });
 
+describe("stackAt — Select Other lists everything under the cursor", () => {
+  it("names the visible rim AND the hidden one behind it, nearest first", () => {
+    const t = scene(36);
+    const row = rowOf(t, 40, 30);
+    const ndcY = 1 - (2 * row) / H;
+    // The pick resolves to the outer rim; the stack still offers the inner.
+    expect(resolveBandAt(0, ndcY, t)).toBe(OUTER);
+    const stack = stackAt(0, ndcY, t, null);
+    expect(stack.map((e) => (e.kind === "edge" ? e.index : -1))).toEqual([
+      OUTER,
+      INNER,
+    ]);
+  });
+
+  it("adds every face the ray pierces, once each, in depth order", () => {
+    const t = scene(36);
+    const row = rowOf(t, 20, 30);
+    const ndcY = 1 - (2 * row) / H;
+    const stack = stackAt(0, ndcY, t, (raycaster, out) => {
+      // A stand-in column: the outer face (ordinal 0) then the inner (1).
+      const hits = raycaster.intersectObject(t.surface as Mesh, false);
+      for (const hit of hits) {
+        hit.index =
+          hit.faceIndex !== undefined && hit.faceIndex! < 2
+            ? 0
+            : hit.faceIndex! < 4
+              ? 2
+              : 1;
+        out.push(hit);
+      }
+    });
+    const faces = stack.filter((e) => e.kind === "face");
+    expect(faces.map((e) => (e.kind === "face" ? e.ordinal : -1))).toEqual([
+      0, 1,
+    ]);
+    expect(
+      stack.every((e, i) => i === 0 || stack[i - 1]!.distance <= e.distance),
+    ).toBe(true);
+  });
+});
+
 /**
  * SECTION VIEW: the band is a `LineSegments2`, which ignores the raycaster's
  * near/far, so the section's narrowed pick ray cannot stop it. The probe
@@ -228,5 +275,70 @@ describe("resolveBandAt — nothing the section removed is pickable", () => {
     const t = scene(90);
     const outer = Math.round(rowOf(t, 40, 30));
     expect(at({ ...t, clip: null }, outer)).toBe(at(t, outer));
+  });
+});
+
+/**
+ * The part's own surface reports ONE hit, its nearest (`drawnSurfaceRaycast`),
+ * so these use one that does too: filtering afterwards would lose the kept
+ * wall behind a removed one.
+ */
+describe("Select Other and the box ignore what the section removed", () => {
+  const clip = new Plane(new Vector3(0, 0, -1), 29);
+  const nearestOnly = (t: BandProbeTargets): BandProbeTargets => {
+    const surface = t.surface as Mesh;
+    surface.raycast = function (raycaster, out) {
+      const all: Parameters<Mesh["raycast"]>[1] = [];
+      Mesh.prototype.raycast.call(this, raycaster, all);
+      all.sort((a, b) => a.distance - b.distance);
+      if (all[0] !== undefined) out.push(all[0]);
+    };
+    return t;
+  };
+
+  it("stackAt lists neither the removed rim nor the removed wall", () => {
+    const t = scene(36);
+    const ndcY = 1 - (2 * rowOf(t, 40, 30)) / H;
+    const column = (raycaster: Raycaster, out: Intersection[]) => {
+      for (const hit of raycaster.intersectObject(t.surface as Mesh, false)) {
+        hit.index = (hit.faceIndex ?? 0) < 2 ? 0 : 1;
+        out.push(hit);
+      }
+    };
+    const edges = stackAt(0, ndcY, { ...t, clip }, null);
+    expect(edges.map((e) => (e.kind === "edge" ? e.index : -1))).toEqual([
+      INNER,
+    ]);
+    const wallY = 1 - (2 * rowOf(t, 20, 30)) / H;
+    const ordinals = (targets: BandProbeTargets) =>
+      stackAt(0, wallY, targets, column).map((e) =>
+        e.kind === "face" ? e.ordinal : -1,
+      );
+    expect(ordinals(t)).toEqual([0, 1]);
+    expect(ordinals({ ...t, clip })).toEqual([1]);
+    // The narrowed ray is restored: the next unsectioned probe sees it all.
+    expect(ordinals(t)).toEqual([0, 1]);
+  });
+
+  it("pointVisible: a removed point is not, a point it uncovered is", () => {
+    const t = nearestOnly(scene(36));
+    const inner = new Vector3(0, 20, 28);
+    const see = (p: Vector3, c: Plane | null) =>
+      pointVisible(p, t.camera, H, t.surface, c);
+    expect(see(new Vector3(0, 20, 30), clip)).toBe(false);
+    expect(see(inner, null)).toBe(false);
+    expect(see(inner, clip)).toBe(true);
+    // Behind the KEPT wall it stays hidden once the removed one is gone.
+    expect(see(new Vector3(0, 20, 0), clip)).toBe(false);
+  });
+
+  it("surfaceAt: a box may start where only removed material stood", () => {
+    const t = nearestOnly(scene(36));
+    const at39 = new Vector3(39, 20, 30).project(t.camera);
+    const on = (c: Plane | null) =>
+      surfaceAt(at39.x, at39.y, t.camera, t.surface, c);
+    expect(on(null)).toBe(true);
+    // x = 39 is off the inner wall (it ends at 38), so nothing is left there.
+    expect(on(clip)).toBe(false);
   });
 });

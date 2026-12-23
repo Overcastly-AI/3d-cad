@@ -57,7 +57,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { useRegisterArmedPick } from "./armedPicks";
 import { PickMark } from "./PickMark";
-import { pickMarkLayerCount } from "./pickMarkLayer";
+import { BUSY_MARKS, pickMarkLayerCount } from "./pickMarkLayer";
 import { useSectionStore } from "./sectionView";
 
 // r3f's catalogue is populated by `<Canvas>`, which needs a GPU. Booting the
@@ -316,6 +316,51 @@ describe("the shared pick mark host", () => {
       );
       expect(Number(slot?.style.zIndex)).toBeGreaterThanOrEqual(10);
       expect(Number(slot?.style.zIndex)).toBeLessThanOrEqual(30);
+    }
+  });
+
+  it("shows a busy pick's marks only near the cursor", async () => {
+    // Benchmark 2026-12, top-15 item 1: 100+ marks read as confetti. Above
+    // BUSY_MARKS a mark further than NEAR_CURSOR_PX from the pointer fades,
+    // and a pointer off the canvas shows none.
+    const harness = boot();
+    await mount(harness, PickMark, BUSY_MARKS + 6, 0.5);
+    const slotOf = (i: number) =>
+      document.querySelector(`[data-testid='face-${i}']`)?.parentElement;
+    const far = (i: number) => slotOf(i)?.dataset["pickFar"] === "true";
+    expect(far(0)).toBe(true);
+    // jsdom lays nothing out, so the host box is at 0,0 and the pointer's
+    // client point IS its canvas point: put it on the middle mark.
+    const middle = Math.floor((BUSY_MARKS + 6) / 2);
+    const at = /translate3d\(([-\d.]+)px,([-\d.]+)px/.exec(
+      slotOf(middle)?.style.transform ?? "",
+    );
+    expect(at).not.toBeNull();
+    await act(async () => {
+      harness.host.dispatchEvent(
+        new MouseEvent("pointermove", {
+          bubbles: true,
+          clientX: Number(at?.[1]),
+          clientY: Number(at?.[2]),
+        }),
+      );
+    });
+    expect(far(middle)).toBe(false);
+    expect(far(0)).toBe(true);
+    await act(async () => {
+      harness.host.dispatchEvent(new MouseEvent("pointerleave"));
+    });
+    expect(far(middle)).toBe(true);
+  });
+
+  it("never fades the marks of a sparse pick", async () => {
+    const harness = boot();
+    await mount(harness, PickMark, 4);
+    for (const i of [0, 1, 2, 3]) {
+      expect(
+        document.querySelector(`[data-testid='face-${i}']`)?.parentElement
+          ?.dataset["pickFar"],
+      ).toBeUndefined();
     }
   });
 

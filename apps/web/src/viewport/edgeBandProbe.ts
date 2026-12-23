@@ -20,7 +20,7 @@ import { Raycaster, Vector2, Vector3 } from "three";
 import type { Camera, Intersection, Object3D, Plane } from "three";
 
 import { resolveBandIntersections, type BandIntersection } from "./edgeBand";
-import { isRemoved } from "./sectionView";
+import { clipRayToKept, isRemoved } from "./sectionView";
 
 /**
  * How far in front of an edge a surface may be, at the edge's own pixel, and
@@ -102,6 +102,27 @@ function keepSectioned(hits: Intersection[], clip: Plane | null | undefined) {
 }
 
 /**
+ * Run a surface raycast over the KEPT half of the ray only. The drawn surface
+ * reports its nearest hit alone (`drawnSurfaceRaycast`), so dropping a removed
+ * hit afterwards would lose the kept wall behind it, and with it the
+ * occlusion; narrowing the ray first makes the kept wall the nearest hit.
+ */
+function castKept(
+  raycaster: Raycaster,
+  clip: Plane | null | undefined,
+  cast: () => void,
+): void {
+  if (clip === null || clip === undefined) {
+    cast();
+    return;
+  }
+  const { near, far } = raycaster;
+  if (clipRayToKept(clip, raycaster.ray, raycaster)) cast();
+  raycaster.near = near;
+  raycaster.far = far;
+}
+
+/**
  * Is this band hit in front of every drawn surface at its OWN pixel?
  */
 export function visibleAtOwnPixel(
@@ -110,21 +131,13 @@ export function visibleAtOwnPixel(
 ): boolean {
   const point = (hit as unknown as BandProbeHit).pointOnLine;
   if (point === undefined) return false;
-  if (targets.clip != null && isRemoved(targets.clip, point)) return false;
-  if (targets.surface === null) return true;
-  projected.copy(point).project(targets.camera);
-  ownNdc.set(projected.x, projected.y);
-  ownRaycaster.setFromCamera(ownNdc, targets.camera);
-  ownHits.length = 0;
-  ownRaycaster.intersectObject(targets.surface, false, ownHits);
-  keepSectioned(ownHits, targets.clip);
-  const first = ownHits[0];
-  if (first === undefined) return true;
-  const distance = ownRaycaster.ray.origin.distanceTo(point);
-  const tolerance =
-    EDGE_VISIBLE_TOLERANCE_PX *
-    worldPerPixel(targets.camera, distance, targets.height);
-  return first.distance >= distance - tolerance;
+  return pointVisible(
+    point,
+    targets.camera,
+    targets.height,
+    targets.surface,
+    targets.clip,
+  );
 }
 
 /**
@@ -155,7 +168,9 @@ export function resolveBandAt(
   // `intersectObject` sorts the whole list after appending, so band and
   // surface hits arrive near -> far together.
   if (surface !== null)
-    cursorRaycaster.intersectObject(surface, false, cursorHits);
+    castKept(cursorRaycaster, targets.clip, () =>
+      cursorRaycaster.intersectObject(surface, false, cursorHits),
+    );
   keepSectioned(cursorHits, targets.clip);
   return resolveBandIntersections(
     cursorHits as unknown as BandIntersection[],
@@ -164,4 +179,120 @@ export function resolveBandAt(
     targets.bias,
     (hit) => visibleAtOwnPixel(hit, targets),
   );
+}
+
+/** One entity a ray through the cursor crosses (Select Other). */
+export type StackEntry =
+  | { kind: "edge"; index: number; distance: number }
+  | { kind: "face"; ordinal: number; distance: number };
+
+const stackHits: Intersection[] = [];
+
+/**
+ * EVERYTHING UNDER THE CURSOR, NEAREST FIRST — the list Select Other offers
+ * (SolidWorks' Alt-click list, Fusion's click-and-hold). Unlike
+ * {@link resolveBandAt}, nothing is refused for being hidden: every edge whose
+ * corridor the cursor is in, and every drawn face the ray pierces, once each at
+ * its nearest crossing. What the section view removed is not drawn, so it is
+ * not listed either. `faceColumn` is the surface mesh's all-faces raycast
+ * (`faceColumnRaycast`), bound by the caller.
+ */
+export function stackAt(
+  ndcX: number,
+  ndcY: number,
+  targets: BandProbeTargets,
+  faceColumn:
+    ((raycaster: Raycaster, intersects: Intersection[]) => void) | null,
+): StackEntry[] {
+  ndc.set(ndcX, ndcY);
+  cursorRaycaster.setFromCamera(ndc, targets.camera);
+  stackHits.length = 0;
+  cursorRaycaster.intersectObject(targets.band, false, stackHits);
+  keepSectioned(stackHits, targets.clip);
+  const edges = new Map<number, number>();
+  for (const hit of stackHits as BandProbeHit[]) {
+    if (typeof hit.faceIndex !== "number") continue;
+    const edge = targets.edgeOfSegment[hit.faceIndex];
+    if (edge === undefined) continue;
+    // Depth of the edge itself, not of where the ray passes it.
+    const depth =
+      hit.pointOnLine === undefined
+        ? hit.distance
+        : cursorRaycaster.ray.origin.distanceTo(hit.pointOnLine);
+    const seen = edges.get(edge);
+    if (seen === undefined || depth < seen) edges.set(edge, depth);
+  }
+  const out: StackEntry[] = [...edges].map(([index, distance]) => ({
+    kind: "edge" as const,
+    index,
+    distance,
+  }));
+  if (faceColumn !== null) {
+    stackHits.length = 0;
+    castKept(cursorRaycaster, targets.clip, () =>
+      faceColumn(cursorRaycaster, stackHits),
+    );
+    const faces = new Set<number>();
+    for (const hit of stackHits) {
+      const ordinal = hit.index;
+      if (typeof ordinal !== "number" || faces.has(ordinal)) continue;
+      faces.add(ordinal);
+      out.push({ kind: "face", ordinal, distance: hit.distance });
+    }
+  }
+  // An edge lies ON the faces it bounds, so at equal depth it comes first:
+  // it is the finer, harder-to-hit entity, which is why the list was opened.
+  return out.sort(
+    (a, b) =>
+      a.distance - b.distance ||
+      (a.kind === b.kind ? 0 : a.kind === "edge" ? -1 : 1),
+  );
+}
+
+/**
+ * Is a world point in front of every drawn surface at its own pixel, give or
+ * take {@link EDGE_VISIBLE_TOLERANCE_PX}? False for a point the section
+ * removed. The box select's visibility rule, and the band's.
+ */
+export function pointVisible(
+  point: Vector3,
+  camera: Camera,
+  height: number,
+  surface: Object3D | null,
+  clip?: Plane | null,
+): boolean {
+  if (clip != null && isRemoved(clip, point)) return false;
+  if (surface === null) return true;
+  projected.copy(point).project(camera);
+  if (projected.z > 1) return false;
+  ownNdc.set(projected.x, projected.y);
+  ownRaycaster.setFromCamera(ownNdc, camera);
+  ownHits.length = 0;
+  castKept(ownRaycaster, clip, () =>
+    ownRaycaster.intersectObject(surface, false, ownHits),
+  );
+  const first = ownHits[0];
+  if (first === undefined) return true;
+  const distance = ownRaycaster.ray.origin.distanceTo(point);
+  const tolerance =
+    EDGE_VISIBLE_TOLERANCE_PX * worldPerPixel(camera, distance, height);
+  return first.distance >= distance - tolerance;
+}
+
+/** Is any drawn surface under this NDC point? A box starts only off it. */
+export function surfaceAt(
+  ndcX: number,
+  ndcY: number,
+  camera: Camera,
+  surface: Object3D | null,
+  clip?: Plane | null,
+): boolean {
+  if (surface === null) return false;
+  ndc.set(ndcX, ndcY);
+  cursorRaycaster.setFromCamera(ndc, camera);
+  cursorHits.length = 0;
+  castKept(cursorRaycaster, clip, () =>
+    cursorRaycaster.intersectObject(surface, false, cursorHits),
+  );
+  return cursorHits.length > 0;
 }

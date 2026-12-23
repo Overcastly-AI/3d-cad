@@ -53,6 +53,7 @@ import { EdgeBandLayer } from "./EdgeBandLayer";
 import { faceEdgeIndices, loopAtEdge, outerLoop } from "./faceEdges";
 import { FaceTrace } from "./faceTrace";
 import { faceCount } from "./glbGeometry";
+import { edgeChipLabel } from "../components/EdgePickChips";
 import { usePartViewStore } from "./partView";
 import type { EdgeBandInput } from "./edgeBand";
 import { resolveMarkPick, type ScreenEdgeMark } from "./edgeMarkResolve";
@@ -61,6 +62,9 @@ import { PickMark } from "./PickMark";
 import { isRemoved, useSectionClip } from "./sectionView";
 import { concatPositions, HighlightLines } from "./overlaySegments";
 import { useViewportPickStamp } from "./pickStamp";
+import type { StackEntry } from "./edgeBandProbe";
+import { useSelectOtherStore, type SelectOtherEntry } from "./selectOther";
+import { useFilterOn, useSelectionFilterScope } from "./selectionFilter";
 import type { EdgeMarkAnchor } from "./useEdgeMarkAnchors";
 
 /** Edge marks sit just under the HUD strips (same band as measurement edges). */
@@ -121,12 +125,24 @@ export function EdgePickOverlay() {
    * body the edges came from: its face count must match the overlay's, or an
    * ordinal would name some other face.
    */
-  const facesLive =
+  const facesOffered =
     (purpose === "edges" || purpose === "project") &&
     !singleSelect &&
     overlay !== null &&
     pickGeometry !== null &&
     faceCount(pickGeometry) === overlay.faces.length;
+  /**
+   * THE SELECTION FILTER (benchmark 2026-12, top-15 item 1). This pick takes
+   * edges, and faces (for their edges) where faces are on offer; the bar and
+   * X / E narrow it. Edges off: a click near an edge takes the face under it.
+   */
+  useSelectionFilterScope(
+    overlay === null ? null : facesOffered ? ["faces", "edges"] : ["edges"],
+    purpose !== "project",
+  );
+  const edgesOn = useFilterOn("edges");
+  const facesOn = useFilterOn("faces");
+  const facesLive = facesOffered && facesOn;
   const faceHover = facesLive ? hoverFace : null;
   useViewportPickStamp("edgePickFaceHover", faceHover);
 
@@ -379,6 +395,109 @@ export function EdgePickOverlay() {
     );
   }, [offered, hoverEdge, faceHover, hoverFaceEdges]);
 
+  /**
+   * SELECT OTHER (benchmark 2026-12, enclosure note 11): Alt-click or a
+   * click-and-hold lists every edge and face under the cursor, nearest first.
+   * A row pre-highlights exactly what a click on it takes (an edge; a face's
+   * edges), so a rib root under a lip edge 1 px away is named before it is
+   * taken rather than discovered as a fillet running round the lip.
+   */
+  const showStack = useSelectOtherStore((s) => s.show);
+  const openStack = useCallback(
+    (stack: StackEntry[], at: { x: number; y: number }) => {
+      if (overlay === null) return;
+      const host = canvas.closest<HTMLElement>('[data-testid="viewport"]');
+      const box = (host ?? canvas).getBoundingClientRect();
+      const round = (n: number) => Math.round(n * 10) / 10;
+      const entries: SelectOtherEntry[] = stack.flatMap(
+        (entry): SelectOtherEntry[] => {
+          if (entry.kind === "edge") {
+            if (!edgesOn) return [];
+            const edge = overlay.edges[entry.index];
+            if (edge === undefined || !offeredIndices.has(entry.index))
+              return [];
+            const mid = polylineMidpoint(edge.polyline);
+            const name = `Edge ${entry.index + 1}`;
+            const what = edgeChipLabel(edge.signature, "mm");
+            return [
+              {
+                key: `e${entry.index}`,
+                label: `${name} · ${what}`,
+                detail: `${round(mid.x)}, ${round(mid.y)}, ${round(mid.z)}`,
+                ariaLabel: `${edgeLabel(entry.index, edge.kind, mid)}${pickedKeys.has(edgeSignatureKey(edge.signature)) ? ", picked" : ""}`,
+                data: { "data-edge": entry.index },
+                aim: (on) => setHoverEdge(on ? entry.index : null),
+                commit: () => {
+                  setHoverEdge(null);
+                  pick(edge);
+                },
+              },
+            ];
+          }
+          if (!facesLive) return [];
+          const face = overlay.faces[entry.ordinal];
+          const edges = edgesOfFace(entry.ordinal).length;
+          return [
+            {
+              key: `f${entry.ordinal}`,
+              label: `Face ${entry.ordinal + 1} · ${edges} edge${edges === 1 ? "" : "s"}`,
+              detail: face?.planar === true ? "plane" : "curved",
+              ariaLabel: `Face ${entry.ordinal + 1}, all ${edges} of its edges`,
+              data: { "data-face": entry.ordinal },
+              aim: (on) => {
+                setHoverEdge(null);
+                setHoverFace(on ? entry.ordinal : null);
+              },
+              commit: () => {
+                setHoverFace(null);
+                pickFace(entry.ordinal);
+              },
+            },
+          ];
+        },
+      );
+      showStack({ x: at.x - box.left, y: at.y - box.top }, entries);
+    },
+    [
+      overlay,
+      canvas,
+      offeredIndices,
+      pickedKeys,
+      facesLive,
+      edgesOn,
+      edgesOfFace,
+      setHoverEdge,
+      setHoverFace,
+      pick,
+      pickFace,
+      showStack,
+    ],
+  );
+  /**
+   * BOX SELECT (benchmark 2026-12, item 15): a window or crossing box from
+   * empty space ADDS the visible edges it takes, as a box does inside a
+   * SolidWorks or Fusion command's selection box. An edge set only, with the
+   * edges filter on.
+   */
+  const takeBox = useCallback(
+    (indices: number[]) => {
+      if (overlay === null) return;
+      addMany(
+        indices.flatMap((i) => {
+          const edge = overlay.edges[i];
+          return edge === undefined || !offeredIndices.has(i)
+            ? []
+            : [edge.signature];
+        }),
+      );
+    },
+    [overlay, offeredIndices, addMany],
+  );
+  const boxLive = purpose === "edges" && !singleSelect && edgesOn;
+
+  // The list names this overlay's edges; it must not outlive the overlay.
+  useEffect(() => () => useSelectOtherStore.getState().close(), [overlay]);
+
   if (overlay === null) return null;
 
   return (
@@ -386,6 +505,7 @@ export function EdgePickOverlay() {
       {/* The hit-test: a 24 px screen-space corridor along every edge. */}
       <EdgeBandLayer
         edges={bandEdges}
+        edgesLive={edgesOn}
         onHover={setHoverEdge}
         onPick={pickBandEdge}
         onAnchors={setAnchors}
@@ -393,6 +513,8 @@ export function EdgePickOverlay() {
         onFacePick={facesLive ? pickFace : undefined}
         onEdgeDoublePick={facesLive ? pickLoop : undefined}
         onFaceDoublePick={facesLive ? pickOuterLoop : undefined}
+        onStack={openStack}
+        onBox={boxLive ? takeBox : undefined}
       />
       {/* The face a click would take, washed on its own triangles. */}
       {faceHover !== null ? (
@@ -419,7 +541,7 @@ export function EdgePickOverlay() {
           answers with (PICKMARK-OCCLUDE-1). The accessible NAME still carries
           the true mid-span, because the name describes the EDGE and not where
           its mark happens to be reachable from this camera. */}
-      {offered.map(({ edge, index }, slot) => {
+      {(edgesOn ? offered : []).map(({ edge, index }, slot) => {
         const midpoint = polylineMidpoint(edge.polyline);
         const anchor = anchors[slot];
         const hidden = anchor?.buried === true;

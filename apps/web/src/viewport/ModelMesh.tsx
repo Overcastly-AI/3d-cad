@@ -26,6 +26,7 @@ import {
   loadGlbGeometry,
   setFaceMaterials,
 } from "./glbGeometry";
+import { EdgeInk } from "./EdgeInk";
 import { FaceTrace } from "./faceTrace";
 import { bodyView, litFeatureFaces, usePartViewStore } from "./partView";
 import { drawnSurfaceRaycast, hiddenTriangleTest } from "./pickRaycast";
@@ -361,11 +362,6 @@ export function ModelMesh({
   // over a flat line colour it silently re-grades the token — `modelEdge`
   // #333B46 reached the canvas at ~(42,48,56) — so "one palette, two
   // renderers" (tokens.ts) was true of the source and false of the pixels.
-  const edgeMaterial = useMemo(
-    () =>
-      new LineBasicMaterial({ color: viewport.modelEdge, toneMapped: false }),
-    [],
-  );
   const featureEdgeMaterial = useMemo(
     () =>
       new LineBasicMaterial({
@@ -427,7 +423,6 @@ export function ModelMesh({
     () => () => {
       baseMaterial.dispose();
       featureMaterial.dispose();
-      edgeMaterial.dispose();
       featureEdgeMaterial.dispose();
       ghostMaterial.dispose();
       hiddenMaterial.dispose();
@@ -437,7 +432,6 @@ export function ModelMesh({
     [
       baseMaterial,
       featureMaterial,
-      edgeMaterial,
       featureEdgeMaterial,
       ghostMaterial,
       hiddenMaterial,
@@ -468,15 +462,6 @@ export function ModelMesh({
     );
     featureMaterial.color.set(viewport.featureSelect.faceTint);
     faceHoverMaterial.color.set(viewport.facePick.hoverTint);
-    edgeMaterial.color.set(
-      highlight === "selected"
-        ? viewport.selection
-        : bodyWideHover
-          ? viewport.hover
-          : // "feature" and a face-grain hover leave the base edges quiet; the
-            // emphasis rides the separate subset lineSegments below.
-            viewport.modelEdge,
-    );
     invalidate();
   }, [
     highlight,
@@ -484,7 +469,6 @@ export function ModelMesh({
     baseMaterial,
     featureMaterial,
     faceHoverMaterial,
-    edgeMaterial,
     invalidate,
   ]);
 
@@ -581,7 +565,6 @@ export function ModelMesh({
       ghostMaterial,
       hiddenMaterial,
       faceHoverMaterial,
-      edgeMaterial,
       featureEdgeMaterial,
       ghostEdgeMaterial,
     ]) {
@@ -598,7 +581,6 @@ export function ModelMesh({
     ghostMaterial,
     hiddenMaterial,
     faceHoverMaterial,
-    edgeMaterial,
     featureEdgeMaterial,
     ghostEdgeMaterial,
     invalidate,
@@ -982,7 +964,19 @@ export function ModelMesh({
         onPointerOut={interactive ? onPointerOut : undefined}
       />
       {edges !== null ? (
-        <lineSegments geometry={edges} material={edgeMaterial} />
+        <EdgeInk
+          geometry={edges}
+          // Hover warms the edges; at rest AND selected they stay dark ink, so
+          // a selected (gold) body still reads by its edges (benchmark
+          // 2026-12, bracket note 13). The selection says itself in the tint.
+          color={
+            highlight === "hover" && faceHover === null
+              ? viewport.hover
+              : viewport.modelEdge
+          }
+          widthPx={viewport.modelEdgeWidthPx}
+          clip={clip}
+        />
       ) : null}
       {ghostEdges !== null ? (
         <lineSegments geometry={ghostEdges} material={ghostEdgeMaterial} />

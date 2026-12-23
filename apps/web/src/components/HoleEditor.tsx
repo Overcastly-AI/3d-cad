@@ -941,7 +941,7 @@ export function HoleEditor({
                         : "One hole"
                       : `${form.extraPositions.length + 1} holes`
                   }
-                  valueTestId="hole-point-count"
+                  valueTestId="hole-count"
                   filled={form.extraPositions.length > 0}
                   armed={activePick === "add"}
                   hint={
