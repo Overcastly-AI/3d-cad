@@ -413,7 +413,7 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAFTER-PRECISION-UI: `precision` is on the wire but the web has no field to set it, and there are no tolerances (±, limits) yet.
 - DRAFTER-TITLE-BLOCK: the title block's fields are not editable (drawn by, material, revision).
 - DRAFTER-LEADER-CAPTION: a leader can still cross a neighbouring view's caption on a crowded sheet; the caption only moves below its own view's dimensions.
-- DRAWING-CBORE-CALLOUT: a counterbore or countersink made by cuts (no Hole feature) is not called out as one: its Ø reads as its own blind hole and the bore below as a plain hole; Hole features carry CBORE / CSK.
+- DRAWING-CBORE-CALLOUT: a counterbore or countersink made by cuts (no Hole feature) is not called out as one: its Ø reads as its own blind hole and the bore below as a plain hole; a part mixing such holes with plain ones of the same Ø refuses the callout, since the count cannot say which; Hole features carry CBORE / CSK.
 - DRAWING-CLEVIS-COUNT: a clevis pin bore through two ears (one axis, open air between) reads as one hole, which matches one drill pass; two separately drilled coaxial holes in the ears would read the same.
 - SECTION-LINE-BOUNDS: a cut-line section's end points have no magnitude bound on the wire, so a far-off line from a script is accepted (it is redrawn across the view, but the plane offset is unchecked).
 - DRAFTER-STACK-ORDER: stacked linears take lanes in authoring order, not shortest-inside as drafters stack them.

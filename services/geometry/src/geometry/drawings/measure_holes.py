@@ -6,35 +6,36 @@ stamp beside a hole: ``4X Ø9 THRU``. The user picks one RIM of the hole; this
 module finds the bore that rim bounds and reads the callout off the current
 body, so it follows every model edit.
 
-A callout NEVER GUESSES. Every fact is proven, or the hole is refused
-(:class:`HoleNotReadableError`, the sheet's "dimension it by hand"):
+A callout NEVER GUESSES. Every fact is proven on the solid, or the hole is
+refused (:class:`HoleNotReadableError`, the sheet's "dimension it by hand"):
 
+* **One volumetric proof** (:class:`_Void`). A solid cylinder just inside the
+  wall (:data:`_WALL_CLEARANCE_MM`) and longer than the body is intersected with
+  the body; a stretch of the bore is empty when no piece of that intersection
+  reaches into it. It sees anything that stands in the bore, wherever it is
+  across the section: a step, a lip, a bar, a web.
 * **The bore.** The concave cylindrical faces of one radius on one axis line,
-  joined where the axis between them runs through empty space (a seam, a fused
-  boss, or a cross-drilled bore that splits the wall is still one bore; two
-  blind holes drilled toward each other with material between are two). The
-  picked rim must lie on the bore's span, so the two blind holes are told apart
-  by WHERE the rim is, not only by its axis and radius.
-* **THRU** only when an open exit is proven at both ends: the axis line,
-  intersected exactly with the solid, meets no material past either end.
-* **DEEP** only when one end is open and a CLOSING FACE is found by walking
-  the faces from the other end: a flat bottom (a plane square to the axis that
-  the axis meets), a drill point (a coaxial cone whose apex the axis meets;
-  the depth is to the shoulder, as SolidWorks and Fusion call it out), or a
-  corner fillet (a coaxial torus) leading to a flat bottom (the depth is to
-  the floor). The open end must be a plain flat mouth (no recess, chamfer or
-  slanted face), so the depth has one meaning.
-* **The count.** Every bore of the same radius on a parallel axis that is a
-  separate, complete bore and READS the same callout (the SolidWorks rule:
-  identical holes from any feature are counted).
+  joined where the cylinder between them is empty (a seam or a cross bore splits
+  a wall, not a hole; two pockets with a web between are two). It is a hole only
+  when, at some station along it, the wall goes all the way round but for a
+  keyway-sized gap (:data:`_MAX_GAP_DEG`). The end of a slot, the corner of a
+  window and a D-bore are arcs, never holes: not read and not counted.
+* **THRU**: the cylinder is empty along the bore and out past the body both ways.
+* **DEEP**: it is empty along the bore and out one way, from a plain flat mouth,
+  and every edge of the wall at the other end meets the same kind of bottom: a
+  flat floor or step facing back up the bore, a drill point (a coaxial cone to
+  its apex; the depth is to the shoulder, as SolidWorks and Fusion call it out)
+  or a corner fillet (a coaxial torus) into a flat floor (depth to the floor).
+* **The count**: the holes of the same radius on a parallel axis proven to read
+  the same WHOLE callout, recess included. If a same-size hole cannot be read,
+  or differs only in a recess no Hole feature describes, the count is unknown
+  and the callout is refused: never a low or a high count.
 
 A hole made by a Hole feature reads the FEATURE's own Ø, depth and type (the
 SolidWorks Hole Wizard callout reads the feature, not the geometry: a
-counterbored blind hole's depth is from the placement face), but only while
-the geometry agrees: a through-all hole must still be proven open at both ends,
-a blind one must still be closed at its floor with the bore length the feature
-implies. A later feature that changed the hole is refused, never printed from
-stale parameters. Holes made by cuts or revolves fall back to the geometry.
+counterbored blind hole's depth is from the placement face), but only while the
+geometry agrees. A later feature that changed the hole is refused, never printed
+from stale parameters. Holes made by cuts or revolves fall back to the geometry.
 
 A circle that bounds no concave cylinder (a boss, a fillet's rim, a sketch arc
 edge) is the typed ``dimension_wrong_type``: a callout on a boss would be a
@@ -51,10 +52,11 @@ from __future__ import annotations
 import math
 import re
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 
-from build123d import Edge, Face, GeomType, Vector
+from build123d import Compound, Edge, Face, GeomType, Plane, Solid, Vector
 from loft_wire.drawings import HoleCallout
 from loft_wire.features import EvaluatedFeatureInput, HoleFeature
 from loft_wire.hole_params import (
@@ -63,15 +65,21 @@ from loft_wire.hole_params import (
     HoleParamsV1,
     HoleSimple,
 )
+from OCP.Bnd import Bnd_Box
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepTools import BRepTools
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-from OCP.TopExp import TopExp, TopExp_Explorer
+from OCP.BRepTopAdaptor import BRepTopAdaptor_FClass2d
+from OCP.ElSLib import ElSLib
+from OCP.gp import gp_Pnt, gp_Pnt2d
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_ON
+from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import (
     TopTools_IndexedDataMapOfShapeListOfShape,
     TopTools_IndexedMapOfShape,
+    TopTools_ListOfShape,
 )
 
 from geometry.kernel.types import BodyShape
@@ -84,6 +92,24 @@ _PARALLEL_SIN = 1e-7
 #: Positions along an axis agree within this (mm): the linear tolerance of the
 #: booleans that made the faces.
 _TOUCH_MM = 1e-4
+#: Two holes are twins (counted together) when their radii agree within
+#: ``_TOUCH_MM`` and their axes are parallel within this sine: imported parts carry
+#: that much rounding, and leaving such a twin out would print a low count.
+_TWIN_SIN = 1e-4
+#: How far inside the wall the proving cylinder runs (mm): it must not graze the
+#: wall itself. It is also the largest lip or step the proof cannot see, so it is
+#: the last place a drawing prints. A bore under Ø1 uses the same fraction of its
+#: radius instead (:func:`_clearance`).
+_WALL_CLEARANCE_MM = 0.01
+_WALL_CLEARANCE_FRACTION = 0.02
+#: The widest gap in a hole's wall, and the least wall there must be, at the
+#: station that proves it a hole. A DIN 6885 / ANSI B17.1 keyway spans at most
+#: about 45 degrees of its bore, and two of them leave 270; a slot's end is a 180
+#: degree arc and a window's corner 90.
+_MAX_GAP_DEG = 60
+_MIN_WALL_DEG = 265
+#: The wall is looked up every this many degrees round a station.
+_STATION_STEP_DEG = 2
 
 _V = tuple[float, float, float]
 
@@ -135,18 +161,14 @@ class _Bore:
 
 
 @dataclass(frozen=True)
-class _End:
-    """What closes one end of a bore: ``open``, or the axial position of the depth."""
-
-    open: bool
-    depth_at: float = 0.0
-
-
-@dataclass(frozen=True)
 class _Reading:
     thru: bool
     depth: float | None
-    recess: HoleCounterbore | HoleCountersink | None = None
+    recess: HoleCounterbore | HoleCountersink | None
+    #: The coaxial steps past each end (:func:`_steps`), and whether a Hole feature
+    #: vouches for the recess: what tells two equal-looking holes apart.
+    steps: tuple[tuple[_Step, ...], tuple[_Step, ...]]
+    described: bool
 
 
 def _sub(a: _V, b: _V) -> _V:
@@ -222,10 +244,28 @@ def _edge_ts(edge: Edge, origin: _V, direction: _V) -> list[float]:
     ]
 
 
+@dataclass(frozen=True)
+class _Void:
+    """What stands in the way of one bore line: the axial extents of the pieces of
+    the body inside the proving cylinder. Empty where no piece reaches."""
+
+    pieces: tuple[tuple[float, float], ...]
+
+    def empty(self, lo: float, hi: float) -> bool:
+        """Is the proving cylinder clear of the body from *lo* to *hi*?"""
+        return not any(
+            a < hi - _TOUCH_MM and b > lo + _TOUCH_MM for a, b in self.pieces
+        )
+
+
+def _clearance(radius: float) -> float:
+    return min(_WALL_CLEARANCE_MM, _WALL_CLEARANCE_FRACTION * radius)
+
+
 @dataclass
 class _Body:
-    """The body with its face list, face adjacency and the exact material
-    along every axis line asked about (cached: the count reads many bores)."""
+    """The body with its face list and what the count asks of each face, kept: a
+    plate of a hundred holes asks about its top face a hundred times."""
 
     shape: BodyShape
     faces: list[Face] = field(default_factory=list)
@@ -235,9 +275,11 @@ class _Body:
     _edge_faces: TopTools_IndexedDataMapOfShapeListOfShape = field(
         default_factory=TopTools_IndexedDataMapOfShapeListOfShape
     )
-    _material: dict[tuple[float, ...], list[tuple[float, float]]] = field(
-        default_factory=dict
+    _beside: dict[int, set[int]] = field(default_factory=dict[int, set[int]])
+    _axes: dict[int, tuple[_V, _V, float] | None] = field(
+        default_factory=dict[int, tuple[_V, _V, float] | None]
     )
+    _normals: dict[int, _V | None] = field(default_factory=dict[int, _V | None])
 
     def __post_init__(self) -> None:
         self.faces = self.shape.faces()
@@ -264,239 +306,210 @@ class _Body:
         """Faces sharing an edge with any of *faces* (excluding them)."""
         out: set[int] = set()
         for i in faces:
-            for edge in self.faces[i].edges():
-                out.update(self.faces_across(edge))
+            if i not in self._beside:
+                self._beside[i] = {
+                    j for e in self.faces[i].edges() for j in self.faces_across(e)
+                }
+            out |= self._beside[i]
         return out - set(faces)
 
-    def material(self, origin: _V, direction: _V) -> list[tuple[float, float]]:
-        """The spans (axial positions from *origin*) where the infinite line
-        through *origin* along *direction* lies inside the solid: the exact
-        boolean common of a line segment longer than the body with the body."""
-        key = tuple(round(x, 9) for x in (*origin, *direction))
-        cached = self._material.get(key)
-        if cached is not None:
-            return cached
+    def axis(self, i: int) -> tuple[_V, _V, float] | None:
+        """:func:`_axis_of` face *i*, once."""
+        if i not in self._axes:
+            self._axes[i] = _axis_of(self.faces[i])
+        return self._axes[i]
+
+    def normal(self, i: int) -> _V | None:
+        """:func:`_plane_normal` of face *i*, once."""
+        if i not in self._normals:
+            self._normals[i] = _plane_normal(self.faces[i])
+        return self._normals[i]
+
+    def voids(self, lines: Sequence[_Bore]) -> list[_Void]:
+        """THE proof every callout rests on, for each of *lines* (axis + radius):
+        the body intersected with a solid cylinder just inside the wall, running
+        out past the body both ways. All the lines go through one boolean, so a
+        plate of a hundred holes costs about what one hole does.
+
+        A failed boolean proves nothing: refused."""
         box = self.shape.bounding_box()
-        reach = _norm(_sub(_v(box.max), _v(box.min))) + _norm(
-            _sub(_v(box.center()), origin)
-        )
-        a = Vector(*_at(origin, direction, -reach - 1.0))
-        b = Vector(*_at(origin, direction, reach + 1.0))
-        op = BRepAlgoAPI_Common(Edge.make_line(a, b).wrapped, self.shape.wrapped)
+        cylinders = TopTools_ListOfShape()
+        frames: list[tuple[_Bore, float, Plane]] = []
+        for line in lines:
+            r = line.radius - _clearance(line.radius)
+            reach = (
+                _norm(_sub(_v(box.max), _v(box.min)))
+                + _norm(_sub(_v(box.center()), line.origin))
+                + 1.0
+            )
+            start = _at(line.origin, line.direction, -reach)
+            base = Plane(origin=Vector(*start), z_dir=Vector(*line.direction))
+            cylinders.Append(Solid.make_cylinder(r, 2.0 * reach, base).wrapped)
+            frames.append((line, r, Plane(line.origin, z_dir=line.direction)))
+        solids = TopTools_ListOfShape()
+        for solid in self.shape.solids():
+            solids.Append(solid.wrapped)
+        op = BRepAlgoAPI_Common()
+        op.SetArguments(cylinders)
+        op.SetTools(solids)
         op.Build()
-        spans: list[tuple[float, float]] = []
-        if op.IsDone():
-            explorer = TopExp_Explorer(op.Shape(), TopAbs_EDGE)
-            while explorer.More():
-                piece = Edge(TopoDS.Edge_s(explorer.Current()))
-                ts = [
-                    _dot(_sub(_v(piece.position_at(u)), origin), direction)
-                    for u in (0.0, 1.0)
-                ]
-                if abs(ts[1] - ts[0]) > _TOUCH_MM:
-                    spans.append((min(ts), max(ts)))
-                explorer.Next()
-        else:  # pragma: no cover - a line/solid common does not fail on a valid body
-            spans = [(-math.inf, math.inf)]  # unknown material reads as never open
-        spans.sort()
-        self._material[key] = spans
-        return spans
+        if not op.IsDone() or op.Shape().IsNull():
+            raise HoleNotReadableError(
+                "This hole could not be checked against the part. Dimension it by hand."
+            )
+        found: list[list[tuple[float, float]]] = [[] for _ in lines]
+        common = op.Shape()
+        for piece in Compound(common).solids():
+            # A piece lies in a (convex) cylinder, so its centre does too: it
+            # blocks every line whose cylinder holds that centre.
+            centre = _v(piece.center())
+            for k, (line, r, frame) in enumerate(frames):
+                away = _norm(_cross(_sub(centre, line.origin), line.direction))
+                if away <= r + _TOUCH_MM:
+                    extent = Bnd_Box()
+                    local = frame.to_local_coords(piece)
+                    BRepBndLib.AddOptimal_s(local.wrapped, extent, False, False)
+                    _, _, lo, _, _, hi = extent.Get()
+                    found[k].append((lo, hi))
+        return [_Void(tuple(sorted(pieces))) for pieces in found]
 
 
-def _bores(body: _Body) -> list[_Bore]:
-    """Every distinct bore of the body: concave cylinders of one radius on one
-    axis line, joined where the axis between them crosses no material."""
-    walls: list[_Bore] = []
+def _walls(body: _Body, radius: float) -> list[list[_Bore]]:
+    """The body's concave cylindrical faces of *radius*, one group per axis line,
+    each expressed along its group's first axis."""
+    groups: list[list[_Bore]] = []
     for index, face in enumerate(body.faces):
         if face.geom_type != GeomType.CYLINDER:
             continue
-        axis = _axis_of(face)
+        axis = body.axis(index)
         assert axis is not None
-        origin, direction, radius = axis
-        if not _is_concave(face, origin, direction):
+        origin, direction, size = axis
+        if abs(size - radius) > _TOUCH_MM or not _is_concave(face, origin, direction):
             continue
         # The V parameter of a cylinder runs along its own axis from its own
         # location, so the UV bounds are the face's exact axial extent.
         _, _, v_min, v_max = BRepTools.UVBounds_s(TopoDS.Face_s(face.wrapped))
-        walls.append(_Bore(origin, direction, radius, v_min, v_max, (index,)))
-    groups: list[list[_Bore]] = []
-    for wall in walls:
         for group in groups:
             head = group[0]
-            if abs(head.radius - wall.radius) <= _SAME_MM and _same_line(
-                head.origin, head.direction, wall.origin, wall.direction
-            ):
-                shift = _dot(_sub(wall.origin, head.origin), head.direction)
-                sense = 1.0 if _dot(wall.direction, head.direction) > 0 else -1.0
-                lo, hi = shift + sense * wall.t_min, shift + sense * wall.t_max
+            if _same_line(head.origin, head.direction, origin, direction):
+                shift = _dot(_sub(origin, head.origin), head.direction)
+                sense = 1.0 if _dot(direction, head.direction) > 0 else -1.0
+                ends = shift + sense * v_min, shift + sense * v_max
                 group.append(
                     _Bore(
                         head.origin,
                         head.direction,
-                        head.radius,
-                        min(lo, hi),
-                        max(lo, hi),
-                        wall.walls,
+                        size,
+                        min(ends),
+                        max(ends),
+                        (index,),
                     )
                 )
                 break
         else:
-            groups.append([wall])
-    found: list[_Bore] = []
-    for group in groups:
-        spans = sorted(group, key=lambda w: (w.t_min, w.t_max))
-        material = body.material(spans[0].origin, spans[0].direction)
-        run = spans[0]
-        for wall in spans[1:]:
-            gap_lo, gap_hi = run.t_max, wall.t_min
-            solid_between = any(
-                a < gap_hi - _TOUCH_MM and b > gap_lo + _TOUCH_MM for a, b in material
-            )
-            if not solid_between:
-                run = _Bore(
-                    run.origin,
-                    run.direction,
-                    run.radius,
-                    run.t_min,
-                    max(run.t_max, wall.t_max),
-                    run.walls + wall.walls,
-                )
-            else:
-                found.append(run)
-                run = wall
-        found.append(run)
-    return found
+            groups.append([_Bore(origin, direction, size, v_min, v_max, (index,))])
+    return groups
 
 
-def _first_material(
-    bore: _Bore, spans: list[tuple[float, float]], sense: float
-) -> float | None:
-    """Where the axis next enters material past the bore's end on side *sense*
-    (``None``: it never does)."""
-    end = bore.t_max if sense > 0 else bore.t_min
-    hits = [
-        (a if sense > 0 else b)
-        for a, b in spans
-        if (a > end - _TOUCH_MM if sense > 0 else b < end + _TOUCH_MM)
+def _holes(body: _Body, radius: float) -> tuple[list[tuple[_Bore, _Void]], list[_Bore]]:
+    """The body's holes of *radius* with what stands in their way, and the walls
+    of that radius that are only arcs (a slot's end, a window's corner)."""
+    groups = _walls(body, radius)
+    # An axis whose walls never close, taken together, is an arc: it needs no proof.
+    whole = [
+        g for g in groups if any(_goes_round(body, g, t) for t in _stations(body, g))
     ]
-    if not hits:
-        return None
-    return min(hits) if sense > 0 else max(hits)
+    arcs = [wall for g in groups if g not in whole for wall in g]
+    holes: list[tuple[_Bore, _Void]] = []
+    if not whole:
+        return holes, arcs
+    for group, void in zip(whole, body.voids([g[0] for g in whole]), strict=True):
+        spans = sorted(group, key=lambda w: (w.t_min, w.t_max))
+        runs = [[spans[0]]]
+        for wall in spans[1:]:
+            top = max(w.t_max for w in runs[-1])
+            if wall.t_min <= top + _TOUCH_MM or void.empty(top, wall.t_min):
+                runs[-1].append(wall)
+            else:
+                runs.append([wall])
+        for run in runs:
+            if any(_goes_round(body, run, t) for t in _stations(body, run)):
+                bore = _Bore(
+                    run[0].origin,
+                    run[0].direction,
+                    run[0].radius,
+                    min(w.t_min for w in run),
+                    max(w.t_max for w in run),
+                    tuple(i for w in run for i in w.walls),
+                )
+                holes.append((bore, void))
+            else:
+                arcs.extend(run)
+    return holes, arcs
 
 
-def _closure(body: _Body, bore: _Bore, sense: float, t_hit: float) -> _End | None:
-    """The recognised bottom the axis meets at *t_hit*, walking from the walls:
-    a flat floor, a drill point, or a corner fillet into a flat floor."""
-    end = bore.t_max if sense > 0 else bore.t_min
-    hit = Vector(*_at(bore.origin, bore.direction, t_hit))
-    near = body.neighbours(bore.walls)
+def _stations(body: _Body, walls: Sequence[_Bore]) -> list[float]:
+    """One axial position inside every stretch where the wall's outline cannot
+    change: midway between consecutive edge positions, widest stretch first."""
+    line = walls[0]
+    marks = sorted(
+        {
+            round(t, 6)
+            for wall in walls
+            for i in wall.walls
+            for edge in body.faces[i].edges()
+            for t in _edge_ts(edge, line.origin, line.direction)
+        }
+    )
+    gaps = [(b - a, (a + b) / 2.0) for a, b in pairwise(marks)]
+    return [mid for gap, mid in sorted(gaps, reverse=True) if gap > _TOUCH_MM]
 
-    def meets_axis(i: int) -> bool:
-        return body.faces[i].distance_to(hit) <= _TOUCH_MM
 
-    def flat_floor(i: int) -> bool:
-        normal = _plane_normal(body.faces[i])
-        return (
-            normal is not None
-            and _norm(_cross(normal, bore.direction)) <= _PARALLEL_SIN
-            and meets_axis(i)
+def _goes_round(body: _Body, walls: Sequence[_Bore], t: float) -> bool:
+    """Does the wall go all the way round the axis at *t*, but for keyway-sized
+    gaps (:data:`_MAX_GAP_DEG`, :data:`_MIN_WALL_DEG`)?"""
+    line = walls[0]
+    faces = [
+        _classifier(body.faces[i])
+        for wall in walls
+        if wall.t_min - _TOUCH_MM <= t <= wall.t_max + _TOUCH_MM
+        for i in wall.walls
+    ]
+    if not faces:
+        return False
+    frame = Plane(line.origin, z_dir=line.direction)
+    u, w = _v(frame.x_dir), _v(frame.y_dir)
+    centre = _at(line.origin, line.direction, t)
+    on: list[bool] = []
+    for step in range(0, 360, _STATION_STEP_DEG):
+        angle = math.radians(step)
+        c, s = line.radius * math.cos(angle), line.radius * math.sin(angle)
+        point = (
+            centre[0] + u[0] * c + w[0] * s,
+            centre[1] + u[1] * c + w[1] * s,
+            centre[2] + u[2] * c + w[2] * s,
         )
-
-    def coaxial(i: int, kind: GeomType) -> bool:
-        face = body.faces[i]
-        axis = _axis_of(face) if face.geom_type == kind else None
-        return axis is not None and _same_line(
-            bore.origin, bore.direction, axis[0], axis[1]
-        )
-
-    for i in sorted(near):
-        if abs(t_hit - end) <= _TOUCH_MM and flat_floor(i):
-            return _End(open=False, depth_at=end)
-        if (t_hit - end) * sense > 0 and coaxial(i, GeomType.CONE) and meets_axis(i):
-            return _End(open=False, depth_at=end)  # drill point: to the shoulder
-        if (t_hit - end) * sense > 0 and coaxial(i, GeomType.TORUS):
-            beyond = body.neighbours([i]) - set(bore.walls)
-            if any(flat_floor(j) for j in beyond):  # corner fillet: to the floor
-                return _End(open=False, depth_at=t_hit)
-    return None
+        on.append(any(holds(point) for holds in faces))
+    if sum(on) * _STATION_STEP_DEG < _MIN_WALL_DEG:
+        return False
+    gap = longest = 0
+    for here in on + on:  # twice round: a gap may straddle the start
+        gap = 0 if here else gap + 1
+        longest = max(longest, gap)
+    return longest * _STATION_STEP_DEG <= _MAX_GAP_DEG
 
 
-def _end(body: _Body, bore: _Bore, sense: float) -> _End | None:
-    """Open, closed (with the depth's end), or ``None`` when neither is proven."""
-    spans = body.material(bore.origin, bore.direction)
-    lo, hi = bore.t_min + _TOUCH_MM, bore.t_max - _TOUCH_MM
-    if any(a < hi and b > lo for a, b in spans):
-        return None  # material on the axis inside the bore: not a plain bore
-    step = _shoulder(body, bore, sense)
-    if step is not None:
-        return step  # a flat floor, a counterbore floor, a step down
-    t_hit = _first_material(bore, spans, sense)
-    if t_hit is None:
-        return _End(open=True) if _rim_clear(body, bore, sense) else None
-    return _closure(body, bore, sense, t_hit)
+def _classifier(face: Face) -> Callable[[_V], bool]:
+    """Is a point of the cylinder on *face*?"""
+    cylinder = BRepAdaptor_Surface(face.wrapped).Cylinder()
+    inside = BRepTopAdaptor_FClass2d(TopoDS.Face_s(face.wrapped), 1e-7)
 
+    def holds(point: _V) -> bool:
+        uv = ElSLib.Parameters_s(cylinder, gp_Pnt(*point))
+        state = inside.Perform(gp_Pnt2d(*uv), True)
+        return state in (TopAbs_IN, TopAbs_ON)
 
-#: Lines parallel to the axis just inside the wall that must also leave the part
-#: for an end to be open: a counterbore floor or a step-down shoulder leaves the
-#: centreline clear but stops the wall.
-_RIM_PROBES = 8
-_RIM_FRACTION = 0.99
-
-
-def _rim_clear(body: _Body, bore: _Bore, sense: float) -> bool:
-    """Do lines just inside the wall, all round, meet no material past the end?"""
-    end = bore.t_max if sense > 0 else bore.t_min
-    d = bore.direction
-    seed: _V = (1.0, 0.0, 0.0) if abs(d[0]) < 0.9 else (0.0, 1.0, 0.0)
-    u = _cross(d, seed)
-    u = (u[0] / _norm(u), u[1] / _norm(u), u[2] / _norm(u))
-    w = _cross(d, u)
-    r = _RIM_FRACTION * bore.radius
-    for k in range(_RIM_PROBES):
-        angle = 2.0 * math.pi * k / _RIM_PROBES
-        ca, sa = math.cos(angle) * r, math.sin(angle) * r
-        origin = (
-            bore.origin[0] + u[0] * ca + w[0] * sa,
-            bore.origin[1] + u[1] * ca + w[1] * sa,
-            bore.origin[2] + u[2] * ca + w[2] * sa,
-        )
-        for a, b in body.material(origin, d):
-            if (b > end + _TOUCH_MM) if sense > 0 else (a < end - _TOUCH_MM):
-                return False
-    return True
-
-
-def _shoulder(body: _Body, bore: _Bore, sense: float) -> _End | None:
-    """A flat step that stops the wall while the centreline runs on (a
-    counterbore floor, a step down to a smaller drill): every wall edge at the
-    end is a circle square to the axis on a plane square to the axis facing
-    back up the bore. The depth is to the step; anything else is unproven."""
-    end = bore.t_max if sense > 0 else bore.t_min
-    found = False
-    for i in bore.walls:
-        for edge in body.faces[i].edges():
-            ts = _edge_ts(edge, bore.origin, bore.direction)
-            if all(abs(t - end) > _TOUCH_MM for t in ts) or _along_axis(edge, bore):
-                continue
-            if edge.geom_type != GeomType.CIRCLE or any(
-                abs(t - end) > _TOUCH_MM for t in ts
-            ):
-                return None
-            for j in body.faces_across(edge):
-                if j in bore.walls:
-                    continue
-                face = body.faces[j]
-                normal = _plane_normal(face)
-                if (
-                    normal is None
-                    or _norm(_cross(normal, bore.direction)) > _PARALLEL_SIN
-                ):
-                    return None
-                outward = _v(face.normal_at(edge.position_at(0.5)))
-                if _dot(outward, bore.direction) * sense >= 0.0:
-                    return None  # faces out of the bore: an exit, not a step
-                found = True
-    return _End(open=False, depth_at=end) if found else None
+    return holds
 
 
 def _along_axis(edge: Edge, bore: _Bore) -> bool:
@@ -507,48 +520,121 @@ def _along_axis(edge: Edge, bore: _Bore) -> bool:
     return _norm(_cross(d, bore.direction)) <= _PARALLEL_SIN * max(_norm(d), 1.0)
 
 
-def _plain_mouth(body: _Body, bore: _Bore, sense: float) -> bool:
-    """Is the open end a flat mouth with nothing coaxial beyond it? Every wall
-    edge at the end is a circle square to the axis on a plane square to the axis,
-    and no recess (a counterbore, a countersink, a chamfer) sits past it."""
-    end = bore.t_max if sense > 0 else bore.t_min
-    at_end = 0
+def _end_edges(body: _Body, bore: _Bore, end: float) -> list[tuple[Edge, int]] | None:
+    """The wall's edges at *end*, each with the face across it, or ``None`` when
+    the end is not a circle square to the axis (a slanted or a crossed end)."""
+    out: list[tuple[Edge, int]] = []
     for i in bore.walls:
         for edge in body.faces[i].edges():
             ts = _edge_ts(edge, bore.origin, bore.direction)
             if all(abs(t - end) > _TOUCH_MM for t in ts) or _along_axis(edge, bore):
-                continue  # away from the end, or a seam running up the wall
+                continue  # away from the end, or a line running up the wall
             if edge.geom_type != GeomType.CIRCLE or any(
                 abs(t - end) > _TOUCH_MM for t in ts
             ):
-                return False
-            at_end += 1
-            for j in body.faces_across(edge):
-                if j in bore.walls:
+                return None
+            across = [j for j in body.faces_across(edge) if j not in bore.walls]
+            out.extend((edge, j) for j in across)
+    return out or None
+
+
+def _square_plane(body: _Body, bore: _Bore, i: int) -> bool:
+    normal = body.normal(i)
+    return normal is not None and _norm(_cross(normal, bore.direction)) <= _PARALLEL_SIN
+
+
+def _coaxial(body: _Body, bore: _Bore, i: int) -> bool:
+    axis = body.axis(i)
+    return axis is not None and _same_line(
+        bore.origin, bore.direction, axis[0], axis[1]
+    )
+
+
+def _bottom(body: _Body, bore: _Bore, sense: float) -> tuple[float, bool] | None:
+    """Where the depth is measured to at the bore's end on side *sense*, and
+    whether the bottom is a step a smaller hole may leave by; ``None`` when the
+    end is not one of the recognised bottoms all the way round."""
+    end = bore.t_max if sense > 0 else bore.t_min
+    edges = _end_edges(body, bore, end)
+    if edges is None or not _goes_round_at_end(body, bore, sense):
+        return None
+
+    def meets_axis(i: int, t: float) -> bool:
+        point = Vector(*_at(bore.origin, bore.direction, t))
+        return body.faces[i].distance_to(point) <= _TOUCH_MM
+
+    def bottom_of(edge: Edge, i: int) -> tuple[float, bool] | None:
+        face = body.faces[i]
+        if _square_plane(body, bore, i):
+            outward = _v(face.normal_at(edge.position_at(0.5)))
+            back_up = _dot(outward, bore.direction) * sense < 0.0
+            return (end, True) if back_up else None
+        if not _coaxial(body, bore, i):
+            return None
+        if face.geom_type == GeomType.CONE:
+            apex = BRepAdaptor_Surface(face.wrapped).Cone().Apex()
+            t = _dot(_sub((apex.X(), apex.Y(), apex.Z()), bore.origin), bore.direction)
+            pointed = (t - end) * sense > 0 and meets_axis(i, t)
+            return (end, False) if pointed else None  # depth to the shoulder
+        if face.geom_type == GeomType.TORUS:
+            for j in sorted(body.neighbours([i]) - set(bore.walls)):
+                if not _square_plane(body, bore, j):
                     continue
-                normal = _plane_normal(body.faces[j])
-                if (
-                    normal is None
-                    or _norm(_cross(normal, bore.direction)) > _PARALLEL_SIN
-                ):
-                    return False
-    if at_end == 0:
-        return False
-    for i, face in enumerate(body.faces):
-        if i in bore.walls or face.geom_type not in (GeomType.CYLINDER, GeomType.CONE):
-            continue
-        axis = _axis_of(face)
-        assert axis is not None
-        if not _same_line(bore.origin, bore.direction, axis[0], axis[1]):
-            continue
-        ts = [t for e in face.edges() for t in _edge_ts(e, bore.origin, bore.direction)]
-        if any((t - end) * sense > _TOUCH_MM for t in ts):
-            return False
-    return True
+                floor = _v(body.faces[j].center())
+                t = _dot(_sub(floor, bore.origin), bore.direction)
+                if (t - end) * sense > 0 and meets_axis(j, t):
+                    return t, False
+        return None
+
+    found = {bottom_of(edge, i) for edge, i in edges}
+    return found.pop() if len(found) == 1 else None
 
 
-def _read_geometry(body: _Body, bore: _Bore) -> tuple[_End | None, _End | None]:
-    return _end(body, bore, -1.0), _end(body, bore, 1.0)
+def _goes_round_at_end(body: _Body, bore: _Bore, sense: float) -> bool:
+    """Is the wall whole right up to its end on side *sense*?"""
+    inset = min(_WALL_CLEARANCE_MM, (bore.t_max - bore.t_min) / 100.0)
+    t = bore.t_max - inset if sense > 0 else bore.t_min + inset
+    return _goes_round(body, [bore], t)
+
+
+#: A coaxial face past a bore's end: its kind, its smallest and largest radius,
+#: and how far from the end it starts and stops (mm, rounded for comparison).
+_Step = tuple[str, float, float, float, float]
+
+
+def _steps(body: _Body, bore: _Bore, sense: float) -> tuple[_Step, ...]:
+    """The recess at an end: every coaxial hole wall or cone past it, reached from
+    the bore over coaxial faces and steps square to the axis (so a separate blind
+    hole on the same line, drilled from the far side, is not one)."""
+    end = bore.t_max if sense > 0 else bore.t_min
+    reached: set[int] = set(bore.walls)
+    front = list(bore.walls)
+    while front:
+        front = [
+            i
+            for i in body.neighbours(front) - reached
+            if _coaxial(body, bore, i) or _square_plane(body, bore, i)
+        ]
+        reached.update(front)
+    out: list[_Step] = []
+    for i in sorted(reached - set(bore.walls)):
+        face = body.faces[i]
+        if not _coaxial(body, bore, i):
+            continue
+        if not _is_concave(face, bore.origin, bore.direction):
+            continue
+        ts: list[float] = []
+        radii: list[float] = []
+        for edge in face.edges():
+            for u in (0.0, 0.25, 0.5, 0.75, 1.0):
+                p = _sub(_v(edge.position_at(u)), bore.origin)
+                ts.append((_dot(p, bore.direction) - end) * sense)
+                radii.append(_norm(_cross(p, bore.direction)))
+        if ts and max(ts) > _TOUCH_MM:
+            numbers = (min(radii), max(radii), min(ts), max(ts))
+            a, b, c, d = (round(x, 3) + 0.0 for x in numbers)
+            out.append((str(face.geom_type.name), a, b, c, d))
+    return tuple(sorted(out))
 
 
 def _hole_feature(
@@ -630,37 +716,59 @@ def _recess_intact(
     )
 
 
+def _recess(params: HoleParamsV1 | None) -> HoleCounterbore | HoleCountersink | None:
+    if params is None or isinstance(params.type, HoleSimple):
+        return None
+    return params.type
+
+
 def _read(
     body: _Body,
     bore: _Bore,
+    void: _Void,
     face_names: Sequence[str | None] | None,
     holes: HoleFeatures | None,
 ) -> _Reading:
     """The proven callout facts of *bore*, or :class:`HoleNotReadableError`."""
-    low, high = _read_geometry(body, bore)
     params = _hole_feature(body, bore, face_names, holes)
     if params is not None and not _recess_intact(body, bore, params, face_names):
         raise HoleNotReadableError(
             "This hole's counterbore or countersink no longer matches its Hole "
             "feature (a later feature changed it). Dimension it by hand."
         )
-    if low is not None and high is not None and low.open and high.open:
+    if not void.empty(bore.t_min, bore.t_max):
+        raise HoleNotReadableError(
+            "Something stands in this hole, so it is not a plain bore. Dimension it "
+            "by hand."
+        )
+    recess = _recess(params)
+    out_low = void.empty(-math.inf, bore.t_min)
+    out_high = void.empty(bore.t_max, math.inf)
+    if out_low and out_high:
         if params is not None and params.depth.kind != "through_all":
             raise HoleNotReadableError(
                 "This hole runs through the part, but its Hole feature is blind: "
                 "a later feature changed it. Dimension it by hand."
             )
-        return _Reading(thru=True, depth=None, recess=_recess(params))
-    ends = [(e, s) for e, s in ((low, -1.0), (high, 1.0)) if e is not None]
-    opened = [s for e, s in ends if e.open]
-    closed = [e for e, _ in ends if not e.open]
-    if len(opened) != 1 or len(closed) != 1:
+        steps = _steps(body, bore, -1.0), _steps(body, bore, 1.0)
+        return _Reading(True, None, recess, steps, params is not None)
+    if out_low == out_high:
         raise HoleNotReadableError(
-            "This hole's ends could not be proven open or closed (it ends in "
-            "another bore, a shaped bottom or a hidden face). Dimension it by hand."
+            "Neither end of this hole leaves the part clear. Dimension it by hand."
         )
-    mouth = bore.t_max if opened[0] > 0 else bore.t_min
-    wall_depth = abs(mouth - closed[0].depth_at)
+    mouth_sense = 1.0 if out_high else -1.0
+    bottom = _bottom(body, bore, -mouth_sense)
+    if bottom is None:
+        raise HoleNotReadableError(
+            "This hole is blocked, but not by a bottom that gives it a depth (it "
+            "ends in another cut or a shaped bottom, or something stands across its "
+            "exit). Dimension it by hand."
+        )
+    depth_at, stepped = bottom
+    mouth = bore.t_max if out_high else bore.t_min
+    wall_depth = abs(mouth - depth_at)
+    above = _steps(body, bore, mouth_sense)
+    below = _steps(body, bore, -mouth_sense) if stepped else ()
     if params is not None:
         if params.depth.kind != "blind" or (
             abs(params.depth.depth_mm - _recess_depth(params) - wall_depth) > _TOUCH_MM
@@ -669,28 +777,43 @@ def _read(
                 "This hole no longer matches its Hole feature (a later feature "
                 "changed its depth). Dimension it by hand."
             )
-        return _Reading(thru=False, depth=params.depth.depth_mm, recess=_recess(params))
-    if not _plain_mouth(body, bore, opened[0]):
+        return _Reading(False, params.depth.depth_mm, recess, (above, below), True)
+    edges = _end_edges(body, bore, mouth)
+    if (
+        above
+        or edges is None
+        or not all(_square_plane(body, bore, i) for _, i in edges)
+        or not _goes_round_at_end(body, bore, mouth_sense)
+    ):
         raise HoleNotReadableError(
             "This blind hole starts in a recess, chamfer or slanted face, so its "
             "depth has no single reading. Dimension it by hand."
         )
-    return _Reading(thru=False, depth=wall_depth)
-
-
-def _recess(params: HoleParamsV1 | None) -> HoleCounterbore | HoleCountersink | None:
-    if params is None or isinstance(params.type, HoleSimple):
-        return None
-    return params.type
+    return _Reading(False, wall_depth, None, (above, below), False)
 
 
 def _same(a: _Reading, b: _Reading) -> bool:
-    if a.recess != b.recess:
+    """Do two holes of one size read the same whole callout? Refused when they
+    differ only in a recess that no Hole feature describes: the callout cannot
+    say it, so counting either way would print a wrong number."""
+    if a.thru != b.thru:
         return False
-    if a.thru or b.thru:
-        return a.thru == b.thru
-    assert a.depth is not None and b.depth is not None
-    return abs(a.depth - b.depth) <= _TOUCH_MM
+    if (
+        a.depth is not None
+        and b.depth is not None
+        and abs(a.depth - b.depth) > _TOUCH_MM
+    ):
+        return False
+    if a.recess is not None and b.recess is not None:
+        return a.recess == b.recess
+    if a.recess == b.recess and a.steps in (b.steps, b.steps[::-1]):
+        return True
+    if (a.described or not any(a.steps)) and (b.described or not any(b.steps)):
+        return a.recess == b.recess
+    raise HoleNotReadableError(
+        "Another hole of this size has a step or recess that no Hole feature "
+        "describes, so the count is not certain. Dimension it by hand."
+    )
 
 
 def measure_hole(
@@ -710,47 +833,57 @@ def measure_hole(
     """
     if rim.geom_type != GeomType.CIRCLE:
         raise NotAHoleError("A hole callout needs the circular rim of a hole.")
-    c = _v(rim.arc_center)
-    radius = float(rim.radius)
     solid = _Body(body)
-    bores = _bores(solid)
-    recess_bore = _recess_rim_bore(solid, bores, rim, face_names, holes)
-    if recess_bore is not None:
+    named = _recess_rim(solid, rim, face_names, holes)
+    if named is not None and face_names is not None:
         # A counterbore / countersink rim of a Hole feature: the callout is
         # the hole's, read off its bore (the Hole Wizard callout).
-        return _callout(solid, bores, recess_bore, face_names, holes)
+        wall, radius = named
+        found, _ = _holes(solid, radius)
+        mine = [h for h in found if all(face_names[j] == wall for j in h[0].walls)]
+        if len(mine) != 1:
+            raise HoleNotReadableError(
+                "This counterbore or countersink's hole could not be found in the "
+                "part. Dimension it by hand."
+            )
+        return _callout(solid, found, mine[0], face_names, holes)
+    c = _v(rim.arc_center)
+    found, arcs = _holes(solid, float(rim.radius))
 
     def bounds(bore: _Bore) -> bool:
-        if abs(bore.radius - radius) > _SAME_MM:
+        off = _sub(c, bore.origin)
+        if _norm(_cross(off, bore.direction)) > _SAME_MM:
             return False
-        if _norm(_cross(_sub(c, bore.origin), bore.direction)) > _SAME_MM:
-            return False
-        t = _dot(_sub(c, bore.origin), bore.direction)
+        t = _dot(off, bore.direction)
         return bore.t_min - _TOUCH_MM <= t <= bore.t_max + _TOUCH_MM
 
-    mine = [b for b in bores if bounds(b)]
-    if not mine:
-        raise NotAHoleError(
-            "This circle does not bound a hole (no concave cylindrical wall on its "
-            "axis); a hole callout needs a hole's rim. Use a diameter dimension for "
-            "a boss."
-        )
-    if len(mine) > 1:
+    mine = [h for h in found if bounds(h[0])]
+    if len(mine) == 1:
+        return _callout(solid, found, mine[0], face_names, holes)
+    if mine:
         raise HoleNotReadableError(
             "This rim is shared by two holes on one axis. Dimension it by hand."
         )
-    return _callout(solid, bores, mine[0], face_names, holes)
+    if any(bounds(arc) for arc in arcs):
+        raise HoleNotReadableError(
+            "This arc is not a whole hole (a slot, a rounded corner or a flatted "
+            "bore). Use a radius dimension."
+        )
+    raise NotAHoleError(
+        "This circle does not bound a hole (no concave cylindrical wall on its "
+        "axis); a hole callout needs a hole's rim. Use a diameter dimension for "
+        "a boss."
+    )
 
 
-def _recess_rim_bore(
+def _recess_rim(
     body: _Body,
-    bores: list[_Bore],
     rim: Edge,
     face_names: Sequence[str | None] | None,
     holes: HoleFeatures | None,
-) -> _Bore | None:
-    """The bore of the Hole feature whose counterbore or countersink *rim*
-    bounds (``None``: not a recess rim of a Hole feature)."""
+) -> tuple[str, float] | None:
+    """The wall name and radius of the Hole feature's bore whose counterbore or
+    countersink *rim* bounds (``None``: not a recess rim of a Hole feature)."""
     if not face_names or not holes or len(face_names) != len(body.faces):
         return None
     for i in body.faces_across(rim):
@@ -759,52 +892,54 @@ def _recess_rim_bore(
         if name is None or match is None:
             continue
         params = holes.get(uuid.UUID(match.group(1)))
-        recess = None if params is None else params.type
-        if isinstance(recess, HoleCounterbore):
-            size = recess.cbore_diameter_mm
-        elif isinstance(recess, HoleCountersink):
-            size = recess.csink_diameter_mm
-        else:
+        recess = _recess(params)
+        if params is None or recess is None:
             continue
-        if abs(size / 2.0 - float(rim.radius)) > _SAME_MM:
+        size = (
+            recess.cbore_diameter_mm
+            if isinstance(recess, HoleCounterbore)
+            else recess.csink_diameter_mm
+        )
+        if abs(params.diameter_mm / 2.0 - float(rim.radius)) <= _SAME_MM:
             continue  # the countersink's bore-sized rim: the bore's own rim
-        wall = name[: match.start(2)] + "wall"
-        found = [b for b in bores if all(face_names[j] == wall for j in b.walls)]
-        if len(found) != 1:
+        if abs(size / 2.0 - float(rim.radius)) > _SAME_MM:
             raise HoleNotReadableError(
-                "This counterbore or countersink's hole could not be found in the "
-                "part. Dimension it by hand."
+                "This counterbore or countersink no longer matches its Hole feature "
+                "(a later feature changed it). Dimension it by hand."
             )
-        return found[0]
+        return name[: match.start(2)] + "wall", params.diameter_mm / 2.0
     return None
 
 
 def _callout(
     body: _Body,
-    bores: list[_Bore],
-    mine: _Bore,
+    found: Sequence[tuple[_Bore, _Void]],
+    mine: tuple[_Bore, _Void],
     face_names: Sequence[str | None] | None,
     holes: HoleFeatures | None,
 ) -> HoleCallout:
-    """*mine*'s callout, counting the bores that read the same."""
-    reading = _read(body, mine, face_names, holes)
-    count = 0
-    for bore in bores:
-        if abs(bore.radius - mine.radius) > _SAME_MM:
+    """*mine*'s callout, counting the holes proven to read the same."""
+    reading = _read(body, *mine, face_names, holes)
+    count = 1
+    for bore, void in found:
+        if bore is mine[0] or _is_named_recess(body, bore, face_names):
             continue
-        if _norm(_cross(bore.direction, mine.direction)) > _PARALLEL_SIN:
+        if _norm(_cross(bore.direction, mine[0].direction)) > _TWIN_SIN:
             continue
         try:
-            other = reading if bore is mine else _read(body, bore, face_names, holes)
-        except HoleNotReadableError:
-            continue
-        if _same(other, reading):
+            other = _read(body, bore, void, face_names, holes)
+        except HoleNotReadableError as exc:
+            raise HoleNotReadableError(
+                "Another hole of this size in the part cannot be read, so the count "
+                "is not certain. Dimension it by hand."
+            ) from exc
+        if _same(reading, other):
             count += 1
     cbore = reading.recess if isinstance(reading.recess, HoleCounterbore) else None
     csink = reading.recess if isinstance(reading.recess, HoleCountersink) else None
     return HoleCallout(
-        count=max(count, 1),
-        diameter_mm=2.0 * mine.radius,
+        count=count,
+        diameter_mm=2.0 * mine[0].radius,
         thru=reading.thru,
         depth_mm=reading.depth,
         cbore_diameter_mm=None if cbore is None else cbore.cbore_diameter_mm,
@@ -812,3 +947,13 @@ def _callout(
         csink_diameter_mm=None if csink is None else csink.csink_diameter_mm,
         csink_angle_deg=None if csink is None else csink.csink_angle_deg,
     )
+
+
+def _is_named_recess(
+    body: _Body, bore: _Bore, face_names: Sequence[str | None] | None
+) -> bool:
+    """A Hole feature's counterbore: part of that hole's callout, not a hole."""
+    if not face_names or len(face_names) != len(body.faces):
+        return False
+    names = [face_names[i] for i in bore.walls]
+    return all(n is not None and _HOLE_RECESS.search(n) for n in names)
