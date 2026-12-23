@@ -1,0 +1,46 @@
+{
+  "description": "ISO 4032 M6 hex nut from the fastener library (loft.fastener 1.0.0, FASTENER-LIBRARY, RESEARCH §34): s 10, m 5.2, bored to the basic minor diameter 4.917, corners turned off at 30 deg from a circle 0.95 s across at both ends mm. The seat is on XY at the origin and the shank, if any, runs down -Z; threads are cosmetic. model.json is exactly the base features the plugin expands to (packages/loft-plugins/tests/test_fastener.py pins it). Dimensions: loft_wire.fasteners (sources in its table).",
+  "derivation": [
+    "Closed forms from the dimension table, by hand; services/geometry/tests/test_fastener_library.py re-derives them in the suite.",
+    "volume = ((sqrt(3)/2) 10^2 - pi/4 4.917^2) x 5.2 - 2 x the turned corners of one end (closed form in fastener-iso4017-m8x30)",
+    "surface_area = 2 (cone + pi a^2 - pi/4 4.917^2) + 2 sqrt(3) s m - 2 x 12 t (h^2 I_3 - a h t) + pi 4.917 x 5.2",
+    "centroid z = m/2 by symmetry",
+    "topology: 2 ends, 2 cones, 6 flats, bore = 11 faces; 6 corners, 12 cone arcs, 2 end circles, 2 bore circles, bore seam, 2 cone seams = 25",
+    "bounding_box: x +-5.7735, y +-5 (a hexagon has a corner on +X), z -0..5.2",
+    "Mesh counts are recorded, not derived: a determinism tripwire at 0.1 mm linear deflection."
+  ],
+  "tolerance": 1e-6,
+  "tolerance_rationale": "Measured first, then set: the cone meets each flat in a hyperbola, which OCCT integrates to +1.8e-7 mm^3 of volume and 4.4e-8 mm^2 of area; everything else is within 1e-9. 1e-6 is 6x the worst case and about 1e-9 of the volume.",
+  "roundtrip_tolerance": 1e-5,
+  "roundtrip_tolerance_rationale": "OCCT's STEP reader recomputes the hyperbola edges (30 degree cone on a hexagon's flats): the M8 bolt drifts +3.0e-6 mm^3 and the M6 nut +2.3e-6 mm^3. The same nut built in plain build123d drifts +2.3e-6 mm^3 and +1.4e-6 mm^2, digit for digit. 1e-5 is 3.3x the worst case, about 4e-9 of the volume.",
+  "properties": {
+    "volume": 345.97979133300964,
+    "surface_area": 379.938120100222,
+    "centroid": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 2.6
+    },
+    "bounding_box": {
+      "min": {
+        "x": -5.773502691896258,
+        "y": -5,
+        "z": -0.0
+      },
+      "max": {
+        "x": 5.773502691896258,
+        "y": 5,
+        "z": 5.2
+      }
+    }
+  },
+  "topology": {
+    "faces": 11,
+    "edges": 25,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 1450,
+    "triangles": 1512
+  }
+}

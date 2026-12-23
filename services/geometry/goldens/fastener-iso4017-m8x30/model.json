@@ -1,0 +1,244 @@
+{
+  "part_id": "00000000-0000-0000-0000-00000000fa57",
+  "tree_version": 1,
+  "features": [
+    {
+      "id": "7a2144b1-3c5b-535f-8cd4-9395366aba7d",
+      "feature": {
+        "suppressed": false,
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "entities": [
+            {
+              "id": "h1",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 7.505553499465135,
+                "y": 0.0
+              },
+              "end": {
+                "x": 3.7527767497325684,
+                "y": 6.5
+              }
+            },
+            {
+              "id": "h2",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 3.7527767497325684,
+                "y": 6.5
+              },
+              "end": {
+                "x": -3.7527767497325657,
+                "y": 6.500000000000001
+              }
+            },
+            {
+              "id": "h3",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": -3.7527767497325657,
+                "y": 6.500000000000001
+              },
+              "end": {
+                "x": -7.505553499465135,
+                "y": 9.191652068949194e-16
+              }
+            },
+            {
+              "id": "h4",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": -7.505553499465135,
+                "y": 9.191652068949194e-16
+              },
+              "end": {
+                "x": -3.752776749732571,
+                "y": -6.499999999999998
+              }
+            },
+            {
+              "id": "h5",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": -3.752776749732571,
+                "y": -6.499999999999998
+              },
+              "end": {
+                "x": 3.7527767497325684,
+                "y": -6.5
+              }
+            },
+            {
+              "id": "h6",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 3.7527767497325684,
+                "y": -6.5
+              },
+              "end": {
+                "x": 7.505553499465135,
+                "y": 0.0
+              }
+            }
+          ],
+          "constraints": [],
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          }
+        }
+      }
+    },
+    {
+      "id": "1c1ff9ba-394e-5a2a-b634-2fee2548ddf9",
+      "feature": {
+        "suppressed": false,
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "7a2144b1-3c5b-535f-8cd4-9395366aba7d"
+          },
+          "distance_mm": 5.3,
+          "operation": "add",
+          "direction": "normal",
+          "merge": true
+        }
+      }
+    },
+    {
+      "id": "ffcad345-e4f9-5258-a043-0b3063a632c0",
+      "feature": {
+        "suppressed": false,
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "entities": [
+            {
+              "id": "t1",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 6.175,
+                "y": 5.3
+              },
+              "end": {
+                "x": 7.8,
+                "y": 4.361805812566858
+              }
+            },
+            {
+              "id": "t2",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 7.8,
+                "y": 4.361805812566858
+              },
+              "end": {
+                "x": 7.8,
+                "y": 5.3
+              }
+            },
+            {
+              "id": "t3",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 7.8,
+                "y": 5.3
+              },
+              "end": {
+                "x": 6.175,
+                "y": 5.3
+              }
+            }
+          ],
+          "constraints": [],
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XZ"
+          }
+        }
+      }
+    },
+    {
+      "id": "a88ff628-28a2-5985-8b4f-4e47af251ca5",
+      "feature": {
+        "suppressed": false,
+        "type": "revolve",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "ffcad345-e4f9-5258-a043-0b3063a632c0"
+          },
+          "axis": {
+            "kind": "origin_axis",
+            "axis": "Z"
+          },
+          "angle_deg": 360.0,
+          "operation": "cut",
+          "direction": "normal",
+          "merge": true
+        }
+      }
+    },
+    {
+      "id": "d46b679b-8d6a-5a2a-bc92-c10b77658be2",
+      "feature": {
+        "suppressed": false,
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "entities": [
+            {
+              "id": "c1",
+              "construction": false,
+              "kind": "circle",
+              "center": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "radius": 4.0
+            }
+          ],
+          "constraints": [],
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          }
+        }
+      }
+    },
+    {
+      "id": "186c6739-58f2-540d-ac04-55eea20ade7e",
+      "feature": {
+        "suppressed": false,
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "d46b679b-8d6a-5a2a-bc92-c10b77658be2"
+          },
+          "distance_mm": 30.0,
+          "operation": "add",
+          "direction": "reverse",
+          "merge": true
+        }
+      }
+    }
+  ],
+  "linear_deflection": 0.1,
+  "materials": null
+}

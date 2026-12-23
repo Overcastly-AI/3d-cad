@@ -1,0 +1,44 @@
+{
+  "description": "ISO 4762 M6 x 20 socket head cap screw from the fastener library (loft.fastener 1.0.0, FASTENER-LIBRARY, RESEARCH §34): d 6, L 20, head dk 10 x k 6, socket s 5 x t 3 mm. The seat is on XY at the origin and the shank, if any, runs down -Z; threads are cosmetic. model.json is exactly the base features the plugin expands to (packages/loft-plugins/tests/test_fastener.py pins it). Dimensions: loft_wire.fasteners (sources in its table).",
+  "derivation": [
+    "Closed forms from the dimension table, by hand; services/geometry/tests/test_fastener_library.py re-derives them in the suite.",
+    "volume = pi/4 (6^2 x 20 + 10^2 x 6) - (sqrt(3)/2) 5^2 x 3 (shank + head - hexagon socket)",
+    "surface_area = 2 (pi/4) 10^2 + pi (10 x 6 + 6 x 20) + 2 sqrt(3) 5 x 3: the shank's end fills the hole it leaves in the seat, the socket's floor fills its mouth",
+    "centroid z = sum(V_i z_i) / V with z -10 (shank), 3 (head), 4.5 (socket)",
+    "topology: seat, head wall, head top, shank wall, shank end, 6 socket walls, socket floor = 12 faces; 2 head circles, 2 shank circles, 2 seams, 18 socket edges = 24",
+    "bounding_box: x +-5, y +-5 (a hexagon has a corner on +X), z -20..6",
+    "Mesh counts are recorded, not derived: a determinism tripwire at 0.1 mm linear deflection."
+  ],
+  "tolerance": 1e-7,
+  "tolerance_rationale": "The standing 1e-7 kernel bound. Measured first: every property lies within 1e-12 of the closed form.",
+  "properties": {
+    "volume": 971.7736704007989,
+    "surface_area": 774.5278345527188,
+    "centroid": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -4.6651126637889835
+    },
+    "bounding_box": {
+      "min": {
+        "x": -5,
+        "y": -5,
+        "z": -20.0
+      },
+      "max": {
+        "x": 5,
+        "y": 5,
+        "z": 6.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 12,
+    "edges": 24,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 1048,
+    "triangles": 1028
+  }
+}
