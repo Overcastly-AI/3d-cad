@@ -28,7 +28,8 @@ refused (:class:`HoleNotReadableError`, the sheet's "dimension it by hand"):
   or a corner fillet (a coaxial torus) into a flat floor (depth to the floor).
 * **The count**: the holes of the same radius on a parallel axis proven to read
   the same WHOLE callout, recess included. If a same-size hole cannot be read,
-  or differs only in a recess no Hole feature describes, the count is unknown
+  differs only in a recess no Hole feature describes, or has been broken by an
+  edge or another cut (:func:`_was_a_hole`), the count is unknown
   and the callout is refused: never a low or a high count.
 
 A hole made by a Hole feature reads the FEATURE's own Ø, depth and type (the
@@ -108,6 +109,14 @@ _WALL_CLEARANCE_FRACTION = 0.02
 #: degree arc and a window's corner 90.
 _MAX_GAP_DEG = 60
 _MIN_WALL_DEG = 265
+#: A same-size arc that goes further round than a slot's end (half a turn, plus this
+#: many degrees of slack) was a whole hole before an edge or another cut broke it:
+#: the count cannot be read past it. A hole whose centre is within about 0.03 mm of
+#: the edge it breaks (at 6 mm diameter) is a half-round notch by this rule.
+_HALF_TURN_SLACK_DEG = 1
+#: Two walls meet at a crease when the sine between their normals is over this. A
+#: slot's end and a rounded corner run into their neighbours tangentially.
+_CREASE_SIN = 0.02
 #: The wall is looked up every this many degrees round a station.
 _STATION_STEP_DEG = 2
 
@@ -465,9 +474,71 @@ def _stations(body: _Body, walls: Sequence[_Bore]) -> list[float]:
     return [mid for gap, mid in sorted(gaps, reverse=True) if gap > _TOUCH_MM]
 
 
+def _was_a_hole(
+    body: _Body,
+    arc: _Bore,
+    arcs: Sequence[_Bore],
+    face_names: Sequence[str | None] | None,
+) -> bool:
+    """Is *arc*, a wall that no longer goes round, what is left of a hole? Such a
+    hole is on the drawing's drill list but cannot be read. It is one when
+
+    * a Hole feature drilled it (its name says so);
+    * it goes more than half way round (a hole that breaks an edge, or two that
+      overlap: each keeps more than half); or
+    * it meets another arc of its own size at a crease: three or more overlapping
+      holes can leave each other less than half, but only a cut makes that crease.
+
+    A hole broken past its centre by anything else leaves what a half-round notch
+    leaves, and is read as one."""
+    named = face_names if face_names and len(face_names) == len(body.faces) else None
+    for i in arc.walls:
+        name = None if named is None else named[i]
+        if name is not None and _HOLE_WALL.search(name):
+            return True
+        if name is not None and _HOLE_RECESS.search(name):
+            return False  # part of its own hole's callout
+    line = [
+        a for a in arcs if _same_line(a.origin, a.direction, arc.origin, arc.direction)
+    ]
+    most = max(
+        (sum(_wall_at(body, line, t, 0.5)) for t in _stations(body, [arc])), default=0
+    )
+    if most * 0.5 > 180 + _HALF_TURN_SLACK_DEG:
+        return True
+    others = {i for a in arcs if a not in line for i in a.walls}
+    return any(
+        _creased(body, edge, i, j)
+        for i in arc.walls
+        for edge in body.faces[i].edges()
+        for j in body.faces_across(edge)
+        if j in others
+    )
+
+
+def _creased(body: _Body, edge: Edge, i: int, j: int) -> bool:
+    at = edge.position_at(0.5)
+    a, b = (_v(body.faces[k].normal_at(at)) for k in (i, j))
+    return _norm(_cross(a, b)) > _CREASE_SIN or _dot(a, b) < 0.0
+
+
 def _goes_round(body: _Body, walls: Sequence[_Bore], t: float) -> bool:
     """Does the wall go all the way round the axis at *t*, but for keyway-sized
     gaps (:data:`_MAX_GAP_DEG`, :data:`_MIN_WALL_DEG`)?"""
+    on = _wall_at(body, walls, t, _STATION_STEP_DEG)
+    if sum(on) * _STATION_STEP_DEG < _MIN_WALL_DEG:
+        return False
+    gap = longest = 0
+    for here in on + on:  # twice round: a gap may straddle the start
+        gap = 0 if here else gap + 1
+        longest = max(longest, gap)
+    return longest * _STATION_STEP_DEG <= _MAX_GAP_DEG
+
+
+def _wall_at(
+    body: _Body, walls: Sequence[_Bore], t: float, step_deg: float
+) -> list[bool]:
+    """Is there wall at *t*, every *step_deg* round the axis?"""
     line = walls[0]
     faces = [
         _classifier(body.faces[i])
@@ -476,13 +547,13 @@ def _goes_round(body: _Body, walls: Sequence[_Bore], t: float) -> bool:
         for i in wall.walls
     ]
     if not faces:
-        return False
+        return []
     frame = Plane(line.origin, z_dir=line.direction)
     u, w = _v(frame.x_dir), _v(frame.y_dir)
     centre = _at(line.origin, line.direction, t)
     on: list[bool] = []
-    for step in range(0, 360, _STATION_STEP_DEG):
-        angle = math.radians(step)
+    for step in range(round(360 / step_deg)):
+        angle = math.radians(step * step_deg)
         c, s = line.radius * math.cos(angle), line.radius * math.sin(angle)
         point = (
             centre[0] + u[0] * c + w[0] * s,
@@ -490,13 +561,7 @@ def _goes_round(body: _Body, walls: Sequence[_Bore], t: float) -> bool:
             centre[2] + u[2] * c + w[2] * s,
         )
         on.append(any(holds(point) for holds in faces))
-    if sum(on) * _STATION_STEP_DEG < _MIN_WALL_DEG:
-        return False
-    gap = longest = 0
-    for here in on + on:  # twice round: a gap may straddle the start
-        gap = 0 if here else gap + 1
-        longest = max(longest, gap)
-    return longest * _STATION_STEP_DEG <= _MAX_GAP_DEG
+    return on
 
 
 def _classifier(face: Face) -> Callable[[_V], bool]:
@@ -839,14 +904,14 @@ def measure_hole(
         # A counterbore / countersink rim of a Hole feature: the callout is
         # the hole's, read off its bore (the Hole Wizard callout).
         wall, radius = named
-        found, _ = _holes(solid, radius)
+        found, arcs = _holes(solid, radius)
         mine = [h for h in found if all(face_names[j] == wall for j in h[0].walls)]
         if len(mine) != 1:
             raise HoleNotReadableError(
                 "This counterbore or countersink's hole could not be found in the "
                 "part. Dimension it by hand."
             )
-        return _callout(solid, found, mine[0], face_names, holes)
+        return _callout(solid, found, arcs, mine[0], face_names, holes)
     c = _v(rim.arc_center)
     found, arcs = _holes(solid, float(rim.radius))
 
@@ -859,7 +924,7 @@ def measure_hole(
 
     mine = [h for h in found if bounds(h[0])]
     if len(mine) == 1:
-        return _callout(solid, found, mine[0], face_names, holes)
+        return _callout(solid, found, arcs, mine[0], face_names, holes)
     if mine:
         raise HoleNotReadableError(
             "This rim is shared by two holes on one axis. Dimension it by hand."
@@ -914,12 +979,23 @@ def _recess_rim(
 def _callout(
     body: _Body,
     found: Sequence[tuple[_Bore, _Void]],
+    arcs: Sequence[_Bore],
     mine: tuple[_Bore, _Void],
     face_names: Sequence[str | None] | None,
     holes: HoleFeatures | None,
 ) -> HoleCallout:
     """*mine*'s callout, counting the holes proven to read the same."""
     reading = _read(body, *mine, face_names, holes)
+    beside = [
+        arc
+        for arc in arcs
+        if _norm(_cross(arc.direction, mine[0].direction)) <= _TWIN_SIN
+    ]
+    if any(_was_a_hole(body, arc, beside, face_names) for arc in beside):
+        raise HoleNotReadableError(
+            "Another hole of this size breaks an edge or runs into another cut, so "
+            "the count is not certain. Dimension it by hand."
+        )
     count = 1
     for bore, void in found:
         if bore is mine[0] or _is_named_recess(body, bore, face_names):
