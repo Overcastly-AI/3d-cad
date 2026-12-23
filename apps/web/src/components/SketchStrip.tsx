@@ -75,6 +75,7 @@ import {
 } from "@loft/design";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { BandOverlay } from "./BandOverlay";
 import type { DatumOffsetParams } from "../api/parts";
 import { HistoryGroup } from "./HistoryGroup";
 import { isTypingTarget } from "../lib/isTypingTarget";
@@ -1424,27 +1425,27 @@ export function SketchStrip({
       {/* The inline offset-plane authoring panel hangs from the band during
           the plane-pick step, so the origin buttons stay one-click above. */}
       {mode === "plane" && offsetOpen && onAuthorOffsetPlane ? (
-        <div className="absolute left-editor top-full z-overlay mt-2">
+        <BandOverlay className="left-editor">
           <OffsetPlanePanel
             onAuthor={onAuthorOffsetPlane}
             onClose={() => setOffsetOpen(false)}
             busy={authoringOffset}
             error={offsetPlaneError}
           />
-        </div>
+        </BandOverlay>
       ) : null}
 
       {/* The "Pick a face" guide, hung from the band while the mode is armed —
           the faces themselves are the affordance out in the viewport. */}
       {mode === "plane" && facePicking && onTogglePickFace ? (
-        <div className="absolute left-editor top-full z-overlay mt-2">
+        <BandOverlay className="left-editor">
           <FacePickPrompt
             busy={authoringFace}
             blocked={facePickBlocked}
             error={facePickError}
             onCancel={onTogglePickFace}
           />
-        </div>
+        </BandOverlay>
       ) : null}
 
       {/* Transient readouts hang from the band's bottom edge into the
@@ -1456,7 +1457,7 @@ export function SketchStrip({
       hint ||
       saveError ||
       editNote ? (
-        <div className="absolute left-editor top-full z-overlay mt-2 flex max-w-sm flex-col gap-2">
+        <BandOverlay className="left-editor flex max-w-sm flex-col gap-2">
           {mirror !== null ? (
             <MirrorPrompt mirror={mirror} onAdvance={advanceMirror} />
           ) : null}
@@ -1490,7 +1491,7 @@ export function SketchStrip({
               {saveError}
             </p>
           ) : null}
-        </div>
+        </BandOverlay>
       ) : null}
     </>
   );

@@ -61,10 +61,19 @@ export interface SectionSettings {
   flip: boolean;
 }
 
-/** A fresh part's section: the XZ (front) plane through the origin. */
-export const DEFAULT_SECTION: SectionSettings = {
+/**
+ * What the user has chosen. `offsetMm` is null until the plane has been
+ * PLACED: an origin plane opens through the middle of the visible bodies, and
+ * only the part page knows where that is ({@link middleOffset}).
+ */
+export interface SectionChoice extends Omit<SectionSettings, "offsetMm"> {
+  offsetMm: number | null;
+}
+
+/** A fresh part's section: parallel to XZ (front), through the middle. */
+export const DEFAULT_SECTION: SectionChoice = {
   source: { kind: "origin", plane: "XZ" },
-  offsetMm: 0,
+  offsetMm: null,
   flip: false,
 };
 
@@ -72,6 +81,30 @@ export const DEFAULT_SECTION: SectionSettings = {
 export interface ScenePlane {
   point: Vec3Tuple;
   normal: Vec3Tuple;
+  /**
+   * How far INSIDE the kept side the body is clipped, mm ({@link clearanceOf}).
+   * The cap is drawn at `point`, so a body face lying exactly on the plane is
+   * clipped away just behind it instead of fighting it for the same depth.
+   */
+  clearance?: number;
+}
+
+/**
+ * The clip's clearance for a body whose extent along the normal is `span`:
+ * a hundred-thousandth of it, which is several times the shader's float error
+ * at any normal framing and far below anything a user could see or measure.
+ */
+export function clearanceOf(span: readonly [number, number] | null): number {
+  return span === null ? 0 : Math.max(span[1] - span[0], 1) * 1e-5;
+}
+
+/**
+ * The offset that puts the plane through the middle of `span`, to a micron:
+ * the kernel's box carries a tolerance gap nobody wants to read in a field.
+ */
+export function middleOffset(span: readonly [number, number]): number {
+  const middle = Math.round(((span[0] + span[1]) / 2) * 1000) / 1000;
+  return middle === 0 ? 0 : middle;
 }
 
 function normalized(v: Vec3Tuple): Vec3Tuple {
@@ -122,16 +155,20 @@ export function resolveSectionPlane(
  */
 export function clipPlaneOf(plane: ScenePlane, target = new Plane()): Plane {
   const normal = new Vector3(...plane.normal).negate();
-  return target.setFromNormalAndCoplanarPoint(
-    normal,
-    new Vector3(...plane.point),
-  );
+  target.setFromNormalAndCoplanarPoint(normal, new Vector3(...plane.point));
+  target.constant -= plane.clearance ?? 0;
+  return target;
 }
 
 /** Whether a scene point lies in the removed half-space. */
 export function isRemoved(clip: Plane, point: Vector3): boolean {
   return clip.distanceToPoint(point) < 0;
 }
+
+/** A raycaster narrowed by {@link clipRayToKept}. */
+export type KeptRaycaster = Pick<Raycaster, "near" | "far"> & {
+  sectionEntry?: number;
+};
 
 /**
  * Clip a pick ray to the KEPT half-space by narrowing `near`/`far`, so every
@@ -142,11 +179,15 @@ export function isRemoved(clip: Plane, point: Vector3): boolean {
  * The ray is not moved: hit distances stay measured from the camera, so every
  * consumer that sorts or compares them reads the same numbers as without a
  * section.
+ *
+ * A ray that starts in the removed side ENTERS the kept one through the cut
+ * face; `sectionEntry` records where, so the body's own raycast can ask
+ * whether it entered through the cap (`sectionCapHit.ts`).
  */
 export function clipRayToKept(
   clip: Plane,
   ray: Ray,
-  raycaster: Pick<Raycaster, "near" | "far">,
+  raycaster: KeptRaycaster,
 ): boolean {
   const originKept = !isRemoved(clip, ray.origin);
   const denominator = clip.normal.dot(ray.direction);
@@ -166,7 +207,29 @@ export function clipRayToKept(
     return false;
   }
   raycaster.near = Math.max(raycaster.near, t);
+  raycaster.sectionEntry = raycaster.near;
   return true;
+}
+
+/**
+ * Run a surface raycast over the KEPT half of the ray only. The drawn surface
+ * reports its nearest hit alone (`drawnSurfaceRaycast`), so dropping a removed
+ * hit afterwards would lose the kept wall behind it, and with it the
+ * occlusion; narrowing the ray first makes the kept wall the nearest hit.
+ */
+export function castKept(
+  raycaster: Raycaster,
+  clip: Plane | null | undefined,
+  cast: () => void,
+): void {
+  if (clip === null || clip === undefined) {
+    cast();
+    return;
+  }
+  const { near, far } = raycaster;
+  if (clipRayToKept(clip, raycaster.ray, raycaster)) cast();
+  raycaster.near = near;
+  raycaster.far = far;
 }
 
 // ---------------------------------------------------------------------------
@@ -196,7 +259,7 @@ export function sectionKey(userId: string, partId: string): string {
   return `loft.section.v1.${userId}.${partId}`;
 }
 
-interface StoredSection extends SectionSettings {
+interface StoredSection extends SectionChoice {
   active: boolean;
 }
 
@@ -254,7 +317,7 @@ export function readSection(
     const offsetMm =
       typeof o.offsetMm === "number" && Number.isFinite(o.offsetMm)
         ? o.offsetMm
-        : 0;
+        : null;
     return {
       active: o.active === true,
       source,
@@ -326,7 +389,8 @@ export function createSectionStore(storage: SectionStorage = defaultStorage()) {
           old !== null &&
           plane !== null &&
           old.point.every((x, i) => x === plane.point[i]) &&
-          old.normal.every((x, i) => x === plane.normal[i]);
+          old.normal.every((x, i) => x === plane.normal[i]) &&
+          old.clearance === plane.clearance;
         if (!same && !(old === null && plane === null))
           set({ resolved: plane });
       },
@@ -337,7 +401,14 @@ export function createSectionStore(storage: SectionStorage = defaultStorage()) {
       },
       setActive: (active) => update({ active }),
       toggle: () => update({ active: !get().active }),
-      setSource: (source) => update({ source, offsetMm: 0, flip: false }),
+      // An origin plane is a direction to look along, so it opens through the
+      // middle. A datum or a face is a place the user chose: cut exactly there.
+      setSource: (source) =>
+        update({
+          source,
+          offsetMm: source.kind === "origin" ? null : 0,
+          flip: false,
+        }),
       setOffset: (offsetMm) =>
         update({ offsetMm: Number.isFinite(offsetMm) ? offsetMm : 0 }),
       setFlip: (flip) => update({ flip }),
@@ -372,9 +443,4 @@ export function currentSectionClip(): Plane | null {
     lastPlane = plane;
   }
   return lastClip;
-}
-
-/** Read the store's settings as one value (for the resolver). */
-export function sectionSettings(state: SectionViewState): SectionSettings {
-  return { source: state.source, offsetMm: state.offsetMm, flip: state.flip };
 }

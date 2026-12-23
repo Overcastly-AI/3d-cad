@@ -71,6 +71,7 @@ import type { Intersection, Mesh } from "three";
 import type { Vec3 } from "../api/measure";
 import { occtToScene } from "../measure/geometry";
 import { measuredFrameSeconds } from "./frameDelta";
+import { castKept, useSectionClip } from "./sectionView";
 import { GaugeKeepOuts, SEAT_CONFIRM_FRAMES } from "./useEdgeMarkAnchors";
 
 /**
@@ -254,6 +255,10 @@ export function useSurfaceMarkBurial(
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
   const canvas = useThree((s) => s.gl.domElement);
+  // The SECTION cuts the oracle too: a face reached only through what it
+  // removed is reachable, and one behind the cut face is not.
+  const clip = useSectionClip();
+  const clipFor = useRef(clip);
 
   const candidates = useMemo(
     () => subjects.map(faceSeatCandidates),
@@ -343,6 +348,10 @@ export function useSurfaceMarkBurial(
       oracle.current = mesh;
       cameraStamp.current = "";
     }
+    if (clip !== clipFor.current) {
+      clipFor.current = clip;
+      cameraStamp.current = "";
+    }
     // A gauge arrived, left or moved: every seat is owed a fresh answer.
     // Read AFTER this frame (see `refreshAfterFrame`): a grip is positioned
     // by its own frame callback, which may run after this one.
@@ -396,7 +405,9 @@ export function useSurfaceMarkBurial(
       probeNdc.set(probeProjected.x, probeProjected.y);
       probeRaycaster.setFromCamera(probeNdc, camera);
       probeHits.length = 0;
-      probeRaycaster.intersectObject(mesh, false, probeHits);
+      castKept(probeRaycaster, clip, () =>
+        probeRaycaster.intersectObject(mesh, false, probeHits),
+      );
       const nearest = probeHits[0];
       return nearest !== undefined && ordinalAt(nearest.faceIndex) === ordinal;
     };
