@@ -103,7 +103,9 @@ export function blendFailureText(
   const smaller = `Try a smaller ${noun}`;
   // No one edge is to blame: each of them takes this size on its own.
   if (together) {
-    return `${which} don't fit together at the ${size} ${noun}. ${smaller}.`;
+    return sizeFit === "too_large"
+      ? `${which} don't fit together at the ${size} ${noun}. ${smaller}.`
+      : `${which} may not fit together at the ${size} ${noun}. ${smaller} or other edges.`;
   }
   const beside = which.replace(/^E/, "e");
   return sizeFit === "too_large"

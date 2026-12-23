@@ -73,17 +73,23 @@ export function previewBusy(
 ): GeometryBusyError | null {
   if (![429, 502, 503, 504].includes(response.status)) return null;
   const seconds = Number(response.headers.get("Retry-After"));
-  const noAnswer = response.status === 502 || response.status === 504;
+  const text: Partial<Record<number, string>> = {
+    502: PREVIEW_UNREACHABLE,
+    504: PREVIEW_TOO_SLOW,
+  };
+  const noAnswer = text[response.status];
   return new GeometryBusyError(
-    noAnswer ? PREVIEW_TOO_SLOW : message,
+    noAnswer ?? message,
     seconds > 0 ? seconds * 1000 : 0,
-    noAnswer,
+    noAnswer !== undefined,
   );
 }
 
 /** Asks of a preview the service never answers, before giving it up. */
 export const PREVIEW_NO_ANSWER_TRIES = 2;
 const PREVIEW_TOO_SLOW = "This preview takes too long. Create still works.";
+/** Create needs the same service, so this promises nothing about it. */
+const PREVIEW_UNREACHABLE = "The preview got no answer. Try again in a moment.";
 
 /** Longest wait between two asks of a busy preview. */
 const PREVIEW_BACKOFF_MAX_MS = 60_000;

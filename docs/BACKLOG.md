@@ -960,4 +960,6 @@ One line each. The founder triages weekly; most are closed without work.
 - SEAT-OFFER-SWAP: when the offered edges change to a different set of the same count, edge marks keep the old set's seats until the next pass, which now waits for a moving camera to stop (`useEdgeMarkAnchors.ts:819`); return `fallback` until the current set is published.
 - SEAT-LATE-GAUGE: gauges are re-read only after a rendered frame, so one mounted after the last frame may leave a mark seated under it; refresh the keep-outs when a pass starts.
 - SECTION-RIM-PICK: with a section exactly on a face, that face's rim edges count as removed and cannot be picked until the plane moves (`sectionView.ts:159`).
+- PREVIEW-SECTION-PICK: with a section on, a click on material a fillet preview adds passes through to what is behind it, since picks follow the body before the fillet (`ModelMesh.tsx`).
+- REQUEST-ID-500: an unhandled 500 carries the request id in its body but not in the `X-Request-ID` header (`py_kit/app.py`).
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).

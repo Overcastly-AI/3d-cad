@@ -64,6 +64,11 @@ describe("a busy preview", () => {
     expect(late?.message).toBe(
       "This preview takes too long. Create still works.",
     );
+    const gone = previewBusy(response(502), "x");
+    expect(gone?.noAnswer).toBe(true);
+    expect(gone?.message).toBe(
+      "The preview got no answer. Try again in a moment.",
+    );
   });
 
   it("backs off, never sooner than asked and never past a minute", () => {

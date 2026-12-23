@@ -90,6 +90,9 @@ describe("blendFailureText", () => {
     expect(blendFailureText(together, two)).toBe(
       "Edges 3 and 7 don't fit together at the 1.5 mm radius. Try a smaller radius.",
     );
+    expect(blendFailureText({ ...together, sizeFit: "unsure" }, two)).toBe(
+      "Edges 3 and 7 may not fit together at the 1.5 mm radius. Try a smaller radius or other edges.",
+    );
     expect(blendFailureText({ ...together, sizeFit: "unrelated" }, two)).toBe(
       "Edges 3 and 7 cannot be rounded together. raw",
     );
