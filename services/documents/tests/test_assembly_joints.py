@@ -290,3 +290,49 @@ def test_evaluation_request_carries_the_joint(client: TestClient) -> None:
     [mate] = response.json()["mates"]
     assert mate["mate_id"] == mate_id
     assert mate["mate"]["type"] == "joint"
+
+
+def test_cylindrical_face_references_are_stored_as_picked(client: TestClient) -> None:
+    """A joint and a Concentric mate picked on bore and shaft faces come back
+    field for field, and reach the evaluation request unchanged."""
+    assembly, a, b = _assembly_with_two_instances(client)
+    face = {
+        "subshape_type": "face",
+        "surface": "cylinder",
+        "axis_origin": {"x": 30.0, "y": 12.5, "z": -2.0},
+        "axis_dir": {"x": 0.0, "y": 0.0, "z": 1.0},
+        "radius_mm": 5.1,
+        "centroid": {"x": 30.0, "y": 12.5, "z": 7.5},
+        "axis_start": {"x": 30.0, "y": 12.5, "z": 0.0},
+        "axis_end": {"x": 30.0, "y": 12.5, "z": 15.0},
+        "concave": True,
+        "topo_name": "f1:hole:0:wall",
+    }
+    origin = {"kind": "cylinder_axis", "signature": face, "at": "end"}
+    joint = {
+        **_revolute(a, b),
+        "a": {**origin, "instance_id": a},
+        "b": {**origin, "instance_id": b},
+    }
+    concentric = {
+        "type": "concentric",
+        "a": {"kind": "axis", "instance_id": a, "signature": face},
+        "b": {
+            "kind": "axis",
+            "instance_id": b,
+            "signature": _origin(b)["signature"],
+        },
+    }
+    _, version = _add_mate(client, assembly, joint, 2)
+    _add_mate(client, assembly, concentric, version)
+
+    stored = [row["mate"] for row in _graph(client, assembly)["mates"]]
+    request = client.get(
+        f"/api/v1/assemblies/{assembly}/evaluation-request", headers=_headers()
+    )
+    assert request.status_code == 200, request.text
+    for rows in (stored, [row["mate"] for row in request.json()["mates"]]):
+        assert rows[0]["a"]["signature"] == face
+        assert rows[0]["b"]["at"] == "end"
+        assert rows[1]["a"]["signature"] == face
+        assert rows[1]["b"]["signature"]["curve"] == "circle"

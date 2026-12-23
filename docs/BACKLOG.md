@@ -227,8 +227,8 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 
 ### Assemblies (ranked by what stops A1, then A2, then A3 in `docs/reference-parts/assemblies.md`)
 
-- [ ] **ASM-CYL-FACE-ORIGIN** (A2): an axis comes only from a circular
-      edge. Fusion and Onshape snap a joint origin to a cylindrical face's
+- [x] **ASM-CYL-FACE-ORIGIN** (A2, RESEARCH §34): an axis came only from a
+      circular edge. Fusion and Onshape snap a joint origin to a cylindrical face's
       axis. _Accept:_ the A2 lead screw's joint is placed by clicking its face
       and the tapped hole's face, and it survives a diameter edit.
 - [ ] **ASM-FASTENER-CLASH** (A2): a screw in a tapped hole reports as a
@@ -362,6 +362,11 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- ASM-CONE-FACE-ORIGIN: a conical face (countersink, taper) offers no axis yet; its rims do.
+- ASM-PATTERN-CYL-AXIS: a component pattern's direction and axis still need an edge, not a cylindrical face.
+- JOINT-ROW-STALE-ORIGIN: a joint row's origin readout (`useJointDrive`) comes from the stored pick, so an edit that moves the origin leaves it behind; the solve is right.
+- JOINT-THREAD-FLIP-HINT: the joint preview says "B passes through A" for a thread in its tap drill (see ASM-FASTENER-CLASH).
+- UNDO-REDO-E2E-60S: `assembly-undo-redo.spec.ts` runs out its default 60 s on a loaded box (load 11), with or without this change.
 - APPEARANCE-RESTORE-UNDO: undoing a version restore brings back the old tree but keeps the restored colours (appearances are outside the history ring), and entries for bodies the old tree lacks stay listed (`versions.py:330`).
 - APPEARANCE-PRE-COLOUR-VERSION: restoring a version saved before appearances existed resets every body to grey; say so in the restore confirm.
 - FLAT-DXF-E2E: no e2e spec clicks Flat DXF (`export-flat-dxf`, now in Sheet metal ▾).

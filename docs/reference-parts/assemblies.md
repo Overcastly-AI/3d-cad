@@ -11,7 +11,7 @@ as ASM-\* in `docs/BACKLOG.md`.
 - **Placement:** each new instance is placed 80 mm further along +X. There
   is no move or rotate handle, no drag, and no typed placement in the UI.
 - **Mates:** coincident (planar faces, flush or aligned), concentric (axes
-  taken from circular edges only), distance, angle and lock.
+  taken from circular edges or cylindrical faces), distance, angle and lock.
 - **Solver:** our own deterministic solver. It reports the remaining DOF and
   names redundant or conflicting mates.
 - **Not there:** joint types, limits, drag along the free DOF, and motion.
@@ -151,7 +151,7 @@ axes are X along the travel, and Z up. Screws are ISO 4762.
 | Area           | Fusion 360                                                           | SolidWorks                                                                                 | Loft today                                     |
 | -------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------- |
 | Positioning    | Move/Copy triad, drag, as-built joints                               | Drag, Move/Rotate Component, SmartMates (Alt-drag)                                         | Seeded 80 mm apart; no move, no drag           |
-| Connections    | Joints: rigid, revolute, slider, cylindrical, pin-slot, planar, ball | Standard, advanced (limit, width, symmetric, path) and mechanical (gear, screw, cam) mates | 5 mates; planar faces and circular edges only  |
+| Connections    | Joints: rigid, revolute, slider, cylindrical, pin-slot, planar, ball | Standard, advanced (limit, width, symmetric, path) and mechanical (gear, screw, cam) mates | 5 mates; planar faces, circular edges, cylinders |
 | Limits, motion | Joint limits, drive joints, motion links, motion study, contact sets | Limit mates, drag to test, Motion Study                                                    | None                                           |
 | Grouping       | Rigid groups, nested components                                      | Rigid or flexible sub-assemblies                                                           | Pairwise lock; rigid sub-assemblies            |
 | Patterns       | Pattern and mirror of components                                     | Linear, circular, pattern-driven and sketch-driven patterns; mirror components             | Linear, circular, on-holes patterns            |
