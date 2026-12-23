@@ -15,7 +15,12 @@ import type {
   MateResponse,
   MateUpdate,
 } from "../api/assemblies";
-import type { EdgeSignature, PlanarFaceSignature } from "../api/parts";
+import type {
+  CylindricalFaceSignature,
+  EdgeSignature,
+  PlanarFaceSignature,
+} from "../api/parts";
+import { type AxisCylinder, cylinderPoint } from "./cylinderFaces";
 import { lengthInputValue } from "../units/length";
 import type { Vec3 } from "./placement";
 
@@ -214,6 +219,9 @@ export function originLocalPoint(origin: JointOrigin): Vec3 {
   if (origin.kind === "face_centre") {
     return (signature as PlanarFaceSignature).centroid;
   }
+  if (origin.kind === "cylinder_axis") {
+    return cylinderPoint(signature as AxisCylinder, origin.at ?? "mid");
+  }
   const edge = signature as EdgeSignature;
   return origin.kind === "circle_centre"
     ? circleCentre(edge)
@@ -224,7 +232,7 @@ export function originLocalPoint(origin: JointOrigin): Vec3 {
 export interface JointOriginPick {
   instanceId: string;
   kind: JointOriginKind;
-  signature: PlanarFaceSignature | EdgeSignature;
+  signature: PlanarFaceSignature | EdgeSignature | CylindricalFaceSignature;
   at: JointEdgeAt | null;
   /** Transient overlay key (`face-3`, `edge-5-mid`), for the selected cue. */
   key: string;
@@ -239,7 +247,10 @@ function toOrigin(
     instance_id: pick.instanceId,
     kind: pick.kind,
     signature: pick.signature,
-    at: pick.kind === "edge_point" ? pick.at : null,
+    at:
+      pick.kind === "edge_point" || pick.kind === "cylinder_axis"
+        ? pick.at
+        : null,
     flip,
     quarter_turns: quarterTurns,
   };

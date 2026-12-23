@@ -1,14 +1,26 @@
 /**
  * The snap points a joint origin can take on one part, from the part's own
  * `/overlay` (part-local mm): every planar face's centre, every circular
- * edge's centre (hole rims), and the start / middle / end of every other edge.
+ * edge's centre (hole rims), the start / middle / end of every other edge, and
+ * both ends and the middle of every cylindrical face's axis.
  * Fusion shows the points of the face under the cursor and snaps to the one
- * nearest it; `facePoints` and `nearestPoint` are those two halves.
+ * nearest it; `facePoints` (`cylinderPoints` on a round face) and `nearestPoint` are
+ * those two halves.
  * Pure; the viewport layer draws what this returns.
  */
 import type { OverlayResult } from "../api/measure";
-import type { EdgeSignature, PlanarFaceSignature } from "../api/parts";
+import type {
+  CylindricalFaceSignature,
+  EdgeSignature,
+  PlanarFaceSignature,
+} from "../api/parts";
 import { isPickableFace } from "../features/face";
+import {
+  axisCylinder,
+  cylinderName,
+  cylinderPoint,
+  wrapsHalfway,
+} from "./cylinderFaces";
 import {
   circleCentre,
   edgePoint,
@@ -19,19 +31,21 @@ import {
 import type { Vec3 } from "./placement";
 
 export interface OriginCandidate {
-  /** Unique within the part: `face-3`, `circle-7`, `edge-5-mid`. */
+  /** Unique within the part: `face-3`, `circle-7`, `edge-5-mid`, `cylinder-2-end`. */
   key: string;
   kind: JointOriginKind;
   at: JointEdgeAt | null;
   /** Overlay face or edge index. */
   index: number;
-  signature: PlanarFaceSignature | EdgeSignature;
+  signature: PlanarFaceSignature | EdgeSignature | CylindricalFaceSignature;
   /** Part-local mm. */
   point: Vec3;
   /** Accessible name, ending in the point ("…at 20, 12.5, 10 millimetres"). */
   label: string;
   /** The plane a face centre is on (unit normal, point), for `facePoints`. */
   plane: { normal: Vec3; point: Vec3 } | null;
+  /** Marked at rest, so the keyboard and touch reach it without a hover. */
+  standing: boolean;
 }
 
 const round = (n: number) => {
@@ -62,6 +76,7 @@ export function originCandidates(overlay: OverlayResult): OriginCandidate[] {
       point,
       label: `Face ${face.index + 1} centre at ${at(point)}`,
       plane: { normal: face.signature.normal, point },
+      standing: true,
     });
   }
   overlay.edges.forEach((edge, index) => {
@@ -77,6 +92,7 @@ export function originCandidates(overlay: OverlayResult): OriginCandidate[] {
         point,
         label: `Hole centre, edge ${index + 1}, at ${at(point)}`,
         plane: null,
+        standing: true,
       });
       return;
     }
@@ -91,10 +107,40 @@ export function originCandidates(overlay: OverlayResult): OriginCandidate[] {
         point,
         label: `Edge ${index + 1} ${AT_WORD[which]} at ${at(point)}`,
         plane: null,
+        standing: false,
       });
     }
   });
+  for (const face of overlay.faces) {
+    const cylinder = axisCylinder(face);
+    if (cylinder === null) continue;
+    for (const which of ["start", "mid", "end"] as const) {
+      const point = cylinderPoint(cylinder, which);
+      out.push({
+        key: `cylinder-${face.index}-${which}`,
+        kind: "cylinder_axis",
+        at: which,
+        index: face.index,
+        signature: cylinder,
+        point,
+        label: `${cylinderName(cylinder)} axis ${AT_WORD[which]} at ${at(point)}`,
+        plane: null,
+        // The ends stand already, as the rims' centres.
+        standing: which === "mid" && wrapsHalfway(cylinder),
+      });
+    }
+  }
   return out;
+}
+
+/** The three points on a hovered cylindrical face's axis, or none. */
+export function cylinderPoints(
+  candidates: readonly OriginCandidate[],
+  faceIndex: number,
+): OriginCandidate[] {
+  return candidates.filter(
+    (c) => c.kind === "cylinder_axis" && c.index === faceIndex,
+  );
 }
 
 /** Distance of a point from a plane, mm. */
@@ -121,7 +167,9 @@ export function facePoints(
   return candidates.filter(
     (c) =>
       c === face ||
-      (c.kind !== "face_centre" && planeDistance(plane, c.point) < ON_PLANE_MM),
+      (c.kind !== "face_centre" &&
+        c.kind !== "cylinder_axis" &&
+        planeDistance(plane, c.point) < ON_PLANE_MM),
   );
 }
 
