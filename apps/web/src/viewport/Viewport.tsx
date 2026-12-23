@@ -75,6 +75,7 @@ import { startPartBox } from "./boxSelect";
 import { useSelectionFilterKeys } from "./selectionFilter";
 import { ViewCube } from "./ViewCube";
 import { RenderProbe } from "./RenderProbe";
+import { SteadySize } from "./SteadySize";
 import {
   hiddenBodyCount,
   isolatedBodyLabel,
@@ -1610,6 +1611,7 @@ export function Viewport({
       }}
     >
       <Canvas className="!absolute inset-0" {...CANVAS_PROPS}>
+        <SteadySize />
         <RenderProbe />
         {groundGrid ? (
           <AdaptiveGrid

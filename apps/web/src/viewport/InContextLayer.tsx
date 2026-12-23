@@ -25,6 +25,7 @@ import type { ContextEdge } from "../sketch/projectActions";
 import { useSketchStore } from "../sketch/store";
 import type { InContextSession } from "../routes/part/useInContext";
 import { InstanceMateOverlay } from "./InstanceMateOverlay";
+import { NO_RAYCAST } from "./pickRaycast";
 
 function ContextComponentGhost({
   session,
@@ -67,7 +68,7 @@ function ContextComponentGhost({
         quaternion={transform.quaternion}
         userData={{ inContextComponent: component.occurrenceId }}
       >
-        <mesh geometry={geometry.surface} raycast={() => null}>
+        <mesh geometry={geometry.surface} raycast={NO_RAYCAST}>
           <meshStandardMaterial
             color={assembly.instanceSurface}
             transparent
@@ -76,7 +77,7 @@ function ContextComponentGhost({
             side={DoubleSide}
           />
         </mesh>
-        <lineSegments geometry={geometry.edges} raycast={() => null}>
+        <lineSegments geometry={geometry.edges} raycast={NO_RAYCAST}>
           <lineBasicMaterial
             color={assembly.instanceEdge}
             transparent

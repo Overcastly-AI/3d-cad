@@ -1116,6 +1116,49 @@ test.describe("harness: the render clock (support.ts + Viewport RenderProbe)", (
     }
   }
 
+  test("a query that answers late re-renders the page, not the settled scene", async ({
+    page,
+  }) => {
+    // The deterministic form of a race the next test lost: a request still in
+    // flight when the orbit ended answered inside the quiet window, React
+    // re-rendered the page, and the scene was drawn twice for it (r3f set an
+    // unchanged size, and the view cube got new handlers). See `SteadySize`.
+    test.setTimeout(240_000);
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, "Late answer");
+    await seedCube(page, token, part.id);
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = false;
+    await page.route("**/api/v1/plugins", async (route) => {
+      asked = true;
+      await held;
+      await route.continue();
+    });
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("body-inspector")).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect
+      .poll(() => distinctCanvasColors(page), { timeout: 30_000 })
+      .toBeGreaterThan(24);
+    await waitForQuiet(page);
+    expect(asked, "the page must have asked for the held query").toBe(true);
+
+    const before = await readRenderTick(page);
+    const answered = page.waitForResponse("**/api/v1/plugins");
+    release();
+    await (await answered).finished();
+    const after = await measureWindow(page, 2_000);
+    expect(after.frames).toBeGreaterThan(5);
+    expect(
+      (await readRenderTick(page)) - before,
+      "renders of a settled scene after an answer that changed nothing in it",
+    ).toBe(0);
+  });
+
   test("it counts RENDERS not animation frames, and reports what it achieved", async ({
     page,
   }) => {
