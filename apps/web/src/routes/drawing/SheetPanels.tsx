@@ -29,7 +29,10 @@ import {
   healDimensionParams,
   reanchoredAnchor,
 } from "../../drawing/anchorHeal";
-import { formatDimensionLabel } from "../../drawing/dimensions";
+import {
+  formatDimensionLabel,
+  formatHoleCallout,
+} from "../../drawing/dimensions";
 import { HOUSE_VIEWS, VIEW_LABEL } from "../../drawing/layout";
 
 /** The right-hand "Views" panel — a functional legend + per-view line count. It
@@ -721,11 +724,17 @@ export function DimensionsPanel({
               const value =
                 measured && typeof measured.value === "number"
                   ? (foreshortened ? "~" : "") +
-                    formatDimensionLabel(
-                      dim.dimension.type,
-                      measured.value,
-                      measured.unit,
-                    )
+                    (measured.hole
+                      ? formatHoleCallout(
+                          measured.hole,
+                          dim.dimension.precision,
+                        )
+                      : formatDimensionLabel(
+                          dim.dimension.type,
+                          measured.value,
+                          measured.unit,
+                          dim.dimension.precision,
+                        ))
                   : errored
                     ? "unresolved"
                     : "…";

@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from loft_wire.geometry import Vec3
 from loft_wire.parts import PRINCIPAL_HEADER
 from loft_wire.rib_preview import RibPreviewRequest, RibPreviewResult
-from test_edge_preview_proxy import _register  # pyright: ignore[reportPrivateUsage]
+from test_edge_preview_proxy import register
 from test_overlay_proxy import TREE, db_url, make_client
 
 __all__ = ["db_url"]
@@ -44,7 +44,7 @@ def test_it_proxies_the_typed_result(db_url: str) -> None:
         return httpx.Response(200, content=RESULT.model_dump_json())
 
     with make_client(db_url, handler) as client:
-        response = client.post(URL, json=REQUEST, headers=_register(client))
+        response = client.post(URL, json=REQUEST, headers=register(client))
     assert response.status_code == 200
     assert RibPreviewResult.model_validate(response.json()) == RESULT
     [upstream] = seen
@@ -60,7 +60,7 @@ def test_an_upstream_refusal_keeps_its_code(db_url: str) -> None:
         return httpx.Response(422, json={"error": error})
 
     with make_client(db_url, handler) as client:
-        response = client.post(URL, json=REQUEST, headers=_register(client))
+        response = client.post(URL, json=REQUEST, headers=register(client))
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "rib_preview_failed"
 
@@ -78,7 +78,7 @@ def test_bad_or_anonymous_requests_go_no_further(db_url: str, signed_in: bool) -
         response = client.post(
             URL,
             json=bad if signed_in else REQUEST,
-            headers=_register(client) if signed_in else {},
+            headers=register(client) if signed_in else {},
         )
     assert response.status_code == (422 if signed_in else 401)
     assert seen == []

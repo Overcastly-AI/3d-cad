@@ -8,6 +8,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { fetchEdgePreview } from "../../api/edgePreview";
+import {
+  busyBackoffMs,
+  GeometryBusyError,
+  PREVIEW_NO_ANSWER_TRIES,
+} from "../../api/geometryBusy";
 import { useEdgePreviewStore } from "../../features/edgePreviewStore";
 
 export function useEdgePreview(
@@ -37,7 +42,12 @@ export function useEdgePreview(
           ),
     enabled: request !== null && treeVersion !== undefined,
     staleTime: Infinity,
-    retry: false,
+    // Busy is not an answer about the edges: ask again, quietly.
+    retry: (failed, error) =>
+      error instanceof GeometryBusyError &&
+      !(error.noAnswer && failed + 1 >= PREVIEW_NO_ANSWER_TRIES),
+    retryDelay: (attempt, error) =>
+      error instanceof GeometryBusyError ? busyBackoffMs(attempt, error) : 0,
   });
   useEffect(() => {
     if (request !== null && query.data !== undefined) setResult(query.data);

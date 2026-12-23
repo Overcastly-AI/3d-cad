@@ -4,7 +4,8 @@
     "The unfold math is HAND-DERIVED in ../l-bracket-edge-flange/expected.json (§9 #1/#2): bend allowance BA = (pi/2)*(3 + 0.44*2) = 6.094689747964199 mm, flat_length = 50 + BA + 30 = 86.0946897479642 mm, flat_area = 1721.893794959284 mm^2. This golden asserts the DRAWING-VIEW projection of that unfold, not the unfold scalars again.",
     "The flat pattern is a rectangle, so its outline is 4 body edges (edge_role='body') plus one fold line per bend (edge_role='bend'). For the N=1 L-bracket: body_edge_count = 4, bend_edge_count = 1.",
     "The bend table has one row per bend, carrying the shop's fold instructions the unfold already computed: bend_id (matching the 'bend' outline edge), angle_deg, inner radius_mm, direction (up/down), and bend_allowance_mm. Row values are the analytic nominals (radius 3 mm, BA 6.094689747964199 mm); asserted within the documented tolerance (the kernel arc-fit radius carries ~1.2e-13 FP noise, ../l-bracket-edge-flange/expected.json).",
-    "content_hash is the sha256 of the flat_pattern DrawingViewResult.model_dump_json() at scale 1:1. It is a DETERMINISM PIN (byte-identity of the composed view result), reproducible in-process AND across a fresh interpreter restart (§9 #4) — the view result is a pure function of the deterministic FlatPattern. Version-pinned like the unfold golden: the arc-fit inner radius is OCCT/build123d-version-specific FP, so a kernel bump regenerates this hash; a change WITHOUT a kernel bump is a determinism regression (P0), never a retry."
+    "content_hash is the sha256 of the flat_pattern DrawingViewResult.model_dump_json() at scale 1:1. It is a DETERMINISM PIN (byte-identity of the composed view result), reproducible in-process AND across a fresh interpreter restart (§9 #4) — the view result is a pure function of the deterministic FlatPattern. Version-pinned like the unfold golden: the arc-fit inner radius is OCCT/build123d-version-specific FP, so a kernel bump regenerates this hash; a change WITHOUT a kernel bump is a determinism regression (P0), never a retry.",
+    "content_hash was re-pinned once without a kernel bump, when DrawingViewResult gained the optional section_line and section_label (both null here): the same JSON without those two keys still hashes to the previous pin, ee10fb66976de9dc80b70b4b9aea9fea8892e1069d7b7d83ac2537378b151150, so no value in the view changed."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill). The bend-table values are the exact unfold outputs; measured deviation vs the analytic nominals is ~1.2e-13 (the arc-fit inner radius 2.9999999999999933 propagating into BA), matching ../l-bracket-edge-flange/expected.json. The documented ceiling 1e-9 gives ~4 orders of headroom over the observed worst case while staying tighter than the standing kernel linear tolerance (1e-7 m).",
@@ -20,5 +21,5 @@
       "bend_allowance_mm": 6.094689747964199
     }
   ],
-  "content_hash": "ee10fb66976de9dc80b70b4b9aea9fea8892e1069d7b7d83ac2537378b151150"
+  "content_hash": "2d2e760b855e32e0c6aa9663a4fdb499605b09783a529276d20dbc6f20901086"
 }

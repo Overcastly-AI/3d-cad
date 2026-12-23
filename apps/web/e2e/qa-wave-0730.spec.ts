@@ -499,7 +499,7 @@ test.describe("B — a print survives a revision", () => {
     await page.keyboard.press("Enter");
     await expect(
       page.locator(
-        '[data-testid="drawing-dimension"][data-dimension-value="Ø10.000"]',
+        '[data-testid="drawing-dimension"][data-dimension-value="Ø10"]',
       ),
     ).toHaveCount(1, { timeout: 60_000 });
 
@@ -510,7 +510,7 @@ test.describe("B — a print survives a revision", () => {
     await page.keyboard.press("Enter");
     await expect(
       page.locator(
-        '[data-testid="drawing-dimension"][data-dimension-value="10.000"]',
+        '[data-testid="drawing-dimension"][data-dimension-value="10"]',
       ),
     ).toHaveCount(1, { timeout: 60_000 });
 
@@ -535,11 +535,11 @@ test.describe("B — a print survives a revision", () => {
     await page.getByTestId("drawing-reproject").click();
 
     // THE FIX (7fde5d2 N1) WORKS: the linear dimension measuring the edge the
-    // revision changed followed it, 10.000 -> 16.000, instead of being
+    // revision changed followed it, 10 -> 16, instead of being
     // destroyed by the very edit it was measuring.
     await expect(
       page.locator(
-        '[data-testid="drawing-dimension"][data-dimension-value="16.000"]',
+        '[data-testid="drawing-dimension"][data-dimension-value="16"]',
       ),
     ).toHaveCount(1, { timeout: 60_000 });
     await expect(page.getByTestId("dimension-row")).toHaveCount(2);
@@ -577,7 +577,7 @@ test.describe("B — a print survives a revision", () => {
     await page.keyboard.press("Enter");
     await expect(
       page.locator(
-        '[data-testid="drawing-dimension"][data-dimension-value="Ø10.000"]',
+        '[data-testid="drawing-dimension"][data-dimension-value="Ø10"]',
       ),
     ).toHaveCount(1, { timeout: 60_000 });
 
@@ -595,7 +595,7 @@ test.describe("B — a print survives a revision", () => {
     // The hole is still Ø10 — the revision changed the plate's depth, not it.
     await expect(
       page.locator(
-        '[data-testid="drawing-dimension"][data-dimension-value="Ø10.000"]',
+        '[data-testid="drawing-dimension"][data-dimension-value="Ø10"]',
       ),
     ).toHaveCount(1, { timeout: 60_000 });
   });
@@ -633,7 +633,7 @@ test.describe("B — a print survives a revision", () => {
     await page.keyboard.press("Enter");
     await expect(
       page.locator(
-        '[data-testid="drawing-dimension"][data-dimension-value="Ø10.000"]',
+        '[data-testid="drawing-dimension"][data-dimension-value="Ø10"]',
       ),
     ).toHaveCount(1, { timeout: 60_000 });
 

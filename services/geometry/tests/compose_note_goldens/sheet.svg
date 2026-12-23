@@ -25,9 +25,9 @@
         <line x1="93.5190" y1="150.3506" x2="133.5190" y2="150.3506" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <polygon points="93.5190,150.3506 96.9190,151.2506 96.9190,149.4506" fill="#2A3542"/>
         <polygon points="133.5190,150.3506 130.1190,149.4506 130.1190,151.2506" fill="#2A3542"/>
-        <g transform="rotate(0.0000 113.5190 152.5506)">
-          <rect x="106.6670" y="150.2506" width="13.7040" height="4.6000" fill="#FFFFFF" opacity="0.92"/>
-          <text data-testid="drawing-dimension-value" x="113.5190" y="152.5506" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.2000" letter-spacing="0.1">40.000</text>
+        <g transform="rotate(0.0000 113.5190 152.7006)">
+          <rect x="106.1090" y="150.2506" width="14.8200" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
+          <text data-testid="drawing-dimension-value" x="113.5190" y="152.7006" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">40.000</text>
         </g>
       </g>
       <g data-testid="drawing-dimension" data-dimension-type="angular" data-dimension-value="90.0°" data-foreshortened="false">
@@ -47,9 +47,9 @@
         <line x1="93.5190" y1="137.9506" x2="93.5190" y2="124.7506" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
         <polygon points="106.5190,139.3506 105.6458,142.7575 107.4457,142.7434" fill="#2A3542"/>
         <polygon points="93.5190,126.3506 90.1262,125.4239 90.1121,127.2238" fill="#2A3542"/>
-        <g transform="rotate(0.0000 105.5681 127.3015)">
-          <rect x="99.7081" y="125.0015" width="11.7200" height="4.6000" fill="#FFFFFF" opacity="0.92"/>
-          <text data-testid="drawing-dimension-value" x="105.5681" y="127.3015" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.2000" letter-spacing="0.1">90.0°</text>
+        <g transform="rotate(0.0000 105.7166 127.1530)">
+          <rect x="99.3916" y="124.7030" width="12.6500" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
+          <text data-testid="drawing-dimension-value" x="105.7166" y="127.1530" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">90.0°</text>
         </g>
       </g>
       <text data-testid="drawing-view-label" x="113.5190" y="147.3506" text-anchor="middle" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4" letter-spacing="0.6">FRONT</text>
@@ -80,20 +80,21 @@
         </g>
       </g>
       <g data-testid="drawing-dimension" data-dimension-type="diameter" data-dimension-value="Ø10.000" data-foreshortened="false">
-        <line x1="100.5190" y1="92.8506" x2="110.5190" y2="92.8506" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
-        <polygon points="100.5190,92.8506 103.9190,93.7506 103.9190,91.9506" fill="#2A3542"/>
-        <polygon points="110.5190,92.8506 107.1190,91.9506 107.1190,93.7506" fill="#2A3542"/>
-        <g transform="rotate(0.0000 91.2750 92.8506)">
-          <rect x="83.4310" y="90.5506" width="15.6880" height="4.6000" fill="#FFFFFF" opacity="0.92"/>
-          <text data-testid="drawing-dimension-value" x="91.2750" y="92.8506" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.2000" letter-spacing="0.1">Ø10.000</text>
+        <line x1="101.9835" y1="89.3150" x2="94.9124" y2="82.2440" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <line x1="94.9124" y1="82.2440" x2="91.9124" y2="82.2440" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <polygon points="101.9835,89.3150 100.2157,86.2745 98.9429,87.5473" fill="#2A3542"/>
+        <g transform="rotate(0.0000 82.6174 82.2440)">
+          <rect x="74.1224" y="79.7940" width="16.9900" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
+          <text data-testid="drawing-dimension-value" x="82.6174" y="82.2440" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">Ø10.000</text>
         </g>
       </g>
       <g data-testid="drawing-dimension" data-dimension-type="radius" data-dimension-value="R5.000" data-foreshortened="false">
-        <line x1="105.5190" y1="92.8506" x2="109.0546" y2="89.3150" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <line x1="105.5190" y1="92.8506" x2="114.0043" y2="84.3653" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <line x1="114.0043" y1="84.3653" x2="117.0043" y2="84.3653" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <polygon points="109.0546,89.3150 106.0140,91.0828 107.2868,92.3556" fill="#2A3542"/>
-        <g transform="rotate(0.0000 115.5967 82.7729)">
-          <rect x="108.7447" y="80.4729" width="13.7040" height="4.6000" fill="#FFFFFF" opacity="0.92"/>
-          <text data-testid="drawing-dimension-value" x="115.5967" y="82.7729" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.2000" letter-spacing="0.1">R5.000</text>
+        <g transform="rotate(0.0000 125.2143 84.3653)">
+          <rect x="117.8043" y="81.9153" width="14.8200" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
+          <text data-testid="drawing-dimension-value" x="125.2143" y="84.3653" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">R5.000</text>
         </g>
       </g>
       <text data-testid="drawing-view-label" x="113.5190" y="113.3506" text-anchor="middle" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4" letter-spacing="0.6">TOP</text>

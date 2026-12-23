@@ -283,6 +283,24 @@
             "$ref": "#/components/schemas/DimensionPlacement",
             "description": "Authored 2D placement"
           },
+          "precision": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.",
+            "title": "Precision"
+          },
           "type": {
             "const": "angular",
             "default": "angular",
@@ -1046,6 +1064,156 @@
           "b"
         ],
         "title": "BetweenEdgesSelector",
+        "type": "object"
+      },
+      "BlendPreviewFace": {
+        "description": "One face of the previewed body the blend created.",
+        "properties": {
+          "corner": {
+            "description": "The corner it blends: ``concave`` added material, ``convex`` removed it",
+            "enum": [
+              "concave",
+              "convex",
+              "mixed",
+              "other"
+            ],
+            "title": "Corner",
+            "type": "string"
+          },
+          "index": {
+            "description": "Face ordinal in the previewed mesh",
+            "title": "Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index",
+          "corner"
+        ],
+        "title": "BlendPreviewFace",
+        "type": "object"
+      },
+      "BlendPreviewRequest": {
+        "description": "Build the draft fillet/chamfer *edges* + *size_mm* on *tree*'s body.",
+        "properties": {
+          "chamfer": {
+            "default": false,
+            "description": "Read tangent chains with the chamfer builder (a chamfer dialog) rather than the fillet builder",
+            "title": "Chamfer",
+            "type": "boolean"
+          },
+          "edges": {
+            "description": "The selector to preview",
+            "discriminator": {
+              "mapping": {
+                "all_edges": "#/components/schemas/AllEdgesSelector",
+                "axis_parallel": "#/components/schemas/AxisParallelEdgesSelector",
+                "between": "#/components/schemas/BetweenEdgesSelector",
+                "edges": "#/components/schemas/PickedEdgesSelector",
+                "feature_edges": "#/components/schemas/FeatureEdgesSelector"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AllEdgesSelector"
+              },
+              {
+                "$ref": "#/components/schemas/AxisParallelEdgesSelector"
+              },
+              {
+                "$ref": "#/components/schemas/PickedEdgesSelector"
+              },
+              {
+                "$ref": "#/components/schemas/FeatureEdgesSelector"
+              },
+              {
+                "$ref": "#/components/schemas/BetweenEdgesSelector"
+              }
+            ],
+            "title": "Edges"
+          },
+          "size_mm": {
+            "description": "The fillet radius, or the chamfer distance when ``chamfer``",
+            "exclusiveMinimum": 0.0,
+            "title": "Size Mm",
+            "type": "number"
+          },
+          "tree": {
+            "$ref": "#/components/schemas/EvaluateTreeRequest",
+            "description": "The feature tree whose last-good body the selector resolves against (the tree before the fillet/chamfer)"
+          }
+        },
+        "required": [
+          "tree",
+          "edges",
+          "size_mm"
+        ],
+        "title": "BlendPreviewRequest",
+        "type": "object"
+      },
+      "BlendPreviewResult": {
+        "description": "The part with the draft blend applied, or why it cannot be built.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the blend cannot be built: the message the feature's error (or a rule's no-edge warning) would carry",
+            "title": "Error"
+          },
+          "faces": {
+            "description": "The faces the blend created, by ordinal",
+            "items": {
+              "$ref": "#/components/schemas/BlendPreviewFace"
+            },
+            "title": "Faces",
+            "type": "array"
+          },
+          "fail_together": {
+            "default": false,
+            "description": "Each of ``failed_edges`` builds alone at ``size_mm``; they fail as a set",
+            "title": "Fail Together",
+            "type": "boolean"
+          },
+          "failed_edges": {
+            "description": "When the kernel can tell: the edges that fail, as ``PreviewEdge.index`` of the same tree and selector",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Failed Edges",
+            "type": "array"
+          },
+          "mesh_glb_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Content address of the previewed part's mesh (every body), fetched like any body mesh; null when the blend was not built",
+            "title": "Mesh Glb Id"
+          },
+          "size_fit": {
+            "default": "unrelated",
+            "description": "Whether ``size_mm`` is why the blend fails: ``too_large`` (the same edges build at a small size), ``unsure`` (the kernel gave no reason), or ``unrelated`` (``error`` says another one)",
+            "enum": [
+              "too_large",
+              "unsure",
+              "unrelated"
+            ],
+            "title": "Size Fit",
+            "type": "string"
+          }
+        },
+        "title": "BlendPreviewResult",
         "type": "object"
       },
       "BodyAppearance": {
@@ -2377,7 +2545,8 @@
               "linear",
               "diameter",
               "radius",
-              "angular"
+              "angular",
+              "hole_callout"
             ],
             "title": "Dimension Type",
             "type": "string"
@@ -2714,7 +2883,8 @@
               "linear",
               "diameter",
               "radius",
-              "angular"
+              "angular",
+              "hole_callout"
             ],
             "title": "Dimension Type",
             "type": "string"
@@ -2839,6 +3009,69 @@
           "points"
         ],
         "title": "ComposedPolylineEdge",
+        "type": "object"
+      },
+      "ComposedSectionLine": {
+        "description": "A cutting line placed on its parent view (ISO 128-40 / ASME Y14.3).\n\n``chain`` is the thin chain line along the cut (long dash, short dash);\n``thick`` the two thick end strokes; ``arrows`` the two filled arrowheads at\nthe ends, pointing in the direction of sight, each on a thin shaft in\n``shafts``; ``letters`` where the section letter is stamped beside each arrow.\nEverything is in final sheet-SVG space (mm, y down).",
+        "properties": {
+          "arrows": {
+            "description": "Filled arrowhead triangles (three points each)",
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/SectionSheetPoint"
+              },
+              "type": "array"
+            },
+            "title": "Arrows",
+            "type": "array"
+          },
+          "chain": {
+            "description": "Thin chain-line dashes",
+            "items": {
+              "$ref": "#/components/schemas/SectionStroke"
+            },
+            "title": "Chain",
+            "type": "array"
+          },
+          "label": {
+            "pattern": "^[A-Z]{1,2}$",
+            "title": "Label",
+            "type": "string"
+          },
+          "letters": {
+            "description": "Where the section letter is stamped (text centre)",
+            "items": {
+              "$ref": "#/components/schemas/SectionSheetPoint"
+            },
+            "title": "Letters",
+            "type": "array"
+          },
+          "shafts": {
+            "description": "Thin arrow shafts",
+            "items": {
+              "$ref": "#/components/schemas/SectionStroke"
+            },
+            "title": "Shafts",
+            "type": "array"
+          },
+          "thick": {
+            "description": "Thick strokes at the ends",
+            "items": {
+              "$ref": "#/components/schemas/SectionStroke"
+            },
+            "title": "Thick",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "chain",
+          "thick",
+          "shafts",
+          "arrows",
+          "letters"
+        ],
+        "title": "ComposedSectionLine",
         "type": "object"
       },
       "ComposedSheet": {
@@ -3283,6 +3516,14 @@
             ],
             "title": "Projection",
             "type": "string"
+          },
+          "section_lines": {
+            "description": "Cutting lines of the sheet's sections drawn on this view",
+            "items": {
+              "$ref": "#/components/schemas/ComposedSectionLine"
+            },
+            "title": "Section Lines",
+            "type": "array"
           }
         },
         "required": [
@@ -4955,6 +5196,24 @@
             "$ref": "#/components/schemas/DimensionPlacement",
             "description": "Authored 2D placement"
           },
+          "precision": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.",
+            "title": "Precision"
+          },
           "type": {
             "const": "diameter",
             "default": "diameter",
@@ -5018,6 +5277,7 @@
               "mapping": {
                 "angular": "#/components/schemas/AngularDimensionParams",
                 "diameter": "#/components/schemas/DiameterDimensionParams",
+                "hole_callout": "#/components/schemas/HoleCalloutDimensionParams",
                 "linear": "#/components/schemas/LinearDimensionParams",
                 "radius": "#/components/schemas/RadiusDimensionParams"
               },
@@ -5035,6 +5295,9 @@
               },
               {
                 "$ref": "#/components/schemas/AngularDimensionParams"
+              },
+              {
+                "$ref": "#/components/schemas/HoleCalloutDimensionParams"
               }
             ],
             "title": "Dimension"
@@ -5096,7 +5359,7 @@
         "type": "object"
       },
       "DimensionPlacement": {
-        "description": "Authored 2D placement of a dimension on the sheet (design \u00a73.1).\n\nPlacement is AUTHORED data (which side of the geometry the dimension line +\nwitness lines sit, and the text position); the measured VALUE is always taken\nfrom the model, never typed (a v1 drawing dimension is driven-by-geometry,\nnever driving \u2014 design \u00a73.1). ``offset_mm`` is the signed distance of the\ndimension line from the geometry in the view plane; ``text_pos`` optionally\noverrides the text placement.",
+        "description": "Authored 2D placement of a dimension on the sheet (design \u00a73.1).\n\nPlacement is AUTHORED data (which side of the geometry the dimension line +\nwitness lines sit, and the text position); the measured VALUE is always taken\nfrom the model, never typed (a v1 drawing dimension is driven-by-geometry,\nnever driving \u2014 design \u00a73.1). ``offset_mm`` is the signed distance of the\ndimension line from the geometry in the view plane; ``text_pos`` optionally\noverrides the text placement (for a diameter, radius or hole callout it is\nwhere the leader's text sits).",
         "properties": {
           "offset_mm": {
             "default": 0.0,
@@ -5177,6 +5440,7 @@
               "mapping": {
                 "angular": "#/components/schemas/AngularDimensionParams",
                 "diameter": "#/components/schemas/DiameterDimensionParams",
+                "hole_callout": "#/components/schemas/HoleCalloutDimensionParams",
                 "linear": "#/components/schemas/LinearDimensionParams",
                 "radius": "#/components/schemas/RadiusDimensionParams"
               },
@@ -5194,6 +5458,9 @@
               },
               {
                 "$ref": "#/components/schemas/AngularDimensionParams"
+              },
+              {
+                "$ref": "#/components/schemas/HoleCalloutDimensionParams"
               }
             ],
             "title": "Dimension"
@@ -5747,6 +6014,7 @@
               "mapping": {
                 "angular": "#/components/schemas/AngularDimensionParams",
                 "diameter": "#/components/schemas/DiameterDimensionParams",
+                "hole_callout": "#/components/schemas/HoleCalloutDimensionParams",
                 "linear": "#/components/schemas/LinearDimensionParams",
                 "radius": "#/components/schemas/RadiusDimensionParams"
               },
@@ -5764,6 +6032,9 @@
               },
               {
                 "$ref": "#/components/schemas/AngularDimensionParams"
+              },
+              {
+                "$ref": "#/components/schemas/HoleCalloutDimensionParams"
               }
             ],
             "title": "Dimension"
@@ -6023,6 +6294,30 @@
             },
             "title": "Section Faces",
             "type": "array"
+          },
+          "section_label": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{1,2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A section view's letter (SECTION A-A); null for other views",
+            "title": "Section Label"
+          },
+          "section_line": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SectionLineResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cut-line section's line, for its parent view to draw"
           },
           "view": {
             "description": "The projection direction of this view",
@@ -9823,6 +10118,136 @@
         "title": "HoleBlindDepth",
         "type": "object"
       },
+      "HoleCallout": {
+        "description": "What a hole callout measured off the body (the stamped text's facts).\n\n``count`` is how many holes in the part share this hole's diameter, axis\ndirection and depth (the ``4X``); ``thru`` is true when the bore runs out of\nthe material at both ends, and ``depth_mm`` (null when ``thru``) is the\nbore's length along its axis otherwise (a Hole feature's depth from its\nface). A Hole feature's counterbore or countersink rides along, so the\ncallout reads as the Hole Wizard's does.",
+        "properties": {
+          "cbore_depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Counterbore depth from the face (mm), or null",
+            "title": "Cbore Depth Mm"
+          },
+          "cbore_diameter_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Counterbore diameter (mm) of a Hole feature's counterbore; null when the hole has none",
+            "title": "Cbore Diameter Mm"
+          },
+          "count": {
+            "description": "Identical holes in the part (the 'NX')",
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "csink_angle_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Countersink included angle (degrees), or null",
+            "title": "Csink Angle Deg"
+          },
+          "csink_diameter_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Countersink mouth diameter (mm) of a Hole feature's countersink; null when the hole has none",
+            "title": "Csink Diameter Mm"
+          },
+          "depth_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bore depth along its axis (mm); null when THRU",
+            "title": "Depth Mm"
+          },
+          "diameter_mm": {
+            "description": "Bore diameter (mm)",
+            "title": "Diameter Mm",
+            "type": "number"
+          },
+          "thru": {
+            "description": "True when the bore runs through the material",
+            "title": "Thru",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "count",
+          "diameter_mm",
+          "thru"
+        ],
+        "title": "HoleCallout",
+        "type": "object"
+      },
+      "HoleCalloutDimensionParams": {
+        "description": "A hole callout on one rim of a hole: ``4X \u00d89 THRU`` / ``\u00d86.6 \u21a7 10``.\n\n``edge`` is the circular rim the user picked (any rim of the hole; the\ncallout is a property of the cylindrical bore it bounds). Geometry measures\nthe diameter, the depth or THRU, and the count of identical holes in the\npart (same diameter, same axis direction, same depth) off the current body.",
+        "properties": {
+          "edge": {
+            "$ref": "#/components/schemas/EdgeSignature",
+            "description": "A circular rim of the hole"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/DimensionPlacement",
+            "description": "Authored 2D placement"
+          },
+          "precision": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.",
+            "title": "Precision"
+          },
+          "type": {
+            "const": "hole_callout",
+            "default": "hole_callout",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "edge"
+        ],
+        "title": "HoleCalloutDimensionParams",
+        "type": "object"
+      },
       "HoleComponentPattern": {
         "description": "Pattern-driven: one copy at every hole like ``seed_hole`` (Replicate).\n\nThe holes are every circular edge of the driving part with the seed hole's\nradius whose centre lies on the seed hole's plane, with a parallel axis:\nthe rims of one hole feature on one face. The seed sits at ``seed_hole``;\na copy goes to each of the other holes, and to every such hole on each\ninstance in ``also_on`` (further instances of the SAME part, such as the\nsecond rail). The count is whatever the part has when it is evaluated.",
         "properties": {
@@ -11597,6 +12022,24 @@
             "$ref": "#/components/schemas/DimensionPlacement",
             "description": "Authored 2D placement"
           },
+          "precision": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.",
+            "title": "Precision"
+          },
           "type": {
             "const": "linear",
             "default": "linear",
@@ -12955,6 +13398,17 @@
             "description": "True when the measured feature is not parallel to the view plane (design \u00a73.2). The value is STILL model-true; the flag warns the UI to dimension it in a true-size view.",
             "title": "Foreshortened",
             "type": "boolean"
+          },
+          "hole": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoleCallout"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A hole callout's measured facts; null otherwise"
           },
           "unit": {
             "anyOf": [
@@ -16236,6 +16690,17 @@
             "default": "point_to_point",
             "title": "Mode",
             "type": "string"
+          },
+          "orientation": {
+            "default": "aligned",
+            "description": "aligned, or along the view's x / y axis",
+            "enum": [
+              "aligned",
+              "horizontal",
+              "vertical"
+            ],
+            "title": "Orientation",
+            "type": "string"
           }
         },
         "required": [
@@ -16293,10 +16758,44 @@
             "title": "Chained",
             "type": "boolean"
           },
+          "corner": {
+            "description": "The corner this edge's faces make",
+            "enum": [
+              "concave",
+              "convex",
+              "mixed",
+              "other"
+            ],
+            "title": "Corner",
+            "type": "string"
+          },
           "index": {
             "description": "Transient body.edges() index (this tree)",
             "title": "Index",
             "type": "integer"
+          },
+          "is_pick": {
+            "default": false,
+            "description": "This edge IS the pick ``pick`` names, not one its tangent chain reached",
+            "title": "Is Pick",
+            "type": "boolean"
+          },
+          "length_mm": {
+            "description": "The edge's length",
+            "title": "Length Mm",
+            "type": "number"
+          },
+          "pick": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For PICKED edges: the position in ``edges.refs`` of the pick that takes this edge (the pick itself, or the one whose tangent chain reaches it); null for a predicate or rule",
+            "title": "Pick"
           },
           "polyline": {
             "description": "World-mm polyline at the tree's linear_deflection",
@@ -16310,7 +16809,9 @@
         "required": [
           "index",
           "polyline",
-          "chained"
+          "chained",
+          "corner",
+          "length_mm"
         ],
         "title": "PreviewEdge",
         "type": "object"
@@ -16972,6 +17473,24 @@
             "$ref": "#/components/schemas/DimensionPlacement",
             "description": "Authored 2D placement"
           },
+          "precision": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "const": "auto",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.",
+            "title": "Precision"
+          },
           "type": {
             "const": "radius",
             "default": "radius",
@@ -17537,9 +18056,57 @@
         "title": "RoofingTakeoff",
         "type": "object"
       },
+      "SectionCutLine": {
+        "description": "A cutting line drawn on a parent view (benchmark 2026-12 item 9).\n\n``a`` and ``b`` are the line's two ends in the parent's plane. The cutting\nplane contains the line and the parent's line of sight. v1 sections are\nhorizontal or vertical in the parent (the default of every CAD section tool),\nso the plane is a principal plane at any offset; a slanted line is the typed\n``section_plane_not_principal`` error.\n\n``through`` is the circular rim of a hole the line was snapped through. It is\nre-resolved on every rebuild, so the section follows the hole when a model\nedit moves it (the line keeps its direction and passes through the hole's\ncurrent centre). Null for a line placed freely.",
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/SectionLinePoint",
+            "description": "First end of the cutting line"
+          },
+          "b": {
+            "$ref": "#/components/schemas/SectionLinePoint",
+            "description": "Second end of the cutting line"
+          },
+          "parent": {
+            "description": "The view the line is drawn on",
+            "enum": [
+              "front",
+              "top",
+              "right"
+            ],
+            "title": "Parent",
+            "type": "string"
+          },
+          "through": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EdgeSignature"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A hole rim the line passes through the centre of; the line follows that hole after a model edit. Null for a free line."
+          }
+        },
+        "required": [
+          "parent",
+          "a",
+          "b"
+        ],
+        "title": "SectionCutLine",
+        "type": "object"
+      },
       "SectionFaceLoop": {
         "description": "One section cross-section face as canonical projected boundary loops (\u00a75/\u00a76).\n\nA section view's cut face, projected into the view plane (view mm at the view's\nscale \u2014 the SAME frame as the view's ``edges``, so the hatch lands on the drawn\noutline). ``outer`` is the face's outer boundary; ``holes`` are its interior (bore)\nboundaries. Each loop is a closed polyline pinned to a deterministic start vertex\nand winding (outer CCW, holes CW in the view frame, drawings-section.md \u00a76) so the\npayload is byte-stable regardless of OCCT's edge order. The compose layer generates\nthe crosshatch from these loops (even-odd scanline clip: holes carve gaps); the\nprojection layer stays purely geometry. Empty for every non-section view \u2014 additive,\nso existing views are unaffected (the ``bend_table`` pattern).",
         "properties": {
+          "body": {
+            "default": 0,
+            "description": "Which body of the part (hatch varies per body)",
+            "minimum": 0.0,
+            "title": "Body",
+            "type": "integer"
+          },
           "holes": {
             "description": "Interior (bore) boundaries, each a closed projected polyline",
             "items": {
@@ -17566,38 +18133,190 @@
         "title": "SectionFaceLoop",
         "type": "object"
       },
-      "SectionViewParams": {
-        "description": "The cutting plane + half selection of a section view (drawings-section.md \u00a71).\n\nv1 specifies the section's cutting plane by DATUM REFERENCE, not a drawn cutting\nline (\u00a71): ``plane`` is the shipped :data:`~loft_wire.features.GeomRef`\n(``DatumPlaneRef`` for one of the XY/XZ/YZ origin planes, or a ``FeatureRef`` to\nan axis-aligned offset / midplane datum FEATURE in the referenced part) \u2014 the\nEXACT union a sketch's plane reference uses, so no parallel plane taxonomy is\nintroduced (DRY). The geometry service resolves it, checks the v1 axis-aligned\nprecondition (a non-principal normal is a typed ``section_plane_not_principal``,\n\u00a77), cuts, and hatches. ``flip`` chooses which half is removed (\u00a74): ``false``\n(default) removes the eye-side material (the standard \"cut away what is between\nyou and the plane\"), ``true`` the far side.",
+      "SectionLinePoint": {
+        "description": "A point in a parent view's plane, in MODEL millimetres (scale 1:1).\n\nThe parent view's own frame (x right, y up, the frame its projected edges use\ndivided by the view scale), so a cutting line stays put when the sheet's\nscale changes.",
         "properties": {
-          "flip": {
-            "default": false,
-            "description": "Which half is removed (\u00a74): false (default) removes the eye-side material; true the far side.",
-            "title": "Flip",
-            "type": "boolean"
+          "x_mm": {
+            "description": "X in the parent view (mm)",
+            "title": "X Mm",
+            "type": "number"
           },
-          "plane": {
-            "description": "The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. A non-principal-axis normal is out of v1 (typed error, \u00a77).",
-            "discriminator": {
-              "mapping": {
-                "datum_plane": "#/components/schemas/DatumPlaneRef",
-                "feature": "#/components/schemas/FeatureRef"
-              },
-              "propertyName": "kind"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/DatumPlaneRef"
-              },
-              {
-                "$ref": "#/components/schemas/FeatureRef"
-              }
-            ],
-            "title": "Plane"
+          "y_mm": {
+            "description": "Y in the parent view (mm)",
+            "title": "Y Mm",
+            "type": "number"
           }
         },
         "required": [
-          "plane"
+          "x_mm",
+          "y_mm"
         ],
+        "title": "SectionLinePoint",
+        "type": "object"
+      },
+      "SectionLineResult": {
+        "description": "The cutting line a section view echoes for its parent view to draw.\n\nIn the parent's PROJECTED frame (model mm x view scale, the frame of its\n:class:`~loft_wire.drawings.ProjectedViewEdge` coordinates), after the\n``through`` hole was re-resolved. ``sight_x``/``sight_y`` is the unit\ndirection the arrows point (the direction of sight) in that frame.",
+        "properties": {
+          "ax": {
+            "title": "Ax",
+            "type": "number"
+          },
+          "ay": {
+            "title": "Ay",
+            "type": "number"
+          },
+          "bx": {
+            "title": "Bx",
+            "type": "number"
+          },
+          "by": {
+            "title": "By",
+            "type": "number"
+          },
+          "label": {
+            "pattern": "^[A-Z]{1,2}$",
+            "title": "Label",
+            "type": "string"
+          },
+          "parent": {
+            "enum": [
+              "front",
+              "top",
+              "right"
+            ],
+            "title": "Parent",
+            "type": "string"
+          },
+          "sight_x": {
+            "title": "Sight X",
+            "type": "number"
+          },
+          "sight_y": {
+            "title": "Sight Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "parent",
+          "label",
+          "ax",
+          "ay",
+          "bx",
+          "by",
+          "sight_x",
+          "sight_y"
+        ],
+        "title": "SectionLineResult",
+        "type": "object"
+      },
+      "SectionSheetPoint": {
+        "description": "A point of a placed cutting line (sheet-SVG mm).",
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "SectionSheetPoint",
+        "type": "object"
+      },
+      "SectionStroke": {
+        "description": "One straight stroke of a placed cutting line (sheet-SVG mm).",
+        "properties": {
+          "x1": {
+            "title": "X1",
+            "type": "number"
+          },
+          "x2": {
+            "title": "X2",
+            "type": "number"
+          },
+          "y1": {
+            "title": "Y1",
+            "type": "number"
+          },
+          "y2": {
+            "title": "Y2",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x1",
+          "y1",
+          "x2",
+          "y2"
+        ],
+        "title": "SectionStroke",
+        "type": "object"
+      },
+      "SectionViewParams": {
+        "description": "The cutting plane + half selection of a section view (drawings-section.md \u00a71).\n\nExactly one of ``plane`` and ``cut_line`` is set. ``plane`` is the shipped\n:data:`~loft_wire.features.GeomRef` (``DatumPlaneRef`` for one of the XY/XZ/YZ\norigin planes, or a ``FeatureRef`` to an axis-aligned offset / midplane datum\nFEATURE in the referenced part) \u2014 the EXACT union a sketch's plane reference\nuses. ``cut_line`` is a line drawn on a parent view (:class:`SectionCutLine`).\n\n``flip`` chooses which half is removed (\u00a74). For a datum section, ``false``\n(default) removes the eye-side material, ``true`` the far side. For a cutting\nline it reverses the arrows: by default a horizontal line looks up the parent\nsheet and a vertical one looks left (the section placed below / right of its\nparent in third angle), and the material between the viewer and the line is\nremoved.",
+        "properties": {
+          "cut_line": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SectionCutLine"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cutting line drawn on a parent view; null for a datum section"
+          },
+          "flip": {
+            "default": false,
+            "description": "Which half is removed (\u00a74): false (default) removes the eye-side material; true the far side. For a cutting line, it reverses the arrows.",
+            "title": "Flip",
+            "type": "boolean"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z]{1,2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The section letter: 'A' captions SECTION A-A. Null (a section stored before labels) is given the next free letter in sheet order when the drawing is read (A, B, C ..., skipping I, O and Q).",
+            "title": "Label"
+          },
+          "plane": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "datum_plane": "#/components/schemas/DatumPlaneRef",
+                    "feature": "#/components/schemas/FeatureRef"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DatumPlaneRef"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FeatureRef"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. Null when the section is cut by `cut_line`.",
+            "title": "Plane"
+          }
+        },
         "title": "SectionViewParams",
         "type": "object"
       },
@@ -25810,6 +26529,53 @@
           }
         ],
         "summary": "Assembly Interference",
+        "tags": [
+          "geometry"
+        ]
+      }
+    },
+    "/api/v1/geometry/blend-preview": {
+      "post": {
+        "description": "Proxy a stateless preview of a draft fillet/chamfer's result to geometry.\n\nAuth-protected and identity-free upstream, as the edge-preview proxy is. The\nmesh it names is fetched through ``GET /meshes/{mesh_glb_id}``; upstream\nenvelopes (``tree_overlay_failed``, ``blend_preview_failed``) are re-surfaced\nverbatim.",
+        "operationId": "blend_preview_api_v1_geometry_blend_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlendPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlendPreviewResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Blend Preview",
         "tags": [
           "geometry"
         ]

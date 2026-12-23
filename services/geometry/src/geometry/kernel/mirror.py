@@ -162,6 +162,8 @@ def mirror_cut(
     tools: Sequence[Solid],
     plane: Plane,
     *,
+    images: list[BodyShape] | None = None,
+    placed: list[BodyShape] | None = None,
     chain: ChainVolume | None = None,
 ) -> BodyShape:
     """Reflect the cut *tools* about *plane* and subtract them from *body*.
@@ -209,17 +211,23 @@ def mirror_cut(
     never severs or empties it. A cut that removes the whole body, or splits a
     lump, is a :class:`MirrorError` (never a silently wrong body).
 
+    For naming, *placed* receives the reflected tools the cut path subtracted, or
+    *images* the reflected body the fallback fused; never both.
+
     Raises:
         MirrorError: the OCCT reflection/cut failed, removed the entire body, or
             changed the body's lump count.
     """
     reflected = reflect_tools(tools, plane)
     try:
-        return cut_reflected_tools(body, reflected, chain=chain)
+        result = cut_reflected_tools(body, reflected, chain=chain)
     except MirrorUnreachableError:
         # The mirrored removal cannot touch the body — cutting would be a no-op.
         # The user is completing/duplicating the body, not mirroring the cut.
-        return mirror_union(body, plane, chain=chain)
+        return mirror_union(body, plane, images=images, chain=chain)
+    if placed is not None:
+        placed.extend(reflected)
+    return result
 
 
 def reflect_tools(tools: Sequence[BodyShape], plane: Plane) -> list[BodyShape]:

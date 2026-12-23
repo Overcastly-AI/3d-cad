@@ -270,6 +270,10 @@ def test_a_burst_of_thumbnails_cannot_get_an_evaluate_refused() -> None:
                 )
 
             thumbnails = [asyncio.create_task(thumbnail(tree)) for tree in burst]
+            # The first evaluate lands ON a render, not in a race with the burst.
+            async with asyncio.timeout(30):
+                while application.state.thumbnail_gate.running == 0:
+                    await asyncio.sleep(0)
             evaluates: list[httpx.Response] = []
             for pause in (0.0, 0.05, 0.2):
                 evaluates.append(await evaluate(pause))

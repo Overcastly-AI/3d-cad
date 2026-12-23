@@ -5,8 +5,8 @@
  *
  *  - a face pick (shell here; sketch, datum, hole and draft share the patch)
  *    washes the hovered face's own triangles, not an area-equivalent disc;
- *  - in fillet's edge pick, the dialog lists one chip per picked edge, hovering
- *    a chip lights that edge in the view, and a click on a chip unpicks it.
+ *  - in fillet's edge pick, the dialog lists one row per picked edge, hovering
+ *    a row lights that edge in the view, and its cross unpicks it.
  */
 import { expect, test, type Page } from "./fixtures";
 
@@ -69,7 +69,7 @@ test("a face pick pre-highlights the real face", async ({ page }) => {
   expect(await namedWorldBox(page, "face-patch-trace")).toBeNull();
 });
 
-test("fillet lists its picks as chips; hover lights one, a click removes it", async ({
+test("fillet lists its picks; hover lights one, its cross removes it", async ({
   page,
 }) => {
   await openCube(page);
@@ -82,7 +82,7 @@ test("fillet lists its picks as chips; hover lights one, a click removes it", as
 
   const chips = page.locator('[data-testid^="fillet-pick-chips-"]');
   await expect(chips).toHaveCount(2);
-  await expect(chips.nth(0)).toHaveAccessibleName("Remove Line 20 mm");
+  await expect(chips.nth(0)).toHaveAccessibleName(/^Remove Edge \d+ · 20 mm/);
 
   // Hovering the second chip addresses its edge in the view.
   const second = await mark(page, "20, 10, 20").getAttribute("data-testid");

@@ -31,7 +31,6 @@ from geometry.kernel.fillet_guard import (
 )
 from geometry.kernel.fillet_isolation import (
     BlendCrashed,
-    BlendFailed,
     BlendTimedOut,
     needs_isolation,
     run_isolated,
@@ -48,6 +47,18 @@ from geometry.kernel.types import BodyShape
 class FilletError(RuntimeError):
     """The OCCT fillet failed or produced an unsupported result (e.g. a radius
     too large for the local geometry, self-intersecting the body)."""
+
+
+class FilletSizeError(FilletError):
+    """OCCT could not build the fillet and gave no reason, or built it by merging or
+    severing a lump. Usually the radius does not fit the faces beside an edge, but
+    an edge no radius fits (a cylinder's seam) ends here too, hence "may"."""
+
+    def __init__(self, radius_mm: float) -> None:
+        super().__init__(
+            f"The {radius_mm:g} mm radius may not fit next to a picked edge. "
+            "Try a smaller radius or other edges."
+        )
 
 
 class FilletTimeoutError(FilletError):
@@ -147,16 +158,12 @@ def fillet_body(
             turning = chain_turns(body, edges)
             if turning is not None:
                 raise FilletError(
-                    "Fillet failed in the kernel: the tangent chain of the picked "
+                    "The tangent chain of the picked "
                     f"edges ({turning} edges) turns from convex to concave, and "
                     "one fillet cannot round through that turn. The body is left "
                     "as it was."
                 ) from exc
-            cause = exc.args[0] if isinstance(exc, BlendFailed) else type(exc).__name__
-            raise FilletError(
-                f"Fillet failed in the kernel ({cause}); the radius "
-                f"({radius_mm} mm) may be too large for an adjacent face."
-            ) from exc
+            raise FilletSizeError(radius_mm) from exc
     if history is not None:
         # Report against the CALLER's edges (the names were taken on those),
         # and say which copy the result was built on (names re-anchor on it).
@@ -167,11 +174,7 @@ def fillet_body(
         history.worked_on = work
 
     if len(solids) != lump_count:
-        raise FilletError(
-            f"Fillet produced {len(solids)} lumps from a {lump_count}-lump body "
-            "(it merged or severed a lump); the radius may be too large for an "
-            "adjacent face (design §7.6 / §MB-4)."
-        )
+        raise FilletSizeError(radius_mm)
     # clean() removes redundant seam faces/edges the operation can leave behind,
     # keeping topology counts meaningful (and golden-assertable). k==1 returns a
     # bare cleaned Solid (byte-identical); a multi-lump body reassembles in the

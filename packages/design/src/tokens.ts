@@ -115,6 +115,19 @@ export const viewport = {
     /** Selected-feature B-rep edge emphasis — the selection brass. */
     edge: color.brass,
   },
+  /**
+   * The faces a fillet or chamfer would make, in its shaded preview: a filled
+   * CONCAVE corner cools, a cut CONVEX one warms, so taking the wrong one of
+   * two close edges shows at a glance. Blue against orange stays apart under
+   * every common colour deficiency, and the dialog writes the word beside the
+   * colour. Multiplies the studio matcap, so the round keeps its shading.
+   */
+  blendPreview: {
+    concave: "#5FA8F0",
+    convex: "#F0993A",
+    mixed: "#C79BFF",
+    other: "#E4BE85",
+  },
   /** Surface tint of a clashing/interfering body — multiplies the studio matcap
    * toward a warm red (matcaps carry no emissive channel), so the body reads
    * red-flushed but still metal. The single source `assembly.clashTint` reads. */
@@ -466,6 +479,8 @@ export const measure = {
   edgeHover: color.brassHover,
   /** A selected edge's highlighted polyline. */
   edgeSelected: color.brass,
+  /** An edge the open fillet or chamfer cannot be built on. */
+  edgeFailed: color.flag,
   /** The dimension line drawn between the two witness points + its end marks. */
   dimension: color.brass,
   /** Witness-point marker size (px, screen space — sizeAttenuation off). */
@@ -716,8 +731,9 @@ export const drawing = {
   extensionOverrunMm: 1.6,
   /** Default auto-place offset (mm) of the dimension line from its edge. */
   dimensionOffsetMm: 11,
-  /** Stamped value text height (mm) — sibling of the title-block value stamp. */
-  dimensionTextMm: 3.2,
+  /** Stamped value text height (mm): ISO 3098's 3.5 mm, the standard height a
+   *  drafter uses for dimensions on A4-A2 (ASME Y14.2 asks 3-3.5 mm). */
+  dimensionTextMm: 3.5,
   /** Caption height (mm) for a dimension the model could not measure — one
    *  notch under the value stamp, so a broken dimension speaks without shouting
    *  over the good ones. MATCHES the server composer's `_DIM_ERROR_TEXT_MM`, so
@@ -798,6 +814,10 @@ export const drawing = {
   centreMarkWeightMm: 0.25,
   /** Pick radius (mm) of a centre mark's grab, capped to the circle's own. */
   centreHitMm: 2.2,
+  /** A section cutting line's thick ends (ISO 128-40 type K), mm. */
+  sectionThickWeightMm: 0.7,
+  /** The section letter at each arrow (A … A), mm. */
+  sectionLetterMm: 5,
 
   // --- Flat-pattern fold lines — the sheet-metal signature (sheet-metal.md §7). ---
   // A sheet-metal flat blank's defining mark is the FOLD LINE: where the shop

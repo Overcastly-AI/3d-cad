@@ -902,8 +902,7 @@ def test_thinning_only_touches_its_own_chain() -> None:
     assert len(kept) < 40
 
 
-#: Every EvaluationState field, by how ``fork`` treats it; a new one fails until
-#: classified, and a shape-holding one must join ``shape_slots`` (see below).
+#: Every EvaluationState field, by how ``fork`` treats it: a new one must join a set.
 _FORKED_FIELDS = frozenset(
     {
         "bodies",
@@ -931,6 +930,7 @@ _SHARED_IMMUTABLE_FIELDS = frozenset(
         "active_body_id",
         "prev_body_feature_id",
         "last_cut_feature_id",
+        "last_cut_names",
         "last_cut_body_id",
         "tool_scope_ids",
     }

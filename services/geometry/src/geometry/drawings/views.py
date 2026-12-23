@@ -160,6 +160,25 @@ def _hatch_loops_svg(
 def build_section_hatch(
     faces: Sequence[SectionFaceLoop], to_svg: ToSvg
 ) -> ComposedHatch | None:
+    """The section crosshatch, one pattern per body (ISO 128-50 §4.2).
+
+    Adjacent bodies of a multi-body part must read as different parts, so body
+    ``k`` alternates 45°/135° and widens its spacing every second body. A one-body
+    section is hatched exactly as before (byte-identical)."""
+    lines: list[ComposedHatchLine] = []
+    for body in sorted({f.body for f in faces}):
+        angle = _HATCH_ANGLE_DEG + (90.0 if body % 2 else 0.0)
+        spacing = _HATCH_SPACING_MM * (1.0 + 0.5 * (body // 2))
+        own = [f for f in faces if f.body == body]
+        hatch = _hatch_one_body(own, to_svg, angle, spacing)
+        if hatch is not None:
+            lines.extend(hatch.lines)
+    return ComposedHatch(lines=lines) if lines else None
+
+
+def _hatch_one_body(
+    faces: Sequence[SectionFaceLoop], to_svg: ToSvg, angle: float, spacing: float
+) -> ComposedHatch | None:
     """Generate the ANSI 45° crosshatch of a section view (drawings-section.md §5/§6).
 
     A faithful port of the spike's proven even-odd scanline clip
@@ -177,7 +196,7 @@ def build_section_hatch(
     if not loops:
         return None
 
-    a = math.radians(_HATCH_ANGLE_DEG)
+    a = math.radians(angle)
     ca, sa = math.cos(a), math.sin(a)
 
     def rot(p: Vec2) -> Vec2:  # rotate so hatch lines are horizontal
@@ -195,7 +214,6 @@ def build_section_hatch(
         return None
     vmin = min(min(e[0].y, e[1].y) for e in redges)
     vmax = max(max(e[0].y, e[1].y) for e in redges)
-    spacing = _HATCH_SPACING_MM
     v = math.ceil(vmin / spacing) * spacing  # snap to a deterministic grid
     lines: list[ComposedHatchLine] = []
     while v <= vmax + 1e-12:

@@ -52,7 +52,7 @@ import { EdgeBandLayer } from "./EdgeBandLayer";
 import { faceEdgeIndices, loopAtEdge, outerLoop } from "./faceEdges";
 import { FaceTrace } from "./faceTrace";
 import { faceCount } from "./glbGeometry";
-import { edgeChipLabel } from "../components/EdgePickChips";
+import { edgeChipLabel } from "../features/edgeChipLabel";
 import { usePartViewStore } from "./partView";
 import type { EdgeBandInput } from "./edgeBand";
 import { resolveMarkPick, type ScreenEdgeMark } from "./edgeMarkResolve";

@@ -7,11 +7,14 @@ import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
 import { envelopeCode, envelopeMessage } from "./envelope";
+import { previewBusy } from "./geometryBusy";
 import { fetchEvaluationRequest, MeasureError } from "./measure";
 import type { EdgeSelector } from "./partTypes";
 
 export type EdgePreviewResult = components["schemas"]["EdgePreviewResult"];
 export type PreviewEdge = components["schemas"]["PreviewEdge"];
+/** The corner an edge makes, or a blend face fills or cuts. */
+export type BlendCorner = PreviewEdge["corner"];
 
 /**
  * The edges `edges` takes on part `partId`, on the body before
@@ -29,13 +32,15 @@ export async function fetchEdgePreview(
     beforeFeatureId ?? undefined,
     client,
   );
-  const { data, error } = await client.POST("/api/v1/geometry/edge-preview", {
-    body: { tree, edges, chamfer },
-  });
+  const { data, error, response } = await client.POST(
+    "/api/v1/geometry/edge-preview",
+    { body: { tree, edges, chamfer } },
+  );
   if (error !== undefined) {
-    throw new MeasureError(
-      envelopeCode(error) ?? "edge_preview_failed",
-      envelopeMessage(error, "The edges could not be previewed."),
+    const message = envelopeMessage(error, "The edges could not be previewed.");
+    throw (
+      previewBusy(response, message) ??
+      new MeasureError(envelopeCode(error) ?? "edge_preview_failed", message)
     );
   }
   return data;

@@ -86,6 +86,15 @@ export interface DrawingCommandBandProps {
   /** True while the section-view author panel is open. */
   sectionOpen: boolean;
   /**
+   * The laid-out sheet's Section tool: draw a cutting line on a view (any
+   * offset, through a hole centre) and the section lands on this sheet.
+   */
+  sectionLine?: {
+    armed: boolean;
+    enabled: boolean;
+    onToggle: () => void;
+  };
+  /**
    * Lay out the house set (HOUSE-DRAWINGS): the plan, the four elevations and
    * the materials list, each on its own sheet. A part verb, like Flat pattern.
    */
@@ -124,6 +133,7 @@ export function DrawingCommandBand({
   onFlatPattern,
   onToggleSection,
   sectionOpen,
+  sectionLine,
   onHouseSet,
   isMaterialsSheet = false,
   onExportCsv,
@@ -256,7 +266,27 @@ export function DrawingCommandBand({
             data-testid="drawing-reproject"
             onClick={onReproject}
           />
-        ) : (
+        ) : null}
+        {hasLayout && sectionLine !== undefined ? (
+          <ToolButton
+            icon={<SectionIcon />}
+            label="Section view"
+            showLabel
+            shortcut="S"
+            active={sectionLine.armed}
+            disabled={busy || !sectionLine.enabled}
+            caption={
+              sectionLine.enabled
+                ? sectionLine.armed
+                  ? "Click a view, then click again to set the cutting line"
+                  : "Draw a cutting line on a view"
+                : "This sheet already has its section"
+            }
+            data-testid="drawing-section-tool"
+            onClick={sectionLine.onToggle}
+          />
+        ) : null}
+        {hasLayout ? null : (
           <>
             <ToolButton
               icon={<RectIcon />}

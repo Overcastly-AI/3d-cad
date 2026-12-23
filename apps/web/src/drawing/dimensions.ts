@@ -26,24 +26,92 @@ export function edgeSignatureKey(sig: EdgeSignature): string {
 }
 
 // --- value formatting (the Dimensions side-panel) ------------------------
-/** Format a measured value at a sensible precision (mm to 3dp, angles to 1dp). */
-function numberText(value: number, unit: string | null | undefined): string {
-  return value.toFixed(unit === "deg" ? 1 : 3);
+/** A dimension's precision as stored: places, the ISO default, or none. */
+export type DimensionPrecision = number | "auto" | null | undefined;
+
+/**
+ * A dimension's number as the sheet stamps it — mirrors the server's
+ * `dimension_number_text`. `"auto"` (every new dimension) is the drafting
+ * default (ISO 129-1): 2 places (1 for an angle) with trailing zeros dropped,
+ * so the plate reads `100` and the hole `6.6`. An explicit precision keeps its
+ * zeros. No precision is a dimension stored before precision existed: it reads
+ * as it always did, 3 places (1 for an angle), zeros kept.
+ */
+export function dimensionNumberText(
+  value: number,
+  unit: string | null | undefined,
+  precision?: DimensionPrecision,
+): string {
+  if (precision === null || precision === undefined) {
+    return value.toFixed(unit === "deg" ? 1 : 3);
+  }
+  const places = precision === "auto" ? (unit === "deg" ? 1 : 2) : precision;
+  let text = value.toFixed(places);
+  if (precision === "auto" && text.includes(".")) {
+    text = text.replace(/0+$/, "").replace(/\.$/, "");
+  }
+  return text === "-0" ? "0" : text;
+}
+
+/** A measured hole as the server reports it (`MeasuredDimension.hole`). */
+export interface HoleCalloutValue {
+  count: number;
+  diameter_mm: number;
+  thru: boolean;
+  depth_mm?: number | null;
+  cbore_diameter_mm?: number | null;
+  cbore_depth_mm?: number | null;
+  csink_diameter_mm?: number | null;
+  csink_angle_deg?: number | null;
 }
 
 /**
- * The stamped label with its drafting prefix/suffix: `Ø10.000` (diameter),
- * `R5.000` (radius), `90.0°` (angular), `40.000` (linear). Mirrors the server's
+ * `4X Ø9 THRU` / `Ø6.6 x 5 DEEP`, then a Hole feature's `, CBORE Ø11 x 6.4 DEEP`
+ * or `, CSK Ø12 x 90°` — mirrors the server's `format_hole_callout`.
+ */
+export function formatHoleCallout(
+  hole: HoleCalloutValue,
+  precision?: DimensionPrecision,
+): string {
+  // Callouts are newer than precision: none was stored without one.
+  precision = precision ?? "auto";
+  const count = hole.count > 1 ? `${hole.count}X ` : "";
+  const dia = dimensionNumberText(hole.diameter_mm, "mm", precision);
+  let text: string;
+  if (hole.thru || hole.depth_mm === null || hole.depth_mm === undefined) {
+    text = `${count}Ø${dia} THRU`;
+  } else {
+    const depth = dimensionNumberText(hole.depth_mm, "mm", precision);
+    text = `${count}Ø${dia} x ${depth} DEEP`;
+  }
+  if (hole.cbore_diameter_mm != null && hole.cbore_depth_mm != null) {
+    const cbore = dimensionNumberText(hole.cbore_diameter_mm, "mm", precision);
+    const cdepth = dimensionNumberText(hole.cbore_depth_mm, "mm", precision);
+    text += `, CBORE Ø${cbore} x ${cdepth} DEEP`;
+  }
+  if (hole.csink_diameter_mm != null && hole.csink_angle_deg != null) {
+    const csink = dimensionNumberText(hole.csink_diameter_mm, "mm", precision);
+    const angle = dimensionNumberText(hole.csink_angle_deg, "deg", precision);
+    text += `, CSK Ø${csink} x ${angle}°`;
+  }
+  return text;
+}
+
+/**
+ * The stamped label with its drafting prefix/suffix: `Ø10` (diameter), `R5`
+ * (radius), `90°` (angular), `40` (linear). Mirrors the server's
  * `format_dimension_label` so the panel and the composed sheet read the same.
  */
 export function formatDimensionLabel(
   type: DimensionParams["type"],
   value: number,
   unit: string | null | undefined,
+  precision?: DimensionPrecision,
 ): string {
-  const n = numberText(value, unit);
+  const n = dimensionNumberText(value, unit, precision);
   switch (type) {
     case "diameter":
+    case "hole_callout":
       return `Ø${n}`;
     case "radius":
       return `R${n}`;

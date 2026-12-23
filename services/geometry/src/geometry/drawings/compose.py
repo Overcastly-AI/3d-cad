@@ -46,6 +46,7 @@ from loft_wire.drawings import (
     ComposedBendTable,
     ComposedCentreMark,
     ComposedDimension,
+    ComposedMeasuredDimension,
     ComposedNote,
     ComposedPoint,
     ComposedSheet,
@@ -63,6 +64,7 @@ from loft_wire.drawings import (
 )
 from loft_wire.units import LengthUnit
 
+from geometry.drawings.dimension_leaders import ink_segments
 from geometry.drawings.dimensioning import (
     DIMENSION_NOT_PLACEABLE,
     anchored_signature,
@@ -73,6 +75,9 @@ from geometry.drawings.dimensioning import (
     find_matching_edge,
     format_dimension_label,
     stack_dimension_errors,
+)
+from geometry.drawings.dimensioning import (
+    _annotation_text_rect as dimension_text_rect,
 )
 from geometry.drawings.dxf import (
     DXF_ENCODING,
@@ -100,6 +105,7 @@ from geometry.drawings.layout import (
     _TITLE_BLOCK_H,
     _TITLE_BLOCK_W,
     _VIEW_LABEL_DY,
+    _VIEW_LABEL_MM,
     FLAT_PATTERN_PROJECTION,
     MIN_VIEW_CLEARANCE_MM,
     SECTION_PROJECTION,
@@ -134,6 +140,7 @@ from geometry.drawings.layout import (
 from geometry.drawings.pdf import (
     serialize_pdf,
 )
+from geometry.drawings.section_line import compose_section_line
 from geometry.drawings.sheet_style import (
     TitleBlockFieldRow,
     _fit,
@@ -205,6 +212,10 @@ __all__ = [
 # ---------------------------------------------------------------------------------
 # place_sheet — the composition entry point (mirrors DrawingSheet.tsx placement).
 # ---------------------------------------------------------------------------------
+#: Clear paper (mm) between the lowest dimension under a view and its caption.
+_CAPTION_GAP_MM = 1.5
+
+
 def _compose_view(
     projection: ViewProjection,
     anchor: Vec2,
@@ -254,6 +265,11 @@ def _compose_view(
         # words (QA-4). There is deliberately no "skip" branch here: a dimension the
         # composer drops is invisible on the paper AND in the exported bytes, so a
         # print that has lost one looks complete.
+        # The view's own lines and every dimension already placed are obstacles
+        # too, so a value never lands on the part or on another value
+        # (DRAWINGS-DRAFTER).
+        ink = ink_segments(edges, to_svg)
+        taken = list(obstacles)
         for inp, measured in view_dims:
             dim = build_dimension_annotation(
                 inp.dimension,
@@ -261,12 +277,41 @@ def _compose_view(
                 edges,
                 view_center,
                 to_svg,
-                obstacles,
+                taken,
                 sheet,
                 inp.id,
+                ink,
             )
             # An imperial document prints feet-inch (QA-DRAWING-DECIMALS).
             dims.append(relabel_dimension(dim, measured, length_unit))
+            if isinstance(dim, ComposedMeasuredDimension):
+                # Its value is an obstacle, its lines are ink: the next dimension
+                # may cross a witness line (drafters do) but never a value.
+                taken.append(dimension_text_rect(dim))
+                ink += [(Vec2(ln.x1, ln.y1), Vec2(ln.x2, ln.y2)) for ln in dim.lines]
+        # The caption steps under a dimension printed where it would sit
+        # (DRAWINGS-DRAFTER): a value placed below the part pushes "FRONT" down
+        # rather than being printed through it. Only a VALUE the caption meets
+        # moves it (a witness line may cross a caption): a value dragged far
+        # below (onto another view) does not drag the caption, and with it this
+        # view's frame, across that view.
+        caption_half = view_caption_half_width(VIEW_LABEL[projection].upper())
+        boxes = sorted(
+            (
+                dimension_text_rect(d)
+                for d in dims
+                if isinstance(d, ComposedMeasuredDimension)
+            ),
+            key=lambda b: b.min_y,
+        )
+        for box in boxes:
+            if (
+                box.min_y < label_y + _CAPTION_GAP_MM
+                and box.max_y > label_y - _VIEW_LABEL_MM - _CAPTION_GAP_MM
+                and box.min_x < anchor_svg_x + caption_half
+                and box.max_x > anchor_svg_x - caption_half
+            ):
+                label_y = box.max_y + _VIEW_LABEL_MM + _CAPTION_GAP_MM
         # Lost / unplaceable dimensions fall back to the view centre; stack them so
         # their captions never print over one another (QA-DRAWING-DIMS-DURABLE).
         dims = stack_dimension_errors(dims)
@@ -578,6 +623,29 @@ def place_sheet(
             section_view.hatch = build_section_hatch(
                 section_result.section_faces, to_svg
             )
+        letter = section_result.section_label if section_result is not None else None
+        if letter is not None:
+            # SECTION B-B under the view: each section its own letter, datum or
+            # cut-line (DRAWINGS-DRAFTER).
+            section_view.label = f"SECTION {letter}-{letter}"
+        line = section_result.section_line if section_result is not None else None
+        if line is not None:
+            # The cutting line with its arrows and letters on the parent view when
+            # the parent is on this sheet (DRAWINGS-DRAFTER, benchmark item 9).
+            parent = next(
+                (v for v in composed_views if v.projection == line.parent), None
+            )
+            parent_result = result_by_proj.get(line.parent)
+            if parent is not None and parent_result is not None and not parent.failed:
+                parent.section_lines.append(
+                    compose_section_line(
+                        line,
+                        view_transform(
+                            parent_result.edges, anchors[line.parent], sheet_h
+                        ),
+                        view_bounds(parent_result.edges),
+                    )
+                )
         composed_views.append(section_view)
 
     # House branch (HOUSE-DRAWINGS): the plan (its cut hatched like a section's)

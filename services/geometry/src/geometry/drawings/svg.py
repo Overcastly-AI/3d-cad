@@ -25,6 +25,7 @@ from loft_wire.drawings import (
     ComposedLineEdge,
     ComposedNote,
     ComposedPoint,
+    ComposedSectionLine,
     ComposedSheet,
     ComposedThreadSchedule,
     ComposedTitleBlock,
@@ -72,6 +73,8 @@ from geometry.drawings.sheet_style import (
     _PAPER,
     _PAPER_EDGE,
     _PAPER_EDGE_W,
+    _SECTION_LETTER_MM,
+    _SECTION_THICK_W,
     _TB_FIELD_CAP_DX,
     _TB_FIELD_CAP_MM,
     _TB_FIELD_VAL_DX,
@@ -160,6 +163,37 @@ def _emit_hatch(hatch: ComposedHatch, out: list[str]) -> None:
             f'stroke-width="{_fmt(_HATCH_W)}" stroke-linecap="round"/>'
         )
     out.append("      </g>")
+
+
+def _emit_section_lines(lines: Sequence[ComposedSectionLine], out: list[str]) -> None:
+    """Render the cutting lines of the sheet's sections on their parent view
+    (ISO 128-40): thin chain, thick ends, arrows in the direction of sight, letters.
+    A view without one emits nothing, so its bytes are unchanged."""
+    for line in lines:
+        out.append(
+            f'      <g data-testid="drawing-section-line" data-label="{line.label}">'
+        )
+        for strokes, width in (
+            (line.chain, _CENTRE_W),
+            (line.shafts, _DIM_W),
+            (line.thick, _SECTION_THICK_W),
+        ):
+            for st in strokes:
+                out.append(
+                    f'        <line x1="{_fmt(st.x1)}" y1="{_fmt(st.y1)}" '
+                    f'x2="{_fmt(st.x2)}" y2="{_fmt(st.y2)}" stroke="{_EDGE_VISIBLE}" '
+                    f'stroke-width="{_fmt(width)}" stroke-linecap="butt"/>'
+                )
+        for arrow in line.arrows:
+            pts = " ".join(f"{_fmt(p.x)},{_fmt(p.y)}" for p in arrow)
+            out.append(f'        <polygon points="{pts}" fill="{_EDGE_VISIBLE}"/>')
+        for at in line.letters:
+            out.append(
+                f'        <text x="{_fmt(at.x)}" y="{_fmt(at.y)}" text-anchor="middle" '
+                f'dominant-baseline="central" fill="{_DIM_TEXT}" font-family="{_FONT}" '
+                f'font-size="{_fmt(_SECTION_LETTER_MM)}">{line.label}</text>'
+            )
+        out.append("      </g>")
 
 
 def _emit_centre_marks(marks: Sequence[ComposedCentreMark], out: list[str]) -> None:
@@ -296,6 +330,7 @@ def _emit_view(view: ComposedView, out: list[str]) -> None:
         for edge in view.edges:
             _emit_edge(edge, out)
         _emit_centre_marks(view.centre_marks, out)
+        _emit_section_lines(view.section_lines, out)
         for dim in view.dimensions:
             _emit_dimension(dim, out)
     out.append(

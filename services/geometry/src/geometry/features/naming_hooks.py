@@ -289,7 +289,49 @@ def body_copy_names(
     if len(labels) != len(copies):
         return []
     names = state.face_names()
+    return _whole_copies(feature_id, labels, active, names, copies)
+
+
+def _whole_copies(
+    feature_id: uuid.UUID,
+    labels: Sequence[str],
+    active: BodyShape,
+    names: Sequence[str | None],
+    copies: Sequence[BodyShape],
+) -> list[tuple[Face, str | None]]:
     out: list[tuple[Face, str | None]] = []
-    for label, copy in zip(labels, copies, strict=True):
+    for label, copy in zip(labels, copies, strict=False):
         out.extend(copied_names(feature_id, label, active, names, copy))
     return out
+
+
+def body_scope_descriptions(
+    feature_id: uuid.UUID,
+    labels: Sequence[str],
+    state: EvaluationState,
+    active: BodyShape,
+    copies: Sequence[BodyShape],
+    placed_tools: Sequence[BodyShape] = (),
+) -> NameHook:
+    """What the faces a ``body``-scope mirror or pattern made are copies of, for
+    :attr:`~geometry.kernel.naming.BodyNames.copies`: of the last cut's tools
+    when it cut *placed_tools*, else of the active body's faces."""
+    out = _whole_copies(
+        feature_id, labels, active, _described_names(state, active), copies
+    )
+    if placed_tools and state.last_cut_tools:
+        cut = RecordedToolGroup(
+            "cut", list(state.last_cut_tools), list(state.last_cut_names)
+        )
+        for hook in placed_names(feature_id, cut, placed_tools, labels):
+            out.extend(hook)
+    return out
+
+
+def _described_names(state: EvaluationState, active: BodyShape) -> list[str | None]:
+    """The active body's face names, a copy's description where it has none."""
+    body_id = state.active_body_id
+    names = None if body_id is None else state.topo_names.get(body_id)
+    if names is None:
+        return [None] * len(active.faces())
+    return [names.described_name_of(face) for face in active.faces()]

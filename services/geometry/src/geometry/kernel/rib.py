@@ -1,7 +1,7 @@
 """Rib and Web: thin walls grown from open sketch lines to the body (RIB-WEB).
 
 The semantics are Fusion 360's *Rib* and *Web* and SolidWorks' *Rib* (docs/
-RESEARCH.md §33). Two directions:
+RESEARCH.md §34). Two directions:
 
 * ``parallel`` (Rib): the line is the rib's top edge seen from the side. It
   grows IN the sketch plane, square to the chord of its chain, and is thick

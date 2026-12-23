@@ -38,6 +38,8 @@ import { useSectionClip, useSectionStore } from "./sectionView";
 /** Marks a `color` attribute this component wrote (APPEARANCE), so it only
  * ever removes its own. */
 const TINTED = "loftAppearanceTints";
+/** Where a parsed mesh keeps the `faceTints` that came with it. */
+const OWN_TINTS = "loftFaceTints";
 
 /**
  * How the body reads: neutral, pointer-hovered, whole-body selected, or
@@ -136,6 +138,18 @@ export interface ModelMeshProps {
     ghosted: number;
     hidden: number;
   }) => void;
+  /**
+   * Mounted but not drawn: a preview stands in its place (`PreviewableBody`).
+   * It still publishes the pick surface and the bounds.
+   */
+  veiled?: boolean;
+  /**
+   * This mesh is a PREVIEW of the part, not the part: it draws under the same
+   * body views, section and appearance, and publishes nothing picks read.
+   */
+  preview?: boolean;
+  /** Tint per face ordinal of `glb`, over the bodies' appearance. */
+  faceTints?: ReadonlyMap<number, string> | null;
 }
 
 /** The tessellated model: token-driven surface + B-rep edge overlay. */
@@ -151,6 +165,9 @@ export function ModelMesh({
   onFaceHoverChange,
   onVisibleBounds,
   onBodyViewChange,
+  veiled = false,
+  preview = false,
+  faceTints: ownTints = null,
 }: ModelMeshProps) {
   const invalidate = useThree((state) => state.invalidate);
   const [geometry, setGeometry] = useState<BufferGeometry | null>(null);
@@ -260,7 +277,7 @@ export function ModelMesh({
    * (the whole mesh is that body); a split that cannot be derived leaves a
    * multi-body part grey rather than painting the wrong solid.
    */
-  const faceTints = useMemo<ReadonlyMap<number, string> | null>(() => {
+  const bodyTints = useMemo<ReadonlyMap<number, string> | null>(() => {
     if (tints.size === 0 || totalFaces === 0) return null;
     const out = new Map<number, string>();
     if (perBodyFaces === null) {
@@ -280,6 +297,14 @@ export function ModelMesh({
     });
     return out.size === 0 ? null : out;
   }, [tints, totalFaces, perBodyFaces, partBodies]);
+  // `faceTints` numbers the faces of ITS mesh, so it is read off the geometry
+  // it was loaded with: until a new preview has parsed, the old one keeps its
+  // own colours.
+  const faceTints = useMemo<ReadonlyMap<number, string> | null>(() => {
+    const own = geometry?.userData[OWN_TINTS] as typeof ownTints | undefined;
+    if (own == null || own.size === 0) return bodyTints;
+    return new Map([...(bodyTints ?? []), ...own]);
+  }, [geometry, bodyTints]);
 
   /**
    * WHERE THE FEATURE EMPHASIS ACTUALLY LANDS — the selected feature's faces
@@ -694,6 +719,7 @@ export function ModelMesh({
     void loadGlbGeometry(glb, {
       isCancelled: () => cancelled,
       onGeometry: (next) => {
+        next.userData[OWN_TINTS] = ownTints;
         setGeometry(next);
         onGeometry?.(next);
       },
@@ -705,6 +731,7 @@ export function ModelMesh({
     return () => {
       cancelled = true;
     };
+    // `ownTints` arrives with its `glb` (one preview, one commit).
   }, [glb, onGeometry, onError]);
 
   // Post-commit frame. With frameloop="demand" + preserveDrawingBuffer, an
@@ -803,8 +830,8 @@ export function ModelMesh({
     (state) => state.releasePickSubject,
   );
   useEffect(() => {
-    setBodyPresent(geometry !== null);
-  }, [geometry, setBodyPresent]);
+    if (!preview) setBodyPresent(geometry !== null);
+  }, [geometry, preview, setBodyPresent]);
   /**
    * SEL-1 / A2: publish the drawn mesh so an armed pick overlay can raycast the
    * real surface instead of its 24 px centroid buttons.
@@ -819,9 +846,10 @@ export function ModelMesh({
    * between the two cleanups. Nothing can; same flush.
    */
   useEffect(() => {
+    if (preview) return;
     setPickGeometry(geometry);
     return () => setPickGeometry(null);
-  }, [geometry, setPickGeometry]);
+  }, [geometry, preview, setPickGeometry]);
   /**
    * …and, with it, which of that mesh's face ordinals are switched off — the
    * FOURTH copy of the reason SEL-6 corrected, missed when the other three were
@@ -833,19 +861,20 @@ export function ModelMesh({
    * body's own faces and edges leave the offer.
    */
   useEffect(() => {
-    setPickHiddenFaces(bodyFaceState.hidden);
-  }, [bodyFaceState, setPickHiddenFaces]);
+    if (!preview) setPickHiddenFaces(bodyFaceState.hidden);
+  }, [bodyFaceState, preview, setPickHiddenFaces]);
   // What a section leaves uncapped (hidden and ghosted bodies).
   const uncappedFaces = useMemo(
     () => new Set([...bodyFaceState.hidden, ...bodyFaceState.ghosted]),
     [bodyFaceState],
   );
   useEffect(() => {
-    usePartViewStore.getState().setPickUncappedFaces(uncappedFaces);
-  }, [uncappedFaces]);
+    if (!preview)
+      usePartViewStore.getState().setPickUncappedFaces(uncappedFaces);
+  }, [preview, uncappedFaces]);
   useEffect(() => {
-    setPartitioned(perBodyFaces !== null);
-  }, [perBodyFaces, setPartitioned]);
+    if (!preview) setPartitioned(perBodyFaces !== null);
+  }, [perBodyFaces, preview, setPartitioned]);
   // Unmounting means the part has no mesh at all (a sketch-only tree, a
   // rollback below the first solid) — the sketch layer's default flips back to
   // "show the ink", which is the only thing left to look at.
@@ -866,11 +895,12 @@ export function ModelMesh({
   // (the second SEL-7 review round: the imitation could not redden).
   useEffect(
     () => () => {
+      if (preview) return;
       setBodyPresent(false);
       setPartitioned(false);
       releasePickSubject();
     },
-    [setBodyPresent, setPartitioned, releasePickSubject],
+    [preview, setBodyPresent, setPartitioned, releasePickSubject],
   );
 
   // QA hook: the drawn / ghosted / hidden face census.
@@ -943,13 +973,13 @@ export function ModelMesh({
     return null;
   }
   return (
-    <group>
+    <group visible={!veiled}>
       <mesh
         // QA hook, scene-graph side: the committed body's own node, so a spec
         // can measure WHERE it is drawn rather than what it looks like (FB-9 —
         // "the extruded is not on the same plane" is a claim about placement,
         // and a pixel test cannot distinguish it from a camera move).
-        name="model-body"
+        name={preview ? "blend-preview-body" : "model-body"}
         geometry={geometry}
         material={
           // Index order is FIXED (base 0, feature 1, ghost 2, hidden 3, hover
@@ -1003,6 +1033,7 @@ export function ModelMesh({
           clip={clip}
           plane={sectionPlane}
           grouped={bodyStatesActive}
+          picks={!preview}
         />
       ) : null}
     </group>

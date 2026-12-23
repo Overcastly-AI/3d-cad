@@ -84,6 +84,7 @@ import {
   setSessionFieldError,
   useFormulaSessionStore,
 } from "../../features/fieldFormulas";
+import { useBlendPreviewStore } from "../../features/blendPreviewStore";
 import { usePreselectStore } from "../../features/preselect";
 import { useHoleSettingsStore } from "../../features/holeSettings";
 import { pluginErrorSentence } from "../../features/customFeature";
@@ -210,6 +211,9 @@ export function useFeatureSubmit({
           // The command saved: its picks are a real selection now (preselect
           // rule 3), so the close below must not drop them.
           usePreselectStore.getState().settle();
+          // A shaded fillet/chamfer preview of what was just saved stays up
+          // until the rebuilt body is drawn.
+          useBlendPreviewStore.getState().land(partId);
           setEditor(null);
           await refreshTreeAndBody();
         } catch (error) {

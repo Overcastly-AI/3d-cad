@@ -19,11 +19,17 @@
 /** A 503 `service_overloaded`: geometry is up and asks to be asked again. */
 export class GeometryBusyError extends Error {
   readonly retryAfterMs: number;
+  /**
+   * The service took the question and gave no answer in time (504) or at all
+   * (502): asking again may cost just as long, so few tries are worth it.
+   */
+  readonly noAnswer: boolean;
 
-  constructor(message: string, retryAfterMs: number) {
+  constructor(message: string, retryAfterMs: number, noAnswer = false) {
     super(message);
     this.name = "GeometryBusyError";
     this.retryAfterMs = retryAfterMs;
+    this.noAnswer = noAnswer;
   }
 }
 
@@ -52,6 +58,51 @@ export function geometryBusy(
       ? seconds * 1000
       : DEFAULT_RETRY_AFTER_MS;
   return new GeometryBusyError(message, retryAfterMs);
+}
+
+/**
+ * {@link geometryBusy} for a PREVIEW, which nobody asked for by name: any
+ * answer that is about the service and not the question (rate limited 429,
+ * unreachable 502, busy 503, out of time 504) means ask again, never a
+ * verdict on the feature. An answer that never came is worth
+ * {@link PREVIEW_NO_ANSWER_TRIES} tries, a refusal as many as it takes.
+ */
+export function previewBusy(
+  response: Response,
+  message: string,
+): GeometryBusyError | null {
+  if (![429, 502, 503, 504].includes(response.status)) return null;
+  const seconds = Number(response.headers.get("Retry-After"));
+  const text: Partial<Record<number, string>> = {
+    502: PREVIEW_UNREACHABLE,
+    504: PREVIEW_TOO_SLOW,
+  };
+  const noAnswer = text[response.status];
+  return new GeometryBusyError(
+    noAnswer ?? message,
+    seconds > 0 ? seconds * 1000 : 0,
+    noAnswer !== undefined,
+  );
+}
+
+/** Asks of a preview the service never answers, before giving it up. */
+export const PREVIEW_NO_ANSWER_TRIES = 2;
+const PREVIEW_TOO_SLOW = "This preview takes too long. Create still works.";
+/** Create needs the same service, so this promises nothing about it. */
+const PREVIEW_UNREACHABLE = "The preview got no answer. Try again in a moment.";
+
+/** Longest wait between two asks of a busy preview. */
+const PREVIEW_BACKOFF_MAX_MS = 60_000;
+
+/**
+ * How long a preview waits before ask `attempt + 1`: doubling from a second,
+ * and never sooner than the server asked for.
+ */
+export function busyBackoffMs(attempt: number, error: GeometryBusyError) {
+  return Math.min(
+    Math.max(1000 * 2 ** attempt, error.retryAfterMs),
+    PREVIEW_BACKOFF_MAX_MS,
+  );
 }
 
 /** `retry` for a geometry query: busy answers longer, others as default. */

@@ -115,6 +115,11 @@ export interface SectionCapProps {
    * (hidden) must take no part (`ModelMesh`'s fixed slot order).
    */
   grouped: boolean;
+  /**
+   * Narrow the pointer's rays to the cut model. One body in the scene does
+   * (`ModelMesh`'s, not a preview's): two would each restore the other's.
+   */
+  picks: boolean;
 }
 
 /**
@@ -125,10 +130,11 @@ export interface SectionCapProps {
  * untouched, so every consumer's distances read as they do without a section.
  * Restored exactly when the section goes off.
  */
-function useSectionPickClip(clip: Plane): void {
+function useSectionPickClip(clip: Plane, picks: boolean): void {
   const get = useThree((state) => state.get);
   const setEvents = useThree((state) => state.setEvents);
   useEffect(() => {
+    if (!picks) return;
     const raycaster = get().raycaster;
     const previous = get().events.compute;
     const near = raycaster.near;
@@ -153,7 +159,7 @@ function useSectionPickClip(clip: Plane): void {
       raycaster.far = far;
       setEvents({ compute: previous });
     };
-  }, [clip, get, setEvents]);
+  }, [clip, picks, get, setEvents]);
 }
 
 export function SectionCap({
@@ -161,8 +167,9 @@ export function SectionCap({
   clip,
   plane,
   grouped,
+  picks,
 }: SectionCapProps) {
-  useSectionPickClip(clip);
+  useSectionPickClip(clip, picks);
   const materials = useMemo(() => {
     const back = stencilMaterial(clip, true);
     const front = stencilMaterial(clip, false);

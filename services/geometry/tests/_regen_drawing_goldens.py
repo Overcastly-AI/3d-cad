@@ -55,12 +55,14 @@ def _section() -> None:
     print(f"wrote {path.relative_to(_TESTS)}")
 
 
-_CENTRE_MARKS_NOTE = (
-    "2026-10-14 (QA-DRAWING-CENTRE-MARKS): content_hash regenerated WITHOUT a kernel "
-    "bump, for a MODEL-SHAPE change: ComposedView gained the additive centre_marks "
-    'list, so model_dump_json() now emits "centre_marks":[] for a view with no '
-    "circles. These blanks have no circles, so the placement and the SVG/PDF/DXF "
-    "bytes are unchanged."
+#: The derivation line appended when a hash moves for a model-shape change. Update
+#: it with the change that moved it; every earlier one is kept in the file.
+_MODEL_SHAPE_NOTE = (
+    "2026-12-17 (DRAWINGS-DRAFTER): content_hash regenerated WITHOUT a kernel "
+    "bump, for a MODEL-SHAPE change: ComposedView gained the additive section_lines "
+    'list, so model_dump_json() now emits "section_lines":[] for a view with no '
+    "section drawn on it. These blanks carry no dimension, so the placement and "
+    "the SVG/PDF/DXF bytes are unchanged."
 )
 
 
@@ -74,7 +76,7 @@ def _flat_pattern_hashes() -> None:
         path = golden / "expected.json"
         data = json.loads(path.read_text("utf-8"))
         if data["content_hash"] != digest:
-            data["derivation"].append(_CENTRE_MARKS_NOTE)
+            data["derivation"].append(_MODEL_SHAPE_NOTE)
         data["content_hash"] = digest
         text = json.dumps(data, indent=2) + "\n"
         # json writes the pinned 1e-9 tolerance as "1e-09"; keep the file's spelling.

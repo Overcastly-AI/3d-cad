@@ -32,7 +32,11 @@ from geometry.features.naming_hooks import (
     offset_names,
     tilted_face_names,
 )
-from geometry.features.owner import edges_owner_body_id, faces_owner_body_id
+from geometry.features.owner import (
+    BodySet,
+    edges_owner_body_id,
+    faces_owner_body_id,
+)
 from geometry.features.state import (
     EvaluationState,
 )
@@ -59,11 +63,12 @@ from geometry.kernel.provenance import attribute_faces
 from geometry.kernel.shell import offset_history
 
 
-def _edges_target(
-    selector: EdgeSelector, state: EvaluationState
-) -> uuid.UUID | FeatureError:
+def edges_target(selector: EdgeSelector, state: BodySet) -> uuid.UUID | FeatureError:
     """The body a fillet / chamfer modifies: the one owning its picked edges,
-    or the active body for a predicate selection (which re-selects by rule)."""
+    or the active body for a predicate selection (which re-selects by rule).
+
+    The preview asks this too, so it can never blend another body than the
+    feature does."""
     owner = (
         edges_owner_body_id(selector.refs, state)
         if isinstance(selector, PickedEdgesSelector)
@@ -170,7 +175,7 @@ def _evaluate_fillet(
             ),
         )
 
-    body_id = _edges_target(params.edges, state)
+    body_id = edges_target(params.edges, state)
     if isinstance(body_id, FeatureError):
         return body_id
     active = state.bodies[body_id]
@@ -224,7 +229,7 @@ def _evaluate_chamfer(
             ),
         )
 
-    body_id = _edges_target(params.edges, state)
+    body_id = edges_target(params.edges, state)
     if isinstance(body_id, FeatureError):
         return body_id
     active = state.bodies[body_id]

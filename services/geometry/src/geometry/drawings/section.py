@@ -35,19 +35,24 @@ never a silently-wrong section.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from build123d import Face, Plane, Pos, Solid, Wire
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve
+from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepTools import BRepTools_WireExplorer
 from OCP.GeomAbs import GeomAbs_Line
-from OCP.TopAbs import TopAbs_REVERSED
+from OCP.gp import gp_Pnt
+from OCP.TopAbs import TopAbs_IN, TopAbs_ON, TopAbs_REVERSED
 
 from geometry.drawings.project import (
     Point2D,
     ViewDirection,
     project_point,
+    view_frame_axes,
     view_normal,
 )
 from geometry.kernel.boolean import BooleanEmptyError, boolean_bodies
@@ -87,6 +92,9 @@ _CURVE_EDGE_SAMPLES = 64
 #: normal shares that axis (design §4). Front is viewed along Y, Top along Z, Right
 #: along X — keyed off the AXIS, never the datum's arbitrary normal SIGN.
 _AXIS_TO_VIEW: dict[int, ViewDirection] = {0: "right", 1: "front", 2: "top"}
+
+#: A cutting line shorter than this (mm) has no direction to cut along.
+_LINE_MIN_MM = 1e-6
 
 
 class SectionError(RuntimeError):
@@ -132,6 +140,8 @@ class SectionLoop2D:
 
     outer: tuple[Point2D, ...]
     holes: tuple[tuple[Point2D, ...], ...]
+    #: Which body of the part the face belongs to (the hatch varies per body).
+    body: int = 0
 
 
 @dataclass(frozen=True)
@@ -335,14 +345,20 @@ def _canonical_loop(
 
 
 def section_cut(
-    body: BodyShape, plane: Plane, *, flip: bool = False, scale: float = 1.0
+    body: BodyShape,
+    plane: Plane,
+    *,
+    flip: bool = False,
+    scale: float = 1.0,
+    bodies: Sequence[BodyShape] = (),
 ) -> SectionCut:
     """Cut a single-body part with a principal-plane section (design §2).
 
     Resolves the §4 convention, removes the eye-side half through the shipped
     disjoint-tolerant boolean, and returns the remaining body (for HLR) + the view
     direction + the canonical projected cross-section loops (for hatch). Pure and
-    deterministic (RESEARCH §9).
+    deterministic (RESEARCH §9). ``bodies`` (the part's bodies, tree order) tags
+    each cut face with the body it belongs to, so each body hatches differently.
 
     Raises:
         SectionPlaneNotPrincipalError: the cut normal is not axis-aligned (§1/§11).
@@ -350,6 +366,112 @@ def section_cut(
         SectionMissesBodyError: the plane does not intersect the solid (§7).
     """
     view, axis, remove_dir = resolve_section_frame(plane, flip)
+    return _cut(body, plane, view, axis, remove_dir, scale, bodies)
+
+
+#: The section view direction per direction of SIGHT (axis, sign): the standard
+#: frame whose eye looks along it. Sight +Y is the front view's, and so on.
+_SIGHT_TO_VIEW: dict[tuple[int, int], ViewDirection] = {
+    (0, 1): "left",
+    (0, -1): "right",
+    (1, 1): "front",
+    (1, -1): "back",
+    (2, 1): "bottom",
+    (2, -1): "top",
+}
+
+
+@dataclass(frozen=True)
+class LineSection:
+    """A section cut by a line on a parent view: the cut, plus where its line is.
+
+    ``a``/``b`` are the line's ends and ``sight`` the unit direction of sight,
+    all in the PARENT view's plane (model mm, unscaled)."""
+
+    cut: SectionCut
+    a: Point2D
+    b: Point2D
+    sight: Point2D
+
+
+def section_cut_by_line(
+    body: BodyShape,
+    parent: ViewDirection,
+    a: Point2D,
+    b: Point2D,
+    *,
+    flip: bool = False,
+    scale: float = 1.0,
+    bodies: Sequence[BodyShape] = (),
+) -> LineSection:
+    """Cut by a line drawn on a parent view (DRAWINGS-DRAFTER, benchmark item 9).
+
+    The cutting plane contains the line and the parent's line of sight. The
+    direction of sight follows the SolidWorks default: a horizontal line looks UP
+    the parent sheet and a vertical one LEFT, which is the view a third-angle
+    section placed below / right of its parent shows; ``flip`` reverses it. The
+    material between the viewer and the plane is removed, and the section is
+    drawn in the standard frame whose eye looks along the sight (a line across a
+    top view gives a front- or back-oriented section, at any offset).
+
+    Raises:
+        SectionPlaneNotPrincipalError: the line is slanted (v1 sections are
+            horizontal or vertical in their parent) or has no length.
+        SectionEmptyError / SectionMissesBodyError: as :func:`section_cut`.
+    """
+    dx, dy = b.x - a.x, b.y - a.y
+    length = math.hypot(dx, dy)
+    if length < _LINE_MIN_MM:
+        raise SectionPlaneNotPrincipalError("The cutting line has no length.")
+    ux, uy = dx / length, dy / length
+    horizontal = abs(ux) >= abs(uy)
+    # The line's normal in the parent plane, signed to the default sight.
+    sx, sy = -uy, ux
+    if (horizontal and sy < 0) or (not horizontal and sx > 0):
+        sx, sy = -sx, -sy
+    if flip:
+        sx, sy = -sx, -sy
+    _, x_dir, y_dir = view_frame_axes(parent)
+    sight = tuple(sx * x_dir[i] + sy * y_dir[i] for i in range(3))
+    axis = max(range(3), key=lambda i: abs(sight[i]))
+    if abs(sight[axis]) < 1.0 - _AXIS_PARALLEL_TOL:
+        raise SectionPlaneNotPrincipalError(
+            "The cutting line is slanted. A section line runs horizontally or "
+            "vertically across its parent view; redraw it square to the view."
+        )
+    sign = 1 if sight[axis] > 0 else -1
+    origin = tuple(a.x * x_dir[i] + a.y * y_dir[i] for i in range(3))
+    z_dir = tuple(float(sign) if i == axis else 0.0 for i in range(3))
+    plane = Plane(origin=origin, z_dir=z_dir)
+    cut = _cut(body, plane, _SIGHT_TO_VIEW[(axis, sign)], axis, -sign, scale, bodies)
+    return LineSection(cut=cut, a=a, b=b, sight=Point2D(sx, sy))
+
+
+def _body_index(face: Face, bodies: Sequence[BodyShape]) -> int:
+    """Which of the part's bodies a cut face lies in (0 when there is one)."""
+    if len(bodies) < 2:
+        return 0
+    c = face.center()
+    for index, candidate in enumerate(bodies):
+        for solid in candidate.solids():
+            state = BRepClass3d_SolidClassifier(
+                solid.wrapped, gp_Pnt(c.X, c.Y, c.Z), _FACE_PLANE_TOL
+            ).State()
+            if state in (TopAbs_IN, TopAbs_ON):
+                return index
+    return 0
+
+
+def _cut(
+    body: BodyShape,
+    plane: Plane,
+    view: ViewDirection,
+    axis: int,
+    remove_dir: int,
+    scale: float,
+    bodies: Sequence[BodyShape],
+) -> SectionCut:
+    """Remove the half on ``remove_dir`` of ``plane`` and collect the cut faces."""
     tool = _half_space_tool(body, plane, axis, remove_dir)
     if tool is None:
         # The removed half never reaches the body — the plane is offset past it (§7).
@@ -385,10 +507,11 @@ def section_cut(
             holes=tuple(
                 _canonical_loop(w, view, scale, outer=False) for w in face.inner_wires()
             ),
+            body=_body_index(face, bodies),
         )
         for face in faces
     )
     # Sort loops by their canonical (already-pinned) leading vertex so the loop LIST
     # order is a pure function of geometry, not OCCT face enumeration (design §6).
-    loops = tuple(sorted(loops, key=lambda lp: (lp.outer[0].x, lp.outer[0].y)))
+    loops = tuple(sorted(loops, key=lambda lp: (lp.body, lp.outer[0].x, lp.outer[0].y)))
     return SectionCut(remaining=remaining, view=view, loops=loops)

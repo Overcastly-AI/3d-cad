@@ -368,6 +368,12 @@ One line each. The founder triages weekly; most are closed without work.
 - FILLET-LOOP-RULE: a double-clicked loop is stored as its picked edges; it should be stored as a loop rule, as Fusion does, so a loop that gains an edge upstream is re-taken (next wave).
 - FILLET-RULE-PLANE-GAP: a picked face stands for every coplanar face on the body, even across a gap, which is more than Fusion takes.
 - FILLET-PREVIEW-STALE: the edge-preview highlights stay stale briefly after a tree change, until the new preview answers.
+- BLEND-PREVIEW-MANY-BODIES: every evaluation re-checks every body (`features/tree.py`, publish-time re-check) and re-meshes the part, which is most of the shaded preview's time on a 470-body part; per-body mesh and validity caching would cut it.
+- BLEND-PREVIEW-TINY-RADIUS: at a radius of a few pixels on screen the brass and ink outlines hide most of the blend tint, so concave/convex reads from the dialog, not the body.
+- KERNEL-ERROR-WORDING: revolve, mirror, sweep, loft, draft, pattern and boolean failures still say "failed in the kernel (ValueError)"; fillet and chamfer now say what does not fit.
+- BLEND-PREVIEW-RUNNING: an abandoned preview leaves geometry's queue, but one already running holds the worker until its blend ends (plus up to 2.5 s finding the failing edge), so Create's rebuild can wait behind it.
+- BLEND-PREVIEW-MID-TREE: editing a fillet or chamfer mid-tree previews the part without its later features.
+- DIALOG-KEYS-HOLE-ROW: `feature-dialog-keys.spec.ts:151` misses its 5 s wait for the new Hole row on a loaded box, before and after the blend preview.
 - FILLET-RULES-FACE-PLANAR: a rule side takes planar faces only (the shared face-pick overlay); a cylindrical boss wall must be named through its feature.
 - FILLET-RULES-TANGENT-OFF: "Tangent chain" off cannot stop OCCT's own propagation along G1 edges (kink < 0.1 rad), so the preview shows those chained edges in the hover brass; a truly unchained blend needs a split edge.
 - RIB-DRAFT: Rib and Web have no draft angle (Fusion and SolidWorks offer one); a drafted slab needs a taper that survives mitred corners and curved lines. Draft the rib's faces afterwards. Likely the next step.
@@ -413,6 +419,19 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-SKIP-INDEX: skip is keyed by index, so a skip past the count is ignored and flip/symmetric moves a skipped instance to the other side; the dialog should say so.
 - PATTERN-AXIS-OWNER: a `cylinder_face` axis resolves against the active body, while an edge axis resolves against its owner body.
 - PATTERN-NESTED-CAP: nested features-scope patterns compound their placed tools per level; cap the total placed tools, not only each level's count.
+- DRAFTER-FUSED-NAMING: a rim on a face where a coaxial sketched bore fuses with a boss (not a Hole feature) loses its persistent name after a thickness edit, so its diameter/callout is flagged "reference lost" instead of following.
+- DRAFTER-ONE-SECTION: one section view per sheet (views are keyed by projection; BACKLOG #31); the Section tool is greyed once a sheet has one.
+- DRAFTER-ALIGNED-SECTION: slanted (aligned) and stepped section lines are refused as section_plane_not_principal; SolidWorks offers both.
+- DRAFTER-ORDINATE: no ordinate or baseline dimensions yet.
+- DRAFTER-PRECISION-UI: `precision` is on the wire but the web has no field to set it, and there are no tolerances (±, limits) yet.
+- DRAFTER-TITLE-BLOCK: the title block's fields are not editable (drawn by, material, revision).
+- DRAFTER-LEADER-CAPTION: a leader can still cross a neighbouring view's caption on a crowded sheet; the caption only moves below its own view's dimensions.
+- DRAWING-CBORE-CALLOUT: a counterbore or countersink made by cuts (no Hole feature) is not called out as one: its Ø reads as its own blind hole and the bore below as a plain hole; a part mixing such holes with plain ones of the same Ø refuses the callout, since the count cannot say which; Hole features carry CBORE / CSK.
+- DRAWING-CLEVIS-COUNT: a clevis pin bore through two ears (one axis, open air between) reads as one hole, which matches one drill pass; two separately drilled coaxial holes in the ears would read the same.
+- DRAWING-CALLOUT-MISALIGNED: two walls drilled 0.005 mm out of line read "2X Ø6 THRU" (each wall is its own hole through open air), where one drill pass reads "Ø6 THRU"; more than 0.01 mm out is refused.
+- DRAWING-CALLOUT-HALF-ARC: a hole made by a plain cut (no Hole feature) and later cut back to one arc of half a turn or less is not counted; on the solid it cannot be told from a half-round notch. Hole features are known by name and refuse.
+- SECTION-LINE-BOUNDS: a cut-line section's end points have no magnitude bound on the wire, so a far-off line from a script is accepted (it is redrawn across the view, but the plane offset is unchecked).
+- DRAFTER-STACK-ORDER: stacked linears take lanes in authoring order, not shortest-inside as drafters stack them.
 - NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.
 - NAMES-MORE-TYPES: InstanceName, FolderName, SheetName and VersionName do not refuse the names rule's characters yet (stored ones are already cleaned on read by `documents.db.StoredName`).
 - NAMES-LOFT-HASH: a named version whose stored tree holds a pre-rule name exports cleaned, so re-importing that .loft reports the version as hand-edited (tree_sha256 differs).
@@ -950,4 +969,6 @@ One line each. The founder triages weekly; most are closed without work.
 - SEAT-OFFER-SWAP: when the offered edges change to a different set of the same count, edge marks keep the old set's seats until the next pass, which now waits for a moving camera to stop (`useEdgeMarkAnchors.ts:819`); return `fallback` until the current set is published.
 - SEAT-LATE-GAUGE: gauges are re-read only after a rendered frame, so one mounted after the last frame may leave a mark seated under it; refresh the keep-outs when a pass starts.
 - SECTION-RIM-PICK: with a section exactly on a face, that face's rim edges count as removed and cannot be picked until the plane moves (`sectionView.ts:159`).
+- PREVIEW-SECTION-PICK: with a section on, a click on material a fillet preview adds passes through to what is behind it, since picks follow the body before the fillet (`ModelMesh.tsx`).
+- REQUEST-ID-500: an unhandled 500 carries the request id in its body but not in the `X-Request-ID` header (`py_kit/app.py`).
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).

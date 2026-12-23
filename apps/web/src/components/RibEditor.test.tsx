@@ -105,6 +105,14 @@ describe("RibEditor", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it("lets a held Enter go when the part is left", () => {
+    const onSubmit = setup();
+    fireEvent.keyDown(screen.getByTestId("rib-thickness"), { key: "Enter" });
+    act(() => useRibPreviewStore.getState().leave());
+    answer({ ...empty, volume_mm3: 5 });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("creates anyway when the preview cannot be fetched", () => {
     const onSubmit = setup();
     fireEvent.keyDown(screen.getByTestId("rib-thickness"), { key: "Enter" });

@@ -135,26 +135,22 @@ export function RibEditor({
   // Create waits for the kernel's word on THESE params: a fast Enter is held
   // until the preview answers, then creates the rib or shows the refusal. A
   // preview that cannot be fetched does not block: the rebuild decides then.
-  // An edit in the meantime lets the held Enter go.
-  const [held, setHeld] = useState<string | null>(null);
+  // An edit in the meantime, or leaving the part, lets the held Enter go.
+  const asked = useRibPreviewStore((s) => s.request);
+  const [held, setHeld] = useState<RibParams | null>(null);
   const submit = useCallback(() => {
     const params = buildRibParams(form, unit);
     if (params === null || !canSubmit) return;
-    const asked = useRibPreviewStore.getState();
-    const wanted = JSON.stringify(params);
-    if (asked.settled && JSON.stringify(asked.request) === wanted) {
-      onSubmit(params);
-    } else {
-      setHeld(wanted);
-    }
-  }, [form, onSubmit, unit, canSubmit]);
+    setRequest(params);
+    const preview = useRibPreviewStore.getState();
+    if (preview.settled) onSubmit(params);
+    else setHeld(preview.request);
+  }, [form, onSubmit, unit, canSubmit, setRequest]);
   useEffect(() => {
-    if (held === null) return;
-    const now = JSON.stringify(buildRibParams(form, unit));
-    if (held === now && !settled) return;
+    if (held === null || (held === asked && !settled)) return;
     setHeld(null);
-    if (held === now) submit();
-  }, [held, settled, form, unit, submit]);
+    if (held === asked) submit();
+  }, [held, asked, settled, submit]);
   const checking = held !== null && !saving;
   useCommandBridge(submit, canSubmit);
 

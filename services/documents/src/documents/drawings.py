@@ -48,6 +48,7 @@ from loft_wire.drawings import (
     DrawingUpdate,
     EdgeToCentreMeasurement,
     EdgeToEdgeMeasurement,
+    HoleCalloutDimensionParams,
     RadiusDimensionParams,
     SectionViewParams,
     SheetContent,
@@ -341,7 +342,10 @@ def _validate_dimension(dimension: DimensionParams) -> None:
     (``geometry.drawings.measure``), where it re-runs on every rebuild and surfaces
     as the typed ``dimension_not_parallel`` on the dimension itself.
     """
-    if isinstance(dimension, DiameterDimensionParams | RadiusDimensionParams):
+    if isinstance(
+        dimension,
+        DiameterDimensionParams | RadiusDimensionParams | HoleCalloutDimensionParams,
+    ):
         if dimension.edge.curve != "circle":
             raise ValidationApiError(
                 f"A {dimension.type} dimension requires a circular edge; the "
@@ -372,6 +376,16 @@ def _validate_dimension(dimension: DimensionParams) -> None:
         _require_centres(dimension.measurement.centre)
     elif isinstance(dimension.measurement, CentreToCentreMeasurement):
         _require_centres(dimension.measurement.a, dimension.measurement.b)
+
+
+def _with_default_precision(dimension: DimensionParams) -> DimensionParams:
+    """A NEW dimension prints with the drafting default (ISO 129-1, "auto": up
+    to 2 places, trailing zeros dropped) unless the author chose a precision. A
+    stored dimension without one keeps its old three places (DRAWINGS-DRAFTER),
+    so this is applied on create only, never on read."""
+    if dimension.precision is not None:
+        return dimension
+    return dimension.model_copy(update={"precision": "auto"})
 
 
 def _require_centres(*edges: EdgeSignature) -> None:
@@ -509,11 +523,94 @@ async def _tree_response(
         )
         for sheet in sheets
     ]
+    _letter_sections(contents)
     return DrawingTreeResponse(
         drawing=DrawingResponse.model_validate(drawing),
         doc_version=drawing.doc_version,
         sheets=contents,
     )
+
+
+#: Section letters in drafting order: never I, O or Q (read as 1, 0 and O; ASME
+#: Y14.3 / ISO 128-40), then two of them past Z (AA, AB, AC ... ZZ). The web's
+#: ``nextSectionLabel`` hands them out in the same order.
+_SINGLE_LETTERS = [c for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if c not in "IOQ"]
+_SECTION_LETTERS = _SINGLE_LETTERS + [
+    first + second for first in _SINGLE_LETTERS for second in _SINGLE_LETTERS
+]
+
+
+def _lettered(labels: list[str | None]) -> list[str | None]:
+    """*labels* with every missing one given the next free letter, in order."""
+    taken = {label for label in labels if label is not None}
+    free = (letter for letter in _SECTION_LETTERS if letter not in taken)
+    return [label if label is not None else next(free, None) for label in labels]
+
+
+def _letter_sections(contents: list[SheetContent]) -> None:
+    """Give every section stored without a letter the next free one, in sheet
+    order (DRAWINGS-DRAFTER). Sections stored before labels existed all read as
+    "A", so two sheets each captioned SECTION A-A. An authored letter is never
+    changed; the first save stores these letters (:func:`_store_section_letters`)."""
+    params = [
+        view.section_params
+        for content in contents
+        for view in content.views
+        if view.section_params is not None
+    ]
+    for p, letter in zip(params, _lettered([p.label for p in params]), strict=True):
+        p.label = letter
+
+
+def _with_letter(
+    params: SectionViewParams | None, taken: set[str]
+) -> dict[str, object] | None:
+    """A new section's stored params, with its letter: the authored one (a 409
+    when another section has it), or the next free one."""
+    if params is None:
+        return None
+    if params.label is not None and params.label in taken:
+        # Two sections lettered alike would caption two SECTION A-A views.
+        raise ConflictError(
+            f"Section {params.label} is already on this drawing; pick another "
+            "letter or leave it out for the next free one.",
+            code="section_label_taken",
+            details={"label": params.label},
+        )
+    stored = params.model_dump(mode="json")
+    if params.label is None:
+        stored["label"] = next(
+            (letter for letter in _SECTION_LETTERS if letter not in taken), None
+        )
+    return stored
+
+
+async def _store_section_letters(
+    session: AsyncSession, drawing: db.Drawing
+) -> set[str]:
+    """Store the letter every unlabelled section READS as, before a save changes
+    the drawing, so deleting or reordering a section never re-letters a sheet
+    already issued. Returns every letter now in use."""
+    sheet_ids = [
+        sheet.id
+        for sheet in await _ordered(session, db.Sheet, db.Sheet.drawing_id, drawing.id)
+    ]
+    views = await _by_sheet(session, db.View, sheet_ids)
+    sections = [
+        view
+        for sheet_id in sheet_ids
+        for view in views[sheet_id]
+        if view.section_params is not None
+    ]
+    labels = [
+        SectionViewParams.model_validate(view.section_params).label for view in sections
+    ]
+    lettered = _lettered(labels)
+    for view, before, letter in zip(sections, labels, lettered, strict=True):
+        if before is None and letter is not None and view.section_params is not None:
+            # A new dict: the JSON column is not mutation-tracked in place.
+            view.section_params = {**view.section_params, "label": letter}
+    return {letter for letter in lettered if letter is not None}
 
 
 # --- drawing routes ---------------------------------------------------------------
@@ -744,6 +841,7 @@ async def update_drawing(
     """Rename a drawing (bumps ``doc_version``; envelope 409 on a name clash)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, request.expected_version)
+    await _store_section_letters(session, drawing)
     drawing.name = request.name
     drawing.doc_version += 1
     try:
@@ -789,6 +887,7 @@ async def create_sheet(
     """Add a sheet to a drawing (append at the tip)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, request.expected_version)
+    await _store_section_letters(session, drawing)
     position = await _count(session, db.Sheet, db.Sheet.drawing_id, drawing_id)
     # Write-side twin of `DrawingTreeResponse.sheets`' `max_length` parse bound
     # (audit H5, the G2 idiom): every read of this drawing serializes the WHOLE
@@ -853,6 +952,7 @@ async def update_sheet(
         )
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, request.expected_version)
+    await _store_section_letters(session, drawing)
     sheet = await _get_sheet(session, drawing, sheet_id)
 
     if request.name is not None:
@@ -895,6 +995,7 @@ async def delete_sheet(
     remaining sheets dense (bumps ``doc_version``)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, expected_version)
+    await _store_section_letters(session, drawing)
     sheet = await _get_sheet(session, drawing, sheet_id)
 
     await session.delete(sheet)
@@ -941,6 +1042,7 @@ async def create_view(
     """
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, request.expected_version)
+    taken = await _store_section_letters(session, drawing)
     sheet = await _get_sheet(session, drawing, sheet_id)
 
     if not await referenced_document_exists(
@@ -985,11 +1087,7 @@ async def create_view(
         pos_y_mm=request.position.y_mm,
         auto_place=request.auto_place,
         clear_title_block=request.clear_title_block,
-        section_params=(
-            request.section_params.model_dump(mode="json")
-            if request.section_params is not None
-            else None
-        ),
+        section_params=_with_letter(request.section_params, taken),
         order_index=position,
     )
     session.add(view)
@@ -1038,6 +1136,7 @@ async def update_view(
         )
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, request.expected_version)
+    await _store_section_letters(session, drawing)
     view, _sheet = await _get_view_and_sheet(session, drawing, view_id)
 
     if request.projection is not None and request.projection != view.projection:
@@ -1108,6 +1207,7 @@ async def delete_view(
     ``doc_version``)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, expected_version)
+    await _store_section_letters(session, drawing)
     view, sheet = await _get_view_and_sheet(session, drawing, view_id)
 
     await session.delete(view)
@@ -1145,6 +1245,7 @@ async def create_dimension(
     the kernel-free write-time checks (:func:`_validate_dimension`)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, request.expected_version)
+    await _store_section_letters(session, drawing)
     view, sheet = await _get_view_and_sheet(session, drawing, view_id)
     _validate_dimension(request.dimension)
 
@@ -1164,7 +1265,7 @@ async def create_dimension(
         view_id=view.id,
         order_index=position,
         type=request.dimension.type,
-        params=request.dimension.model_dump(mode="json"),
+        params=_with_default_precision(request.dimension).model_dump(mode="json"),
     )
     session.add(dimension)
     drawing.doc_version += 1
@@ -1195,6 +1296,7 @@ async def delete_dimension(
     """Delete a dimension; renumbers the sheet's dimensions dense (bumps version)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, expected_version)
+    await _store_section_letters(session, drawing)
     dimension, sheet = await _get_dimension_and_sheet(session, drawing, dimension_id)
 
     await session.delete(dimension)
@@ -1227,6 +1329,7 @@ async def create_annotation(
     """Add an annotation (v1: a note) to a sheet (append at the tip)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, request.expected_version)
+    await _store_section_letters(session, drawing)
     sheet = await _get_sheet(session, drawing, sheet_id)
 
     position = await _count(session, db.Annotation, db.Annotation.sheet_id, sheet.id)
@@ -1275,6 +1378,7 @@ async def delete_annotation(
     version)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, expected_version)
+    await _store_section_letters(session, drawing)
     annotation, sheet = await _get_annotation_and_sheet(session, drawing, annotation_id)
 
     await session.delete(annotation)

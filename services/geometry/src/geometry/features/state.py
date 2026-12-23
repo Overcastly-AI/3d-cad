@@ -49,6 +49,13 @@ from geometry.sketch import (
     SolvedSketch,
 )
 
+#: What :class:`InvalidBodyError` says, on a feature and on a blend preview.
+INVALID_BODY_MESSAGE = (
+    "This feature produced a body OCCT rejects as an invalid solid "
+    "(BRepCheck), so its volume, mesh and STEP export cannot be "
+    "trusted. The part is left at the last valid feature."
+)
+
 
 class InvalidBodyError(RuntimeError):
     """A feature produced a shape ``BRepCheck`` rejects as a solid (CM-6).
@@ -192,7 +199,7 @@ class EvaluationState:
     #: attribute each final face to the feature that created or last modified it, so
     #: the frontend can highlight one feature's faces instead of clay-swapping the
     #: whole body. Each snapshot is fingerprinted off exactly the shape the final
-    #: tessellation is built from (:func:`_snapshot_shape` — bare solid or flattened
+    #: tessellation is built from (:func:`snapshot_shape` — bare solid or flattened
     #: Compound), so a face matches across snapshots by geometry.
     #:
     #: It holds fingerprints and NOT the snapshot B-reps (PERF-5b): retaining bodies
@@ -252,6 +259,11 @@ class EvaluationState:
     #: predecessor only — locked) and :func:`_mirror_cut_tools` (the most recent
     #: cut, however far back — CM-1). Service-internal, like ``bodies``.
     last_cut_tools: list[Solid] | None = None
+    #: Each of :attr:`last_cut_tools`' face names (``None``: a tool with none), so a
+    #: ``body``-scope mirror or pattern of the cut can say what its copies are
+    #: (:attr:`~geometry.kernel.naming.BodyNames.copies`). Replaced whole, never
+    #: mutated.
+    last_cut_names: tuple[list[str | None] | None, ...] = ()
     #: The feature id that produced :attr:`last_cut_tools`, and the body those
     #: tools were cut FROM. The pattern compares the id against
     #: :attr:`prev_body_feature_id`; BOTH readers require the recorded body to still
@@ -364,7 +376,9 @@ class EvaluationState:
         names = self.topo_names.get(body_id)
         return [None] * len(body.faces()) if names is None else names.face_names(body)
 
-    def record_cut_tools(self, feature_id: uuid.UUID, tools: list[Solid]) -> None:
+    def record_cut_tools(
+        self, feature_id: uuid.UUID, tools: list[Solid], generated: NameHook = ()
+    ) -> None:
         """Record the removal tool(s) an ok CUT feature just subtracted.
 
         The ONE write path for :attr:`last_cut_tools` (extrude-CUT and Hole today):
@@ -385,8 +399,12 @@ class EvaluationState:
         the "v1 readers return an identical tool list" guarantee structural rather
         than measured. (Extending the cut slot to the other subtractive verbs is a
         real, separate improvement — filed in BACKLOG, not smuggled in here.)
+
+        *generated* is the feature's naming hook; the tools' face names are taken
+        from it (they name a repeat's faces and never change what it cuts).
         """
         self.last_cut_tools = tools
+        self.last_cut_names = tuple(tool_face_names(tools, generated))
         self.last_cut_feature_id = feature_id
         self.last_cut_body_id = self.active_body_id
 
@@ -396,6 +414,8 @@ class EvaluationState:
         op: ToolOp,
         tools: list[BodyShape],
         generated: NameHook = (),
+        *,
+        names: Sequence[list[str | None] | None] | None = None,
     ) -> None:
         """Record ONE feature's reflectable contribution (mirror-semantics §2b).
 
@@ -404,11 +424,13 @@ class EvaluationState:
         Called by every mirrorable verb AFTER its body op succeeded, so the record
         always describes material actually applied to :attr:`active_body_id`.
         *generated* is the feature's naming hook; each tool's face names are
-        taken from it, so a repeat of the tool can name its copies.
+        taken from it, so a repeat of the tool can name its copies. A cut passes
+        *names*, the ones :meth:`record_cut_tools` already took.
         """
         if feature_id not in self.tool_scope_ids:
             return
-        names = [tool_face_names(tool, generated) for tool in tools]
+        if names is None:
+            names = tool_face_names(tools, generated)
         self.record_feature_tool_groups(
             feature_id, [RecordedToolGroup(op, tools, list(names))]
         )
@@ -476,11 +498,7 @@ class EvaluationState:
                 this method has NOT overwritten — is what the viewport shows.
         """
         if not new_geometry_is_valid(shape, consumed):
-            raise InvalidBodyError(
-                "This feature produced a body OCCT rejects as an invalid solid "
-                "(BRepCheck), so its volume, mesh and STEP export cannot be "
-                "trusted. The part is left at the last valid feature."
-            )
+            raise InvalidBodyError(INVALID_BODY_MESSAGE)
         return shape
 
     def set_active_body(
@@ -490,6 +508,7 @@ class EvaluationState:
         merged: Sequence[MergedFaces] = (),
         *,
         worked_on: BodyShape | None = None,
+        copied: NameHook = (),
         volume: float | None = None,
     ) -> None:
         """Replace the ACTIVE body's current shape (a modifying feature result).
@@ -503,13 +522,21 @@ class EvaluationState:
         *worked_on* is the copy of the active body the op ran on, when it did
         not run on the body itself (a fillet, chamfer, draft or shell): the
         body's names and the provenance memo are re-anchored on that copy, face
-        for face, so its untouched faces keep them. *volume* is *shape*'s volume
+        for face, so its untouched faces keep them. *copied* names a repeated
+        cut's copies, apart from the names references resolve by
+        (:attr:`~geometry.kernel.naming.BodyNames.copies`). *volume* is *shape*'s volume
         when the op measured it (a guarded boolean), for :attr:`body_volumes`.
         """
         body_id = self.active_body_id
         assert body_id is not None, "no active body to modify"
         self.set_body(
-            body_id, shape, generated, merged, worked_on=worked_on, volume=volume
+            body_id,
+            shape,
+            generated,
+            merged,
+            worked_on=worked_on,
+            copied=copied,
+            volume=volume,
         )
 
     def set_body(
@@ -520,6 +547,7 @@ class EvaluationState:
         merged: Sequence[MergedFaces] = (),
         *,
         worked_on: BodyShape | None = None,
+        copied: NameHook = (),
         volume: float | None = None,
     ) -> None:
         """:meth:`set_active_body` for the body *body_id*, active or not.
@@ -539,7 +567,7 @@ class EvaluationState:
                 self.topo_names[body_id] = self.topo_names[body_id].fork(
                     before, worked_on
                 )
-        self._rename(body_id, shape, [body_id], generated, merged)
+        self._rename(body_id, shape, [body_id], generated, merged, copied)
 
     def _rename(
         self,
@@ -548,6 +576,7 @@ class EvaluationState:
         sources: list[uuid.UUID],
         generated: NameHook,
         merged: Sequence[MergedFaces] = (),
+        copied: NameHook = (),
     ) -> None:
         """Carry the names of the *sources* bodies onto *shape* (the new body)."""
         self.topo_names[body_id] = carry_names(
@@ -555,6 +584,7 @@ class EvaluationState:
             [self.topo_names[s] for s in sources if s in self.topo_names],
             generated,
             merged,
+            copied,
         )
 
     def start_body(

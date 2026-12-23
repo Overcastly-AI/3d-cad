@@ -20,6 +20,13 @@ export interface RibPreviewState {
   /** Publish the answer for `request`; one for an older request is dropped. */
   setResult: (request: RibParams, result: RibPreviewResult) => void;
   setFailure: (request: RibParams, failure: string) => void;
+  /** The tree changed under the request: it has to be answered again. */
+  unsettle: () => void;
+  /**
+   * The part is being left: drop its rib, and ask afresh if one is still open.
+   * The new `request` object tells the editor its held Enter is over.
+   */
+  leave: () => void;
 }
 
 export const useRibPreviewStore = create<RibPreviewState>((set, get) => ({
@@ -44,5 +51,17 @@ export const useRibPreviewStore = create<RibPreviewState>((set, get) => ({
   setFailure: (request, failure) => {
     if (get().request !== request) return;
     set({ result: null, settled: true, failure });
+  },
+  unsettle: () => {
+    if (get().settled) set({ settled: false, failure: null });
+  },
+  leave: () => {
+    const { request } = get();
+    set({
+      request: request === null ? null : { ...request },
+      result: null,
+      settled: false,
+      failure: null,
+    });
   },
 }));
