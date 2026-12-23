@@ -371,6 +371,9 @@ One line each. The founder triages weekly; most are closed without work.
 - FILLET-RULE-PLANE-GAP: a picked face stands for every coplanar face on the body, even across a gap, which is more than Fusion takes.
 - FILLET-PREVIEW-STALE: the edge-preview highlights stay stale briefly after a tree change, until the new preview answers.
 - BLEND-PREVIEW-MANY-BODIES: every evaluation re-checks every body (`features/tree.py`, publish-time re-check) and re-meshes the part, which is most of the shaded preview's time on a 470-body part; per-body mesh and validity caching would cut it.
+- BLEND-PREVIEW-TINY-RADIUS: at a radius of a few pixels on screen the brass and ink outlines hide most of the blend tint, so concave/convex reads from the dialog, not the body.
+- BLEND-ERROR-WORDING: a failed fillet's message says "failed in the kernel (ValueError)"; the exception name should not reach the user.
+- DIALOG-KEYS-HOLE-ROW: `feature-dialog-keys.spec.ts:151` misses its 5 s wait for the new Hole row on a loaded box, before and after the blend preview.
 - FILLET-RULES-FACE-PLANAR: a rule side takes planar faces only (the shared face-pick overlay); a cylindrical boss wall must be named through its feature.
 - FILLET-RULES-TANGENT-OFF: "Tangent chain" off cannot stop OCCT's own propagation along G1 edges (kink < 0.1 rad), so the preview shows those chained edges in the hover brass; a truly unchained blend needs a split edge.
 - FILLET-RULES-PATTERN: faces made by a pattern belong to the pattern, so "ribs x floor" misses patterned rib copies unless the pattern feature is named too.
