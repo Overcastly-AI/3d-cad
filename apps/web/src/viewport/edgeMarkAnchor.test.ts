@@ -14,7 +14,6 @@ import type { Vec3 } from "../api/measure";
 import { polylineAt, polylineMidpoint } from "../measure/geometry";
 import {
   ANCHOR_END_INSET,
-  ANCHOR_FRAME_BUDGET,
   ANCHOR_SAMPLE_BUDGET,
   anchorCandidates,
   chooseAnchor,
@@ -237,22 +236,5 @@ describe("the seat is an arc-length fraction of the SAME interpolation", () => {
     ];
     expect(polylineAt(line, -1)).toEqual({ x: 0, y: 0, z: 0 });
     expect(polylineAt(line, 2)).toEqual({ x: 4, y: 0, z: 0 });
-  });
-});
-
-describe("the frame budget", () => {
-  /**
-   * MEASURED at 0.259-0.270 ms per band+surface hit-test on the reference
-   * coupling at 1600x1000. The cap exists so the worst recompute is a fraction
-   * of a 60 fps frame no matter how many edges a part has; if either number
-   * moves, this is the arithmetic that has to be redone.
-   */
-  it("keeps the worst recompute inside a 60 fps frame", () => {
-    const MEASURED_MS_PER_TEST = 0.27;
-    expect(ANCHOR_FRAME_BUDGET * MEASURED_MS_PER_TEST).toBeLessThan(1000 / 60);
-  });
-
-  it("is big enough to finish an average edge in one frame", () => {
-    expect(ANCHOR_FRAME_BUDGET).toBeGreaterThanOrEqual(ANCHOR_SAMPLE_BUDGET);
   });
 });

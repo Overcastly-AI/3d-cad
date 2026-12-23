@@ -41,27 +41,6 @@
 export const ANCHOR_SAMPLE_BUDGET = 9;
 
 /**
- * How many hit-tests one recompute may spend, across ALL edges.
- *
- * MEASURED, not chosen: on the reference coupling one band+surface hit-test
- * costs **0.259-0.270 ms** (420 timed calls through the real raycast at
- * 1600x1000), and an unbudgeted pass over its 21 edges costs 10 x 1 + 11 x 9 =
- * 109 tests = **28.2 ms** — comfortably over the 16.67 ms a 60 fps frame has,
- * and the exact risk this ticket was split out of SEL-8 to answer. A cap of 24
- * keeps the worst recompute at ~6.5 ms, about a third of the frame, on ANY
- * part: the work that does not fit is carried to the next frame by a rotating
- * cursor, so the cost per frame is bounded by this number and not by the edge
- * count.
- *
- * What it costs in exchange is latency, not correctness: a full pass over the
- * coupling takes ~5 frames, so during a fast orbit a mark can be that far
- * behind the camera. At rest the loop always drains — the caller keeps asking
- * for frames until every edge has been refreshed — so the settled placement,
- * which is the one anybody picks from, is exact.
- */
-export const ANCHOR_FRAME_BUDGET = 24;
-
-/**
  * How far from an edge's ENDS a mark may be seated, as a fraction of arc
  * length.
  *

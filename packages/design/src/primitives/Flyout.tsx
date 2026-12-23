@@ -196,6 +196,25 @@ export function Flyout({
       document.removeEventListener("pointerdown", onPointerDown, true);
   }, [open]);
 
+  // THE OPEN MENU OWNS THE KEYS THAT WOULD ACT ON THE PAGE BEHIND IT. Focus may
+  // be on a row, on the trigger (every row disabled) or nowhere (a browser that
+  // does not focus a clicked button), so this listens on the document rather
+  // than on the menu: Escape closes, and Delete reaches no selected feature.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as Node | null;
+      if (target !== document.body && !rootRef.current?.contains(target))
+        return;
+      if (event.key === "Escape") close(true);
+      else if (event.key !== "Delete" && event.key !== "Backspace") return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [open, close]);
+
   const focusAt = (index: number) => {
     const count = itemRefs.current.length;
     for (let step = 0; step < count; step++) {
@@ -232,11 +251,6 @@ export function Flyout({
         event.stopPropagation();
         focusAt(itemRefs.current.length - 1);
         break;
-      case "Escape":
-        event.preventDefault();
-        event.stopPropagation();
-        close(true);
-        break;
       case "Tab":
         close(false);
         break;
@@ -258,6 +272,12 @@ export function Flyout({
   return (
     <div
       ref={rootRef}
+      // Focus gone elsewhere (an arrow along the band) takes the menu with it.
+      onBlur={(event) => {
+        const to = event.relatedTarget;
+        if (open && to !== null && !event.currentTarget.contains(to as Node))
+          setOpen(false);
+      }}
       // The eyebrow variant is deliberately NOT a positioned box: its menu
       // anchors to the enclosing `ToolGroup`, below the group's tools.
       className={isEyebrow ? "flex" : "relative flex items-stretch"}
