@@ -376,6 +376,7 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAFT-PREVIEW-INCLINED: the Draft ghost is drawn on the client from the pick mesh; it is exact for faces parallel to the pull and approximate for inclined ones (the kernel result can differ slightly).
 - DELETE-CASCADE: Delete on a feature with dependents only opens the panel that names them; the server refuses the delete, so "delete with dependents" needs server work.
 - HOLE-EXTRA-FORMULA: extra Hole drill points are clicked positions only; they take no X/Y fields or formulas, unlike the first point.
+- HOLE-EXTRA-EXPRESSION: extra Hole points are stored as fixed world points, so they do not follow an expression-driven change to the first point or the body.
 - SAVING-TAIL-EDITOR: a shortcut held during a save opens its editor when the save ends; if the evaluate is still in flight the new editor can show "Saving…" for a moment.
 - QA-SEL4-LOAD: qa-sel4-verify "draft: OTHER prefix" and "a click on a DIFFERENT face" time out at 60 s under load 16 on the base commit too (reachability sweeps); not caused by this branch.
 - TYPED-180-DRIFT: a typed 180° continuation of a slanted segment records no collinear/parallel, so it can drift when other dimensions change.
