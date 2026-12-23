@@ -929,7 +929,6 @@ One line each. The founder triages weekly; most are closed without work.
 - PICK-BOX-GAPS: a box samples at most 64 points per edge span, so an edge seen only through a gap narrower than about 23 px on a 1500 px span can be missed; an edge with a vertex behind the camera is skipped entirely.
 - PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a cancelled pen press can still open Select Other.
 - SKETCH-BOX-POINTS: a sketch box takes curves only; a standalone point inside it is skipped.
-- PICK-MARK-ORBIT-COST: `pick-mark-seat.spec.ts` "orbit budget" is red locally at 522d3c3a too: 21 edge marks make an orbit cost 5.4-5.7x a bare one on software GL (its ceiling is about 2x). Either the seats got dearer or the ratio does not hold on a loaded machine.
 - PICK-TOUCH-HYBRID: a faded pick mark lets a tap through only where the primary input has no hover; on a touch laptop a tap can still land on an unseen mark.
 - APPEARANCE-PER-FACE (benchmark 2026-12): appearances are per body only; per-face colour (Fusion's face override) needs a face-name-keyed list on the wire and a face colour in the STEP writer.
 - APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.
@@ -941,3 +940,5 @@ One line each. The founder triages weekly; most are closed without work.
 - FACE-SEAT-FRAMES: face marks (`useSurfaceMarkBurial.ts`) still place their seats inside rendered frames, asking for one per slice; edge marks do it between frames.
 - SEAT-OFFER-SWAP: when the offered edges change to a different set of the same count, edge marks keep the old set's seats until the next pass, which now waits for a moving camera to stop (`useEdgeMarkAnchors.ts:819`); return `fallback` until the current set is published.
 - SEAT-LATE-GAUGE: gauges are re-read only after a rendered frame, so one mounted after the last frame may leave a mark seated under it; refresh the keep-outs when a pass starts.
+- SECTION-RIM-PICK: with a section exactly on a face, that face's rim edges count as removed and cannot be picked until the plane moves (`sectionView.ts:159`).
+- SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).

@@ -88,6 +88,11 @@ export function SectionPanel({
   }, [shown]);
 
   const commit = () => {
+    // Untouched text is a ROUNDED readout: committing it would move the cut.
+    if (draft === shown) {
+      setError(null);
+      return;
+    }
     const mm = parseLength(draft, documentUnit);
     if (mm === null) {
       setError("Type a length");
