@@ -29,11 +29,7 @@ import { undoRedoStep } from "../lib/undoRedoShortcut";
 import { ProposalNote } from "../viewport/ProposalNote";
 import { useSketchStore } from "../sketch/store";
 import { TOOL_SHORTCUTS } from "../sketch/tools";
-import {
-  KEY_MEASURE,
-  KEY_SNAP,
-  PART_CREATE_SHORTCUTS,
-} from "../shortcuts/registry";
+import { KEY_MEASURE, KEY_SNAP } from "../shortcuts/registry";
 import { LeaveSketchPrompt } from "./LeaveSketchPrompt";
 import { SketchScene } from "../viewport/SketchScene";
 import { resolveDatumPlaneOptions } from "../sketch/plane";
@@ -61,6 +57,14 @@ import {
 import { usePartDocument } from "./part/usePartDocument";
 import { usePartBody } from "./part/usePartBody";
 import { usePickState } from "./part/usePickState";
+import { useEditorEnter } from "./part/useEditorEnter";
+import { useSettlingFlags } from "./part/useSettlingFlags";
+import {
+  useCreateAccelerators,
+  useCreateOpeners,
+  useHeldCreateShortcut,
+} from "./part/useCreateShortcuts";
+import { useDeleteFeatureKey } from "./part/useDeleteFeatureKey";
 import { useMeasureSession } from "./part/useMeasureSession";
 import { useSketchPersistence } from "./part/useSketchPersistence";
 import { useSolvedSketches } from "./part/useSolvedSketches";
@@ -95,6 +99,9 @@ import { useSketchProjectSession } from "./part/useSketchProjectSession";
 import { useInContext } from "./part/useInContext";
 import { InContextBanner } from "./part/InContextBanner";
 import { InContextLayer } from "../viewport/InContextLayer";
+import { FacePickOverlay } from "../viewport/FacePickOverlay";
+import { useSectionView } from "./part/useSectionView";
+import { useAppearances } from "./part/useAppearances";
 
 /**
  * The part workspace: feature tree left, viewport hero, sketch mode inside
@@ -487,6 +494,7 @@ export function PartPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mode, editor, hasBody]);
   const featureOpeners = useFeatureOpeners({
+    partId,
     lengthUnit,
     tree,
     setHolePick,
@@ -647,6 +655,8 @@ export function PartPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mode, editor, datumFacePick, holePick, closeEditor]);
+  // ...and Enter is OK from any focus, as Escape is Cancel (benchmark item 13).
+  useEditorEnter(mode === "off" && editor !== null);
   const pickSessions = usePickSessions({
     lengthUnit,
     editor,
@@ -715,9 +725,16 @@ export function PartPage() {
     setDeleteIntent,
     requestDeleteFeature,
     deleteFeatureAction,
+    deleteFeatureFromKey,
     openViewportMenu,
     openTreeMenu,
   } = treeActions;
+  useDeleteFeatureKey({
+    active: mode === "off" && editor === null,
+    selectedFeatureId,
+    features,
+    deleteFeatureFromKey,
+  });
   const sketchEntry = useSketchEntry({
     partId,
     queryClient,
@@ -835,6 +852,17 @@ export function PartPage() {
     historyBusy: historyStep !== null,
   });
   const cutList = useCutListToggle();
+  // SECTION VIEW + APPEARANCE (benchmark 2026-12, item 11): a view state and
+  // a part's display metadata, both read in the Inspect group.
+  const sectionView = useSectionView({
+    partId,
+    treeVersion,
+    meshGlbId,
+    hasBody,
+    datums: featureCatalog.datumPlaneOptions,
+    bodyProperties,
+  });
+  const appearancePanel = useAppearances({ partId, part, queryClient });
   const partParameters = usePartParameters({
     partId,
     queryClient,
@@ -854,7 +882,19 @@ export function PartPage() {
     lastSavedFeatureId,
     rebuildNoticeDismissed,
   });
-  const { hasSolvedSketch, canSweep, canLoft } = rebuildNotices;
+  // The verbs' gates hold still while a write settles, so a shortcut pressed
+  // right after a create opens its command (benchmark item 13).
+  const verbFlags = useSettlingFlags(
+    {
+      hasBody: partBody.hasBody,
+      hasSolvedSketch: rebuildNotices.hasSolvedSketch,
+      canSweep: rebuildNotices.canSweep,
+      canLoft: rebuildNotices.canLoft,
+    },
+    treeWrite.pending > 0 || evaluation.isFetching || body.isFetching,
+  );
+  const { hasSolvedSketch, canSweep, canLoft } = verbFlags;
+  const hasVerbBody = verbFlags.hasBody;
 
   // Sketch mode owns the viewport; leaving/entering it dismisses the editor.
   useEffect(() => {
@@ -870,73 +910,9 @@ export function PartPage() {
     }
   }, [mode]);
 
-  // Create/Modify accelerators (mode off). Every verb the band names with a
-  // `new-<id>` button and a letter is here, each gated on the same condition
-  // that button uses — the same guard grammar as the Measure M accelerator.
-  //
-  // The letters are read from `PART_CREATE_SHORTCUTS`, never written here: this
-  // table maps a key to its OPENER, the registry decides what the key IS. A
-  // letter typed into this file would be a second source for the binding and
-  // would drift from the reference that teaches it.
-  //
-  // These are LOCKED behind an open editor exactly like the pointer band is: an
-  // open command owns the picks, and firing another opener would `setEditor(...)`
-  // over the top, silently discarding the in-progress selection (the keyboard
-  // twin of the fillet→extrude pick-loss the pointer lock closes).
-  useEffect(() => {
-    if (mode !== "off" || editor !== null) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      // A proposal note on screen has FIRST claim on the letter it prints
-      // (FLOW-B2, W2 direction §3.5). The note binds the same letters on
-      // `window` in the CAPTURE phase and calls `preventDefault()`; this
-      // listener is a bubble-phase one on the same target, so capture has
-      // already run by the time we are here and `defaultPrevented` is the
-      // signal that the note consumed the key.
-      //
-      // Without this line pressing `E` while the extrude offer is showing runs
-      // BOTH handlers: the note's accept (extrude seeded with the offered
-      // profile) and then this opener's generic `openCreateExtrude`, which
-      // `setEditor(...)`s over the top with the DEFAULT profile. The editor is
-      // open either way and looks right — the profile is merely the wrong one,
-      // which is the silent-wrong-result class rather than a visible break.
-      if (event.defaultPrevented) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isTypingTarget(event.target)) return;
-      // The keys come from `shortcuts/registry` — the SAME table the key card
-      // prints (UI-REVIEW F4), so a re-keyed verb cannot leave the reference
-      // teaching a letter nothing listens for.
-      const key = event.key.toLowerCase();
-      // Each row's `enabled` is the condition the band's own button uses for
-      // the same verb, so the keyboard and the pointer can never disagree about
-      // whether a verb is available.
-      const openers: Record<string, { open: () => void; enabled: boolean }> = {
-        k: { open: startSketch, enabled: true },
-        e: { open: openCreateExtrude, enabled: hasSolvedSketch },
-        r: { open: openCreateRevolve, enabled: hasSolvedSketch },
-        f: { open: openCreateFillet, enabled: hasBody },
-        c: { open: openCreateChamfer, enabled: hasBody },
-        p: { open: openCreatePattern, enabled: hasBody },
-        s: { open: openCreateSweep, enabled: canSweep },
-        l: { open: openCreateLoft, enabled: canLoft },
-        h: { open: openCreateShell, enabled: hasBody },
-        d: { open: openCreateDraft, enabled: hasBody },
-        o: { open: openCreateHole, enabled: hasBody },
-        i: { open: openCreateMirror, enabled: hasBody },
-      };
-      const opener = PART_CREATE_SHORTCUTS.some((entry) => entry.key === key)
-        ? openers[key]
-        : undefined;
-      if (opener !== undefined && opener.enabled) {
-        event.preventDefault();
-        opener.open();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    mode,
-    editor,
-    hasBody,
+  // Create/Modify accelerators: see `part/useCreateShortcuts.ts`.
+  const createOpeners = useCreateOpeners({
+    hasBody: hasVerbBody,
     hasSolvedSketch,
     canSweep,
     canLoft,
@@ -952,7 +928,16 @@ export function PartPage() {
     openCreateDraft,
     openCreateHole,
     openCreateMirror,
-  ]);
+  });
+  useCreateAccelerators(mode === "off" && editor === null, createOpeners);
+
+  // A shortcut pressed while the command before it saves (benchmark item 13).
+  useHeldCreateShortcut({
+    modeOff: mode === "off",
+    editor,
+    editorSaving: editorSeat.editorSaving,
+    createOpeners,
+  });
 
   // COMMAND SEARCH (benchmark 2026-12, item 14): the same openers and the
   // same gates as the accelerators above, and locked the same way while a
@@ -962,7 +947,7 @@ export function PartPage() {
       mode !== "off" || editor !== null
         ? null
         : partCommands({
-            hasBody,
+            hasBody: hasVerbBody,
             hasSolvedSketch,
             canSweep,
             canLoft,
@@ -983,6 +968,8 @@ export function PartPage() {
               combine: openCreateCombine,
             },
             measure: toggleMeasure,
+            section: sectionView.toggle,
+            appearance: appearancePanel.toggle,
             parameters: partParameters.togglePanel,
             saveVersion: partVersions.openSave,
             view: (kind) => useViewCommandStore.getState().request(kind),
@@ -993,7 +980,7 @@ export function PartPage() {
     [
       mode,
       editor,
-      hasBody,
+      hasVerbBody,
       hasSolvedSketch,
       canSweep,
       canLoft,
@@ -1012,6 +999,8 @@ export function PartPage() {
       openCreateMirror,
       openCreateCombine,
       toggleMeasure,
+      sectionView.toggle,
+      appearancePanel.toggle,
       partParameters.togglePanel,
       partVersions.openSave,
     ],
@@ -1073,6 +1062,9 @@ export function PartPage() {
           startSketch,
           startSketchOnFace,
           toggleMeasure,
+          sectionActive: sectionView.active,
+          toggleSection: sectionView.toggle,
+          openAppearance: appearancePanel.toggle,
           toggleSuppress,
           requestDeleteFeature,
         });
@@ -1130,8 +1122,8 @@ export function PartPage() {
             actionFlags={actionFlags}
             workspaceActions={workspaceActions}
             featureOpeners={featureOpeners}
-            rebuildNotices={rebuildNotices}
-            partBody={partBody}
+            rebuildNotices={{ ...rebuildNotices, ...verbFlags }}
+            partBody={{ ...partBody, hasBody: hasVerbBody }}
             featureCatalog={featureCatalog}
             flatPatternExport={flatPatternExport}
             measureSession={measureSession}
@@ -1141,6 +1133,8 @@ export function PartPage() {
             pickState={pickState}
             partParameters={partParameters}
             cutList={cutList}
+            sectionView={sectionView}
+            appearances={appearancePanel}
             openCreateCombine={openCreateCombine}
             pluginCatalog={pluginCatalog}
             openCreatePlugin={pluginFeature.openCreatePlugin}
@@ -1305,6 +1299,15 @@ export function PartPage() {
                 targets={sketch3dScene.targets}
               />
               <InContextLayer session={inContext} drawing={mode === "draw"} />
+              {/* SECTION VIEW's "Pick a face": the planar faces of the drawn
+                  body, through the shared face pick. */}
+              {mode === "off" && sectionView.pickableFaces !== null ? (
+                <FacePickOverlay
+                  faces={sectionView.pickableFaces}
+                  onPick={sectionView.pickFace}
+                  pendingIndex={null}
+                />
+              ) : null}
               <PartViewportLayers
                 partDocument={partDocument}
                 partBody={partBody}
@@ -1337,6 +1340,10 @@ export function PartPage() {
               partVersions={partVersions}
               partParameters={partParameters}
               cutList={cutList}
+              sectionView={sectionView}
+              appearances={appearancePanel}
+              bodies={bodies}
+              datums={featureCatalog.datumPlaneOptions}
             />
             {/* Named versions (LOFT-VERSIONS): the list, and the save dialog
                 over it when it was opened from there. */}

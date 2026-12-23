@@ -279,11 +279,11 @@ async function drillOffCentreHole(page: Page): Promise<Drilled> {
   return { centre, radius, thickness: ez };
 }
 
-/** A 3 mm corner fillet — the unrelated feature that separates the two scope
- * readings (without it both give the same body; see pattern-scope.spec.ts). */
+/** A 3 mm all-edge fillet: it separates the two scope readings (pattern-scope). */
 async function addFillet(page: Page): Promise<void> {
   await page.getByTestId("new-fillet").click();
-  await expect(page.getByTestId("fillet-editor")).toBeVisible();
+  await page.getByTestId("fillet-mode-rule").click(); // waits for the card
+  await page.getByTestId("fillet-edges").selectOption("all_edges");
   await page.getByTestId("fillet-radius").fill("3");
   await page.getByTestId("fillet-radius").press("Enter");
   await expect(

@@ -766,6 +766,18 @@ export const CutListIcon = (p: IconProps) => (
   </Icon>
 );
 
+/**
+ * Appearance = a swatch card fanned over a second: the finish sample an
+ * engineer holds against a part (Fusion's Appearance, SolidWorks' appearances).
+ */
+export const AppearanceIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x={4} y={9} width={10} height={11} />
+    <path d="M9 9 V4 H20 V15 H14" />
+    <rect x={6} y={11} width={6} height={4} fill="currentColor" stroke="none" />
+  </Icon>
+);
+
 // --- DRO --------------------------------------------------------------------
 
 /** Grid snap = a ruled grid with one punched intersection (the snapped node). */

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { HoleParams, PlanarFaceSignature, Vec3 } from "../api/parts";
 import {
+  addHolePosition,
+  holeSettingsOf,
+  removeHolePosition,
   applyHoleCoordinate,
   applyHoleFace,
   applyHolePosition,
@@ -670,5 +673,78 @@ describe("samePoint", () => {
     expect(samePoint({ x: 1, y: 2, z: 3 }, { x: 1, y: 2, z: 3 })).toBe(true);
     expect(samePoint(null, { x: 0, y: 0, z: 0 })).toBe(false);
     expect(samePoint({ x: 1, y: 2, z: 3 }, { x: 1, y: 2, z: 4 })).toBe(false);
+  });
+});
+
+describe("several points in one hole (SolidWorks Hole Wizard positions)", () => {
+  it("adds points, ignores a repeat, and stores them as extra_positions", () => {
+    let f = withFace();
+    f = addHolePosition(f, { x: 2, y: 2, z: 10 });
+    f = addHolePosition(f, { x: 8, y: 2, z: 10 });
+    f = addHolePosition(f, { x: 8, y: 2, z: 10 });
+    f = addHolePosition(f, TOP.centroid);
+    expect(f.extraPositions).toEqual([
+      { x: 2, y: 2, z: 10 },
+      { x: 8, y: 2, z: 10 },
+    ]);
+    const params = buildHoleParams(f, "mm");
+    expect(params?.position).toEqual(TOP.centroid);
+    expect(params?.extra_positions).toEqual([
+      { x: 2, y: 2, z: 10 },
+      { x: 8, y: 2, z: 10 },
+    ]);
+    const removed = removeHolePosition(f, 0);
+    expect(removed.extraPositions).toEqual([{ x: 8, y: 2, z: 10 }]);
+  });
+
+  it("omits extra_positions for a one-point hole, so its bytes are unchanged", () => {
+    expect(buildHoleParams(withFace(), "mm")).not.toHaveProperty(
+      "extra_positions",
+    );
+  });
+
+  it("round-trips stored points through an edit", () => {
+    const stored: HoleParams = {
+      ...holeParamsAt({ x: 5, y: 5, z: 10 }, "extrude-1"),
+      extra_positions: [{ x: 1, y: 1, z: 10 }],
+    };
+    const f = formFromHoleParams(stored, "mm");
+    expect(f.extraPositions).toEqual([{ x: 1, y: 1, z: 10 }]);
+    expect(buildHoleParams(f, "mm")?.extra_positions).toEqual([
+      { x: 1, y: 1, z: 10 },
+    ]);
+  });
+
+  it("carries the extra points with a re-picked face (same in-face X/Y)", () => {
+    const f = addHolePosition(withFace(), { x: 2, y: 3, z: 10 });
+    const raised: PlanarFaceSignature = {
+      ...TOP,
+      centroid: { x: 5, y: 5, z: 14 },
+    };
+    const moved = applyHoleFace(f, { signature: raised, anchorId: "x" }, "mm");
+    expect(moved.extraPositions).toEqual([{ x: 2, y: 3, z: 14 }]);
+  });
+});
+
+describe("the last hole's settings seed the next one", () => {
+  it("opens on the remembered size, blind depth and counterbore", () => {
+    const settings = holeSettingsOf({
+      ...holeParamsAt({ x: 5, y: 5, z: 10 }, "extrude-1"),
+      diameter_mm: 2.5,
+      depth: { kind: "blind", depth_mm: 8 },
+      type: { kind: "counterbore", cbore_diameter_mm: 5, cbore_depth_mm: 2 },
+    });
+    const f = defaultHoleForm(null, "mm", settings);
+    expect(f.diameterInput).toBe("2.5");
+    expect(f.depthMode).toBe("blind");
+    expect(f.depthInput).toBe("8");
+    expect(f.typeKind).toBe("counterbore");
+    expect(f.cboreDiameterInput).toBe("5");
+    expect(f.cboreDepthInput).toBe("2");
+    expect(f.position).toBeNull();
+  });
+
+  it("stays the Ø6 through-all default with nothing remembered", () => {
+    expect(defaultHoleForm(null, "mm", null).diameterInput).toBe("6");
   });
 });

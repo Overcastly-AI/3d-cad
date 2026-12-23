@@ -608,6 +608,64 @@ export const assembly = {
  * so the print is scale-correct. Consumed by the SVG sheet renderer directly (no
  * hex duplicated in app code — one palette, N renderers).
  */
+/**
+ * APPEARANCES (benchmark 2026-12, item 11) — the finishes the Appearance
+ * dialog offers, as Fusion's appearance library and SolidWorks' appearances
+ * do: colour a body without touching what it is made of (density lives with
+ * the material, never here).
+ *
+ * Each finish is the COLOUR the body reads as on screen; the viewport divides
+ * it by the studio matcap's body tone (`viewport.matcap.body`) to find the
+ * multiply that lands there, so the colour named here is the colour seen, and
+ * a STEP export carries the same value. A body with no appearance keeps the
+ * default machined grey, which is not in this list on purpose: "Default"
+ * clears the appearance rather than storing a grey.
+ */
+export const appearance = {
+  /** The named finishes, in the order the dialog lists them. */
+  finishes: {
+    plastic: { label: "Plastic", color: "#2E6DB4" },
+    aluminium: { label: "Aluminium", color: "#C3C9D0" },
+    steel: { label: "Steel", color: "#6E7680" },
+    rubber: { label: "Rubber", color: "#2A2D31" },
+  },
+  /** The colour a "Custom" appearance starts from. */
+  customStart: "#C2552E",
+  /** Quick custom colours beside the picker (an engineer's colour-coding set). */
+  swatches: [
+    "#C2552E",
+    "#D9A227",
+    "#3E8E5A",
+    "#2E6DB4",
+    "#6B4FA0",
+    "#E8E4DA",
+    "#1E2226",
+  ],
+} as const;
+
+/**
+ * SECTION VIEW (benchmark 2026-12, item 11) — Fusion's Section Analysis /
+ * SolidWorks' Section View: the model cut by a plane and the cut CAPPED, so
+ * the user sees solid material, not hollow shells. A view state, never a
+ * feature.
+ *
+ * The cap is a darker blued steel than the body with a fine brass-free 45°
+ * hatch (the drawing convention for a cut solid), so it can never be mistaken
+ * for a selected face; the plane's outline is the datum-plane steel.
+ */
+export const section = {
+  /** The cap's fill — cut steel, a step under the body tone. */
+  capFill: "#5C6B7C",
+  /** The cap's 45° hatch ink. */
+  capHatch: "#3A4552",
+  /** Hatch pitch on the cap, in texture pixels of a 64 px tile. */
+  hatchPitchPx: 8,
+  /** The cutting plane's outline (cool steel, like a datum plane edge). */
+  planeEdge: "#93A9C1",
+  /** Outline opacity — present, never competing with the model's edges. */
+  planeEdgeOpacity: 0.55,
+} as const;
+
 /** Muted graphite — the receding, secondary line ink on the vellum. The single
  * source both a hidden (dashed) projected edge and an at-rest vertex handle
  * share, so the "no hex duplicated" DRY rule holds inside the token source too. */

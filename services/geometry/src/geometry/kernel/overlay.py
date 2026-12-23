@@ -87,6 +87,12 @@ def _edge_polyline(edge: Edge, linear_deflection: float) -> list[Vec3]:
     return points
 
 
+#: Public name of :func:`_edge_polyline`, shared with the edge-selection preview
+#: (:mod:`geometry.edge_preview`), so a previewed edge draws exactly as an
+#: overlay edge does.
+edge_polyline = _edge_polyline
+
+
 def selection_overlay(
     body: BodyShape,
     linear_deflection: float,

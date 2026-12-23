@@ -7,6 +7,8 @@
 import {
   type MouseEvent as ReactMouseEvent,
   useCallback,
+  useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -312,6 +314,50 @@ export function useTreeActions({
     ],
   );
 
+  // Set BEFORE the dependents fetch and held until the delete ends, so a
+  // double press or key repeat cannot send a second DELETE: `deletingId` is
+  // state and only lands a render later.
+  const keyDeleteBusy = useRef(false);
+  useEffect(() => {
+    if (deletingId === null) keyDeleteBusy.current = false;
+  }, [deletingId]);
+
+  /**
+   * THE DELETE KEY on a selected feature (benchmark 2026-12, shaft 7): Fusion
+   * deletes on the key, and Undo brings it back, so a feature nothing depends
+   * on goes straight away. When something does, the key opens the same panel
+   * the row menu does, which names what would break; the server refuses that
+   * delete, so the panel offers none.
+   */
+  const deleteFeatureFromKey = useCallback(
+    (feature: FeatureResponse) => {
+      if (deletingId !== null || keyDeleteBusy.current) return;
+      keyDeleteBusy.current = true;
+      useMeasureStore.getState().deactivate();
+      setTreeActionError(null);
+      void (async () => {
+        let deleting = false;
+        try {
+          const dependents = await fetchFeatureDependents(partId, feature.id);
+          if (dependents.length === 0) {
+            deleting = true;
+            deleteFeatureAction(feature);
+          } else setDeleteIntent({ feature, dependents });
+        } catch (error) {
+          setTreeActionError(
+            error instanceof Error
+              ? error.message
+              : "What depends on this feature could not be read.",
+          );
+        } finally {
+          // A started delete releases the flag when `deletingId` clears.
+          if (!deleting) keyDeleteBusy.current = false;
+        }
+      })();
+    },
+    [partId, deletingId, deleteFeatureAction],
+  );
+
   // UPDATE OUT-OF-DATE BUILD FEATURES (OPENING-UPDATE). One feature ("Update
   // to 1.5.0", from its editor or its row menu) or, with `null`, every one
   // the server offers an update ("Update all Build features"), as Onshape
@@ -527,6 +573,7 @@ export function useTreeActions({
     setDeleteIntent,
     requestDeleteFeature,
     deleteFeatureAction,
+    deleteFeatureFromKey,
     commitRename,
     reorderTree,
     openViewportMenu,

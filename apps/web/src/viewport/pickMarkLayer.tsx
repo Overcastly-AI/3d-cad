@@ -62,7 +62,7 @@
 import { type CSSProperties, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Vector3 } from "three";
-import type { Object3D } from "three";
+import type { Object3D, Plane } from "three";
 import type { RootState, RootStore } from "@react-three/fiber";
 
 import {
@@ -72,6 +72,7 @@ import {
   type ScreenPoint,
   slotTransform,
 } from "./pickMarkProjection";
+import { currentSectionClip, isRemoved } from "./sectionView";
 
 /**
  * How far a mark must move on screen before its transform is rewritten, in CSS
@@ -89,7 +90,9 @@ const EPS = 0.001;
  * is. Above {@link BUSY_MARKS} marks, a mark further than
  * {@link NEAR_CURSOR_PX} from the pointer fades out; a focused or picked mark
  * always shows. A faded mark keeps its pointer target, which is safe exactly
- * because a pointer on it is near it, so it is visible by then.
+ * because a pointer on it is near it, so it is visible by then. A finger has no
+ * hover to bring it out, so on a touch screen a faded mark lets the tap through
+ * to the geometry, which is the hit-test anyway.
  */
 export const BUSY_MARKS = 24;
 /** How close (CSS px) the pointer must be for a mark to show in a busy pick. */
@@ -99,7 +102,7 @@ export const NEAR_CURSOR_PX = 110;
  * The one rule the fade needs, injected once per document: CSS can say "not
  * focused, not picked" (`:focus-within`, `:has`) where an inline style cannot.
  */
-const FAR_RULE = `[data-pick-far="true"]:not(:focus-within):not(:has([aria-pressed="true"])){opacity:0}[data-pick-slot]{transition:opacity 90ms linear}`;
+const FAR_RULE = `[data-pick-far="true"]:not(:focus-within):not(:has([aria-pressed="true"])){opacity:0}[data-pick-slot]{transition:opacity 90ms linear}@media (hover:none){[data-pick-far="true"]:not(:focus-within) *{pointer-events:none!important}}`;
 
 function ensureFarRule(doc: Document): void {
   if (doc.getElementById("pick-mark-far-rule") !== null) return;
@@ -231,6 +234,8 @@ export class PickMarkLayer {
   private slots: PickMarkSlot[] = [];
   private renderQueued = false;
   private disposed = false;
+  /** The section view's clip plane for this pass, or null (`readCamera`). */
+  private clip: Plane | null = null;
   /** Slots whose element has just committed and has never been positioned. */
   private pendingPlacement: PickMarkSlot[] = [];
   private placeQueued = false;
@@ -395,6 +400,7 @@ export class PickMarkLayer {
 
   /** The camera facts every mark in a pass shares. Hoisted once per pass. */
   private readCamera(state: RootState): void {
+    this.clip = currentSectionClip();
     state.camera.updateMatrixWorld();
     cameraPos.setFromMatrixPosition(state.camera.matrixWorld);
     state.camera.getWorldDirection(cameraDir);
@@ -420,9 +426,17 @@ export class PickMarkLayer {
       screen,
     );
 
+    // A mark whose anchor the section view cut away is hidden, not merely
+    // drawn buried: what the section removed is not pickable (Fusion,
+    // SolidWorks). Decided before the unmoved-mark early return, so turning
+    // the section on or sliding it re-decides a still mark.
+    const visible =
+      !isBehindCamera(worldPos, cameraPos, cameraDir, scratch) &&
+      (this.clip === null || !isRemoved(this.clip, worldPos));
     const zoom = state.camera.zoom;
     if (
       slot.placed &&
+      visible === slot.visible &&
       Math.abs(slot.lastZoom - zoom) <= EPS &&
       Math.abs(slot.lastX - screen.x) <= EPS &&
       Math.abs(slot.lastY - screen.y) <= EPS
@@ -430,7 +444,6 @@ export class PickMarkLayer {
       return;
     }
 
-    const visible = !isBehindCamera(worldPos, cameraPos, cameraDir, scratch);
     if (visible !== slot.visible || !slot.placed) {
       slot.visible = visible;
       el.style.display = visible ? "block" : "none";

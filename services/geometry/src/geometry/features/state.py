@@ -21,6 +21,7 @@ from build123d import Plane, Solid
 from loft_wire.features import (
     EvaluatedFeatureInput,
     FeatureError,
+    FeatureWarning,
     SketchProjectionStatus,
 )
 from loft_wire.sketch_3d import SolvedSketch3DData
@@ -296,6 +297,10 @@ class EvaluationState:
     #: read into ``FeatureResult.cut_bodies`` (CUT-OBJECTS-TO-CUT). Per-feature
     #: scratch like :attr:`subshape_tally`: reset before every dispatch.
     cut_bodies_met: list[uuid.UUID] | None = None
+    #: A non-fatal finding on the feature BEING evaluated (a fillet rule that
+    #: found no edge), read into ``FeatureResult.warning``. Per-feature scratch:
+    #: reset before every dispatch.
+    feature_warning: FeatureWarning | None = None
     #: The history-based face names of each body (DESIGN-INTENT-REFS,
     #: :mod:`geometry.kernel.naming`), keyed like :attr:`bodies`. Kept in step by
     #: the three body funnels below, which carry every body change through

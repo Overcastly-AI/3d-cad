@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boxMode, polylineTaken, segmentTouches } from "./boxSelect";
+import { boxMode, polylineTaken, segmentSpan } from "./boxSelect";
 
 const window_ = { x0: 10, y0: 10, x1: 100, y1: 100 };
 const crossing = { x0: 100, y0: 10, x1: 10, y1: 100 };
@@ -25,7 +25,7 @@ describe("box select — the SolidWorks rule", () => {
 
   it("clips a diagonal that only grazes past the corner", () => {
     const r = { left: 10, top: 10, right: 100, bottom: 100 };
-    expect(segmentTouches(r, 0, 30, 30, 0)).toBe(true);
-    expect(segmentTouches(r, 0, 15, 15, 0)).toBe(false);
+    expect(segmentSpan(r, 0, 30, 30, 0)).not.toBeNull();
+    expect(segmentSpan(r, 0, 15, 15, 0)).toBeNull();
   });
 });

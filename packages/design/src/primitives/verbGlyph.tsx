@@ -20,6 +20,7 @@
 import type { ComponentType } from "react";
 
 import {
+  AppearanceIcon,
   BaseFlangeIcon,
   ChamferIcon,
   CombineIcon,
@@ -42,6 +43,7 @@ import {
   ParametersIcon,
   PatternIcon,
   RevolveIcon,
+  SectionIcon,
   ShellIcon,
   SketchIcon,
   StockIcon,
@@ -81,6 +83,8 @@ export const VERB_GLYPHS: Readonly<Record<string, ComponentType<IconProps>>> = {
   measure: MeasureIcon,
   parameters: ParametersIcon,
   cut_list: CutListIcon,
+  section: SectionIcon,
+  appearance: AppearanceIcon,
 };
 
 export interface VerbGlyphProps extends IconProps {

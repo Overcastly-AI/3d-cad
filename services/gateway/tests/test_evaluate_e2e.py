@@ -902,3 +902,24 @@ def test_a_part_export_names_each_member_body_and_keeps_a_rename(
         assert "King stud" in names
         assert "Front wall · Stud 3" not in names
         assert step.count(b"PRODUCT('Wall panel'") == 1
+
+        # APPEARANCE: a body's colour, stored on the part, reaches its solid.
+        assert b"COLOUR_RGB" not in step
+        coloured = client.patch(
+            f"/api/v1/parts/{part['id']}",
+            json={
+                "expected_tree_version": renamed.json()["tree_version"],
+                "appearances": [
+                    {
+                        "base_feature_id": stud["id"],
+                        "finish": "custom",
+                        "color": "#336699",
+                    }
+                ],
+            },
+            headers=bearer,
+        )
+        assert coloured.status_code == 200, coloured.text
+        step = export()
+        assert step.count(b"COLOUR_RGB(") == 1
+        assert "King stud" in _solid_names(step)

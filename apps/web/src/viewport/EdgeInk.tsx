@@ -12,7 +12,7 @@
  */
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
-import type { BufferGeometry } from "three";
+import type { BufferGeometry, Plane } from "three";
 import {
   LineMaterial,
   LineSegments2,
@@ -26,6 +26,8 @@ export interface EdgeInkProps {
   widthPx: number;
   /** Below 1, the ink is transparent (a ghosted body). */
   opacity?: number;
+  /** The section view's clip plane: ink on the removed side is not drawn. */
+  clip?: Plane | null;
 }
 
 export function EdgeInk({
@@ -33,6 +35,7 @@ export function EdgeInk({
   color,
   widthPx,
   opacity = 1,
+  clip = null,
 }: EdgeInkProps) {
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
@@ -57,6 +60,12 @@ export function EdgeInk({
     material.needsUpdate = true;
     invalidate();
   }, [material, color, widthPx, opacity, size, invalidate]);
+
+  useEffect(() => {
+    material.clippingPlanes = clip === null ? null : [clip];
+    material.needsUpdate = true;
+    invalidate();
+  }, [material, clip, invalidate]);
 
   useEffect(
     () => () => {

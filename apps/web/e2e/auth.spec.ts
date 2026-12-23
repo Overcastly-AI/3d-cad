@@ -511,6 +511,18 @@ test.describe("session refresh (any stack)", () => {
       ((await tree.json()) as { tree_version: number }).tree_version,
     );
 
+    // The command is open, on a whole-body rule, with its reads answered (the
+    // edge overlay and the rule's edge preview): the CREATE must be the first
+    // request the revoked session makes.
+    await page.getByTestId("new-chamfer").click();
+    await expect(page.getByTestId("chamfer-editor")).toBeVisible();
+    await page.getByTestId("chamfer-mode-rule").click();
+    await page.getByTestId("chamfer-edges").selectOption("all_edges");
+    await expect(page.getByTestId("chamfer-preview-count")).toHaveText(
+      "Will bevel 12 edges",
+      { timeout: 30_000 },
+    );
+
     // End the session server-side, as a sign-out on another device would:
     // the access token AND the refresh cookie stop working together.
     const revoked = await page.request.post("/api/v1/auth/logout", {
@@ -520,8 +532,6 @@ test.describe("session refresh (any stack)", () => {
 
     // Mid-command: the CREATE is refused, the renewal is refused, and only
     // now does the app give up on the session.
-    await page.getByTestId("new-chamfer").click();
-    await expect(page.getByTestId("chamfer-editor")).toBeVisible();
     await page.getByTestId("chamfer-distance").fill("1");
     await page.getByTestId("chamfer-distance").press("Enter");
 

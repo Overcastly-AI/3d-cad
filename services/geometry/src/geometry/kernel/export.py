@@ -189,6 +189,7 @@ from OCP.gp import gp_Quaternion, gp_Trsf, gp_Vec
 from OCP.IFSelect import IFSelect_ReturnStatus
 from OCP.Interface import Interface_Static
 from OCP.Message import Message, Message_Gravity
+from OCP.Quantity import Quantity_Color, Quantity_TypeOfColor
 from OCP.STEPCAFControl import STEPCAFControl_Controller, STEPCAFControl_Writer
 from OCP.STEPControl import STEPControl_Controller, STEPControl_StepModelType
 from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
@@ -198,7 +199,12 @@ from OCP.TDocStd import TDocStd_Document
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS_Compound, TopoDS_Shape
 from OCP.XCAFApp import XCAFApp_Application
-from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
+from OCP.XCAFDoc import (
+    XCAFDoc_ColorTool,
+    XCAFDoc_ColorType,
+    XCAFDoc_DocumentTool,
+    XCAFDoc_ShapeTool,
+)
 from OCP.XSControl import XSControl_WorkSession
 
 from geometry.kernel.tessellate import ANGULAR_DEFLECTION, tessellate_glb
@@ -259,6 +265,7 @@ def export_step_bytes(
     *,
     name: str | None = None,
     solid_names: Sequence[str | None] | None = None,
+    solid_colors: Sequence[str | None] | None = None,
 ) -> bytes:
     """Export *shape* as a STEP AP214 part 21 file (exact B-rep, mm units).
 
@@ -290,6 +297,12 @@ def export_step_bytes(
     stays ONE ``PRODUCT``. The structure is unchanged, and with no names the
     bytes are too (:func:`_name_solids`).
 
+    *solid_colors* (APPEARANCE) colours each solid the same way, ``#rrggbb``
+    or ``None`` for no colour: the colour lands as a surface
+    ``STYLED_ITEM`` on the solid, which Fusion, SolidWorks and FreeCAD read as
+    the body's appearance (:func:`_colour_solids`). ``None`` colours none, and
+    the bytes are unchanged.
+
     A welcome consequence: the caller's shape is no longer MUTATED. The old path
     had to borrow ``shape.label`` (build123d reads the name off it) and restore
     it in a ``finally``; the name now goes straight onto the XDE label instead.
@@ -300,7 +313,7 @@ def export_step_bytes(
     # (``export_step`` read the name off the shape), kept so this path is inert
     # for every existing caller.
     header_name = (name if name is not None else shape.label) or None
-    doc = _single_body_xde_document(shape, header_name, solid_names)
+    doc = _single_body_xde_document(shape, header_name, solid_names, solid_colors)
     data = _write_step_document(doc, header_name)
     if not data.startswith(STEP_MAGIC):
         raise RuntimeError("STEP export produced a non-part-21 payload")
@@ -899,6 +912,7 @@ def _single_body_xde_document(
     shape: BodyShape,
     name: str | None,
     solid_names: Sequence[str | None] | None = None,
+    solid_colors: Sequence[str | None] | None = None,
 ) -> TDocStd_Document:
     """The XDE document a SINGLE-BODY export transfers — ONE shape, no assembly.
 
@@ -926,6 +940,8 @@ def _single_body_xde_document(
         TDataStd_Name.Set_s(label, _xcaf_name(name))
     if solid_names is not None:
         _name_solids(shape_tool, label, shape, solid_names)
+    if solid_colors is not None:
+        _colour_solids(doc, shape_tool, label, shape, solid_colors)
     shape_tool.UpdateAssemblies()
     return doc
 
@@ -966,6 +982,44 @@ def _name_solids(
         sub = shape_tool.AddSubShape(label, solid.wrapped)
         if not sub.IsNull():
             TDataStd_Name.Set_s(sub, _xcaf_name(_solid_name_text(solid_name)))
+
+
+def _step_colour(color: str) -> Quantity_Color:
+    """``#rrggbb`` (sRGB) as an OCCT colour. OCCT holds colours LINEAR and
+    the STEP writer writes them back as the sRGB values the file convention
+    expects, so the sRGB constructor is the one that round-trips the hex."""
+    value = color.lstrip("#")
+    red, green, blue = (int(value[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
+    return Quantity_Color(red, green, blue, Quantity_TypeOfColor.Quantity_TOC_sRGB)
+
+
+def _colour_solids(
+    doc: TDocStd_Document,
+    shape_tool: XCAFDoc_ShapeTool,
+    label: TDF_Label,
+    shape: BodyShape,
+    colors: Sequence[str | None],
+) -> None:
+    """Colour *shape*'s solids, in ``solids()`` order (APPEARANCE), as a
+    surface colour on each solid's sub-shape label. A lone solid IS the shape,
+    so its colour goes on the shape's own label. A colour list that does not
+    match the solids colours none, never a wrong solid (as
+    :func:`_name_solids`)."""
+    solids = shape.solids()
+    if len(colors) != len(solids):
+        return
+    color_tool: XCAFDoc_ColorTool = XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
+    surface = XCAFDoc_ColorType.XCAFDoc_ColorSurf
+    if len(solids) == 1:
+        if colors[0] is not None:
+            color_tool.SetColor(label, _step_colour(colors[0]), surface)
+        return
+    for solid, color in zip(solids, colors, strict=True):
+        if color is None:
+            continue
+        sub = shape_tool.AddSubShape(label, solid.wrapped)
+        if not sub.IsNull():
+            color_tool.SetColor(sub, _step_colour(color), surface)
 
 
 def _compose(

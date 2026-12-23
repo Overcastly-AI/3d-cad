@@ -12,7 +12,8 @@ whole life in ``part_versions`` (never pruned; :class:`documents.db.PartVersion`
   ``part_version_limit``), never made room for by dropping an old one.
 * **Restore** writes the version's features, their order and suppression, the
   rollback bar and the parameter table back as ONE edit through the part's history ring
-  (:data:`documents.history.PART_HISTORY`): the pre-restore tree is the undo
+  (:data:`documents.history.PART_HISTORY`), and its body appearances with it
+  (outside the ring, as every appearance edit is): the pre-restore tree is the undo
   step, ``tree_version`` bumps under the usual stale guard, and no version is
   deleted. The whole tree is validated first with the ``.loft`` import's
   ``POST /features`` rules (:func:`documents.loft_file.validated_rows`), params
@@ -315,12 +316,20 @@ async def restore_version(
     ).scalar_one_or_none()
     if version is None:
         raise NotFoundError("Version not found.", code="part_version_not_found")
-    state = await _version_state(session, part, LoftTree.model_validate(version.tree))
+    saved = LoftTree.model_validate(version.tree)
+    state = await _version_state(session, part, saved)
 
     pre_op = await history.PART_HISTORY.baseline_state(session, part)
     await history.PART_HISTORY.apply_state(session, part, state)
     await reject_restore_feature_orphans(session, owner_id, part)
     await history.PART_HISTORY.record(session, part, pre_op)
+    # The version's body colours come back with its tree (APPEARANCE): the
+    # feature ids are restored as they were, so each entry still names its
+    # body. A version saved uncoloured restores to default grey. Appearances
+    # are not in the history ring, so undoing the restore keeps these.
+    part.appearances = [
+        look.model_dump(mode="json") for look in saved.appearances
+    ] or None
     part.tree_version += 1
     tree = await commit_with_tree(session, part, "Restoring the version")
     _logger.info(

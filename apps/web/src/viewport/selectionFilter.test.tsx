@@ -78,6 +78,17 @@ describe("selection filter", () => {
     expect(seen.edges).toBe(true);
   });
 
+  it("a one-kind scope shows no bar, so its key changes nothing", () => {
+    render(
+      <>
+        <Scope accepts={["edges"]} />
+        <Probe />
+      </>,
+    );
+    press("e");
+    expect(seen.edges).toBe(true);
+  });
+
   it("the next command starts fresh, and leaving clears the scope", () => {
     const view = render(<Scope accepts={["faces", "edges"]} />);
     press("x");

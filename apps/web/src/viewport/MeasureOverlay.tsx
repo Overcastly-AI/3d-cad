@@ -109,6 +109,8 @@ export function MeasureOverlay() {
   /** Measure takes edges and vertices; the filter bar narrows them. */
   useSelectionFilterScope(
     active && overlay !== null ? ["edges", "vertices"] : null,
+    // No keys: Measure locks no create verb, so E must stay Extrude.
+    false,
   );
   const edgesOn = useFilterOn("edges");
   const verticesOn = useFilterOn("vertices");

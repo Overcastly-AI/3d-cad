@@ -35,7 +35,7 @@ import {
   useState,
 } from "react";
 import { Vector3 } from "three";
-import type { Group } from "three";
+import type { Group, Plane } from "three";
 
 import type { Vec3 } from "../api/measure";
 import { useCommandActionStore } from "../features/commandActions";
@@ -59,6 +59,7 @@ import type { EdgeBandInput } from "./edgeBand";
 import { resolveMarkPick, type ScreenEdgeMark } from "./edgeMarkResolve";
 import { useHiddenPicks } from "./hiddenPicks";
 import { PickMark } from "./PickMark";
+import { isRemoved, useSectionClip } from "./sectionView";
 import { concatPositions, HighlightLines } from "./overlaySegments";
 import { useViewportPickStamp } from "./pickStamp";
 import type { StackEntry } from "./edgeBandProbe";
@@ -71,6 +72,15 @@ const EDGE_Z_RANGE: [number, number] = [17, 0];
 
 /** Scratch for projecting marks and edges in the pointer handlers. */
 const projectScratch = new Vector3();
+
+/** Whether the section view removed every point of an edge. */
+const cutScratch = new Vector3();
+function edgeCutAway(clip: Plane, polyline: readonly Vec3[]): boolean {
+  if (polyline.length === 0) return false;
+  return polyline.every((v) =>
+    isRemoved(clip, cutScratch.set(...occtToScene(v))),
+  );
+}
 
 /** A located accessible name for a pickable edge (from its OCCT mid-span). */
 function edgeLabel(index: number, kind: string, midpoint: Vec3): string {
@@ -97,6 +107,7 @@ export function EdgePickOverlay() {
   const canvas = useThree((s) => s.gl.domElement);
   const groupRef = useRef<Group>(null);
   const hiddenPicks = useHiddenPicks();
+  const sectionClip = useSectionClip();
   /**
    * WHERE EACH DIAMOND SITS (PICKMARK-OCCLUDE-1) — published by the band,
    * because the band is what decides whether a point of an edge is reachable.
@@ -148,13 +159,21 @@ export function EdgePickOverlay() {
    * it, and this is its mirror — an edge you cannot see must not be hoverable
    * through the band's 24 px corridor, nor paint a brass highlight over the
    * empty space where its body used to be.
+   *
+   * The same holds for an edge the SECTION VIEW cut away whole (every point
+   * on the removed side): it is not drawn, so it is not offered. An edge the
+   * plane crosses stays on offer, and the band probe refuses the pointer on
+   * its removed part (`edgeBandProbe.ts`).
    */
   const offered = useMemo(() => {
     if (overlay === null) return [];
     return overlay.edges.flatMap((edge, index) =>
-      hiddenPicks.isHiddenEdge(edge.polyline) ? [] : [{ edge, index }],
+      hiddenPicks.isHiddenEdge(edge.polyline) ||
+      (sectionClip !== null && edgeCutAway(sectionClip, edge.polyline))
+        ? []
+        : [{ edge, index }],
     );
-  }, [overlay, hiddenPicks]);
+  }, [overlay, hiddenPicks, sectionClip]);
 
   const offeredIndices = useMemo(
     () => new Set(offered.map(({ index }) => index)),

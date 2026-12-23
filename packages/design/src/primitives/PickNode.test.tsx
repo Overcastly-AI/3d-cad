@@ -193,3 +193,35 @@ describe("PickNode — the mark's click stays the mark's (PICK-CLICK-LEAK)", () 
     expect(seen).toEqual(["click", "dblclick"]);
   });
 });
+
+describe("PickNode — a pointer click hands focus back (benchmark item 13)", () => {
+  it("blurs after a pointer click, so Enter reaches the open command", () => {
+    render(<PickNode aria-label="Face at 0, 0, 10 mm" shape="face" />);
+    const mark = screen.getByRole("button");
+    mark.focus();
+    fireEvent.click(mark, { detail: 1 });
+    expect(document.activeElement).not.toBe(mark);
+  });
+
+  it("keeps focus on a keyboard activation (detail 0)", () => {
+    render(<PickNode aria-label="Face at 0, 0, 10 mm" shape="face" />);
+    const mark = screen.getByRole("button");
+    mark.focus();
+    fireEvent.click(mark, { detail: 0 });
+    expect(document.activeElement).toBe(mark);
+  });
+
+  it("keeps focus when the mark commits on Enter itself, so Space toggles", () => {
+    render(
+      <PickNode
+        aria-label="Edge at 10, 0, 20 mm"
+        shape="edge"
+        onEnterKey={() => undefined}
+      />,
+    );
+    const mark = screen.getByRole("button");
+    mark.focus();
+    fireEvent.click(mark, { detail: 1 });
+    expect(document.activeElement).toBe(mark);
+  });
+});

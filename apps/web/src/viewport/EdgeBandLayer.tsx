@@ -62,8 +62,8 @@
 import { Line } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { Raycaster, Vector2, Vector3 } from "three";
-import type { BufferGeometry, Mesh } from "three";
+import { Vector3 } from "three";
+import type { BufferGeometry, Mesh, Vector2 } from "three";
 import type { LineSegments2 } from "three-stdlib";
 
 import {
@@ -74,13 +74,15 @@ import {
   EDGE_BAND_WIDTH_PX,
 } from "./edgeBand";
 import {
-  pointVisible,
   resolveBandAt,
   stackAt,
+  surfaceAt,
   type StackEntry,
 } from "./edgeBandProbe";
-import { polylineTaken, useBoxSelectStore } from "./boxSelect";
+import { edgesInBox } from "./boxEdges";
+import { useBoxSelectStore, type PartBoxTarget } from "./boxSelect";
 import { occtToScene } from "../measure/geometry";
+import { useSectionClip } from "./sectionView";
 import { faceOrdinalOfTriangle } from "./glbGeometry";
 import { PickSurface, usePickSurfaceTarget } from "./pickSurface";
 import { useEdgeMarkAnchors, type EdgeMarkAnchor } from "./useEdgeMarkAnchors";
@@ -91,7 +93,6 @@ import { useEdgeMarkAnchors, type EdgeMarkAnchor } from "./useEdgeMarkAnchors";
  */
 const probeWorld = new Vector3();
 const probeProjected = new Vector3();
-const boxRaycaster = new Raycaster();
 
 export interface EdgeBandLayerProps {
   /** The pickable edges, each with the index a hit should report. */
@@ -176,6 +177,9 @@ export function EdgeBandLayer({
   const canvas = useThree((s) => s.gl.domElement);
   /** The same surface, raycast for EVERY face the ray pierces (Select Other). */
   const column = usePickSurfaceTarget(geometry, undefined, true);
+  // SECTION VIEW: the probe refuses every hit the section removed, so an edge
+  // the user cannot see can neither highlight nor be picked.
+  const clip = useSectionClip();
 
   /**
    * THE ONE HIT-TEST: which edge a pointer at this NDC point addresses.
@@ -202,9 +206,10 @@ export function EdgeBandLayer({
         surface: surfaceRef.current,
         edgeOfSegment: band.edgeOfSegment,
         bias,
+        clip,
       });
     },
-    [camera, size, band, bias],
+    [camera, size, band, bias, clip],
   );
 
   /**
@@ -248,6 +253,7 @@ export function EdgeBandLayer({
           surface,
           edgeOfSegment: band.edgeOfSegment,
           bias,
+          clip,
         },
         surface === null
           ? null
@@ -255,39 +261,36 @@ export function EdgeBandLayer({
       );
       onStack(stack, { x: clientX, y: clientY });
     };
-    let hold: {
-      x: number;
-      y: number;
-      timer: ReturnType<typeof setTimeout>;
-    } | null = null;
+    let hold: ReturnType<typeof setTimeout> | null = null;
     let swallowClick = false;
+    /** The last press, and whether it has wandered: a drag is not a click. */
+    let press = { x: 0, y: 0, travelled: false };
     const cancelHold = () => {
-      if (hold !== null) clearTimeout(hold.timer);
+      if (hold !== null) clearTimeout(hold);
       hold = null;
     };
     const onDown = (event: PointerEvent) => {
       cancelHold();
       swallowClick = false;
+      press = { x: event.clientX, y: event.clientY, travelled: false };
       if (event.button !== 0 || event.altKey || event.pointerType === "touch")
         return;
       const { clientX, clientY } = event;
-      hold = {
-        x: clientX,
-        y: clientY,
-        timer: setTimeout(() => {
-          hold = null;
-          swallowClick = true;
-          open(clientX, clientY);
-        }, HOLD_MS),
-      };
+      hold = setTimeout(() => {
+        hold = null;
+        swallowClick = true;
+        open(clientX, clientY);
+      }, HOLD_MS);
     };
     const onMove = (event: PointerEvent) => {
-      if (hold === null) return;
       if (
-        Math.hypot(event.clientX - hold.x, event.clientY - hold.y) >
-        HOLD_SLOP_PX
+        press.travelled ||
+        Math.hypot(event.clientX - press.x, event.clientY - press.y) <=
+          HOLD_SLOP_PX
       )
-        cancelHold();
+        return;
+      press.travelled = true;
+      cancelHold();
     };
     const onClick = (event: MouseEvent) => {
       if (swallowClick) {
@@ -298,6 +301,8 @@ export function EdgeBandLayer({
       }
       if (!event.altKey || event.target !== canvas || event.button !== 0)
         return;
+      // An Alt-DRAG is a drag (Alt-orbit), wherever it ends.
+      if (press.travelled) return;
       event.stopPropagation();
       event.preventDefault();
       open(event.clientX, event.clientY);
@@ -313,7 +318,7 @@ export function EdgeBandLayer({
       window.removeEventListener("pointerup", cancelHold);
       window.removeEventListener("click", onClick, true);
     };
-  }, [onStack, canvas, camera, size, band, bias, column]);
+  }, [onStack, canvas, camera, size, band, bias, column, clip]);
 
   /**
    * BOX SELECT, registered with the viewport's left-drag while this pick is
@@ -323,75 +328,34 @@ export function EdgeBandLayer({
    */
   useEffect(() => {
     if (onBox === undefined) return;
-    const scratch = new Vector3();
-    const target = {
-      startsBox: (press: {
-        clientX: number;
-        clientY: number;
-        target: EventTarget | null;
-      }) => {
+    const target: PartBoxTarget = {
+      startsBox: (press) => {
         if (press.target !== canvas) return false;
         const box = canvas.getBoundingClientRect();
         const ndcX = ((press.clientX - box.left) / box.width) * 2 - 1;
         const ndcY = -((press.clientY - box.top) / box.height) * 2 + 1;
-        if (resolveAt(ndcX, ndcY) !== null) return false;
-        const surface = surfaceRef.current;
-        if (surface === null) return true;
-        boxRaycaster.setFromCamera(new Vector2(ndcX, ndcY), camera);
-        return boxRaycaster.intersectObject(surface, false).length === 0;
+        return (
+          resolveAt(ndcX, ndcY) === null &&
+          !surfaceAt(ndcX, ndcY, camera, surfaceRef.current, clip)
+        );
       },
-      select: (
-        drag: { x0: number; y0: number; x1: number; y1: number },
-        mode: "window" | "crossing",
-      ) => {
-        const box = canvas.getBoundingClientRect();
+      select: (drag, mode) => {
         const world = lineRef.current?.matrixWorld ?? null;
-        const surface = surfaceRef.current;
-        const taken: number[] = [];
-        for (const edge of edges) {
-          const flat: number[] = [];
-          const worldPoints: Vector3[] = [];
-          let behind = false;
-          for (const v of edge.polyline) {
-            const p = occtToScene(v);
-            const w = new Vector3(p[0], p[1], p[2]);
-            if (world !== null) w.applyMatrix4(world);
-            scratch.copy(w).project(camera);
-            if (scratch.z > 1) behind = true;
-            flat.push(
-              box.left + ((scratch.x + 1) / 2) * box.width,
-              box.top + ((1 - scratch.y) / 2) * box.height,
-            );
-            worldPoints.push(w);
-          }
-          if (behind || !polylineTaken(flat, drag, mode)) continue;
-          const left = Math.min(drag.x0, drag.x1);
-          const right = Math.max(drag.x0, drag.x1);
-          const top = Math.min(drag.y0, drag.y1);
-          const bottom = Math.max(drag.y0, drag.y1);
-          // Sample the polyline's vertices and mid-segments inside the box.
-          let seen = false;
-          for (let i = 0; i < worldPoints.length && !seen; i += 1) {
-            const candidates = [worldPoints[i] as Vector3];
-            const next = worldPoints[i + 1];
-            if (next !== undefined)
-              candidates.push(
-                (worldPoints[i] as Vector3).clone().lerp(next, 0.5),
-              );
-            for (const c of candidates) {
-              scratch.copy(c).project(camera);
-              const sx = box.left + ((scratch.x + 1) / 2) * box.width;
-              const sy = box.top + ((1 - scratch.y) / 2) * box.height;
-              if (sx < left || sx > right || sy < top || sy > bottom) continue;
-              if (pointVisible(c, camera, size.height, surface)) {
-                seen = true;
-                break;
-              }
-            }
-          }
-          if (seen) taken.push(edge.index);
-        }
-        onBox(taken);
+        const inWorld = edges.map(({ index, polyline }) => ({
+          index,
+          points: polyline.map((v) => {
+            const point = new Vector3(...occtToScene(v));
+            return world === null ? point : point.applyMatrix4(world);
+          }),
+        }));
+        onBox(
+          edgesInBox(inWorld, drag, mode, {
+            camera,
+            canvas: canvas.getBoundingClientRect(),
+            surface: surfaceRef.current,
+            clip,
+          }),
+        );
       },
     };
     useBoxSelectStore.getState().setPart(target);
@@ -399,7 +363,7 @@ export function EdgeBandLayer({
       if (useBoxSelectStore.getState().part === target)
         useBoxSelectStore.getState().setPart(null);
     };
-  }, [onBox, canvas, camera, size, edges, resolveAt]);
+  }, [onBox, canvas, camera, edges, resolveAt, clip]);
 
   const anchors = useEdgeMarkAnchors(
     edges,

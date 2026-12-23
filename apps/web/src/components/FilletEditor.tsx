@@ -5,20 +5,17 @@
  * sketcher's dimension grammar. Radius wears brass because it is THE parametric
  * handle of the feature.
  *
- * Edges are chosen one of two ways (the "Selection" toggle): "By rule" — the
- * geometric predicate cell (round everything / an axis), the fast path — or
- * "Pick edges", where the body's edges light up in the viewport and clicking
- * toggles which ones round. The picked set lives in the edge-pick store (shared
- * with the overlay); this editor reads its count and builds the ref-based
- * selector on submit. A picked-edge fillet is best-effort: a drastic upstream
- * change can move a picked edge (topological naming §10) — the copy says so.
+ * Edges are chosen one of two ways (the "Selection" toggle, `EdgeSelectionSection`):
+ * "Pick edges", the default, where the body's edges light up in the viewport
+ * and clicking toggles which ones round (Tangent chain on, as in SolidWorks),
+ * or "By rule" (Fusion 360's rule fillet): between features or faces, all
+ * edges of features, or a whole-body predicate, resolved again on every
+ * rebuild. The picked set lives in the edge-pick store (shared with the
+ * overlay); this editor reads its count and builds the selector on submit. A
+ * picked-edge fillet is best-effort: a drastic upstream change can move a
+ * picked edge (topological naming §10) — the copy says so.
  */
-import {
-  Panel,
-  PanelActionCell,
-  SegmentedControl,
-  SelectField,
-} from "@loft/design";
+import { Panel, PanelActionCell } from "@loft/design";
 import { type KeyboardEvent, useCallback, useEffect } from "react";
 
 import type { FilletParams } from "../api/parts";
@@ -29,12 +26,13 @@ import { useDocumentLengthUnit } from "../units/documentUnit";
 import {
   buildFilletParams,
   filletSubmitBlocker,
-  EDGE_SELECTORS,
+  type EdgeSelectionForm,
   type FilletForm,
   parseSizeMm,
   radiusError,
-  type SelectionMode,
+  type RuleCandidate,
 } from "../features/modify";
+import { EdgeSelectionSection } from "./EdgeSelectionSection";
 import { EdgePickChips } from "./EdgePickChips";
 import { EditorCard } from "./EditorCard";
 import { ValueField } from "./ValueField";
@@ -48,6 +46,8 @@ export interface FilletEditorProps {
   initial: FilletForm;
   /** The anchor for picked-edge refs — the last body-affecting feature's id. */
   bodyFeatureId: string | null;
+  /** The features a rule side can name (those before this fillet). */
+  candidates?: readonly RuleCandidate[];
   /** Commit the built params (documents/geometry handle the rest). */
   onSubmit: (params: FilletParams) => void;
   onCancel: () => void;
@@ -86,6 +86,7 @@ export function FilletEditor({
   mode,
   initial,
   bodyFeatureId,
+  candidates = [],
   onSubmit,
   onCancel,
   saving,
@@ -121,7 +122,6 @@ export function FilletEditor({
 
   const picked = useEdgePickStore((s) => s.picked);
   const overlayError = useEdgePickStore((s) => s.overlayError);
-  const setPicking = useEdgePickStore((s) => s.setPicking);
   const clearPicks = useEdgePickStore((s) => s.clearPicks);
 
   const submit = useCallback(() => {
@@ -140,12 +140,9 @@ export function FilletEditor({
     [saving, submit],
   );
 
-  const changeMode = useCallback(
-    (next: SelectionMode) => {
-      setForm((f) => ({ ...f, mode: next }));
-      setPicking(next === "pick");
-    },
-    [setPicking],
+  const changeSelection = useCallback(
+    (patch: Partial<EdgeSelectionForm>) => setForm((f) => ({ ...f, ...patch })),
+    [setForm],
   );
 
   // ONE computation, two readings (REASON-GATE-1): `canSubmit` is DEFINED as
@@ -158,17 +155,19 @@ export function FilletEditor({
   const canSubmit = blocker === null && !saving;
   useCommandBridge(submit, canSubmit);
 
-  // While EDGE PICKING is armed the card takes the right rail: at the left
-  // editor seat it sits over the model, and its own footer then swallows
-  // clicks aimed at a pick node underneath it — a gated `PanelActionCell`
-  // keeps pointer events on purpose (it has to stay hoverable to explain
-  // itself), so an overlapping card is now an unpickable edge, not just a
-  // covered one. Measured 2026-07-30: the cube's top edge at (10, 0, 20) was
-  // unclickable behind the greyed Apply cell.
+  // ONE SEAT, WHATEVER THE MODE (benchmark 2026-12, item 13). The card used
+  // to take the right rail only while edge picking was armed and the left one
+  // otherwise, so switching to Pick edges threw the form across the screen
+  // under the cursor. It sits on the right throughout: at the left editor
+  // seat it covered the model, and its footer swallowed clicks aimed at a
+  // pick node underneath (measured 2026-07-30: the cube's top edge at
+  // (10, 0, 20) was unclickable behind the greyed Apply cell).
   return (
     <EditorCard
       onKeyDown={onKeyDown}
-      seat={form.mode === "pick" ? "right" : "left"}
+      // A rule's faces are picked on the model too (FILLET-RULES), so the
+      // card keeps the right rail in either selection mode.
+      seat="right"
       // THE ACTION ROW IS PINNED, not scrolled (REASON-GATE-1, the shape
       // `HoleEditor` has used since UI-REVIEW 2026-07-30 P1 and `HemEditor`
       // since HEM-1B). It used to ride inside the scrolling body, so at the
@@ -242,82 +241,57 @@ export function FilletEditor({
               onFocus={(e) => e.currentTarget.select()}
             />
 
-            <SegmentedControl<SelectionMode>
-              label="Selection"
-              value={form.mode}
-              onChange={changeMode}
-              options={[
-                {
-                  value: "rule",
-                  label: "By rule",
-                  "data-testid": "fillet-mode-rule",
-                },
-                {
-                  value: "pick",
-                  label: "Pick edges",
-                  "data-testid": "fillet-mode-pick",
-                },
-              ]}
-            />
-
-            {form.mode === "rule" ? (
-              <SelectField
-                label="Edges"
-                data-testid="fillet-edges"
-                value={form.edges}
-                options={EDGE_SELECTORS.map((o) => ({
-                  value: o.id,
-                  label: o.label,
-                }))}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    edges: e.target.value as FilletForm["edges"],
-                  }))
-                }
-              />
-            ) : (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-baseline justify-between">
-                  <span className="font-body text-xs text-gauge">Edges</span>
-                  <button
-                    type="button"
-                    data-testid="fillet-pick-clear"
-                    disabled={picked.length === 0}
-                    onClick={clearPicks}
-                    className="font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass disabled:text-gauge disabled:opacity-50"
-                  >
-                    Clear
-                  </button>
-                </div>
-                <p
-                  data-testid="selected-count"
-                  aria-live="polite"
-                  className="font-data text-base text-mist"
-                >
-                  {picked.length === 0
-                    ? "No edges picked"
-                    : picked.length === 1
-                      ? "1 edge picked"
-                      : `${picked.length} edges picked`}
-                </p>
-                <EdgePickChips unit={unit} data-testid="fillet-pick-chips" />
-                <p className="font-body text-xs text-gauge">
-                  Click an edge, or a face for all its edges. Double-click an
-                  edge for its loop. A large upstream change can move a picked
-                  edge.
-                </p>
-                {overlayError ? (
+            <EdgeSelectionSection
+              prefix="fillet"
+              verb="round"
+              form={form}
+              onChange={changeSelection}
+              picked={picked}
+              bodyFeatureId={bodyFeatureId}
+              candidates={candidates}
+              pickBody={
+                <>
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-body text-xs text-gauge">Edges</span>
+                    <button
+                      type="button"
+                      data-testid="fillet-pick-clear"
+                      disabled={picked.length === 0}
+                      onClick={clearPicks}
+                      className="font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass disabled:text-gauge disabled:opacity-50"
+                    >
+                      Clear
+                    </button>
+                  </div>
                   <p
-                    role="alert"
-                    data-testid="fillet-pick-error"
-                    className="font-body text-xs text-flag"
+                    data-testid="selected-count"
+                    aria-live="polite"
+                    className="font-data text-base text-mist"
                   >
-                    {overlayError}
+                    {picked.length === 0
+                      ? "No edges picked"
+                      : picked.length === 1
+                        ? "1 edge picked"
+                        : `${picked.length} edges picked`}
                   </p>
-                ) : null}
-              </div>
-            )}
+                  <EdgePickChips unit={unit} data-testid="fillet-pick-chips" />
+                  <p className="font-body text-xs text-gauge">
+                    Click an edge, or a face for all its edges. Double-click an
+                    edge for its loop. A large upstream change can move a picked
+                    edge.
+                  </p>
+                  {overlayError ? (
+                    <p
+                      role="alert"
+                      data-testid="fillet-pick-error"
+                      className="font-body text-xs text-flag"
+                    >
+                      {overlayError}
+                    </p>
+                  ) : null}
+                </>
+              }
+            />
           </div>
         </div>
       </Panel>

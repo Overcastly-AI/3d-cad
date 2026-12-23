@@ -30,7 +30,7 @@ export function boxMode(drag: BoxDrag): BoxMode {
 /** How far a press must travel before it is a box and not a click (px). */
 export const BOX_MIN_DRAG_PX = 4;
 
-interface Rect {
+export interface Rect {
   left: number;
   top: number;
   right: number;
@@ -50,15 +50,17 @@ function inside(r: Rect, x: number, y: number): boolean {
   return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
-/** Does segment a-b touch the rectangle (Liang-Barsky clip)? */
-export function segmentTouches(
+/**
+ * The stretch of segment a-b inside the rectangle, as [from, to] fractions of
+ * it, or null when they do not touch (Liang-Barsky clip).
+ */
+export function segmentSpan(
   r: Rect,
   ax: number,
   ay: number,
   bx: number,
   by: number,
-): boolean {
-  if (inside(r, ax, ay) || inside(r, bx, by)) return true;
+): [number, number] | null {
   const dx = bx - ax;
   const dy = by - ay;
   let t0 = 0;
@@ -66,22 +68,16 @@ export function segmentTouches(
   const clip = (p: number, q: number): boolean => {
     if (p === 0) return q >= 0;
     const t = q / p;
-    if (p < 0) {
-      if (t > t1) return false;
-      if (t > t0) t0 = t;
-    } else {
-      if (t < t0) return false;
-      if (t < t1) t1 = t;
-    }
-    return true;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    return t0 <= t1;
   };
-  return (
-    clip(-dx, ax - r.left) &&
+  return clip(-dx, ax - r.left) &&
     clip(dx, r.right - ax) &&
     clip(-dy, ay - r.top) &&
-    clip(dy, r.bottom - ay) &&
-    t0 <= t1
-  );
+    clip(dy, r.bottom - ay)
+    ? [t0, t1]
+    : null;
 }
 
 /**
@@ -104,13 +100,13 @@ export function polylineTaken(
   if (points.length === 2) return inside(r, points[0] ?? NaN, points[1] ?? NaN);
   for (let i = 0; i + 3 < points.length; i += 2) {
     if (
-      segmentTouches(
+      segmentSpan(
         r,
         points[i] ?? NaN,
         points[i + 1] ?? NaN,
         points[i + 2] ?? NaN,
         points[i + 3] ?? NaN,
-      )
+      ) !== null
     )
       return true;
   }
@@ -136,7 +132,8 @@ export interface PartBoxTarget {
 interface BoxSelectState {
   /** The box being dragged, for the rectangle on screen; null at rest. */
   drag: BoxDrag | null;
-  setDrag: (drag: BoxDrag | null) => void;
+  /** Abandon the box being dragged (Escape), or null at rest. */
+  cancel: (() => void) | null;
   /** The armed part pick that takes a box, or null. */
   part: PartBoxTarget | null;
   setPart: (part: PartBoxTarget | null) => void;
@@ -144,7 +141,7 @@ interface BoxSelectState {
 
 export const useBoxSelectStore = create<BoxSelectState>((set) => ({
   drag: null,
-  setDrag: (drag) => set({ drag }),
+  cancel: null,
   part: null,
   setPart: (part) => set({ part }),
 }));
@@ -152,15 +149,24 @@ export const useBoxSelectStore = create<BoxSelectState>((set) => ({
 /**
  * Follow one box drag from a press on the window: draws the rectangle through
  * the store, calls `done` on release if the pointer travelled, and swallows
- * the click the release produces so it cannot also pick or clear.
+ * the click the release produces so it cannot also pick or clear. Only the
+ * pressing pointer is followed. Escape (`SelectionBox` binds it to `cancel`)
+ * and a pointercancel take nothing.
  */
 export function trackBoxDrag(
-  start: { clientX: number; clientY: number },
+  start: { clientX: number; clientY: number; pointerId: number },
   done: (drag: BoxDrag, mode: BoxMode) => void,
 ): void {
-  const store = useBoxSelectStore.getState();
   let drag: BoxDrag | null = null;
+  let cancelled = false;
+  const rest = () => useBoxSelectStore.setState({ drag: null, cancel: null });
+  const cancel = () => {
+    // The button is still down: keep listening, so its click is swallowed.
+    cancelled = true;
+    rest();
+  };
   const onMove = (event: PointerEvent) => {
+    if (event.pointerId !== start.pointerId || cancelled) return;
     const next = {
       x0: start.clientX,
       y0: start.clientY,
@@ -173,25 +179,34 @@ export function trackBoxDrag(
     )
       return;
     drag = next;
-    store.setDrag(drag);
+    useBoxSelectStore.setState({ drag, cancel });
   };
   const swallow = (event: MouseEvent) => {
     event.stopPropagation();
     event.preventDefault();
   };
-  const onUp = () => {
+  const stop = () => {
     window.removeEventListener("pointermove", onMove, true);
     window.removeEventListener("pointerup", onUp, true);
-    useBoxSelectStore.getState().setDrag(null);
+    window.removeEventListener("pointercancel", onCancel, true);
+    rest();
+  };
+  const onCancel = (event: PointerEvent) => {
+    if (event.pointerId === start.pointerId) stop();
+  };
+  const onUp = (event: PointerEvent) => {
+    if (event.pointerId !== start.pointerId) return;
+    stop();
     if (drag === null) return;
     window.addEventListener("click", swallow, { capture: true, once: true });
     // A release with no click after it (off the canvas) must not leave the
     // swallow armed for an unrelated later click.
     setTimeout(() => window.removeEventListener("click", swallow, true), 0);
-    done(drag, boxMode(drag));
+    if (!cancelled) done(drag, boxMode(drag));
   };
   window.addEventListener("pointermove", onMove, true);
   window.addEventListener("pointerup", onUp, true);
+  window.addEventListener("pointercancel", onCancel, true);
 }
 
 /**
@@ -204,6 +219,7 @@ export function startPartBox(press: {
   clientX: number;
   clientY: number;
   target: EventTarget | null;
+  pointerId: number;
   button: number;
   pointerType: string;
   altKey: boolean;
@@ -217,6 +233,9 @@ export function startPartBox(press: {
   if (press.altKey || press.shiftKey || press.ctrlKey || press.metaKey)
     return false;
   if (!part.startsBox(press)) return false;
-  trackBoxDrag(press, (drag, mode) => part.select(drag, mode));
+  // The pick armed at the RELEASE takes it: none, if the command has closed.
+  trackBoxDrag(press, (drag, mode) =>
+    useBoxSelectStore.getState().part?.select(drag, mode),
+  );
   return true;
 }

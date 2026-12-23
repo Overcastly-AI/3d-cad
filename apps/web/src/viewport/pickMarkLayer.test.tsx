@@ -58,6 +58,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useRegisterArmedPick } from "./armedPicks";
 import { PickMark } from "./PickMark";
 import { BUSY_MARKS, pickMarkLayerCount } from "./pickMarkLayer";
+import { useSectionStore } from "./sectionView";
 
 // r3f's catalogue is populated by `<Canvas>`, which needs a GPU. Booting the
 // root by hand is what lets the real component tree run in jsdom.
@@ -411,6 +412,46 @@ describe("the shared pick mark host", () => {
       advance(performance.now(), false, state);
     });
     expect(slot()?.style.transform).not.toBe(before);
+  });
+
+  it("hides a mark the section view cut away, and shows it again when it goes off", async () => {
+    // SECTION VIEW: what the section removed is not pickable. A plane through
+    // the origin with normal +X removes x > 0.
+    const harness = boot();
+    await render(
+      harness,
+      <>
+        <PickMark position={[-2, 0, 0]} zIndexRange={[30, 10]}>
+          <PickNode shape="face" data-testid="kept" aria-label="Kept" />
+        </PickMark>
+        <PickMark position={[2, 0, 0]} zIndexRange={[30, 10]}>
+          <PickNode shape="face" data-testid="cut" aria-label="Cut" />
+        </PickMark>
+      </>,
+    );
+    const display = (id: string) =>
+      document.querySelector(`[data-testid='${id}']`)?.parentElement?.style
+        .display;
+    const frame = () =>
+      act(() => {
+        advance(performance.now(), false, harness.state());
+      });
+    expect(display("cut")).toBe("block");
+    try {
+      useSectionStore.setState({
+        active: true,
+        resolved: { point: [0, 0, 0], normal: [1, 0, 0] },
+      });
+      // The camera has not moved: the still-mark early return must not keep
+      // a cut mark showing.
+      frame();
+      expect(display("cut")).toBe("none");
+      expect(display("kept")).toBe("block");
+    } finally {
+      useSectionStore.setState({ active: false, resolved: null });
+    }
+    frame();
+    expect(display("cut")).toBe("block");
   });
 
   it("takes the host away when the last mark leaves", async () => {

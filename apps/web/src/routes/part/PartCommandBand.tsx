@@ -29,6 +29,8 @@ import type { SketchPersistence } from "./useSketchPersistence";
 import type { PickState } from "./usePickState";
 import type { PartParameters } from "./usePartParameters";
 import type { CutListToggle } from "./useCutListToggle";
+import type { SectionView } from "./useSectionView";
+import type { Appearances } from "./useAppearances";
 
 export function PartCommandBand({
   partDocument,
@@ -50,6 +52,8 @@ export function PartCommandBand({
   pickState,
   partParameters,
   cutList,
+  sectionView,
+  appearances,
   openCreateCombine,
   pluginCatalog,
   openCreatePlugin,
@@ -133,6 +137,8 @@ export function PartCommandBand({
   >;
   partParameters: Pick<PartParameters, "panelOpen" | "togglePanel">;
   cutList: Pick<CutListToggle, "open" | "toggle">;
+  sectionView?: Pick<SectionView, "active" | "toggle">;
+  appearances?: Pick<Appearances, "open" | "toggle">;
   openCreateCombine: () => void;
   /** The installed plugins (the Build group), undefined while loading. */
   pluginCatalog?: readonly PluginManifest[] | undefined;
@@ -247,6 +253,10 @@ export function PartCommandBand({
           canMeasure={hasBody}
           measuring={measureActive}
           onToggleMeasure={toggleMeasure}
+          sectionActive={sectionView?.active}
+          onToggleSection={sectionView?.toggle}
+          appearanceOpen={appearances?.open}
+          onToggleAppearance={appearances?.toggle}
           onOpenDrawing={partDrawing?.openDrawing}
           drawingBusy={partDrawing?.drawingBusy}
           activeCommand={activeCommand}

@@ -84,6 +84,8 @@ export function EditorCard({
   const rail = useRailSlot(seat);
   const card = (
     <div
+      // Marks an open command's card: held type-ahead lands only in here.
+      data-editor-card=""
       className={cx(
         // `shadow-float` is the floating-instrument language `FloatingPanel`
         // already speaks: a card that shares a rail with a panel has to read as

@@ -41,10 +41,11 @@ def thread_schedule_rows(
 ) -> list[ThreadCalloutRow]:
     """Roll *features*' tapped holes up into one row per distinct designation.
 
-    Every ``hole`` feature carrying a ``thread`` contributes one to its
-    designation's quantity; the row order is first appearance in the given
-    (tree-ordered) feature list. A feature list with no tapped hole returns ``[]``,
-    which composes to no block at all — additive, byte-identical to before.
+    Every ``hole`` feature carrying a ``thread`` contributes its drill points
+    (``position`` plus ``extra_positions``) to its designation's quantity; the row order
+    is first appearance in the given (tree-ordered) feature list. A feature list with no
+    tapped hole returns ``[]``, which composes to no block at all — additive,
+    byte-identical to before.
 
     Note this counts FEATURES, not holes-in-the-solid: a tapped hole inside a 6x
     pattern is one feature and reads as quantity 1 here. Pattern instance counting
@@ -65,7 +66,10 @@ def thread_schedule_rows(
             )
         except ThreadUnsupportedError:
             continue
-        counts[thread.designation] = counts.get(thread.designation, 0) + 1
+        # One per drill point: a multi-point Hole is that many tapped holes.
+        counts[thread.designation] = counts.get(thread.designation, 0) + len(
+            params.positions()
+        )
         drills[thread.designation] = thread.tap_drill_diameter_mm
     return [
         ThreadCalloutRow(

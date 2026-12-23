@@ -26,6 +26,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, status
 from loft_plugins import PLUGIN_UPDATE_UNAVAILABLE
+from loft_wire.appearances import BodyAppearance
 from loft_wire.body_names import BodyName
 from loft_wire.features import (
     AuthoredEnvelope,
@@ -503,6 +504,12 @@ def part_body_names(part: db.Part) -> list[BodyName]:
         BodyName.model_validate({**entry, "name": clean_name(str(entry["name"]))})
         for entry in part.body_names or []
     ]
+
+
+def part_appearances(part: db.Part) -> list[BodyAppearance]:
+    """The part's stored body appearances (APPEARANCE), ``[]`` when every body
+    is drawn in the default grey: the one read of ``parts.appearances``."""
+    return [BodyAppearance.model_validate(entry) for entry in part.appearances or []]
 
 
 def evaluation_materials(part: db.Part, sent: SentMembers) -> MaterialAssignment | None:

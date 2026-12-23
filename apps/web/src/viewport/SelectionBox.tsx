@@ -8,10 +8,14 @@
 import { color } from "@loft/design/tokens";
 import { useRef } from "react";
 
+import { useCancelKey } from "../lib/modalGate";
 import { boxMode, normalise, useBoxSelectStore } from "./boxSelect";
 
 export function SelectionBox() {
   const drag = useBoxSelectStore((s) => s.drag);
+  const cancel = useBoxSelectStore((s) => s.cancel);
+  // Escape abandons the box, not the command it is feeding.
+  useCancelKey("drag", cancel, { whileTyping: true });
   const anchor = useRef<HTMLDivElement>(null);
   if (drag === null) return <div ref={anchor} className="hidden" />;
   const host = anchor.current?.parentElement?.getBoundingClientRect();

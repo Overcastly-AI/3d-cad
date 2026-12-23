@@ -18,6 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from loft_wire.appearances import BodyAppearance, BodyAppearanceList
 from loft_wire.body_names import BodyName, BodyNameList
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
 from loft_wire.materials import EMPTY_MATERIAL_ASSIGNMENT, MaterialAssignment
@@ -241,6 +242,14 @@ class PartUpdate(BaseModel):
         "Stud 3'). Omitted/null leaves them untouched; an empty list clears "
         "them. Display metadata only: the recorded evaluate stays current.",
     )
+    appearances: BodyAppearanceList | None = Field(
+        default=None,
+        description="Replace the part's WHOLE set of body appearances "
+        "(APPEARANCE): one finish and colour per body, keyed by the id of the "
+        "feature or plugin member that created it. Omitted/null leaves them "
+        "untouched; an empty list clears them back to the default grey. Display "
+        "metadata only: the recorded evaluate stays current.",
+    )
 
 
 class PartEvaluationRecord(BaseModel):
@@ -311,6 +320,13 @@ class PartResponse(BaseModel):
         "no body was renamed. A rename naming a body the tree no longer makes is "
         "inert.",
     )
+    appearances: list[BodyAppearance] = Field(
+        default_factory=list[BodyAppearance],
+        description="The bodies' appearances (APPEARANCE), one per body, keyed "
+        "by the id of the feature or plugin member that created it. Empty when "
+        "every body is drawn in the default grey. An entry naming a body the "
+        "tree no longer makes is inert.",
+    )
     tree_version: int = Field(
         ge=0,
         description="The part's CURRENT monotonic optimistic-concurrency counter "
@@ -377,6 +393,12 @@ class PartResponse(BaseModel):
     @classmethod
     def _none_renamed(cls, value: object) -> object:
         """A stored NULL is "no body renamed": one shape on the wire."""
+        return [] if value is None else value
+
+    @field_validator("appearances", mode="before")
+    @classmethod
+    def _none_coloured(cls, value: object) -> object:
+        """A stored NULL is "every body in the default grey": one shape."""
         return [] if value is None else value
 
 

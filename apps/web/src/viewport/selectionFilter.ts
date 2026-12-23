@@ -74,7 +74,8 @@ let nextScope = 0;
 
 /**
  * Declare what this armed pick accepts, for as long as it is mounted. `keys`
- * arms X / E (off inside the sketcher, whose letters are its own tools).
+ * arms X / E: off inside the sketcher, whose letters are its own tools, and in
+ * Measure, where the create verbs stay live and E is Extrude.
  */
 export function useSelectionFilterScope(
   accepts: readonly PickKind[] | null,
@@ -104,7 +105,9 @@ export function useSelectionFilterKeys(): void {
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
       return;
     const { scope, toggle } = useSelectionFilterStore.getState();
-    if (scope === null || !scope.keys) return;
+    // One kind shows no bar (`SelectionFilterBar`), so no key may change it:
+    // a filter switched off unseen would read as a dead pick.
+    if (scope === null || !scope.keys || scope.accepts.length < 2) return;
     const key = event.key.toLowerCase();
     const kind = PICK_KINDS.find((k) => FILTER_KEYS[k] === key);
     if (kind === undefined || !scope.accepts.includes(kind)) return;

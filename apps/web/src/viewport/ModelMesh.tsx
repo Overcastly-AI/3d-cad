@@ -9,6 +9,8 @@ import {
 import {
   Box3,
   BufferGeometry,
+  Color,
+  Float32BufferAttribute,
   LineBasicMaterial,
   MeshMatcapMaterial,
   Vector3,
@@ -29,6 +31,13 @@ import { FaceTrace } from "./faceTrace";
 import { bodyView, litFeatureFaces, usePartViewStore } from "./partView";
 import { drawnSurfaceRaycast, hiddenTriangleTest } from "./pickRaycast";
 import { studioMatcap } from "./studioMatcap";
+import { useBodyTintStore } from "./bodyTints";
+import { SectionCap } from "./SectionCap";
+import { useSectionClip, useSectionStore } from "./sectionView";
+
+/** Marks a `color` attribute this component wrote (APPEARANCE), so it only
+ * ever removes its own. */
+const TINTED = "loftAppearanceTints";
 
 /**
  * How the body reads: neutral, pointer-hovered, whole-body selected, or
@@ -154,6 +163,15 @@ export function ModelMesh({
   // the solid stops standing in front of the work. Read through `bodyView`, the
   // same derivation the Bodies row reads, so the eye and the pixels agree.
   const sketchOpen = usePartViewStore((state) => state.sketchOpen);
+  // SECTION VIEW (benchmark 2026-12, item 11): a view state, read here and
+  // nowhere near the tree. Null while it is off or its plane does not resolve.
+  const sectionPlane = useSectionStore((state) =>
+    state.active ? state.resolved : null,
+  );
+  const clip = useSectionClip();
+  // APPEARANCE: each coloured body's matcap multiply, by body key.
+  const tints = useBodyTintStore((state) => state.tints);
+  const gl = useThree((state) => state.gl);
 
   // The selected feature's face set — null unless a non-empty ordinal list
   // arrived (an unloaded overlay / a body-less feature leaves it null).
@@ -234,6 +252,34 @@ export function ModelMesh({
     }
     return drawn;
   }, [totalFaces, bodyFaceState]);
+
+  /**
+   * APPEARANCE: each B-rep face's tint, from its body's appearance. Null when
+   * no drawn body is coloured, so an uncoloured part draws exactly as before.
+   * Without a per-body split only a ONE-body part can be coloured honestly
+   * (the whole mesh is that body); a split that cannot be derived leaves a
+   * multi-body part grey rather than painting the wrong solid.
+   */
+  const faceTints = useMemo<ReadonlyMap<number, string> | null>(() => {
+    if (tints.size === 0 || totalFaces === 0) return null;
+    const out = new Map<number, string>();
+    if (perBodyFaces === null) {
+      const only = partBodies.length === 1 ? partBodies[0] : undefined;
+      const tint = only === undefined ? undefined : tints.get(only.key);
+      if (tint === undefined) return null;
+      for (let ordinal = 0; ordinal < totalFaces; ordinal += 1) {
+        out.set(ordinal, tint);
+      }
+      return out;
+    }
+    partBodies.forEach((body, index) => {
+      const tint = tints.get(body.key);
+      const faces = perBodyFaces[index];
+      if (tint === undefined || faces === undefined) return;
+      for (const face of faces) out.set(face, tint);
+    });
+    return out.size === 0 ? null : out;
+  }, [tints, totalFaces, perBodyFaces, partBodies]);
 
   /**
    * WHERE THE FEATURE EMPHASIS ACTUALLY LANDS — the selected feature's faces
@@ -455,6 +501,90 @@ export function ModelMesh({
     );
     invalidate();
   }, [geometry, featureLitFaces, bodyFaceState, faceHover, invalidate]);
+
+  // APPEARANCE: paint each coloured face's tint into a vertex colour, which
+  // the matcap materials multiply under every highlight tint, so a coloured
+  // body still warms on hover and brasses on select. One attribute, no extra
+  // draw groups. Layout effect for the same reason as the material routing.
+  useLayoutEffect(() => {
+    if (geometry === null) return;
+    const colored = faceTints !== null;
+    if (faceTints !== null) {
+      const position = geometry.getAttribute("position");
+      const colors = new Float32Array(position.count * 3).fill(1);
+      const starts = faceStarts(geometry);
+      const index = geometry.index;
+      const color = new Color();
+      for (const [face, tint] of faceTints) {
+        const from = starts[face];
+        const to = starts[face + 1];
+        if (from === undefined || to === undefined) continue;
+        color.set(tint);
+        for (let k = from; k < to; k += 1) {
+          const vertex = index === null ? k : index.getX(k);
+          colors[vertex * 3] = color.r;
+          colors[vertex * 3 + 1] = color.g;
+          colors[vertex * 3 + 2] = color.b;
+        }
+      }
+      geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+      geometry.userData[TINTED] = true;
+    } else if (geometry.userData[TINTED] === true) {
+      geometry.deleteAttribute("color");
+      delete geometry.userData[TINTED];
+    }
+    for (const material of [
+      baseMaterial,
+      featureMaterial,
+      ghostMaterial,
+      faceHoverMaterial,
+    ]) {
+      if (material.vertexColors !== colored) {
+        material.vertexColors = colored;
+        material.needsUpdate = true;
+      }
+    }
+    invalidate();
+  }, [
+    geometry,
+    faceTints,
+    baseMaterial,
+    featureMaterial,
+    ghostMaterial,
+    faceHoverMaterial,
+    invalidate,
+  ]);
+
+  // SECTION VIEW: every surface and line of the body takes the clip plane.
+  // Local clipping is a renderer switch, on only while a section is.
+  useEffect(() => {
+    const planes = clip === null ? [] : [clip];
+    for (const material of [
+      baseMaterial,
+      featureMaterial,
+      ghostMaterial,
+      hiddenMaterial,
+      faceHoverMaterial,
+      featureEdgeMaterial,
+      ghostEdgeMaterial,
+    ]) {
+      material.clippingPlanes = planes;
+      material.needsUpdate = true;
+    }
+    gl.localClippingEnabled = clip !== null;
+    invalidate();
+  }, [
+    clip,
+    gl,
+    baseMaterial,
+    featureMaterial,
+    ghostMaterial,
+    hiddenMaterial,
+    faceHoverMaterial,
+    featureEdgeMaterial,
+    ghostEdgeMaterial,
+    invalidate,
+  ]);
 
   // Report the highlight + face selection up so the viewport can stamp QA hooks.
   useEffect(() => {
@@ -845,6 +975,7 @@ export function ModelMesh({
               : viewport.modelEdge
           }
           widthPx={viewport.modelEdgeWidthPx}
+          clip={clip}
         />
       ) : null}
       {ghostEdges !== null ? (
@@ -855,6 +986,14 @@ export function ModelMesh({
       ) : null}
       {/* The addressed face, traced on its own boundary (SEL-1). */}
       <FaceTrace geometry={geometry} faceOrdinals={faceHoverOrdinals} />
+      {clip !== null && sectionPlane !== null ? (
+        <SectionCap
+          geometry={geometry}
+          clip={clip}
+          plane={sectionPlane}
+          grouped={bodyStatesActive}
+        />
+      ) : null}
     </group>
   );
 }
