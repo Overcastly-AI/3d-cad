@@ -43,6 +43,7 @@ import {
   bvhRaycastFirst,
   type HiddenTriangleTest,
 } from "./pickBvh";
+import { sectionCapHit } from "./sectionCapHit";
 
 // `HiddenTriangleTest`, `DepthSortedHit` and `nearestDrawnHit` live in
 // `pickBvh.ts`, whose nearest-hit query is DEFINED as `nearestDrawnHit` over
@@ -97,15 +98,26 @@ export function hiddenTriangleTest(
  * possible (PERF-REAL-1). It is the same answer `nearestDrawnHit` gives over
  * `Mesh.raycast`'s full list — `pickBvh.test.ts` holds the two equal — at a
  * cost that no longer grows with the part.
+ *
+ * With a SECTION on, the surface includes the cut face: a ray that enters the
+ * kept half through solid material hits the cap there, a hit that names no
+ * triangle, so nothing behind it is reported. `isUncapped` names the triangles
+ * the cap ignores (a ghosted or hidden body is not capped, `SectionCap.tsx`).
  */
 export function drawnSurfaceRaycast(
   isHidden: HiddenTriangleTest,
+  isUncapped: HiddenTriangleTest = isHidden,
 ): (this: Mesh, raycaster: Raycaster, intersects: Intersection[]) => void {
   return function drawnRaycast(
     this: Mesh,
     raycaster: Raycaster,
     intersects: Intersection[],
   ): void {
+    const cap = sectionCapHit(this, raycaster, isUncapped);
+    if (cap !== null) {
+      intersects.push(cap);
+      return;
+    }
     // `nearestDrawnHit` over every struck triangle, answered by the
     // hierarchy walking near to far instead of by testing the whole part
     // (PERF-REAL-1, `pickBvh.ts`). Same hit, same tie-break.
@@ -150,12 +162,15 @@ export function drawnSurfaceRaycast(
 export function faceColumnRaycast(
   isHidden: HiddenTriangleTest,
   ordinalOf: (faceIndex: number | null | undefined) => number | null,
+  isUncapped: HiddenTriangleTest = isHidden,
 ): (this: Mesh, raycaster: Raycaster, intersects: Intersection[]) => void {
   return function columnRaycast(
     this: Mesh,
     raycaster: Raycaster,
     intersects: Intersection[],
   ): void {
+    // The column stops at a section's cut face: it is solid, and in front.
+    if (sectionCapHit(this, raycaster, isUncapped) !== null) return;
     const struck: Intersection[] = [];
     bvhRaycastAll(this, raycaster, struck);
     struck.sort((a, b) => a.distance - b.distance);
@@ -170,3 +185,9 @@ export function faceColumnRaycast(
     }
   };
 }
+
+/**
+ * "Not pickable", as ONE function. Written inline (`raycast={() => null}`) it
+ * is a new prop on every render, and r3f redraws the scene for a changed prop.
+ */
+export const NO_RAYCAST = (): void => {};

@@ -109,6 +109,7 @@ import { dragDraws, placesPoints, previewEntities } from "../sketch/tools";
 import { AdaptiveGrid } from "./AdaptiveGrid";
 import { usePointerHeld } from "./usePointerHeld";
 import { trackBoxDrag } from "./boxSelect";
+import { NO_RAYCAST } from "./pickRaycast";
 import { awaitingMirrorAxis, mirrorAxisCandidates } from "./mirrorAxis";
 import { entitiesInBox } from "./sketchBox";
 import type { SolvedSketchLayer } from "./solvedSketchLayer";
@@ -1290,9 +1291,6 @@ function DatumHandle({
     />
   );
 }
-
-/** r3f wants a raycast function, and this sheet must never eat a click. */
-const NO_RAYCAST = () => {};
 
 /**
  * LAYOUT BLUING — the dark ground the scribe reads against, laid on the face

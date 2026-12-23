@@ -18,7 +18,11 @@ import {
   occtToSceneTuple,
   type Vec3Tuple,
 } from "../../sketch/plane";
+import { usePartViewStore } from "../../viewport/partView";
+import { visibleSpan } from "../../viewport/sectionSpan";
 import {
+  clearanceOf,
+  middleOffset,
   resolveSectionPlane,
   sectionKey,
   type SectionSource,
@@ -45,7 +49,7 @@ export function useSectionView({
   const userId = useSessionStore((state) => state.user?.id ?? "anonymous");
   const active = useSectionStore((s) => s.active);
   const source = useSectionStore((s) => s.source);
-  const offsetMm = useSectionStore((s) => s.offsetMm);
+  const chosenOffset = useSectionStore((s) => s.offsetMm);
   const flip = useSectionStore((s) => s.flip);
 
   // One user's section of THIS part; leaving the part turns it off for every
@@ -55,27 +59,24 @@ export function useSectionView({
     return () => useSectionStore.getState().setSubject(null);
   }, [userId, partId]);
 
-  const settings = useMemo(
-    () => ({ source, offsetMm, flip }),
-    [source, offsetMm, flip],
-  );
-  const plane = useMemo(
-    () => resolveSectionPlane(settings, datums),
-    [settings, datums],
-  );
-  useEffect(() => {
-    useSectionStore.getState().setResolved(plane);
-  }, [plane]);
-
   // The offsets where the UNOFFSET plane enters and leaves the body's box:
   // the slider's ends, so dragging it sweeps the cut through the part.
+  // With a body switched off it is the drawn ones that are swept: the kernel's
+  // box covers the whole part.
+  const drawnMesh = usePartViewStore((s) => s.pickGeometry);
+  const undrawn = usePartViewStore((s) => s.pickUncappedFaces);
   const sweepMm = useMemo<readonly [number, number] | null>(() => {
     const box = bodyProperties?.bounding_box;
     const base = resolveSectionPlane(
       { source, offsetMm: 0, flip: false },
       datums,
     );
-    if (box === undefined || base === null) return null;
+    if (base === null) return null;
+    if (drawnMesh !== null && undrawn.size > 0) {
+      const span = visibleSpan(drawnMesh, undrawn, base);
+      if (span !== null) return span;
+    }
+    if (box === undefined) return null;
     let lo = Infinity;
     let hi = -Infinity;
     for (const x of [box.min.x, box.max.x]) {
@@ -92,7 +93,26 @@ export function useSectionView({
       }
     }
     return Number.isFinite(lo) && Number.isFinite(hi) ? [lo, hi] : null;
-  }, [bodyProperties, source, datums]);
+  }, [bodyProperties, source, datums, drawnMesh, undrawn]);
+
+  // An unplaced plane opens through the middle of what is drawn, then stays
+  // where it was put: hiding a body later must not slide the cut.
+  const offsetMm =
+    chosenOffset ?? (sweepMm === null ? 0 : middleOffset(sweepMm));
+  useEffect(() => {
+    if (active && chosenOffset === null && sweepMm !== null)
+      useSectionStore.getState().setOffset(middleOffset(sweepMm));
+  }, [active, chosenOffset, sweepMm]);
+
+  const plane = useMemo(() => {
+    const resolved = resolveSectionPlane({ source, offsetMm, flip }, datums);
+    return resolved === null
+      ? null
+      : { ...resolved, clearance: clearanceOf(sweepMm) };
+  }, [source, offsetMm, flip, datums, sweepMm]);
+  useEffect(() => {
+    useSectionStore.getState().setResolved(plane);
+  }, [plane]);
 
   // The face pick: the planar faces of the drawn body, from the same overlay
   // request every pick shares (one cache entry, faces match the mesh).

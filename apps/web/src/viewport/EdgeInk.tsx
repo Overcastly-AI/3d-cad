@@ -18,6 +18,7 @@ import {
   LineSegments2,
   LineSegmentsGeometry,
 } from "three-stdlib";
+import { NO_RAYCAST } from "./pickRaycast";
 
 export interface EdgeInkProps {
   /** A `LineSegments`-style geometry: position pairs, one per segment. */
@@ -37,7 +38,8 @@ export function EdgeInk({
   opacity = 1,
   clip = null,
 }: EdgeInkProps) {
-  const size = useThree((s) => s.size);
+  const width = useThree((s) => s.size.width);
+  const height = useThree((s) => s.size.height);
   const invalidate = useThree((s) => s.invalidate);
   const material = useMemo(
     () => new LineMaterial({ toneMapped: false, worldUnits: false }),
@@ -56,10 +58,9 @@ export function EdgeInk({
     material.transparent = opacity < 1;
     material.opacity = opacity;
     material.depthWrite = opacity >= 1;
-    material.resolution.set(size.width, size.height);
-    material.needsUpdate = true;
+    material.resolution.set(width, height);
     invalidate();
-  }, [material, color, widthPx, opacity, size, invalidate]);
+  }, [material, color, widthPx, opacity, width, height, invalidate]);
 
   useEffect(() => {
     material.clippingPlanes = clip === null ? null : [clip];
@@ -77,5 +78,5 @@ export function EdgeInk({
 
   // Not pickable: the pick overlays own the hit-test, and a raycast against
   // thousands of quads per pointer move would be pure cost.
-  return <primitive object={line} raycast={() => null} />;
+  return <primitive object={line} raycast={NO_RAYCAST} />;
 }

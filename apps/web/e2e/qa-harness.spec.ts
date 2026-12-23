@@ -990,6 +990,38 @@ test.describe("harness: the render clock (support.ts + Viewport RenderProbe)", (
   }
 
   /**
+   * Run `work` with the scene moving under it FROM START TO END: the drag
+   * begins first and keeps going until `work` returns. Starting both at once
+   * overlapped only by luck once orbit inertia went: ten frames of a still
+   * page pass in ~160 ms, before the drag's first move is even delivered, and
+   * the coasting tail that used to cover for it is gone.
+   */
+  async function whileOrbiting<T>(
+    page: Page,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const box = await page
+      .locator('[data-testid="viewport"] canvas')
+      .first()
+      .boundingBox();
+    if (box === null) throw new Error("no viewport canvas to orbit");
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 6, cy + 2);
+    let done = false;
+    const result = work().finally(() => {
+      done = true;
+    });
+    for (let i = 0; !done; i += 1) {
+      await page.mouse.move(cx + 60 * Math.sin(i / 5), cy + 2);
+    }
+    await page.mouse.up();
+    return result;
+  }
+
+  /**
    * The render clock read from OUTSIDE the code under test (REV-1(c)).
    *
    * `window.__loftRenderTick` is the product's own cumulative counter, and it
@@ -1115,6 +1147,49 @@ test.describe("harness: the render clock (support.ts + Viewport RenderProbe)", (
       }
     }
   }
+
+  test("a query that answers late re-renders the page, not the settled scene", async ({
+    page,
+  }) => {
+    // The deterministic form of a race the next test lost: a request still in
+    // flight when the orbit ended answered inside the quiet window, React
+    // re-rendered the page, and the scene was drawn twice for it (r3f set an
+    // unchanged size, and the view cube got new handlers). See `SteadySize`.
+    test.setTimeout(240_000);
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, "Late answer");
+    await seedCube(page, token, part.id);
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = false;
+    await page.route("**/api/v1/plugins", async (route) => {
+      asked = true;
+      await held;
+      await route.continue();
+    });
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("body-inspector")).toBeVisible({
+      timeout: 60_000,
+    });
+    await expect
+      .poll(() => distinctCanvasColors(page), { timeout: 30_000 })
+      .toBeGreaterThan(24);
+    await waitForQuiet(page);
+    expect(asked, "the page must have asked for the held query").toBe(true);
+
+    const before = await readRenderTick(page);
+    const answered = page.waitForResponse("**/api/v1/plugins");
+    release();
+    await (await answered).finished();
+    const after = await measureWindow(page, 2_000);
+    expect(after.frames).toBeGreaterThan(5);
+    expect(
+      (await readRenderTick(page)) - before,
+      "renders of a settled scene after an answer that changed nothing in it",
+    ).toBe(0);
+  });
 
   test("it counts RENDERS not animation frames, and reports what it achieved", async ({
     page,
@@ -1284,16 +1359,14 @@ test.describe("harness: the render clock (support.ts + Viewport RenderProbe)", (
     // Collected CONCURRENTLY with an orbit, because the probe is a 10-frame
     // window taken NOW: on a settled scene the honest answer is 0 (asserted
     // above), so the only frame that can falsify a broken collector is one
-    // where the scene is demonstrably rendering. Polled rather than asserted
-    // once — the orbit and the probe window are two independent clocks under
-    // software GL, and their overlap is not guaranteed on a contended runner.
+    // where the scene is demonstrably rendering. `whileOrbiting` guarantees
+    // the overlap; the poll is for a contended runner's odd stalled window.
     await expect
       .poll(
         async () => {
-          const [collected] = await Promise.all([
+          const collected = await whileOrbiting(page, () =>
             collectViewportDiagnostics(page),
-            orbit(page),
-          ]);
+          );
           return collected.diagnostics.rendersInProbeWindow ?? -1;
         },
         {
@@ -1308,7 +1381,7 @@ test.describe("harness: the render clock (support.ts + Viewport RenderProbe)", (
     // constant: the SAME instrument over a moving window reports movement. A
     // render probe that stopped incrementing, or a helper that returned 0
     // unconditionally, would have read as perfect health up there.
-    const [busy] = await Promise.all([measureWindow(page, 700), orbit(page)]);
+    const busy = await whileOrbiting(page, () => measureWindow(page, 700));
     expect(
       busy.tickDelta,
       `the same window must move while the scene orbits: ${JSON.stringify(busy)}`,

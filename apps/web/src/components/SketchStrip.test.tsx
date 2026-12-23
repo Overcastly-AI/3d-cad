@@ -418,20 +418,29 @@ describe("the constraint catalogue lists the whole vocabulary", () => {
     "fixed",
   ] as const;
 
-  function openEveryGroup(): void {
+  /**
+   * A verb's catalogue row, opening the group that holds it. One menu is open
+   * at a time: focus moving to the next trigger closes the last.
+   */
+  function catalogueRow(action: string): HTMLElement | null {
+    const find = () => screen.queryByTestId(`constraint-${action}`);
+    if (find() !== null) return find();
     for (const group of ["geometric", "dimensional", "relational"]) {
-      fireEvent.click(screen.getByTestId(`constraint-group-${group}`));
+      const trigger = screen.getByTestId(`constraint-group-${group}`);
+      if (trigger.getAttribute("aria-expanded") !== "true")
+        fireEvent.click(trigger);
+      if (find() !== null) return find();
     }
+    return null;
   }
 
   it("offers a row for every verb the keyboard can fire", () => {
     drawUnsavedRectangle();
     render(<SketchStrip onSave={vi.fn()} saving={false} saveError={null} />);
-    openEveryGroup();
 
     for (const action of VOCABULARY) {
       expect(
-        screen.queryByTestId(`constraint-${action}`),
+        catalogueRow(action),
         `${action} has no catalogue row — it is keyboard-only`,
       ).not.toBeNull();
     }
@@ -441,24 +450,23 @@ describe("the constraint catalogue lists the whole vocabulary", () => {
     drawUnsavedRectangle();
     useSketchStore.getState().clearSelection();
     render(<SketchStrip onSave={vi.fn()} saving={false} saveError={null} />);
-    openEveryGroup();
 
     // The rail is empty here by construction, so these lines are the ONLY
     // thing in the product that can teach the pick shape for these verbs.
     expect(screen.queryAllByTestId(/^verb-hint-/)).toHaveLength(0);
-    expect(screen.getByTestId("constraint-angle")).toHaveAttribute(
+    expect(catalogueRow("angle")).toHaveAttribute(
       "aria-label",
       expect.stringContaining("needs 2 non-parallel lines"),
     );
-    expect(screen.getByTestId("constraint-midpoint")).toHaveAttribute(
+    expect(catalogueRow("midpoint")).toHaveAttribute(
       "aria-label",
       expect.stringContaining("needs a point + a line"),
     );
-    expect(screen.getByTestId("constraint-collinear")).toHaveAttribute(
+    expect(catalogueRow("collinear")).toHaveAttribute(
       "aria-label",
       expect.stringContaining("needs 2 lines"),
     );
-    expect(screen.getByTestId("constraint-diameter")).toHaveAttribute(
+    expect(catalogueRow("diameter")).toHaveAttribute(
       "aria-label",
       expect.stringContaining("needs a circle/arc"),
     );
@@ -474,25 +482,19 @@ describe("the constraint catalogue lists the whole vocabulary", () => {
     store.clearSelection();
     store.selectAt({ x: 20, y: 0 }, 1); // the rectangle's bottom edge
     render(<SketchStrip onSave={vi.fn()} saving={false} saveError={null} />);
-    openEveryGroup();
 
     // One line: D dimensions it, and an angle needs a second line.
-    expect(screen.getByTestId("constraint-distance")).toHaveAttribute(
-      "data-available",
-      "true",
-    );
-    expect(screen.getByTestId("constraint-angle")).toHaveAttribute(
-      "data-available",
-      "false",
-    );
+    expect(catalogueRow("distance")).toHaveAttribute("data-available", "true");
+    expect(catalogueRow("angle")).toHaveAttribute("data-available", "false");
     const offers = screen.getAllByTestId(/^verb-hint-/);
     expect(offers.length).toBeGreaterThan(0);
     for (const offer of offers) {
-      const action = offer
-        .getAttribute("data-testid")
-        ?.replace("verb-hint-", "");
+      const action = (offer.getAttribute("data-testid") ?? "").replace(
+        "verb-hint-",
+        "",
+      );
       expect(
-        screen.getByTestId(`constraint-${action}`),
+        catalogueRow(action),
         `the rail offered ${action}; the catalogue must call it live`,
       ).toHaveAttribute("data-available", "true");
     }
@@ -501,13 +503,12 @@ describe("the constraint catalogue lists the whole vocabulary", () => {
   it("names the two-lines form of Symmetric, which REACH-1 made real", () => {
     drawUnsavedRectangle();
     render(<SketchStrip onSave={vi.fn()} saving={false} saveError={null} />);
-    openEveryGroup();
     // The caption promised only "two points about a line" long after
     // `applyConstraintAction` had learned two lines plus a centerline — a
     // catalogue steering people away from a selection the verb accepts.
-    expect(
-      screen.getByTestId("constraint-symmetric").getAttribute("aria-label"),
-    ).toMatch(/two lines about a selected centerline/i);
+    expect(catalogueRow("symmetric")?.getAttribute("aria-label")).toMatch(
+      /two lines about a selected centerline/i,
+    );
   });
 });
 

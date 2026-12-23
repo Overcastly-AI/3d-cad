@@ -70,9 +70,13 @@ export function usePickSurfaceTarget(
   const partGeometry = usePartViewStore((state) => state.pickGeometry);
   const partHiddenFaces = usePartViewStore((state) => state.pickHiddenFaces);
   const ownGeometry = geometry !== undefined;
+  const partUncappedFaces = usePartViewStore(
+    (state) => state.pickUncappedFaces,
+  );
   const target = (ownGeometry ? geometry : partGeometry) ?? null;
   const hidden =
     hiddenFaces ?? (ownGeometry ? NO_HIDDEN_FACES : partHiddenFaces);
+  const uncapped = ownGeometry ? hidden : partUncappedFaces;
 
   const ordinalAt = useCallback(
     (faceIndex: number | null | undefined): number | null => {
@@ -83,13 +87,13 @@ export function usePickSurfaceTarget(
     [target],
   );
 
-  const raycast = useMemo(
-    () =>
-      column
-        ? faceColumnRaycast(hiddenTriangleTest(target, hidden), ordinalAt)
-        : drawnSurfaceRaycast(hiddenTriangleTest(target, hidden)),
-    [target, hidden, column, ordinalAt],
-  );
+  const raycast = useMemo(() => {
+    const isHidden = hiddenTriangleTest(target, hidden);
+    const isUncapped = hiddenTriangleTest(target, uncapped);
+    return column
+      ? faceColumnRaycast(isHidden, ordinalAt, isUncapped)
+      : drawnSurfaceRaycast(isHidden, isUncapped);
+  }, [target, hidden, uncapped, column, ordinalAt]);
 
   return useMemo(
     () => ({ geometry: target, ordinalAt, raycast }),
