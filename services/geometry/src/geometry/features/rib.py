@@ -7,34 +7,40 @@ The geometry is :mod:`geometry.kernel.rib`; the semantics are
 
 # pyright: reportPrivateUsage=false
 
-from loft_wire.features import EvaluatedFeatureInput, FeatureError, RibFeature
+from collections.abc import Callable, Sequence
+
+from build123d import Plane
+from loft_wire.features import (
+    EvaluatedFeatureInput,
+    FeatureError,
+    RibFeature,
+    RibParamsV1,
+)
+from loft_wire.sketch import SketchEntity
 
 from geometry.features.datum_sketch import _resolve_solved_profile
 from geometry.features.state import EvaluationState
-from geometry.kernel import BooleanError, DisjointAddError
+from geometry.kernel import BooleanError, DisjointAddError, MeasuredBody
 from geometry.kernel.naming import face_name
-from geometry.kernel.rib import RibError, RibSpec, build_rib, join_rib
+from geometry.kernel.rib import RibError, RibSpec, RibTool, build_rib, join_rib
+from geometry.kernel.types import BodyShape
 
 
-def _evaluate_rib(
-    item: EvaluatedFeatureInput, state: EvaluationState
-) -> FeatureError | None:
-    """Grow the sketch's open lines to the active body and fuse them in.
+def grow_rib(
+    plane: Plane,
+    entities: Sequence[SketchEntity],
+    params: RibParamsV1,
+    body: BodyShape | None,
+    volume: Callable[[], float],
+) -> tuple[RibTool, MeasuredBody] | FeatureError:
+    """The rib *params* describes and *body* with it joined, or the refusal.
 
-    The active body is only replaced on success. Face names: a rib's top is
-    ``top:<line id>`` and its two flanks ``back`` / ``front``; a web's flanks
-    are ``left:<line id>`` / ``right:<line id>`` under one ``top``.
+    The one road to a rib: the feature and its live preview
+    (:mod:`geometry.rib_preview`) both take it, so a preview cannot show a rib
+    the feature would refuse. *volume* is the body's volume, asked only once a
+    rib exists.
     """
-    feature = item.feature
-    assert isinstance(feature, RibFeature), "registry dispatches on type='rib'"
-    params = feature.params
-    resolved = _resolve_solved_profile(params.profile, state)
-    if isinstance(resolved, FeatureError):
-        return resolved
-    plane, solved = resolved
-    body = state.active_body
-    body_id = state.active_body_id
-    if body is None or body_id is None:
+    if body is None:
         return FeatureError(
             code="no_prior_body",
             message=(
@@ -50,8 +56,8 @@ def _evaluate_rib(
         flip=params.flip,
     )
     try:
-        tool = build_rib(plane, solved.entities, spec, body)
-        joined = join_rib(body, tool.solids, state.body_volume(body_id))
+        tool = build_rib(plane, entities, spec, body)
+        return tool, join_rib(body, tool.solids, volume())
     except RibError as exc:
         return FeatureError(
             code=exc.code,
@@ -72,6 +78,35 @@ def _evaluate_rib(
         )
     except BooleanError as exc:
         return FeatureError(code="boolean_failed", message=str(exc))
+
+
+def _evaluate_rib(
+    item: EvaluatedFeatureInput, state: EvaluationState
+) -> FeatureError | None:
+    """Grow the sketch's open lines to the active body and fuse them in.
+
+    The active body is only replaced on success. Face names: a rib's top is
+    ``top:<line id>`` and its two flanks ``back`` / ``front``; a web's flanks
+    are ``left:<line id>`` / ``right:<line id>`` under one ``top``.
+    """
+    feature = item.feature
+    assert isinstance(feature, RibFeature), "registry dispatches on type='rib'"
+    params = feature.params
+    resolved = _resolve_solved_profile(params.profile, state)
+    if isinstance(resolved, FeatureError):
+        return resolved
+    plane, solved = resolved
+    body_id = state.active_body_id
+    grown = grow_rib(
+        plane,
+        solved.entities,
+        params,
+        state.active_body,
+        lambda: 0.0 if body_id is None else state.body_volume(body_id),
+    )
+    if isinstance(grown, FeatureError):
+        return grown
+    tool, joined = grown
     generated = [
         (face, None if label is None else face_name(item.id, label))
         for face, label in tool.labels
