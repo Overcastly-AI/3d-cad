@@ -4696,3 +4696,47 @@ the edges it found, and is resolved again on every rebuild
   a rule acts on the active body; a feature rule needs the provenance pass,
   refused past `MAX_PROVENANCE_FACES` with `edge_rule_unavailable`; a face
   side takes planar faces only.
+
+## 33. Rib and Web (RIB-WEB, benchmark 2026-12 enclosure step 8)
+
+One feature, `rib`, with two directions, as SolidWorks' Rib has them and
+Fusion 360 splits them into two commands: `parallel` (Fusion's Rib) grows in
+the sketch's plane and is thick across it; `normal` (Fusion's Web) grows along
+the sketch's normal and is thick within it. The input is every non-construction
+curve of one sketch; projected curves count only when nothing else is drawn.
+Code: `geometry.kernel.rib`.
+
+- **To Next is a boolean, not a search for walls.** The line is extended past
+  the body, swept into a slab past the body, and cut by the body
+  (`BRepAlgoAPI_Cut`, with its history). The pieces that own a face lying on
+  the drawn line are the rib. So drafted walls, a rounded floor and a skew line
+  need no case of their own: the rib meets them exactly because they are what
+  cut it. A kept piece that still owns a face of the slab's far limit ran past
+  the body, and the feature is refused.
+- **Ends.** A web's end runs on along its tangent to the first wall or the
+  first other web of the feature, whichever is nearer, and only where it
+  carries on a piece already kept, so it cannot appear in the next compartment.
+  Corners are mitred; crossings and branches merge.
+- **Which way it grows** is read from the geometry, never from the order the
+  line was drawn in: a chain is taken towards sketch +x (+y when upright), a
+  rib grows to its right (sketch -y for a level line), a web against the
+  sketch's normal. `flip` reverses. `one_side` is the sketch normal's side of a
+  rib and the left (+y) side of a web.
+- **Refusals** (the body is left as it was): `rib_line_closed`,
+  `rib_line_unsupported`, `rib_ends_open` (an end or the depth runs past the
+  body), `rib_misses_body`, `rib_no_room`, `no_prior_body`.
+- **The join is checked.** The fused volume must be body + rib. The fast
+  integrator is off by about 1 mm^3 on bodies with B-spline blends, so a miss
+  is asked again with the exact one before it is refused.
+- **Names**: a rib has `top:<line>`, `back:<key>`, `front:<key>`; a web has
+  one `top` and `left:<line>` / `right:<line>`; a fixed depth adds `bottom`.
+  The trimmed rib is recorded as the feature's `fuse` tool, so a pattern or a
+  mirror repeats it as built (it does not re-grow at the copy).
+- **Preview.** `POST /rib-preview` runs the feature's own `grow_rib` on the
+  body before it and returns the mesh, edges, volume or typed refusal, so the
+  dialog cannot show a rib that Create would refuse. It meshes a copy: the
+  trimmed rib shares faces with the cached body.
+- **Oracle.** 150 random webs and 120 random ribs in drafted, rounded cavities
+  matched `cavity & strip`, which never asks where a wall is. Goldens:
+  `rib-gusset-round-root-bracket-60x40x50-t4`,
+  `web-3-lines-drafted-round-floor-tray-100x60x30-t1.5` (closed forms).

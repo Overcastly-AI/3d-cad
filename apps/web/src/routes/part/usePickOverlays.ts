@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchPartOverlay } from "../../api/measure";
 import { useEdgePickStore } from "../../features/edgePickStore";
 import { useEdgePreview } from "./useEdgePreview";
+import { useRibPreview } from "./useRibPreview";
 import { useSketchStore } from "../../sketch/store";
 import { useFacePickStore } from "../../features/facePickStore";
 import { preselectedFaces, usePreselectStore } from "../../features/preselect";
@@ -251,6 +252,8 @@ export function usePickOverlays({
   // The fillet/chamfer edge preview (FILLET-RULES): what the open dialog's
   // selector takes, from the same body its edge picks come from.
   useEdgePreview(partId, treeVersion, editingFeatureId);
+  // The rib the open Rib editor would build (RIB-WEB).
+  useRibPreview(partId, treeVersion, editingFeatureId);
 
   const edgePicking = useEdgePickStore((s) => s.active && s.picking);
   const edgePurpose = useEdgePickStore((s) => s.purpose);

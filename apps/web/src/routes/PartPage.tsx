@@ -314,8 +314,14 @@ export function PartPage() {
     part,
     datumById,
   });
-  const { features, sketchProfiles, closedProfiles, bodies, specFromPlaneRef } =
-    featureCatalog;
+  const {
+    hasOpenSketch,
+    features,
+    sketchProfiles,
+    closedProfiles,
+    bodies,
+    specFromPlaneRef,
+  } = featureCatalog;
   const editorSeat = useEditorSeat({ setEditorState, features });
   const editorFormulas = useEditorFormulas({
     partId,
@@ -517,6 +523,7 @@ export function PartPage() {
     openCreateDraft,
     openCreateHole,
     openCreateMirror,
+    openCreateRib,
     openScopedVerb,
   } = featureOpeners;
   const flatPatternExport = useFlatPatternExport({
@@ -952,6 +959,7 @@ export function PartPage() {
             canSweep,
             canLoft,
             bodyCount: bodies.length,
+            rib: { ready: hasVerbBody && hasOpenSketch, run: openCreateRib },
             openers: {
               sketch: startSketch,
               extrude: openCreateExtrude,
@@ -985,6 +993,8 @@ export function PartPage() {
       canSweep,
       canLoft,
       bodies.length,
+      hasOpenSketch,
+      openCreateRib,
       startSketch,
       openCreateExtrude,
       openCreateRevolve,
