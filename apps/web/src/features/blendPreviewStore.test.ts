@@ -8,7 +8,11 @@ import {
   useBlendPreviewStore,
 } from "./blendPreviewStore";
 
-const SHOWN: BlendPreviewShown = { glb: new ArrayBuffer(4), faces: new Map() };
+const SHOWN: BlendPreviewShown = {
+  partId: "a",
+  glb: new ArrayBuffer(4),
+  faces: new Map(),
+};
 const store = () => useBlendPreviewStore.getState();
 
 beforeEach(() => {
@@ -41,7 +45,7 @@ describe("blendPreviewStore", () => {
 
   it("holds a saved preview until the rebuilt body is drawn", () => {
     store().show(SHOWN);
-    store().land();
+    store().land("a");
     store().clear(); // the dialog closed
     expect(store().shown).toBe(SHOWN);
     store().rebuilt();
@@ -53,9 +57,15 @@ describe("blendPreviewStore", () => {
   it("does not hold a preview of some other value than was saved", () => {
     store().show(SHOWN);
     store().setUpdating();
-    store().land();
+    store().land("a");
     store().clear();
     expect(store().shown).toBeNull();
+  });
+
+  it("does not hold another part's preview", () => {
+    store().show(SHOWN);
+    store().land("b");
+    expect(store().landing).toBeNull();
   });
 
   it("remembers the Preview box for the session", async () => {

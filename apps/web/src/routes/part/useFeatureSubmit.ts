@@ -207,7 +207,7 @@ export function useFeatureSubmit({
           usePreselectStore.getState().settle();
           // A shaded fillet/chamfer preview of what was just saved stays up
           // until the rebuilt body is drawn.
-          useBlendPreviewStore.getState().land();
+          useBlendPreviewStore.getState().land(partId);
           setEditor(null);
           await refreshTreeAndBody();
         } catch (error) {

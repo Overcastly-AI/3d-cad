@@ -1407,6 +1407,12 @@ export interface components {
              */
             faces?: components["schemas"]["BlendPreviewFace"][];
             /**
+             * Fail Together
+             * @description Each of ``failed_edges`` builds alone at ``size_mm``; they fail as a set
+             * @default false
+             */
+            fail_together: boolean;
+            /**
              * Failed Edges
              * @description When the kernel can tell: the edges that fail, as ``PreviewEdge.index`` of the same tree and selector
              */
@@ -1417,11 +1423,12 @@ export interface components {
              */
             mesh_glb_id?: string | null;
             /**
-             * Too Large
-             * @description ``error`` is that ``size_mm`` does not fit beside a picked edge, so a smaller one may build
-             * @default false
+             * Size Fit
+             * @description Whether ``size_mm`` is why the blend fails: ``too_large`` (the same edges build at a small size), ``unsure`` (the kernel gave no reason), or ``unrelated`` (``error`` says another one)
+             * @default unrelated
+             * @enum {string}
              */
-            too_large: boolean;
+            size_fit: "too_large" | "unsure" | "unrelated";
         };
         /**
          * BodyAppearance

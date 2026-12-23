@@ -57,13 +57,14 @@ class ChamferError(RuntimeError):
 
 
 class ChamferSizeError(ChamferError):
-    """The chamfer does not fit the faces beside a picked edge: OCCT could not build
-    it, or built it by merging or severing a lump."""
+    """OCCT could not build the chamfer and gave no reason, or built it by merging or
+    severing a lump. Usually the distance does not fit the faces beside an edge, but
+    an edge no distance fits (a cylinder's seam) ends here too, hence "may"."""
 
     def __init__(self, distance_mm: float) -> None:
         super().__init__(
-            f"The {distance_mm:g} mm distance does not fit next to a picked edge. "
-            "Try a smaller distance."
+            f"The {distance_mm:g} mm distance may not fit next to a picked edge. "
+            "Try a smaller distance or other edges."
         )
 
 

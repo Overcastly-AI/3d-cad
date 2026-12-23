@@ -19,7 +19,11 @@ import {
   type BlendPreviewResult,
   fetchBlendPreview,
 } from "../../api/blendPreview";
-import { busyBackoffMs, GeometryBusyError } from "../../api/geometryBusy";
+import {
+  busyBackoffMs,
+  GeometryBusyError,
+  PREVIEW_NO_ANSWER_TRIES,
+} from "../../api/geometryBusy";
 import { fetchEvaluationRequest } from "../../api/measure";
 import { fetchBodyMesh, MeshNotFoundError } from "../../api/mesh";
 import { useBlendPreviewStore } from "../../features/blendPreviewStore";
@@ -67,17 +71,22 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 /**
  * `ask`, again and again while the server is too busy to answer: that says
  * nothing about the fillet, so the dialog says "busy" and the last good
- * preview stays. Ends with the draft it is for (`signal`).
+ * preview stays. Ends with the draft it is for (`signal`), or when the server
+ * keeps running out of time on it.
  */
 async function whenFree<T>(
   ask: () => Promise<T>,
   signal: AbortSignal,
 ): Promise<T> {
+  let noAnswers = 0;
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await ask();
     } catch (error) {
       if (!(error instanceof GeometryBusyError) || signal.aborted) throw error;
+      if (error.noAnswer && (noAnswers += 1) >= PREVIEW_NO_ANSWER_TRIES) {
+        throw error;
+      }
       useBlendPreviewStore.getState().setBusy();
       await pause(busyBackoffMs(attempt, error), signal);
     }
@@ -166,12 +175,14 @@ export function useBlendPreview(
           const faces = new Map(
             (answer.faces ?? []).map((face) => [face.index, face.corner]),
           );
-          preview.getState().show({ glb, faces });
+          preview.getState().show({ partId, glb, faces });
         } else {
           preview.getState().fail({
             message: answer.error ?? "The result could not be previewed.",
             edges: answer.failed_edges ?? [],
-            ...(answer.too_large ? { tooLargeMm: draft.sizeMm } : {}),
+            sizeMm: draft.sizeMm,
+            sizeFit: answer.size_fit,
+            together: answer.fail_together,
           });
         }
       },
@@ -240,6 +251,9 @@ export function useBlendPreview(
     );
     return () => clearTimeout(timer);
   }, [landing]);
+  // ... and it stands in for THIS part only: leaving it ends the hold, whose
+  // timers go with this hook. A new tree version does not; that is the wait.
+  useEffect(() => () => useBlendPreviewStore.getState().landed(), [partId]);
   // Undefined while the new version evaluates: that is the wait, not its end.
   useEffect(() => {
     if (evaluatedVersion !== undefined && evaluatedVersion === treeVersion) {

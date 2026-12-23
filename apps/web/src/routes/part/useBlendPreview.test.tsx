@@ -47,7 +47,8 @@ beforeEach(() => {
     mesh_glb_id: "mesh",
     faces: [{ index: 6, corner: "convex" }],
     failed_edges: [],
-    too_large: false,
+    size_fit: "unrelated",
+    fail_together: false,
   });
   const client = new QueryClient();
   view = renderHook(
@@ -96,7 +97,8 @@ describe("useBlendPreview", () => {
       faces: [],
       error: "too large",
       failed_edges: [4],
-      too_large: true,
+      size_fit: "too_large",
+      fail_together: false,
     });
     store().setSize(30);
     await settle(PREVIEW_QUIET_MS + 10);
@@ -104,7 +106,9 @@ describe("useBlendPreview", () => {
     expect(store().failure).toEqual({
       message: "too large",
       edges: [4],
-      tooLargeMm: 30,
+      sizeMm: 30,
+      sizeFit: "too_large",
+      together: false,
     });
   });
 
@@ -158,7 +162,7 @@ describe("useBlendPreview", () => {
   it("holds a saved preview through a slow rebuild", async () => {
     store().setSize(2);
     await settle(PREVIEW_QUIET_MS + 10);
-    store().land();
+    store().land("part");
     store().setSize(null);
     act(() => view.rerender({ tree: 2, evaluated: undefined }));
     await settle(10_000);
@@ -168,5 +172,23 @@ describe("useBlendPreview", () => {
     expect(store().landing).toBe("rebuilt");
     await settle(2_100);
     expect(store().shown).toBeNull();
+  });
+
+  it("gives up a preview the server never answers, after two tries", async () => {
+    const slow = () => new GeometryBusyError("takes too long", 0, true);
+    ask
+      .mockRejectedValueOnce(new GeometryBusyError("at capacity", 0))
+      .mockRejectedValue(slow());
+    store().setSize(2);
+    await settle(PREVIEW_QUIET_MS + 10);
+    await settle(1_100);
+    expect(store().busy).toBe(true);
+    await settle(120_000);
+    expect(ask).toHaveBeenCalledTimes(3); // the refusal does not count
+    expect(store().busy).toBe(false);
+    expect(store().failure?.message).toBe("takes too long");
+    store().setSize(3); // another size is another question
+    await settle(PREVIEW_QUIET_MS + 10);
+    expect(ask).toHaveBeenCalledTimes(4);
   });
 });

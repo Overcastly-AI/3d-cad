@@ -1155,6 +1155,7 @@ export function PartPage() {
           <ChromeRailProvider>
             <Viewport
               glb={body.data}
+              partId={partId}
               // Undefined until the part is READ (an empty part has no
               // evaluation): Fit latches what the part opened on.
               sketchLayers={

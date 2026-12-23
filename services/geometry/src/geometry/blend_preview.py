@@ -19,7 +19,8 @@ same mesh. See :mod:`loft_wire.edge_preview` for the contract.
 
 import time
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 
 from build123d import Edge, Face
 from loft_wire.edge_preview import (
@@ -27,6 +28,7 @@ from loft_wire.edge_preview import (
     BlendPreviewFace,
     BlendPreviewRequest,
     BlendPreviewResult,
+    BlendSizeFit,
 )
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedMapOfShape
@@ -65,6 +67,10 @@ from geometry.mesh_store import store_mesh_glb
 #: rebuilds the selection chain by chain (~30-100 ms each on a small part), and
 #: an answer without a culprit now beats one with it much later.
 DIAGNOSE_SECONDS = 2.5
+
+#: A size any roundable edge takes: edges that fail at the size asked for and
+#: build at this one (or a tenth of the ask, if smaller) fail for their size.
+PROBE_SIZE_MM = 0.1
 
 
 def evaluate_blend_preview(request: BlendPreviewRequest) -> BlendPreviewResult:
@@ -105,10 +111,15 @@ def _build(
     except (FilletTimeoutError, ChamferTimeoutError) as exc:
         return BlendPreviewResult(error=str(exc))
     except (FilletError, ChamferError) as exc:
+        why = _diagnose(body, chosen, request)
+        size_fit: BlendSizeFit = "unrelated"
+        if isinstance(exc, FilletSizeError | ChamferSizeError):
+            size_fit = "too_large" if why.size_known else "unsure"
         return BlendPreviewResult(
             error=str(exc),
-            too_large=isinstance(exc, FilletSizeError | ChamferSizeError),
-            failed_edges=_failing_edges(body, chosen, request),
+            size_fit=size_fit,
+            fail_together=why.together,
+            failed_edges=why.edges,
         )
     worked_on = body if history.worked_on is None else history.worked_on
     if not new_geometry_is_valid(blended, [worked_on]):
@@ -156,51 +167,91 @@ def _blend(
     edges: list[Edge],
     request: BlendPreviewRequest,
     history: OpHistory | None = None,
+    *,
+    size_mm: float | None = None,
 ) -> BodyShape:
     build = chamfer_body if request.chamfer else fillet_body
-    return build(body, edges, request.size_mm, history=history)
+    size = request.size_mm if size_mm is None else size_mm
+    return build(body, edges, size, history=history)
 
 
-def _failing_edges(
+@dataclass
+class _Diagnosis:
+    """Why a blend failed, as far as :data:`DIAGNOSE_SECONDS` could tell."""
+
+    #: ``body.edges()`` positions of the edges that fail; empty when not known.
+    edges: list[int]
+    #: Each of those edges builds alone; only the set fails.
+    together: bool
+    #: They build at a small size, so the size is what fails.
+    size_known: bool
+
+
+def _diagnose(
     body: BodyShape, chosen: list[Edge], request: BlendPreviewRequest
-) -> list[int]:
-    """Which of *chosen* make the blend fail, as ``body.edges()`` positions, or
-    ``[]`` when that cannot be told within :data:`DIAGNOSE_SECONDS`.
+) -> _Diagnosis:
+    """Which of *chosen* make the blend fail, and whether the size is why.
 
     Each tangent chain is what OCCT blends as one, so chains are what is tried:
     every chain alone first, and the ones that fail alone are the answer. When
-    each builds alone they fail TOGETHER (two rounds that meet), so they are
-    added one at a time, and the first that breaks the blend is the answer.
+    each builds alone they fail TOGETHER (two rounds that meet), and no one of
+    them is to blame: the answer is the smallest set found that still fails.
     """
-    chains = tangent_contours(body, chosen, chamfer=request.chamfer)
-    if len(chains) == 1:
-        return edge_positions(body, chains[0])
     deadline = time.monotonic() + DIAGNOSE_SECONDS
 
-    def fails(edges: list[Edge]) -> bool:
+    def fails(edges: list[Edge], size_mm: float) -> bool:
         if time.monotonic() > deadline:
             raise TimeoutError
         try:
-            _blend(body, edges, request)
+            _blend(body, edges, request, size_mm=size_mm)
         except (FilletError, ChamferError):
             return True
         return False
 
-    alone: list[list[Edge]] = []
+    size = request.size_mm
+    chains = tangent_contours(body, chosen, chamfer=request.chamfer)
+    failing: list[list[Edge]] = []
+    together = size_known = False
     try:
-        for chain in chains:
-            if fails(chain):
-                alone.append(chain)
-        if not alone:
-            together = list(chains[0])
-            for chain in chains[1:]:
-                together += chain
-                if fails(together):
-                    alone.append(chain)
-                    break
+        if len(chains) == 1:
+            failing = chains
+        else:
+            for chain in chains:
+                if fails(chain, size):
+                    failing.append(chain)
+            if not failing:
+                together = True
+                failing = chains  # the answer if the time runs out in there
+                failing = _first_clash(chains, lambda edges: fails(edges, size))
+        size_known = not fails(
+            [edge for chain in failing for edge in chain],
+            min(PROBE_SIZE_MM, size / 10),
+        )
     except TimeoutError:
         pass  # what is known by now is still true
-    return [at for chain in alone for at in edge_positions(body, chain)]
+    return _Diagnosis(
+        edges=[at for chain in failing for at in edge_positions(body, chain)],
+        together=together,
+        size_known=size_known,
+    )
+
+
+def _first_clash(
+    chains: list[list[Edge]], fails: Callable[[list[Edge]], bool]
+) -> list[list[Edge]]:
+    """The first pair of *chains* that fails, or the chains up to the one that
+    breaks the blend when no pair with it does."""
+    built = list(chains[0])
+    for count, chain in enumerate(chains[1:], start=1):
+        built += chain
+        if not fails(built):
+            continue
+        if count > 1:
+            for other in chains[:count]:
+                if fails([*other, *chain]):
+                    return [other, chain]
+        return chains[: count + 1]
+    return chains
 
 
 def _created_faces(

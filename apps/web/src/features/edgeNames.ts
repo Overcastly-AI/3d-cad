@@ -93,10 +93,20 @@ export function blendFailureText(
     picked.length > 0
       ? edgesInWords(picked)
       : `${count} of the ${of} edges (marked in the view)`;
-  if (failure.tooLargeMm === undefined) {
-    return `${which} cannot be ${chamfer ? "beveled" : "rounded"}. ${failure.message}`;
+  const { sizeMm, sizeFit = "unrelated", together = false } = failure;
+  if (sizeMm === undefined || sizeFit === "unrelated") {
+    const verb = chamfer ? "beveled" : "rounded";
+    return `${which} cannot be ${verb}${together ? " together" : ""}. ${failure.message}`;
   }
-  const size = formatLength(failure.tooLargeMm, unit, { maxFractionDigits: 4 });
+  const size = formatLength(sizeMm, unit, { maxFractionDigits: 4 });
   const noun = chamfer ? "distance" : "radius";
-  return `The ${size} ${noun} doesn't fit next to ${which.replace(/^E/, "e")}. Try a smaller ${noun}.`;
+  const smaller = `Try a smaller ${noun}`;
+  // No one edge is to blame: each of them takes this size on its own.
+  if (together) {
+    return `${which} don't fit together at the ${size} ${noun}. ${smaller}.`;
+  }
+  const beside = which.replace(/^E/, "e");
+  return sizeFit === "too_large"
+    ? `The ${size} ${noun} doesn't fit next to ${beside}. ${smaller}.`
+    : `The ${size} ${noun} may not fit next to ${beside}. ${smaller} or other edges.`;
 }

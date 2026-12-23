@@ -56,6 +56,16 @@ describe("a busy preview", () => {
     expect(previewBusy(response(422), "x")).toBeNull();
   });
 
+  it("tells a question that ran out of time from one that was refused", () => {
+    expect(previewBusy(response(429), "x")?.noAnswer).toBe(false);
+    expect(previewBusy(response(503), "x")?.message).toBe("x");
+    const late = previewBusy(response(504), "x");
+    expect(late?.noAnswer).toBe(true);
+    expect(late?.message).toBe(
+      "This preview takes too long. Create still works.",
+    );
+  });
+
   it("backs off, never sooner than asked and never past a minute", () => {
     const at = (retryAfterMs: number) =>
       new GeometryBusyError("x", retryAfterMs);

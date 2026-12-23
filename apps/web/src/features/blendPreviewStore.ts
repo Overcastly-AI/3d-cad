@@ -9,10 +9,13 @@
  */
 import { create } from "zustand";
 
+import type { BlendPreviewResult } from "../api/blendPreview";
 import type { BlendCorner, PreviewEdge } from "../api/edgePreview";
 
 /** A built preview: the part's mesh with the blend in, and what it made. */
 export interface BlendPreviewShown {
+  /** The part it was built from: no other document may draw it. */
+  partId: string;
   glb: ArrayBuffer;
   /** Face ordinal in `glb` -> the corner that face blends. */
   faces: ReadonlyMap<number, BlendCorner>;
@@ -20,8 +23,11 @@ export interface BlendPreviewShown {
 
 export interface BlendPreviewFailure {
   message: string;
-  /** Set when the size does not fit beside those edges: the size, mm. */
-  tooLargeMm?: number;
+  /** The size that was asked for, mm, and whether it is what fails. */
+  sizeMm?: number;
+  sizeFit?: BlendPreviewResult["size_fit"];
+  /** Each of `edges` builds alone; only together do they fail. */
+  together?: boolean;
   /** `PreviewEdge.index` of each edge that fails; empty when not known. */
   edges: readonly number[];
 }
@@ -52,7 +58,8 @@ export interface BlendPreviewState {
   fail: (failure: BlendPreviewFailure) => void;
   /** Nothing to preview: back to the plain body (unless a save is landing). */
   clear: () => void;
-  land: () => void;
+  /** `partId` saved what it previews. */
+  land: (partId: string) => void;
   rebuilt: () => void;
   landed: () => void;
 }
@@ -108,10 +115,10 @@ export const useBlendPreviewStore = create<BlendPreviewState>((set, get) => ({
   clear: () => {
     if (get().landing === null) set(NOTHING);
   },
-  land: () => {
+  land: (partId) => {
     const { shown, updating } = get();
     // Only a picture of what was saved may stand in for it.
-    if (shown !== null && !updating) set({ landing: "saved" });
+    if (shown?.partId === partId && !updating) set({ landing: "saved" });
   },
   rebuilt: () => {
     if (get().landing === "saved") set({ landing: "rebuilt" });

@@ -1157,6 +1157,12 @@
             "title": "Faces",
             "type": "array"
           },
+          "fail_together": {
+            "default": false,
+            "description": "Each of ``failed_edges`` builds alone at ``size_mm``; they fail as a set",
+            "title": "Fail Together",
+            "type": "boolean"
+          },
           "failed_edges": {
             "description": "When the kernel can tell: the edges that fail, as ``PreviewEdge.index`` of the same tree and selector",
             "items": {
@@ -1177,11 +1183,16 @@
             "description": "Content address of the previewed part's mesh (every body), fetched like any body mesh; null when the blend was not built",
             "title": "Mesh Glb Id"
           },
-          "too_large": {
-            "default": false,
-            "description": "``error`` is that ``size_mm`` does not fit beside a picked edge, so a smaller one may build",
-            "title": "Too Large",
-            "type": "boolean"
+          "size_fit": {
+            "default": "unrelated",
+            "description": "Whether ``size_mm`` is why the blend fails: ``too_large`` (the same edges build at a small size), ``unsure`` (the kernel gave no reason), or ``unrelated`` (``error`` says another one)",
+            "enum": [
+              "too_large",
+              "unsure",
+              "unrelated"
+            ],
+            "title": "Size Fit",
+            "type": "string"
           }
         },
         "title": "BlendPreviewResult",

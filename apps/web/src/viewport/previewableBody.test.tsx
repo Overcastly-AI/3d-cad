@@ -5,13 +5,16 @@
  * renderer that writes down what each frame would show.
  */
 import { createRoot, extend } from "@react-three/fiber";
-import { act } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook } from "@testing-library/react";
+import { act, type ReactNode } from "react";
 import * as THREE from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { viewport } from "@loft/design/tokens";
 
 import { useBlendPreviewStore } from "../features/blendPreviewStore";
+import { useBlendPreview } from "../routes/part/useBlendPreview";
 import { PreviewableBody } from "./PreviewableBody";
 import { SteadySize } from "./SteadySize";
 
@@ -69,12 +72,15 @@ function look(scene: THREE.Scene): typeof drawn {
   return out;
 }
 
-const mount = (glb: ArrayBuffer | undefined) =>
+const mount = (
+  glb: ArrayBuffer | undefined,
+  partId: string | undefined = "a",
+) =>
   act(async () =>
     root.render(
       <>
         <SteadySize />
-        <PreviewableBody glb={glb} />
+        <PreviewableBody glb={glb} partId={partId} />
       </>,
     ),
   );
@@ -121,9 +127,11 @@ afterEach(async () => {
 
 const show = async (corner: "concave" | "convex") => {
   await act(async () =>
-    useBlendPreviewStore
-      .getState()
-      .show({ glb: new ArrayBuffer(2), faces: new Map([[0, corner]]) }),
+    useBlendPreviewStore.getState().show({
+      partId: "a",
+      glb: new ArrayBuffer(2),
+      faces: new Map([[0, corner]]),
+    }),
   );
   await settle();
 };
@@ -155,7 +163,7 @@ it("holds a saved preview while the part has no mesh, then shows the rebuilt one
   await show("convex");
   const preview = drawn;
   await act(async () => {
-    useBlendPreviewStore.getState().land();
+    useBlendPreviewStore.getState().land("a");
     useBlendPreviewStore.getState().clear(); // the dialog closed
   });
   await mount(undefined); // the new version is evaluating
@@ -172,6 +180,72 @@ it("holds a saved preview while the part has no mesh, then shows the rebuilt one
 it("draws no unsaved preview over a part that has no mesh", async () => {
   await show("convex");
   await mount(undefined);
+  await settle();
+  expect(drawn).toEqual([]);
+});
+
+/** A fillet of part `a` was just saved, and its rebuild has not landed. */
+const holdOnPart = async () => {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={new QueryClient()}>
+      {children}
+    </QueryClientProvider>
+  );
+  const page = renderHook(
+    ({ id, tree, evaluated }: Shown) =>
+      useBlendPreview(id, tree, null, evaluated),
+    { initialProps: { id: "a", tree: 1, evaluated: 1 } as Shown, wrapper },
+  );
+  await show("convex");
+  act(() => useBlendPreviewStore.getState().land("a"));
+  page.rerender({ id: "a", tree: 2, evaluated: undefined });
+  await mount(undefined);
+  await settle();
+  expect(drawn).toEqual([
+    { body: "blend-preview-body", tint: expect.any(String) as string },
+  ]);
+  return page;
+};
+interface Shown {
+  id: string;
+  tree: number | undefined;
+  evaluated: number | undefined;
+}
+
+it("ends the hold when the part page goes, and an assembly draws none of it", async () => {
+  const page = await holdOnPart();
+  page.unmount();
+  expect(useBlendPreviewStore.getState().landing).toBeNull();
+  await act(async () =>
+    root.render(
+      <>
+        <SteadySize />
+        <PreviewableBody glb={undefined} partId={undefined} />
+      </>,
+    ),
+  );
+  await settle();
+  expect(drawn).toEqual([]);
+});
+
+it("ends the hold on a switch to another part, empty or not", async () => {
+  for (const glb of [undefined, new ArrayBuffer(4)]) {
+    const page = await holdOnPart();
+    page.rerender({ id: "b", tree: undefined, evaluated: undefined });
+    expect(useBlendPreviewStore.getState().landing).toBeNull();
+    await mount(glb, "b");
+    await settle();
+    expect(drawn).toEqual(
+      glb === undefined ? [] : [{ body: "model-body", tint: null }],
+    );
+    page.unmount();
+  }
+});
+
+it("refuses a held preview of another document, whatever the store says", async () => {
+  await show("convex");
+  act(() => useBlendPreviewStore.getState().land("a"));
+  await mount(undefined, "b");
   await settle();
   expect(drawn).toEqual([]);
 });

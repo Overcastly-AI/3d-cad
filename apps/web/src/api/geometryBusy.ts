@@ -19,11 +19,17 @@
 /** A 503 `service_overloaded`: geometry is up and asks to be asked again. */
 export class GeometryBusyError extends Error {
   readonly retryAfterMs: number;
+  /**
+   * The service took the question and gave no answer in time (504) or at all
+   * (502): asking again may cost just as long, so few tries are worth it.
+   */
+  readonly noAnswer: boolean;
 
-  constructor(message: string, retryAfterMs: number) {
+  constructor(message: string, retryAfterMs: number, noAnswer = false) {
     super(message);
     this.name = "GeometryBusyError";
     this.retryAfterMs = retryAfterMs;
+    this.noAnswer = noAnswer;
   }
 }
 
@@ -58,7 +64,8 @@ export function geometryBusy(
  * {@link geometryBusy} for a PREVIEW, which nobody asked for by name: any
  * answer that is about the service and not the question (rate limited 429,
  * unreachable 502, busy 503, out of time 504) means ask again, never a
- * verdict on the feature.
+ * verdict on the feature. An answer that never came is worth
+ * {@link PREVIEW_NO_ANSWER_TRIES} tries, a refusal as many as it takes.
  */
 export function previewBusy(
   response: Response,
@@ -66,8 +73,17 @@ export function previewBusy(
 ): GeometryBusyError | null {
   if (![429, 502, 503, 504].includes(response.status)) return null;
   const seconds = Number(response.headers.get("Retry-After"));
-  return new GeometryBusyError(message, seconds > 0 ? seconds * 1000 : 0);
+  const noAnswer = response.status === 502 || response.status === 504;
+  return new GeometryBusyError(
+    noAnswer ? PREVIEW_TOO_SLOW : message,
+    seconds > 0 ? seconds * 1000 : 0,
+    noAnswer,
+  );
 }
+
+/** Asks of a preview the service never answers, before giving it up. */
+export const PREVIEW_NO_ANSWER_TRIES = 2;
+const PREVIEW_TOO_SLOW = "This preview takes too long. Create still works.";
 
 /** Longest wait between two asks of a busy preview. */
 const PREVIEW_BACKOFF_MAX_MS = 60_000;

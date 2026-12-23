@@ -50,13 +50,14 @@ class FilletError(RuntimeError):
 
 
 class FilletSizeError(FilletError):
-    """The fillet does not fit the faces beside a picked edge: OCCT could not build
-    it, or built it by merging or severing a lump."""
+    """OCCT could not build the fillet and gave no reason, or built it by merging or
+    severing a lump. Usually the radius does not fit the faces beside an edge, but
+    an edge no radius fits (a cylinder's seam) ends here too, hence "may"."""
 
     def __init__(self, radius_mm: float) -> None:
         super().__init__(
-            f"The {radius_mm:g} mm radius does not fit next to a picked edge. "
-            "Try a smaller radius."
+            f"The {radius_mm:g} mm radius may not fit next to a picked edge. "
+            "Try a smaller radius or other edges."
         )
 
 

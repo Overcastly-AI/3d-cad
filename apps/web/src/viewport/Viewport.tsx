@@ -1117,6 +1117,8 @@ const ORBIT_BUTTONS: Record<
 
 export interface ViewportProps {
   glb?: ArrayBuffer | undefined;
+  /** The part this draws: whose fillet preview may stand in for `glb`. */
+  partId?: string | undefined;
   /** Extra scene content rendered inside the Canvas (e.g. the sketch layer). */
   children?: ReactNode;
   /** DOM overlays over the canvas (tool strip, DRO) — chrome stays quiet. */
@@ -1204,6 +1206,7 @@ export interface ViewportProps {
  */
 export function Viewport({
   glb,
+  partId,
   children,
   hud,
   rotateEnabled = true,
@@ -1629,11 +1632,7 @@ export function Viewport({
         ) : null}
         {groundShadow && viewNav && shadow !== null ? (
           <mesh
-            position={[
-              shadow.position[0],
-              shadow.position[1],
-              shadow.position[2],
-            ]}
+            position={[...shadow.position]}
             scale={[shadow.scale[0], shadow.scale[1], shadow.scale[2]]}
             rotation={[-Math.PI / 2, 0, 0]}
           >
@@ -1650,6 +1649,7 @@ export function Viewport({
         ) : null}
         <PreviewableBody
           glb={glb}
+          partId={partId}
           onGeometry={handleGeometry}
           onError={handleError}
           interactive={bodyInteractive}

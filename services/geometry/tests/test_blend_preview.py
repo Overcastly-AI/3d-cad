@@ -218,10 +218,10 @@ def test_each_tangent_edge_belongs_to_the_pick_that_reaches_it() -> None:
 def test_a_chamfer_too_large_is_said_in_the_engineers_words() -> None:
     tree = _step_block()
     preview = _preview(tree, _picks(tree, NOSE), 12.5, chamfer=True)
-    assert preview.too_large
+    assert preview.size_fit == "too_large"
     assert preview.error == (
-        "The 12.5 mm distance does not fit next to a picked edge. "
-        "Try a smaller distance."
+        "The 12.5 mm distance may not fit next to a picked edge. "
+        "Try a smaller distance or other edges."
     )
 
 
@@ -231,15 +231,62 @@ def test_a_radius_too_large_names_the_edge_that_fails() -> None:
     edges = _picks(tree, ROOT, NOSE)
     preview = _preview(tree, edges, 12.0)
     assert preview.mesh_glb_id is None and preview.faces == []
-    assert preview.too_large
+    assert preview.size_fit == "too_large"
+    assert not preview.fail_together
     assert preview.error == (
-        "The 12 mm radius does not fit next to a picked edge. Try a smaller radius."
+        "The 12 mm radius may not fit next to a picked edge. "
+        "Try a smaller radius or other edges."
     )
     rows = evaluate_edge_preview(
         EdgePreviewRequest.model_validate({"tree": tree, "edges": edges})
     ).edges
     [nose] = [row for row in rows if row.pick == 1]
     assert preview.failed_edges == [nose.index]
+
+
+@pytest.mark.parametrize("chamfer", [False, True])
+def test_a_seam_is_not_blamed_on_the_size(chamfer: bool) -> None:
+    """A cylinder's seam is no corner: no size rounds it, so none is promised."""
+    tree = _step_block()
+    tree["features"][0]["feature"]["params"]["entities"] = [
+        {"id": "c", "kind": "circle", "center": {"x": 0, "y": 0}, "radius": 10}
+    ]
+    evaluation = evaluate_tree(EvaluateTreeRequest.model_validate(tree))
+    assert evaluation.body is not None
+    [seam] = [e for e in evaluation.body.edges() if e.geom_type.name == "LINE"]
+    at = seam.position_at(0.5)
+    preview = _preview(tree, _picks(tree, (at.X, at.Y, at.Z)), 0.01, chamfer=chamfer)
+    assert preview.error is not None
+    assert preview.size_fit != "too_large"
+
+
+@pytest.mark.parametrize("chamfer", [False, True])
+def test_edges_that_only_fail_together_are_all_named(chamfer: bool) -> None:
+    """R6 fits either long edge of the 10 wide nose face, not both."""
+    tree = _step_block()
+    other = (40.0, 0.0, 10.0)
+    edges = _picks(tree, ROOT, NOSE, other)
+    for alone in (NOSE, other):
+        assert _preview(tree, _picks(tree, alone), 6.0, chamfer=chamfer).error is None
+    preview = _preview(tree, edges, 6.0, chamfer=chamfer)
+    assert preview.error is not None
+    assert preview.fail_together
+    rows = evaluate_edge_preview(
+        EdgePreviewRequest.model_validate({"tree": tree, "edges": edges})
+    ).edges
+    assert sorted(preview.failed_edges) == sorted(
+        row.index for row in rows if row.pick in (1, 2)
+    )
+
+
+def test_a_diagnosis_out_of_time_claims_only_what_it_saw(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(blend_preview, "DIAGNOSE_SECONDS", -1.0)
+    tree = _step_block()
+    preview = _preview(tree, _picks(tree, ROOT, NOSE), 12.0)
+    assert (preview.size_fit, preview.fail_together) == ("unsure", False)
+    assert preview.failed_edges == []
 
 
 def test_a_selector_that_does_not_resolve_is_an_error_not_a_raise() -> None:

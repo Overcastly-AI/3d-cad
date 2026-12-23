@@ -39,6 +39,8 @@ from loft_wire.geometry import Vec3
 #: edge), or ``other`` (tangent faces, a seam: nothing a blend reads as a corner).
 BlendCorner = Literal["concave", "convex", "mixed", "other"]
 
+BlendSizeFit = Literal["too_large", "unsure", "unrelated"]
+
 
 class EdgePreviewRequest(BaseModel):
     """Resolve *edges* on the last-good body of *tree*."""
@@ -137,10 +139,16 @@ class BlendPreviewResult(BaseModel):
         description="Why the blend cannot be built: the message the feature's "
         "error (or a rule's no-edge warning) would carry",
     )
-    too_large: bool = Field(
+    size_fit: BlendSizeFit = Field(
+        default="unrelated",
+        description="Whether ``size_mm`` is why the blend fails: ``too_large`` (the "
+        "same edges build at a small size), ``unsure`` (the kernel gave no reason), "
+        "or ``unrelated`` (``error`` says another one)",
+    )
+    fail_together: bool = Field(
         default=False,
-        description="``error`` is that ``size_mm`` does not fit beside a picked "
-        "edge, so a smaller one may build",
+        description="Each of ``failed_edges`` builds alone at ``size_mm``; they "
+        "fail as a set",
     )
     failed_edges: list[int] = Field(
         default_factory=list[int],

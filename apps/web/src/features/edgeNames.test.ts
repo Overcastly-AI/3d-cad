@@ -56,7 +56,12 @@ describe("blendFailureText", () => {
     chamfer: false,
     unit: "mm" as const,
   };
-  const fit = { message: "raw", edges: [77], tooLargeMm: 1.5 };
+  const fit = {
+    message: "raw",
+    edges: [77],
+    sizeMm: 1.5,
+    sizeFit: "too_large",
+  } as const;
 
   it("says what does not fit, where, and what to try", () => {
     expect(blendFailureText(fit, context)).toBe(
@@ -70,6 +75,23 @@ describe("blendFailureText", () => {
       }),
     ).toBe(
       "The 1.5 mm distance doesn't fit next to edges 3 and 7. Try a smaller distance.",
+    );
+  });
+
+  it("promises nothing when the size may not be why", () => {
+    expect(blendFailureText({ ...fit, sizeFit: "unsure" }, context)).toBe(
+      "The 1.5 mm radius may not fit next to edge 78. Try a smaller radius or other edges.",
+    );
+  });
+
+  it("blames no single edge when they only fail together", () => {
+    const together = { ...fit, together: true };
+    const two = { ...context, picked: ["Edge 3", "Edge 7"] };
+    expect(blendFailureText(together, two)).toBe(
+      "Edges 3 and 7 don't fit together at the 1.5 mm radius. Try a smaller radius.",
+    );
+    expect(blendFailureText({ ...together, sizeFit: "unrelated" }, two)).toBe(
+      "Edges 3 and 7 cannot be rounded together. raw",
     );
   });
 

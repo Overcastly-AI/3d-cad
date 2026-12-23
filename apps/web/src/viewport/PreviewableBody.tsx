@@ -11,6 +11,9 @@
  * With no `glb` (no body yet, or a saved feature still rebuilding) there is no
  * part mesh, and only a preview that has just been SAVED is drawn: it holds the
  * screen until the rebuilt body is here, instead of an empty viewport.
+ *
+ * Only the part a preview was built from draws it (`partId`): the store
+ * outlives a route change, and an assembly or another part is a viewport too.
  */
 import { viewport } from "@loft/design/tokens";
 import { useThree } from "@react-three/fiber";
@@ -25,11 +28,17 @@ export type { BodyHighlight } from "./ModelMesh";
 
 export function PreviewableBody({
   glb,
+  partId,
   onGeometry,
   ...props
-}: Omit<ModelMeshProps, "glb"> & { glb: ArrayBuffer | undefined }) {
+}: Omit<ModelMeshProps, "glb"> & {
+  glb: ArrayBuffer | undefined;
+  partId: string | undefined;
+}) {
   const shown = useBlendPreviewStore((s) =>
-    glb !== undefined || s.landing !== null ? s.shown : null,
+    s.shown?.partId === partId && (glb !== undefined || s.landing !== null)
+      ? s.shown
+      : null,
   );
   const updating = useBlendPreviewStore((s) => s.updating);
   /** The preview's mesh is parsed: only then does it replace the body. */
