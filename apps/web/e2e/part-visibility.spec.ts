@@ -88,6 +88,10 @@ async function solidLitPixels(page: Page): Promise<number> {
     probe.height = canvas.height;
     const ctx = probe.getContext("2d");
     if (!ctx) return 0;
+    // The canvas is see-through and its pixels read back un-multiplied, so a
+    // ghosted face reads as bright as a solid one until it lies on something.
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, probe.width, probe.height);
     ctx.drawImage(canvas, 0, 0);
     const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
     let count = 0;
@@ -439,8 +443,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     // the only witness. Overriding to SOLID here changes exactly one thing —
     // the ghost — with camera, framing and sketch ink all held, which is the
     // only way to compare pixels at all inside the sketcher (see the note
-    // above). See `solidLitPixels` for
-    // why the bands cannot see this frame.
+    // above). See `solidLitPixels` for why the bands cannot see this frame.
     //
     // WAIT FOR THE CAMERA FIRST, and the wait is STATED rather than inherited
     // (CAMRESTORE-1). This A/B needs one fixed camera across two samples, and
