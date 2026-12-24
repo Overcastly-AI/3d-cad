@@ -1216,6 +1216,8 @@ async def delete_view(
     view, sheet = await _get_view_and_sheet(session, drawing, view_id)
 
     await session.delete(view)
+    # It has printed in millimetres: the next first view does not relabel it.
+    sheet.dimension_unit = sheet.dimension_unit or "mm"
     await session.flush()
     await _renumber_dense(session, db.View, db.View.sheet_id, sheet.id)
     await _renumber_dense(session, db.Dimension, db.Dimension.sheet_id, sheet.id)

@@ -160,8 +160,8 @@ def apply_setup(
 async def default_unit(
     session: AsyncSession, document_id: uuid.UUID, kind: str, projection: str
 ) -> str | None:
-    """The unit a new sheet starts in: inches for a part or assembly modelled in
-    inches or feet. A house sheet keeps its feet-inch."""
+    """The unit a sheet that never had a view starts in: inches for a part or assembly
+    modelled in inches or feet. A house sheet keeps its feet-inch."""
     if projection.startswith(_HOUSE_VIEWS):
         return None
     column, key = (

@@ -47,6 +47,7 @@ from geometry.drawings.house_compose import materials_table, relabel_dimension
 from geometry.drawings.layout import Vec2
 from geometry.drawings.project import Point2D, project_view
 from geometry.features import TreeEvaluation, evaluate_tree
+from loft_wire.drawing_dims import DimensionStyle
 from loft_wire.drawing_house import DrawingMember, YardOrder, YardOrderLine
 from loft_wire.drawings import (
     ComposedDimText,
@@ -288,6 +289,27 @@ def test_feet_and_inches_keep_the_users_text() -> None:
     printed = relabel_dimension(placed, measured.measured, "in", given.dimension)
     assert isinstance(printed, ComposedMeasuredDimension)
     assert printed.text.value == "2X 4'-0\" TYP"
+
+
+def test_a_house_sheet_already_issued_keeps_its_callout() -> None:
+    """A new sheet prints the whole callout; one from before still prints its
+    diameter in feet and inches."""
+    _, measured = _authored(304.8)
+    placed = ComposedMeasuredDimension(
+        dimension_type="hole_callout",
+        lines=[],
+        arrows=[],
+        text=ComposedDimText(x=0, y=0, angle=0, value="Ø12.000 THRU"),
+    )
+    style = DimensionStyle(precision="auto")
+
+    def printed(issued: bool) -> str:
+        dim = relabel_dimension(placed, measured.measured, "in", style, issued=issued)
+        assert isinstance(dim, ComposedMeasuredDimension)
+        return dim.text.value
+
+    assert printed(False) == "Ø12.000 THRU"
+    assert printed(True) == "1'-0\""
 
 
 @pytest.mark.parametrize(

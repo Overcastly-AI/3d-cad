@@ -113,16 +113,19 @@ def relabel_dimension(
     measured: MeasuredDimension,
     length_unit: LengthUnit | None,
     style: DimensionStyle | None = None,
+    *,
+    issued: bool = False,
 ) -> ComposedDimension:
     """An authored length dimension of an imperial document, in feet-inch.
 
     The placement is unchanged (the text is centred on its anchor); only the
     stamped value is re-written, with its ``~`` (foreshortened), its Ø / R and the
     user's own text before and after it ("2X", "TYP") kept. Angles, hole callouts,
-    toleranced sizes and metric documents are left as they are."""
+    toleranced sizes and metric documents are left as they are. A sheet ``issued``
+    before callouts were kept prints its callouts' diameter in feet-inch, as it did."""
     if (
         not architectural(length_unit)
-        or dim.dimension_type == "hole_callout"
+        or (dim.dimension_type == "hole_callout" and not issued)
         or (style is not None and style.tolerance is not None)
         or not isinstance(dim, ComposedMeasuredDimension)
         or measured.value is None
@@ -452,7 +455,7 @@ def printed_length_unit(
             if measured.value is None or measured.unit != "mm":
                 continue
             decimal = inp.dimension.tolerance is not None or (
-                inp.dimension.type == "hole_callout"
+                inp.dimension.type == "hole_callout" and vp.aligned is not None
             )
             if kind is None:
                 printed.add(sheet)

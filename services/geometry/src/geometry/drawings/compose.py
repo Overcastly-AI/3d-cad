@@ -252,6 +252,7 @@ def _compose_view(
     pinned_at: Vec2 | None = None,
     length_unit: LengthUnit | None = None,
     fmt: NumberFormat = MM_FORMAT,
+    issued: bool = False,
 ) -> ComposedView:
     """Place one view (edges + dimensions + caption) — mirrors SheetView.tsx.
 
@@ -297,6 +298,9 @@ def _compose_view(
         ink = ink_segments(edges, to_svg)
         taken = list(obstacles)
         for inp, measured in view_dims:
+            # ``issued``: a house sheet from before inches and tolerances, whose
+            # values were seated by their millimetres.
+            as_was = issued and inp.dimension.tolerance is None
             dim = build_dimension_annotation(
                 inp.dimension,
                 measured,
@@ -307,10 +311,12 @@ def _compose_view(
                 sheet,
                 inp.id,
                 ink,
-                fmt,
+                fmt._replace(unit="mm") if as_was else fmt,
             )
             # An imperial document prints feet-inch (QA-DRAWING-DECIMALS).
-            dim = relabel_dimension(dim, measured, length_unit, inp.dimension)
+            dim = relabel_dimension(
+                dim, measured, length_unit, inp.dimension, issued=as_was
+            )
             dims.append(dim)
             if isinstance(dim, ComposedMeasuredDimension):
                 # Its value is an obstacle, its lines are ink: the next dimension
@@ -827,6 +833,7 @@ def place_sheet(
             layout.length_unit,
             # A toleranced size of an imperial house reads in decimal inches: no
             # feet-inch fraction can carry it.
+            issued=vp.aligned is None,
             fmt._replace(unit="in") if architectural(layout.length_unit) else fmt,
         )
         if (
