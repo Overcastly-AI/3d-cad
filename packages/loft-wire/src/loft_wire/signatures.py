@@ -16,6 +16,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from loft_wire.geometry import Vec3
+from loft_wire.twist import is_none
 
 #: Upper bound on a stored ``topo_name``. Names are built by
 #: ``geometry.kernel.naming``, which digests any face name over 256 characters,
@@ -245,6 +246,7 @@ class EdgeSignature(BaseModel):
     holders: list[EdgeHolder] | None = Field(
         default=None,
         max_length=2,
+        exclude_if=is_none,
         description="Set on an edge picked in a drawing: what tells its faces apart "
         "from their siblings (empty when their names do). Null on edges picked "
         "elsewhere, and on dimensions made before distances were measured in the "
