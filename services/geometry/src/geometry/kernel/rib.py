@@ -1071,7 +1071,7 @@ def _build_normal(
         path = Edge.make_line(a, b).translate(sense * PROBE_IN)
         return not any(metal for _, _, metal in probe.spans(path))
 
-    ends = free_ends(webs, spec.thickness, open_between)
+    ends = free_ends(webs, spec.thickness, plane.z_dir, open_between)
     slabs = list(whole)
     for web in webs:
         cut_back = [
@@ -1172,6 +1172,14 @@ def _build_normal(
         for end, _, growth in grown:
             if end.owner == number:
                 growth.carry_on(pieces[number].kept())
+
+    # A drafted foot can come out behind a wall its top stops inside. That piece
+    # has no top, so it is not built, and nothing stops at it either.
+    for number, part in enumerate(pieces if spec.draft else ()):
+        built = part.keep | part.cut.owned(part.slab.far_floor + part.slab.drawn)
+        behind = [s for i, s in enumerate(part.cut.solids) if i not in built]
+        if behind:
+            lessen(number, behind)
 
     # A web that lands on another has none of its square end beyond that one, so
     # nothing stops there either.

@@ -91,16 +91,36 @@ def _run_ons(web: Web, thickness: float) -> list[FlatCurve]:
 def free_ends(
     webs: Sequence[Web],
     thickness: float,
+    up: Vector,
     open_between: Callable[[Vector, Vector], bool],
 ) -> list[WebEnd]:
     """The free ends, in drawing order, each with the webs it lands on or the tip
-    it is headed for. *open_between*: whether no wall stands between two points."""
+    it is headed for. *up*: the sketch's normal; *open_between*: whether no wall
+    stands between two points (or at one)."""
 
     def on(end: Vector, web: Web) -> bool:
         return web.piece.edge.distance_to(Vertex(*end)) <= PROFILE_WIRE_TOLERANCE
 
     def tips(web: Web) -> list[Vector]:
         return [web.piece.edge.position_at(i) for i in (0, 1) if web.free[i]]
+
+    def behind_wall(tip: Vector, arm: FlatCurve, outward: Vector, web: Web) -> bool:
+        """Whether a wall stands between a line's end and what its square end
+        touches of *web*: then the wall is what it lands on."""
+        if not open_between(tip, tip):
+            return True
+        # A line that stops beyond the wall can have a corner of its square end
+        # stick out on this side of it: that is not what this one is drawn to.
+        _, at, _ = web.piece.edge.distance_to_with_closest_points(Vertex(*tip))
+        near_end = any((end - at).length <= thickness for end in tips(web))
+        if near_end and not open_between(tip, at):
+            return True
+        left = up.cross(outward)
+        flat = arm.at(np.array([arm.length]))
+        across = np.array([-flat[1][0][1], flat[1][0][0]])
+        steps = np.linspace(-arm.right, arm.left, 33)
+        held = web.flat.holds(flat[0] + steps[:, None] * across)
+        return not any(open_between(tip, tip + left * float(v)) for v in steps[held])
 
     out: list[WebEnd] = []
     reached: list[tuple[FlatCurve, list[tuple[int, tuple[FlatCurve, ...]]]]] = []
@@ -121,6 +141,15 @@ def free_ends(
             ]
             outward = edge.tangent_at(1) if slot else -edge.tangent_at(0)
             arm = web.flat if slot else web.flat.reversed()
+            meets = landing(arm, others, thickness)
+            hidden = {
+                n
+                for n in (meets.webs if meets else ())
+                if not on(tip, webs[n]) and behind_wall(tip, arm, outward, webs[n])
+            }
+            if hidden:
+                others = [(n, curves) for n, curves in others if n not in hidden]
+                meets = landing(arm, others, thickness)
             out.append(
                 WebEnd(
                     tip,
@@ -128,7 +157,7 @@ def free_ends(
                     web.piece,
                     web.number,
                     tail,
-                    landing(arm, others, thickness),
+                    meets,
                 )
             )
             reached.append((arm, others))

@@ -4836,7 +4836,13 @@ Code: `geometry.kernel.rib`.
   web) is the same case with no curve to consult: the run-on fills the short
   side, and a corner of the square end that comes out behind the first metal
   the line meets is dropped with what would grow from it
-  (`geometry.kernel.web_walls`). An end on something narrower than the web is
+  (`geometry.kernel.web_walls`).
+  Such a wall also hides what is behind it: an arm on the far side of a divider
+  whose square end reaches through (it is thinner than the web, or the arms are
+  drawn to its centre line) is no web to land on, so each arm lands on its own
+  face of the divider. Nor does a drafted foot that comes out behind the wall
+  stop anything there, since it is not built.
+  An end on something narrower than the web is
   refused. A corner drawn on a wall keeps square ends, which join it to the
   wall.
   What cannot close (an end on the corner of another web, a line shorter than
