@@ -45,12 +45,12 @@ import {
   proposeOrientation,
 } from "../../drawing/layout";
 import { drawingMembers, hasMaterialsView } from "../../drawing/houseSet";
+import { scaleText, sheetScale, viewScales } from "../../drawing/setup";
 import { viewKey, viewRowsByKey } from "../../drawing/views";
 import { drawingSourceKind, drawingSourceOptions } from "../../drawing/source";
 import { drawingRoute } from "../../router";
 import {
   type SheetOrientation,
-  scaleFromValue,
   sourceExtentsQueryOptions,
 } from "./sheetHeader";
 
@@ -236,7 +236,7 @@ export function useDrawingData(drawingId: string) {
   const effectivePartId =
     effectiveSourceKind === "part" ? effectiveSourceId : null;
   const effectiveScaleValue = hasLayout
-    ? `${views[0]?.scale.numerator ?? 1}:${views[0]?.scale.denominator ?? 1}`
+    ? scaleText(sheetScale(sheet, views))
     : scaleValue;
 
   // The drafted part's feature tree (the projection intent).
@@ -275,16 +275,29 @@ export function useDrawingData(drawingId: string) {
     ),
     enabled: measuredSourceId !== null,
   });
+  // The full title block takes more of the paper: a new drawing of an inch part starts
+  // in inches (documents `default_unit`), and every inch sheet prints that block.
+  const sourceUnit = [...parts, ...assemblies].find(
+    (source) => source.id === measuredSourceId,
+  )?.length_unit;
+  const sheetUnit =
+    sheet?.dimension_unit ??
+    (!hasLayout && (sourceUnit === "in" || sourceUnit === "ft") ? "in" : "mm");
+  const fullTitleBlock =
+    sheetUnit === "in" || sheet?.title_block?.format === "full";
+  const measured = sourceExtentsQuery.data;
+  const sourceExtents = useMemo(
+    () => (measured ? { ...measured, fullTitleBlock } : null),
+    [measured, fullTitleBlock],
+  );
   // Post-layout the sheet SIZE is read from the persisted sheet (mirroring how
   // the scale readout derives from the stored view scale); pre-layout it is the
   // paper the next layout makes: the user's pick, or, while they have not fixed
   // one, the smallest sheet of the series the views fit (`chooseSheetSize`).
-  // Changing it after layout is a re-layout, not a re-size in place (the backend
-  // has no re-flow-on-resize; matches how scale re-selection works).
   const sheetProjection = sheet?.projection ?? "third_angle";
   const effectiveSize: SheetSize = useMemo(() => {
     if (hasLayout) return sheet?.size ?? "A4";
-    const extents = sourceExtentsQuery.data;
+    const extents = sourceExtents;
     if (!extents || sheet) return sizeValue;
     return chooseSheetSize(
       extents,
@@ -300,14 +313,14 @@ export function useDrawingData(drawingId: string) {
     sizeFixed,
     scaleValue,
     sheetProjection,
-    sourceExtentsQuery.data,
+    sourceExtents,
   ]);
   // Fitted against the paper the sheet is ACTUALLY on (`effectiveSize`), not the
   // picker's value: a laid-out A3 sheet whose picker still reads A4 would have
   // had its header cell quote A4's fits. Under the picked scale before layout,
   // so the caption quotes the scale "Lay out" will use.
   const orientationFit = useMemo<OrientationFit | null>(() => {
-    const extents = sourceExtentsQuery.data;
+    const extents = sourceExtents;
     if (!extents) return null;
     return proposeOrientation(
       extents,
@@ -315,13 +328,7 @@ export function useDrawingData(drawingId: string) {
       hasLayout ? AUTO_SCALE : scaleValue,
       sheetProjection,
     );
-  }, [
-    sourceExtentsQuery.data,
-    effectiveSize,
-    hasLayout,
-    scaleValue,
-    sheetProjection,
-  ]);
+  }, [sourceExtents, effectiveSize, hasLayout, scaleValue, sheetProjection]);
   // The user's answer to the proposal, before any sheet exists to hold it. Once
   // a sheet exists the SHEET holds the orientation (and the header cell re-heads
   // it), so this only ever governs the very first create. Cleared whenever the
@@ -372,7 +379,8 @@ export function useDrawingData(drawingId: string) {
       const request: EvaluateDrawingViewsRequest = {
         part_id: t.part_id,
         tree_version: t.tree_version,
-        scale: scaleFromValue(effectiveScaleValue),
+        scale: sheetScale(sheet, views),
+        view_scales: viewScales(drawnRows, sheetScale(sheet, views)),
         views: requestedViews,
         // Sections share a projection; their ids tell their results apart.
         ...(hasSections ? { view_ids: drawnRows.map((view) => view.id) } : {}),
@@ -575,6 +583,7 @@ export function useDrawingData(drawingId: string) {
     partTreeQuery,
     partTree,
     orientationFit,
+    fullTitleBlock,
     orientationOverride,
     setOrientationOverride,
     paperOrientation,

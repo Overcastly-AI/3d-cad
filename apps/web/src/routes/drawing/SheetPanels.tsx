@@ -8,6 +8,7 @@ import { useState } from "react";
 import {
   Button,
   SegmentedControl,
+  SelectField,
   Stamp,
   TextField,
   drawing,
@@ -24,6 +25,7 @@ import type {
   PartsListStructure,
   RefDocumentKind,
   ViewProjection,
+  ViewResponse,
 } from "../../api/drawings";
 import {
   healDimensionParams,
@@ -34,6 +36,66 @@ import {
   formatHoleCallout,
 } from "../../drawing/dimensions";
 import { HOUSE_VIEWS, VIEW_LABEL } from "../../drawing/layout";
+import {
+  type Scale,
+  canAlign,
+  parseScale,
+  scaleChoices,
+  scaleText,
+} from "../../drawing/setup";
+import { rowKey } from "../../drawing/views";
+
+/** One view's own scale, and whether it stays in line with the view it projects from
+ * (SolidWorks' "Use custom scale" and "Break alignment"). */
+function ViewSetup({
+  view,
+  views,
+  name,
+  inLine,
+  busy,
+  onScale,
+  onAlign,
+}: {
+  view: ViewResponse;
+  views: readonly ViewResponse[];
+  name: string;
+  inLine: boolean;
+  busy: boolean;
+  onScale: (viewId: string, scale: Scale) => void;
+  onAlign: (viewId: string, aligned: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <SelectField
+        label={`${name} scale`}
+        hideLabel
+        options={scaleChoices(view.scale)}
+        value={scaleText(view.scale)}
+        disabled={busy}
+        data-testid="view-scale"
+        className="w-[5.5rem]"
+        onChange={(event) => {
+          const scale = parseScale(event.currentTarget.value);
+          if (scale !== null) onScale(view.id, scale);
+        }}
+      />
+      {canAlign(view, views) ? (
+        <label className="flex items-center gap-1.5 font-body text-2xs text-gauge">
+          <input
+            type="checkbox"
+            checked={inLine}
+            disabled={busy}
+            data-testid="view-aligned"
+            aria-label={`Keep ${name} in line`}
+            className="accent-brass"
+            onChange={(event) => onAlign(view.id, event.currentTarget.checked)}
+          />
+          In line
+        </label>
+      ) : null}
+    </div>
+  );
+}
 
 /** The right-hand "Views" panel — a functional legend + per-view line count. It
  * lists exactly the projections placed on the sheet (the standard four, or a lone
@@ -49,8 +111,15 @@ export function ViewsPanel({
   busy,
   dimensions,
   onDeleteSection,
+  views = [],
+  onScaleView,
+  onAlignView,
 }: {
   projecting: boolean;
+  /** The stored views, whose scale and alignment can be changed here. */
+  views?: readonly ViewResponse[];
+  onScaleView?: (viewId: string, scale: Scale) => void;
+  onAlignView?: (viewId: string, aligned: boolean) => void;
   busy: boolean;
   /** The sheet's dimensions: those on a section are deleted with it. */
   dimensions: readonly DimensionResponse[];
@@ -103,6 +172,11 @@ export function ViewsPanel({
           // Prefer the evaluated reading (it exists the moment the projection
           // lands, before the compose returns); fall back to what was placed.
           const count = result?.edges?.length ?? placed?.edges?.length ?? 0;
+          const row = views.find((view) => rowKey(view) === key);
+          const name =
+            projection === "section" && placed
+              ? placed.label
+              : VIEW_LABEL[projection];
           const attached = dimensions.filter((d) => d.view_id === key).length;
           if (projection === "section" && deleting === key && attached > 0) {
             return (
@@ -143,42 +217,58 @@ export function ViewsPanel({
           return (
             <li
               key={key}
-              className="flex items-center justify-between px-3 py-1.5"
+              className="flex flex-col gap-1 px-3 py-1.5"
               data-testid="drawing-view-row"
               data-view={projection}
             >
-              <span className="font-body text-xs text-mist">
-                {/* Sections are told apart by their letter, as on the sheet. */}
-                {projection === "section" && placed
-                  ? placed.label
-                  : VIEW_LABEL[projection]}
-              </span>
-              <span className="grow" />
-              {projection === "section" ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  data-testid="section-delete"
-                  aria-label={`Delete ${placed?.label ?? "the section view"}`}
-                  onClick={() =>
-                    attached > 0 ? setDeleting(key) : onDeleteSection(key)
-                  }
-                  className="mr-2 shrink-0 rounded-sm px-1.5 py-0.5 font-display text-2xs uppercase tracking-[0.14em] text-gauge transition-colors duration-fast hover:text-flag focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40"
+              <div className="flex items-center justify-between">
+                <span className="font-body text-xs text-mist">
+                  {/* Sections are told apart by their letter, as on the sheet. */}
+                  {name}
+                </span>
+                <span className="grow" />
+                {projection === "section" ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    data-testid="section-delete"
+                    aria-label={`Delete ${placed?.label ?? "the section view"}`}
+                    onClick={() =>
+                      attached > 0 ? setDeleting(key) : onDeleteSection(key)
+                    }
+                    className="mr-2 shrink-0 rounded-sm px-1.5 py-0.5 font-display text-2xs uppercase tracking-[0.14em] text-gauge transition-colors duration-fast hover:text-flag focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    Delete
+                  </button>
+                ) : null}
+                <span
+                  className={`font-data text-2xs tabular-nums ${
+                    failed ? "text-flag" : "text-gauge"
+                  }`}
                 >
-                  Delete
-                </button>
+                  {failed
+                    ? "failed"
+                    : projection === "materials"
+                      ? "schedule"
+                      : `${count} edges`}
+                </span>
+              </div>
+              {row !== undefined &&
+              projection !== "materials" &&
+              onScaleView !== undefined &&
+              onAlignView !== undefined ? (
+                <ViewSetup
+                  view={row}
+                  views={views}
+                  name={name}
+                  inLine={
+                    row.aligned ?? (row.auto_place && projection !== "section")
+                  }
+                  busy={busy}
+                  onScale={onScaleView}
+                  onAlign={onAlignView}
+                />
               ) : null}
-              <span
-                className={`font-data text-2xs tabular-nums ${
-                  failed ? "text-flag" : "text-gauge"
-                }`}
-              >
-                {failed
-                  ? "failed"
-                  : projection === "materials"
-                    ? "schedule"
-                    : `${count} edges`}
-              </span>
             </li>
           );
         })}

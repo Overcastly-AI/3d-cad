@@ -268,7 +268,11 @@ export function useDimensionAuthoring(
             )
           : event.dim.dimension_type === "linear"
             ? offsetPlacementFromComposed(event.dim.lines, event.viewAnchor)
-            : textPlacementFromComposed(event.dim.lines, event.dim.text);
+            : textPlacementFromComposed(
+                event.dim.lines,
+                event.dim.text,
+                event.dim.text_anchor,
+              );
       if (target === null) return;
       setAuthoring(
         beginReplacement(row.id, row.view_id, row.dimension, target),

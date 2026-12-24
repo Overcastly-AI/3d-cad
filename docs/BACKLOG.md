@@ -423,15 +423,15 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-GRID-SOURCES: a pattern's sources are features only; bodies and faces as sources (SolidWorks' Bodies to Pattern / Faces to Pattern) need a kernel tool-recording path first.
 - PATTERN-GRID-GHOSTS: a `features`-scoped grid still ghosts the whole BODY's silhouette at each instance (the CRAFT-11 known limit); the instance marks are right, the outlines are not.
 - PATTERN-GRID-RING-GHOSTS: a circular pattern has marks but no ghosts; a rotated silhouette is the missing piece.
+- DRAWING-PDF-SCRIPTS: the PDF's font covers Latin, Greek and Cyrillic; a title in another script (Chinese, Arabic) still prints boxes. The screen, SVG and DXF show it.
+- DRAWING-RECOMPOSE-BLANK: every edit blanks the sheet to "Composing sheet" until the new one is drawn; keep the old one up (greyed, not editable) as SolidWorks does.
+- DRAWING-SECTION-FULL-SHEET: on a sheet with no free spot at all an automatic section still lands on another view; the sheet check reports it and offers a size or scale that fits.
 - PATTERN-GRID-CYL-SIG: a `cylinder_face` axis ref matches on axis line + radius; editing the bore's diameter re-resolves, moving the bore makes the pattern `subshape_unresolved` (no adjacency tier like edges have).
 - PATTERN-SEED-NOTICE: saved docs with a pattern/mirror of a pattern/mirror now rebuild with the seed added, silently; a one-time notice on open is wanted.
 - PATTERN-SKIP-INDEX: skip is keyed by index, so a skip past the count is ignored and flip/symmetric moves a skipped instance to the other side; the dialog should say so.
 - PATTERN-AXIS-OWNER: a `cylinder_face` axis resolves against the active body, while an edge axis resolves against its owner body.
 - PATTERN-NESTED-CAP: nested features-scope patterns compound their placed tools per level; cap the total placed tools, not only each level's count.
 - DRAFTER-FUSED-NAMING: a rim on a face where a coaxial sketched bore fuses with a boss (not a Hole feature) loses its persistent name after a thickness edit, so its diameter/callout is flagged "reference lost" instead of following.
-- DRAWING-SHEET-SIZE-LOCKED: a sheet's size and scale can only be chosen before "Lay out"; a sheet that fills up with sections cannot be moved to A3 in the app.
-- SECTION-MARK-OVERRUN: the cutting line runs 4 mm past the view, so its letters touch the view outline; ISO 128 and SolidWorks put them clear of it.
-- DRAWING-INCH-DEFAULT: a new sheet of an inch part starts in mm; the drafter picks Inch in the Release panel.
 - DRAWING-INCH-TABLES: the thread schedule and the bend table stay in mm on an inch sheet.
 - FIT-CLASS-GAPS: JS7 and coarser, and K6 and N7 up to 3 mm, are not offered (no second source, or two allowed roundings); such a size prints "(NO TABLE VALUE)".
 - DIMENSION-MOVE-REPLACES: moving a dimension still appends a new one and deletes the old; the new PATCH would keep its id.
@@ -676,7 +676,6 @@ One line each. The founder triages weekly; most are closed without work.
   inside-out; our own reader corrects this.
 - A drawing's projection-convention symbol shows on screen but is missing
   from prints.
-- A laid-out drawing sheet's scale cannot be changed (was SHEET-RESCALE-1, 03bb837): the per-view check refuses the first write; `SheetUpdate.scale` could rewrite every view in one transaction.
 - There is no touch Playwright project; touch QA is done by hand.
 - Code comments cite deleted design and QA docs; read them with
   `git show 5b6fd28:<path>`.

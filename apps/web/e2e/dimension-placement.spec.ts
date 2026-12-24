@@ -163,6 +163,7 @@ async function storedDimensions(
       placement?: {
         offset_mm: number;
         text_pos?: { x_mm: number; y_mm: number } | null;
+        text_offset?: { x_mm: number; y_mm: number } | null;
       };
     };
   }[]
@@ -755,7 +756,7 @@ test("drag a diameter's value off the hole and it stays there", async ({
   await page.getByTestId("dimension-type-diameter").click();
 
   // A diameter has no offset LINE to slide (the composer applies `offset_mm` to
-  // linear dimensions only), so the placement it authors is `text_pos`: the
+  // linear dimensions only), so the placement it authors is `text_offset`: the
   // ghost is a leader to a crosshair, and the chip says so.
   await expect(page.getByTestId("dimension-pick-hint")).toContainText(
     "Click to place the value",
@@ -782,6 +783,9 @@ test("drag a diameter's value off the hole and it stays there", async ({
 
   const stored = await storedDimensions(page, account.token, drawingId);
   expect(stored[0]!.dimension.type).toBe("diameter");
-  expect(stored[0]!.dimension.placement?.text_pos?.x_mm).toBeCloseTo(seat.x, 1);
-  expect(stored[0]!.dimension.placement?.text_pos?.y_mm).toBeCloseTo(seat.y, 1);
+  // Kept as its distance from the hole (y down), so it follows the hole when the
+  // sheet's size or scale changes.
+  const kept = stored[0]!.dimension.placement?.text_offset;
+  expect(kept?.x_mm).toBeCloseTo(26, 1);
+  expect(kept?.y_mm).toBeCloseTo(-20, 1);
 });

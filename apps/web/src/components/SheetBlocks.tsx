@@ -68,6 +68,12 @@ export function SheetBlocks({ blocks }: { blocks: readonly SheetBlock[] }) {
 
 /** The general tolerance is chosen in the Release panel, not typed in its cell. */
 export const TOLERANCE_CELL = "general_tolerance";
+/** Cells that take one of a list, and what each says it does. */
+const CHOICE_CELLS: Record<string, string> = {
+  [TOLERANCE_CELL]: "Set the general tolerance",
+  size: "Change the sheet size",
+  scale: "Change the sheet scale",
+};
 /** Clicking the short title block turns it into the full one. */
 export const SHORT_BLOCK_CELL = "short_title_block";
 
@@ -132,16 +138,16 @@ export function SheetCells({
       {blocks.flatMap((block) =>
         block.cells.map((cell) => {
           const target = cellTarget(cell.key);
-          if (target === null && cell.key !== TOLERANCE_CELL) return null;
+          const label =
+            target === null
+              ? CHOICE_CELLS[cell.key]
+              : `Edit ${target.label.toLowerCase()}`;
+          if (label === undefined) return null;
           return (
             <Cell
               key={cell.key}
               cellKey={cell.key}
-              label={
-                target === null
-                  ? "Set the general tolerance"
-                  : `Edit ${target.label.toLowerCase()}`
-              }
+              label={label}
               box={cell}
               onEdit={onEdit}
             />

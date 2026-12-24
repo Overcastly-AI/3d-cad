@@ -8,7 +8,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { ComposedSheet } from "../api/drawings";
 import { cellTarget } from "../drawing/release";
 
-interface Box {
+export interface CellBox {
   left: number;
   top: number;
   width: number;
@@ -20,7 +20,10 @@ const MIN_WIDTH = 140;
 const MIN_HEIGHT = 28;
 
 /** Where the cell is on screen, in the overlay's own coordinates. */
-function cellBox(svg: SVGSVGElement | null, key: string): Box | null {
+export function cellBox(
+  svg: SVGSVGElement | null,
+  key: string,
+): CellBox | null {
   const rect = svg?.querySelector(`[data-cell="${key}"]`);
   const frame = svg?.parentElement?.getBoundingClientRect();
   if (!rect || !frame) return null;
@@ -53,7 +56,7 @@ export function SheetCellEditor({
   const cells = (composed.blocks ?? []).flatMap((block) => block.cells);
   const cell = cells.find((c) => c.key === cellKey);
   const target = cellTarget(cellKey);
-  const [box, setBox] = useState<Box | null>(null);
+  const [box, setBox] = useState<CellBox | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   // Enter, Tab and Escape each unmount the field, which also blurs it: the first
   // of them decides, and the blur that follows does nothing.

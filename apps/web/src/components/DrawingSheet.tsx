@@ -34,7 +34,6 @@ import type {
   ComposedDimension,
   ComposedEdge,
   ComposedMeasuredDimension,
-  ComposedNote,
   ComposedPoint,
   ComposedSheet,
   ComposedTitleBlock,
@@ -69,6 +68,8 @@ import { MaterialsTable } from "./MaterialsTable";
 import { SectionHatch, SectionLines } from "./SectionMarks";
 import { PlacementFrame } from "./PlacementFrame";
 import { SheetBlocks, SheetCells } from "./SheetBlocks";
+import { SheetNote } from "./SheetNote";
+import { alongHeld, dragCursor } from "./heldDrag";
 
 /** A pick on a dimensionable projected edge — the seed of an authored dimension. */
 export interface EdgePickEvent {
@@ -1109,7 +1110,9 @@ function SheetView({
   const placementRef = useRef<{ dx: number; dy: number } | null>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const pending = useRef(false);
-  const setPlace = (next: { dx: number; dy: number } | null) => {
+  const heldAxis = composedView.aligned_axis ?? null;
+  const setPlace = (to: { dx: number; dy: number } | null) => {
+    const next = alongHeld(to, heldAxis);
     placementRef.current = next;
     setPlacement(next);
   };
@@ -1348,6 +1351,7 @@ function SheetView({
       data-dimension-count={composedDims.length}
       data-placed={placeable && !autoPlace ? "true" : "false"}
       data-dragging={dragging ? "true" : "false"}
+      data-held={heldAxis ?? undefined}
       transform={
         dragging ? `translate(${placement.dx} ${placement.dy})` : undefined
       }
@@ -1366,7 +1370,7 @@ function SheetView({
           width={frame.w}
           height={frame.h}
           fill="transparent"
-          style={{ cursor: dragging ? "grabbing" : "grab" }}
+          style={{ cursor: dragCursor(dragging, heldAxis) }}
           onPointerDown={onFramePointerDown}
           onPointerMove={onFramePointerMove}
           onPointerUp={onFramePointerUp}
@@ -1684,29 +1688,6 @@ function BendTable({ table }: { table: ComposedBendTable }) {
         );
       })}
     </g>
-  );
-}
-
-/** A free-text note stamped on the sheet at its authored point (design §2.2) —
- * left-anchored graphite ink, a sibling of the title-block value stamp. Drawn
- * VERBATIM from the composed model: the anchor (`x`/`y`) is already in final
- * sheet-mm SVG space, so no transform. Mirrors the server SVG serializer exactly
- * (`data-testid="drawing-note"`, start-anchored, baseline at `y`, `noteTextMm`
- * height, 0.1 letter-spacing) so the on-screen note and the exported note read
- * identically — one placement, one palette, two renderers. */
-function SheetNote({ note }: { note: ComposedNote }) {
-  return (
-    <text
-      data-testid="drawing-note"
-      x={note.x}
-      y={note.y}
-      fill={drawing.dimensionText}
-      fontFamily={font.data}
-      fontSize={drawing.noteTextMm}
-      letterSpacing={0.1}
-    >
-      {note.text}
-    </text>
   );
 }
 
