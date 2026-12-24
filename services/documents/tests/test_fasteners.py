@@ -608,6 +608,40 @@ def test_a_resized_stack_keeps_its_instances_pattern_and_joints(
         assert undone[part] == before[part]
 
 
+def test_a_drawings_item_numbers_survive_an_edit(client: TestClient) -> None:
+    """The drawing's parts list, and so its balloons: the edited screw keeps its
+    item number under its new name."""
+    assembly, _, body = _patterned_stack(client)
+    drawing = _post(client, "/drawings", {"name": "Joint"}, 201)["id"]
+    sheet = _post(
+        client,
+        f"/drawings/{drawing}/sheets",
+        {"expected_version": 0, "name": "Sheet 1"},
+        201,
+    )
+    view = {
+        "expected_version": sheet["doc_version"],
+        "ref_document_id": assembly,
+        "ref_document_kind": "assembly",
+        "projection": "front",
+        "position": {"x_mm": 50.0, "y_mm": 50.0},
+    }
+    path = f"/drawings/{drawing}/sheets/{sheet['sheet']['id']}/views"
+    _post(client, path, view, 201)
+
+    def items() -> list[tuple[int, str]]:
+        lines = _get(client, f"/drawings/{drawing}/bom")["lines"]
+        return [(line["item_number"], line["name"]) for line in lines]
+
+    hardware = ["ISO 7089 M6", "ISO 4032 M6"]
+    assert items() == list(enumerate(["Plate", "ISO 4762 M6 x 20", *hardware], 1))
+    longer = {**CAP_SCREW, "length_mm": 25.0}
+    targets = [{"instance_id": body["instance_ids"][0]}]
+    _edit(client, assembly, targets, longer, WHOLE)
+    assert items() == list(enumerate(["Plate", "ISO 4762 M6 x 25", *hardware], 1))
+    assert len(_get(client, f"/drawings/{drawing}")["sheets"][0]["views"]) == 1
+
+
 def test_what_else_is_picked_on_a_fastener_follows_it(client: TestClient) -> None:
     """A mate on another face of the screw names the feature that made it: the
     same feature of the new part. A pick on its seat circle is the new circle."""
