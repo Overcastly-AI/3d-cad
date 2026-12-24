@@ -20,6 +20,7 @@
     "assembly-mass.spec.ts": 12.1,
     "assembly-mirror.spec.ts": 31.2,
     "assembly-move.spec.ts": 100.1,
+    "assembly-one-command.spec.ts": 45.0,
     "assembly-partial-export.spec.ts": 174.3,
     "assembly-pattern.spec.ts": 93.8,
     "assembly-solve-provenance.spec.ts": 83.2,

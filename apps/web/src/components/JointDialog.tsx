@@ -20,7 +20,6 @@ import {
   PanelActionCell,
   ReverseIcon,
 } from "@loft/design";
-import type { KeyboardEvent } from "react";
 
 import { useJointDialogStore } from "../assembly/jointDialogStore";
 import {
@@ -116,21 +115,9 @@ export function JointDialog({
     />
   );
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (canCommit) onSubmit();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onCancel();
-    }
-  };
-
   return (
     <EditorCard
       seat="right"
-      onKeyDown={onKeyDown}
       header={
         <div className="border border-b-0 border-hairline bg-anvil px-3 pb-2 pt-3">
           <h2 className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">

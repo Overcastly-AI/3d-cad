@@ -19,19 +19,7 @@
 import { useCallback } from "react";
 
 import { useCommandActionStore } from "../../features/commandActions";
-import { useGlobalKeys } from "../../lib/modalGate";
-
-/** True for the plain Enter a dialog takes as OK. */
-export function isPlainEnter(event: KeyboardEvent): boolean {
-  return (
-    event.key === "Enter" &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    !event.shiftKey &&
-    !event.isComposing
-  );
-}
+import { isPlainEnter, useGlobalKeys } from "../../lib/modalGate";
 
 export function useEditorEnter(active: boolean): void {
   const onKeyDown = useCallback((event: KeyboardEvent) => {

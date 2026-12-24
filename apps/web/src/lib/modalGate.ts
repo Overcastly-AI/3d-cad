@@ -416,6 +416,18 @@ export function activationKeyOwner(event: KeyboardEvent): Element | null {
   return target.closest(ACTIVATES_ON_ENTER);
 }
 
+/** True for the plain Enter a dialog takes as OK. */
+export function isPlainEnter(event: KeyboardEvent): boolean {
+  return (
+    event.key === "Enter" &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !event.isComposing
+  );
+}
+
 /** Live global listeners, by name — diagnostics, and what the audit test reads. */
 const globalListeners = new Map<string, number>();
 
@@ -436,6 +448,12 @@ export interface GlobalKeysOptions {
    * the register's own filter field is the case that needs it.
    */
   whileTyping?: boolean;
+  /**
+   * Take `Enter`/`Space` from this focused control after all. For an open
+   * command whose Enter is OK: a control the MOUSE left focus on is not one
+   * the keyboard user is standing on (`assembly/assemblyCommands`).
+   */
+  claims?: (control: Element) => boolean;
 }
 
 /**
@@ -465,8 +483,10 @@ export function useGlobalKeys(
   // listener: a listener that unregisters and re-registers as state moves is
   // how one ends up absent at the moment it is needed.
   const latest = useRef(onKeyDown);
+  const latestClaims = useRef(options.claims);
   useLayoutEffect(() => {
     latest.current = onKeyDown;
+    latestClaims.current = options.claims;
   });
   const armed = onKeyDown !== null;
   useEffect(() => {
@@ -475,7 +495,8 @@ export function useGlobalKeys(
     const handle = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (!whileTyping && isTypingTarget(event.target)) return;
-      if (activationKeyOwner(event) !== null) return;
+      const owner = activationKeyOwner(event);
+      if (owner !== null && latestClaims.current?.(owner) !== true) return;
       latest.current?.(event);
     };
     window.addEventListener("keydown", handle, { capture });

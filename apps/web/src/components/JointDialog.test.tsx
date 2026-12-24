@@ -102,7 +102,7 @@ describe("JointDialog", () => {
     expect(screen.queryByTestId("joint-rotMax")).toBeNull();
   });
 
-  it("flips, turns a quarter, and commits on Enter / cancels on Escape", () => {
+  it("flips, turns a quarter, and commits on OK / cancels on Cancel", () => {
     useJointDialogStore.getState().openCreate(pick("a"), pick("b"));
     const { onSubmit, onCancel } = renderDialog();
     fireEvent.click(screen.getByTestId("joint-flip"));
@@ -114,10 +114,9 @@ describe("JointDialog", () => {
     expect(screen.getByTestId("joint-rotate")).toHaveAccessibleName(
       "Rotate 90°, now 90°",
     );
-    const offset = screen.getByTestId("joint-offset");
-    fireEvent.keyDown(offset, { key: "Enter" });
+    fireEvent.click(screen.getByTestId("joint-ok"));
     expect(onSubmit).toHaveBeenCalledOnce();
-    fireEvent.keyDown(offset, { key: "Escape" });
+    fireEvent.click(screen.getByTestId("joint-cancel"));
     expect(onCancel).toHaveBeenCalledOnce();
   });
 

@@ -99,6 +99,7 @@ import { useFastenerInsert } from "../assembly/useFastenerInsert";
 import { useInterference } from "../assembly/useInterference";
 import { useMirrors } from "../assembly/useMirrors";
 import { usePatterns } from "../assembly/usePatterns";
+import { useOneCommand } from "../assembly/assemblyCommands";
 import {
   type DrawnPoses,
   NO_DRAWN_POSES,
@@ -752,13 +753,6 @@ export function AssemblyPage() {
     evaluateRequest,
     nameOf: copyTools.nameOf,
     refreshGraph,
-    onOpen: () => {
-      setTool(null);
-      setAddOpen(false);
-      cancelMove();
-      jointDialog.cancel();
-    },
-    displaced: tool !== null || addOpen || move.session !== null,
   });
   const canUndo = graph?.can_undo ?? false;
   const canRedo = graph?.can_redo ?? false;
@@ -864,19 +858,20 @@ export function AssemblyPage() {
   const selectedInstance =
     instances.find((i) => i.id === selectedInstanceId) ?? null;
   const startSession = move.start;
+  const cancelJoint = jointDialog.cancel;
   const { targetFor: driveTargetFor, arm: armDrive } = drive;
   const startMove = useCallback(
     (instance: InstanceResponse) => {
       if (instance.grounded) return;
       setTool(null);
-      setAddOpen(false);
+      cancelJoint();
       setSelectedInstanceId(instance.id);
       // A jointed part moves only along its joint: Move puts up the joint's
       // handle instead of the free triad.
       if (driveTargetFor(instance.id) !== null) armDrive(instance.id);
       else startSession(instance.id);
     },
-    [setTool, startSession, driveTargetFor, armDrive],
+    [setTool, cancelJoint, startSession, driveTargetFor, armDrive],
   );
   const movingId = move.session?.instanceId ?? null;
   // The joint the selected (or Move-armed) part can be dragged along.
@@ -913,16 +908,47 @@ export function AssemblyPage() {
     },
     [copyWriting, setTool, cancelMove, copy, startMove],
   );
-  // A session ends when its part is grounded, removed, or a mate tool arms.
+  // A session ends when its part is grounded or removed.
   useEffect(() => {
     if (movingId === null) return;
-    if (movingInstance === null || movingInstance.grounded || tool !== null) {
+    if (movingInstance === null || movingInstance.grounded) {
       cancelMove();
     }
-  }, [movingId, movingInstance, tool, cancelMove]);
+  }, [movingId, movingInstance, cancelMove]);
+
+  // One command at a time; Enter and Esc act on it (`assembly/assemblyCommands`).
+  const moveOk = useRef<(() => void) | null>(null);
+  const command = useOneCommand([
+    {
+      name: "mate",
+      open: tool !== null || jointDialog.open,
+      cancel: () => {
+        jointDialog.cancel();
+        setTool(null);
+      },
+      ...(jointDialog.open
+        ? { ok: jointDialog.submit }
+        : tool !== null && isParametricMate(tool) && picks.length === 2
+          ? { ok: commitMate }
+          : {}),
+    },
+    {
+      name: "move",
+      open: movingId !== null || drive.armed !== null,
+      cancel: () => {
+        cancelMove();
+        armDrive(null);
+      },
+      ok: () => (movingId === null ? armDrive(null) : moveOk.current?.()),
+    },
+    { name: "add", open: addOpen, cancel: () => setAddOpen(false) },
+    patterns.command,
+    mirrors.command,
+    fasteners.command,
+  ]);
 
   // Keyboard-first: A opens the picker; I runs the clash check; F/N/K arm the
-  // mate tools; Escape disarms the tool / closes the picker.
+  // mate tools. Escape and Enter belong to the open command (`useOneCommand`).
   const canMate = instances.length >= 2;
   const canCheckInterference = evaluateRequest !== null && canMate;
   useEffect(() => {
@@ -943,23 +969,6 @@ export function AssemblyPage() {
         return;
       }
       if (chord || event.altKey) return;
-      if (event.key === "Escape") {
-        if (movingId !== null) {
-          event.preventDefault();
-          cancelMove();
-        } else if (jointDialog.open || drive.armed !== null) {
-          event.preventDefault();
-          if (jointDialog.open) jointDialog.cancel();
-          else armDrive(null);
-        } else if (useMateAuthoringStore.getState().tool !== null) {
-          event.preventDefault();
-          setTool(null);
-        } else if (addOpen) {
-          event.preventDefault();
-          setAddOpen(false);
-        }
-        return;
-      }
       if (key === "a") {
         event.preventDefault();
         setAddOpen((open) => !open);
@@ -1013,21 +1022,15 @@ export function AssemblyPage() {
     canMate,
     canCheckInterference,
     runInterference,
-    addOpen,
-    setTool,
     toggleTool,
     selectedInstanceId,
     hiddenCount,
     isolate,
     showAll,
     toggleVisibility,
-    movingId,
-    cancelMove,
     selectedInstance,
     startMove,
-    jointDialog,
-    drive.armed,
-    armDrive,
+    jointDialog.open,
     copyComponent,
   ]);
 
@@ -1044,8 +1047,8 @@ export function AssemblyPage() {
           ? `Finish the ${mateToolLabel(tool)} mate first`
           : addOpen
             ? "Close the part picker first"
-            : fasteners.open
-              ? "Finish the fastener first"
+            : command !== null && command.name !== "move"
+              ? `Finish the ${command.name} first`
               : null;
 
   // Undo/redo keyboard grammar: Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y — assembly
@@ -1310,6 +1313,7 @@ export function AssemblyPage() {
                     placement={moveOverride(movingInstance.id) ?? movingBase}
                     mated={movingMated}
                     committing={move.committing}
+                    okRef={moveOk}
                     onPreview={(placement) => move.preview(placement, false)}
                     onCommit={() => move.commit(movingBase, true)}
                     onCancel={cancelMove}
@@ -1399,10 +1403,16 @@ export function AssemblyPage() {
                 movingId === null && !fastening && !patternPicking
               }
               seeThrough={patterns.seeThrough}
-              onBodyPress={handles.onBodyPress}
+              {...(command === null || command.name === "move"
+                ? { onBodyPress: handles.onBodyPress }
+                : {})}
             />
             <PlacementPreviewLayer
-              parts={fasteners.open ? fasteners.previewed : patterns.previewed}
+              parts={
+                fasteners.command.open
+                  ? fasteners.previewed
+                  : patterns.previewed
+              }
             />
             <JointDragLayer
               target={driveTarget}

@@ -16,7 +16,7 @@
  * Keyboard: Enter commits, Escape cancels (a pick in progress first).
  */
 import { Panel, PanelActionCell } from "@loft/design";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import type { InstanceResponse } from "../api/assemblies";
 import {
@@ -189,22 +189,9 @@ export function PatternPanel({
 
   const canCommit = problem === null && !refused && !submitting;
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      if (picking !== null) onPick(null);
-      else onCancel();
-    } else if (event.key === "Enter" && canCommit) {
-      event.preventDefault();
-      onSubmit();
-    }
-  };
-
   return (
     <EditorCard
       seat="right"
-      onKeyDown={onKeyDown}
       header={
         <div className="border border-b-0 border-hairline bg-anvil px-3 pb-2 pt-3">
           <h2 className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">

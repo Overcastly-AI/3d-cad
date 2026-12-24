@@ -32,6 +32,7 @@ import {
 } from "../api/patterns";
 import { PatternPanel } from "../components/PatternPanel";
 import { PatternTreeSection } from "../components/PatternTreeSection";
+import type { AssemblyCommand } from "./assemblyCommands";
 import {
   buildPattern,
   formFromPattern,
@@ -75,8 +76,8 @@ interface DialogState {
 }
 
 export interface Patterns {
-  /** The dialog is open (the page's other tools stand down). */
-  open: boolean;
+  /** The dialog, as the workspace's one-command rule sees it. */
+  command: AssemblyCommand;
   /** A pattern write is in flight. */
   writing: boolean;
   /** A viewport edge pick is armed (the page fetches overlays for it). */
@@ -259,7 +260,16 @@ export function usePatterns(input: UsePatternsInput): Patterns {
 
   const blocker = instances.length === 0 ? "Add a part first" : null;
   return {
-    open: dialog !== null,
+    command: {
+      name: "pattern",
+      open: dialog !== null,
+      cancel: close,
+      back: () => {
+        if (picking !== null) arm(null);
+        else if (!writing) close();
+      },
+      ok: submit,
+    },
     writing,
     picking: picking !== null,
     band: {
