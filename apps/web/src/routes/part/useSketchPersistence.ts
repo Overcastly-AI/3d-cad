@@ -24,7 +24,6 @@ import { planeRefFromSpec } from "../../sketch/plane";
 import { useOffsetStatusStore } from "../../sketch/offsetStatus";
 import { isProjected } from "../../sketch/project";
 import { useSketchStore } from "../../sketch/store";
-import { useOverDefinedCheck } from "../../sketch/useOverDefinedCheck";
 import {
   clearSketchDraft,
   readSketchDraft,
@@ -64,7 +63,6 @@ export function useSketchPersistence({
   // stale tree versions refetch + retry once, so debounced edits never race
   // each other into 422s).
   // ---------------------------------------------------------------------
-  useOverDefinedCheck();
   const [syncPending, setSyncPending] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const lastSynced = useRef(0);

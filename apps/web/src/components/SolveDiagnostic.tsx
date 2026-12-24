@@ -15,7 +15,6 @@ import { useEffect, useRef, useState } from "react";
 import { formatLength } from "../lib/format";
 import { useDocumentLengthUnit } from "../units/documentUnit";
 import {
-  currentReadouts,
   formatDegrees,
   makeDriven,
   overDefinedMembers,
@@ -24,10 +23,13 @@ import {
   type OverDefinedMember,
   type OverDefinition,
 } from "../sketch/overDefined";
+import { useLiveReadouts } from "../sketch/liveReadouts";
 import { solveDiagnostic } from "../sketch/solveFeedback";
 import { useSketchStore } from "../sketch/store";
+import { useOverDefinedCheck } from "../sketch/useOverDefinedCheck";
 
 export function SolveDiagnostic() {
+  useOverDefinedCheck();
   const mode = useSketchStore((state) => state.mode);
   const solve = useSketchStore((state) => state.solve);
   // A verdict on the sketch as it was, before the edit that may have mended it.
@@ -60,6 +62,7 @@ const ROW_ACTION =
 
 function OverDefinedCard({ over }: { over: OverDefinition }) {
   const constraints = useSketchStore((state) => state.constraints);
+  const { readouts } = useLiveReadouts();
   const removeConstraint = useSketchStore((state) => state.removeConstraint);
   // Mid-chain, the digits belong to the next segment's cells.
   const drawing = useSketchStore((state) => state.tool !== "select");
@@ -78,11 +81,7 @@ function OverDefinedCard({ over }: { over: OverDefinition }) {
       ?.focus();
   }, [drawing, revision]);
 
-  const members = overDefinedMembers(
-    over.group,
-    constraints,
-    currentReadouts(),
-  );
+  const members = overDefinedMembers(over.group, constraints, readouts);
   const reading = (member: OverDefinedMember): string | null =>
     member.value === null
       ? null

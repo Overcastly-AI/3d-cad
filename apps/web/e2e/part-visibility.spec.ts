@@ -71,24 +71,13 @@ async function canvasBands(page: Page): Promise<Bands> {
 }
 
 /**
- * Pixels at FULL-STRENGTH specular — the brightest ink a lit matcap face
- * produces (luminance > 210). The GHOST discriminator that survives the
- * sketcher's head-on camera, where {@link canvasBands} does not.
- *
- * Why a second instrument. The BRIGHT/MID bands separate ghost from solid at
- * the iso camera, where the matcap sweeps a wide luminance range across a
- * body seen at an angle. Parked normal to the sketch plane the body is one
- * flat face lit head-on, so ghost and solid BOTH sit in BRIGHT and the bands
- * barely move — measured on this exact frame, BRIGHT 26935 ghosted vs 27299
- * solid, a 1.3 % difference that no honest bound can be drawn through.
- *
- * The peak is categorical instead of marginal, and it follows from what a
- * ghost IS rather than from this frame: at `viewport.preview.surfaceOpacity`
- * (0.42) composited over the dark bench, a ghosted face CANNOT reach the
- * specular the same face reaches opaque. Measured, same frame, twice each:
- * ghosted 0 / 0, solid 525.
+ * Pixels lit as an OPAQUE face is in the sketcher's square-on, orthographic
+ * view (luminance > 150). Every point of the body's one visible face has the
+ * same normal there, so the matcap lights it evenly and {@link canvasBands}
+ * puts ghost and solid in the same band. Measured across the face: solid
+ * 186-194, ghosted (0.42 over the dark bench) 92-98.
  */
-async function peakLitPixels(page: Page): Promise<number> {
+async function solidLitPixels(page: Page): Promise<number> {
   return page.evaluate(() => {
     const canvas = document.querySelector<HTMLCanvasElement>(
       '[data-testid="viewport"] canvas',
@@ -99,6 +88,10 @@ async function peakLitPixels(page: Page): Promise<number> {
     probe.height = canvas.height;
     const ctx = probe.getContext("2d");
     if (!ctx) return 0;
+    // The canvas is see-through and its pixels read back un-multiplied, so a
+    // ghosted face reads as bright as a solid one until it lies on something.
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, probe.width, probe.height);
     ctx.drawImage(canvas, 0, 0);
     const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
     let count = 0;
@@ -107,7 +100,7 @@ async function peakLitPixels(page: Page): Promise<number> {
         0.2126 * (data[i] ?? 0) +
         0.7152 * (data[i + 1] ?? 0) +
         0.0722 * (data[i + 2] ?? 0);
-      if (lum > 210) count += 1;
+      if (lum > 150) count += 1;
     }
     return count;
   });
@@ -450,8 +443,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     // the only witness. Overriding to SOLID here changes exactly one thing —
     // the ghost — with camera, framing and sketch ink all held, which is the
     // only way to compare pixels at all inside the sketcher (see the note
-    // above). The instrument is the specular peak, not the BRIGHT band: see
-    // `peakLitPixels` for why the bands cannot see this frame.
+    // above). See `solidLitPixels` for why the bands cannot see this frame.
     //
     // WAIT FOR THE CAMERA FIRST, and the wait is STATED rather than inherited
     // (CAMRESTORE-1). This A/B needs one fixed camera across two samples, and
@@ -464,14 +456,12 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     // camera. Nothing about the ghost changed. An accidental settle is a latent
     // flake whether or not anyone has tripped it.
     await waitForCameraRest(page, { epsilonDeg: 0.3, timeoutMs: 40_000 });
-    const ghosted = await settled(page, () => peakLitPixels(page));
+    const ghosted = await settled(page, () => solidLitPixels(page));
     await clickForReal(page, "body-opacity-solid");
     await expect(viewport).toHaveAttribute("data-ghost-faces", "0");
-    const opaque = await settled(page, () => peakLitPixels(page));
-    // Translucent, and provably so: the opaque face reaches full specular and
-    // the ghosted one cannot. Measured 525 vs 0; the bounds carry real slack
-    // in both directions so this asserts the physics, not the frame.
-    expect(opaque).toBeGreaterThan(150);
+    const opaque = await settled(page, () => solidLitPixels(page));
+    // Translucent, and provably so: the face is about 138 px square.
+    expect(opaque).toBeGreaterThan(10_000);
     expect(ghosted).toBeLessThan(opaque / 4);
   });
 

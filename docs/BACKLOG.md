@@ -1016,5 +1016,12 @@ One line each. The founder triages weekly; most are closed without work.
 - SKETCH-OVERDEFINE-LARGE: in a sketch of 50 or more entities, a conflict is named only when its dimensions sit within about 48 entities of the one added; a longer closed chain gets the general message.
 - SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric on one line, where one repeats the other, is not reported as over-defined.
 - SKETCH-LARGE-SOLVE: a 600-line fully dimensioned sketch takes about 86 s to rebuild on a busy machine, nearly all of it the solve; the gateway gives up at 90 s.
+- OVERDEFINE-CARD-GAPS: the over-defined card can miss or misfire: an inch
+  part with `W + 1` typed never gets it (a failed solve never settles); opening
+  sketch B straight from A keeps A's finding (reset on a `featureId` change, not
+  on `bind`); redo of an undone conflict shows neither card nor flags.
+- DIM-REFUSED-LABEL: a dimension formula the server refuses (an angle of 180 or
+  more, a driven dimension sharing a parameter's name) still shows the browser's
+  value beside the error; apply both rules in `sketch/liveReadouts.ts`.
 - DRAW-VIEW-HOME: a hand-placed view stopped by a smaller sheet's border does not return to its exact place on the larger sheet; notes and dimension texts do.
 - DRAW-FIT-UNASKED: the drawing page asks for Fit offers on every version of a sheet with an issue; on a large assembly, ask only when Fit is opened.
