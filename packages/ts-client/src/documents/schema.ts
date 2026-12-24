@@ -6022,7 +6022,8 @@ export interface components {
          *
          *     ``seed_hole`` names the set of holes and the one the copies start from. If
          *     no seed sits in it but one sits in another hole of the set, they start from
-         *     that one instead, and the gateway stores it (:func:`with_seed_hole`). Seeds
+         *     that one instead, and the gateway stores it (:func:`with_seed_hole`), unless
+         *     it is in line with the named one (stacked plates). Seeds
          *     in no hole keep their offset; when that is all of them the pattern carries
          *     the warning ``pattern_seed_not_in_hole``.
          */

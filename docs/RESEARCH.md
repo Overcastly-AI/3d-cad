@@ -4973,8 +4973,8 @@ missed the plate, silently. The hole the seed fills is now read from the solved
 geometry (`assembly/hole_seats.py`), but only to correct that one mistake.
 
 - **Which hole the copies start from**, in order: (1) the stored (clicked) hole
-  if any seed sits in it, never overridden; (2) else another hole of the set a
-  seed sits in; (3) seeds in no hole ride along with the seated ones, keeping
+  if any seed sits in it, never overridden; (2) else, if no seed is in line
+  with it (in another plate of a stack), another hole of the set a seed sits in; (3) seeds in no hole ride along with the seated ones, keeping
   their offset (dowels, clips); (4) if no seed is seated, the stored hole, with
   the warning `pattern_seed_not_in_hole`: an offset pattern is valid. If (2)
   finds several holes, the copies start from the one most seeds share, with the
@@ -4986,7 +4986,10 @@ geometry (`assembly/hole_seats.py`), but only to correct that one mistake.
   in both. Only cylinders, cones and circles of more than half a turn count, so
   a filleted corner does not; a part with none is read by its centre of volume,
   within 25 % of the hole's radius (a hand-placed square nut).
-- **A bolt through two driving plates** may start from either. The copies then
+- **In line but in another plate** keeps the stored hole, with a warning: a
+  spacer on a washer touches the next tray and not its own, and was right.
+- **A bolt through two driving plates** may start from either, and carries the
+  warning `pattern_several_per_hole`: each hole gets two bolts. The copies then
   fill the same holes, but on the plate the pattern starts from the heads are
   at the bolt's own height, and on the other a plate's pitch away.
 - **Patterns already saved** change only in case (2), at every evaluation (view,
@@ -4995,7 +4998,8 @@ geometry (`assembly/hole_seats.py`), but only to correct that one mistake.
   row changes when the pattern is next saved, when the gateway writes the hole
   geometry found. Checked against the code before the change on 600 random
   patterns: bit-identical except case (2), where the result equals the old one
-  with the right hole stored.
+  with the right hole stored; and on 500 stacks whose stored hole is in the
+  seed's column, where nothing changes.
 - **Warnings are shown** in the dialog (OK stays live), on the pattern's row and
   on the export strip ("Check 1 pattern"). A pattern that places nothing is
   Partial there.

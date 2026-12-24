@@ -773,6 +773,67 @@ def test_stacked_plates_start_from_the_stored_hole(dz: float, rim_z: float) -> N
     )
 
 
+@pytest.mark.parametrize("dz", [40.0, -40.0], ids=["above", "below"])
+def test_the_stored_hole_in_line_on_another_plate_stands(dz: float) -> None:
+    """The bolt is in the first bracket, the stored hole is the one in line with
+    it on the second: the bolt's height over THAT one is what every copy has."""
+    result = evaluate_assembly(
+        _request(
+            [
+                _bracket_at(PLATE, 0.0),
+                _bracket_at(PLATE2, dz),
+                _instance(BOLT, _library("hex_bolt"), FLAT.at((90, 10, 8)), "Bolt"),
+            ],
+            _pattern([BOLT], _rim(90, 10, 8.0), PLATE2, [PLATE]),
+        )
+    )
+    code, message = _warning(result)
+    assert code == "pattern_seed_not_in_hole"
+    assert message.startswith("Bolt <1> is in line with the picked hole")
+    assert result.pattern_states[0].seed_hole is None
+    _assert_filled(
+        _origins(result, BOLT),
+        [np.array([*h, z]) for z in (8.0, 8.0 - dz) for h in BRACKET_HOLES],
+    )
+
+
+def test_spacers_between_stacked_trays_stay_on_their_own_tray() -> None:
+    """Three 8 mm trays at 16.4 pitch; the 6.8 spacer stands on a 1.6 washer that
+    is no seed, so it misses the lowest tray, whose hole is stored, and touches
+    the one above. Spacers at 9.6, 26 and 42.4, none under the lowest tray."""
+    middle, top = PLATE2, uuid.UUID(int=0x93)
+    trays = {PLATE: 0.0, middle: 16.4, top: 32.8}
+    result = evaluate_assembly(
+        _request(
+            [
+                *(_bracket_at(tray, z) for tray, z in trays.items()),
+                _instance(NUT, _library("hex_nut"), FLAT.at((90, 10, 9.6)), "Spacer"),
+            ],
+            _pattern([NUT], _rim(90, 10, 8.0), PLATE, [middle, top]),
+        )
+    )
+    _assert_filled(
+        _origins(result, NUT),
+        [np.array([*h, z]) for z in (9.6, 26.0, 42.4) for h in BRACKET_HOLES],
+    )
+    assert _warning(result)[0] == "pattern_seed_not_in_hole"
+
+
+def test_seeds_in_different_columns_of_two_plates_are_flagged() -> None:
+    result = evaluate_assembly(
+        _request(
+            [
+                _bracket_at(PLATE, 0.0),
+                _bracket_at(PLATE2, 200.0),
+                _instance(BOLT, _library("hex_bolt"), FLAT.at((90, 10, 8)), "Bolt"),
+                _instance(BOLT2, _library("hex_bolt"), FLAT.at((10, 10, 208)), "Bolt"),
+            ],
+            _pattern([BOLT, BOLT2], _rim(10, 50, 8.0), PLATE, [PLATE2]),
+        )
+    )
+    assert _warning(result)[0] == "pattern_seed_in_several_holes"
+
+
 def _columns(result: EvaluateAssemblyResult) -> list[tuple[float, float]]:
     at = _origins(result, BOLT)
     return sorted((round(float(p[0]), 6), round(float(p[1]), 6)) for p in at)
@@ -781,7 +842,7 @@ def _columns(result: EvaluateAssemblyResult) -> list[tuple[float, float]]:
 def test_a_bolt_through_both_plates_may_start_from_either() -> None:
     """Brackets at 0..8 and 8..16, the head on top at 16, a hole of its own
     column stored on one or the other: both are the bolt's, so neither is
-    overridden, and both runs fill the same four columns twice."""
+    overridden. Both runs fill the same four columns twice, and say so."""
     seen: list[list[tuple[float, float]]] = []
     for clicked, other in ((PLATE, PLATE2), (PLATE2, PLATE)):
         result = evaluate_assembly(
@@ -797,7 +858,11 @@ def test_a_bolt_through_both_plates_may_start_from_either() -> None:
             )
         )
         state = result.pattern_states[0]
-        assert (state.count, state.seed_hole, state.warning_code) == (8, None, None)
+        assert (state.count, state.seed_hole) == (8, None)
+        assert state.warning_message == (
+            "Each hole gets two bolts, because both plates are ticked. Tick one "
+            "plate to get one."
+        )
         seen.append(_columns(result))
     assert (
         seen[0]
@@ -1103,8 +1168,10 @@ def test_random_patterns_land_where_they_should(seed: int) -> None:
         state = result.pattern_states[0]
         assert state.error_code is None
         assert (state.seed_hole is not None) == (case.corrected is not None)
-        want = "pattern_seed_not_in_hole" if case.unseated else None
-        assert state.warning_code == want
+        # A bolt may also run through both plates of a stack, and says so.
+        fine = {None, "pattern_several_per_hole"} if "stacked" in case.name else {None}
+        want = {"pattern_seed_not_in_hole"} if case.unseated else fine
+        assert state.warning_code in want
     if case.corrected is not None:
         right = evaluate_assembly(
             EvaluateAssemblyRequest.model_validate(case.corrected)

@@ -720,7 +720,7 @@
     "services/geometry/tests/test_assembly_evaluate.py": 9,
     "services/geometry/tests/test_assembly_export.py": 126,
     "services/geometry/tests/test_assembly_goldens.py": 98,
-    "services/geometry/tests/test_assembly_hole_seed.py": 116,
+    "services/geometry/tests/test_assembly_hole_seed.py": 120,
     "services/geometry/tests/test_assembly_in_context.py": 11,
     "services/geometry/tests/test_assembly_interference.py": 15,
     "services/geometry/tests/test_assembly_joint_origins.py": 16,

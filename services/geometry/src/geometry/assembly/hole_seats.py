@@ -6,8 +6,10 @@ head hides its own hole, so the user clicked a neighbour), the solved geometry
 says which it is. The rule, in order:
 
 1. any seed sits in the stored hole: that hole, always;
-2. else a seed sits in another hole of the set: that one. This is the only case
-   that departs from the stored hole;
+2. else, if the seeds sit only in holes on OTHER axes: one of those. This is the
+   only case that departs from the stored hole. A seed in line with the stored
+   hole, in another plate of a stack, leaves it alone: a spacer standing on a
+   washer reaches the next plate and not its own;
 3. seeds in no hole ride along with the others, keeping their offset (a dowel
    or a clip beside its bolt);
 4. no seed sits in a hole: the stored hole, with a warning. A pattern offset
@@ -285,14 +287,17 @@ def hole_depth(
     return low, high
 
 
-def _meets(low: float, high: float, hole: HoleAxis) -> float | None:
-    """The middle of the stretch a seed from *low* to *high* shares with the
-    hole's depth (both along the hole's axis from its rim), or None."""
+def _meets(low: float, high: float, hole: HoleAxis) -> tuple[float, float] | None:
+    """The middle and the length of the stretch a seed from *low* to *high*
+    shares with the hole's depth (both along the hole's axis from its rim), or
+    None."""
     start, end = max(low, hole.low), min(high, hole.high)
-    return None if start > end + _TOUCH_MM else 0.5 * (start + end)
+    return None if start > end + _TOUCH_MM else (0.5 * (start + end), end - start)
 
 
-def _sits_in(shape: SeedShape, pose: Pose, hole: HoleAxis) -> bool:
+def _seat(shape: SeedShape, pose: Pose, hole: HoleAxis) -> float | None:
+    """How much of the hole's depth the part fills (mm, about 0 when it only
+    touches a rim), or None when it does not sit in the hole."""
     for f in shape.rounds:
         direction = pose.apply_direction(f.direction)
         turn = float(np.dot(direction, hole.axis))
@@ -301,25 +306,37 @@ def _sits_in(shape: SeedShape, pose: Pose, hole: HoleAxis) -> bool:
         offset = pose.apply_point(f.point) - hole.centre
         base = float(np.dot(offset, hole.axis))
         ends = sorted((base + turn * f.low, base + turn * f.high))
-        at = _meets(ends[0], ends[1], hole)
-        if at is None:
+        met = _meets(ends[0], ends[1], hole)
+        if met is None:
             continue
+        at, length = met
         there = offset + direction * ((at - base) / turn)
         across = float(np.linalg.norm(there - at * hole.axis))
         slack = max(hole.radius - f.radius, 0.0) + _ROUND_SLACK * hole.radius
         if across <= min(slack, hole.radius):
-            return True
+            return length
     if shape.rounds:
-        return False
+        return None
     offset = pose.apply_point(shape.centre) - hole.centre
     across = float(np.linalg.norm(offset - np.dot(offset, hole.axis) * hole.axis))
     if across > _CENTRE_SLACK * hole.radius:
-        return False
+        return None
     heights = [
         float(np.dot(pose.apply_point(p) - hole.centre, hole.axis))
         for p in shape.outline
     ]
-    return bool(heights) and _meets(min(heights), max(heights), hole) is not None
+    met = _meets(min(heights), max(heights), hole) if heights else None
+    return None if met is None else met[1]
+
+
+def _in_line(a: HoleAxis, b: HoleAxis) -> bool:
+    """Whether two holes are one column: the axis of one runs through the other."""
+    offset = b.centre - a.centre
+    across = offset - np.dot(offset, a.axis) * a.axis
+    return (
+        abs(float(np.dot(a.axis, b.axis))) >= _LEAN_COS
+        and float(np.linalg.norm(across)) < a.radius
+    )
 
 
 def _listed(names: list[str]) -> str:
@@ -340,28 +357,86 @@ def starting_hole(
     if not seeds:
         return stored, None
 
-    def seated(seed: SeedBodies, hole: HoleAxis) -> bool:
-        return any(_sits_in(shape, pose, hole) for shape, pose in seed.parts)
+    by_key = {hole.key: hole for hole in holes}
+    own = by_key[stored]
+    found: list[tuple[SeedBodies, dict[tuple[int, int], float]]] = []
+    for seed in seeds:
+        fills: dict[tuple[int, int], float] = {}
+        for hole in holes:
+            seats = [_seat(shape, pose, hole) for shape, pose in seed.parts]
+            lengths = [length for length in seats if length is not None]
+            if lengths:
+                fills[hole.key] = max(lengths)
+        found.append((seed, fills))
+    start, warning = _start(found, by_key, own)
+    return start, warning or _doubled(found, by_key)
 
-    own = next(hole for hole in holes if hole.key == stored)
-    if any(seated(seed, own) for seed in seeds):
-        return stored, None
-    found = [[hole.key for hole in holes if seated(seed, hole)] for seed in seeds]
-    votes = Counter(key for keys in found for key in keys)
+
+def _start(
+    found: Sequence[tuple[SeedBodies, dict[tuple[int, int], float]]],
+    by_key: dict[tuple[int, int], HoleAxis],
+    own: HoleAxis,
+) -> tuple[tuple[int, int], SeatWarning | None]:
+    votes = Counter(key for _, fills in found for key in fills)
+    if own.key in votes:
+        return own.key, None
     if not votes:
-        names = _listed([seed.name for seed in seeds])
-        return stored, SeatWarning(
+        names = _listed([seed.name for seed, _ in found])
+        return own.key, SeatWarning(
             "pattern_seed_not_in_hole",
-            f"{names} {'is' if len(seeds) == 1 else 'are'} not in any of these "
+            f"{names} {'is' if len(found) == 1 else 'are'} not in any of these "
             "holes. The copies keep the same offset from the other holes.",
         )
+    in_line = [
+        seed.name
+        for seed, fills in found
+        if any(_in_line(own, by_key[key]) for key in fills)
+    ]
+    if in_line:
+        return own.key, SeatWarning(
+            "pattern_seed_not_in_hole",
+            f"{_listed(in_line)} {'is' if len(in_line) == 1 else 'are'} in line "
+            "with the picked hole, but in another plate. The copies keep the same "
+            "offset from the other holes.",
+        )
     # The hole most seeds share, on the stored hole's own part when it can be.
-    best = min(votes, key=lambda k: (-votes[k], k[0] != stored[0], k))
-    if sum(key[0] == best[0] for key in votes) == 1:
+    best = min(votes, key=lambda k: (-votes[k], k[0] != own.driver, k))
+    if all(_in_line(by_key[best], by_key[key]) for key in votes):
         return best, None
-    names = _listed([s.name for s, keys in zip(seeds, found, strict=True) if keys])
+    names = _listed([seed.name for seed, fills in found if fills])
     return best, SeatWarning(
         "pattern_seed_in_several_holes",
-        f"{names} fill several of these holes, and not the one picked, so the "
-        "copies start from one of theirs. Pick the hole to start from.",
+        f"{names} {'fills' if sum(bool(f) for _, f in found) == 1 else 'fill'} "
+        "several of these holes, and not the one picked, so the copies start from "
+        "one of them. Pick the hole to start from.",
     )
+
+
+def _doubled(
+    found: Sequence[tuple[SeedBodies, dict[tuple[int, int], float]]],
+    by_key: dict[tuple[int, int], HoleAxis],
+) -> SeatWarning | None:
+    """A seed through several plates that all drive the pattern: every plate
+    asks for its own copy in the same column."""
+    for seed, fills in found:
+        through = [
+            by_key[key]
+            for key, length in fills.items()
+            if length > max(0.5 * (by_key[key].high - by_key[key].low), _TOUCH_MM)
+        ]
+        plates = max(
+            (len({b.driver for b in through if _in_line(a, b)}) for a in through),
+            default=0,
+        )
+        if plates < 2:
+            continue
+        what = "bolts" if "bolt" in seed.name.lower() else "parts"
+        many, which = (
+            ("two", "both plates") if plates == 2 else (str(plates), f"{plates} plates")
+        )
+        return SeatWarning(
+            "pattern_several_per_hole",
+            f"Each hole gets {many} {what}, because {which} are ticked. Tick one "
+            "plate to get one.",
+        )
+    return None
