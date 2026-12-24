@@ -573,6 +573,8 @@ One line each. The founder triages weekly; most are closed without work.
 - ASM-PAT-PARAMS: assemblies have no parameter table, so a pattern's count / spacing / angle expressions are arithmetic with units only; Fusion's user parameters drive them.
 - ASM-PAT-HOLE-SET: "On holes" takes every circle of the seed hole's radius on its face, not the holes of one hole feature (two same-size hole features on one face are one set); SolidWorks picks the feature.
 - ASM-CLASH-PATTERN-PREVIEW: Check interference while a Pattern or Mirror is pending measures the saved assembly, not the previewed copies (a pending Joint is measured as shown).
+- ASM-MIRROR-EXPORT-STATE: a component mirror that places nothing is flagged on its row only; the export strip still reads Ready (patterns show there).
+- ASM-PAT-THROUGH-PLATES: a bolt through two stacked plates that both drive its pattern gets copies per plate, so each hole column holds two bolts; tick one plate only.
 - ASM-PAT-MOVE-PREVIEW: a Move preview of a pattern's seed leaves its copies in place until the commit.
 - ASM-PAT-RECT: a linear pattern runs in one direction; Fusion's rectangular pattern has a second direction and SolidWorks a sketch-driven pattern.
 - ASM-IC-NESTED-MENU: Edit in Place is offered for top-level parts; a part inside a sub-assembly resolves through its occurrence id (tested), but the tree offers no menu for it.

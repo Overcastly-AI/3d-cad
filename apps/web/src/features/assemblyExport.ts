@@ -26,6 +26,7 @@ import type {
   MateResponse,
   SubAssemblyFault,
 } from "../api/assemblies";
+import type { PatternCount } from "../api/patterns";
 import type { FailedPart } from "../assembly/partFailures";
 import type { AssemblySolve } from "./assemblySolve";
 
@@ -42,6 +43,8 @@ export interface AssemblySolveFaults {
   readonly unsolved: AssemblyStatus | null;
   /** Sub-assemblies, at any depth, whose own mates or patterns failed. */
   readonly subAssemblies: number;
+  /** Component patterns of this assembly that placed nothing. */
+  readonly failedPatterns: number;
 }
 
 /**
@@ -55,6 +58,8 @@ export interface AssemblySolveFacts {
   readonly mateErrors: readonly MateEvaluationError[];
   /** The faults inside sub-assemblies, which `status` does not cover. */
   readonly subFaults?: readonly SubAssemblyFault[];
+  /** This assembly's patterns: those that failed, and those with a warning. */
+  readonly patternStates?: readonly PatternCount[];
 }
 
 /** The claimable facts of the solve on screen (empty while it is stale). */
@@ -64,6 +69,7 @@ export function solveFacts(solve: AssemblySolve): AssemblySolveFacts {
     conflictingMates: solve.diagnosis?.conflicting_mates ?? [],
     mateErrors: solve.mateErrors,
     subFaults: solve.subFaults,
+    patternStates: solve.patternStates,
   };
 }
 
@@ -117,6 +123,8 @@ export function assemblySolveFaults(
         ? facts.status
         : null,
     subAssemblies: facts.subFaults?.length ?? 0,
+    failedPatterns: (facts.patternStates ?? []).filter((s) => s.error_code)
+      .length,
   };
 }
 
@@ -146,6 +154,8 @@ export function assemblyFaultSummary(
     parts.push(
       `${faults.subAssemblies} ${faults.subAssemblies === 1 ? "sub-assembly" : "sub-assemblies"} with failed mates or patterns`,
     );
+  if (faults.failedPatterns > 0)
+    parts.push(`${plural(faults.failedPatterns, "pattern")} failed`);
   return parts.length === 0 ? null : parts.join(", ");
 }
 
@@ -154,10 +164,13 @@ export const PARTIAL_POSE_CLAUSE =
   "parts at their last solved or initial positions";
 
 export interface AssemblyExportGate {
-  /** QA hook, `data-export-state`: "ready" or "partial". */
-  readonly state: "ready" | "partial";
+  /**
+   * QA hook, `data-export-state`. "warning" writes the whole assembly under
+   * its own name, with something to check first.
+   */
+  readonly state: "ready" | "warning" | "partial";
   readonly partial: boolean;
-  /** The status cell's text when partial ("Partial · 1 joint unresolved"). */
+  /** The status cell's text when not ready ("Partial · 1 joint unresolved"). */
   readonly statusLabel: string | undefined;
   /** The sentence under the strip, or null. */
   readonly notice: string | null;
@@ -222,14 +235,35 @@ export function assemblyExportGate(
   mates: readonly Pick<MateResponse, "id" | "mate">[],
   failed: readonly FailedPart[] = [],
 ): AssemblyExportGate {
-  const pose = assemblyFaultSummary(assemblySolveFaults(facts, mates));
+  const faults = assemblySolveFaults(facts, mates);
+  const pose = assemblyFaultSummary({ ...faults, failedPatterns: 0 });
+  const patterns =
+    faults.failedPatterns === 0
+      ? null
+      : `${plural(faults.failedPatterns, "pattern")} failed`;
   const parts = failedPartSummary(failed);
-  if (pose === null && parts === null) return READY;
-  const summary = [parts, pose].filter((s) => s !== null).join(", ");
+  const warnings = (facts.patternStates ?? []).flatMap((s) =>
+    s.warning_message ? [s.warning_message] : [],
+  );
+  if (pose === null && parts === null && patterns === null) {
+    if (warnings.length === 0) return READY;
+    return {
+      ...READY,
+      state: "warning",
+      statusLabel: `Check ${plural(warnings.length, "pattern")}`,
+      notice: warnings.join(" "),
+    };
+  }
+  const summary = [parts, patterns, pose].filter((s) => s !== null).join(", ");
   const sentences: string[] = [];
   if (parts !== null) {
     sentences.push(
       `${parts}, so the file would leave out ${omittedBodies(failed)}.`,
+    );
+  }
+  if (patterns !== null) {
+    sentences.push(
+      `${patterns}, so the file would leave out ${faults.failedPatterns === 1 ? "its" : "their"} copies.`,
     );
   }
   if (pose !== null) {
@@ -238,7 +272,7 @@ export function assemblyExportGate(
         ", not where the mates put them.",
     );
   }
-  sentences.push("Its name will say partial.");
+  sentences.push("Its name will say partial.", ...warnings);
   return {
     state: "partial",
     partial: true,
@@ -248,7 +282,9 @@ export function assemblyExportGate(
     confirmReason: `${capitalise(summary)}.`,
     confirmLabel:
       parts === null
-        ? null
+        ? patterns === null || pose !== null
+          ? null
+          : "Export anyway — without the pattern's copies"
         : `Export anyway — without ${partNames(failed)}` +
           (pose === null ? "" : `, ${PARTIAL_POSE_CLAUSE}`),
   };

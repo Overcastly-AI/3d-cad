@@ -958,8 +958,8 @@
       "materials": null,
       "placement": {
         "position": {
-          "x": 3.0,
-          "y": 102.5,
+          "x": 0.0,
+          "y": 100.0,
           "z": 20.0
         },
         "orientation": {
@@ -1087,8 +1087,8 @@
       "materials": null,
       "placement": {
         "position": {
-          "x": 3.0,
-          "y": 102.5,
+          "x": 0.0,
+          "y": 100.0,
           "z": 40.0
         },
         "orientation": {

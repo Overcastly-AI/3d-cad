@@ -883,14 +883,9 @@ def _expand_patterns(
             )
         )
         source[(occ.group_id, inner)] = occ
-    group_of = {occ.occurrence_id: occ.group_id for occ in occurrences}
     pattern_seeds = PatternSeeds(
         parts=seeds,
         names={inst.instance_id: inst.name for inst in request.instances},
-        links=tuple(
-            (group_of.get(a, a), group_of.get(b, b))
-            for a, b in (mate_instance_ids(m.mate) for m in request.mates)
-        ),
     )
     budget = MAX_ASSEMBLY_INSTANCES - len(occurrences)
     copies: list[Occurrence] = []

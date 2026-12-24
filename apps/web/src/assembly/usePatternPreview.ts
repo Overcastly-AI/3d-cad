@@ -30,6 +30,8 @@ export interface PatternPreview {
   copies: readonly PreviewedPart[];
   /** Why the server will not place this pattern, or null. */
   problem: string | null;
+  /** It places them, but this is worth a look (no component is in a hole). */
+  warning: string | null;
   /** The copies on screen are not yet the form's. */
   pending: boolean;
   /** A stored pattern whose own copies the preview stands in for, or null. */
@@ -95,16 +97,18 @@ export function usePatternPreview({
     [solved, id, byMeshId],
   );
   const settledAnswer = live && !query.isPlaceholderData;
-  const problem = !settledAnswer
-    ? null
-    : query.isError
+  const state =
+    settledAnswer && !query.isError && solved !== undefined
+      ? patternStateOf(solved, id)
+      : null;
+  const problem =
+    settledAnswer && query.isError
       ? query.error.message
-      : solved === undefined
-        ? null
-        : (patternStateOf(solved, id)?.error_message ?? null);
+      : (state?.error_message ?? null);
   return {
     copies,
     problem,
+    warning: state?.warning_message ?? null,
     pending: request !== null && (!settledAnswer || query.isPending),
     replaces: solved === undefined ? null : patternId,
   };

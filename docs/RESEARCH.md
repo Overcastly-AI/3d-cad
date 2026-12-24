@@ -4969,27 +4969,35 @@ whose boolean failed or came back empty.
 
 An "On holes" pattern used to trust the clicked hole as the seed's. Clicking
 any other hole of the set shifted every copy by the difference: the copies
-missed the plate, silently. The clicked hole now only names the SET; which hole
-the seed fills is read from the solved geometry (`assembly/hole_seats.py`).
+missed the plate, silently. The hole the seed fills is now read from the solved
+geometry (`assembly/hole_seats.py`), but only to correct that one mistake.
 
-- **Seat rule.** A seed is in the hole one of its round axes runs through
-  (1e-3 mm, 1e-4 rad). Failing that, the hole its centre of volume is on (a
-  square key), then the hole it stands in with slack (within the radius, up to
-  5° of lean), and the copies keep that slack. With several seeds (bolt,
-  washer, nut) every seed must agree. Two driving plates stacked on one axis
-  are told apart by the distance along it.
-- **Distance along the axis is not checked.** A bolt hovering over its hole is
-  that hole's bolt, as a Fusion user part-way through an explode expects.
-- **Refusals are typed and shown before OK**: `pattern_seed_not_in_hole` names
-  the component, `pattern_seeds_in_different_holes` and
-  `pattern_seed_in_several_holes` say what they mean. A seed in no hole that is
-  mated to one that is (a bracket hung on the bolt) comes along.
-- **Patterns already saved** are CORRECTED on evaluation, not migrated: the
-  view, BOM, drawings, thumbnails and exports all evaluate, so a wrong seed
-  hole is right the next time the assembly opens. The stored row changes when
-  the pattern is next saved, when the gateway writes the seed's own hole. A
-  migration would need the kernel for every stored assembly, which documents
-  must not import. A saved pattern whose seed is in NO hole places nothing and
-  its row is red with the reason: there is no right answer to correct it to.
+- **Which hole the copies start from**, in order: (1) the stored (clicked) hole
+  if any seed sits in it, never overridden; (2) else another hole of the set a
+  seed sits in; (3) seeds in no hole ride along with the seated ones, keeping
+  their offset (dowels, clips); (4) if no seed is seated, the stored hole, with
+  the warning `pattern_seed_not_in_hole`: an offset pattern is valid. If (2)
+  finds several holes, the copies start from the one most seeds share, with the
+  warning `pattern_seed_in_several_holes`. Copies are never dropped over a seat.
+- **"Sits in"**: a round axis of the seed runs through the hole's clearance
+  (hole radius less the seed's, plus 10 % of the radius; up to 5° of lean) and
+  that round part overlaps the hole's depth or touches a rim (0.1 mm). Depth is
+  the whole hole's, so both rims read the same and a bolt through two plates is
+  in both. Only cylinders, cones and circles of more than half a turn count, so
+  a filleted corner does not; a part with none is read by its centre of volume,
+  within 25 % of the hole's radius (a hand-placed square nut).
+- **A bolt through two driving plates** may start from either. The copies then
+  fill the same holes, but on the plate the pattern starts from the heads are
+  at the bolt's own height, and on the other a plate's pitch away.
+- **Patterns already saved** change only in case (2), at every evaluation (view,
+  BOM, drawings, thumbnails, exports), with no migration: one would need the
+  kernel for every stored assembly, which documents must not import. The stored
+  row changes when the pattern is next saved, when the gateway writes the hole
+  geometry found. Checked against the code before the change on 600 random
+  patterns: bit-identical except case (2), where the result equals the old one
+  with the right hole stored.
+- **Warnings are shown** in the dialog (OK stays live), on the pattern's row and
+  on the export strip ("Check 1 pattern"). A pattern that places nothing is
+  Partial there.
 - **Preview.** The dialog evaluates the assembly with its unsaved pattern on
   every change (debounced), so the copies drawn are the server's own.

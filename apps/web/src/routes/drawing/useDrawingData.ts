@@ -459,6 +459,7 @@ export function useDrawingData(drawingId: string) {
         conflictingMates: solved.conflicting_mates ?? [],
         mateErrors: solved.mate_errors ?? [],
         subFaults: solved.sub_assembly_faults ?? [],
+        patternStates: solved.pattern_errors ?? [],
         // The parts that failed to build: no view can draw them (the check
         // strip names them, ASM-FAILED-PART-API).
         failedParts: solved.omitted?.parts ?? [],

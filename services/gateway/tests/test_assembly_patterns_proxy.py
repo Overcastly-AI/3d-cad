@@ -167,6 +167,7 @@ def _geometry(
     count: int | None,
     code: str | None = None,
     seed_hole: HoleRef | None = None,
+    warning: str | None = None,
 ) -> Handler:
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
@@ -180,6 +181,8 @@ def _geometry(
                     error_code=code,
                     error_message=None if code is None else "nope",
                     seed_hole=seed_hole,
+                    warning_code=warning,
+                    warning_message=warning,
                 )
                 for p in probe.patterns
             ]
@@ -276,6 +279,21 @@ def test_the_seeds_own_hole_is_stored_not_the_clicked_one(db_url: str) -> None:
     assert [str(i) for i in stored.pattern.also_on] == [
         clicked["seed_hole"]["instance_id"]
     ]
+
+
+def test_an_offset_pattern_is_stored_as_clicked(db_url: str) -> None:
+    """No component in a hole is a warning, not a refusal."""
+    docs: list[httpx.Request] = []
+    geometry = _geometry([], 4, warning="pattern_seed_not_in_hole")
+    with _client(db_url, _documents(docs), geometry) as client:
+        response = client.post(
+            f"/api/v1/assemblies/{ASSEMBLY}/patterns",
+            json={"expected_version": 3, "pattern": _hole_pattern()},
+            headers=_bearer(client),
+        )
+    assert response.status_code == 201, response.text
+    stored = PatternCreate.model_validate_json(docs[-1].content)
+    assert stored.pattern == HoleComponentPattern.model_validate(_hole_pattern())
 
 
 def test_a_linear_pattern_write_skips_geometry(db_url: str) -> None:

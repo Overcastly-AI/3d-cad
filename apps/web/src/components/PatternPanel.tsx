@@ -10,7 +10,8 @@
  * any hole of the set the seed sits in and, optionally, further instances of
  * the same part: one copy goes to every hole of that size on that face, and
  * the count follows the part. Which hole the seed already fills is read from
- * the geometry, so any of them may be clicked. The components to repeat are ticked in a list; the
+ * the geometry, so any of them may be clicked; components in none keep their
+ * offset, with a warning. The components to repeat are ticked in a list; the
  * selected component is ticked when the dialog opens.
  *
  * Keyboard: Enter commits, Escape cancels (a pick in progress first).
@@ -46,6 +47,8 @@ export interface PatternPanelProps {
   error: string | null;
   /** The preview's solve will not place this pattern (`error` says why). */
   refused: boolean;
+  /** The copies are placed, but this is worth a look before OK. */
+  warning: string | null;
   previewing: boolean;
   /** Copies drawn in the preview. */
   previewCount: number;
@@ -172,6 +175,7 @@ export function PatternPanel({
   submitting,
   error,
   refused,
+  warning,
   previewing,
   previewCount,
   onSubmit,
@@ -222,6 +226,16 @@ export function PatternPanel({
                 : `${previewCount} ${previewCount === 1 ? "copy" : "copies"}`}
             </p>
           )}
+          {warning !== null ? (
+            <p
+              role="status"
+              data-testid="pattern-warning"
+              className="border-b border-hairline px-3 py-2 font-body text-xs text-mist"
+            >
+              <span aria-hidden>⚠ </span>
+              {warning}
+            </p>
+          ) : null}
           <div className="grid grid-cols-2 divide-x divide-hairline">
             <PanelActionCell
               label="Cancel"

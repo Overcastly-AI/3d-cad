@@ -1245,6 +1245,13 @@ class AssemblyExtentsResponse(BaseModel):
         description="Sub-assemblies whose own mates or patterns failed, as "
         "on EvaluateAssemblyResult. Omitted while empty.",
     )
+    pattern_errors: list[PatternCount] = Field(
+        default_factory=list["PatternCount"],
+        exclude_if=_is_empty,
+        json_schema_extra=_drop_schema_default,
+        description="This assembly's component patterns that placed nothing, so "
+        "their copies are in no view. Omitted while empty.",
+    )
     omitted: OmittedOccurrences | None = Field(
         default=None,
         exclude_if=_is_none,

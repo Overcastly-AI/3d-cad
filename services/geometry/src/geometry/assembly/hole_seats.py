@@ -1,25 +1,24 @@
-"""Which hole of a hole pattern its seed sits in (ASM-HOLE-PATTERN-SEED).
+"""Which hole of a hole pattern its seeds start from (ASM-HOLE-PATTERN-SEED).
 
-A pattern on holes places one copy at every hole, so it has to know the hole
-the seed already fills. That is a fact of the solved geometry, not of the click
-that named the pattern: a bolt head usually hides its own hole, so the user
-picks a neighbour, and a part edit can move a hole out from under its seed.
+A pattern on holes places one copy at every other hole, so it needs the hole
+the seeds already fill. Usually that is the stored one. When it is not (a bolt
+head hides its own hole, so the user clicked a neighbour), the solved geometry
+says which it is. The rule, in order:
 
-For every seed the round axes of its bodies (cylindrical and conical faces,
-circular edges) are compared with the axes of the holes:
+1. any seed sits in the stored hole: that hole, always;
+2. else a seed sits in another hole of the set: that one. This is the only case
+   that departs from the stored hole;
+3. seeds in no hole ride along with the others, keeping their offset (a dowel
+   or a clip beside its bolt);
+4. no seed sits in a hole: the stored hole, with a warning. A pattern offset
+   from its holes on purpose is valid.
 
-- on a hole's axis: the seed sits in that hole. A seed with no such axis (a
-  square key) counts by its centre of volume;
-- else, an axis that is roughly parallel and passes inside the hole: a part
-  dropped in by hand, not jointed. It keeps its small offset in every copy;
-- a seed at no hole is allowed only when a mate ties it, directly or through
-  other seeds, to one that is (a tag joined to its screw); otherwise the
-  pattern is refused, because its copies would hang in the air.
-
-The seeds must agree on one hole. Distance along the axis does not matter: a
-nut on the far side, or under a second plate, belongs to its hole. It only
-decides between two driving parts stacked on one axis, where the seed belongs
-to the one it is seated on.
+A seed SITS IN a hole when its axis runs through the hole's clearance and it
+overlaps the hole's depth or touches one of its rims (a washer, a nut under the
+plate). Depth is that of the whole hole, so either rim of a plate reads the
+same, and a bolt that goes through two stacked plates sits in both. An axis is
+one with a mostly complete cylinder, cone or circle about it, so a rounded
+corner does not count; a part with none (a square key) is read by its centre.
 
 The OCP wheel ships no type stubs; the directives scope that to this file.
 """
@@ -31,7 +30,8 @@ from __future__ import annotations
 
 import math
 import uuid
-from collections.abc import Iterable, Sequence
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -44,45 +44,61 @@ from geometry.kernel.types import BodyShape
 
 Vector = NDArray[np.float64]
 
-#: A seed axis this close (mm) to a hole's axis is on it. Far above the
-#: solver's residual, far below the slack of any clearance hole.
-ON_AXIS_TOL_MM = 1e-3
+#: Two features this close (mm) share an axis, a radius or an end.
+_SAME_MM = 1e-4
 
-#: Directions this close (radians) are parallel, for the same test.
-_PARALLEL_RAD = 1e-4
+#: Directions this close (radians) are the same axis.
+_SAME_RAD = 1e-5
+
+#: A seed this close (mm) along the axis touches the rim.
+_TOUCH_MM = 0.1
 
 #: A hand-placed seed may lean this much (radians) and still be in its hole.
-_LEAN_RAD = math.radians(5.0)
+_LEAN_COS = math.cos(math.radians(5.0))
+
+#: How far off the axis a seed may be beyond its clearance, per hole radius: a
+#: bolt drawn at its nominal thread size, and a part read by its centre.
+_ROUND_SLACK = 0.1
+_CENTRE_SLACK = 0.25
 
 
 @dataclass(frozen=True)
-class RoundAxis:
-    """An axis of a body: a point on it, and its direction."""
+class RoundFeature:
+    """What one axis of a body carries: its radius there and its extent,
+    measured along ``direction`` from ``point``."""
 
     point: Vector
     direction: Vector
+    radius: float
+    low: float
+    high: float
+    #: How much of a turn (radians) it covers.
+    sweep: float
 
 
 @dataclass(frozen=True)
-class SeedAxes:
-    """A part's round axes and its centre of volume, in the part's frame. A
-    circular edge gives its axis at its own centre, so the points also say
-    where along the axis the part can be seated."""
+class SeedShape:
+    """A part as the search reads it, in the part's frame: its round axes, or
+    its centre and outline points when it has none."""
 
-    axes: tuple[RoundAxis, ...]
+    rounds: tuple[RoundFeature, ...]
     centre: Vector
+    outline: Vector
 
 
 @dataclass(frozen=True)
 class HoleAxis:
     """A hole of the pattern in the world: which driving instance (by its
-    position in the pattern), which hole of it, and where."""
+    position in the pattern), which hole of it, where its rim is, and its depth
+    as offsets from the rim along ``axis``."""
 
     driver: int
     hole: int
     centre: Vector
     axis: Vector
     radius: float
+    low: float
+    high: float
 
     @property
     def key(self) -> tuple[int, int]:
@@ -95,154 +111,257 @@ class SeedBodies:
 
     instance_id: uuid.UUID
     name: str
-    parts: tuple[tuple[SeedAxes, Pose], ...]
-
-
-class SeedSeatError(Exception):
-    """The seeds do not sit in one hole of the pattern."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
-
-
-def _axis(ax1: object) -> RoundAxis:
-    p, d = ax1.Location(), ax1.Direction()
-    return RoundAxis(
-        point=np.array([p.X(), p.Y(), p.Z()], dtype=np.float64),
-        direction=np.array([d.X(), d.Y(), d.Z()], dtype=np.float64),
-    )
-
-
-def seed_axes(body: BodyShape) -> SeedAxes:
-    """The round axes of *body* (see :class:`SeedAxes`)."""
-    axes: list[RoundAxis] = []
-    for face in body.faces():
-        if face.geom_type == GeomType.CYLINDER:
-            axes.append(_axis(BRepAdaptor_Surface(face.wrapped).Cylinder().Axis()))
-        elif face.geom_type == GeomType.CONE:
-            axes.append(_axis(BRepAdaptor_Surface(face.wrapped).Cone().Axis()))
-    for edge in body.edges():
-        if edge.geom_type == GeomType.CIRCLE:
-            axes.append(_axis(BRepAdaptor_Curve(edge.wrapped).Circle().Axis()))
-    centre = body.center(CenterOf.MASS)
-    return SeedAxes(
-        axes=tuple(axes),
-        centre=np.array([centre.X, centre.Y, centre.Z], dtype=np.float64),
-    )
+    parts: tuple[tuple[SeedShape, Pose], ...]
 
 
 @dataclass(frozen=True)
-class _Found:
-    """The holes one seed sits in, each with how far along the axis it is."""
+class SeatWarning:
+    """Something about the seeds the user should check; the copies are placed."""
 
-    exact: dict[tuple[int, int], float]
-    near: dict[tuple[int, int], float]
-
-
-def _lateral(point: Vector, axis: Vector, centre: Vector) -> tuple[float, float]:
-    """How far *centre* is from the line (*point*, *axis*), across and along."""
-    offset = centre - point
-    along = float(np.dot(offset, axis))
-    return float(np.linalg.norm(offset - along * axis)), abs(along)
+    code: str
+    message: str
 
 
-def _holes_of(seed: SeedBodies, holes: Sequence[HoleAxis]) -> _Found:
-    exact: dict[tuple[int, int], float] = {}
-    near: dict[tuple[int, int], float] = {}
-    centres: dict[tuple[int, int], float] = {}
-    for axes, pose in seed.parts:
-        world = [
-            (pose.apply_point(a.point), pose.apply_direction(a.direction))
-            for a in axes.axes
+def _vec(p: object) -> Vector:
+    return np.array([p.X(), p.Y(), p.Z()], dtype=np.float64)
+
+
+def round_features(body: BodyShape) -> list[RoundFeature]:
+    """Every cylindrical and conical face and circular edge of *body*."""
+    found: list[RoundFeature] = []
+    for face in body.faces():
+        if face.geom_type not in (GeomType.CYLINDER, GeomType.CONE):
+            continue
+        surface = BRepAdaptor_Surface(face.wrapped)
+        v = (surface.FirstVParameter(), surface.LastVParameter())
+        if face.geom_type == GeomType.CYLINDER:
+            shape = surface.Cylinder()
+            radii = (float(shape.Radius()),)
+            ends = v
+        else:
+            shape = surface.Cone()
+            half = shape.SemiAngle()
+            radii = tuple(abs(shape.RefRadius() + x * math.sin(half)) for x in v)
+            ends = tuple(x * math.cos(half) for x in v)
+        axis = shape.Axis()
+        found.append(
+            RoundFeature(
+                point=_vec(axis.Location()),
+                direction=_vec(axis.Direction()),
+                radius=min(radii),
+                low=min(ends),
+                high=max(ends),
+                sweep=abs(surface.LastUParameter() - surface.FirstUParameter()),
+            )
+        )
+    for edge in body.edges():
+        if edge.geom_type != GeomType.CIRCLE:
+            continue
+        curve = BRepAdaptor_Curve(edge.wrapped)
+        circle = curve.Circle()
+        found.append(
+            RoundFeature(
+                point=_vec(circle.Location()),
+                direction=_vec(circle.Axis().Direction()),
+                radius=float(circle.Radius()),
+                low=0.0,
+                high=0.0,
+                sweep=abs(curve.LastParameter() - curve.FirstParameter()),
+            )
+        )
+    return found
+
+
+def _by_axis(features: Sequence[RoundFeature]) -> list[list[RoundFeature]]:
+    """*features* grouped by axis, each group re-measured from its first
+    member's point and direction."""
+    groups: list[list[RoundFeature]] = []
+    points = np.empty((len(features), 3))
+    directions = np.empty((len(features), 3))
+    for f in features:
+        n = len(groups)
+        offset = f.point - points[:n]
+        along = np.einsum("ij,ij->i", offset, directions[:n])
+        across = np.linalg.norm(offset - along[:, None] * directions[:n], axis=1)
+        lean = np.linalg.norm(np.cross(directions[:n], f.direction), axis=1)
+        same = np.flatnonzero((across <= _SAME_MM) & (lean <= _SAME_RAD))
+        if same.size == 0:
+            points[n], directions[n] = f.point, f.direction
+            groups.append([f])
+            continue
+        at = int(same[0])
+        first = groups[at][0]
+        turn = 1.0 if float(np.dot(first.direction, f.direction)) > 0 else -1.0
+        ends = [float(along[at]) + turn * x for x in (f.low, f.high)]
+        groups[at].append(
+            RoundFeature(
+                point=first.point,
+                direction=first.direction,
+                radius=f.radius,
+                low=min(ends),
+                high=max(ends),
+                sweep=f.sweep,
+            )
+        )
+    return groups
+
+
+def _most_of_a_turn(group: Sequence[RoundFeature]) -> list[RoundFeature]:
+    """The members of one axis that go more than half way round, counting the
+    pieces of a split face or edge together."""
+
+    def alike(a: RoundFeature, b: RoundFeature) -> bool:
+        return (
+            abs(a.radius - b.radius) <= _SAME_MM
+            and abs(a.low - b.low) <= _SAME_MM
+            and abs(a.high - b.high) <= _SAME_MM
+        )
+
+    return [
+        f for f in group if sum(g.sweep for g in group if alike(f, g)) > math.pi + 1e-6
+    ]
+
+
+def seed_shape(body: BodyShape) -> SeedShape:
+    """*body* as the search reads it (see :class:`SeedShape`)."""
+    rounds: list[RoundFeature] = []
+    for group in _by_axis(round_features(body)):
+        kept = _most_of_a_turn(group)
+        if kept:
+            rounds.append(
+                RoundFeature(
+                    point=group[0].point,
+                    direction=group[0].direction,
+                    radius=min(f.radius for f in kept),
+                    low=min(f.low for f in kept),
+                    high=max(f.high for f in kept),
+                    sweep=2.0 * math.pi,
+                )
+            )
+    centre = body.center(CenterOf.MASS)
+    outline = [(v.X, v.Y, v.Z) for v in body.vertices()]
+    if any(face.geom_type != GeomType.PLANE for face in body.faces()):
+        # Its corners do not bound it (a ball has none that do): use its box.
+        box = body.bounding_box()
+        outline += [
+            (x, y, z)
+            for x in (box.min.X, box.max.X)
+            for y in (box.min.Y, box.max.Y)
+            for z in (box.min.Z, box.max.Z)
         ]
-        middle = pose.apply_point(axes.centre)
-        for hole in holes:
-            for point, direction in world:
-                lean = float(np.linalg.norm(np.cross(direction, hole.axis)))
-                if lean > math.sin(_LEAN_RAD):
-                    continue
-                across, along = _lateral(point, direction, hole.centre)
-                if across <= ON_AXIS_TOL_MM and lean <= _PARALLEL_RAD:
-                    exact[hole.key] = min(along, exact.get(hole.key, math.inf))
-                elif across < hole.radius:
-                    near[hole.key] = min(along, near.get(hole.key, math.inf))
-            across, along = _lateral(hole.centre, hole.axis, middle)
-            if across <= ON_AXIS_TOL_MM:
-                centres[hole.key] = min(along, centres.get(hole.key, math.inf))
-    return _Found(exact=exact or centres, near=near)
+    return SeedShape(
+        rounds=tuple(rounds),
+        centre=np.array([centre.X, centre.Y, centre.Z], dtype=np.float64),
+        outline=np.array(outline, dtype=np.float64).reshape(-1, 3),
+    )
 
 
-def _carried(
-    placed: Iterable[uuid.UUID],
-    links: Iterable[tuple[uuid.UUID, uuid.UUID]],
-    seeds: set[uuid.UUID],
-) -> set[uuid.UUID]:
-    """The seeds tied by mates, through seeds only, to a *placed* one."""
-    reached = set(placed)
-    pairs = [(a, b) for a, b in links if a in seeds and b in seeds]
+def hole_depth(
+    features: Sequence[RoundFeature], centre: Vector, axis: Vector
+) -> tuple[float, float]:
+    """How far the hole with a rim at *centre* reaches along *axis*, both ways:
+    every wall about its axis that continues it (a counterbore and its bore)."""
+    walls: list[tuple[float, float]] = []
+    for f in features:
+        offset = f.point - centre
+        along = float(np.dot(offset, axis))
+        if (
+            f.high - f.low <= _SAME_MM
+            or float(np.linalg.norm(np.cross(f.direction, axis))) > _SAME_RAD
+            or float(np.linalg.norm(offset - along * axis)) > _SAME_MM
+        ):
+            continue
+        turn = 1.0 if float(np.dot(f.direction, axis)) > 0 else -1.0
+        ends = sorted((along + turn * f.low, along + turn * f.high))
+        walls.append((ends[0], ends[1]))
+    low = high = 0.0
     grew = True
     while grew:
         grew = False
-        for a, b in pairs:
-            if (a in reached) != (b in reached):
-                reached |= {a, b}
+        for a, b in walls:
+            if a <= high + _SAME_MM and b >= low - _SAME_MM and (a < low or b > high):
+                low, high = min(low, a), max(high, b)
                 grew = True
-    return reached
+    return low, high
+
+
+def _meets(low: float, high: float, hole: HoleAxis) -> float | None:
+    """The middle of the stretch a seed from *low* to *high* shares with the
+    hole's depth (both along the hole's axis from its rim), or None."""
+    start, end = max(low, hole.low), min(high, hole.high)
+    return None if start > end + _TOUCH_MM else 0.5 * (start + end)
+
+
+def _sits_in(shape: SeedShape, pose: Pose, hole: HoleAxis) -> bool:
+    for f in shape.rounds:
+        direction = pose.apply_direction(f.direction)
+        turn = float(np.dot(direction, hole.axis))
+        if abs(turn) < _LEAN_COS:
+            continue
+        offset = pose.apply_point(f.point) - hole.centre
+        base = float(np.dot(offset, hole.axis))
+        ends = sorted((base + turn * f.low, base + turn * f.high))
+        at = _meets(ends[0], ends[1], hole)
+        if at is None:
+            continue
+        there = offset + direction * ((at - base) / turn)
+        across = float(np.linalg.norm(there - at * hole.axis))
+        slack = max(hole.radius - f.radius, 0.0) + _ROUND_SLACK * hole.radius
+        if across <= min(slack, hole.radius):
+            return True
+    if shape.rounds:
+        return False
+    offset = pose.apply_point(shape.centre) - hole.centre
+    across = float(np.linalg.norm(offset - np.dot(offset, hole.axis) * hole.axis))
+    if across > _CENTRE_SLACK * hole.radius:
+        return False
+    heights = [
+        float(np.dot(pose.apply_point(p) - hole.centre, hole.axis))
+        for p in shape.outline
+    ]
+    return bool(heights) and _meets(min(heights), max(heights), hole) is not None
 
 
 def _listed(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def occupied_hole(
+def starting_hole(
     seeds: Sequence[SeedBodies],
     holes: Sequence[HoleAxis],
-    picked: tuple[int, int],
-    links: Iterable[tuple[uuid.UUID, uuid.UUID]] = (),
-) -> tuple[int, int]:
-    """The hole of *holes* the *seeds* sit in (:attr:`HoleAxis.key`).
+    stored: tuple[int, int],
+) -> tuple[tuple[int, int], SeatWarning | None]:
+    """The hole of *holes* (:attr:`HoleAxis.key`) the copies are measured from,
+    by the module's rule, and what the user should check, if anything.
 
-    *picked* is the hole the user clicked: it settles a seed that sits in
-    several holes at once (a strap over two of four). Raises
-    :class:`SeedSeatError` when the seeds sit in none, or in different ones.
-    A seed without a body is not in *seeds*; with no seed at all the picked
+    A seed without a body is not in *seeds*; with no seed at all the stored
     hole stands, since nothing is drawn.
     """
     if not seeds:
-        return picked
-    found = {seed.instance_id: _holes_of(seed, holes) for seed in seeds}
-    at = {key: f.exact or f.near for key, f in found.items() if f.exact or f.near}
-    carried = _carried(at, links, set(found))
-    stray = [seed.name for seed in seeds if seed.instance_id not in carried]
-    if stray:
-        raise SeedSeatError(
+        return stored, None
+
+    def seated(seed: SeedBodies, hole: HoleAxis) -> bool:
+        return any(_sits_in(shape, pose, hole) for shape, pose in seed.parts)
+
+    own = next(hole for hole in holes if hole.key == stored)
+    if any(seated(seed, own) for seed in seeds):
+        return stored, None
+    found = [[hole.key for hole in holes if seated(seed, hole)] for seed in seeds]
+    votes = Counter(key for keys in found for key in keys)
+    if not votes:
+        names = _listed([seed.name for seed in seeds])
+        return stored, SeatWarning(
             "pattern_seed_not_in_hole",
-            f"{_listed(stray)} {'is' if len(stray) == 1 else 'are'} not in any of "
-            "these holes, so the copies would not be either. Place the component "
-            "in one of the holes first, or pick a hole of the set it is in.",
+            f"{names} {'is' if len(seeds) == 1 else 'are'} not in any of these "
+            "holes. The copies keep the same offset from the other holes.",
         )
-    common = set.intersection(*(set(holes_at) for holes_at in at.values()))
-    if not common:
-        raise SeedSeatError(
-            "pattern_seeds_in_different_holes",
-            f"{_listed([s.name for s in seeds if s.instance_id in at])} sit in "
-            "different holes. Repeat the components of one hole.",
-        )
-    # Two driving parts stacked on one axis: the one the seeds are seated on.
-    along = {key: min(holes_at[key] for holes_at in at.values()) for key in common}
-    nearest = min(along.values())
-    seated = {key[0] for key in common if along[key] <= nearest + ON_AXIS_TOL_MM}
-    driver = picked[0] if picked[0] in seated else min(seated)
-    left = sorted(key for key in common if key[0] == driver)
-    if picked in left:
-        return picked
-    if len(left) > 1:
-        raise SeedSeatError(
-            "pattern_seed_in_several_holes",
-            f"{_listed([s.name for s in seeds if s.instance_id in at])} "
-            f"{'sits' if len(at) == 1 else 'sit'} in several of these holes at "
-            "once. Pick one of the holes it is in.",
-        )
-    return left[0]
+    # The hole most seeds share, on the stored hole's own part when it can be.
+    best = min(votes, key=lambda k: (-votes[k], k[0] != stored[0], k))
+    if sum(key[0] == best[0] for key in votes) == 1:
+        return best, None
+    names = _listed([s.name for s, keys in zip(seeds, found, strict=True) if keys])
+    return best, SeatWarning(
+        "pattern_seed_in_several_holes",
+        f"{names} fill several of these holes, and not the one picked, so the "
+        "copies start from one of theirs. Pick the hole to start from.",
+    )

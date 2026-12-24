@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, test, type Page } from "./fixtures";
 
 import { waitForSolved } from "./assemblyFlow";
@@ -18,7 +20,9 @@ import { SCREENSHOT_DIR, seedSession } from "./support";
  * ASM-HOLE-PATTERN-SEED — a bolt seated in one hole of a four-hole bracket is
  * patterned by clicking ANOTHER hole, and then the hole under its own head.
  * Either way the three copies land in the three free holes, they are on screen
- * before OK, and a bolt in no hole is refused by name.
+ * before OK. A bolt in no hole is an offset pattern: placed, with a warning in
+ * the dialog, on its row and on the export strip. The STEP holds every copy,
+ * and undo takes the pattern back out.
  */
 
 test.use({ deviceScaleFactor: 2 });
@@ -132,15 +136,45 @@ test("the pattern starts from the hole the bolt is in, whichever hole is clicked
     path: `${SCREENSHOT_DIR}/asm-hole-pattern-seed/placed-other-hole-clicked.png`,
   });
 
-  // ——— a bolt in no hole is refused before OK ———————————————————————————
+  await expect(page.getByTestId("assembly-export-status")).toHaveText("Ready");
+
+  // ——— a bolt in no hole: offset copies, with a warning ————————————————————
   await openPatternDialog(page, strayId);
   await page.getByTestId("pattern-kind-hole").click();
   await page.getByTestId("pattern-pick-hole").click();
   await clickHole(page, bracketId, { x: 90, y: 50 });
-  await expect(page.getByTestId("pattern-error")).toContainText(
-    "Bolt <2> is not in any of these holes",
-    { timeout: 30_000 },
+  const warning = "Bolt <2> is not in any of these holes";
+  await expect(page.getByTestId("pattern-warning")).toContainText(warning, {
+    timeout: 30_000,
+  });
+  // Bolt <2> is at (50, 30): (-40, -20) from the clicked hole, kept everywhere.
+  expect(await previewed(page)).toEqual(["-30,-10,8", "-30,30,8", "50,-10,8"]);
+  await commitPattern(page, 2);
+  await expect(page.getByTestId("pattern-row-warning")).toContainText(warning);
+  await expect(page.getByTestId("assembly-export-status")).toHaveText(
+    "Check 1 pattern",
   );
-  await expect(page.getByTestId("pattern-ok")).toBeDisabled();
-  expect(await previewed(page)).toEqual([]);
+  await expect(page.getByTestId("assembly-export-notice")).toContainText(
+    warning,
+  );
+  await page.screenshot({
+    path: `${SCREENSHOT_DIR}/asm-hole-pattern-seed/offset-pattern-warning.png`,
+  });
+
+  // ——— STEP: the bracket and eight bolts ——————————————————————————————————
+  const pending = page.waitForEvent("download");
+  await page.getByTestId("assembly-export-band-step").click();
+  const file = await pending;
+  expect(file.suggestedFilename()).not.toContain("partial");
+  const text = (await readFile(await file.path())).toString("utf-8");
+  expect(text.match(/NEXT_ASSEMBLY_USAGE_OCCURRENCE\s*\(/g)).toHaveLength(9);
+
+  // ——— undo ——————————————————————————————————————————————————————————————
+  await page.keyboard.press("Control+z");
+  await expect(page.getByTestId("pattern-row")).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await waitForSolved(page);
+  await expect(page.getByTestId("assembly-export-status")).toHaveText("Ready");
+  expect(await patternCounts(page)).toEqual({ hole: "4" });
 });

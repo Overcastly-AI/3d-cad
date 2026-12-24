@@ -55,6 +55,7 @@ import type {
   MateEvaluationError,
   SubAssemblyFault,
 } from "../api/assemblies";
+import type { PatternCount } from "../api/patterns";
 
 export interface AssemblySolveInput {
   /**
@@ -158,11 +159,14 @@ export interface AssemblySolve {
    * Empty while stale, for the same reason as `mateErrors`.
    */
   readonly subFaults: readonly SubAssemblyFault[];
+  /** How each component pattern of this assembly resolved. Empty while stale. */
+  readonly patternStates: readonly PatternCount[];
 }
 
 /** Nothing known — one frozen empty, so a stale solve allocates nothing. */
 const NO_MATE_ERRORS: readonly MateEvaluationError[] = [];
 const NO_FAILED_ROWS: readonly InstancePlacementResult[] = [];
+const NO_PATTERN_STATES: readonly PatternCount[] = [];
 const NO_SUB_FAULTS: readonly SubAssemblyFault[] = [];
 
 const STATUS_LABEL: Record<AssemblyStatus, string> = {
@@ -221,6 +225,9 @@ export function deriveAssemblySolve({
     subFaults: stale
       ? NO_SUB_FAULTS
       : (evaluation?.sub_assembly_faults ?? NO_SUB_FAULTS),
+    patternStates: stale
+      ? NO_PATTERN_STATES
+      : (evaluation?.pattern_states ?? NO_PATTERN_STATES),
   };
 }
 

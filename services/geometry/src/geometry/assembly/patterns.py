@@ -14,12 +14,11 @@ seed of the pattern:
   for a full 360 degree ring and ``angle/(count-1)`` otherwise;
 - **hole** (pattern-driven): for each matching hole ``h`` of each driving
   instance ``j``, ``W_j o T(c_h - c_0) o W_d^-1``, where ``W`` are the driving
-  instances' solved poses, ``c_0`` the centre of the hole the seed SITS IN, on
-  driver ``d``, and ``c_h`` the hole's, both in the part's own frame. That hole
-  is the identity and is skipped. The stored ``seed_hole`` only names the set
-  of holes: which one the seed fills is read from the solved geometry
-  (:mod:`geometry.assembly.hole_seats`), so a pattern made by clicking any hole
-  of the set, or stored before that was checked, places a copy in every hole.
+  instances' solved poses, ``c_0`` the centre of the hole the copies START
+  from, on driver ``d``, and ``c_h`` the hole's, both in the part's own frame.
+  That hole is the identity and is skipped. It is the stored ``seed_hole``,
+  unless the seeds sit in another hole of the set and in none of the stored
+  one (:mod:`geometry.assembly.hole_seats`).
 
 A direction or axis comes from a straight edge (its line, start to end in the
 joint-origin convention), a circular edge (its axis through the centre, out of
@@ -70,11 +69,13 @@ from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
 
 from geometry.assembly.hole_seats import (
     HoleAxis,
-    SeedAxes,
+    SeatWarning,
     SeedBodies,
-    SeedSeatError,
-    occupied_hole,
-    seed_axes,
+    SeedShape,
+    hole_depth,
+    round_features,
+    seed_shape,
+    starting_hole,
 )
 from geometry.assembly.joint_origins import FaceNames, resolve_joint_origin
 from geometry.assembly.protocol import AssemblyDefinitionError
@@ -126,29 +127,28 @@ class SeedPart:
     body: BodyShape | None = None
 
 
-#: Each seed part's round axes, by part key: found once per evaluation.
-AxesCache = dict[str, SeedAxes]
+#: Each seed part as the hole search reads it, by part key: once per evaluation.
+ShapeCache = dict[str, SeedShape]
 
 
 @dataclass(frozen=True)
 class PatternSeeds:
     """The instances a pattern may repeat (service-internal): the parts each
-    places, its name, and which pairs a mate ties together."""
+    places and its name."""
 
     parts: dict[uuid.UUID, list[SeedPart]]
     names: dict[uuid.UUID, str | None]
-    links: tuple[tuple[uuid.UUID, uuid.UUID], ...] = ()
-    axes: AxesCache = field(default_factory=AxesCache)
+    shapes: ShapeCache = field(default_factory=ShapeCache)
 
     def bodies(self, seed_id: uuid.UUID) -> SeedBodies | None:
         """The seed as the hole search reads it; None when it has no body."""
-        found: list[tuple[SeedAxes, Pose]] = []
+        found: list[tuple[SeedShape, Pose]] = []
         for part in self.parts[seed_id]:
             if part.body is None:
                 continue
-            if part.part_key not in self.axes:
-                self.axes[part.part_key] = seed_axes(part.body)
-            found.append((self.axes[part.part_key], part.placement))
+            if part.part_key not in self.shapes:
+                self.shapes[part.part_key] = seed_shape(part.body)
+            found.append((self.shapes[part.part_key], part.placement))
         if not found:
             return None
         return SeedBodies(
@@ -493,13 +493,23 @@ def _hole_ref(instance_id: uuid.UUID, target: PatternTarget, hole: Hole) -> Hole
     return HoleRef(instance_id=instance_id, signature=signatures[index])
 
 
+@dataclass(frozen=True)
+class Placed:
+    """One world transform per copy (the seed itself excluded), and for a hole
+    pattern the hole they start from when it is not the stored one, and a
+    warning about it."""
+
+    transforms: list[Pose]
+    seed_hole: HoleRef | None = None
+    warning: SeatWarning | None = None
+
+
 def hole_transforms(
     pattern: HoleComponentPattern,
     targets: dict[uuid.UUID, PatternTarget],
     seeds: PatternSeeds,
-) -> tuple[list[Pose], HoleRef | None]:
-    """One transform per free hole, and the hole the seed sits in when that is
-    not the stored one (:mod:`geometry.assembly.hole_seats`)."""
+) -> Placed:
+    """One transform per free hole (:mod:`geometry.assembly.hole_seats`)."""
     driver_ids = [pattern.seed_hole.instance_id, *pattern.also_on]
     driver = _target(targets, driver_ids[0])
     picked, on_face = _seed_hole(pattern, driver)
@@ -519,26 +529,27 @@ def hole_transforms(
         for i, hole in enumerate(holes)
         if float(np.linalg.norm(hole.centre - picked.centre)) <= HOLE_MATCH_TOL_MM
     )
+    assert driver.body is not None
+    walls = round_features(driver.body)
+    depths = [hole_depth(walls, hole.centre, hole.axis) for hole in holes]
     bodies = [seeds.bodies(seed_id) for seed_id in pattern.seed_instance_ids]
-    try:
-        at_driver, at_hole = occupied_hole(
-            [seed for seed in bodies if seed is not None],
-            [
-                HoleAxis(
-                    driver=j,
-                    hole=i,
-                    centre=target.placement.apply_point(hole.centre),
-                    axis=target.placement.apply_direction(hole.axis),
-                    radius=hole.radius,
-                )
-                for j, target in enumerate(drivers)
-                for i, hole in enumerate(holes)
-            ],
-            (0, picked_index),
-            seeds.links,
-        )
-    except SeedSeatError as exc:
-        raise PatternError(exc.code, exc.message) from exc
+    (at_driver, at_hole), warning = starting_hole(
+        [seed for seed in bodies if seed is not None],
+        [
+            HoleAxis(
+                driver=j,
+                hole=i,
+                centre=target.placement.apply_point(hole.centre),
+                axis=target.placement.apply_direction(hole.axis),
+                radius=hole.radius,
+                low=depths[i][0],
+                high=depths[i][1],
+            )
+            for j, target in enumerate(drivers)
+            for i, hole in enumerate(holes)
+        ],
+        (0, picked_index),
+    )
     centre = holes[at_hole].centre
     to_driver_frame = drivers[at_driver].placement.inverse()
     identity = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
@@ -546,7 +557,7 @@ def hole_transforms(
     for j, target in enumerate(drivers):
         for i, hole in enumerate(holes):
             if (j, i) == (at_driver, at_hole):
-                continue  # the seed's own hole
+                continue  # the seeds are already there
             move = Pose(t=hole.centre - centre, q=identity.copy())
             out.append(target.placement.compose(move).compose(to_driver_frame))
     corrected = (
@@ -554,21 +565,19 @@ def hole_transforms(
         if (at_driver, at_hole) == (0, picked_index)
         else _hole_ref(driver_ids[at_driver], drivers[at_driver], holes[at_hole])
     )
-    return out, corrected
+    return Placed(out, corrected, warning)
 
 
 def pattern_transforms(
     evaluated: EvaluatedPattern,
     targets: dict[uuid.UUID, PatternTarget],
     seeds: PatternSeeds,
-) -> tuple[list[Pose], HoleRef | None]:
-    """One world transform per copy (the seed itself excluded), and for a hole
-    pattern the seed's own hole when it is not the stored one."""
+) -> Placed:
     pattern = evaluated.pattern
     if isinstance(pattern, LinearComponentPattern):
-        return linear_transforms(pattern, targets), None
+        return Placed(linear_transforms(pattern, targets))
     if isinstance(pattern, CircularComponentPattern):
-        return circular_transforms(pattern, targets), None
+        return Placed(circular_transforms(pattern, targets))
     return hole_transforms(pattern, targets, seeds)
 
 
@@ -590,7 +599,8 @@ def expand_pattern(
                     "pattern_seed_missing",
                     f"seed {seed_id} is not an instance of this assembly",
                 )
-        transforms, seed_hole = pattern_transforms(evaluated, targets, seeds)
+        placed = pattern_transforms(evaluated, targets, seeds)
+        transforms = placed.transforms
         per_copy = sum(len(seeds.parts[s]) for s in evaluated.pattern.seed_instance_ids)
         adds = per_copy * len(transforms)
         if adds > budget:
@@ -626,5 +636,9 @@ def expand_pattern(
                     )
                 )
     return copies, PatternCount(
-        pattern_id=pattern_id, count=len(transforms) + 1, seed_hole=seed_hole
+        pattern_id=pattern_id,
+        count=len(transforms) + 1,
+        seed_hole=placed.seed_hole,
+        warning_code=placed.warning.code if placed.warning else None,
+        warning_message=placed.warning.message if placed.warning else None,
     )

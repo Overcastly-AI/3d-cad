@@ -12,9 +12,9 @@
     "G's mass properties. Slab 80 x 50 x 10 = 40000; each counterbore removes r5 over z 7..10 (75 pi, centroid z 8.5) and r3 over z 0..7 (63 pi, z 3.5); the groove removes the annulus r2..r5 over z 7..10 (63 pi, z 8.5). Volume 40000 - 615 pi = 38067.92051804228. Symmetric about x 40 and y 25 (counterbores at x 15 / 65, y 15 / 35; groove at the centre). z moment 200000 - 4 (75 pi x 8.5 + 63 pi x 3.5) - 63 pi x 8.5 = 200000 - 3967.5 pi, z = 4.926345558013866.",
     "G's surface: top 4000 - 125 pi (four r5 bores and the groove), island top 4 pi, bottom 4000 - 36 pi, sides 2600; per counterbore r3 wall 42 pi, floor 16 pi, r5 wall 30 pi (88 pi, x 4 = 352 pi); groove outer wall 30 pi, floor 21 pi, island wall 12 pi. Total 10600 + 258 pi = 11410.530904626166. Topology: faces top, bottom, 4 sides, 3 per counterbore, 4 for the groove = 22; edges 12 box, 6 per counterbore (4 circles + 2 seams), 6 for the groove = 42; 1 shell.",
     "G's levels. z 7, facing up: the four floor annuli and the groove floor; their inner rims are r3 (x4, walls into the slab) and r2 (the island wall rises: not a hole). Seed rim r3 at (15, 15, 7): holes sorted (15,15), (15,35), (65,15), (65,35), count 4, shifts (0, 20, 0), (50, 0, 0), (50, 20, 0). z 10, facing up: the top face and the island top; r5 inner rims at the four counterbores and the groove, but G has material (the island) at the groove centre: count 4, the same shifts.",
-    "Seeds (the plate) grounded with their own first hole, local (12, 12.5), on the axis of G's hole at world (15, 115): S2 at (3, 102.5, 20), S3 at (3, 102.5, 40). (Moved 2026-12-24 from (0, 100, z), where they sat in no hole: a seed in no hole is refused since ASM-HOLE-PATTERN-SEED.) Copies: S2 pattern ...f2: 3730a8ab (3, 122.5, 20), d37aa2c9 (53, 102.5, 20), 7725a90b (53, 122.5, 20); S3 pattern ...f3: 0d51027b (3, 122.5, 40), 34c95a22 (53, 102.5, 40), daab28fe (53, 122.5, 40); all unrotated.",
-    "Combined: volume 39000 + (40000 - 615 pi) + 10 x 8429.203673205104 = 161359.95725009334; area (10000 + 350 pi) + (10600 + 258 pi) + 10 x 3614.159265358979 = 58651.68098697238. Volume-weighted centroid over R (39.19446342215646, 25, 5.201384144460884), G (40, 125, 4.926345558013866) and the ten plates (centroid + (20, 12.5, 5) each): (45.02915627033075, 90.38273292931359, 18.613309662814142).",
-    "Bounding box: R [0,0,0]..[80,50,20]; S / copy up to x 88; G [0,100,0]..[80,150,10]; the S2 / S3 sets x 3..93, y 102.5..147.5, z 20..50. Union [0,0,0]..[93,150,50]. Topology 14 + 22 + 10 x 8 = 116 faces, 33 + 42 + 10 x 18 = 255 edges, 12 shells; distinct meshes 3."
+    "Seeds (the plate) grounded: S2 at (0, 100, 20), S3 at (0, 100, 40). Copies: S2 pattern ...f2: 3730a8ab (0, 120, 20), d37aa2c9 (50, 100, 20), 7725a90b (50, 120, 20); S3 pattern ...f3: 0d51027b (0, 120, 40), 34c95a22 (50, 100, 40), daab28fe (50, 120, 40); all unrotated.",
+    "Combined: volume 39000 + (40000 - 615 pi) + 10 x 8429.203673205104 = 161359.95725009334; area (10000 + 350 pi) + (10600 + 258 pi) + 10 x 3614.159265358979 = 58651.68098697238. Volume-weighted centroid over R (39.19446342215646, 25, 5.201384144460884), G (40, 125, 4.926345558013866) and the ten plates (centroid + (20, 12.5, 5) each): (43.775432040326315, 89.33796273764322, 18.613309662814142).",
+    "Bounding box: R [0,0,0]..[80,50,20]; S / copy up to x 88; G [0,100,0]..[80,150,10]; the S2 / S3 sets x 0..90, y 100..145, z 20..50. Union [0,0,0]..[90,150,50]. Topology 14 + 22 + 10 x 8 = 116 faces, 33 + 42 + 10 x 18 = 255 edges, 12 shells; distinct meshes 3."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance: every pose is a grounded seed or an exact translation, and the mass properties are exact areas of lines, arcs and circles. Measured first (2026-10-15, build123d 0.11.1 / OCCT 7.9): positions exact, centroid within 2.2e-14 mm, volume exact to the last digit. 1e-9 matches the other assembly goldens. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
@@ -104,8 +104,8 @@
       "instance_id": "00000000-0000-0000-0000-0000000000e4",
       "placement": {
         "position": {
-          "x": 3.0,
-          "y": 102.5,
+          "x": 0.0,
+          "y": 100.0,
           "z": 20.0
         },
         "orientation": {
@@ -120,8 +120,8 @@
       "instance_id": "00000000-0000-0000-0000-0000000000e5",
       "placement": {
         "position": {
-          "x": 3.0,
-          "y": 102.5,
+          "x": 0.0,
+          "y": 100.0,
           "z": 40.0
         },
         "orientation": {
@@ -136,8 +136,8 @@
       "instance_id": "3730a8ab-cce5-5f5b-b2c4-a9d2c6774412",
       "placement": {
         "position": {
-          "x": 3.0,
-          "y": 122.5,
+          "x": 0.0,
+          "y": 120.0,
           "z": 20.0
         },
         "orientation": {
@@ -152,8 +152,8 @@
       "instance_id": "d37aa2c9-8ab0-5a27-b61c-8d828fbc8c6a",
       "placement": {
         "position": {
-          "x": 53.0,
-          "y": 102.5,
+          "x": 50.0,
+          "y": 100.0,
           "z": 20.0
         },
         "orientation": {
@@ -168,8 +168,8 @@
       "instance_id": "7725a90b-7e6e-534b-a2b3-5b0970e67601",
       "placement": {
         "position": {
-          "x": 53.0,
-          "y": 122.5,
+          "x": 50.0,
+          "y": 120.0,
           "z": 20.0
         },
         "orientation": {
@@ -184,8 +184,8 @@
       "instance_id": "0d51027b-75c9-507f-8ae6-c188ed297c96",
       "placement": {
         "position": {
-          "x": 3.0,
-          "y": 122.5,
+          "x": 0.0,
+          "y": 120.0,
           "z": 40.0
         },
         "orientation": {
@@ -200,8 +200,8 @@
       "instance_id": "34c95a22-ba1d-5461-bcb5-f6085df96f36",
       "placement": {
         "position": {
-          "x": 53.0,
-          "y": 102.5,
+          "x": 50.0,
+          "y": 100.0,
           "z": 40.0
         },
         "orientation": {
@@ -216,8 +216,8 @@
       "instance_id": "daab28fe-8da1-5ec3-8891-4ce76864450f",
       "placement": {
         "position": {
-          "x": 53.0,
-          "y": 122.5,
+          "x": 50.0,
+          "y": 120.0,
           "z": 40.0
         },
         "orientation": {
@@ -249,8 +249,8 @@
     "volume": 161359.95725009334,
     "surface_area": 58651.68098697238,
     "centroid": {
-      "x": 45.02915627033075,
-      "y": 90.38273292931359,
+      "x": 43.775432040326315,
+      "y": 89.33796273764322,
       "z": 18.613309662814142
     },
     "bounding_box": {
@@ -260,7 +260,7 @@
         "z": 0.0
       },
       "max": {
-        "x": 93.0,
+        "x": 90.0,
         "y": 150.0,
         "z": 50.0
       }

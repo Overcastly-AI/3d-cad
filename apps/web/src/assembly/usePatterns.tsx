@@ -293,6 +293,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
           submitting={writing}
           error={error ?? refusal}
           refused={refusal !== null}
+          warning={preview.warning}
           previewing={preview.pending}
           previewCount={preview.copies.length}
           onSubmit={submit}
