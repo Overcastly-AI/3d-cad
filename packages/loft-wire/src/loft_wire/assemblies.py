@@ -66,7 +66,7 @@ from loft_wire.joints import JointMate, JointState
 from loft_wire.materials import MaterialAssignment
 from loft_wire.names import REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.omitted_occurrences import OmittedOccurrences
-from loft_wire.signatures import CylindricalFaceSignature
+from loft_wire.signatures import CylindricalFaceSignature, WritesReferences
 from loft_wire.units import DEFAULT_LENGTH_UNIT, LengthUnit
 
 
@@ -566,7 +566,7 @@ class InstanceResponse(BaseModel):
     updated_at: datetime
 
 
-class MateCreate(BaseModel):
+class MateCreate(WritesReferences):
     """Add a mate to an assembly (design §1.2/§2.1).
 
     ``mate`` is the discriminated :data:`Mate` union; the instances it names

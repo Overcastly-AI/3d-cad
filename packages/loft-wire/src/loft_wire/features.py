@@ -174,6 +174,7 @@ from loft_wire.signatures import EdgeSignature as EdgeSignature
 from loft_wire.signatures import EdgeSubshapeRef as EdgeSubshapeRef
 from loft_wire.signatures import EdgeSubshapeSelector as EdgeSubshapeSelector
 from loft_wire.signatures import PlanarFaceSignature as PlanarFaceSignature
+from loft_wire.signatures import WritesReferences
 from loft_wire.sketch import (
     EntityId,
     Point2D,
@@ -217,9 +218,8 @@ MAX_INLINE_STEP_CHARS = 16 * 1024 * 1024
 # cannot OOM or monopolize a geometry worker with one request. Over-bound is a
 # typed 422 at parse (contract-visible), never a kernel blow-up.
 
-#: Ceiling on loft sections. Each section is a profile-face build + a skin
-#: constraint in ONE OCCT loft; real lofts use a handful of sections, so 100 is
-#: generous while keeping a single loft feature bounded.
+#: Ceiling on loft sections. Each is a face build + a skin constraint in ONE
+#: OCCT loft; real lofts use a handful, so 100 is generous while bounded.
 MAX_LOFT_SECTIONS = 100
 
 #: Ceiling on the features one `features`-scope mirror may name
@@ -2511,7 +2511,7 @@ def feature_references(feature: FeatureEnvelope) -> tuple[FeatureReference, ...]
 # --- Feature CRUD DTOs (documents API + gateway aggregation) ----------------------
 
 
-class FeatureCreate(BaseModel):
+class FeatureCreate(WritesReferences):
     """Create a feature. Appends at the tip; while rolled back, inserts
     immediately after the bar and moves the bar to the new feature (§3)."""
 
@@ -2524,7 +2524,7 @@ class FeatureCreate(BaseModel):
     )
 
 
-class FeatureUpdate(BaseModel):
+class FeatureUpdate(WritesReferences):
     """Rename and/or replace a feature's param envelope (both bump
     ``tree_version`` — any mutation bumps, design §1.2). The feature ``type``
     is immutable — replace the feature to change its kind."""

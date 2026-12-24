@@ -40,7 +40,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from loft_wire.expr import MAX_EXPRESSION_LENGTH
-from loft_wire.signatures import EdgeSignature
+from loft_wire.signatures import EdgeSignature, WritesReferences
 
 #: Most copies one pattern may place, the seed included. The same number as the
 #: per-request instance bound: a pattern can never on its own place more parts
@@ -294,7 +294,7 @@ def pattern_copy_id(
 # --- CRUD DTOs ---------------------------------------------------------------------
 
 
-class PatternCreate(BaseModel):
+class PatternCreate(WritesReferences):
     """Add a component pattern to an assembly."""
 
     expected_version: int = Field(
@@ -303,7 +303,7 @@ class PatternCreate(BaseModel):
     pattern: ComponentPattern = Field(description="The pattern (on `type`)")
 
 
-class PatternUpdate(BaseModel):
+class PatternUpdate(WritesReferences):
     """Replace a pattern's definition (its id and position stay)."""
 
     expected_version: int = Field(

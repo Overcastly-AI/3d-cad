@@ -11,9 +11,10 @@ projected entity carries one and :mod:`loft_wire.features` imports
 
 import math
 import uuid
-from typing import Literal
+from collections.abc import Iterator
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from loft_wire.geometry import Vec3
 
@@ -369,3 +370,47 @@ class CylindricalFaceSignature(BaseModel):
                 "and axis_end apart: its extent is zero"
             )
         return None
+
+
+def _numbers(value: Any) -> Iterator[float]:
+    """Every number of a signature (its own fields, vectors, adjacent faces)."""
+    if isinstance(value, float):
+        yield value
+    elif isinstance(value, BaseModel):
+        for name in type(value).model_fields:
+            yield from _numbers(getattr(value, name))
+    elif isinstance(value, list | tuple):
+        for item in value:  # pyright: ignore[reportUnknownVariableType]
+            yield from _numbers(item)
+
+
+def _flat_signatures(value: Any) -> Iterator[EdgeSignature | PlanarFaceSignature]:
+    """Every edge and planar-face signature reachable in a model tree."""
+    if isinstance(value, EdgeSignature | PlanarFaceSignature):
+        yield value
+    elif isinstance(value, BaseModel):
+        for name in type(value).model_fields:
+            yield from _flat_signatures(getattr(value, name))
+    elif isinstance(value, list | tuple):
+        for item in value:  # pyright: ignore[reportUnknownVariableType]
+            yield from _flat_signatures(item)
+    elif isinstance(value, dict):
+        for item in value.values():  # pyright: ignore[reportUnknownVariableType]
+            yield from _flat_signatures(item)
+
+
+class WritesReferences(BaseModel):
+    """Base of the requests that store picked edges and faces.
+
+    A reference with a NaN or infinite number can never match anything. It is
+    refused here, when it is written, and not in the signature itself, so that a
+    row stored any other way still loads and can be deleted (as
+    :meth:`CylindricalFaceSignature.extent_problem`)."""
+
+    @model_validator(mode="after")
+    def _references_are_finite(self) -> Self:
+        for signature in _flat_signatures(self):
+            if not all(abs(n) <= _MAX_COORDINATE_MM for n in _numbers(signature)):
+                what = "edge" if isinstance(signature, EdgeSignature) else "face"
+                raise ValueError(f"a picked {what}'s position and size must be finite")
+        return self
