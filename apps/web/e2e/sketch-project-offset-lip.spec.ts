@@ -232,7 +232,7 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
       // then, the rim being 2 mm wide, zoom in on its right side (clear of the
       // HUD) until a pointer on the face is clear of both rim edges' pick
       // corridors (12 px each).
-      await page.keyboard.press("0");
+      await page.keyboard.press("Shift+0");
       await settle(page);
       const rimGap = async () => {
         const a = await screenOfOcct(page, [60, 10, 35]);
@@ -289,7 +289,7 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
           timeout: 30_000,
         },
       );
-      await page.keyboard.press("0");
+      await page.keyboard.press("Shift+0");
       await settle(page);
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/${housing.shots}-2-offset-preview.png`,
@@ -367,7 +367,7 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
       // The picture: the widened part, then its rim sketch with the offset.
       await page.reload();
       await waitSolved(page);
-      await page.keyboard.press("0");
+      await page.keyboard.press("Shift+0");
       await settle(page);
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/${housing.shots}-4-widened-130.png`,
@@ -376,7 +376,7 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
       await page.getByTestId("tree-ctx-edit").click();
       await expect(page.getByTestId("sketch-strip")).toBeVisible();
       await expect(page.locator('[data-kind="offset"]')).toHaveCount(1);
-      await page.keyboard.press("0");
+      await page.keyboard.press("Shift+0");
       await settle(page);
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/${housing.shots}-5-sketch-at-130.png`,

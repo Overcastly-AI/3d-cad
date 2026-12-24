@@ -112,6 +112,8 @@ export function NumberField({
         ref={ref}
         type="text"
         inputMode="decimal"
+        // What the app's keys read to know a number is being typed here.
+        data-value-field={emphasis}
         autoComplete="off"
         spellCheck={false}
         aria-invalid={invalid || undefined}

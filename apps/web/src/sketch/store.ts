@@ -952,10 +952,8 @@ const createSketchState = (
             datumFrame(datumFrameHalfMm),
           );
 
-    // A new placement supersedes the last shape's size cells: anything typed
-    // into them and not committed is gone, the same way moving on abandons a
-    // half-typed value anywhere else. The cells stay visible right up to that
-    // moment, so nothing vanishes without the user acting.
+    // A new placement supersedes the last shape's size cells. A size typed
+    // there is committed before this runs (`placeDrawn`).
     const shape = drawShapeOf(tool);
     const from = pending[0];
     // The line's angle cell reads from the X axis or the segment it continues
