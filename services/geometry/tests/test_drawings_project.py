@@ -544,7 +544,7 @@ def test_invalid_scale_is_rejected() -> None:
     """A non-positive scale is a clean ValueError (the endpoint slice rejects it at
     validation; this guards direct kernel use), never a garbage projection."""
     for bad in (0.0, -1.0):
-        with pytest.raises(ValueError, match="strictly positive"):
+        with pytest.raises(ValueError, match="must be above 0"):
             project_view(_make_box(10, 10, 10), "front", scale=bad)
 
 

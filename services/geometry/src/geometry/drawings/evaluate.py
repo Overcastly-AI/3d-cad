@@ -114,8 +114,8 @@ def _part_no_body_error(evaluation: TreeEvaluation) -> FeatureError:
     return FeatureError(
         code="no_body",
         message=(
-            "The part evaluated to no body (no body-affecting feature); there is "
-            "nothing to project."
+            "This part has no body yet, so there is nothing to draw. Open the part "
+            "and add a feature that makes one."
         ),
     )
 
@@ -246,9 +246,8 @@ def _resolve_section_plane(
         return FeatureError(
             code="subshape_unresolved",
             message=(
-                "The section cutting plane must reference an origin datum (XY/XZ/YZ) "
-                "or an earlier axis-aligned datum feature of this part; the referenced "
-                "feature is not a resolved datum plane."
+                "The section's cutting plane is missing, suppressed or failed. "
+                "Pick an origin plane, or a plane parallel to one."
             ),
             upstream_feature_id=ref.feature_id,
         )
@@ -285,8 +284,8 @@ def section_view_result(
             error=FeatureError(
                 code="section_params_missing",
                 message=(
-                    "A section view requires `section_params` (the cutting plane + "
-                    "flip); none were provided."
+                    "This section view has no cutting plane. Edit the view and "
+                    "pick one."
                 ),
             ),
         )

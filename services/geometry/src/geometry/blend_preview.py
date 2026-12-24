@@ -37,7 +37,7 @@ from geometry.edge_preview import SELECTION_ERRORS, edge_corners, select_on_targ
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
 from geometry.features.modify import rule_no_edges_warning
-from geometry.features.state import INVALID_BODY_MESSAGE
+from geometry.features.state import invalid_body_message
 from geometry.features.tree import TreeEvaluation, snapshot_shape, tree_has_twist
 from geometry.kernel import (
     ChamferError,
@@ -123,7 +123,8 @@ def _build(
         )
     worked_on = body if history.worked_on is None else history.worked_on
     if not new_geometry_is_valid(blended, [worked_on]):
-        return BlendPreviewResult(error=INVALID_BODY_MESSAGE)
+        noun = "chamfer" if request.chamfer else "fillet"
+        return BlendPreviewResult(error=invalid_body_message(noun))
 
     # The part as drawn: this body replaced, every other body as it is. A
     # single-body part is that body (`select_on_target` was handed the whole).

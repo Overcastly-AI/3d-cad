@@ -432,7 +432,7 @@ def test_a_sharp_on_a_non_line_is_malformed() -> None:
     with pytest.raises(SketchDefinitionError, match="virtual sharp"):
         _solve(raw)
     raw["constraints"][-1]["driving"] = False  # a reference reads it too
-    with pytest.raises(SketchDefinitionError, match="virtual sharp"):
+    with pytest.raises(SketchDefinitionError, match="lost what it measures"):
         _solve(raw)
 
 

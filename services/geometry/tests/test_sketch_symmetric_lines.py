@@ -286,7 +286,7 @@ def test_symmetric_lines_on_a_circle_rejected() -> None:
         ],
     )
 
-    with pytest.raises(SketchDefinitionError, match="symmetric_lines"):
+    with pytest.raises(SketchDefinitionError, match="symmetric lines"):
         SOLVER.solve(sketch)
 
 

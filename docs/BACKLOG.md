@@ -385,7 +385,8 @@ One line each. The founder triages weekly; most are closed without work.
 - DIALOG-KEYS-HOLE-ROW: `feature-dialog-keys.spec.ts:151` misses its 5 s wait for the new Hole row on a loaded box, before and after the blend preview.
 - FILLET-RULES-FACE-PLANAR: a rule side takes planar faces only (the shared face-pick overlay); a cylindrical boss wall must be named through its feature.
 - FILLET-RULES-TANGENT-OFF: "Tangent chain" off cannot stop OCCT's own propagation along G1 edges (kink < 0.1 rad), so the preview shows those chained edges in the hover brass; a truly unchained blend needs a split edge.
-- RIB-DRAFT: Rib and Web have no draft angle (Fusion and SolidWorks offer one); a drafted slab needs a taper that survives mitred corners and curved lines. Draft the rib's faces afterwards. Likely the next step.
+- RIB-DRAFT-PULL: a drafted Rib widens square to its line; Fusion also lets you pick the pull direction (a sloped gusset in a mould that opens upward).
+- RIB-FOOT-FILLET: Fusion's Rib and Web dialogs also take a fillet radius for the foot; in Loft that is a rule fillet afterwards.
 - RIB-WEB-SPLINE: a Web refuses a spline line (`rib_line_unsupported`); its offset sides are not exact. A Rib takes one.
 - RIB-CURVE-PICK: a rib uses every line of its sketch; Fusion lets you pick some of them.
 - RIB-ACTIVE-BODY: a rib joins the active body only, not a chosen one.
@@ -985,11 +986,13 @@ One line each. The founder triages weekly; most are closed without work.
 - PREVIEW-SECTION-PICK: with a section on, a click on material a fillet preview adds passes through to what is behind it, since picks follow the body before the fillet (`ModelMesh.tsx`).
 - REQUEST-ID-500: an unhandled 500 carries the request id in its body but not in the `X-Request-ID` header (`py_kit/app.py`).
 - RIB-LINE-CONTACT-COUNT: `rib_line_contact` counts edges, so it can refuse a good rib when the body already has a line contact and the rib covers part of it; compare contact length instead (`kernel/rib.py`).
+- RIB-SHORT-ARM-TIP: a web line drawn short of another web, whose line would meet it within one thickness of that web's tip, runs on partly past the tip to the next wall (7 of 850 random layouts, undrafted too); drawn onto the web it is right.
 - RIB-V-TIP: a one-sided V whose tip is on a wall with its thickness inside shows a corner of thickness x cos(apex) past the other leg, and is refused at 90 degrees or wider.
+- SHELL-OPEN-LOOP: the 120x80 enclosure's volume moves through STEP, and it starts before Shell: drafted and corner-filleted it holds, the R3 foot fillet moves it by 0.75 mm^3, and shelled it moves by 0.28 (6e-6). Shell also leaves the floor's edges overlapping by 0.00076 mm at the corners. The boolean guard allows for that (`properties.common_volumes`); the reported volume does not.
 - RIB-NARROW-BOSS: a web ending on a boss narrower than itself is refused, while one ending short of it runs round it to the wall (`kernel/web_walls.py`).
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.
 - ASM-SUB-MATE-ERRORS: a broken mate inside a sub-assembly is not listed in the parent's `mate_errors`, and the parent reads well constrained (see ASM-SUB-CHILD-ERRORS).
-- EDGE-REF-NAN: an edge reference with a NaN is accepted on create; only cylinder references are checked for finite numbers.
+- WRONG-CAUSE-SPLIT: a cut that leaves the body in pieces is blamed on its profile when a corner of it also touches its own edge off the body (whats_wrong.py `boolean_failed`); keep the "in N pieces" message there.
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
 - FASTENER-RESIZE: a placed fastener's size or length changes only by deleting it and inserting another; Toolbox edits it in place.
 - FASTENER-STACKS: a screw, washer and nut are three inserts; Smart Fasteners adds the washer and nut in one.

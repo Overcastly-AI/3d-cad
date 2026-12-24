@@ -442,6 +442,6 @@ def test_duplicate_instance_id_is_a_clean_assembly_error_not_a_500() -> None:
     result = evaluate_assembly(request)
     assert result.status == "not_converged"
     assert result.diagnosis is not None
-    assert "instance" in result.diagnosis.message.lower()
+    assert "same identity" in result.diagnosis.message
     # A malformed request, not a per-mate issue: nothing lands in mate_errors.
     assert result.mate_errors == []

@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build123d import Location, Plane, Solid, Vector, export_step, import_step
 from geometry.kernel.rib import RibSpec, build_rib, join_rib
 from geometry.kernel.rib_errors import RibError
+from numpy.polynomial.legendre import leggauss
 from test_rib_joints import (
     HEIGHT,
     SIDES,
@@ -80,14 +81,21 @@ OUTSIDE = [
 
 
 def _area(
-    line: Line, side: str, t: float, clear: Point, walls: list[Obstacle]
+    line: Line,
+    side: str,
+    t: float,
+    clear: Point,
+    walls: list[Obstacle],
+    wider: float = 0.0,
 ) -> float:
     """The web along *line* (as Loft takes it), sliced both ways from *clear*, a
-    point on it whose whole width is free. Infinite if a slice meets nothing."""
+    point on it whose whole width is free. Infinite if a slice meets nothing.
+    *wider* is what a draft has added to each side at this depth."""
     (a, b), (c, e) = line
     size = math.hypot(c - a, e - b)
     d = ((c - a) / size, (e - b) / size)
     _, right = _reach(side, t)
+    right, t = right + wider, t + 2 * wider
     count = 2000
     total = 0.0
     for k in range(count):
@@ -97,10 +105,30 @@ def _area(
     return total * t / count
 
 
-def _web(body: Any, lines: list[Line], side: Any, t: float) -> tuple[Any, float]:
+def _widening(draft: float, depth: float = HEIGHT) -> float:
+    """What a draft adds to each side of a web *depth* down."""
+    return depth * math.tan(math.radians(draft))
+
+
+def _mean(section: Callable[[float], float], draft: float) -> float:
+    """The mean, over the web's height, of its ``section`` where a draft has
+    moved each side out by so much (Gauss, eight levels)."""
+    if draft == 0:
+        return section(0.0)
+    nodes, weights = leggauss(8)
+    foot = _widening(draft)
+    return sum(
+        float(w) / 2 * section(foot * (float(x) + 1) / 2)
+        for x, w in zip(nodes, weights, strict=True)
+    )
+
+
+def _web(
+    body: Any, lines: list[Line], side: Any, t: float, draft: float = 0.0
+) -> tuple[Any, float]:
     """The body with the web joined, watertight and through STEP, and what it
     added."""
-    spec = RibSpec("normal", t, side, None, False)
+    spec = RibSpec("normal", t, side, None, False, draft)
     tool = build_rib(Plane((0, 0, 20)), _lines(*lines), spec, body)
     joined = join_rib(body, tool.solids, body.volume).shape
     _check_manifold(joined)
@@ -136,9 +164,9 @@ def _go(at: Point, degrees: float, by: float) -> Point:
 Case = tuple[Any, list[Line], str, float, float, set[str]]
 
 
-def _end_case(kind: str, rng: random.Random) -> Case:
+def _end_case(kind: str, rng: random.Random, draft: float = 0.0) -> Case:
     """One line, from the open to a landing at (50, 30): body, lines, side,
-    thickness, expected area, and the refusals that would also be right."""
+    thickness, expected (mean) area, and the refusals that would also be right."""
     side, t = rng.choice(SIDES), rng.choice([1.0, 2.0, 4.0])
     at = (50.0, 30.0)
     tilt = rng.uniform(0, 180)
@@ -174,8 +202,9 @@ def _end_case(kind: str, rng: random.Random) -> Case:
     start = _go(end, way, 21)
     clear = _go(end, way, 20)
     line = _taken((start, end))
-    area = _area(line, side, t, clear, [*OUTSIDE, wall])
-    left, right = _reach(side, t)
+    area = _mean(lambda e: _area(line, side, t, clear, [*OUTSIDE, wall], e), draft)
+    foot = _widening(draft)
+    left, right = (reach + foot for reach in _reach(side, t))
     if kind == "post":
         # A slice that misses the post: the web is wide enough to go round it.
         d = (math.cos(math.radians(way + 180)), math.sin(math.radians(way + 180)))
@@ -188,7 +217,7 @@ def _end_case(kind: str, rng: random.Random) -> Case:
     return body, [(start, end)], side, t, area, refusals
 
 
-def _corner_case(kind: str, rng: random.Random) -> Case:
+def _corner_case(kind: str, rng: random.Random, draft: float = 0.0) -> Case:
     """Two lines meeting on or in a wall."""
     side, t = rng.choice(SIDES), rng.choice([1.0, 2.0, 4.0])
     if kind == "outer":
@@ -207,29 +236,33 @@ def _corner_case(kind: str, rng: random.Random) -> Case:
     chain = [(a, tip), (tip, b)] if a < b else [(b, tip), (tip, a)]
     splits = tilt + (first + second) / 2
     bisector = _plate(tip, splits, 0.0)
-    area = sum(
-        _area(leg, side, t, _go(tip, out, 23), [*OUTSIDE, wall, bisector])
-        for leg, out in zip(
-            chain,
-            (tilt + first, tilt + second) if a < b else (tilt + second, tilt + first),
-            strict=True,
+    outs = (tilt + first, tilt + second) if a < b else (tilt + second, tilt + first)
+    walls = [*OUTSIDE, wall, bisector]
+
+    def section(e: float) -> float:
+        return sum(
+            _area(leg, side, t, _go(tip, out, 23), walls, e)
+            for leg, out in zip(chain, outs, strict=True)
         )
-    )
+
+    area = _mean(section, draft)
     # With the thickness inside the corner, its tip only touches the wall.
     inside = side == "other_side" and depth == 0
     return body, chain, side, t, area, {"rib_line_contact"} if inside else set()
 
 
-def _run(case: Case, step: Path | None = None) -> str:
+def _run(
+    case: Case, step: Path | None = None, draft: float = 0.0, rel: float = 1e-5
+) -> str:
     body, lines, side, t, area, refusals = case
     try:
-        joined, added = _web(body, lines, side, t)
+        joined, added = _web(body, lines, side, t, draft)
     except RibError as exc:
         assert exc.code in refusals, (exc.code, str(exc))
         return exc.code
     if refusals:
         return "built"  # clean, by _web; there is no one right volume
-    assert added == pytest.approx(HEIGHT * area, rel=1e-5)
+    assert added == pytest.approx(HEIGHT * area, rel=rel)
     if step is not None:
         export_step(joined, step)
         back = import_step(step).solids()
@@ -248,6 +281,67 @@ def test_an_end_stops_at_the_first_metal(kind: str, seed: int, tmp_path: Path) -
 @pytest.mark.parametrize("kind", ["outer", "divider"])
 def test_a_corner_on_a_wall_joins_it(kind: str, seed: int, tmp_path: Path) -> None:
     _run(_corner_case(kind, random.Random(f"{kind}{seed}")), tmp_path / "part.step")
+
+
+def _double_tee(
+    stagger: float,
+    tilts: tuple[float, float],
+    side: str,
+    t: float,
+    draft: float = 0.0,
+    short: float = 0.0,
+) -> Case:
+    """A stem at x = 50 with an arm on either side, *stagger* apart along it and
+    each tilted from square. Both stop at the stem's near face, so the area is
+    the stem's and each arm's own. The right arm is drawn *short* of the line."""
+    arms = [
+        (_go((50.0, 30.0), 180 + tilts[0], 17), (50.0, 30.0)),
+        (
+            _go((50.0, 30.0 + stagger), tilts[1], short),
+            _go((50.0, 30.0 + stagger), tilts[1], 17),
+        ),
+    ]
+    clear = (arms[0][0], arms[1][1])
+    left, right = _reach(side, t)
+    middle = (50.0 - (left - right) / 2, 30.0)
+
+    def section(e: float) -> float:
+        walls = [*OUTSIDE, _plate(middle, 90, t + 2 * e)]
+        return 56 * (t + 2 * e) + sum(
+            _area(_taken(arm), side, t, at, walls, e)
+            for arm, at in zip(arms, clear, strict=True)
+        )
+
+    lines: list[Line] = [((50, 12), (50, 48)), *arms]
+    return _tray(), lines, side, t, _mean(section, draft), set()
+
+
+@pytest.mark.parametrize(
+    ("stagger", "tilts", "side", "t", "short"),
+    [
+        (1.0, (-45.0, 0.0), "one_side", 2.0, 0.0),  # 1.5 mm^2 was missing
+        (-0.5, (0.0, 0.0), "one_side", 2.0, 0.0),  # was refused as too short
+        (1.0, (0.0, 40.0), "other_side", 2.0, 0.0),
+        (0.6, (30.0, -30.0), "symmetric", 4.0, 0.0),
+        (2.0, (-50.0, 10.0), "one_side", 2.0, 1.5),  # stops at the stem, not at
+        (1.5, (50.0, 0.0), "other_side", 2.0, 1.5),  # the other arm's end
+    ],
+)
+def test_arms_on_both_sides_stop_at_the_stem(
+    stagger: float, tilts: tuple[float, float], side: str, t: float, short: float
+) -> None:
+    for draft in (0.0, 5.0):
+        case = _double_tee(stagger, tilts, side, t, draft, short)
+        assert _run(case, None, draft) == "exact"
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_random_arms_on_both_sides_of_a_stem(seed: int, tmp_path: Path) -> None:
+    rng = random.Random(f"tee{seed}")
+    side, t = rng.choice(SIDES), rng.choice([1.0, 2.0, 4.0])
+    tilts = (rng.uniform(-45, 45), rng.uniform(-45, 45))
+    case = _double_tee(rng.uniform(-3, 3) * t, tilts, side, t)
+    assert _run(case, tmp_path / "part.step") == "exact"
 
 
 # --- the review's own cases -------------------------------------------------

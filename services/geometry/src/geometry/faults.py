@@ -9,13 +9,15 @@ a ``PointOnShape1(1)`` when ``NbSolution() == 0``) would otherwise escape
 uncaught and become a 500.
 
 :func:`unexpected_query_failure` is the shared trailing ``except Exception``
-mapping (CLAUDE.md DRY rule — measure AND overlay use it): it sanitizes the
-kernel/OCCT detail down to the exception CLASS NAME, the same posture as the
-feature dispatcher's belt-and-braces (:func:`geometry.features.evaluate._dispatch`),
-so no OCCT internals ever leak into a client envelope.
+mapping (CLAUDE.md DRY rule — measure AND overlay use it). The exception goes to
+the log with the request id; the client reads what failed and what to try, the
+same posture as the feature dispatcher's belt-and-braces
+(:func:`geometry.features.evaluate._dispatch`).
 """
 
 from py_kit.errors import ValidationApiError
+
+from geometry.kernel.failures import log_kernel_failure
 
 
 def unexpected_query_failure(
@@ -25,11 +27,10 @@ def unexpected_query_failure(
 
     *action* is the verb the message uses ("measurement", "overlay"); *code*
     is the endpoint's failure code (``measure_failed``, ``overlay_failed``).
-    The message carries only the exception class name — kernel/OCCT internals
-    are sanitized out, exactly like the dispatcher's belt-and-braces.
+    The exception itself is only logged (:func:`log_kernel_failure`).
     """
+    log_kernel_failure(action, exc)
     return ValidationApiError(
-        f"The {action} could not be completed (unexpected "
-        f"{type(exc).__name__} in the geometry kernel).",
+        f"The {action} could not be completed. Try again, or pick other geometry.",
         code=code,
     )

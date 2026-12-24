@@ -150,14 +150,11 @@ test.describe("MATEUI-1 — a conflict names mates the panel can show you", () =
     ).toHaveCount(0);
   });
 
-  test("founder frames — the reported message beside the one that shipped", async ({
-    page,
-  }) => {
+  test("the message the server sends names no id either", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    // Capture the geometry service's OWN prose off the wire, so the "before"
-    // frame is the real reported defect rather than a re-typed impression of
-    // it. The fields are still sent; this fix stopped RENDERING them.
+    // Capture the geometry service's own text off the wire: the panel does not
+    // render it, but API clients read it.
     let served: { message?: string; suggested_fix?: string | null } | null =
       null;
     await page.route("**/api/v1/geometry/assembly/evaluate*", async (route) => {
@@ -190,40 +187,12 @@ test.describe("MATEUI-1 — a conflict names mates the panel can show you", () =
       path: `${SCREENSHOT_DIR}/mateui1-after-1280.png`,
     });
 
-    // The BEFORE frame: put the served strings back on screen exactly as the
-    // old JSX joined them (`{message}{" " + suggested_fix}`), drop the actions
-    // and the row tags this fix added. Everything else is the same frame, so
-    // the pair differs only where the defect was.
-    const before = served as {
+    // The served text names no id either, for the API clients that print it.
+    const sent = served as {
       message?: string;
       suggested_fix?: string | null;
     } | null;
-    expect(before?.message).toBeTruthy();
-    await page.evaluate(
-      (diag) => {
-        const paragraph = document.querySelector(
-          '[data-testid="assembly-diagnosis"]',
-        );
-        if (paragraph)
-          paragraph.textContent =
-            diag.message + (diag.suggested_fix ? ` ${diag.suggested_fix}` : "");
-        document
-          .querySelector('[data-testid="assembly-diagnosis-actions"]')
-          ?.remove();
-        document
-          .querySelectorAll("[data-testid^='mate-tag-']")
-          .forEach((tag) => tag.remove());
-      },
-      before as { message: string; suggested_fix: string | null },
-    );
-
-    await page.screenshot({
-      path: `${SCREENSHOT_DIR}/mateui1-before-1280.png`,
-    });
-
-    // The frames must actually differ where the defect was — a pair of
-    // identical screenshots is worse than none.
-    const reported = await diagnosisText(page);
-    expect(reported).toMatch(UUID_RE);
+    expect(sent?.message).toBeTruthy();
+    expect(`${sent?.message} ${sent?.suggested_fix}`).not.toMatch(UUID_RE);
   });
 });

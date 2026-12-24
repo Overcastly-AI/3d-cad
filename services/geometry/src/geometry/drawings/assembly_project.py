@@ -139,8 +139,9 @@ def evaluate_assembly_drawing_views(
             assembly_error=FeatureError(
                 code="no_body",
                 message=(
-                    "No instance in the assembly produced a body; there is nothing to "
-                    "project. Check the instances' feature trees for errors."
+                    "No component of this assembly has a body, so there is nothing "
+                    "to draw. Open the parts and fix the first failed feature in "
+                    "each."
                 ),
             ),
         )
@@ -160,9 +161,9 @@ def evaluate_assembly_drawing_views(
                     error=FeatureError(
                         code="assembly_view_unsupported_projection",
                         message=(
-                            f"View kind '{view}' is a single-part projection "
-                            "(flat_pattern / section) and is not supported for an "
-                            "assembly view; use front / top / right / iso."
+                            "An assembly cannot be drawn as a section or a flat "
+                            "pattern yet. Use a front, top, right or isometric "
+                            "view."
                         ),
                     ),
                 )

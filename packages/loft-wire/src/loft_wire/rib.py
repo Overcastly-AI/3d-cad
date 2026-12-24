@@ -17,10 +17,19 @@ body, whatever its shape; ``distance`` stops ``distance_mm`` from the line.
 Either way the line's ends run on until they meet a wall (or, for a web,
 another web), so a line need not be drawn to the wall.
 
+``draft_angle_deg`` leans both flanks outward, so the rib is thinnest at its line
+and widens toward the wall or floor it lands on, as a mould needs. The draft runs
+the way the rib grows: against the sketch normal for ``normal``; square to the
+line's chord for ``parallel``, from the line's highest point. ``thickness_at``
+says where ``thickness_mm`` is measured (Fusion's *Start: From Top / From Bottom*,
+SolidWorks' *At Sketch Plane / At Wall Interface*). ``base`` is the deepest point
+a rib of that thickness reaches, so no part of the drafted rib is thicker.
+
 A rib always joins the ACTIVE body (there is no New Body or Cut rib), and it
 is refused rather than built partly: ``rib_line_closed``,
 ``rib_line_unsupported``, ``rib_ends_open`` (an end runs past the body),
 ``rib_misses_body``, ``rib_no_room`` (the line is inside the body),
+``rib_draft_too_steep`` (the draft leaves no thickness at the line),
 ``no_prior_body``.
 """
 
@@ -30,6 +39,9 @@ from pydantic import BaseModel, Field
 
 from loft_wire.feature_envelope import FeatureEnvelopeBase
 from loft_wire.refs import FeatureRef
+
+#: The steepest draft a rib takes (degrees); moulds use 0.5 to 3.
+MAX_RIB_DRAFT_DEG = 30.0
 
 
 class RibParamsV1(BaseModel):
@@ -69,6 +81,20 @@ class RibParamsV1(BaseModel):
     )
     flip: bool = Field(
         default=False, description="Grow the rib the opposite way from the line."
+    )
+    draft_angle_deg: float = Field(
+        default=0.0,
+        ge=0,
+        le=MAX_RIB_DRAFT_DEG,
+        allow_inf_nan=False,
+        description="Lean of each flank (degrees): the rib widens from its line "
+        "toward the wall or floor it lands on. 0 is a plain rib.",
+    )
+    thickness_at: Literal["top", "base"] = Field(
+        default="top",
+        description="Where `thickness_mm` is measured when there is a draft: "
+        "`top`, at the sketch line; `base`, at the deepest point of the rib. "
+        "Kept but unused without a draft.",
     )
 
 

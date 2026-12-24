@@ -37,13 +37,13 @@ from geometry.kernel.naming import NameHook
 from geometry.kernel.types import BodyShape
 
 _MISSED_ALL = (
-    "This cut removed no material from any body: the profile lies off every "
-    "body (beside it, or in free space), the cut direction points away from "
-    "the material, or an identical cut has already been made here."
+    "This cut misses every body, so it removes no material: the profile may lie "
+    "beside the part, the cut may point away from it, or the same cut may already "
+    "be there. Move the profile over the body or flip the direction."
 )
 _REGION_MISSED = (
-    "One region of this cut's profile removes no material from any body it "
-    "may cut. Move or resize that region so it overlaps a body, or remove it."
+    "One region of this cut's profile misses every body it may cut. Move or resize "
+    "that region so it overlaps a body, or remove it."
 )
 _BODY_MISSED = (
     "This cut's Objects To Cut lists a body the cut does not reach, so the "
@@ -63,7 +63,9 @@ def _targets(
         return list(state.bodies.items())
     listed: set[uuid.UUID] = set()
     for index, ref in enumerate(scope):
-        body = _resolve_operand_body(ref, state, slot=f"cut_bodies[{index}]")
+        body = _resolve_operand_body(
+            ref, state, slot=f"Body {index + 1} of this cut's Objects To Cut"
+        )
         if isinstance(body, FeatureError):
             return body
         listed.add(ref.feature_id)
@@ -142,11 +144,17 @@ def cut_scoped_bodies(
         if current is not None:
             cuts[body_id] = current
         elif scope != "all":
+            state.missed_cut = ([body], tools)
             return FeatureError(
                 code="cut_removed_nothing",
                 message=_BODY_MISSED,
                 upstream_feature_id=body_id,
             )
+    if not all(tool_met):
+        state.missed_cut = (
+            [body for _, body in targets],
+            [tool for tool, met in zip(tools, tool_met, strict=True) if not met],
+        )
     if not cuts:
         return FeatureError(code="cut_removed_nothing", message=_MISSED_ALL)
     if not all(tool_met):

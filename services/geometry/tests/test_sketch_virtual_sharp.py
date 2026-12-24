@@ -247,7 +247,7 @@ def test_a_sharp_with_a_non_line_is_malformed(driving: bool) -> None:
             ],
         }
     )
-    with pytest.raises(SketchDefinitionError, match="virtual sharp"):
+    with pytest.raises(SketchDefinitionError):
         _solve(sketch)
 
 

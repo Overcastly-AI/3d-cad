@@ -139,6 +139,21 @@ describe("RibEditor", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("asks where the thickness is measured only with a draft", () => {
+    setup();
+    expect(screen.queryByTestId("rib-thickness-at-base")).toBeNull();
+    const field = screen.getByTestId("rib-draft");
+    fireEvent.change(field, { target: { value: "2" } });
+    fireEvent.click(screen.getByTestId("rib-thickness-at-base"));
+    expect(useRibPreviewStore.getState().request).toMatchObject({
+      draft_angle_deg: 2,
+      thickness_at: "base",
+    });
+    fireEvent.change(field, { target: { value: "45" } });
+    expect(useRibPreviewStore.getState().request).toBeNull();
+    expect(screen.getByText("Enter 0 to 30 degrees.")).toBeTruthy();
+  });
+
   it("asks for a depth only at a fixed depth", () => {
     setup();
     expect(screen.queryByTestId("rib-depth")).toBeNull();

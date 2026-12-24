@@ -692,7 +692,8 @@ test.describe("imported-STEP remix", () => {
     await expect(page.getByTestId("eval-status")).toHaveText("Failed", {
       timeout: 60_000,
     });
-    await expect(page.getByTestId("feature-error-1")).toContainText(
+    await expect(page.getByTestId("feature-error-1")).toHaveAttribute(
+      "data-error-code",
       "hole_off_body",
     );
     await expect(page.getByTestId("prop-volume")).toContainText("14,236.02");

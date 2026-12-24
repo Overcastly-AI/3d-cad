@@ -205,6 +205,7 @@ from geometry.sketch.schemas import (
 from geometry.sketch.solver import SketchDefinitionError
 from geometry.sketch.tangency import add_tangent
 from geometry.sketch.virtual_sharp import add_distance, allocate_sharps
+from geometry.sketch.words import constraint_words
 
 # --- tuned, documented tolerances (never ad-hoc; RESEARCH §9) -------------------
 
@@ -752,7 +753,8 @@ class _GcsBuild:
                 # OUTCOME in ``status``.
                 if radius < DEGENERATE_ARC_RADIUS_MM:
                     raise SketchDefinitionError(
-                        f"Arc {entity.id!r} is degenerate: start coincides with center"
+                        "An arc in this sketch has no radius: it starts at its own "
+                        "centre. Delete the arc and draw it again."
                     )
                 start_angle = math.atan2(
                     entity.start.y - entity.center.y,
@@ -807,8 +809,8 @@ class _GcsBuild:
             return self._points[(ref.entity, ref.point)]
         except KeyError:
             raise SketchDefinitionError(
-                f"No point {ref.point!r} on entity {ref.entity!r} (unknown "
-                "entity id, or a point name the entity kind does not have)"
+                "A constraint or dimension names a point that is no longer in the "
+                "sketch. Delete it and add it again."
             ) from None
 
     def _resolve_line(self, entity_id: str, constraint_kind: str) -> LineId:
@@ -816,8 +818,8 @@ class _GcsBuild:
             return self._lines[entity_id]
         except KeyError:
             raise SketchDefinitionError(
-                f"Constraint {constraint_kind!r} requires a line entity; "
-                f"{entity_id!r} is not a known line"
+                f"This {constraint_words(constraint_kind)} constraint needs a line, "
+                "and what it names is not one. Delete it and add it again."
             ) from None
 
     def _add_constraint(self, index: int, constraint: object) -> None:
@@ -868,8 +870,8 @@ class _GcsBuild:
                     tag = gcs.set_arc_radius(self._arcs[constraint.entity], value)
                 else:
                     raise SketchDefinitionError(
-                        "Constraint 'radius' requires a circle or arc entity; "
-                        f"{constraint.entity!r} is neither"
+                        "A radius dimension needs a circle or an arc. Delete it, "
+                        "then pick one of those."
                     )
             case DiameterConstraint():
                 if index not in self.driving_values:
@@ -883,8 +885,8 @@ class _GcsBuild:
                     tag = gcs.set_arc_diameter(self._arcs[constraint.entity], diameter)
                 else:
                     raise SketchDefinitionError(
-                        "Constraint 'diameter' requires a circle or arc entity; "
-                        f"{constraint.entity!r} is neither"
+                        "A diameter dimension needs a circle or an arc. Delete it, "
+                        "then pick one of those."
                     )
             case FixedConstraint():
                 point_id = self._resolve_point(constraint.point)
@@ -903,9 +905,8 @@ class _GcsBuild:
                 self._resolve_line(constraint.b, "angle")
                 if frame is None:  # pragma: no cover — the two checks agree
                     raise SketchDefinitionError(
-                        "Constraint 'angle' relates two line entities; "
-                        f"{constraint.a!r} and {constraint.b!r} do not both "
-                        "resolve to lines"
+                        "An angle dimension needs two lines. Delete it, then pick "
+                        "two lines."
                     )
                 tag = gcs.set_l2l_angle(
                     self._lines[constraint.a],
@@ -1003,8 +1004,8 @@ class _GcsBuild:
         if entity_id in self._arcs:
             return "arc"
         raise SketchDefinitionError(
-            f"Constraint {constraint_kind!r} references {entity_id!r}, which is "
-            "not a known line, circle, or arc entity"
+            f"This {constraint_words(constraint_kind)} constraint needs a line, a "
+            "circle or an arc, and it names something else. Delete it and add it again."
         )
 
     def _add_equal(self, constraint: EqualConstraint) -> int:
@@ -1038,9 +1039,8 @@ class _GcsBuild:
                 return gcs.equal_radius_ca(self._circles[b_id], self._arcs[a_id])
             case _:  # (line, circle/arc) and its mirror — no equal-size relation
                 raise SketchDefinitionError(
-                    "Constraint 'equal' relates two lines (equal length) or two "
-                    f"circles/arcs (equal radius); {pair} is not an equal-capable "
-                    "pair"
+                    "An equal constraint needs two lines, or two circles or arcs. "
+                    "Delete it, then pick a matching pair."
                 )
 
     def _add_concentric(self, constraint: ConcentricConstraint) -> int:
@@ -1053,11 +1053,11 @@ class _GcsBuild:
         """
         a_kind = self._classify_curve(constraint.a, "concentric")
         b_kind = self._classify_curve(constraint.b, "concentric")
-        for entity_id, kind in ((constraint.a, a_kind), (constraint.b, b_kind)):
+        for kind in (a_kind, b_kind):
             if kind == "line":
                 raise SketchDefinitionError(
-                    "Constraint 'concentric' relates two circles/arcs; "
-                    f"{entity_id!r} is a line and has no center"
+                    "A concentric constraint needs two circles or arcs, and a line "
+                    "has no centre. Delete it, then pick two of those."
                 )
         return self.gcs.coincident(
             self._points[(constraint.a, "center")],

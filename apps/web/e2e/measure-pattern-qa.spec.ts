@@ -398,8 +398,8 @@ test.describe("pattern — guards & error paths", () => {
     await expect(page.getByTestId("feature-row")).toHaveCount(3);
     const err = page.getByTestId("feature-error-2");
     await expect(err).toBeVisible();
-    await expect(err).toContainText("pattern_disjoint");
-    await expect(err).toContainText(/disjoint|connected solid|single/i);
+    await expect(err).toHaveAttribute("data-error-code", "pattern_disjoint");
+    await expect(err).toContainText(/pieces/i);
     await expect(page.getByTestId("eval-status")).toHaveText("Failed", {
       timeout: 30_000,
     });

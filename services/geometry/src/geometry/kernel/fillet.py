@@ -23,6 +23,7 @@ from OCP.Standard import Standard_Failure
 from OCP.StdFail import StdFail_NotDone
 from OCP.TopoDS import TopoDS
 
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.fillet_guard import (
     chain_turns,
     fillet_problem,
@@ -130,6 +131,7 @@ def fillet_body(
         if history is not None:
             history.generated.clear()
         if isinstance(exc, BlendTimedOut):
+            log_kernel_failure("fillet", exc)
             raise _timed_out(radius_mm) from exc
         # A closed face's seam ending on or beside a filleted edge defeats the
         # OCCT blend (a parameterisation artefact, not geometry): retry on fresh
@@ -142,26 +144,26 @@ def fillet_body(
         except Exception as retry_exc:  # OCCT failure modes are not a stable taxonomy
             if history is not None:
                 history.generated.clear()
+            log_kernel_failure("fillet", exc)
             if isinstance(retry_exc, BlendTimedOut):
                 raise _timed_out(radius_mm) from retry_exc
             if isinstance(exc, BlendCrashed):
                 raise FilletError(
-                    "Fillet failed: the kernel crashed on this edge and face "
-                    "configuration (it ran isolated, so nothing else was "
-                    f"affected). Try another radius ({radius_mm} mm) or edge set."
+                    f"The {radius_mm:g} mm fillet could not be built on these "
+                    "edges. Try another radius, or fillet the edges in separate "
+                    "features."
                 ) from exc
             if isinstance(exc, _Rejected):
                 raise FilletError(
-                    f"The fillet built a body Loft refuses: {exc}. The body is "
-                    "left as it was."
+                    f"The {radius_mm:g} mm fillet came out wrong: {exc}. Try a "
+                    "smaller radius, or fewer edges."
                 ) from exc
             turning = chain_turns(body, edges)
             if turning is not None:
                 raise FilletError(
-                    "The tangent chain of the picked "
-                    f"edges ({turning} edges) turns from convex to concave, and "
-                    "one fillet cannot round through that turn. The body is left "
-                    "as it was."
+                    f"The picked edges run on smoothly into a chain of {turning} "
+                    "edges that turns from an outside corner to an inside one, and "
+                    "one fillet cannot follow that turn. Pick edges on one side of it."
                 ) from exc
             raise FilletSizeError(radius_mm) from exc
     if history is not None:
@@ -227,8 +229,8 @@ class _Rejected(RuntimeError):
 
 def _timed_out(radius_mm: float) -> FilletTimeoutError:
     return FilletTimeoutError(
-        f"Fillet stopped: the kernel ran past its time limit on this radius "
-        f"({radius_mm} mm) and edge set."
+        f"The {radius_mm:g} mm fillet took too long to build and was stopped. Try "
+        "fewer edges at a time, or another radius."
     )
 
 

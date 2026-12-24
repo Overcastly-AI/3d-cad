@@ -436,10 +436,9 @@ def _durable_resolve(
     """Tier 2: re-anchor *target* on its curve-kind invariant, or fail honestly."""
     if target.curve not in ("line", "circle"):
         raise SubshapeUnresolvedError(
-            "No edge of the current body matches the stored edge signature, and a "
-            f"'{target.curve}' curve (spline / ellipse) has no rebuild-invariant to "
-            "re-anchor on. Re-pick the edge, or edit the upstream feature back to a "
-            "state where it resolves."
+            "The edge this dimension was placed on is no longer on the part, and a "
+            "spline or ellipse cannot be followed through the edit. Pick the edge "
+            "again."
         )
     matches = _name_guard(
         [
@@ -452,22 +451,13 @@ def _durable_resolve(
     )
     if not matches:
         raise SubshapeUnresolvedError(
-            "No edge of the current body matches the stored edge signature, and none "
-            + (
-                "lies on its supporting line overlapping its span"
-                if target.curve == "line"
-                else "shares its centre and angular station"
-            )
-            + " either; the referenced edge no longer exists after the rebuild. "
-            "Re-pick the edge, or edit the upstream feature back to a state where it "
-            "resolves."
+            "The edge this dimension was placed on is no longer on the part: an "
+            "earlier edit moved or removed it. Pick the edge again."
         )
     if len(matches) > 1:
         raise SubshapeAmbiguousError(
-            f"{len(matches)} edges of the current body are equally valid re-anchors "
-            "for the stored edge signature (collinear segments of one line, or "
-            "coincident-centre circles at the same station). Refusing to guess which "
-            "one the dimension meant — re-pick the edge."
+            f"The edge this dimension was placed on now matches {len(matches)} "
+            "edges, so Loft cannot tell which one you mean. Pick the edge again."
         )
     record = matches[0]
     return ResolvedAnchor(
@@ -511,18 +501,14 @@ def _translated_resolve(
     )
     if len(matches) > 1:
         raise SubshapeAmbiguousError(
-            f"{len(matches)} circular edges drawn in this view are equally valid "
-            "re-anchors for the stored edge signature (coaxial circles of the same "
-            "radius at the same angular station, differing only in their position "
-            "along the axis). Refusing to guess which one the dimension meant — "
-            "re-pick the edge."
+            f"The circle this dimension was placed on now matches {len(matches)} "
+            "circles in this view, so Loft cannot tell which one you mean. Pick "
+            "the edge again."
         )
     if not matches:
         raise SubshapeUnresolvedError(
-            "No edge of the current body matches the stored edge signature, and no "
-            "circle drawn in this view shares its axis, radius and angular station "
-            "either; the referenced edge no longer exists after the rebuild. Re-pick "
-            "the edge, or edit the upstream feature back to a state where it resolves."
+            "The circle this dimension was placed on is no longer on the part. "
+            "Pick the edge again."
         )
     record = matches[0]
     return ResolvedAnchor(

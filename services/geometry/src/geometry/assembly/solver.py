@@ -540,8 +540,13 @@ def _diagnose(
         if not converged:
             return "not_converged", AssemblySolveDiagnosis(
                 remaining_dof=0,
-                message="the solver did not converge to tolerance",
-                suggested_fix="Loosen or remove conflicting mates and retry",
+                message=(
+                    "The mates could not all be met from where the components are now."
+                ),
+                suggested_fix=(
+                    "Drag the components closer to where they belong, or "
+                    "suppress the last mate you added"
+                ),
             )
         culprits = [
             m
@@ -551,23 +556,30 @@ def _diagnose(
         if not culprits:  # residual spread thinly across mates
             culprits = list(mates)
         offending = [m.mate_id for m in culprits]
-        message = f"mates {offending} are mutually unsatisfiable"
+        message = (
+            f"{len(offending)} mates contradict each other and cannot all be met."
+            if len(offending) > 1
+            else "One mate cannot be met with the others in place."
+        )
         if any(m.joint is not None for m in culprits):
             # Name each side by kind, so a joint fighting a legacy mate reads
-            # "rigid joint <id> and coincident mate <id> ..." (RESEARCH §22).
-            named = [f"{m.label} {m.mate_id}" for m in culprits]
+            # "A rigid joint and a coincident mate ..." (RESEARCH §22); the ids
+            # are in ``conflicting_mates``.
+            named = [f"a {m.label}" for m in culprits]
             message = (
-                f"{', '.join(named[:-1])} and {named[-1]} cannot all be satisfied"
+                f"{', '.join(named[:-1])} and {named[-1]} contradict each other and "
+                "cannot all be met."
                 if len(named) > 1
-                else f"{named[0]} cannot be satisfied"
+                else f"{named[0]} cannot be met with the others in place."
             )
+            message = message[0].upper() + message[1:]
         return "conflicting", AssemblySolveDiagnosis(
             classification="conflicting",
             removable=False,
             remaining_dof=0,
             conflicting_mates=offending,
             message=message,
-            suggested_fix=f"Remove or relax mate {offending[0]}",
+            suggested_fix="Edit or suppress one of the flagged mates",
         )
 
     if n == 0:
@@ -577,13 +589,13 @@ def _diagnose(
     remaining_dof = n - _numeric_rank(jac)
     if remaining_dof > 0:
         message = (
-            f"{remaining_dof} degree(s) of freedom remain; free instances "
-            "left at their seed placement"
+            f"{remaining_dof} degree(s) of freedom remain, so some components can "
+            "still move."
         )
         if any(m.joint is not None for m in mates):
             message = (
-                f"{remaining_dof} degree(s) of freedom remain; a joint's free "
-                "axis sits at its value, or at the seed when no value is set"
+                f"{remaining_dof} degree(s) of freedom remain. A joint that is free "
+                "to move sits at its value, or where it was placed."
             )
         return "under_constrained", AssemblySolveDiagnosis(
             remaining_dof=remaining_dof,
@@ -598,8 +610,8 @@ def _diagnose(
             removable=True,
             remaining_dof=0,
             redundant_mates=redundant,
-            message=f"consistent but over-constrained: mate(s) {redundant} redundant",
-            suggested_fix=f"Remove mate {redundant[0]}",
+            message=f"Every mate is met, but {len(redundant)} of them add nothing.",
+            suggested_fix="Suppress the flagged mates you do not need",
         )
     return "well_constrained", None
 
@@ -654,13 +666,14 @@ class RigidBodyAssemblySolver:
     def _solve(self, problem: AssemblySolveInput) -> AssemblySolveResult:
         instances = problem.instances
         if not instances:
-            raise AssemblyDefinitionError("assembly has no instances")
+            raise AssemblyDefinitionError("This assembly has no components.")
 
         index_of: dict[uuid.UUID, int] = {}
         for i, inst in enumerate(instances):
             if inst.instance_id in index_of:
                 raise AssemblyDefinitionError(
-                    f"duplicate instance id {inst.instance_id}"
+                    "Two components of this assembly have the same identity. "
+                    "Delete one and insert it again."
                 )
             index_of[inst.instance_id] = i
 

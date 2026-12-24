@@ -406,11 +406,9 @@ class MeshExportNotManifoldError(Exception):
 #: What a user can actually do about :class:`MeshExportNotManifoldError`. Named
 #: once because the part and assembly paths both raise it.
 _NOT_MANIFOLD_MESSAGE = (
-    "This body's surface touches itself along a line (a tangency or a knife "
-    "edge where two lumps meet), so it cannot be written as the manifold mesh "
-    "the 3MF specification requires - and a slicer would reject or silently "
-    "repair it. Export STEP (exact B-rep) or STL instead, or give the contact "
-    "some width with a small fillet or clearance."
+    "This body touches itself along a line or a single edge, so it cannot be "
+    "written as a 3MF, and a slicer may reject it. Export STEP or STL, or add a "
+    "small fillet or gap where it touches."
 )
 
 

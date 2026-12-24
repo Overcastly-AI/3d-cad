@@ -73,10 +73,10 @@ from OCP.gp import gp_Dir, gp_Pln
 from OCP.StdFail import StdFail_NotDone
 from OCP.TopoDS import TopoDS
 
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.fillet_guard import TOLERANCE_FLOOR_MM, max_tolerance
 from geometry.kernel.fillet_isolation import (
     BlendCrashed,
-    BlendFailed,
     BlendTimedOut,
     run_isolated_draft,
 )
@@ -265,15 +265,14 @@ def _finish(lump: Solid, solids: Sequence[Solid], ceiling_mm: float) -> Solid:
     proportional ``BRepCheck`` every body-affecting feature passes)."""
     if len(solids) != 1:
         raise _Refused(
-            f"Draft produced {len(solids)} solids; parts are a single body "
-            "in v1 (design §7.6)."
+            f"The draft split the body into {len(solids)} pieces, and it must stay "
+            "in one. Use a smaller angle, or fewer faces."
         )
     loosest = max_tolerance(solids[0])
     if loosest > ceiling_mm:
         raise _Refused(
-            f"The draft built a body Loft refuses: a vertex or edge tolerance of "
-            f"{loosest:.3g} mm, above the {ceiling_mm:.3g} mm a draft may leave. "
-            "The body is left as it was."
+            f"The draft left gaps of up to {loosest:.3g} mm in the body, so it was "
+            "not applied. Use a smaller angle, or fewer faces."
         )
     # clean() removes redundant seam faces/edges the operation can leave behind,
     # keeping topology counts meaningful (and golden-assertable).
@@ -289,20 +288,22 @@ def _draft_error(exc: Exception, angle_deg: float) -> DraftError:
     if isinstance(exc, _Refused):
         return DraftError(str(exc))
     if isinstance(exc, NotABodyFaceError):
-        return DraftError("Draft failed: a picked face is not a face of the body.")
+        return DraftError(
+            "A face picked for the draft is not on this body. Pick the faces again."
+        )
     if isinstance(exc, BlendTimedOut):
         return DraftTimeoutError(
-            f"Draft stopped: the kernel ran past its time limit on this angle "
-            f"({angle_deg} deg) and face set."
+            f"The {angle_deg:g} deg draft took too long to build and was stopped. "
+            "Draft fewer faces at a time, or use a smaller angle."
         )
     if isinstance(exc, BlendCrashed):
         return DraftError(
-            "Draft failed: the kernel crashed on this face configuration (it ran "
-            "isolated, so nothing else was affected). Try another angle "
-            f"({angle_deg} deg) or face set."
+            f"The {angle_deg:g} deg draft could not be built on these faces. Try "
+            "another angle, or draft the faces in separate features."
         )
-    cause = exc.args[0] if isinstance(exc, BlendFailed) else type(exc).__name__
+    log_kernel_failure("draft", exc)
     return DraftError(
-        f"Draft failed in the kernel ({cause}); the angle ({angle_deg} deg) may "
-        "be too large for these faces, or a face may be undraftable."
+        f"The {angle_deg:g} deg draft could not be built: the angle may be too "
+        "large for these faces. Try a smaller angle, or draft the faces before "
+        "filleting their edges."
     )

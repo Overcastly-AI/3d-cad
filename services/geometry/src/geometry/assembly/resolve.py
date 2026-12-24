@@ -178,10 +178,7 @@ def _resolve_face(
     try:
         plane = resolve_face_plane(body, ref.signature, 0.0, face_names=face_names)
     except _SUBSHAPE_ERRORS as exc:
-        raise AssemblyDefinitionError(
-            f"mate face ref for instance {ref.instance_id} did not resolve to "
-            f"exactly one planar face: {exc}"
-        ) from exc
+        raise AssemblyDefinitionError(str(exc)) from exc
     return ResolvedFace(point=_vec3(plane.origin), normal=_vec3(plane.z_dir))
 
 
@@ -205,24 +202,18 @@ def _resolve_axis(
         try:
             wall = resolve_cylinder_faces(body, ref.signature, face_names)[0]
         except _SUBSHAPE_ERRORS as exc:
-            raise AssemblyDefinitionError(
-                f"mate axis ref for instance {ref.instance_id}: {exc}"
-            ) from exc
+            raise AssemblyDefinitionError(str(exc)) from exc
         return ResolvedAxis(
             point=_vec3((wall.start + wall.end) * 0.5), direction=_vec3(wall.direction)
         )
     try:
         edge = resolve_edge_durable(body, ref.signature, face_names=face_names).edge
     except _SUBSHAPE_ERRORS as exc:
-        raise AssemblyDefinitionError(
-            f"mate axis ref for instance {ref.instance_id} did not resolve to "
-            f"exactly one edge: {exc}"
-        ) from exc
+        raise AssemblyDefinitionError(str(exc)) from exc
     if edge.geom_type != GeomType.CIRCLE:
         raise AssemblyDefinitionError(
-            f"mate axis ref for instance {ref.instance_id} resolved to a "
-            f"{edge.geom_type.name.lower()} edge, not a circle; a v1 axis mate "
-            "requires a circular edge (a hole/shaft rim)"
+            "This mate needs a round edge, such as the rim of a hole or a shaft, "
+            "and the picked edge is not a circle. Pick a round edge."
         )
     circle = BRepAdaptor_Curve(edge.wrapped).Circle()
     centre = circle.Location()
@@ -259,12 +250,13 @@ def _body_for(
     inst = body_of.get(ref.instance_id)
     if inst is None:
         raise AssemblyDefinitionError(
-            f"mate references unknown instance {ref.instance_id}"
+            "This mate names a component that is missing or has no body. Fix that "
+            "component, or pick another."
         )
     if inst.body is None:
         raise AssemblyDefinitionError(
-            f"mate references sub-assembly instance {ref.instance_id} itself; "
-            "pick a face or edge of a part inside it"
+            "This mate names a whole sub-assembly. Edit it, and pick a face or "
+            "edge of a part inside it."
         )
     return inst, inst.body
 
@@ -344,7 +336,8 @@ def _resolve_mate_pair(
         for instance_id in mate_instance_ids(mate):
             if instance_id not in body_of:
                 raise AssemblyDefinitionError(
-                    f"lock mate references unknown instance {instance_id}"
+                    "This lock mate names a component that is missing or has no "
+                    "body. Fix that component, or delete the mate."
                 )
         return None
     if isinstance(mate, JointMate):
@@ -393,7 +386,11 @@ def build_assembly_solve_input(
     body_of: dict[uuid.UUID, ResolvableInstance] = {}
     for inst in [*instances, *occurrences]:
         if inst.instance_id in body_of:
-            raise AssemblyDefinitionError(f"duplicate instance id {inst.instance_id}")
+            raise AssemblyDefinitionError(
+                "Two components of this assembly have "
+                "the same identity. Delete one and "
+                "insert it again."
+            )
         body_of[inst.instance_id] = inst
 
     solver_instances = [

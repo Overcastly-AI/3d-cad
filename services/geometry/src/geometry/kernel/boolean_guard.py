@@ -31,7 +31,11 @@ already paid for, but which read a lofted B-spline solid ~10 % off (the
 freeform fixture of tests/test_rebuild_cache.py: 2984.4 against 2635.1). So a
 bound that fails there is CONFIRMED on the volumes the product reports
 (:func:`~geometry.kernel.properties.volume_properties`) before anything acts on
-it; only that rare path pays for the adaptive integration.
+it; only that rare path pays for the adaptive integration. Those volumes in
+turn read a face whose edges do not quite meet (a drafted, rounded, shelled
+box's floor) differently once the boolean has cut it in two, 0.2 mm^3 on 44 000
+(WEB-FALSE-GUARD), so a bound that fails there too is asked a last time of
+:func:`~geometry.kernel.properties.common_volumes`, at the same slack.
 
 A violation is first REPAIRED by re-running the same boolean with a fuzzy value
 (:data:`FUZZY_RETRY_MM`), accepted only if the retry passes the same guard;
@@ -68,7 +72,9 @@ from OCP.TopAbs import TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_ListOfShape
+from py_kit.logging import get_logger
 
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import (
     BodyReading,
     body_is_valid,
@@ -76,10 +82,13 @@ from geometry.kernel.healing import (
     measured_shape,
     shape_volume,
 )
-from geometry.kernel.properties import volume_properties
+from geometry.kernel.properties import common_volumes, volume_properties
 from geometry.kernel.types import BodyShape
 
 GuardedOperation = Literal["union", "subtract", "intersect"]
+
+
+_logger = get_logger("geometry.kernel")
 
 
 class BooleanError(RuntimeError):
@@ -244,7 +253,10 @@ def fuzzy_boolean(
     op.SetRunParallel(False)
     op.Build()
     if not op.IsDone():
-        raise BooleanError(f"Boolean {operation} failed in the kernel.")
+        raise BooleanError(
+            "The two bodies could not be combined: they may only touch along an "
+            "edge or a face. Move one so that they clearly overlap."
+        )
     solids: list[Solid] = []
     walk = TopExp_Explorer(op.Shape(), TopAbs_SOLID)
     while walk.More():
@@ -304,7 +316,15 @@ def guarded_boolean(
         if not reported:
             reported.extend(volume_properties(operand).volume for operand in operands)
         volume = volume_properties(shape).volume
-        return volume_violation(operation, reported[0], reported[1:], volume)
+        found = volume_violation(operation, reported[0], reported[1:], volume)
+        if found is None:
+            return None
+        # Those in turn read a face whose edges do not quite meet differently
+        # once it is cut in two: ask a last time, measured from one point.
+        common = common_volumes([shape, *operands])
+        if common is None:
+            return found
+        return volume_violation(operation, common[1], common[2:], common[0])
 
     shape, reading = attempt(None)
     violation = violation_of(shape, reading)
@@ -317,12 +337,11 @@ def guarded_boolean(
     else:
         if violation_of(shape, reading) is None:
             return MeasuredBody(shape, reading.volume)
+    _logger.warning("boolean_refused", operation=operation, violation=violation)
     raise BooleanIntegrityError(
-        f"Boolean {operation} produced a solid that cannot be right: {violation}. "
-        "The two bodies meet at a coincident or tangent contact the kernel cannot "
-        "resolve (for example a tube whose end face lies exactly on another "
-        "tube's skin). Move that contact off tangency: end the tube inside the "
-        "other body, or clear of it."
+        "The body came out wrong: the two shapes may touch exactly along a face or "
+        "a curve, such as a tube ending right on another tube's surface. Move one so "
+        "that they overlap clearly, or stand clear."
     )
 
 
@@ -359,6 +378,7 @@ def guarded_variadic(
                 merged, reading = clean_and_read_shape(raw)
             solids = list(merged.solids())
         except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+            log_kernel_failure(operation, exc)
             raise kernel_failure(exc) from exc
         return finish(solids), reading
 

@@ -64,6 +64,7 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Shape
 
 from geometry.kernel.edges import EdgeRecord, enumerate_edges
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.types import BodyShape
 
 #: The standard orthographic + isometric directions v1 supports (design §1.2),
@@ -125,6 +126,10 @@ _PRIMITIVE_RANK: dict[EdgePrimitive, int] = {
 }
 
 
+#: What a message calls a view (the others are already plain words).
+_VIEW_LABEL: dict[str, str] = {"iso": "isometric"}
+
+
 class ViewProjectionError(RuntimeError):
     """Exact HLR failed to project this view (design §1.5).
 
@@ -135,8 +140,13 @@ class ViewProjectionError(RuntimeError):
     code; v1 improvises no fallback engine (poly-HLR is deferred, §1.1).
     """
 
-    def __init__(self, view: str, message: str) -> None:
-        super().__init__(f"HLR projection failed for the '{view}' view: {message}")
+    def __init__(self, view: str) -> None:
+        super().__init__(
+            f"The {_VIEW_LABEL.get(view, view)} view could not be "
+            "drawn: two faces of the part may touch along an edge or "
+            "only graze each other. Try another view, or change that "
+            "area slightly."
+        )
         self.view = view
 
 
@@ -817,7 +827,7 @@ def project_view(
         ViewProjectionError: exact HLR failed on this body/view (§1.5).
     """
     if scale <= 0.0:
-        raise ValueError(f"View scale must be strictly positive, got {scale!r}")
+        raise ValueError(f"A view's scale must be above 0, and this one is {scale}.")
     topo: TopoDS_Shape = shape.wrapped
     normal, x_dir = _VIEW_FRAMES[view]
     y_dir = _cross(normal, x_dir)
@@ -853,7 +863,8 @@ def project_view(
             shape, normal, x_dir, y_dir, scale, edge_signatures
         )
     except Exception as exc:  # any OCCT throw is an honest per-view error (§1.5)
-        raise ViewProjectionError(view, f"{type(exc).__name__}: {exc}") from exc
+        log_kernel_failure(f"{view} view", exc)
+        raise ViewProjectionError(view) from exc
 
     # Provenance + _canonicalize are pure Python (dict lookups / sort / de-dup on
     # dataclasses) — no OCCT, so they stay outside the guard. Provenance does NOT

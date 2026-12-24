@@ -210,7 +210,7 @@ def test_wf1_cut_after_fold_flat_pattern_is_typed_reject() -> None:
     assert result.error.code == "flat_pattern_failed"
     # The message names the fold and both widths (the honest-reject contract):
     # the development says 100 mm, the live trimmed bend face measures 50 mm.
-    assert "bend-1" in result.error.message
+    assert "bend" in result.error.message
     assert "100" in result.error.message
     assert "50" in result.error.message
     assert "cut" in result.error.message
@@ -224,7 +224,7 @@ def test_wf1_cut_that_removes_the_whole_fold_is_typed_reject() -> None:
     result = _flat_pattern(evaluation)
     assert result.error is not None
     assert result.error.code == "flat_pattern_failed"
-    assert "0 cylindrical bend face" in result.error.message
+    assert "removed or split a 2 mm bend" in result.error.message
 
 
 def test_wf1_uncut_control_still_flat_patterns() -> None:

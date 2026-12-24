@@ -147,7 +147,7 @@ TwistSubject = Literal["extrusion", "sweep"]
 def _too_tight(subject: TwistSubject) -> str:
     """The advice every sweep failure ends with, in the feature's own words."""
     length = "extrusion" if subject == "extrusion" else "path"
-    return f"reduce the twist angle or lengthen the {length}"
+    return f"Reduce the twist angle, or lengthen the {length}."
 
 
 def _sweep_wire(
@@ -173,12 +173,13 @@ def _sweep_wire(
     builder.Build()
     if not builder.IsDone():
         raise TwistError(
-            f"The twisted {subject} could not be swept; {_too_tight(subject)}."
+            f"The twisted {subject} could not be built: the twist may be too steep "
+            f"for this profile. {_too_tight(subject)}"
         )
     if not builder.MakeSolid():
         raise TwistError(
-            f"The twisted {subject} could not be closed into a solid; "
-            f"{_too_tight(subject)}."
+            f"The twisted {subject} did not close into a solid: the twist may be "
+            f"too steep for this profile. {_too_tight(subject)}"
         )
     return orient_closed_solid(Solid(builder.Shape()))
 
@@ -406,9 +407,8 @@ def twisted_extrude_face(
     )
     if cost > TWIST_COST_LIMIT_S:
         raise TwistError(
-            f"A {twist_angle_deg:g} deg twist is too many turns for this profile "
-            f"to build in reasonable time (estimated {cost:.1f} s, limit "
-            f"{TWIST_COST_LIMIT_S:g} s); reduce the twist angle or give the "
+            f"A {twist_angle_deg:g} deg twist has too many turns for this profile "
+            "to build in reasonable time. Reduce the twist angle, or give the "
             "profile fewer edges."
         )
 
@@ -437,16 +437,16 @@ def twisted_extrude_face(
             solids = list(tool.cut(*holes).solids())
             if len(solids) != 1:
                 raise TwistError(
-                    f"The twisted {subject}'s holes did not leave one solid; "
-                    f"{_too_tight(subject)}."
+                    f"The holes of the twisted {subject} cut it into pieces. "
+                    f"{_too_tight(subject)}"
                 )
             tool = solids[0]
     except TwistError:
         raise
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
         raise TwistError(
-            f"The twisted {subject} failed in the kernel ({type(exc).__name__}); "
-            f"{_too_tight(subject)}."
+            f"The twisted {subject} could not be built: the twist may be too steep "
+            f"for this profile. {_too_tight(subject)}"
         ) from exc
 
     expected = _adaptive_area(face) * distance_mm
@@ -465,9 +465,9 @@ def twisted_extrude_face(
     if restored is not tool and cavalieri_holds(tool):
         return tool
     raise TwistError(
-        f"A {twist_angle_deg:g} deg twist over {distance_mm:g} mm did not sweep "
-        f"cleanly (its volume is not profile area x distance); "
-        f"{_too_tight(subject)}."
+        f"A {twist_angle_deg:g} deg twist over {distance_mm:g} mm came out with the "
+        "wrong volume, so it was refused: it may be too steep for this profile. "
+        f"{_too_tight(subject)}"
     )
 
 
@@ -740,9 +740,8 @@ def check_3mf_twist_budget(shape: BodyShape, angular_deflection: float) -> None:
             total += estimate
     if total > THREE_MF_TWIST_ESTIMATE_BUDGET:
         raise MeshExportTooDenseError(
-            "This twisted body is too dense to export as 3MF in reasonable time "
-            "(its many-turn helical faces). Export STL or STEP instead, or reduce "
-            "the twist."
+            "This twisted body has too much fine detail to write as a 3MF in "
+            "reasonable time. Export STL or STEP, or reduce the twist."
         )
 
 
