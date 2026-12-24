@@ -1092,7 +1092,7 @@ def _corner_strays(
         ]
         fixed = [pieces[n].cut.solids[i] for n in numbers for i in pieces[n].held]
         loose = {
-            (n, i): solid
+            (n, i): (solid, pieces[n].tops(i))
             for n in [*numbers, *corner]
             for i, solid in pieces[n].kept().items()
             if i not in pieces[n].held

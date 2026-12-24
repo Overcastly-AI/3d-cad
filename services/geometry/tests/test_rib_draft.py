@@ -274,6 +274,52 @@ def test_a_drafted_corner_on_a_wall_joins_it(
     landings._run(case, tmp_path / "part.step", draft, 1e-4)
 
 
+@pytest.mark.parametrize(
+    ("kind", "width", "side", "t", "apex", "draft", "depth"),
+    [
+        ("divider", 1.0, "symmetric", 1.5, 60, 20.0, 0.0),
+        ("divider", 1.5, "symmetric", 1.0, 40, 30.0, 0.75),
+        ("divider", 1.0, "one_side", 1.0, 80, 30.0, 0.5),
+        ("outer", 2.0, "one_side", 1.0, 40, 10.0, 0.0),
+        ("outer", 2.0, "symmetric", 1.0, 100, 30.0, 1.0),
+    ],
+)
+def test_a_wide_foot_leaves_nothing_behind_its_wall(
+    kind: str,
+    width: float,
+    side: str,
+    t: float,
+    apex: float,
+    draft: float,
+    depth: float,
+) -> None:
+    """A V with its tip *depth* into a wall whose near face is at y = 40, or 58
+    for the tray's own. Behind the wall the corner's square ends come out as
+    before, but on feet many times the web's thickness wide: they were taken for
+    a strip the wall had cut off lengthwise, and stayed."""
+    face = 40.0 if kind == "divider" else 58.0
+    middle = (50.0, face + width / 2)
+    body = _tray() if kind == "outer" else landings._divided(middle, 0, width)
+    tip = (50.0, face + depth)
+    ends = [landings._go(tip, 270 + turn * apex / 2, 20) for turn in (-1, 1)]
+    clear = [landings._go(tip, 270 + turn * apex / 2, 32) for turn in (-1, 1)]
+    chain: list[Line] = [(ends[0], tip), (tip, ends[1])]
+    walls = [
+        *landings.OUTSIDE,
+        landings._plate(middle, 0, width),
+        landings._plate(tip, 90, 0.0),
+    ]
+
+    def section(e: float) -> float:
+        return sum(
+            landings._area(leg, side, t, at, walls, e)
+            for leg, at in zip(chain, clear, strict=True)
+        )
+
+    area = landings._mean(section, draft)
+    landings._run((body, chain, side, t, area, set()), None, draft, 1e-4)
+
+
 def test_a_corner_that_reaches_its_wall_only_lower_down() -> None:
     """Drawn into a divider, its outside mitre comes back out on the near side
     only where the draft has widened it; that piece owns none of the top."""

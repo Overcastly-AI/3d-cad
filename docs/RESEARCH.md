@@ -4866,6 +4866,9 @@ Code: `geometry.kernel.rib`.
     its bare side too, a pyramid with its tip on the line.
   - Where lines land is decided at the top. A foot that would pass a boss or a
     web its top stops at is refused, or stopped by that web's own run-on.
+  - A corner on a wall drops its square ends behind the wall by the size of
+    their TOP, so exactly as undrafted. Measured whole, a wide foot passed for a
+    strip cut off lengthwise by a thin wall, which stays, and left a fin.
   - Refusals: `rib_draft_too_steep` (no top left, or an arc or a short line
     folds over inside), and `rib_opening` when the foot is wider than what it
     lands on. Past 10 degrees a web takes 25 lines.

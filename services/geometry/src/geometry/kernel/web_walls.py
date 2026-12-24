@@ -13,7 +13,7 @@ on another web of the same feature is :mod:`geometry.kernel.web_joints`.)
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass
 
-from build123d import Edge, Solid, Vector
+from build123d import Edge, Face, Solid, Vector
 
 from geometry.kernel.body_probe import BodyProbe
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
@@ -23,8 +23,10 @@ from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 PROBE_IN = 1e-3
 #: How far before a line's end a wall still counts as the one it ends on.
 PROBE_BACK = 0.02
-#: A stray at a corner is within this many thicknesses of it. A longer piece is
-#: a strip cut off lengthwise, by a wall inside the web's thickness: it stays.
+#: The top of a stray at a corner is within this many thicknesses of it. A longer
+#: one is a strip cut off lengthwise, by a wall inside the web's thickness: it
+#: stays. The top, because a draft widens everything below it: measured there, a
+#: drafted corner drops exactly what the plain one does.
 _STRAY_SPAN = 12.0
 
 
@@ -69,13 +71,15 @@ def strays_at_corner[Key: Hashable](
     at: Vector,
     up: Vector,
     fixed: Sequence[Solid],
-    loose: Mapping[Key, Solid],
+    loose: Mapping[Key, tuple[Solid, Sequence[Face]]],
     thickness: float,
 ) -> list[Key]:
-    """At a corner drawn in or on a wall: the *loose* pieces (under no line)
-    that touch none of the *fixed* ones, even through each other."""
+    """At a corner drawn in or on a wall: the *loose* pieces (under no line),
+    each with its top faces, that touch none of the *fixed* ones, even through
+    each other. A piece with no top (a drafted corner's, lower down) only ever
+    carries on another, so it goes too."""
     tied = list(fixed)
-    left = dict(loose)
+    left = {key: piece for key, (piece, _) in loose.items()}
     while True:
         joined = [
             key
@@ -86,8 +90,8 @@ def strays_at_corner[Key: Hashable](
             break
         tied += [left.pop(key) for key in joined]
 
-    def span(piece: Solid) -> float:
-        away = [Vector(*v) - at for v in piece.vertices()]
-        return max((v - up * v.dot(up)).length for v in away)
+    def span(tops: Sequence[Face]) -> float:
+        away = [Vector(*v) - at for top in tops for v in top.vertices()]
+        return max(((v - up * v.dot(up)).length for v in away), default=0.0)
 
-    return [key for key, s in left.items() if span(s) <= _STRAY_SPAN * thickness]
+    return [key for key in left if span(loose[key][1]) <= _STRAY_SPAN * thickness]
