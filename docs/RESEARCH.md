@@ -5136,7 +5136,9 @@ the last feature that built, no longer where the body stops, so the app says
 what is LEFT OUT and never "built to". A drawing of a part with a failed
 feature used to look complete; its result now carries `part_incomplete`, which
 the sheet check shows. An assembly says so on the instance (`incomplete`) and,
-folded by part, on its result, which a drawing of the assembly reads.
+folded by part, on its result, which a drawing of the assembly reads. A tree
+whose first body failed may now have a body to export, so the server itself
+puts `-partial` in the filename, for scripts and direct downloads too.
 
 **Through All, Shell and Draft build** on the body as it is, as in SolidWorks:
 they do not select anything by searching. The naming backfill (§14) still stops
