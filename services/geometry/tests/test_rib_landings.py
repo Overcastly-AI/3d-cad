@@ -202,9 +202,7 @@ def _end_case(kind: str, rng: random.Random, draft: float = 0.0) -> Case:
     start = _go(end, way, 21)
     clear = _go(end, way, 20)
     line = _taken((start, end))
-    area = _mean(
-        lambda e: _area(line, side, t, clear, [*OUTSIDE, wall], e), draft
-    )
+    area = _mean(lambda e: _area(line, side, t, clear, [*OUTSIDE, wall], e), draft)
     foot = _widening(draft)
     left, right = (reach + foot for reach in _reach(side, t))
     if kind == "post":

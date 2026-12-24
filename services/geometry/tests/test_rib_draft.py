@@ -23,15 +23,26 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_rib_landings as landings
-from build123d import Edge, Plane, Solid, Vector, Wire, export_step, import_step
+from build123d import (
+    Face,
+    Location,
+    Plane,
+    Solid,
+    Vector,
+    Wire,
+    export_step,
+    import_step,
+)
+from geometry.kernel import measure_shape
 from geometry.kernel.rib import RibSpec, build_rib, join_rib
 from geometry.kernel.rib_errors import MAX_RIB_LINES, RibError
 from loft_wire.sketch import Point2D, SketchArc
-from numpy.polynomial.legendre import leggauss
+from test_rib import _cavity
 from test_rib_joints import (
     HEIGHT,
     SIDES,
@@ -39,12 +50,12 @@ from test_rib_joints import (
     Line,
     Point,
     _check_manifold,
+    _half_segment,
     _lattice,
     _lines,
     _meet,
     _midline,
     _reach,
-    _taken,
     _to_wall,
     _tray,
 )
@@ -143,17 +154,382 @@ def test_a_drafted_crossing_closes(degrees: float, draft: float, side: str) -> N
     assert added == pytest.approx(_stacked(section, draft), rel=1e-9)
 
 
+@pytest.mark.parametrize("draft", [1.0, 3.0])
+def test_a_drafted_arc_lands_on_a_stem(draft: float) -> None:
+    """The arc of test_rib_joints: radii 9..11 about a point 6 short of the
+    stem's near face, then 18 straight on down to the wall."""
+    arc = SketchArc(
+        kind="arc",
+        id="arm",
+        center=Point2D(x=25, y=20),
+        start=Point2D(x=35, y=20),
+        end=Point2D(x=30, y=20 + math.sqrt(75)),
+    )
+
+    def section(e: float) -> float:
+        bend = _half_segment(11 + e, 6 + e) - _half_segment(9 - e, 6 + e)
+        return (2 + 2 * e) * (56 + 18) + bend
+
+    _, added = _joined([*_lines(STEM), arc], "symmetric", draft)
+    assert added == pytest.approx(HEIGHT * landings._mean(section, draft), rel=1e-9)
+
+
+def _strips(lines: list[Line], t: float, e: float) -> float:
+    """The area the endless strips about *lines* cover in the cavity, none of
+    them steep: at each x, the union of their spans of y."""
+    count = 20_000
+    x = 2 + 96 * (np.arange(count) + 0.5) / count
+    spans: list[Any] = []
+    for (a, b), (c, d) in lines:
+        slope = (d - b) / (c - a)
+        half = (t / 2 + e) * math.hypot(1, slope)
+        mid = b + slope * (x - a)
+        spans.append((np.clip(mid - half, 2, 58), np.clip(mid + half, 2, 58)))
+    lows = np.stack([low for low, _ in spans])
+    highs = np.stack([high for _, high in spans])
+    order = np.argsort(lows, axis=0)
+    lows = np.take_along_axis(lows, order, axis=0)
+    highs = np.take_along_axis(highs, order, axis=0)
+    covered, top = np.zeros(count), np.full(count, 2.0)
+    for low, high in zip(lows, highs, strict=True):
+        covered += np.maximum(0.0, high - np.maximum(low, top))
+        top = np.maximum(top, high)
+    return float(covered.sum()) * 96 / count
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_a_drafted_net_of_crossing_webs(seed: int) -> None:
+    """No two ends are near each other, so that every line runs to the walls."""
+    rng = random.Random(f"net{seed}")
+    ends = [10.0, 20.0, 30.0, 40.0, 50.0]
+    lines: list[Line] = [
+        ((rng.uniform(4, 6), a), (rng.uniform(94, 96), b + rng.uniform(-1, 1)))
+        for a, b in zip(ends, rng.sample(ends, 5), strict=True)
+    ]
+    draft, t = rng.choice([0.5, 1.0, 3.0]), rng.choice([1.0, 2.0])
+    _, added = _joined(_lines(*lines), "symmetric", draft, t)
+    mean = landings._mean(lambda e: _strips(lines, t, e), draft)
+    assert added == pytest.approx(HEIGHT * mean, rel=1e-5)
+
+
+def test_the_largest_drafted_lattice_is_built_in_time() -> None:
+    entities, _ = _lattice(MAX_RIB_LINES)
+    across = round(0.6 * MAX_RIB_LINES)
+    along = MAX_RIB_LINES - across
+
+    def section(e: float) -> float:
+        wide = 1 + 2 * e
+        whole = 56 * across + 96 * along
+        return wide * whole - wide**2 * across * along
+
+    start = time.process_time()
+    _, added = _joined(entities, "symmetric", 1.0, 1.0)
+    assert time.process_time() - start < 60
+    assert added == pytest.approx(_stacked(section, 1.0), rel=1e-9)
+
+
 # --- ends and corners on walls, dividers, bosses and earlier webs -----------
 
 
-def _spread(case: landings.Case, draft: float, legs: Any) -> float:
-    """The integral over depth of the sliced areas (Gauss, eight levels)."""
-    nodes, weights = leggauss(8)
+@pytest.mark.parametrize("seed", range(8))
+@pytest.mark.parametrize("draft", [1.0, 5.0])
+@pytest.mark.parametrize("kind", ["divider", "web", "post"])
+def test_a_drafted_end_stops_at_the_first_metal(
+    kind: str, draft: float, seed: int, tmp_path: Path
+) -> None:
+    case = landings._end_case(kind, random.Random(f"{kind}{seed}"), draft)
+    landings._run(case, tmp_path / "part.step", draft, 1e-4)
+
+
+@pytest.mark.parametrize("seed", range(8))
+@pytest.mark.parametrize("draft", [1.0, 5.0])
+@pytest.mark.parametrize("kind", ["outer", "divider"])
+def test_a_drafted_corner_on_a_wall_joins_it(
+    kind: str, draft: float, seed: int, tmp_path: Path
+) -> None:
+    case = landings._corner_case(kind, random.Random(f"{kind}{seed}"), draft)
+    landings._run(case, tmp_path / "part.step", draft, 1e-4)
+
+
+def test_a_corner_that_reaches_its_wall_only_lower_down() -> None:
+    """Drawn into a divider, its outside mitre comes back out on the near side
+    only where the draft has widened it; that piece owns none of the top."""
+    case = landings._corner_case("divider", random.Random("cdivider1250"), 5.0)
+    assert landings._run(case, None, 5.0) == "exact"
+
+
+# --- a rib in the sketch plane ----------------------------------------------
+
+
+def _bracket(width: float = 20.0) -> Solid:
+    """Base 40 x 5 and wall 5 x 40, *width* deep about the XZ plane."""
+    base = Solid.make_box(40, width, 5, Plane((0, -width / 2, 0)))
+    wall = Solid.make_box(5, width, 40, Plane((0, -width / 2, 0)))
+    return base.fuse(wall).solids()[0]
+
+
+def _under(outline: list[Point], ridge: Point) -> tuple[float, float]:
+    """The area of a polygon (x, z), and how deep its centroid is below *ridge*
+    along (-1, -1): the way a rib on a 45 degree chord grows."""
+    area = mx = mz = 0.0
+    for (a, b), (c, d) in zip(outline, [*outline[1:], outline[0]], strict=True):
+        cross = a * d - c * b
+        area += cross / 2
+        mx, mz = mx + (a + c) * cross / 6, mz + (b + d) * cross / 6
+    x, z = mx / area, mz / area
+    return abs(area), (ridge[0] - x + ridge[1] - z) / math.sqrt(2)
+
+
+#: Each rib's line, and the outline it fills. The thickness grows evenly with the
+#: depth below the line's highest point, so the volume is the area times the
+#: thickness at the outline's centroid.
+PLANAR: dict[str, tuple[list[Line], list[Point], Point]] = {
+    "slope": ([((5, 30), (30, 5))], [(5, 30), (5, 5), (30, 5)], (5, 30)),
+    "short of the walls": (
+        [((10, 25), (20, 15))],
+        [(5, 30), (5, 5), (30, 5)],
+        (5, 30),
+    ),
+    "bulging": (
+        [((5, 30), (22, 22)), ((22, 22), (30, 5))],
+        [(5, 30), (5, 5), (30, 5), (22, 22)],
+        (22, 22),
+    ),
+    "hollow": (
+        [((5, 30), (12, 12)), ((12, 12), (30, 5))],
+        [(5, 30), (5, 5), (30, 5), (12, 12)],
+        (5, 30),
+    ),
+}
+
+
+@pytest.mark.parametrize("side", SIDES)
+@pytest.mark.parametrize("draft", ANGLES)
+@pytest.mark.parametrize("kind", list(PLANAR))
+def test_a_drafted_rib_in_a_bracket(
+    kind: str, draft: float, side: str, tmp_path: Path
+) -> None:
+    lines, outline, ridge = PLANAR[kind]
+    area, deep = _under(outline, ridge)
+    joined, added = _joined(
+        _lines(*lines),
+        side,
+        draft,
+        body=_bracket(),
+        plane=Plane.XZ,
+        direction="parallel",
+    )
     rate = math.tan(math.radians(draft))
-    total = 0.0
-    for node, weight in zip(nodes, weights, strict=True):
-        e = HEIGHT * (float(node) + 1) / 2 * rate
-        total += float(weight) / 2 * legs(e)
-    return total * HEIGHT
+    assert added == pytest.approx(area * (2 + 2 * deep * rate), rel=1e-9)
+    export_step(joined, tmp_path / "part.step")
+    back = import_step(tmp_path / "part.step").solids()
+    assert len(back) == 1
+    assert back[0].volume == pytest.approx(joined.volume, rel=1e-9)
 
 
+@pytest.mark.parametrize("draft", ANGLES)
+def test_a_drafted_rib_under_an_arc(draft: float) -> None:
+    """A quarter disc of radius 20 about the inside corner; the highest point is
+    20 from it, the centroid 4 sqrt(2) r / 3 pi."""
+    arc = SketchArc(
+        kind="arc",
+        id="e1",
+        center=Point2D(x=5, y=5),
+        start=Point2D(x=25, y=5),
+        end=Point2D(x=5, y=25),
+    )
+    _, added = _joined(
+        [arc],
+        "symmetric",
+        draft,
+        body=_bracket(),
+        plane=Plane.XZ,
+        direction="parallel",
+    )
+    deep = 20 - 80 * math.sqrt(2) / (3 * math.pi)
+    rate = math.tan(math.radians(draft))
+    assert added == pytest.approx(math.pi * 100 * (2 + 2 * deep * rate), rel=1e-9)
+
+
+@pytest.mark.parametrize("draft", ANGLES)
+def test_a_drafted_strut_of_fixed_depth(draft: float) -> None:
+    d = 3 * math.sqrt(2)
+    outline: list[Point] = [(5, 30), (5, 30 - d), (30 - d, 5), (30, 5)]
+    area, deep = _under(outline, (5, 30))
+    _, added = _joined(
+        _lines(((5, 30), (30, 5))),
+        "symmetric",
+        draft,
+        body=_bracket(),
+        plane=Plane.XZ,
+        direction="parallel",
+        depth=3.0,
+    )
+    rate = math.tan(math.radians(draft))
+    assert added == pytest.approx(area * (2 + 2 * deep * rate), rel=1e-9)
+
+
+# --- a web's other options --------------------------------------------------
+
+ACROSS: Line = ((30, 10), (30, 50))
+
+
+@pytest.mark.parametrize("draft", ANGLES)
+def test_a_drafted_web_of_fixed_depth(draft: float) -> None:
+    _, added = _joined(_lines(ACROSS), "symmetric", draft, depth=5.0)
+    expected = _stacked(lambda e: 56 * (2 + 2 * e), draft, 5.0)
+    assert added == pytest.approx(expected, rel=1e-9)
+
+
+@pytest.mark.parametrize("draft", ANGLES)
+def test_a_flipped_web_widens_toward_its_roof(draft: float) -> None:
+    """The tray stood on its rim: the web grows up to what was its floor."""
+    body = _tray().moved(Location((0, 60, 30), (180, 0, 0))).solids()[0]
+    joined, added = _joined(
+        _lines(ACROSS), "symmetric", draft, body=body, plane=Plane.XY, flip=True
+    )
+    expected = _stacked(lambda e: 56 * (2 + 2 * e), draft, 28.0)
+    assert added == pytest.approx(expected, rel=1e-9)
+    foot = 1 + 28 * math.tan(math.radians(draft))
+    assert joined.is_inside(Vector(30 + foot - 0.01, 30, 27.99))
+    assert not joined.is_inside(Vector(30 + foot - 0.01, 30, 26.0 - 0.2 / foot))
+
+
+@pytest.mark.parametrize("angle", [0.0, 23.0, 137.0])
+@pytest.mark.parametrize("direction", ["parallel", "normal"])
+def test_a_drafted_rib_in_a_drafted_round_pocket(angle: float, direction: Any) -> None:
+    """The pocket cut down to an endless bar with a trapezoid for a section: a
+    solid that never asks where a wall, a round or the floor is."""
+    pocket = _cavity(100, 60, 30, 1.5, 4)
+    block = Solid.make_box(120, 80, 33, Plane((-60, -40, -3)))
+    body = (block - pocket).solids()[0]
+    turn = math.radians(angle)
+    along = Vector(math.cos(turn), math.sin(turn), 0)
+    across = along.cross(Vector(0, 0, 1))
+    at = Vector(7, -5, 0)
+    if direction == "normal":
+        plane = Plane((0, 0, 18.5))
+        a, b = at - along * 6, at + along * 9
+        ends: Line = ((a.X, a.Y), (b.X, b.Y))
+    else:
+        plane = Plane(at, x_dir=along, z_dir=across)
+        ends = ((-6.0, 18.5), (9.0, 18.5))
+    foot = 0.6 + 19.5 * math.tan(math.radians(2))
+    corners = [(-0.6, 18.5), (0.6, 18.5), (foot, -1.0), (-foot, -1.0)]
+    section = [at + along * -200 + across * y + Vector(0, 0, z) for y, z in corners]
+    bar = Solid.extrude(Face(Wire.make_polygon(section)), along * 400)
+    common = pocket & bar
+    assert common is not None
+    expected = measure_shape(common.solids()[0]).volume
+    spec = RibSpec(direction, 1.2, "symmetric", None, False, 2.0)
+    tool = build_rib(plane, _lines(ends), spec, body)
+    added = sum(measure_shape(s).volume for s in tool.solids)
+    assert added == pytest.approx(expected, rel=1e-8)
+    joined = measure_shape(join_rib(body, tool.solids, body.volume).shape).volume
+    assert joined == pytest.approx(measure_shape(body).volume + expected, rel=1e-8)
+
+
+# --- thickness at the base --------------------------------------------------
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_a_webs_thickness_at_its_base(side: str) -> None:
+    """3 thick on the floor, 18 down: 3 - 36 tan(2) at the line, whose one-sided
+    top still stands on its own side of it."""
+    rate = math.tan(math.radians(2))
+    joined, added = _joined(_lines(ACROSS), side, 2.0, 3.0, at_base=True)
+    assert added == pytest.approx(56 * 18 * (3 - 18 * rate), rel=1e-9)
+    top = 3 - 36 * rate
+    left, right = _reach(side, top)
+    for x, inside in (
+        (30 - left - 0.01, False),
+        (30 - left + 0.01, True),
+        (30 + right - 0.01, True),
+        (30 + right + 0.01, False),
+    ):
+        assert joined.is_inside(Vector(x, 30, 19.9999)) == inside
+
+
+def test_a_ribs_thickness_at_its_base() -> None:
+    """The base of a gusset is its inside corner, 25 / sqrt(2) below the line."""
+    area, deep = _under([(5, 30), (5, 5), (30, 5)], (5, 30))
+    rate = math.tan(math.radians(2))
+    _, added = _joined(
+        _lines(((5, 30), (30, 5))),
+        "symmetric",
+        2.0,
+        3.0,
+        _bracket(),
+        Plane.XZ,
+        direction="parallel",
+        at_base=True,
+    )
+    top = 3 - 2 * 25 / math.sqrt(2) * rate
+    assert added == pytest.approx(area * (top + 2 * deep * rate), rel=1e-9)
+
+
+# --- refusals ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("direction", ["normal", "parallel"])
+def test_a_draft_that_leaves_no_top_is_refused(direction: str) -> None:
+    web = direction == "normal"
+    with pytest.raises(RibError, match="no thickness left") as refused:
+        _joined(
+            _lines(ACROSS if web else ((5, 30), (30, 5))),
+            "symmetric",
+            5.0,
+            2.0,
+            _tray() if web else _bracket(),
+            None if web else Plane.XZ,
+            direction=direction,
+            at_base=True,
+        )
+    assert refused.value.code == "rib_draft_too_steep"
+    # 2 thick at the base: 18 deep, atan(1 / 18); 25 / sqrt(2), atan(1 / 17.68).
+    assert f"under {3.18 if web else 3.24} degrees" in str(refused.value)
+
+
+def test_a_foot_wider_than_its_base_is_refused() -> None:
+    """A 20 wide bracket: 8 thick at the line, 28.4 at the inside corner."""
+    options: dict[str, Any] = {"body": _bracket(), "plane": Plane.XZ}
+    slope = _lines(((5, 30), (30, 5)))
+    _joined(slope, "symmetric", 10.0, 8.0, direction="parallel", **options)
+    with pytest.raises(RibError, match="smaller draft"):
+        _joined(slope, "symmetric", 30.0, 8.0, direction="parallel", **options)
+
+
+def test_a_foot_wider_than_the_boss_it_ends_on_is_refused() -> None:
+    body = landings._posted((50, 30), 3)
+    for end in (47.0, 44.0):  # on the boss, and short of it
+        entities = _lines(((20, 30), (end, 30)))
+        _joined(entities, "symmetric", 2.0, body=body)
+        with pytest.raises(RibError, match="foot is wider than") as refused:
+            _joined(entities, "symmetric", 10.0, body=body)
+        assert refused.value.code == "rib_ends_open"
+
+
+def test_an_arc_too_tight_for_the_draft_is_refused() -> None:
+    """Radius 4, 1 inside the line and 18 deep: it closes up at 9.5 degrees."""
+    arc = SketchArc(
+        kind="arc",
+        id="e1",
+        center=Point2D(x=50, y=30),
+        start=Point2D(x=54, y=30),
+        end=Point2D(x=46, y=30),
+    )
+    _joined([arc], "symmetric", 9.0)
+    with pytest.raises(RibError, match="fold over") as refused:
+        _joined([arc], "symmetric", 10.0)
+    assert refused.value.code == "rib_draft_too_steep"
+
+
+def test_a_rib_that_thins_out_on_its_way_to_the_wall_is_refused() -> None:
+    """A hollow line drawn short: carried on, it rises above its highest point
+    until nothing is left of 0.2 mm."""
+    entities = _lines(((10, 17), (12, 12)), ((12, 12), (17, 10)))
+    options: dict[str, Any] = {"body": _bracket(), "plane": Plane.XZ}
+    _joined(entities, "symmetric", 0.5, 0.2, direction="parallel", **options)
+    with pytest.raises(RibError, match="thins out") as refused:
+        _joined(entities, "symmetric", 3.0, 0.2, direction="parallel", **options)
+    assert refused.value.code == "rib_draft_too_steep"

@@ -1439,17 +1439,21 @@ def _build_normal(
     for slab in slabs:
         cut = cut_slab(slab.solid, [body.wrapped])
         keep = cut.owned(slab.drawn)
-        if not slab.drawn:  # a corner that comes to a point at the line
+        if slab.by_side and len(pieces) >= len(webs):
+            # A drafted corner may reach past a wall's end only lower down, and
+            # with no thickness on that side it comes to a point at the line.
             beside = [
                 pieces[web.number]
                 for web in webs
                 if web.touches(mitres[len(pieces) - len(webs)].corner)
             ]
             legs = [solid for leg in beside for solid in leg.kept().values()]
-            keep = _carried_on(cut, slab.by_side[0] + slab.by_side[3], legs)
+            keep |= _carried_on(cut, slab.by_side[0] + slab.by_side[3], legs)
         pieces.append(_Pieces(slab, cut, keep))
     if not any(part.keep for part in pieces):
         raise RibError("rib_no_room", say.INSIDE)
+    if any(part.keep & part.cut.owned(part.slab.folded) for part in pieces):
+        raise RibError("rib_draft_too_steep", say.DRAFT_FOLDS)
     for web in webs:
         line = _inside_line(web.piece.edge, spec, plane, sense)
         pieces[web.number].held = under_line(line, pieces[web.number].kept(), probe)
@@ -1518,8 +1522,6 @@ def _build_normal(
                 raise RibError("rib_misses_body", say.MISSES)
             raise RibError("rib_ends_open", say.PAST)
     for number, part in enumerate(pieces):
-        if part.keep & part.cut.owned(part.slab.folded):
-            raise RibError("rib_draft_too_steep", say.DRAFT_FOLDS)
         for index in sorted(part.keep & part.cut.owned(part.slab.far_floor)):
             piece = webs[number].piece if number < len(webs) else None
             raise _web_leak(piece, part.tops(index), spec, plane, sense, probe)
