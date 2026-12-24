@@ -62,8 +62,9 @@ GOLDENS = Path(__file__).resolve().parent.parent / "goldens"
 Payload = dict[str, Any]
 #: Per feature and stored signature: every certain answer the matchers gave.
 Picks = dict[tuple[uuid.UUID, str], set[tuple[str, ...]]]
-#: Per feature: the bodies (by the feature that started each) it changed or made.
-Acted = dict[uuid.UUID, set[uuid.UUID]]
+#: Per feature: the bodies (by the feature that started each) it changed or made,
+#: with the volume it left each at.
+Acted = dict[uuid.UUID, dict[uuid.UUID, float]]
 
 
 def _request(payload: Payload) -> EvaluateTreeRequest:
@@ -176,7 +177,7 @@ def _watched(picks: Picks, acted: Acted) -> Generator[None]:
             error = dispatch(item, state)
             if error is None:
                 acted[item.id] = {
-                    body_id
+                    body_id: body.volume
                     for body_id, body in state.bodies.items()
                     if before.get(body_id) is not body
                 }
@@ -218,6 +219,15 @@ def _names_the_cause(result: FeatureResult, broken: uuid.UUID) -> bool:
     return result.error is not None and result.error.upstream_feature_id == broken
 
 
+def _same_numbers(one: TreeEvaluation, other: TreeEvaluation) -> None:
+    assert one.bodies.keys() == other.bodies.keys()
+    for body_id, body in one.bodies.items():
+        twin = other.bodies[body_id]
+        assert body.volume == pytest.approx(twin.volume, rel=1e-9)
+        assert body.area == pytest.approx(twin.area, rel=1e-9)
+        assert len(body.faces()) == len(twin.faces())
+
+
 def _check_breaking(
     payload: Payload, index: int, intact: Picks, intact_acted: Acted
 ) -> tuple[int, int]:
@@ -249,8 +259,16 @@ def _check_breaking(
     of_twin = {r.feature_id: r for r in twin.result.features}
     for result in built:
         assert of_twin[result.feature_id] == result
-    assert _bytes(evaluation) == _bytes(twin)
-    assert _step(evaluation) == _step(twin)
+    exact = _bytes(evaluation) == _bytes(twin)
+    if exact:
+        assert _step(evaluation) == _step(twin)
+    else:
+        # A sealed Shell of some bodies is not byte-reproducible even in a sound
+        # tree (docs/BACKLOG.md, SHELL-SEALED-BYTES). Only such a twin is excused,
+        # and only from its last digits.
+        again = {_bytes(_cold(_suppressing(payload, out))) for _ in range(3)}
+        assert len(again | {_bytes(twin)}) > 1, "differs from its suppressed twin"
+        _same_numbers(evaluation, twin)
 
     # No pick moved: certain tiers only, on what the unbroken tree finds.
     for result in built:
@@ -265,22 +283,51 @@ def _check_breaking(
         if key[0] in ok and key in intact:
             assert answers <= intact[key], (key, answers, intact[key])
 
-    # Nor did a feature land on another BODY than the one it works on.
-    for feature_id in ok:
-        assert acted.get(feature_id) == intact_acted.get(feature_id), feature_id
+    _check_bodies(payload, out, acted, intact_acted)
 
     # The cache agrees with the cold pass: resumed whole, and grown from a warm.
     with _broken(broken):
+        first = _cold(payload)
         again = evaluate_tree(_request(payload))
-        assert again.result == evaluation.result
         reset_rebuild_cache()
         warm_rebuild_cache(
             _request({**payload, "features": payload["features"][: index + 1]})
         )
         grown = evaluate_tree(_request(payload))
-        assert grown.result == evaluation.result
+    for other in (first, again, grown):
+        assert other.result.features == evaluation.result.features
+        if exact:
+            assert other.result == evaluation.result
+        else:
+            _same_numbers(other, evaluation)
     reset_rebuild_cache()
     return len(built), len(unbuilt)
+
+
+def _check_bodies(payload: Payload, out: set[str], acted: Acted, intact: Acted) -> None:
+    """Every feature that built changed the body it changes in the unbroken tree,
+    and left it at the same volume where nothing unbuilt had worked on it."""
+    touched: set[uuid.UUID] = set()  # bodies the unbuilt features work on
+    used_up: set[uuid.UUID] = set()  # ... or combine into another
+    for item in payload["features"]:
+        feature_id, params = uuid.UUID(item["id"]), item["feature"]["params"]
+        if item["id"] in out:
+            touched |= intact.get(feature_id, {}).keys()
+            if item["feature"]["type"] == "boolean":
+                used_up.add(uuid.UUID(params["tool"]["feature_id"]))
+            continue
+        now, then = acted.get(feature_id, {}), intact.get(feature_id, {})
+        if params.get("cut_bodies") == "all":
+            # It cuts what is there: also a body that should have been used up.
+            assert now.keys() - used_up <= then.keys(), feature_id
+            assert then.keys() - now.keys() <= touched, feature_id
+        else:
+            assert now.keys() == then.keys(), feature_id
+        if item["feature"]["type"] == "boolean":
+            operands = {uuid.UUID(params[k]["feature_id"]) for k in ("target", "tool")}
+            touched |= operands if operands & touched else set()
+        for body_id in now.keys() & then.keys() - touched:
+            assert now[body_id] == pytest.approx(then[body_id], rel=1e-9), feature_id
 
 
 def _check_tree(payload: Payload, indices: list[int] | None = None) -> tuple[int, int]:
@@ -415,6 +462,67 @@ class _Random:
         ]
         return self.rng.choice(faces)
 
+    def bodies(self) -> list[str]:
+        return [str(b) for b in evaluate_tree(_request(self.payload())).bodies]
+
+    def several_bodies_step(self) -> None:
+        """A step whose outcome depends on which body is active."""
+        rng = self.rng
+        x, y, size = rng.uniform(-30, 45), rng.uniform(-20, 20), rng.uniform(6, 16)
+        xy: Payload = {"kind": "datum_plane", "plane": "XY"}
+        bodies = self.bodies()
+        match rng.choice(
+            [
+                *("block", "scoped", "combine", "again", "single") * 2,
+                *("sealed", "active cut", "join", "single"),
+            ]
+        ):
+            case "block":
+                self.extrude(self.sketch(xy, x, y, size, size), 14, merge=False)
+            case "sealed":
+                faces: Payload = {"kind": "faces", "refs": []}
+                self.add("shell", {"thickness_mm": 0.5, "faces": faces})
+            case "scoped":
+                one = {"kind": "feature", "feature_id": rng.choice(bodies)}
+                scope = rng.choice(["all", [one]])
+                cut = self.sketch(xy, x, y, size / 2, size / 2)
+                self.extrude(cut, 30, operation="cut", cut_bodies=scope)
+            case "active cut":
+                self.extrude(self.sketch(xy, x, y, 60, 2), 30, operation="cut")
+            case "join":
+                self.extrude(self.sketch(xy, x, y, 60, 3), 16)
+            case "combine" if len(bodies) > 1:
+                target, tool = rng.sample(bodies, 2)
+                self.add(
+                    "boolean",
+                    {
+                        "operation": rng.choice(["union", "subtract"]),
+                        "target": {"kind": "feature", "feature_id": target},
+                        "tool": {"kind": "feature", "feature_id": tool},
+                    },
+                )
+            case "again":
+                made = [
+                    f["id"] for f in self.features if f["feature"]["type"] == "extrude"
+                ]
+                scope = {
+                    "kind": "features",
+                    "features": [{"kind": "feature", "feature_id": rng.choice(made)}],
+                }
+                if rng.random() < 0.5:
+                    plane = {"kind": "datum_plane", "plane": rng.choice(["YZ", "XZ"])}
+                    self.add("mirror", {"plane": plane, "scope": scope})
+                else:
+                    row = {
+                        "kind": "linear",
+                        "direction": {"x": 0.0, "y": 1.0, "z": 0.0},
+                        "spacing_mm": 5.0,
+                        "count": 2,
+                    }
+                    self.add("pattern", {"pattern": row, "scope": scope})
+            case _:
+                self.step()
+
     def step(self) -> None:
         rng = self.rng
         x, y = rng.uniform(-30, 30), rng.uniform(-20, 20)
@@ -501,12 +609,15 @@ class _Random:
                 )
 
 
-def _random_payload(seed: int, length: int) -> Payload:
+def _random_payload(seed: int, length: int, *, bodies: bool = False) -> Payload:
     tree = _Random(seed)
     for _ in range(length * 4):
         if len(tree.features) >= length:
             break
-        tree.step()
+        if bodies:
+            tree.several_bodies_step()
+        else:
+            tree.step()
     reset_rebuild_cache()
     return tree.payload()
 
@@ -518,6 +629,107 @@ def test_breaking_any_feature_of_a_random_tree(seed: int) -> None:
     built, _waiting = _check_tree(payload)
     # Not vacuous: the old rule built nothing after a failure.
     assert built > 0
+
+
+@pytest.mark.parametrize("seed", range(100, 108))
+def test_breaking_any_feature_of_a_random_tree_of_several_bodies(seed: int) -> None:
+    payload = _named(_random_payload(seed, 14, bodies=True))
+    assert len(payload["features"]) >= 12
+    built, _waiting = _check_tree(payload)
+    assert built > 0
+
+
+def _island_after_the_plate(last: str) -> Payload:
+    """The plate, a separate block, a hole on the plate (which makes the plate
+    active again), and then a feature of "the active body"."""
+    tree = _Random(0)
+    xy: Payload = {"kind": "datum_plane", "plane": "XY"}
+    tree.extrude(tree.sketch(xy, 90, 0, 20, 20), 8, merge=False)
+    top = max(
+        (f.signature for f in tree.overlay().faces if f.signature is not None),
+        key=lambda s: (s.normal.z > 0.99, s.area_mm2),
+    )
+    assert tree.add(
+        "hole",
+        {
+            "face": tree.pick(top, "face"),
+            "position": {"x": -20, "y": 0, "z": 10},
+            "diameter_mm": 5,
+            "depth": {"kind": "through_all"},
+        },
+    )
+    across = tree.sketch(xy, 60, 0, 60, 4) if last != "shell" else ""
+    if last == "shell":
+        faces: Payload = {"kind": "faces", "refs": []}
+        assert tree.add("shell", {"thickness_mm": 1.0, "faces": faces})
+    elif last == "cut":
+        assert tree.extrude(across, 30, operation="cut")
+    else:
+        assert tree.extrude(across, 30)
+    return _named(tree.payload())
+
+
+@pytest.mark.parametrize("last", ["shell", "cut", "join"])
+def test_the_active_body_is_not_the_one_that_is_left(last: str) -> None:
+    """With the plate failed, its hole waits and only the block is there: the
+    shell, cut or join after it meant the plate, and must not take the block."""
+    payload = _island_after_the_plate(last)
+    _check_tree(payload)
+    plate = uuid.UUID(payload["features"][1]["id"])
+    with _broken(plate):
+        result = _cold(payload).result
+    assert [f.status for f in result.features[-1:]] == ["skipped"]
+    # The block alone: 20 x 20 x 8, by hand.
+    assert result.properties is not None
+    assert result.properties.volume == pytest.approx(3_200.0, abs=1e-6)
+    reset_rebuild_cache()
+
+
+@pytest.mark.parametrize("operation", ["union", "subtract"])
+def test_nothing_lands_on_the_tool_of_a_failed_combine(operation: str) -> None:
+    """A hole picked on a face the tool gave the combined body: with the Combine
+    failed the tool is still there, but it is not the body the hole was in."""
+    tree = _Random(0)
+    xy: Payload = {"kind": "datum_plane", "plane": "XY"}
+    plate = tree.features[1]["id"]
+    block = tree.extrude(tree.sketch(xy, 0, 0, 20, 20), 6, merge=False)
+    if operation == "union":
+        block = tree.extrude(tree.sketch(xy, 30, 0, 40, 20), 25, merge=False)
+    ref = {"kind": "feature", "feature_id": plate}
+    combine = tree.add(
+        "boolean",
+        {
+            "operation": operation,
+            "target": ref,
+            "tool": {"kind": "feature", "feature_id": block},
+        },
+    )
+    height = 25.0 if operation == "union" else 6.0
+    face = next(
+        f.signature
+        for f in tree.overlay().faces
+        if f.signature is not None
+        and abs(f.signature.normal.z) > 0.99
+        and abs(f.signature.centroid.z - height) < 1e-6
+    )
+    at = face.centroid
+    assert tree.add(
+        "hole",
+        {
+            "face": tree.pick(face, "face"),
+            "position": {"x": at.x, "y": at.y, "z": at.z},
+            "diameter_mm": 3,
+            "depth": {"kind": "blind", "depth_mm": 2},
+        },
+    )
+    payload = _named(tree.payload())
+    _check_tree(payload)
+    with _broken(uuid.UUID(combine)):
+        hole = _cold(payload).result.features[-1]
+    assert hole.status == "skipped"
+    assert hole.error is not None
+    assert str(hole.error.upstream_feature_id) == combine
+    reset_rebuild_cache()
 
 
 # --- features that search the body -------------------------------------------------
