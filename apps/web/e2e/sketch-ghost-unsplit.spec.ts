@@ -1,3 +1,4 @@
+import { screenOfOcct } from "./worldScreen";
 import { expect, test, type Page } from "./fixtures";
 
 import { installSceneProbe, waitForCameraStill } from "./invariants";
@@ -47,34 +48,17 @@ import {
  * reached the screen, which is the claim the audit made.
  */
 async function brightFraction(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    interface Vec {
-      constructor: new (x: number, y: number, z: number) => Vec;
-      project: (camera: unknown) => Vec;
-      x: number;
-      y: number;
-    }
-    interface Cam {
-      isPerspectiveCamera?: boolean;
-      fov?: number;
-      position: Vec;
-      updateMatrixWorld: () => void;
-    }
-    const w = window as unknown as Record<string, unknown>;
-    const camera = Object.values(
-      (w["__loftCameras"] ?? {}) as Record<string, Cam>,
-    ).find((c) => c.isPerspectiveCamera === true && c.fov === 40);
+  // On the plate's top face, seen through whichever camera is drawing.
+  const at = await screenOfOcct(page, [-12, -8, 12]);
+  return page.evaluate((at) => {
     const canvas = document.querySelector<HTMLCanvasElement>(
       '[data-testid="viewport"] canvas',
     );
-    if (camera === undefined || canvas === null) return Number.NaN;
-    camera.updateMatrixWorld();
-    // Kernel (-12, -8, 12) on the plate's top face -> scene (x, z, -y).
-    const V = camera.position.constructor;
-    const ndc = new V(-12, 12, 8).project(camera);
+    if (canvas === null) return Number.NaN;
+    const box = canvas.getBoundingClientRect();
     // Device pixels: the drawing buffer can be larger than the CSS box.
-    const cx = Math.round(((ndc.x + 1) / 2) * canvas.width);
-    const cy = Math.round(((1 - ndc.y) / 2) * canvas.height);
+    const cx = Math.round(((at.x - box.left) / box.width) * canvas.width);
+    const cy = Math.round(((at.y - box.top) / box.height) * canvas.height);
     const half = Math.round(10 * (canvas.width / canvas.clientWidth));
     const probe = document.createElement("canvas");
     probe.width = canvas.width;
@@ -97,7 +81,7 @@ async function brightFraction(page: Page): Promise<number> {
       if (lum > 180) bright += 1;
     }
     return bright / (data.length / 4);
-  });
+  }, at);
 }
 
 async function seedTouchingBodies(page: Page): Promise<string> {

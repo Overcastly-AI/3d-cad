@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { screenOfOcct } from "./worldScreen";
 import { handClick } from "./hand";
 import {
   installSceneProbe,
@@ -90,55 +91,14 @@ interface Projected {
   y: number;
 }
 
-/**
- * Project sketch-plane points on origin XY through the live scene camera, to
- * page pixels. XY is the kernel's ground plane; the renderer is Y-up, so the
- * kernel point (x, y, 0) is the scene point (x, 0, -y) (`sketch/plane.ts`,
- * `occtToSceneBasis`).
- *
- * The camera is chosen as the one PERSPECTIVE camera with the viewport's 40°
- * field: during a sketch the projection rig holds the scene camera in
- * perspective, while the reference cube renders through an orthographic one.
- */
+/** Sketch-plane points on origin XY, in page pixels. */
 async function project(
   page: Page,
   points: readonly [number, number][],
 ): Promise<Projected[]> {
-  return page.evaluate((pts) => {
-    interface Vec {
-      constructor: new (x: number, y: number, z: number) => Vec;
-      project: (camera: unknown) => Vec;
-      x: number;
-      y: number;
-    }
-    interface Cam {
-      isPerspectiveCamera?: boolean;
-      fov?: number;
-      position: Vec;
-      updateMatrixWorld: () => void;
-    }
-    const w = window as unknown as Record<string, unknown>;
-    const cameras = Object.values(
-      (w["__loftCameras"] ?? {}) as Record<string, Cam>,
-    );
-    const camera = cameras.find(
-      (c) => c.isPerspectiveCamera === true && c.fov === 40,
-    );
-    if (camera === undefined) throw new Error("no scene camera captured");
-    camera.updateMatrixWorld();
-    const canvas = document.querySelector(
-      '[data-testid="viewport"] canvas',
-    ) as HTMLCanvasElement;
-    const rect = canvas.getBoundingClientRect();
-    const V = camera.position.constructor;
-    return pts.map(([x, y]) => {
-      const ndc = new V(x, 0, -y).project(camera);
-      return {
-        x: rect.left + ((ndc.x + 1) / 2) * rect.width,
-        y: rect.top + ((1 - ndc.y) / 2) * rect.height,
-      };
-    });
-  }, points);
+  const out: Projected[] = [];
+  for (const [x, y] of points) out.push(await screenOfOcct(page, [x, y, 0]));
+  return out;
 }
 
 async function canvasBox(page: Page) {
@@ -207,9 +167,18 @@ for (const size of SIZES) {
     await expect(page.locator('[data-testid^="glyph-"]')).toHaveCount(11);
     await waitForCameraStill(page);
 
-    // PRECONDITION: the fixture reproduces the defect — part of the profile
-    // is outside the frame the sketcher opened at.
     const frame = await canvasBox(page);
+    // The sketch opens framed on what is in it (SKETCH-VIEW)…
+    for (const corner of await project(page, CORNERS)) {
+      expect(inside(corner, frame), "opens on the profile").toBe(true);
+    }
+    // …so lose it by hand: a pan with the sketcher's pan button.
+    const middle = frame.y + frame.height / 2;
+    await page.mouse.move(frame.x + frame.width * 0.35, middle);
+    await page.mouse.down({ button: "right" });
+    await page.mouse.move(frame.x + frame.width * 0.9, middle, { steps: 12 });
+    await page.mouse.up({ button: "right" });
+    await waitForCameraStill(page);
     const before = await project(page, CORNERS);
     const outBefore = before.filter((p) => !inside(p, frame));
     expect(

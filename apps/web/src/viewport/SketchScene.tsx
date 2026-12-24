@@ -22,14 +22,14 @@ import {
 import { sketch, viewport } from "@loft/design/tokens";
 import { Html } from "@react-three/drei";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import {
+  Box3,
   BufferGeometry,
   Matrix4,
   OrthographicCamera,
   Quaternion,
   Vector3,
-  type Box3,
   type Camera,
 } from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -49,10 +49,16 @@ import {
   originAxisSpans,
   originIdentity,
   originRingSegments,
-  SKETCH_CAMERA_DISTANCE_MM,
+  parkedFrameHalfHeightMm,
   SKETCH_CAMERA_FOV_DEG,
 } from "../sketch/origin";
 import { DrawDimensionTag } from "./DrawDimensionTag";
+import {
+  type SketchFitLayer,
+  sketchLayersBox,
+  sketchWorldBox,
+} from "./sketchFit";
+import { sketchPark } from "./sketchPark";
 import { PointEntry } from "./PointEntry";
 import { useViewCommandStore, type ViewPose } from "./viewCommands";
 import {
@@ -80,7 +86,6 @@ import { NEAR_MISS_MM, openEnds } from "../sketch/openEnds";
 import {
   DATUM_PLANES,
   sceneOriginBasis,
-  planeCameraPose,
   planeToWorld,
   resolveSpecBasis,
   worldToPlane,
@@ -397,9 +402,12 @@ function PointerCatcher({ basis }: { basis: PlaneBasis }) {
     e: ThreeEvent<PointerEvent> | ThreeEvent<MouseEvent>,
   ) => worldToPlane(basis, [e.point.x, e.point.y, e.point.z]);
 
-  /** One screen pixel in plane mm at this event's depth (perspective camera). */
+  /** One screen pixel in plane mm: the zoom, or the depth in perspective. */
   const worldPerPx = (e: ThreeEvent<PointerEvent> | ThreeEvent<MouseEvent>) =>
-    (2 * e.distance * Math.tan((cameraFov(camera) * Math.PI) / 360)) / heightPx;
+    camera instanceof OrthographicCamera
+      ? 1 / camera.zoom
+      : (2 * e.distance * Math.tan((cameraFov(camera) * Math.PI) / 360)) /
+        heightPx;
   const toleranceMm = (e: ThreeEvent<PointerEvent> | ThreeEvent<MouseEvent>) =>
     PICK_TOLERANCE_PX * worldPerPx(e);
   /** The snap magnet is a hair wider than the pick tolerance (see snap.ts). */
@@ -1628,63 +1636,6 @@ function SolvedLayer({ layer }: { layer: SolvedSketchLayer }) {
 }
 
 /**
- * How much MORE than the picked face the entry frame shows. 1.7 keeps the whole
- * face plus a band of its surroundings on screen, so the face's own outline —
- * and the body and bench beyond it — say where you are.
- *
- * The alternative, framing the profile you are about to draw, cannot work: on
- * entry there is no profile yet. Framing the whole BODY was the other candidate
- * and loses the point of a face sketch (a 5 mm boss on a 400 mm plate would be
- * a speck). The face is the subject; its neighbourhood is the context.
- */
-const FACE_FRAME_MARGIN = 1.7;
-/** Never closer than this (mm) — a tiny face must not put the eye inside the stock. */
-const MIN_FACE_CAMERA_MM = 45;
-
-/**
- * Distance (mm) the authoring camera parks at.
- *
- * A fixed {@link SKETCH_CAMERA_DISTANCE_MM} is right for a datum plane, whose
- * sheet is a fixed size — but it is meaningless on a MODEL FACE, whose size is
- * whatever the part is. Founder report, 2026-08-01: entering a sketch on a face
- * parked so close that the face filled the frame edge to edge as a featureless
- * slab, with no outline, no body and no horizon to say where you were. The face
- * carries its own area in its signature, so the frame is derived from it: fit
- * the equal-area square plus {@link FACE_FRAME_MARGIN} into the vertical field
- * of view. Big face, stand back; small boss, lean in.
- */
-function sketchCameraDistanceMm(
-  plane: SketchPlaneSpec,
-  camera: Camera,
-): number {
-  if (plane.kind !== "on_face") return SKETCH_CAMERA_DISTANCE_MM;
-  const span = Math.sqrt(Math.max(plane.signature.area_mm2, 0));
-  if (!(span > 0)) return SKETCH_CAMERA_DISTANCE_MM;
-  // Perspective only; an ortho sketch camera would frame by zoom, not distance.
-  const distance =
-    (span * FACE_FRAME_MARGIN) /
-    2 /
-    Math.tan((cameraFov(camera) * Math.PI) / 360);
-  return Math.max(MIN_FACE_CAMERA_MM, distance);
-}
-
-/**
- * Half-height (mm) of the frame the sketch camera parks in — the plane's own
- * frame is sized from THIS, the same number the camera rig uses, so the axes
- * always span the view a sketch opens at whether that is a fixed datum sheet or
- * a 400 mm face. One derivation, two consumers.
- */
-function sketchFrameHalfHeightMm(
-  plane: SketchPlaneSpec,
-  camera: Camera,
-): number {
-  return (
-    sketchCameraDistanceMm(plane, camera) *
-    Math.tan((cameraFov(camera) * Math.PI) / 360)
-  );
-}
-
-/**
  * The drawn body's bounds in scene space, or null when nothing is drawn.
  *
  * `boundingBox` is computed by three on demand and the mesh normally has it
@@ -1738,12 +1689,24 @@ function subjectBounds(geometry: BufferGeometry | null): Box3 | null {
  * else may re-park it. Only entering the sketch and an explicit Fit (`0`,
  * served by the part rig) frame the view while drawing.
  */
-function SketchCameraRig() {
+function SketchCameraRig({
+  layers,
+  onPark,
+}: {
+  /** The saved sketches on screen, framed with the body on entry. */
+  layers: readonly SketchFitLayer[];
+  onPark: (frameHalfHeightMm: number) => void;
+}) {
   const mode = useSketchStore((state) => state.mode);
   const plane = useSketchStore((state) => state.plane);
   const reducedMotion = useReducedMotion();
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
+  const heightPx = useRef(0);
+  const size = useThree((state) => state.size);
+  useEffect(() => {
+    heightPx.current = size.height;
+  }, [size]);
   // The DRAWN body, published by the mesh — the same geometry the pick surface
   // raycasts, so the vantage is composed about exactly what can be picked.
   const pickGeometry = usePartViewStore((state) => state.pickGeometry);
@@ -1756,7 +1719,15 @@ function SketchCameraRig() {
     position: Vector3;
     up: Vector3;
     target: Vector3;
+    zoom?: number;
+    /** Land on the next frame (prefers-reduced-motion). */
+    instant: boolean;
   } | null>(null);
+  /** Read at the park and never subscribed: ink drawn later cannot re-park. */
+  const framed = useRef(layers);
+  useEffect(() => {
+    framed.current = layers;
+  }, [layers]);
   /** The part view this rig took the camera from; null when it holds none. */
   const parked = useRef<ViewPose | null>(null);
   /** Has the modeller moved the camera by hand since the park landed? */
@@ -1783,17 +1754,55 @@ function SketchCameraRig() {
   }, [controls]);
 
   useEffect(() => {
-    let pose: CameraPose | null = null;
+    let pose: (CameraPose & { zoom?: number }) | null = null;
+    if (mode !== "off" && parked.current === null) {
+      // Remember what we are taking, on the way in. Only on the FIRST sketch
+      // mode of a session in the sketcher: `plane` -> `draw` is one visit, and
+      // re-reading the camera there would remember the plane-pick iso this rig
+      // had just imposed rather than the view the modeller came from.
+      parked.current = {
+        position: camera.position.toArray(),
+        up: camera.up.toArray(),
+        target: (controls?.target ?? new Vector3()).toArray(),
+        // A parallel camera frames by zoom; without it an orthographic modeller
+        // comes back to the right attitude at the wrong apparent size.
+        ...(camera instanceof OrthographicCamera
+          ? { zoom: camera.zoom }
+          : undefined),
+      };
+      tookTheCamera.current = false;
+    }
     if (mode === "draw" && plane !== null) {
+      // `ProjectionRig` swaps in the parallel camera in this same commit, and
+      // this effect runs again for it.
+      if (!(camera instanceof OrthographicCamera)) return;
       const last = parkedFor.current;
       if (last !== null && last.plane === plane && last.camera === camera) {
         return;
       }
       parkedFor.current = { plane, camera };
-      pose = planeCameraPose(
-        resolveSpecBasis(plane),
-        sketchCameraDistanceMm(plane, camera),
+      const basis = resolveSpecBasis(plane);
+      const subject = subjectBounds(pickGeometry)?.clone() ?? new Box3();
+      const saved = sketchLayersBox(framed.current);
+      if (saved !== null) subject.union(saved);
+      const open = sketchWorldBox(
+        useSketchStore.getState().entities,
+        basis,
+        new Box3(),
       );
+      if (open !== null) subject.union(open);
+      const park = sketchPark(
+        plane,
+        basis,
+        subject,
+        framingOf(gl.domElement.parentElement),
+        heightPx.current,
+      );
+      camera.near = park.near;
+      camera.far = park.far;
+      camera.updateProjectionMatrix();
+      onPark(park.halfHeightMm);
+      pose = park;
     } else if (mode === "plane") {
       parkedFor.current = null;
       // STAND BACK FAR ENOUGH TO SEE THE SUBJECT. This used to be a fixed
@@ -1838,44 +1847,13 @@ function SketchCameraRig() {
       if (remembered !== null && !chose) requestPose(remembered);
       return;
     }
-    // Remember what we are taking, on the way in. Only on the FIRST sketch mode
-    // of a session in the sketcher: `plane` -> `draw` is one visit, and
-    // re-reading the camera there would remember the plane-pick iso this rig
-    // had just imposed rather than the view the modeller came from.
-    if (parked.current === null) {
-      const target = controls?.target ?? new Vector3();
-      parked.current = {
-        position: camera.position.toArray(),
-        up: camera.up.toArray(),
-        target: target.toArray(),
-        // A parallel camera frames by zoom, and `ProjectionRig` holds
-        // perspective for the duration of a sketch — so without this an
-        // orthographic modeller comes back to the right attitude at the wrong
-        // apparent size.
-        ...(camera instanceof OrthographicCamera
-          ? { zoom: camera.zoom }
-          : undefined),
-      };
-      tookTheCamera.current = false;
-    }
-    const next = {
+    goal.current = {
       position: new Vector3(...pose.position),
       up: new Vector3(...pose.up),
       target: new Vector3(...pose.target),
+      instant: reducedMotion,
+      ...(pose.zoom === undefined ? {} : { zoom: pose.zoom }),
     };
-    if (reducedMotion) {
-      camera.position.copy(next.position);
-      camera.up.copy(next.up);
-      if (controls) {
-        controls.target.copy(next.target);
-        controls.update();
-      } else {
-        camera.lookAt(next.target);
-      }
-      goal.current = null;
-    } else {
-      goal.current = next;
-    }
     invalidate();
   }, [
     mode,
@@ -1887,6 +1865,7 @@ function SketchCameraRig() {
     requestPose,
     gl,
     pickGeometry,
+    onPark,
   ]);
 
   useFrame((_, delta) => {
@@ -1895,25 +1874,39 @@ function SketchCameraRig() {
       easing.current = false;
       return;
     }
+    // drei rebuilds the controls for a swapped camera a render later; until
+    // they arrive, a target written here would be written to the old ones.
+    if (controls !== null && controls.object !== camera) {
+      invalidate();
+      return;
+    }
     // Exponential ease — frame-rate independent, allocation-free. Time-based
     // down to 2 fps, not 10: see `cameraEase.ts` (PERF-REAL-1).
-    const k = cameraEaseStep(delta, easing.current);
+    const k = g.instant ? 1 : cameraEaseStep(delta, easing.current);
     easing.current = true;
+    const parallel =
+      g.zoom !== undefined && camera instanceof OrthographicCamera
+        ? camera
+        : null;
+    const zoom = g.zoom ?? 0;
     camera.position.lerp(g.position, k);
     camera.up.lerp(g.up, k).normalize();
-    if (controls) {
-      controls.target.lerp(g.target, k);
-      controls.update();
-    } else {
-      camera.lookAt(g.target);
-    }
-    if (camera.position.distanceTo(g.position) < 0.05) {
+    if (parallel !== null) parallel.zoom += (zoom - parallel.zoom) * k;
+    if (controls) controls.target.lerp(g.target, k);
+    const landed =
+      camera.position.distanceTo(g.position) < 0.05 &&
+      (parallel === null || Math.abs(parallel.zoom - zoom) <= zoom * 1e-3);
+    if (landed) {
       camera.position.copy(g.position);
       camera.up.copy(g.up);
-      controls?.update();
+      if (parallel !== null) parallel.zoom = zoom;
+      controls?.target.copy(g.target);
       goal.current = null;
       easing.current = false;
     }
+    parallel?.updateProjectionMatrix();
+    if (controls) controls.update();
+    else camera.lookAt(g.target);
     invalidate();
   });
 
@@ -1945,17 +1938,14 @@ export function SketchScene({
   const plane = useSketchStore((state) => state.plane);
   const partView = usePartViewStore((state) => state.view);
   const bodyPresent = usePartViewStore((state) => state.bodyPresent);
-  const camera = useThree((state) => state.camera);
   const basis = useMemo(
     () => (plane === null ? null : resolveSpecBasis(plane)),
     [plane],
   );
-  // Sized once per plane from the frame the camera parks in (see
-  // `sketchFrameHalfHeightMm`) — not per frame: the mark is the sheet's own
-  // datum, not a zoom-tracking HUD element.
-  const frameHalfHeightMm = useMemo(
-    () => (plane === null ? 0 : sketchFrameHalfHeightMm(plane, camera)),
-    [plane, camera],
+  // The frame the camera parks in, reported by the rig once per plane — not per
+  // frame: the mark is the sheet's own datum, not a zoom-tracking HUD element.
+  const [frameHalfHeightMm, setFrameHalfHeightMm] = useState(
+    parkedFrameHalfHeightMm,
   );
   // The store picks the frame with the number that DRAWS it, so the region that
   // selects the origin and the axes is the ink the user is aiming at (SKETCH-2).
@@ -2043,7 +2033,7 @@ export function SketchScene({
           <DrawLayer basis={basis} />
         </group>
       ) : null}
-      <SketchCameraRig />
+      <SketchCameraRig layers={drawn} onPark={setFrameHalfHeightMm} />
       {/* No geometry of its own: it projects the solved profile the HUD's
           proposal note is asking about, because the camera lives in here and
           the note is DOM out there (FLOW-B1). `solved`, not `drawn` — the
