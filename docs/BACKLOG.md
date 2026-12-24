@@ -998,8 +998,14 @@ One line each. The founder triages weekly; most are closed without work.
 - PREVIEW-SECTION-PICK: with a section on, a click on material a fillet preview adds passes through to what is behind it, since picks follow the body before the fillet (`ModelMesh.tsx`).
 - REQUEST-ID-500: an unhandled 500 carries the request id in its body but not in the `X-Request-ID` header (`py_kit/app.py`).
 - RIB-LINE-CONTACT-COUNT: `rib_line_contact` counts edges, so it can refuse a good rib when the body already has a line contact and the rib covers part of it; compare contact length instead (`kernel/rib.py`).
-- RIB-SHORT-ARM-TIP: a web line drawn short of another web, whose line would meet it within one thickness of that web's tip, runs on partly past the tip to the next wall (7 of 850 random layouts, undrafted too); drawn onto the web it is right.
 - RIB-V-TIP: a one-sided V whose tip is on a wall with its thickness inside shows a corner of thickness x cos(apex) past the other leg, and is refused at 90 degrees or wider.
+- RIB-LEG-ALONG-WALL: two joined web lines whose corner is on or in a thin divider, one of them within about 3 degrees of it and wider than the metal left behind it, build a strip behind the divider (7 to 105 mm^2) or are refused; drafted or not.
+- RIB-SHALLOW-LANDING: a web line that crosses another within about 5 degrees and ends just past it loses the sliver of its drawn end beyond that web (5 mm^2 in one of 163 layouts).
+- RIB-CROWDED-ENDS: where three or more web ends come within two thicknesses of one place, about 5% of random layouts keep a small hole between them (under 3 mm^2) or a thin wall beside another, and 5 to 20% are refused in words; all as before the tip rule.
+- RIB-DRAFT-ORDER: where three or four drafted web ends crowd one place, the order of drawing can still change the foot slightly (33 mm^3 of 13 478) or get the web refused (`rib_opening`), in 2 of 360 clusters; older than the tip rule, and not seen undrafted.
+- RIB-JOG-NAMES: the end faces of a jog between two webs set off sideways, and some of the floor's pieces beside a web, have no face name.
+- RIB-THIN-NECK: two webs that face each other set off sideways by about 0.97 of their thickness are joined by a very thin neck.
+- RIB-FLOOR-REPICK: a later sketch on a piece of the floor beside a web that changed shape can need picking again (`subshape_ambiguous`).
 - SHELL-OPEN-LOOP: the 120x80 enclosure's volume moves through STEP, and it starts before Shell: drafted and corner-filleted it holds, the R3 foot fillet moves it by 0.75 mm^3, and shelled it moves by 0.28 (6e-6). Shell also leaves the floor's edges overlapping by 0.00076 mm at the corners. The boolean guard allows for that (`properties.common_volumes`); the reported volume does not.
 - RIB-NARROW-BOSS: a web ending on a boss narrower than itself is refused, while one ending short of it runs round it to the wall (`kernel/web_walls.py`).
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.

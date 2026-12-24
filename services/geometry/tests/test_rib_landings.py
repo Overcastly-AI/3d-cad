@@ -344,6 +344,65 @@ def test_random_arms_on_both_sides_of_a_stem(seed: int, tmp_path: Path) -> None:
     assert _run(case, tmp_path / "part.step") == "exact"
 
 
+def _astride(
+    width: float,
+    stagger: float,
+    tilts: tuple[float, float],
+    side: str,
+    t: float,
+    draft: float = 0.0,
+) -> Case:
+    """Two arms drawn to the centre line of a divider already in the body, one
+    from each side, *stagger* apart: each lands on its own face of it."""
+    tips = ((50.0, 30.0), (50.0, 30.0 + stagger))
+    ways = (tilts[0], 180 + tilts[1])
+    arms = [(tip, _go(tip, way, 17)) for tip, way in zip(tips, ways, strict=True)]
+    walls = [*OUTSIDE, _plate((50.0, 30.0), 90, width)]
+
+    def section(e: float) -> float:
+        return sum(_area(_taken(arm), side, t, arm[1], walls, e) for arm in arms)
+
+    body = _divided((50.0, 30.0), 90, width)
+    return body, arms, side, t, _mean(section, draft), set()
+
+
+@pytest.mark.parametrize("draft", [0.0, 5.0])
+@pytest.mark.parametrize(
+    ("width", "stagger", "tilts", "side", "t"),
+    [
+        (2.0, 0.5, (0, 0), "symmetric", 2.0),  # all refused as too short
+        (2.0, 1.0, (0, 0), "one_side", 2.0),
+        (2.0, 2.0, (0, 0), "symmetric", 2.0),
+        (1.5, 1.5, (45, 0), "symmetric", 3.0),
+        (1.5, -3.0, (45, 0), "one_side", 3.0),  # left a nub behind the divider
+        (1.0, -2.0, (45, 0), "one_side", 2.0),
+        (1.0, 0.5, (30, 30), "other_side", 3.0),
+        (1.0, 1.0, (-40, -41), "one_side", 4.0),  # nearly one line, corners through
+    ],
+)
+def test_arms_either_side_of_a_divider_land_on_it(
+    width: float,
+    stagger: float,
+    tilts: tuple[float, float],
+    side: str,
+    t: float,
+    draft: float,
+    tmp_path: Path,
+) -> None:
+    case = _astride(width, stagger, tilts, side, t, draft)
+    assert _run(case, tmp_path / "part.step", draft) == "exact"
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_random_arms_either_side_of_a_divider(seed: int) -> None:
+    rng = random.Random(f"astride{seed}")
+    t, draft = rng.choice([1.0, 2.0, 3.0]), rng.choice([0.0, 5.0, 15.0])
+    tilts = (rng.uniform(-45, 45), rng.uniform(-45, 45))
+    stagger, width = rng.uniform(-3, 3) * t, rng.choice([1.0, 1.5, 3.0])
+    case = _astride(width, stagger, tilts, rng.choice(SIDES), t, draft)
+    assert _run(case, None, draft) == "exact"
+
+
 # --- the review's own cases -------------------------------------------------
 
 
