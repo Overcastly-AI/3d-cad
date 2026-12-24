@@ -540,21 +540,24 @@ export function dimensionWitness(
   ];
 }
 
+/** How far the reference ray runs past the arc, as a multiple of its radius. */
+const REFERENCE_OVERRUN = 1.5;
+
 /** Chords per angle-witness arc: smooth at callout size, cheap to rebuild. */
 const ARC_CHORDS = 24;
 
 /**
  * Witness geometry for a line's ANGLE cell (SKETCH-LINE-ANGLE): the reference
  * ray from the line's start (along the X axis, or back along the previous
- * segment), as long as the line, and the arc between it and the line at
- * `radiusFraction` of the line's length: the angle callout a drawing shows.
+ * segment), a little past the arc, and the arc between it and the line at
+ * `maxRadiusMm`, or 0.4 of a shorter line: the angle callout a drawing shows.
  * Returns plane-mm segment pairs; nothing for a zero-length line.
  */
 export function angleWitness(
   from: Point2D,
   to: Point2D,
   reference: Point2D,
-  radiusFraction = 0.4,
+  maxRadiusMm = Infinity,
 ): Array<[Point2D, Point2D]> {
   const length = distance(from, to);
   const scale = Math.hypot(reference.x, reference.y);
@@ -567,8 +570,10 @@ export function angleWitness(
     x: from.x + Math.cos(theta) * r,
     y: from.y + Math.sin(theta) * r,
   });
-  const segments: Array<[Point2D, Point2D]> = [[from, at(start, length)]];
-  const radius = length * radiusFraction;
+  const radius = Math.min(length * 0.4, maxRadiusMm);
+  const segments: Array<[Point2D, Point2D]> = [
+    [from, at(start, radius * REFERENCE_OVERRUN)],
+  ];
   for (let i = 0; i < ARC_CHORDS; i += 1) {
     segments.push([
       at(start + (sweep * i) / ARC_CHORDS, radius),

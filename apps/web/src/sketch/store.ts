@@ -750,15 +750,15 @@ function resolveAim(
   return resolveSnap({
     point,
     entities: state.entities,
-    // The placement anchor: the last point of the open sequence. Tangent and
-    // perpendicular are defined relative to where the curve comes FROM, and
-    // the axis lock pivots on it.
+    // The placement anchor: the last point of the open sequence, which tangent,
+    // perpendicular and the axis lock are relative to.
     from: state.pending[state.pending.length - 1] ?? null,
     toleranceMm,
     gridStepMm: state.snapEnabled ? state.snapStepMm : 0,
     suppressed: modifiers.suppressed,
     axisLock: modifiers.axisLock,
     entitySnap: placing,
+    axisSnap: state.tool === "line",
     // The plane's own frame, named by what its zero IS — a datum's fixed zero
     // or a seated face's area centroid (`sketch/origin.ts`).
     originSnap: placing ? { label: originIdentity(state.plane).label } : null,

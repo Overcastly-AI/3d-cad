@@ -344,6 +344,36 @@ describe("resolveSnap — polarity and precedence", () => {
   });
 });
 
+describe("resolveSnap: a line near an axis (LINE-AXIS-SNAP)", () => {
+  const from = { x: 2, y: 3.3 };
+  const aim = (point: { x: number; y: number }, over = {}) =>
+    resolveSnap(input({ point, from, axisSnap: true, ...over }));
+
+  it("pulls an end a degree off onto the axis, off the grid if need be", () => {
+    const level = aim({ x: 60.2, y: 4.1 });
+    expect(level.at).toEqual({ x: 60, y: 3.3 });
+    expect(level.candidate?.kind).toBe("axis-h");
+    const plumb = aim({ x: 2.4, y: -50 });
+    expect(plumb.at).toEqual({ x: 2, y: -50 });
+    expect(plumb.candidate?.kind).toBe("axis-v");
+  });
+
+  it("leaves a real slope, freehand, and every other tool alone", () => {
+    expect(aim({ x: 32, y: 5 }).at).toEqual({ x: 32, y: 5 });
+    expect(aim({ x: 60.2, y: 4.1 }, { suppressed: true }).at.y).toBe(4.1);
+    expect(aim({ x: 60.2, y: 4.1 }, { axisSnap: false }).at.y).toBe(4);
+  });
+
+  it("keeps a horizontal line horizontal where it meets the Y axis", () => {
+    const met = aim(
+      { x: 0.1, y: 3.4 },
+      { from: { x: 40, y: 3.3 }, originSnap: { label: "Origin" } },
+    );
+    expect(met.at).toEqual({ x: 0, y: 3.3 });
+    expect(met.candidate?.kind).toBe("y-axis");
+  });
+});
+
 describe("resolveSnap — Shift axis lock", () => {
   const from = { x: 2, y: 3 };
 

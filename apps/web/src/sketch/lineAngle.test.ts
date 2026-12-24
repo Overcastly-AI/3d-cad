@@ -91,7 +91,7 @@ describe("the angle cell's geometry", () => {
     );
     expect(segments[0]).toEqual([
       { x: 0, y: 0 },
-      { x: 10, y: 0 },
+      { x: 6, y: 0 },
     ]);
     const last = segments[segments.length - 1]?.[1];
     expect(last?.x).toBeCloseTo(0, 12);
