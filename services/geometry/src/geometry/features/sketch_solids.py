@@ -439,6 +439,7 @@ def _evaluate_extrude_cut(
             cut = combine_body_measured(body, tool, "cut", body_volume=volume)
             body, volume = cut.shape, cut.volume
     except CutRemovedNothingError as exc:
+        state.missed_cut = ([body], tools)
         return FeatureError(code="cut_removed_nothing", message=str(exc))
     except BooleanError as exc:
         return FeatureError(code="boolean_failed", message=str(exc))

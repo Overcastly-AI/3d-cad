@@ -65,7 +65,7 @@ test("a profile that crosses itself is named as the cause", async ({
     timeout: 30_000,
   });
   await expect(error).toHaveText(
-    "The extrude failed because its profile crosses itself near (10, 10) in the sketch. Trim or move the lines that cross there.",
+    "The extrude failed because its profile crosses itself near (10, 10) in the sketch. Trim or move the lines that meet there.",
   );
 
   mkdirSync(SHOTS, { recursive: true });

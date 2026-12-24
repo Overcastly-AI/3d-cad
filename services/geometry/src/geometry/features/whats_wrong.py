@@ -30,6 +30,7 @@ from loft_wire.sketch import SketchEntity, SketchPoint
 from geometry.features.nouns import feature_noun
 from geometry.features.state import EvaluationState
 from geometry.kernel.curve_crossing import crossing_point
+from geometry.kernel.removal import walls_enter
 
 #: Codes that say "the kernel could not build this", whatever the cause. A code
 #: that already names its cause (``profile_not_closed``, ``join_off_body``, ...)
@@ -62,6 +63,12 @@ def explain(
         return error
     try:
         found = _cause(item, state)
+        if (
+            found is not None
+            and error.code == "cut_removed_nothing"
+            and not _over_the_part(state)
+        ):
+            return error  # the cut misses the part, whatever its profile
     except Exception:  # a diagnosis must never replace the failure it explains
         return error
     if found is None:
@@ -70,6 +77,12 @@ def explain(
     return error.model_copy(
         update={"message": message, "upstream_feature_id": sketch.feature_id}
     )
+
+
+def _over_the_part(state: EvaluationState) -> bool:
+    """Does the cut that removed nothing pass through a body it was to cut?"""
+    bodies, tools = state.missed_cut
+    return any(walls_enter(body, tool) for body in bodies for tool in tools)
 
 
 def _cause(
@@ -85,8 +98,8 @@ def _cause(
     at = _crossing(profile, state)
     if at is not None:
         return (
-            f"The {noun} failed because its profile crosses itself near {at} in the "
-            "sketch. Trim or move the lines that cross there.",
+            f"The {noun} failed because its profile {at} in the sketch. Trim or "
+            "move the lines that meet there.",
             profile,
         )
     if isinstance(feature, SweepFeature):
@@ -110,8 +123,8 @@ def _path_cause(
     if at is None:
         return None
     return (
-        f"The sweep failed because its path crosses itself near {at} in the path "
-        "sketch. Move the path so that it does not cross.",
+        f"The sweep failed because its path {at} in the path sketch. Move the path "
+        "so that it does not meet itself.",
         path,
     )
 
@@ -123,8 +136,8 @@ def _loft_cause(
         at = _crossing(ref, state)
         if at is not None:
             return (
-                f"The loft failed because section {place} crosses itself near {at} "
-                "in its sketch. Trim or move the lines that cross there.",
+                f"The loft failed because section {place} {at} in its sketch. Trim "
+                "or move the lines that meet there.",
                 ref,
             )
     for place, (one, other) in enumerate(pairwise(sections), start=1):
@@ -157,12 +170,14 @@ def _curves(ref: FeatureRef, state: EvaluationState) -> list[SketchEntity]:
 
 
 def _crossing(ref: FeatureRef, state: EvaluationState) -> str | None:
-    """Where the outline of sketch *ref* crosses itself, as ``(x, y)`` text."""
+    """Where the outline of sketch *ref* meets itself: ``crosses itself near
+    (x, y)``, or ``crosses or touches`` when it may only touch."""
     at = crossing_point(_curves(ref, state))
     if at is None:
         return None
-    x, y = (round(value, 2) + 0.0 for value in at)  # + 0.0: never "-0"
-    return f"({x:g}, {y:g})"
+    x, y = (round(value, 2) + 0.0 for value in (at.x, at.y))  # never "-0"
+    verb = "crosses" if at.crosses else "crosses or touches"
+    return f"{verb} itself near ({x:g}, {y:g})"
 
 
 def _same_plane(one: Plane | None, other: Plane | None) -> bool:

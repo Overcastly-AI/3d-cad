@@ -211,6 +211,9 @@ class EvaluationState:
     #: PERF-REAL-3 (see :func:`evaluate_tree`, "ONE LINEAGE"), bounded by
     #: :data:`~loft_wire.overlay.MAX_PROVENANCE_FACES`.
     provenance: FaceProvenanceRecorder = field(default_factory=FaceProvenanceRecorder)
+    #: The bodies and tools of the last cut that removed nothing, for its message
+    #: (:mod:`geometry.features.whats_wrong`).
+    missed_cut: tuple[Sequence[BodyShape], Sequence[BodyShape]] = ((), ())
     #: The part's sheet-metal defaults (gauge/K/bend-radius) keyed by the
     #: base-flange feature id that created the sheet body (docs/design/
     #: sheet-metal.md §4.1/§5). Recorded only on an ok base flange; the
@@ -856,6 +859,7 @@ def _cut_active(
         )
         state.set_active_body(cut.shape, generated, volume=cut.volume)
     except CutRemovedNothingError as exc:
+        state.missed_cut = ([active], [tool])
         return FeatureError(code="cut_removed_nothing", message=str(exc))
     except BooleanError as exc:
         return FeatureError(code="boolean_failed", message=str(exc))

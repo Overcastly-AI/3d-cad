@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from geometry.features.dispatch import FEATURE_HANDLERS
-from geometry.kernel.curve_crossing import crossing_point
+from geometry.kernel.curve_crossing import Crossing, crossing_point
 from geometry.main import app
 from loft_wire.sketch import SketchEntity
 from OCP.StdFail import (  # pyright: ignore[reportMissingTypeStubs]
@@ -320,7 +320,7 @@ def test_the_check_finds_the_words_it_is_for(
     assert jargon_in(message)
 
 
-def _crossing(entities: list[Json]) -> tuple[float, float] | None:
+def _crossing(entities: list[Json]) -> Crossing | None:
     return crossing_point(_ENTITIES.validate_python(entities))
 
 
@@ -363,12 +363,71 @@ def test_a_good_outline_is_never_said_to_cross_itself(entities: list[Json]) -> N
 
 
 def test_a_crossing_is_found_on_lines_arcs_and_a_looping_spline() -> None:
-    assert _crossing(BOW_TIE) == pytest.approx((10, 10))
+    met = _crossing(BOW_TIE)
+    assert met is not None and met.crosses
+    assert (met.x, met.y) == pytest.approx((10, 10))
     # The arc's far side is at x = 25; a corner pulled past it crosses the arc.
     notch: Points = [(20, 10), (0, 10), (30, 5), (0, 0), (20, 0)]
     assert _crossing([*_lines(notch, closed=False), _ARC]) is not None
     loop: Points = [(0, 0), (20, 0), (20, 15), (10, 15), (10, -10)]
     assert _crossing(_spline(loop)) is not None
+
+
+#: A corner of the outline resting on another edge: it touches, or barely crosses.
+TOUCHING = _lines([(0, 0), (30, 0), (30, 20), (15, 0), (0, 20)])
+
+
+def test_a_corner_that_rests_on_an_edge_is_not_said_to_cross(
+    evaluate: Callable[..., list[Json]],
+) -> None:
+    met = _crossing(TOUCHING)
+    assert met == Crossing(pytest.approx(15), pytest.approx(0), False)
+    error = evaluate(_extruded(TOUCHING, "add"))[-1]["error"]
+    assert "crosses or touches itself near (15, 0)" in error["message"]
+
+
+def _moved(entities: list[Json], dx: float, dy: float) -> list[Json]:
+    def by(p: Json) -> Json:
+        return {"x": p["x"] + dx, "y": p["y"] + dy}
+
+    return [{**e, "start": by(e["start"]), "end": by(e["end"])} for e in entities]
+
+
+_L_BODY = _lines([(0, 0), (60, 0), (60, 10), (10, 10), (10, 60), (0, 60)])
+
+
+@pytest.mark.parametrize("scope", [None, "all"])
+@pytest.mark.parametrize(
+    ("body", "at", "direction", "crossing"),
+    [
+        (_rect(60, 60), (0, 0), "normal", True),
+        (_rect(60, 60), (50, 50), "normal", True),
+        (_L_BODY, (5, 5), "normal", True),
+        (_rect(60, 60), (100, 100), "normal", False),
+        (_L_BODY, (25, 25), "normal", False),
+        (_rect(60, 60), (0, 0), "reverse", False),
+        (_rect(60, 60), (60, 0), "normal", False),
+    ],
+    ids=["over", "corner", "L", "beside", "in the L's notch", "away", "against"],
+)
+def test_a_cut_off_the_part_is_not_blamed_on_its_profile(
+    body: list[Json],
+    at: tuple[float, float],
+    direction: str,
+    crossing: bool,
+    scope: str | None,
+    evaluate: Callable[..., list[Json]],
+) -> None:
+    base = _sketch("XY", body)
+    sketch = _sketch("XY", _moved(BOW_TIE, *at))
+    cut = _extrude(sketch, 25, "cut")
+    cut["feature"]["params"]["direction"] = direction
+    if scope is not None:
+        cut["feature"]["params"]["cut_bodies"] = scope
+    error = evaluate([base, _extrude(base, 10), sketch, cut])[-1]["error"]
+    if not crossing:
+        assert error["code"] == "cut_removed_nothing"
+    assert ("crosses itself" in error["message"]) is crossing, error["message"]
 
 
 def test_a_very_large_sketch_is_not_searched() -> None:
@@ -377,3 +436,6 @@ def test_a_very_large_sketch_is_not_searched() -> None:
         {**_circle(3.0 * i, 0, 1)[0], "id": f"c{i}"} for i in range(500)
     ] + BOW_TIE
     assert _crossing(circles) is None
+    wave: Points = [(float(i), float(i % 2)) for i in range(400)]
+    splines = [{**_spline(wave)[0], "id": f"s{i}"} for i in range(3)]
+    assert _crossing(splines + BOW_TIE) is None

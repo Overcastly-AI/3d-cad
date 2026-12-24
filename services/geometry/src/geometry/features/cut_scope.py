@@ -144,11 +144,17 @@ def cut_scoped_bodies(
         if current is not None:
             cuts[body_id] = current
         elif scope != "all":
+            state.missed_cut = ([body], tools)
             return FeatureError(
                 code="cut_removed_nothing",
                 message=_BODY_MISSED,
                 upstream_feature_id=body_id,
             )
+    if not all(tool_met):
+        state.missed_cut = (
+            [body for _, body in targets],
+            [tool for tool, met in zip(tools, tool_met, strict=True) if not met],
+        )
     if not cuts:
         return FeatureError(code="cut_removed_nothing", message=_MISSED_ALL)
     if not all(tool_met):
