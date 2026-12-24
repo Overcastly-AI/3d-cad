@@ -10,7 +10,8 @@
     "13 plates. Combined volume = 13 x 8429.203673205104 = 109579.64775166635 mm^3; surface_area = 13 x 3614.159265358979 = 46984.07044966673 mm^2 (sums; no boolean).",
     "Combined centroid (equal volumes), world centroids t + R (20, 12.5, 5): A (20, 12.5, 5), A2 (20, -87.5, 5), P (20, 12.5, 15), L (20, 112.5, 5), C (220, 12.5, 5), P1 (36, 12.5, 15), P2 (20, -87.5, 15), P3 (36, -87.5, 15), L1 (70, 112.5, 5), L2 (120, 112.5, 5), C1 (-12.5, 20, 5) + (40.5, 184.5, 0) = (28, 204.5, 5), C2 (-20, -12.5, 5) + (-144, 25, 0) = (-164, 12.5, 5), C3 (12.5, -20, 5) + (15.5, -159.5, 0) = (28, -179.5, 5). Sums: x 474, y 162.5, z 105. Mean (474/13, 12.5, 105/13) = (36.46153846153846, 12.5, 8.076923076923077).",
     "Combined bounding_box: the unrotated plates span x [0, 140] and [200, 240], y [-100, 125], z [0, 20]; C1 x [15.5, 40.5], y [184.5, 224.5]; C2 x [-184, -144], y [0, 25]; C3 x [15.5, 40.5], y [-199.5, -159.5]. Quarter and half turns, so the corner unions are exact. Union [-184, -199.5, 0]..[240, 224.5, 20].",
-    "Combined topology 104 / 234 / 13 (13 plates); distinct_mesh_count 1 (one part_key)."
+    "Combined topology 104 / 234 / 13 (13 plates); distinct_mesh_count 1 (one part_key).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 234 edges over every component, less 26 seams, the line where a closed face meets itself = 208. The model and its faces are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance: every placement is a grounded seed, a closed-form rigid joint, or a seed moved by an exact translation or quarter turn, so every pose is analytic to float64 round-off. Measured first (2026-10-15, build123d 0.11.1 / OCCT 7.9, numpy BLAS pinned to 1 thread): every position within 3.8e-14 mm, rotation matrices within 4.5e-16, centroid within 7.2e-15 mm, combined volume within 3e-11 mm^3 (summation order of 13 part volumes). 1e-9 matches the S4a joint and nested goldens. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
@@ -148,5 +149,5 @@
       "max": { "x": 240.0, "y": 224.5, "z": 20.0 }
     }
   },
-  "topology": { "faces": 104, "edges": 234, "shells": 13 }
+  "topology": { "faces": 104, "edges": 208, "shells": 13 }
 }

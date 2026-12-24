@@ -13,7 +13,8 @@
     "combined volume = 2 x 8429.203673205104 = 16858.407346410208 mm^3; surface_area = 2 x 3614.159265358979 = 7228.318530717958 mm^2.",
     "combined centroid: A (20, 12.5, 5), B (100, 12.5, 15); mean (60, 12.5, 10).",
     "combined bounding_box: A [0,0,0]..[40,25,10] union B [80,0,10]..[120,25,20] = [0,0,0]..[120,25,20].",
-    "combined topology 16 / 36 / 2 (summed); distinct_mesh_count 1."
+    "combined topology 16 / 36 / 2 (summed); distinct_mesh_count 1.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 36 edges over every component, less 4 seams, the line where a closed face meets itself = 32. The model and its faces are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance: a driven joint on a grounded parent is placed by the closed-form snap (no iteration). Measured first (2026-10-09, build123d 0.11.1 / OCCT 7.9, numpy BLAS pinned to 1 thread): B position and rotation exact (0.0 deviation), combined volume within 1.9e-12 mm^3 (summation order). 1e-9 is ~500x the worst observation and 1000x tighter than the numeric goldens' 1e-6. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
@@ -61,5 +62,5 @@
       "max": { "x": 120.0, "y": 25.0, "z": 20.0 }
     }
   },
-  "topology": { "faces": 16, "edges": 36, "shells": 2 }
+  "topology": { "faces": 16, "edges": 32, "shells": 2 }
 }

@@ -1038,3 +1038,5 @@ One line each. The founder triages weekly; most are closed without work.
 - MIRROR-GHOST: Mirror shows no ghost of the features it will reflect; `FeatureGhosts` can draw one with a reflected placement.
 - MARK-YIELD-TOUCH: a touch move skips `updateYield` (`pickMarkLayer.tsx`), so a mark that yielded to a mouse keeps yielding to a finger until the next mouse move.
 - PATTERN-GHOST-EMPTY: a pattern previews no ghost, and says nothing, when a scoped feature has no faces left on the body or the overlay request failed (`PatternPreviewLayer.tsx`).
+- SEAM-VERTEX: the point where a seam meets a cylinder's rim is still offered as a vertex (measure, 3D sketch snap, hole point); SolidWorks and Fusion have no vertex on a full circle.
+- SEAM-NUMBERS: edge labels ("Edge 14") use the kernel's numbering, which holds the hidden seams, so numbers can skip.

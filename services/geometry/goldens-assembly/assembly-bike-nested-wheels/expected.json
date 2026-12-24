@@ -10,7 +10,8 @@
     "Centroid: the wheels' centroids are their origins (0, 0, 311) and (1000, 0, 311), each of volume W = 292420 pi + 34560; the frame's is (500, 0, 625). x = (1000 W + 500 F) / (2 W + F) = 500 exactly; y = 0; z = (2 W 311 + F 625) / (2 W + F) = 489.14798072857224 with F = 2500000.",
     "Bounding box (the union of each part's placed local box): the rim dominates each wheel, local [-311, 311]^2 x [0, 20] at z -10 -> [-311, 311]^2 x [-10, 10], upright -> x [-311, 311], y [-10, 10], z [0, 622] for Wheel <1> and x [689, 1311] for Wheel <2>; the hub, local z [-50, 50] in the wheel, spans y [-50, 50]; a spoke's corners stay within r = sqrt(290^2 + 1^2) < 311. Frame: x [0, 1000], y [-25, 25], z [600, 650]. Union [-311, -50, 0]..[1311, 50, 650].",
     "Topology: per wheel 3 + 4 + 32 x 6 = 199 faces, 3 + 6 + 32 x 12 = 393 edges, 34 shells; two wheels plus the frame: 404 / 798 / 69. distinct_mesh_count 4 (hub, rim, spoke, frame part keys).",
-    "STEP (exported with name 'Bike'): root product 'Bike' with Frame <1> -> 'Frame' and Wheel <1>, Wheel <2> -> ONE 'Wheel' product; 'Wheel' holds Hub <1> -> 'Hub', Rim <1> -> 'Rim' and Spoke <1>, Spoke <1> (2) .. Spoke <1> (32) -> ONE 'Spoke' product (the pattern copies are occurrences of the seed's product). B-reps written: 4, one per unique part body. Part occurrences after expanding both wheels: 69, each at the evaluate result's world placement."
+    "STEP (exported with name 'Bike'): root product 'Bike' with Frame <1> -> 'Frame' and Wheel <1>, Wheel <2> -> ONE 'Wheel' product; 'Wheel' holds Hub <1> -> 'Hub', Rim <1> -> 'Rim' and Spoke <1>, Spoke <1> (2) .. Spoke <1> (32) -> ONE 'Spoke' product (the pattern copies are occurrences of the seed's product). B-reps written: 4, one per unique part body. Part occurrences after expanding both wheels: 69, each at the evaluate result's world placement.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 798 edges over every component, less 6 seams, the line where a closed face meets itself = 792. The model and its faces are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "CLOSED-FORM tolerance at the STEP round trip's bound: every pose is a grounded seed, a composed quarter turn or a 1/32 turn of an exact rotation, so placements are analytic to float64 round-off. Measured first (2026-10-16, build123d 0.11.1 / OCCT 7.9): bounding box within 1.4e-14 mm, centroid within 2e-15 mm, combined volume within 2e-9 mm^3 of 4.4e6 (the summation order of 69 part volumes, a relative 5e-16), area within 2e-10 mm^2. 1e-6 is the bound the STEP tree round trip is held to (a coordinate of up to 1311 mm through part-21 text and back); the evaluate checks pass at 1e-8. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
@@ -74,7 +75,7 @@
       "max": { "x": 1311.0, "y": 50.0, "z": 650.0 }
     }
   },
-  "topology": { "faces": 404, "edges": 798, "shells": 69 },
+  "topology": { "faces": 404, "edges": 792, "shells": 69 },
   "step": {
     "name": "Bike",
     "breps": 4,

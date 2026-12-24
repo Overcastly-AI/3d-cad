@@ -4682,7 +4682,7 @@ the edges it found, and is resolved again on every rebuild
   edges" of a feature). Both take `convexity` `all` / `concave` / `convex`
   (Fusion's Topology option): the corner class is OCCT's own
   `ChFi3d::DefineConnectType`, the one the blend builder orients a round by.
-  A tangent (smooth), seam or free edge is never taken.
+  A tangent (smooth), seam (§38) or free edge is never taken.
 - **A side** is the faces of whole features plus picked planar faces. "The
   faces of a feature" is the per-face provenance the viewport highlights a
   selected feature with (§FINDINGS #9, `kernel.provenance`: the earliest
@@ -5195,3 +5195,42 @@ geometry (`assembly/hole_seats.py`), but only to correct that one mistake.
   Partial there.
 - **Preview.** The dialog evaluates the assembly with its unsaved pattern on
   every change (debounced), so the copies drawn are the server's own.
+
+## 38. Seams are not edges (SEAM-EDGES)
+
+OCCT closes a cylinder, cone, sphere, torus or closed swept face on itself
+along a seam edge, where the surface's parameter wraps. SolidWorks, Fusion 360
+and Onshape have no such edge. Loft offered it: "Edges parallel to Z" said 10
+edges on a bracket with 4.
+
+- **The one test** is `geometry.kernel.seams`: the edge bounds one face only,
+  is closed on it (`BRep_Tool::IsClosed(edge, face)`), and the face runs
+  smoothly across it (`BRepLib::ContinuityOfFaces`, 1e-3 rad, the angle the
+  fillet guard calls tangent). Neither half is enough alone. A face can be
+  closed on an edge it shares with another face (the mirrored-groove goldens),
+  and a loft or extrusion of a closed curve that starts at a corner is one face
+  with a real crease along its seam (`loft-spline-sections-nurbs-h30`, 20 deg):
+  both stay edges. What the kernel cannot answer for stays an edge.
+- **Points.** A cone's apex and a sphere's poles are degenerate edges, which
+  `body.edges()` already leaves out. A sphere and a torus have no edges.
+- **Filtered from what is offered, never from what is resolved.** The
+  `body.edges()` numbering, every stored signature and `/measure`'s index space
+  still hold the seams. `OverlayEdge.seam` marks them and the web's
+  `offeredEdges` is the one list every picker, snap, projection and joint reads,
+  so an "Edge 14" on a part with 12 edges is possible: renumbering would have
+  moved saved and in-flight indices.
+- **Blends build as they did.** A predicate still hands its seams to the blend:
+  OCCT puts a seam in no contour, so beside a real edge it changes nothing
+  (byte-identical, `tests/test_seams.py`). A predicate that finds only seams
+  always failed, blaming the radius; it now fails as `no_fillet_edges`. A seam
+  picked by a saved feature resolves as before and keeps its row in the dialog.
+- **`topology.edges`** counts what a user sees. 95 goldens recorded the kernel's
+  count; each now says how many seams it dropped, checked one by one.
+- **Drawings** come from exact HLR, which already leaves out an edge its faces
+  are RECORDED as smooth across (`BRep_Tool::Continuity`) and draws it where it
+  is the silhouette. Some seams lose that record (all the bends of
+  `frame-moto-cradle-tube-od25.4-t1.6`) and were drawn. They are recorded on a
+  topology copy just before the view, so silhouettes stay HLR's answer. A seam
+  line a saved dimension measures stays drawn on that sheet. A seam that is the
+  outline (a turned part from the front) can still be dimensioned: it is the
+  only handle on that outline.
