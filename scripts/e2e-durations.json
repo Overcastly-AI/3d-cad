@@ -9,6 +9,7 @@
     "assembly-drawing-fit.spec.ts": 55.6,
     "assembly-drawing.spec.ts": 13.7,
     "assembly-failed-part.spec.ts": 36.9,
+    "assembly-fastener.spec.ts": 120.0,
     "assembly-import-flow.spec.ts": 44.8,
     "assembly-import.spec.ts": 47.2,
     "assembly-in-context.spec.ts": 54.7,

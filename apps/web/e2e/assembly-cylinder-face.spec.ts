@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 
 import { waitForSolved } from "./assemblyFlow";
 import { expect, type Page, test } from "./fixtures";
-import { gap, readJoint } from "./jointFlow";
+import { gap, hoverUntil, readJoint } from "./jointFlow";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
@@ -250,43 +250,6 @@ async function openVice(page: Page) {
     );
   };
   return { idBlock, idScrew, resize };
-}
-
-/**
- * Move the real pointer around a pick mark until the viewport's stamp reads
- * `wanted`, and leave it there. The mark itself is a DOM node above the canvas,
- * so its own pixels are skipped.
- */
-async function hoverUntil(
-  page: Page,
-  mark: string,
-  stamp: "data-joint-pick-hover" | "data-mate-pick-hover",
-  wanted: RegExp,
-): Promise<{ x: number; y: number }> {
-  const node = page.locator(mark).first();
-  await expect(node).toHaveCount(1, { timeout: 20_000 });
-  const box = await node.boundingBox();
-  if (box === null) throw new Error(`no box for ${mark}`);
-  const viewport = page.getByTestId("viewport");
-  const seen = new Set<string>();
-  for (let radius = 14; radius <= 60; radius += 4) {
-    for (let turn = 0; turn < 24; turn += 1) {
-      const angle = (turn / 24) * 2 * Math.PI;
-      const point = {
-        x: box.x + box.width / 2 + radius * Math.cos(angle),
-        y: box.y + box.height / 2 + radius * Math.sin(angle),
-      };
-      await page.mouse.move(point.x, point.y);
-      await page.waitForTimeout(40);
-      const got = (await viewport.getAttribute(stamp)) ?? "none";
-      seen.add(got);
-      if (!wanted.test(got)) continue;
-      // Hold: the stamp follows a move by a frame.
-      await page.waitForTimeout(200);
-      if (wanted.test((await viewport.getAttribute(stamp)) ?? "")) return point;
-    }
-  }
-  throw new Error(`never hovered ${wanted}; saw ${[...seen].join(" ")}`);
 }
 
 const cylinder = (tool: string, id: string, name: string) =>

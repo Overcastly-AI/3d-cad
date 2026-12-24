@@ -104,6 +104,9 @@ export function buildEvaluateAssemblyRequest(
         placement: instance.placement,
         features: tree ? featurePrefix(tree) : [],
         materials: partMaterials.get(instance.ref_document_id) ?? null,
+        // A library fastener, so Clash can tell its thread from a real overlap
+        // (ASM-FASTENER-CLASH). Omitted otherwise, as documents omits it.
+        ...(tree?.fastener == null ? {} : { fastener: tree.fastener }),
       };
     }),
     mates: graph.mates.map((mate) => ({

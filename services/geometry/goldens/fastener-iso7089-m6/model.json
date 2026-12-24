@@ -1,0 +1,63 @@
+{
+  "part_id": "00000000-0000-0000-0000-00000000fa57",
+  "tree_version": 1,
+  "features": [
+    {
+      "id": "7a2144b1-3c5b-535f-8cd4-9395366aba7d",
+      "feature": {
+        "suppressed": false,
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "entities": [
+            {
+              "id": "c1",
+              "construction": false,
+              "kind": "circle",
+              "center": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "radius": 6.0
+            },
+            {
+              "id": "c2",
+              "construction": false,
+              "kind": "circle",
+              "center": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "radius": 3.2
+            }
+          ],
+          "constraints": [],
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          }
+        }
+      }
+    },
+    {
+      "id": "1c1ff9ba-394e-5a2a-b634-2fee2548ddf9",
+      "feature": {
+        "suppressed": false,
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "7a2144b1-3c5b-535f-8cd4-9395366aba7d"
+          },
+          "distance_mm": 1.6,
+          "operation": "add",
+          "direction": "normal",
+          "merge": true
+        }
+      }
+    }
+  ],
+  "linear_deflection": 0.1,
+  "materials": null
+}

@@ -1587,7 +1587,7 @@ export interface components {
              * Material
              * @description The material RESOLVED for this body (its own override, else the document default); null = none assigned, so no mass.
              */
-            material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105") | null;
+            material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
         };
         /**
          * BodyMaterialAssignment
@@ -1612,7 +1612,7 @@ export interface components {
              * @description Material for THIS body only
              * @enum {string}
              */
-            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105";
+            material: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener";
         };
         /**
          * BodyName
@@ -4810,6 +4810,8 @@ export interface components {
          *     starts from; ``grounded`` fixes it at that pose (0 DOF — the solver anchor).
          */
         EvaluatedInstance: {
+            /** @description Set when the part is a library fastener (FASTENER-LIBRARY): its designation and thread. Omitted otherwise. */
+            fastener?: components["schemas"]["FastenerInfo"] | null;
             /**
              * Features
              * @description The part's ordered feature prefix (feature-tree §4 contract), bounded by MAX_TREE_FEATURES (work bound, audit G2)
@@ -5239,6 +5241,77 @@ export interface components {
              * @description The planar faces to leave OPEN (each a stage-1 face SubshapeRef resolved against the current body), bounded by MAX_SELECTOR_REFS (work bound, audit G2). EMPTY = a fully-enclosed hollow (no opening) — a valid selection, not a 422 (design decision).
              */
             refs?: components["schemas"]["SubshapeRef"][];
+        };
+        /**
+         * FastenerInfo
+         * @description What a library fastener part is: read from its feature tree, never
+         *     stored beside it, so it cannot disagree with the body.
+         */
+        FastenerInfo: {
+            /** Designation */
+            designation: string;
+            spec: components["schemas"]["FastenerSpec"];
+            /** @description Null for a washer, which has none. */
+            thread?: components["schemas"]["FastenerThread"] | null;
+        };
+        /**
+         * FastenerSpec
+         * @description One fastener of the library: a type, a size and, for a screw or bolt, a
+         *     length its standard lists.
+         */
+        FastenerSpec: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            /**
+             * Length Mm
+             * @description Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
+             */
+            length_mm?: number | null;
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "m3" | "m4" | "m5" | "m6" | "m8" | "m10" | "m12";
+        };
+        /**
+         * FastenerThread
+         * @description A library fastener's thread, in its part's own frame (axis Z through the
+         *     origin): what the clash check needs to tell a threaded engagement from a
+         *     collision (ASM-FASTENER-CLASH).
+         */
+        FastenerThread: {
+            /**
+             * External
+             * @description True on a screw's shank, false in a nut.
+             */
+            external: boolean;
+            /**
+             * Minor Max Mm
+             * @description Largest 6H bore (ISO 965-2).
+             */
+            minor_max_mm: number;
+            /**
+             * Minor Min Mm
+             * @description Smallest 6H bore (ISO 965-2).
+             */
+            minor_min_mm: number;
+            /** Nominal Diameter Mm */
+            nominal_diameter_mm: number;
+            /** Pitch Mm */
+            pitch_mm: number;
+            /**
+             * Z Max Mm
+             * @description Where the thread ends along Z.
+             */
+            z_max_mm: number;
+            /**
+             * Z Min Mm
+             * @description Where the thread starts along Z.
+             */
+            z_min_mm: number;
         };
         /**
          * FeatureEdgesSelector
@@ -6220,6 +6293,11 @@ export interface components {
             /** @description Remaining DOF + offending mate ids; None for a clean well_constrained solve (design §2.4) */
             diagnosis?: components["schemas"]["AssemblySolveDiagnosis"] | null;
             /**
+             * Engagements
+             * @description Threaded engagements (ASM-FASTENER-CLASH): a library fastener's thread in the hole tapped for it, or in its nut. Intended, so never in `clashes`. Omitted while empty.
+             */
+            engagements?: components["schemas"]["ClashPair"][];
+            /**
              * Mate Errors
              * @description Per-mate resolution failures (dropped from the solve, §4)
              */
@@ -6818,7 +6896,7 @@ export interface components {
              * Default Material
              * @description Material for every body without an override; null means the document has no material, so its mass is UNKNOWN (not zero).
              */
-            default_material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105") | null;
+            default_material?: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
         };
         /**
          * MeasureRequest

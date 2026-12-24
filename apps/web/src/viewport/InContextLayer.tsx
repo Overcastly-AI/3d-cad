@@ -93,7 +93,7 @@ function ContextComponentGhost({
           tool="concentric"
           straightEdges
           overlay={overlay}
-          selectedIndex={null}
+          selected={NONE_SELECTED}
           hovered={hovered}
           onHover={onHover}
           onPickFace={() => undefined}
@@ -103,6 +103,8 @@ function ContextComponentGhost({
     </>
   );
 }
+
+const NONE_SELECTED: ReadonlySet<number> = new Set();
 
 export function InContextLayer({
   session,

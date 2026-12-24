@@ -235,6 +235,10 @@ REVIEWED_OVERRIDE: dict[str, float] = {
     # A post To Face on a 30 deg datum (EXTRUDE-EXTENTS): -1.56e-7 mm^2,
     # the same as a plain build123d prism split by the plane (expected.json).
     "extrude-to-face-datum-angle-30deg-post-r5": 1e-6,
+    # Hex fasteners (FASTENER-LIBRARY): the STEP reader recomputes where the
+    # 30 deg corner cones meet the flats; +3.0e-6 mm^3 measured (twin 2.3e-6).
+    "fastener-iso4017-m8x30": 1e-5,
+    "fastener-iso4032-m6": 1e-5,
 }
 
 #: The second case: the golden's shape class, other numbers. Its spline's

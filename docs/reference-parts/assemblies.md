@@ -36,8 +36,8 @@ as ASM-\* in `docs/BACKLOG.md`.
   evaluated. Out of context the part keeps the last resolved values. A
   removed or replaced component is a typed error, never a re-attachment, and
   a loop of references is refused.
-- **Not built:** mirror, in-context face offsets and up-to extents, exploded
-  views and a fastener library. Performance at scale has not been measured.
+- **Not built:** mirror, in-context face offsets and up-to extents and exploded
+  views. Performance at scale has not been measured.
 
 ## The three assemblies
 
@@ -155,14 +155,14 @@ axes are X along the travel, and Z up. Screws are ISO 4762.
 | Limits, motion | Joint limits, drive joints, motion links, motion study, contact sets | Limit mates, drag to test, Motion Study                                                    | None                                           |
 | Grouping       | Rigid groups, nested components                                      | Rigid or flexible sub-assemblies                                                           | Pairwise lock; rigid sub-assemblies            |
 | Patterns       | Pattern and mirror of components                                     | Linear, circular, pattern-driven and sketch-driven patterns; mirror components             | Linear, circular, on-holes patterns            |
-| Fasteners      | McMaster-Carr insert                                                 | Toolbox, Smart Fasteners into Hole Wizard holes                                            | Hand-modelled                                  |
+| Fasteners      | McMaster-Carr insert                                                 | Toolbox, Smart Fasteners into Hole Wizard holes                                            | Insert fastener: ISO 4762, 4017, 4032, 7089    |
 | In context     | Edit in place, cross-component references                            | Edit Part in the assembly, external references                                             | Edit in Place; projected edges only            |
 | BOM            | Parts list and balloons in drawings                                  | Top-level, parts-only and indented BOM                                                     | Top-level, indented, parts-only; drawing BOM   |
-| Interference   | Interference, with or without coincident faces                       | Interference detection, with a separate fasteners folder                                   | Clash pairs; touching is ignored               |
+| Interference   | Interference, with or without coincident faces                       | Interference detection, with a separate fasteners folder                                   | Clash pairs; library threads listed apart      |
 | Explode        | Animation workspace                                                  | Exploded views                                                                             | None                                           |
 
 The gaps are filed as ASM-\* in `docs/BACKLOG.md`, ranked by what stops A1,
 then A2, then A3. ASM-JOINTS comes first, because the rest build on it.
 These are not filed yet, and come after A3: mechanical joints (screw, gear),
-flexible sub-assemblies, mirror components, exploded views, motion studies
-and a fastener library.
+flexible sub-assemblies, mirror components, exploded views and motion
+studies.

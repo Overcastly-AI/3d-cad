@@ -44,6 +44,8 @@ export interface NestedPart {
   partDocumentId: string;
   /** Its feature prefix, for the pick overlay. */
   features: EvaluatedInstance["features"];
+  /** Set on a library fastener (FASTENER-LIBRARY). */
+  fastener?: EvaluatedInstance["fastener"];
   /** A copy placed by a pattern inside the sub-assembly (ASM-A3). */
   copy?: boolean;
 }
@@ -98,6 +100,7 @@ export function nestedParts(
       name: leaf?.name ?? "Part",
       partDocumentId: (leaf?.part_key ?? "").split("@")[0] ?? "",
       features: leaf?.features ?? [],
+      ...(leaf?.fastener == null ? {} : { fastener: leaf.fastener }),
       ...(leaves[index] === null ? { copy: true } : {}),
     });
   });
