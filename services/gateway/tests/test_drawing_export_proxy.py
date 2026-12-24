@@ -48,6 +48,7 @@ from loft_wire.drawings import (
     PointToPointMeasurement,
     SectionViewParams,
     SheetContent,
+    SheetFitResult,
     SheetResponse,
     ViewResponse,
     ViewScale,
@@ -1187,27 +1188,63 @@ def _mixed_scale_tree() -> DrawingTreeResponse:
     return tree
 
 
-@pytest.mark.parametrize(
-    ("tree_factory", "code"),
-    [
-        (_mixed_source_tree, "sheet_source_document_mismatch"),
-        (_mixed_scale_tree, "sheet_view_scale_mismatch"),
-    ],
-)
-def test_mixed_sheet_is_refused_before_any_part_or_compose_hop(
+def test_a_views_own_scale_reaches_the_compose(db_url: str) -> None:
+    """The sheet's scale and the one view's that differs both go to geometry."""
+    geometry_seen: list[httpx.Request] = []
+
+    def documents_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/api/v1/drawings/{DRAWING}":
+            return httpx.Response(200, content=_mixed_scale_tree().model_dump_json())
+        return httpx.Response(200, content=_evaluation_request().model_dump_json())
+
+    with make_client(
+        db_url, documents_handler, _geometry_sheet(geometry_seen)
+    ) as client:
+        _, bearer = _register(client)
+        response = client.post(f"/api/v1/drawings/{DRAWING}/sheet", headers=bearer)
+    assert response.status_code == 200, response.text
+    [geometry_req] = geometry_seen
+    relayed = ComposeDrawingRequest.model_validate_json(geometry_req.content)
+    assert relayed.scale == ViewScale(numerator=1, denominator=2)
+    assert relayed.view_scales == {1: ViewScale(numerator=1, denominator=1)}
+
+
+def test_a_fit_is_measured_on_the_same_request_as_the_sheet(db_url: str) -> None:
+    geometry_seen: list[httpx.Request] = []
+    answer = SheetFitResult(fits=True, by_size=None, by_scale=None)
+
+    def documents_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/api/v1/drawings/{DRAWING}":
+            return httpx.Response(200, content=_drawing_tree().model_dump_json())
+        return httpx.Response(200, content=_evaluation_request().model_dump_json())
+
+    def geometry_handler(request: httpx.Request) -> httpx.Response:
+        geometry_seen.append(request)
+        return httpx.Response(200, content=answer.model_dump_json())
+
+    with make_client(db_url, documents_handler, geometry_handler) as client:
+        _, bearer = _register(client)
+        path = f"/api/v1/drawings/{DRAWING}/sheet/fit"
+        assert client.post(path).status_code == 401
+        response = client.post(path, headers=bearer)
+    assert response.status_code == 200, response.text
+    assert SheetFitResult.model_validate(response.json()) == answer
+    [request] = geometry_seen
+    assert request.url.path == "/api/v1/drawing/compose/fit"
+    ComposeDrawingRequest.model_validate_json(request.content)
+
+
+def test_a_sheet_of_two_parts_is_refused_before_any_part_or_compose_hop(
     db_url: str,
-    tree_factory: Callable[[], DrawingTreeResponse],
-    code: str,
 ) -> None:
-    """A sheet mixing source documents / scales composed EVERY view from `views[0]`'s
-    part at `views[0]`'s scale — a silently wrong print (audit H2). It is now a typed
-    422 taken on the drawing GET alone: no part evaluation-request, no compose."""
+    """Every view is composed from `views[0]`'s part, so a sheet mixing two would print
+    wrong (audit H2): a typed 422 on the drawing GET alone."""
     documents_seen: list[httpx.Request] = []
     geometry_seen: list[httpx.Request] = []
 
     def documents_mixed(request: httpx.Request) -> httpx.Response:
         documents_seen.append(request)
-        return httpx.Response(200, content=tree_factory().model_dump_json())
+        return httpx.Response(200, content=_mixed_source_tree().model_dump_json())
 
     with make_client(db_url, documents_mixed, _geometry_pdf(geometry_seen)) as client:
         _, bearer = _register(client)
@@ -1217,7 +1254,7 @@ def test_mixed_sheet_is_refused_before_any_part_or_compose_hop(
 
     assert response.status_code == 422, response.text
     error = _envelope(response.json())
-    assert error["code"] == code
+    assert error["code"] == "sheet_source_document_mismatch"
     assert error["details"]["view_id"] == str(TOP_VIEW)
     assert [r.url.path for r in documents_seen] == [f"/api/v1/drawings/{DRAWING}"]
     assert geometry_seen == []

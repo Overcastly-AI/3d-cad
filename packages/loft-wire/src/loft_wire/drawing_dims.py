@@ -73,6 +73,15 @@ class DimensionPlacement(BaseModel):
     text_pos: SheetPoint | None = Field(
         default=None, description="Optional text-position override (sheet mm)"
     )
+    text_offset: SheetPoint | None = Field(
+        default=None,
+        **ADDITIVE,
+        description="Where the text sits from what it measures: millimetres of paper "
+        "(x right, y down) from the circle's centre, from an angle's corner, or from "
+        "where a linear value sits by itself. It follows the view when the view moves "
+        "or changes scale, and wins over `text_pos`, which is a fixed point of the "
+        "sheet.",
+    )
 
 
 #: Decimal places a dimension stamps (0-4): the SolidWorks / Fusion precision list.

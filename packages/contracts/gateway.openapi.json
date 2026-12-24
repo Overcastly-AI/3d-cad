@@ -3164,6 +3164,17 @@
           "text": {
             "$ref": "#/components/schemas/ComposedDimText",
             "description": "The stamped value"
+          },
+          "text_anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComposedPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The point `DimensionPlacement.text_offset` is measured from; null for a linear dimension whose text sits on its line"
           }
         },
         "required": [
@@ -3761,6 +3772,22 @@
       "ComposedView": {
         "description": "One placed view on the sheet \u2014 its edges, dimensions, caption (design \u00a74.2).\n\n``failed`` marks a view with no projection (an HLR failure or an absent\nresult): the serializer stamps a \"VIEW FAILED\" placeholder at ``anchor`` and\n``edges``/``dimensions`` are empty. ``anchor`` is the view-centre in SVG space\n(the placeholder + caption reference it); ``label``/``label_pos`` are the\nstamped caption (\"FRONT\") and its position.\n\n``error`` carries the TYPED per-view failure through composition (FINDINGS #15):\nthe :class:`~loft_wire.features.FeatureError` (code + human message) from the\nsource :class:`DrawingViewResult` \u2014 a ``view_projection_failed`` /\n``section_plane_not_principal`` / ``section_empty`` /\n``flat_pattern_not_sheet_metal`` / ``section_params_missing`` \u2014 so the sheet/print\ncan show WHY a view is empty instead of a bare \"VIEW FAILED\". Null on success and\non an ABSENT result (a requested view with no evaluation, ``failed`` set but no\ntyped reason to carry).",
         "properties": {
+          "aligned_axis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "x",
+                  "y"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet axis on which the view is held in line with the view it projects from; null = it can be moved freely",
+            "title": "Aligned Axis"
+          },
           "anchor": {
             "$ref": "#/components/schemas/ComposedPoint",
             "description": "View-centre in SVG space"
@@ -3875,6 +3902,18 @@
             ],
             "title": "Projection",
             "type": "string"
+          },
+          "scale_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The view's scale ('1:2') when it is not the sheet's; it is printed in the caption",
+            "title": "Scale Label"
           },
           "section_lines": {
             "description": "Cutting lines of the sheet's sections drawn on this view",
@@ -5971,6 +6010,17 @@
             "title": "Offset Mm",
             "type": "number"
           },
+          "text_offset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the text sits from what it measures: millimetres of paper (x right, y down) from the circle's centre, from an angle's corner, or from where a linear value sits by itself. It follows the view when the view moves or changes scale, and wins over `text_pos`, which is a fixed point of the sheet."
+          },
           "text_pos": {
             "anyOf": [
               {
@@ -6098,6 +6148,26 @@
           "dimension"
         ],
         "title": "DimensionResponse",
+        "type": "object"
+      },
+      "DimensionTextEdit": {
+        "description": "Attach a dimension's hand-placed text to what it measures.",
+        "properties": {
+          "dimension_id": {
+            "format": "uuid",
+            "title": "Dimension Id",
+            "type": "string"
+          },
+          "text_offset": {
+            "$ref": "#/components/schemas/SheetPoint",
+            "description": "`DimensionPlacement.text_offset`; replaces its `text_pos`"
+          }
+        },
+        "required": [
+          "dimension_id",
+          "text_offset"
+        ],
+        "title": "DimensionTextEdit",
         "type": "object"
       },
       "DimensionUpdate": {
@@ -7812,7 +7882,7 @@
               "denominator": 1,
               "numerator": 1
             },
-            "description": "Drawing scale (rational; 1:1 default) applied to every view"
+            "description": "Drawing scale of every view that has none in `view_scales`"
           },
           "section_params": {
             "additionalProperties": {
@@ -7836,6 +7906,14 @@
             "maxItems": 32,
             "title": "View Ids",
             "type": "array"
+          },
+          "view_scales": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ViewScale"
+            },
+            "description": "The scale of each view that has its own, keyed by its index in `views`; every other view is drawn at `scale`.",
+            "title": "View Scales",
+            "type": "object"
           },
           "views": {
             "description": "The views to project, in request order; bounded by MAX_DRAWING_VIEWS (work bound, audit G2 \u2014 HLR runs per view).",
@@ -20253,6 +20331,17 @@
             "title": "Revisions",
             "type": "array"
           },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewScale"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet's scale, printed in the title block; a view at another scale prints its own beside its name. Null (a sheet stored before it had one): the first view's."
+          },
           "size": {
             "default": "A4",
             "description": "Sheet size (ISO / ANSI)",
@@ -20287,6 +20376,80 @@
           "name"
         ],
         "title": "SheetCreate",
+        "type": "object"
+      },
+      "SheetFitOption": {
+        "description": "A sheet setup on which nothing overlaps and nothing leaves the border.",
+        "properties": {
+          "relayout": {
+            "description": "True when the views only fit after Lay out places them again; false when they keep the places they have",
+            "title": "Relayout",
+            "type": "boolean"
+          },
+          "scale": {
+            "$ref": "#/components/schemas/ViewScale"
+          },
+          "size": {
+            "enum": [
+              "A4",
+              "A3",
+              "A2",
+              "A1",
+              "A0",
+              "ANSI_A",
+              "ANSI_B",
+              "ANSI_C",
+              "ANSI_D"
+            ],
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "size",
+          "scale",
+          "relayout"
+        ],
+        "title": "SheetFitOption",
+        "type": "object"
+      },
+      "SheetFitResult": {
+        "description": "The two ways to make a sheet's views fit; the user picks one.",
+        "properties": {
+          "by_scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetFitOption"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Largest standard scale on the sheet it has; null when none fits"
+          },
+          "by_size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetFitOption"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Smallest sheet at the scale it has; null when none is big enough"
+          },
+          "fits": {
+            "description": "True when the sheet as it is has no layout issue",
+            "title": "Fits",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fits",
+          "by_size",
+          "by_scale"
+        ],
+        "title": "SheetFitResult",
         "type": "object"
       },
       "SheetGood": {
@@ -20940,6 +21103,17 @@
             "title": "Revisions",
             "type": "array"
           },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewScale"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet's scale, printed in the title block; a view at another scale prints its own beside its name. Null (a sheet stored before it had one): the first view's."
+          },
           "size": {
             "enum": [
               "A4",
@@ -21024,6 +21198,22 @@
       "SheetUpdate": {
         "description": "Update a sheet's header (design \u00a72.2). At least one field must be provided.",
         "properties": {
+          "dimension_texts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DimensionTextEdit"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hand-placed dimension texts to attach to their geometry, so they follow it",
+            "title": "Dimension Texts"
+          },
           "dimension_unit": {
             "anyOf": [
               {
@@ -21152,6 +21342,17 @@
             "description": "Replacement revision rows, all of them (empty removes the table; omitted leaves it)",
             "title": "Revisions"
           },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewScale"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet's scale. Every view drawn at the old one follows; a view with its own scale keeps it."
+          },
           "size": {
             "anyOf": [
               {
@@ -21184,6 +21385,22 @@
               }
             ],
             "description": "Replacement title block (None leaves it unchanged; clear via an empty TitleBlock)"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ViewEdit"
+                },
+                "maxItems": 32,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Views to move, re-scale, align or free in the same edit, applied after the sheet's own size and scale",
+            "title": "Views"
           }
         },
         "required": [
@@ -24440,6 +24657,18 @@
       "ViewCreate": {
         "description": "Add a view referencing a part / assembly at a projection (design \u00a72.2).\n\n``ref_document_id`` is a cross-document reference, NOT an FK (design \u00a72.2,\nidentical to an assembly instance): documents enforces existence at write time\nand deleting the referenced document is a 409-with-dependents. v1 tracks the\nreferenced document's TIP (``ref_pinned_version`` present but NULL \u2014 design\n\u00a72.3, the schema is pin-ready). ``projection`` is the standard orthographic /\niso direction (all documents stores \u2014 mapping it to a 3D frame + HLR is\ngeometry's job). ``order_index`` is appended at the tip when omitted.",
         "properties": {
+          "aligned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True: the view stays in line with the view it projects from (top and right with front, a section with its cutting line) and moves only away from or towards it. False: the user broke the alignment. Null: placed before alignment existed, so it stays exactly where it was.",
+            "title": "Aligned"
+          },
           "auto_place": {
             "default": true,
             "description": "Placement mode (drawing-export.md \u00a74.2, mirrors :class:`SheetViewPlacement`): True (default) = the composer DERIVES the anchor (bounds-aware auto-layout), so `position` rides along for persistence but does not drive anchoring; False = the composer HONORS `position` verbatim (the drag-to-place seam). Additive \u2014 an omitted value keeps the auto-layout behaviour byte-identical.",
@@ -24526,6 +24755,65 @@
         "title": "ViewCreate",
         "type": "object"
       },
+      "ViewEdit": {
+        "description": "One view's part of a sheet edit; an omitted field is left as it is.",
+        "properties": {
+          "aligned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "False breaks the view's alignment, true restores it",
+            "title": "Aligned"
+          },
+          "auto_place": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Place"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewScale"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The view's own scale"
+          },
+          "view_id": {
+            "format": "uuid",
+            "title": "View Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id"
+        ],
+        "title": "ViewEdit",
+        "type": "object"
+      },
       "ViewMutationResponse": {
         "description": "Result of a single-view mutation: the view + the new version.",
         "properties": {
@@ -24547,6 +24835,18 @@
       "ViewResponse": {
         "description": "A view as stored (design \u00a72.2).",
         "properties": {
+          "aligned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True: the view stays in line with the view it projects from (top and right with front, a section with its cutting line) and moves only away from or towards it. False: the user broke the alignment. Null: placed before alignment existed, so it stays exactly where it was.",
+            "title": "Aligned"
+          },
           "auto_place": {
             "default": true,
             "description": "Placement mode (mirrors :class:`SheetViewPlacement`): True (default) = the composer auto-places (bounds-aware); False = a persisted drag-to-place position the composer honors verbatim. Survives reload \u2014 the compose/export path threads it into `SheetViewPlacement.auto_place`.",
@@ -24687,6 +24987,18 @@
       "ViewUpdate": {
         "description": "Re-frame / re-scale / re-place a view (design \u00a72.2).\n\nEvery field is optional; at least one must be provided. Re-pointing the\nreferenced document is NOT an update (it changes which body the view's\ndimensions resolve against) \u2014 that is a delete + recreate.",
         "properties": {
+          "aligned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "False breaks the view's alignment, true restores it",
+            "title": "Aligned"
+          },
           "auto_place": {
             "anyOf": [
               {
@@ -27609,6 +27921,74 @@
           }
         ],
         "summary": "Compose Drawing Sheet",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
+    "/api/v1/drawings/{drawing_id}/sheet/fit": {
+      "post": {
+        "description": "The sheet size, and the standard scale, at which the sheet's views fit.\n\nChanges nothing: the user takes one of the two with a sheet update, or neither.",
+        "operationId": "fit_drawing_sheet_api_v1_drawings__drawing_id__sheet_fit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which sheet to fit; omit for the first (as `/sheet`)",
+            "in": "query",
+            "name": "sheet",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which sheet to fit; omit for the first (as `/sheet`)",
+              "title": "Sheet"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetFitResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fit Drawing Sheet",
         "tags": [
           "drawings"
         ]

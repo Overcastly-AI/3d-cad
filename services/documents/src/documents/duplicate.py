@@ -542,6 +542,8 @@ async def duplicate_drawing(
                 revisions=sheet.revisions,
                 general_tolerance=sheet.general_tolerance,
                 dimension_unit=sheet.dimension_unit,
+                scale_num=sheet.scale_num,
+                scale_den=sheet.scale_den,
                 order_index=sheet.order_index,
             )
         )
@@ -560,6 +562,7 @@ async def duplicate_drawing(
                 pos_y_mm=view.pos_y_mm,
                 auto_place=view.auto_place,
                 clear_title_block=view.clear_title_block,
+                aligned=view.aligned,
                 # A section plane may name a datum FEATURE of the referenced
                 # part; that part is NOT copied, so those ids stay as they are —
                 # `mapping` only holds this drawing's own sheet/view ids.

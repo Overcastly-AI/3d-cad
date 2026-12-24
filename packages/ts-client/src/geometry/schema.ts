@@ -326,6 +326,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/drawing/compose/fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fit Sheet Route
+         * @description The sheet size, and the standard scale, at which this drawing's views fit.
+         *
+         *     Same request as ``/drawing/compose/sheet`` (``format`` is inert). Changes nothing:
+         *     the answer is an offer for the user to take or leave.
+         */
+        post: operations["fit_sheet_route_api_v1_drawing_compose_fit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/drawing/compose/sheet": {
         parameters: {
             query?: never;
@@ -2189,7 +2212,7 @@ export interface components {
             /** @description What the drawn part's bodies are made of; geometry returns the material's name and the measured mass. Null = not asked for. */
             part_materials?: components["schemas"]["MaterialAssignment"] | null;
             /**
-             * @description Drawing scale (rational; 1:1 default) applied to every view
+             * @description Drawing scale of every view that has none in `view_scales`
              * @default {
              *       "denominator": 1,
              *       "numerator": 1
@@ -2213,6 +2236,13 @@ export interface components {
              * @description The stored ids of `views`, in the same order; each result echoes its own as `view_id`. Empty: the projection alone names a view.
              */
             view_ids?: string[];
+            /**
+             * View Scales
+             * @description The scale of each view that has its own, keyed by its index in `views`; every other view is drawn at `scale`.
+             */
+            view_scales?: {
+                [key: string]: components["schemas"]["ViewScale"];
+            };
             /**
              * Views
              * @description The views to project, in request order; bounded by MAX_DRAWING_VIEWS (work bound, audit G2 — HLR runs per view).
@@ -2753,6 +2783,8 @@ export interface components {
             lines: components["schemas"]["ComposedDimLine"][];
             /** @description The stamped value */
             text: components["schemas"]["ComposedDimText"];
+            /** @description The point `DimensionPlacement.text_offset` is measured from; null for a linear dimension whose text sits on its line */
+            text_anchor?: components["schemas"]["ComposedPoint"] | null;
         };
         /**
          * ComposedNote
@@ -3148,6 +3180,11 @@ export interface components {
          *     typed reason to carry).
          */
         ComposedView: {
+            /**
+             * Aligned Axis
+             * @description The sheet axis on which the view is held in line with the view it projects from; null = it can be moved freely
+             */
+            aligned_axis?: ("x" | "y") | null;
             /** @description View-centre in SVG space */
             anchor: components["schemas"]["ComposedPoint"];
             /**
@@ -3187,6 +3224,11 @@ export interface components {
              * @enum {string}
              */
             projection: "front" | "top" | "right" | "iso" | "flat_pattern" | "section" | "plan" | "elevation_front" | "elevation_back" | "elevation_left" | "elevation_right" | "materials";
+            /**
+             * Scale Label
+             * @description The view's scale ('1:2') when it is not the sheet's; it is printed in the caption
+             */
+            scale_label?: string | null;
             /**
              * Section Lines
              * @description Cutting lines of the sheet's sections drawn on this view
@@ -3944,6 +3986,8 @@ export interface components {
              * @default 0
              */
             offset_mm: number;
+            /** @description Where the text sits from what it measures: millimetres of paper (x right, y down) from the circle's centre, from an angle's corner, or from where a linear value sits by itself. It follows the view when the view moves or changes scale, and wins over `text_pos`, which is a fixed point of the sheet. */
+            text_offset?: components["schemas"]["SheetPoint"] | null;
             /** @description Optional text-position override (sheet mm) */
             text_pos?: components["schemas"]["SheetPoint"] | null;
         };
@@ -4697,13 +4741,20 @@ export interface components {
             /** @description The assembly graph to project (reused VERBATIM — instances + mates + version); geometry solves it with the SAME solve_assembly the evaluate/interference/export routes use */
             assembly: components["schemas"]["EvaluateAssemblyRequest"];
             /**
-             * @description Drawing scale (rational; 1:1 default) applied to every view
+             * @description Drawing scale of every view that has none in `view_scales`
              * @default {
              *       "denominator": 1,
              *       "numerator": 1
              *     }
              */
             scale: components["schemas"]["ViewScale"];
+            /**
+             * View Scales
+             * @description The scale of each view that has its own, keyed by its index in `views`; every other view is drawn at `scale`.
+             */
+            view_scales?: {
+                [key: string]: components["schemas"]["ViewScale"];
+            };
             /**
              * Views
              * @description The standard views to project (subset of front/top/right/iso); processed and returned in request order, bounded by MAX_DRAWING_VIEWS (work bound, audit G2). `flat_pattern` / `section` are part-body view kinds — a typed per-view error for an assembly (§7)
@@ -4922,7 +4973,7 @@ export interface components {
             /** @description What the drawn part's bodies are made of; geometry returns the material's name and the measured mass. Null = not asked for. */
             part_materials?: components["schemas"]["MaterialAssignment"] | null;
             /**
-             * @description Drawing scale (rational; 1:1 default) applied to every view
+             * @description Drawing scale of every view that has none in `view_scales`
              * @default {
              *       "denominator": 1,
              *       "numerator": 1
@@ -4946,6 +4997,13 @@ export interface components {
              * @description The stored ids of `views`, in the same order; each result echoes its own as `view_id`. Empty: the projection alone names a view.
              */
             view_ids?: string[];
+            /**
+             * View Scales
+             * @description The scale of each view that has its own, keyed by its index in `views`; every other view is drawn at `scale`.
+             */
+            view_scales?: {
+                [key: string]: components["schemas"]["ViewScale"];
+            };
             /**
              * Views
              * @description The views to project, in request order; bounded by MAX_DRAWING_VIEWS (work bound, audit G2 — HLR runs per view).
@@ -9436,6 +9494,38 @@ export interface components {
             volume: number;
         };
         /**
+         * SheetFitOption
+         * @description A sheet setup on which nothing overlaps and nothing leaves the border.
+         */
+        SheetFitOption: {
+            /**
+             * Relayout
+             * @description True when the views only fit after Lay out places them again; false when they keep the places they have
+             */
+            relayout: boolean;
+            scale: components["schemas"]["ViewScale"];
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "A4" | "A3" | "A2" | "A1" | "A0" | "ANSI_A" | "ANSI_B" | "ANSI_C" | "ANSI_D";
+        };
+        /**
+         * SheetFitResult
+         * @description The two ways to make a sheet's views fit; the user picks one.
+         */
+        SheetFitResult: {
+            /** @description Largest standard scale on the sheet it has; null when none fits */
+            by_scale: components["schemas"]["SheetFitOption"] | null;
+            /** @description Smallest sheet at the scale it has; null when none is big enough */
+            by_size: components["schemas"]["SheetFitOption"] | null;
+            /**
+             * Fits
+             * @description True when the sheet as it is has no layout issue
+             */
+            fits: boolean;
+        };
+        /**
          * SheetLayout
          * @description A sheet's layout for composition — size, orientation, title block, views.
          *
@@ -9481,6 +9571,8 @@ export interface components {
              * @description Revision table rows, oldest first; empty = no table
              */
             revisions?: components["schemas"]["Revision"][];
+            /** @description The sheet's scale, printed in the title block; a view at another scale prints its own beside its name. Null (a sheet stored before it had one): the first view's. */
+            scale?: components["schemas"]["ViewScale"] | null;
             /**
              * Sheet Count
              * @description Sheets in the drawing
@@ -9935,6 +10027,11 @@ export interface components {
          *     auto-placed view are directly comparable.
          */
         SheetViewPlacement: {
+            /**
+             * Aligned
+             * @description True: the view stays in line with the view it projects from (top and right with front, a section with its cutting line) and moves only away from or towards it. False: the user broke the alignment. Null: placed before alignment existed, so it stays exactly where it was.
+             */
+            aligned?: boolean | null;
             /**
              * Auto Place
              * @description True (default): the composer derives the anchor (bounds-aware for the standard quartet, a non-overlapping free slot for section/flat_pattern). False: honor `position` verbatim (the drag-to-place seam, FINDINGS #6). Additive — an omitted value keeps the auto-layout behaviour byte-identical.
@@ -12284,6 +12381,39 @@ export interface operations {
                     "application/pdf": string;
                     "image/svg+xml": string;
                     "image/vnd.dxf": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fit_sheet_route_api_v1_drawing_compose_fit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComposeDrawingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetFitResult"];
                 };
             };
             /** @description Validation Error */

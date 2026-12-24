@@ -29,9 +29,9 @@ from loft_wire.units import LengthUnit
 
 
 def _unset(value: object) -> bool:
-    """``exclude_if``: an empty list or a null is not serialized, so a drawing
+    """``exclude_if``: an empty collection or a null is not serialized, so a drawing
     with no house view serializes byte-identically to the pre-house wire."""
-    return value is None or value == []
+    return value is None or value == [] or value == {}
 
 
 def _drop_default(schema: dict[str, Any]) -> None:

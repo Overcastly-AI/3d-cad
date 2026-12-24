@@ -741,11 +741,13 @@ export interface paths {
          *
          *     Also enforces the SHEET-consistency invariant (design §2.2 "one sheet, one
          *     source"; engineering audit H2): every view of a sheet must reference the SAME
-         *     document at the SAME scale, because composition threads exactly one source +
-         *     one scale per sheet (``ComposeDrawingRequest``). A mismatch is a typed
-         *     ``sheet_source_document_mismatch`` / ``sheet_view_scale_mismatch`` 422 —
-         *     the alternative was silently projecting every view from the first view's part
-         *     at the first view's scale, i.e. a wrong drawing a shop would cut from.
+         *     document, because composition threads exactly one source per sheet
+         *     (``ComposeDrawingRequest``). A mismatch is a typed
+         *     ``sheet_source_document_mismatch`` 422 — the alternative was silently projecting
+         *     every view from the first view's part, i.e. a wrong drawing a shop would cut from.
+         *
+         *     The first view of a sheet settles what the sheet starts with: its scale, and
+         *     inches when the document is modelled in them.
          */
         post: operations["create_view_api_v1_drawings__drawing_id__sheets__sheet_id__views_post"];
         delete?: never;
@@ -3903,6 +3905,8 @@ export interface components {
              * @default 0
              */
             offset_mm: number;
+            /** @description Where the text sits from what it measures: millimetres of paper (x right, y down) from the circle's centre, from an angle's corner, or from where a linear value sits by itself. It follows the view when the view moves or changes scale, and wins over `text_pos`, which is a fixed point of the sheet. */
+            text_offset?: components["schemas"]["SheetPoint"] | null;
             /** @description Optional text-position override (sheet mm) */
             text_pos?: components["schemas"]["SheetPoint"] | null;
         };
@@ -3963,6 +3967,19 @@ export interface components {
              * Format: uuid
              */
             view_id: string;
+        };
+        /**
+         * DimensionTextEdit
+         * @description Attach a dimension's hand-placed text to what it measures.
+         */
+        DimensionTextEdit: {
+            /**
+             * Dimension Id
+             * Format: uuid
+             */
+            dimension_id: string;
+            /** @description `DimensionPlacement.text_offset`; replaces its `text_pos` */
+            text_offset: components["schemas"]["SheetPoint"];
         };
         /**
          * DimensionUpdate
@@ -10911,6 +10928,8 @@ export interface components {
              * @description Revision table rows, oldest first; empty = no table
              */
             revisions?: components["schemas"]["Revision"][];
+            /** @description The sheet's scale, printed in the title block; a view at another scale prints its own beside its name. Null (a sheet stored before it had one): the first view's. */
+            scale?: components["schemas"]["ViewScale"] | null;
             /**
              * Size
              * @description Sheet size (ISO / ANSI)
@@ -11416,6 +11435,8 @@ export interface components {
              * @description Revision table rows, oldest first; empty = no table
              */
             revisions?: components["schemas"]["Revision"][];
+            /** @description The sheet's scale, printed in the title block; a view at another scale prints its own beside its name. Null (a sheet stored before it had one): the first view's. */
+            scale?: components["schemas"]["ViewScale"] | null;
             /**
              * Size
              * @enum {string}
@@ -11455,6 +11476,11 @@ export interface components {
          */
         SheetUpdate: {
             /**
+             * Dimension Texts
+             * @description Hand-placed dimension texts to attach to their geometry, so they follow it
+             */
+            dimension_texts?: components["schemas"]["DimensionTextEdit"][] | null;
+            /**
              * Dimension Unit
              * @description The unit dimensions print in; omitted leaves it
              */
@@ -11485,10 +11511,17 @@ export interface components {
              * @description Replacement revision rows, all of them (empty removes the table; omitted leaves it)
              */
             revisions?: components["schemas"]["Revision"][] | null;
+            /** @description The sheet's scale. Every view drawn at the old one follows; a view with its own scale keeps it. */
+            scale?: components["schemas"]["ViewScale"] | null;
             /** Size */
             size?: ("A4" | "A3" | "A2" | "A1" | "A0" | "ANSI_A" | "ANSI_B" | "ANSI_C" | "ANSI_D") | null;
             /** @description Replacement title block (None leaves it unchanged; clear via an empty TitleBlock) */
             title_block?: components["schemas"]["TitleBlock"] | null;
+            /**
+             * Views
+             * @description Views to move, re-scale, align or free in the same edit, applied after the sheet's own size and scale
+             */
+            views?: components["schemas"]["ViewEdit"][] | null;
         };
         /**
          * ShellFeature
@@ -12775,6 +12808,11 @@ export interface components {
          */
         ViewCreate: {
             /**
+             * Aligned
+             * @description True: the view stays in line with the view it projects from (top and right with front, a section with its cutting line) and moves only away from or towards it. False: the user broke the alignment. Null: placed before alignment existed, so it stays exactly where it was.
+             */
+            aligned?: boolean | null;
+            /**
              * Auto Place
              * @description Placement mode (drawing-export.md §4.2, mirrors :class:`SheetViewPlacement`): True (default) = the composer DERIVES the anchor (bounds-aware auto-layout), so `position` rides along for persistence but does not drive anchoring; False = the composer HONORS `position` verbatim (the drag-to-place seam). Additive — an omitted value keeps the auto-layout behaviour byte-identical.
              * @default true
@@ -12824,6 +12862,27 @@ export interface components {
             section_params?: components["schemas"]["SectionViewParams"] | null;
         };
         /**
+         * ViewEdit
+         * @description One view's part of a sheet edit; an omitted field is left as it is.
+         */
+        ViewEdit: {
+            /**
+             * Aligned
+             * @description False breaks the view's alignment, true restores it
+             */
+            aligned?: boolean | null;
+            /** Auto Place */
+            auto_place?: boolean | null;
+            position?: components["schemas"]["SheetPoint"] | null;
+            /** @description The view's own scale */
+            scale?: components["schemas"]["ViewScale"] | null;
+            /**
+             * View Id
+             * Format: uuid
+             */
+            view_id: string;
+        };
+        /**
          * ViewMutationResponse
          * @description Result of a single-view mutation: the view + the new version.
          */
@@ -12837,6 +12896,11 @@ export interface components {
          * @description A view as stored (design §2.2).
          */
         ViewResponse: {
+            /**
+             * Aligned
+             * @description True: the view stays in line with the view it projects from (top and right with front, a section with its cutting line) and moves only away from or towards it. False: the user broke the alignment. Null: placed before alignment existed, so it stays exactly where it was.
+             */
+            aligned?: boolean | null;
             /**
              * Auto Place
              * @description Placement mode (mirrors :class:`SheetViewPlacement`): True (default) = the composer auto-places (bounds-aware); False = a persisted drag-to-place position the composer honors verbatim. Survives reload — the compose/export path threads it into `SheetViewPlacement.auto_place`.
@@ -12928,6 +12992,11 @@ export interface components {
          *     dimensions resolve against) — that is a delete + recreate.
          */
         ViewUpdate: {
+            /**
+             * Aligned
+             * @description False breaks the view's alignment, true restores it
+             */
+            aligned?: boolean | null;
             /**
              * Auto Place
              * @description Placement mode (mirrors :class:`SheetViewPlacement`): set False to PERSIST a dragged position so the composer honors `position` verbatim (the drag-to-place seam — typically sent alongside `position`); set True to return the view to bounds-aware auto-layout. Null (default) leaves the mode unchanged. At least one of the update fields must be provided.

@@ -42,6 +42,7 @@ from loft_wire.drawings import (
     DrawingUpdate,
     SheetContent,
     SheetCreate,
+    SheetFitResult,
     SheetLayout,
     SheetMutationResponse,
     SheetResponse,
@@ -535,6 +536,7 @@ def _compose_request(
     }
 
     projections = set(projection_by_view.values())
+    sheet_scale = sheet.scale or views[0].scale
 
     dimension_inputs: list[DrawingDimensionInput] = []
     for dim in sheet_content.dimensions:
@@ -561,6 +563,7 @@ def _compose_request(
         revisions=sheet.revisions,
         general_tolerance=sheet.general_tolerance,
         dimension_unit=sheet.dimension_unit,
+        scale=sheet.scale,
         sheet_number=[c.sheet.id for c in tree.sheets].index(sheet.id) + 1,
         sheet_count=len(tree.sheets),
         views=[
@@ -574,6 +577,7 @@ def _compose_request(
                 # default `True` keeps bounds-aware auto-layout (§4.2).
                 auto_place=v.auto_place,
                 clear_title_block=v.clear_title_block,
+                aligned=v.aligned,
             )
             for v in views
         ],
@@ -612,11 +616,10 @@ def _compose_request(
             for index, view in enumerate(views)
             if view.section_params is not None
         },
-        # A sheet composes at ONE scale (audit H2): documents refuses a view whose
-        # scale differs from the sheet's (`sheet_view_scale_mismatch`) and
-        # `_assert_single_source` re-checks it here, so view 0's scale IS the
-        # sheet's scale rather than an unstated v1 simplification.
-        scale=views[0].scale,
+        # The sheet's scale (view 0's on a sheet stored before it had one), and every
+        # view that is drawn at another.
+        scale=sheet_scale,
+        view_scales={i: v.scale for i, v in enumerate(views) if v.scale != sheet_scale},
         dimensions=dimension_inputs,
         # The sheet's authored free-text notes (design §2.2), in stored order — placed
         # verbatim at their sheet points by `place_sheet` and drawn by every serializer
@@ -672,18 +675,15 @@ def _select_sheet(
 
 
 def _assert_single_source(sheet_content: SheetContent) -> None:
-    """Refuse to compose a sheet whose views disagree on source or scale (**H2**).
+    """Refuse to compose a sheet whose views name different documents (**H2**).
 
-    ``ComposeDrawingRequest`` carries exactly ONE source document and ONE scale, so
-    :func:`_compose_request` necessarily reduces the sheet to ``views[0]``. documents
-    now enforces the matching write-time invariant (``sheet_source_document_mismatch``
-    / ``sheet_view_scale_mismatch`` — ``documents.drawings._ensure_sheet_source``);
-    this is the READ-side backstop for rows written before that guard (or by any
-    future writer): the composed artifact would otherwise project EVERY view from
-    view 0's part at view 0's scale while keeping the other views' captions — a
-    silently wrong drawing a shop would cut from. Refusing with the SAME typed codes
-    the write path uses is the honest outcome; per-view sources/scales are a
-    separate slice (BACKLOG), not a silent default.
+    ``ComposeDrawingRequest`` carries exactly ONE source document, so
+    :func:`_compose_request` necessarily reduces the sheet to ``views[0]``'s.
+    documents enforces the matching write-time invariant
+    (``documents.drawings._ensure_sheet_source``); this is the READ-side backstop for
+    rows written before that guard (or by any future writer): the composed artifact
+    would otherwise project EVERY view from view 0's part while keeping the other
+    views' captions — a silently wrong drawing a shop would cut from.
     """
     source = sheet_content.views[0]
     for view in sheet_content.views[1:]:
@@ -700,20 +700,6 @@ def _assert_single_source(sheet_content: SheetContent) -> None:
                     "sheet_ref_document_id": str(source.ref_document_id),
                     "view_id": str(view.id),
                     "ref_document_id": str(view.ref_document_id),
-                },
-            )
-        if view.scale != source.scale:
-            raise ValidationApiError(
-                "This sheet's views carry different scales, which cannot be "
-                "composed as one sheet; per-view scale is not composed in v1.",
-                code="sheet_view_scale_mismatch",
-                details={
-                    "sheet_id": str(sheet_content.sheet.id),
-                    "sheet_scale": (
-                        f"{source.scale.numerator}:{source.scale.denominator}"
-                    ),
-                    "view_id": str(view.id),
-                    "scale": f"{view.scale.numerator}:{view.scale.denominator}",
                 },
             )
 
@@ -969,3 +955,33 @@ async def compose_drawing_sheet(
     if composed.status_code != status.HTTP_200_OK:
         raise_upstream_error(composed, service=_GEOMETRY)
     return ComposedSheet.model_validate_json(composed.content)
+
+
+@router.post("/{drawing_id}/sheet/fit", dependencies=[COMPUTE_RATE_LIMIT])
+async def fit_drawing_sheet(
+    drawing_id: uuid.UUID,
+    user: CurrentUser,
+    http_request: Request,
+    sheet: Annotated[
+        uuid.UUID | None,
+        Query(description="Which sheet to fit; omit for the first (as `/sheet`)"),
+    ] = None,
+) -> SheetFitResult:
+    """The sheet size, and the standard scale, at which the sheet's views fit.
+
+    Changes nothing: the user takes one of the two with a sheet update, or neither.
+    """
+    plan = await aggregate_compose_request(
+        drawing_id, user, http_request, "svg", sheet_id=sheet
+    )
+    fitted = await forward_geometry(
+        http_request,
+        str(user.id),
+        "POST",
+        "/api/v1/drawing/compose/fit",
+        service=_GEOMETRY,
+        json_content=plan.request.model_dump_json(),
+    )
+    if fitted.status_code != status.HTTP_200_OK:
+        raise_upstream_error(fitted, service=_GEOMETRY)
+    return SheetFitResult.model_validate_json(fitted.content)

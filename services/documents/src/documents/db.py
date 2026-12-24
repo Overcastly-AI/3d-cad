@@ -60,6 +60,8 @@ from loft_wire.versions import (
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from documents.db_drawing_setup import SheetScaleColumns, ViewAlignedColumn
+
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
@@ -1077,7 +1079,7 @@ class Drawing(Base):
         )
 
 
-class Sheet(Base):
+class Sheet(SheetScaleColumns, Base):
     """One sheet of a drawing (design §2.2).
 
     ``title_block`` is the free-text TitleBlock DTO as JSONB (nullable — a sheet
@@ -1153,7 +1155,7 @@ class Sheet(Base):
         )
 
 
-class View(Base):
+class View(ViewAlignedColumn, Base):
     """One projected view on a sheet, referencing a part / assembly (design §2.2).
 
     References another DOCUMENT (a part or an assembly) by id — a CROSS-DOCUMENT

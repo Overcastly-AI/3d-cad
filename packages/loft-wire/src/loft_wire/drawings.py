@@ -82,6 +82,19 @@ from loft_wire.drawing_section import (
 )
 from loft_wire.drawing_section import SectionLineResult as SectionLineResult
 from loft_wire.drawing_section import SectionViewParams as SectionViewParams
+from loft_wire.drawing_setup import DEFAULT_VIEW_SCALE as DEFAULT_VIEW_SCALE
+from loft_wire.drawing_setup import (
+    AlignedField,
+    ComposedViewSetup,
+    SheetScaleField,
+    SheetSetupUpdate,
+    ViewScalesField,
+)
+from loft_wire.drawing_setup import SheetFitOption as SheetFitOption
+from loft_wire.drawing_setup import SheetFitResult as SheetFitResult
+from loft_wire.drawing_setup import SheetOrientation as SheetOrientation
+from loft_wire.drawing_setup import SheetSize as SheetSize
+from loft_wire.drawing_setup import ViewScale as ViewScale
 from loft_wire.drawing_title_block import DRAWING_KIND_CAPTION as DRAWING_KIND_CAPTION
 from loft_wire.drawing_title_block import (
     TITLE_BLOCK_FIELD_MAX_LENGTH as TITLE_BLOCK_FIELD_MAX_LENGTH,
@@ -156,15 +169,6 @@ NoteText = Annotated[
     ),
 ]
 
-#: Standard sheet sizes (ISO A-series + ANSI). What documents stores; the
-#: composed artifact's physical extents are resolved geometry-side (design §4.2).
-SheetSize = Literal[
-    "A4", "A3", "A2", "A1", "A0", "ANSI_A", "ANSI_B", "ANSI_C", "ANSI_D"
-]
-
-#: Sheet orientation.
-SheetOrientation = Literal["landscape", "portrait"]
-
 #: Projection convention — third-angle (ISO default) vs first-angle. A SHEET
 #: convention (design §1.2), NOT a projection difference: same projected edges,
 #: different placement.
@@ -204,25 +208,6 @@ DimensionType = Literal["linear", "diameter", "radius", "angular", "hole_callout
 #: a point-to-point linear dimension names an edge + one of its ends, sidestepping
 #: the unshipped bare-vertex signature (topological-naming Open Q 10).
 DimensionEndpoint = Literal["end_a", "end_b"]
-
-
-# --- sheet-space geometry -------------------------------------------------------
-
-
-class ViewScale(BaseModel):
-    """A view's drawing scale as an exact rational ``numerator:denominator``.
-
-    Stored as two integers (design §2.2 ``scale_num``/``scale_den``) so the scale
-    is EXACT — 1:2 is ``1/2``, never a lossy float. A model-mm length maps to
-    ``length * numerator / denominator`` sheet-mm. Both are >= 1.
-    """
-
-    numerator: int = Field(ge=1, description="Scale numerator (1 for 1:N)")
-    denominator: int = Field(ge=1, description="Scale denominator (N for 1:N)")
-
-
-#: The default view scale — full size (1:1).
-DEFAULT_VIEW_SCALE = ViewScale(numerator=1, denominator=1)
 
 
 # --- how a dimension names model geometry (design §3.3) -------------------------
@@ -588,7 +573,7 @@ class DrawingListResponse(BaseModel):
     drawings: list[DrawingResponse]
 
 
-class SheetCreate(SheetReleaseFields):
+class SheetCreate(SheetReleaseFields, SheetScaleField):
     """Add a sheet to a drawing (append at the tip; design §2.2)."""
 
     expected_version: int = Field(
@@ -608,7 +593,7 @@ class SheetCreate(SheetReleaseFields):
     )
 
 
-class SheetUpdate(SheetPartsListUpdate, SheetReleaseUpdate):
+class SheetUpdate(SheetPartsListUpdate, SheetReleaseUpdate, SheetSetupUpdate):
     """Update a sheet's header (design §2.2). At least one field must be provided."""
 
     expected_version: int = Field(
@@ -625,7 +610,7 @@ class SheetUpdate(SheetPartsListUpdate, SheetReleaseUpdate):
     )
 
 
-class SheetResponse(SheetPartsList, SheetReleaseFields):
+class SheetResponse(SheetPartsList, SheetReleaseFields, SheetScaleField):
     """A sheet as stored (design §2.2)."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -688,6 +673,7 @@ class ViewCreate(BaseModel):
         "auto arrangement off the title block. False on every view laid out before "
         "it, so a stored drawing composes as it always did.",
     )
+    aligned: AlignedField = None
     section_params: SectionViewParams | None = Field(
         default=None,
         description="The cutting plane + flip for a `section` view (drawings-"
@@ -712,6 +698,9 @@ class ViewUpdate(BaseModel):
     projection: ViewProjection | None = None
     scale: ViewScale | None = None
     position: SheetPoint | None = None
+    aligned: bool | None = Field(
+        default=None, description="False breaks the view's alignment, true restores it"
+    )
     auto_place: bool | None = Field(
         default=None,
         description="Placement mode (mirrors :class:`SheetViewPlacement`): set False "
@@ -749,6 +738,7 @@ class ViewResponse(BaseModel):
         "auto arrangement off the title block. False on every view laid out before "
         "it, so a stored drawing composes as it always did.",
     )
+    aligned: AlignedField = None
     section_params: SectionViewParams | None = Field(
         default=None,
         description="The section view's cutting plane + flip (drawings-section.md §1); "
@@ -1170,8 +1160,9 @@ class EvaluateDrawingViewsRequest(house.HouseEvaluateInput, PartMassInput):
     view_ids: ViewIdsField = Field(default_factory=list[uuid.UUID])
     scale: ViewScale = Field(
         default=DEFAULT_VIEW_SCALE,
-        description="Drawing scale (rational; 1:1 default) applied to every view",
+        description="Drawing scale of every view that has none in `view_scales`",
     )
+    view_scales: ViewScalesField = Field(default_factory=dict[int, ViewScale])
     dimensions: list[DrawingDimensionInput] = Field(
         default_factory=list["DrawingDimensionInput"],
         max_length=MAX_DRAWING_DIMENSIONS,
@@ -1311,6 +1302,7 @@ class SheetViewPlacement(BaseModel):
         "FINDINGS #6). Additive — an omitted value keeps the auto-layout behaviour "
         "byte-identical.",
     )
+    aligned: AlignedField = None
     clear_title_block: bool = Field(
         default=False,
         description="Set by Lay out on the views it creates: the composer moves that "
@@ -1319,7 +1311,7 @@ class SheetViewPlacement(BaseModel):
     )
 
 
-class SheetLayout(house.HouseLayout, SheetReleaseLayout):
+class SheetLayout(house.HouseLayout, SheetReleaseLayout, SheetScaleField):
     """A sheet's layout for composition — size, orientation, title block, views.
 
     The sheet-side half of a :class:`ComposeDrawingRequest` (drawing-export.md
@@ -1562,6 +1554,12 @@ class ComposedMeasuredDimension(BaseModel):
         default=False,
         description="True: model-true value, foreshortened drawn length (§3.2)",
     )
+    text_anchor: ComposedPoint | None = Field(
+        default=None,
+        **house.ADDITIVE,
+        description="The point `DimensionPlacement.text_offset` is measured from; null "
+        "for a linear dimension whose text sits on its line",
+    )
 
 
 class ComposedDimensionError(BaseModel):
@@ -1604,7 +1602,7 @@ ComposedDimension = Annotated[
 ]
 
 
-class ComposedView(BaseModel):
+class ComposedView(ComposedViewSetup):
     """One placed view on the sheet — its edges, dimensions, caption (design §4.2).
 
     ``failed`` marks a view with no projection (an HLR failure or an absent
@@ -1927,8 +1925,9 @@ class EvaluateAssemblyDrawingViewsRequest(BaseModel):
     )
     scale: ViewScale = Field(
         default=DEFAULT_VIEW_SCALE,
-        description="Drawing scale (rational; 1:1 default) applied to every view",
+        description="Drawing scale of every view that has none in `view_scales`",
     )
+    view_scales: ViewScalesField = Field(default_factory=dict[int, ViewScale])
 
 
 class EvaluateAssemblyDrawingViewsResult(BaseModel):

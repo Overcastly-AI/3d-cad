@@ -77,6 +77,13 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from documents import db
 from documents.bom import BomViews, bom_views, parse_pattern_counts
+from documents.drawing_setup import (
+    adopt_setup,
+    apply_setup,
+    default_unit,
+    is_setup_edit,
+    set_scale,
+)
 from documents.filing import resolve_destination
 from documents.parts import (
     Principal,
@@ -236,30 +243,17 @@ async def _get_annotation_and_sheet(
 
 
 def _ensure_sheet_source(
-    siblings: list[db.View],
-    ref_document_id: uuid.UUID,
-    ref_document_kind: str,
-    scale: ViewScale,
+    siblings: list[db.View], ref_document_id: uuid.UUID, ref_document_kind: str
 ) -> None:
-    """One sheet, one source document, one scale (engineering audit **H2**) → 422.
+    """One sheet, one source document (engineering audit **H2**) → 422.
 
-    **The design decision, stated once here.** A sheet composes from EXACTLY ONE
-    source document at EXACTLY ONE scale: ``ComposeDrawingRequest`` carries a single
-    ``part``/``assembly`` source and a single ``scale``, so the gateway necessarily
-    reduces a sheet to its FIRST view's document + scale
-    (``gateway.drawings._compose_request``). Before this guard the schema permitted
-    a sheet whose views named different parts or different scales, and the export
-    then projected EVERY view from view 0's part at view 0's scale — silently, with
-    the other views' captions intact. A wrong drawing that prints is worse than a
-    refused one, so documents REFUSES the inconsistent write (option (a) of the
-    audit's two): the invariant the whole stack already assumes is now enforced at
-    the only place that can create the violation.
-
-    Per-view sources / per-view scales are a real feature (multi-part detail
-    sheets), not a bug fix: threading them means per-view sources through
-    ``ComposeDrawingRequest`` + geometry, a separate slice (BACKLOG). Until then a
-    caller re-points a sheet by deleting its views (the same rule that already makes
-    re-pointing a view a delete + recreate) or drafts on another sheet.
+    A sheet composes from EXACTLY ONE source document: ``ComposeDrawingRequest``
+    carries a single ``part``/``assembly``, so the gateway reduces a sheet to its
+    FIRST view's document. Before this guard a sheet whose views named different
+    parts exported EVERY view from view 0's part, silently. A wrong drawing that
+    prints is worse than a refused one, so documents REFUSES the inconsistent write:
+    the only place that can create the violation. A caller drafts another part on
+    another sheet. (Each view may have its own SCALE, which prints beside it.)
     """
     if not siblings:
         return
@@ -278,17 +272,6 @@ def _ensure_sheet_source(
                 "sheet_ref_document_kind": source.ref_document_kind,
                 "ref_document_id": str(ref_document_id),
                 "ref_document_kind": ref_document_kind,
-            },
-        )
-    if (scale.numerator, scale.denominator) != (source.scale_num, source.scale_den):
-        raise ValidationApiError(
-            "Every view on a sheet must share one scale: this sheet drafts at "
-            f"{source.scale_num}:{source.scale_den}. Per-view scale is not "
-            "composed in v1.",
-            code="sheet_view_scale_mismatch",
-            details={
-                "sheet_scale": f"{source.scale_num}:{source.scale_den}",
-                "scale": f"{scale.numerator}:{scale.denominator}",
             },
         )
 
@@ -441,6 +424,7 @@ def _view_response(view: db.View) -> ViewResponse:
         position=SheetPointDTO(x_mm=view.pos_x_mm, y_mm=view.pos_y_mm),
         auto_place=view.auto_place,
         clear_title_block=view.clear_title_block,
+        aligned=view.aligned,
         section_params=(
             SectionViewParams.model_validate(view.section_params)
             if view.section_params is not None
@@ -919,6 +903,8 @@ async def create_sheet(
             else None
         ),
         dimension_unit=request.dimension_unit,
+        scale_num=None if request.scale is None else request.scale.numerator,
+        scale_den=None if request.scale is None else request.scale.denominator,
         order_index=position,
     )
     session.add(sheet)
@@ -946,9 +932,7 @@ async def update_sheet(
     """Update a sheet's header (bumps ``doc_version``)."""
     if (
         request.name is None
-        and request.size is None
-        and request.orientation is None
-        and request.projection is None
+        and not is_setup_edit(request)
         and request.title_block is None
         and request.parts_list_structure is None
         and request.revisions is None
@@ -956,9 +940,9 @@ async def update_sheet(
         and "general_tolerance" not in request.model_fields_set
     ):
         raise ValidationApiError(
-            "Provide at least one of name, size, orientation, projection, "
-            "title_block, parts_list_structure, revisions, general_tolerance, or "
-            "dimension_unit.",
+            "Provide at least one of name, size, orientation, projection, scale, "
+            "views, dimension_texts, title_block, parts_list_structure, revisions, "
+            "general_tolerance, or dimension_unit.",
             code="empty_sheet_update",
         )
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
@@ -968,12 +952,10 @@ async def update_sheet(
 
     if request.name is not None:
         sheet.name = request.name
-    if request.size is not None:
-        sheet.size = request.size
-    if request.orientation is not None:
-        sheet.orientation = request.orientation
-    if request.projection is not None:
-        sheet.projection = request.projection
+    if is_setup_edit(request):
+        views = await _sheet_views(session, sheet.id)
+        dimensions = await _by_sheet(session, db.Dimension, [sheet.id])
+        apply_setup(sheet, views, dimensions[sheet.id], request)
     if request.title_block is not None:
         sheet.title_block = request.title_block.model_dump(mode="json")
     if request.parts_list_structure is not None:
@@ -1054,11 +1036,13 @@ async def create_view(
 
     Also enforces the SHEET-consistency invariant (design §2.2 "one sheet, one
     source"; engineering audit H2): every view of a sheet must reference the SAME
-    document at the SAME scale, because composition threads exactly one source +
-    one scale per sheet (``ComposeDrawingRequest``). A mismatch is a typed
-    ``sheet_source_document_mismatch`` / ``sheet_view_scale_mismatch`` 422 —
-    the alternative was silently projecting every view from the first view's part
-    at the first view's scale, i.e. a wrong drawing a shop would cut from.
+    document, because composition threads exactly one source per sheet
+    (``ComposeDrawingRequest``). A mismatch is a typed
+    ``sheet_source_document_mismatch`` 422 — the alternative was silently projecting
+    every view from the first view's part, i.e. a wrong drawing a shop would cut from.
+
+    The first view of a sheet settles what the sheet starts with: its scale, and
+    inches when the document is modelled in them.
     """
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, request.expected_version)
@@ -1090,10 +1074,22 @@ async def create_view(
             code="view_limit_exceeded",
             details={"max_views": MAX_DRAWING_VIEWS},
         )
-    _ensure_sheet_source(
-        siblings, request.ref_document_id, request.ref_document_kind, request.scale
-    )
+    _ensure_sheet_source(siblings, request.ref_document_id, request.ref_document_kind)
     _ensure_unique_projection(siblings, request.projection)
+    if sheet.scale_num is None:
+        # The first view's scale, before one of another scale joins it.
+        sheet.scale_num, sheet.scale_den = (
+            (siblings[0].scale_num, siblings[0].scale_den)
+            if siblings
+            else (request.scale.numerator, request.scale.denominator)
+        )
+    if not siblings and sheet.dimension_unit is None:
+        sheet.dimension_unit = await default_unit(
+            session,
+            request.ref_document_id,
+            request.ref_document_kind,
+            request.projection,
+        )
     view = db.View(
         id=uuid.uuid4(),
         sheet_id=sheet.id,
@@ -1107,6 +1103,7 @@ async def create_view(
         pos_y_mm=request.position.y_mm,
         auto_place=request.auto_place,
         clear_title_block=request.clear_title_block,
+        aligned=(request.auto_place if request.aligned is None else request.aligned),
         section_params=_with_letter(request.section_params, taken),
         order_index=position,
     )
@@ -1149,15 +1146,17 @@ async def update_view(
         and request.scale is None
         and request.position is None
         and request.auto_place is None
+        and request.aligned is None
     ):
         raise ValidationApiError(
-            "Provide at least one of projection, scale, position, or auto_place.",
+            "Provide at least one of projection, scale, position, auto_place, or "
+            "aligned.",
             code="empty_view_update",
         )
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     _ensure_fresh(drawing, request.expected_version)
     await _store_section_letters(session, drawing)
-    view, _sheet = await _get_view_and_sheet(session, drawing, view_id)
+    view, sheet = await _get_view_and_sheet(session, drawing, view_id)
 
     if request.projection is not None and request.projection != view.projection:
         # H3: re-projecting onto a projection the sheet already carries would
@@ -1166,34 +1165,20 @@ async def update_view(
             await _sheet_views(session, view.sheet_id), request.projection, view.id
         )
 
-    if request.scale is not None and (
-        request.scale.numerator,
-        request.scale.denominator,
-    ) != (view.scale_num, view.scale_den):
-        # The H2 invariant on the UPDATE path: re-scaling ONE view of a
-        # multi-view sheet would compose every view at view 0's scale (see
-        # `_ensure_sheet_source`), so a divergent re-scale is refused. Re-scaling
-        # a single-view sheet, or a sheet re-scaled view-by-view to a value it
-        # already shares, stays legal.
-        siblings = [
-            other
-            for other in await _sheet_views(session, view.sheet_id)
-            if other.id != view.id
-        ]
-        _ensure_sheet_source(
-            siblings, view.ref_document_id, view.ref_document_kind, request.scale
-        )
+    # Every update here re-scales, moves or re-frames a view: a layout edit.
+    adopt_setup(sheet, await _sheet_views(session, sheet.id))
 
     if request.projection is not None:
         view.projection = request.projection
     if request.scale is not None:
-        view.scale_num = request.scale.numerator
-        view.scale_den = request.scale.denominator
+        set_scale(view, request.scale)
     if request.position is not None:
         view.pos_x_mm = request.position.x_mm
         view.pos_y_mm = request.position.y_mm
     if request.auto_place is not None:
         view.auto_place = request.auto_place
+    if request.aligned is not None:
+        view.aligned = request.aligned
 
     drawing.doc_version += 1
     await session.commit()

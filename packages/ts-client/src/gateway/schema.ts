@@ -961,6 +961,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/drawings/{drawing_id}/sheet/fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fit Drawing Sheet
+         * @description The sheet size, and the standard scale, at which the sheet's views fit.
+         *
+         *     Changes nothing: the user takes one of the two with a sheet update, or neither.
+         */
+        post: operations["fit_drawing_sheet_api_v1_drawings__drawing_id__sheet_fit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/drawings/{drawing_id}/sheets": {
         parameters: {
             query?: never;
@@ -4702,6 +4724,8 @@ export interface components {
             lines: components["schemas"]["ComposedDimLine"][];
             /** @description The stamped value */
             text: components["schemas"]["ComposedDimText"];
+            /** @description The point `DimensionPlacement.text_offset` is measured from; null for a linear dimension whose text sits on its line */
+            text_anchor?: components["schemas"]["ComposedPoint"] | null;
         };
         /**
          * ComposedNote
@@ -5097,6 +5121,11 @@ export interface components {
          *     typed reason to carry).
          */
         ComposedView: {
+            /**
+             * Aligned Axis
+             * @description The sheet axis on which the view is held in line with the view it projects from; null = it can be moved freely
+             */
+            aligned_axis?: ("x" | "y") | null;
             /** @description View-centre in SVG space */
             anchor: components["schemas"]["ComposedPoint"];
             /**
@@ -5136,6 +5165,11 @@ export interface components {
              * @enum {string}
              */
             projection: "front" | "top" | "right" | "iso" | "flat_pattern" | "section" | "plan" | "elevation_front" | "elevation_back" | "elevation_left" | "elevation_right" | "materials";
+            /**
+             * Scale Label
+             * @description The view's scale ('1:2') when it is not the sheet's; it is printed in the caption
+             */
+            scale_label?: string | null;
             /**
              * Section Lines
              * @description Cutting lines of the sheet's sections drawn on this view
@@ -6346,6 +6380,8 @@ export interface components {
              * @default 0
              */
             offset_mm: number;
+            /** @description Where the text sits from what it measures: millimetres of paper (x right, y down) from the circle's centre, from an angle's corner, or from where a linear value sits by itself. It follows the view when the view moves or changes scale, and wins over `text_pos`, which is a fixed point of the sheet. */
+            text_offset?: components["schemas"]["SheetPoint"] | null;
             /** @description Optional text-position override (sheet mm) */
             text_pos?: components["schemas"]["SheetPoint"] | null;
         };
@@ -6406,6 +6442,19 @@ export interface components {
              * Format: uuid
              */
             view_id: string;
+        };
+        /**
+         * DimensionTextEdit
+         * @description Attach a dimension's hand-placed text to what it measures.
+         */
+        DimensionTextEdit: {
+            /**
+             * Dimension Id
+             * Format: uuid
+             */
+            dimension_id: string;
+            /** @description `DimensionPlacement.text_offset`; replaces its `text_pos` */
+            text_offset: components["schemas"]["SheetPoint"];
         };
         /**
          * DimensionUpdate
@@ -7651,7 +7700,7 @@ export interface components {
             /** @description What the drawn part's bodies are made of; geometry returns the material's name and the measured mass. Null = not asked for. */
             part_materials?: components["schemas"]["MaterialAssignment"] | null;
             /**
-             * @description Drawing scale (rational; 1:1 default) applied to every view
+             * @description Drawing scale of every view that has none in `view_scales`
              * @default {
              *       "denominator": 1,
              *       "numerator": 1
@@ -7675,6 +7724,13 @@ export interface components {
              * @description The stored ids of `views`, in the same order; each result echoes its own as `view_id`. Empty: the projection alone names a view.
              */
             view_ids?: string[];
+            /**
+             * View Scales
+             * @description The scale of each view that has its own, keyed by its index in `views`; every other view is drawn at `scale`.
+             */
+            view_scales?: {
+                [key: string]: components["schemas"]["ViewScale"];
+            };
             /**
              * Views
              * @description The views to project, in request order; bounded by MAX_DRAWING_VIEWS (work bound, audit G2 — HLR runs per view).
@@ -14774,6 +14830,8 @@ export interface components {
              * @description Revision table rows, oldest first; empty = no table
              */
             revisions?: components["schemas"]["Revision"][];
+            /** @description The sheet's scale, printed in the title block; a view at another scale prints its own beside its name. Null (a sheet stored before it had one): the first view's. */
+            scale?: components["schemas"]["ViewScale"] | null;
             /**
              * Size
              * @description Sheet size (ISO / ANSI)
@@ -14783,6 +14841,38 @@ export interface components {
             size: "A4" | "A3" | "A2" | "A1" | "A0" | "ANSI_A" | "ANSI_B" | "ANSI_C" | "ANSI_D";
             /** @description Free-text title block (design §9 q6) */
             title_block?: components["schemas"]["TitleBlock"] | null;
+        };
+        /**
+         * SheetFitOption
+         * @description A sheet setup on which nothing overlaps and nothing leaves the border.
+         */
+        SheetFitOption: {
+            /**
+             * Relayout
+             * @description True when the views only fit after Lay out places them again; false when they keep the places they have
+             */
+            relayout: boolean;
+            scale: components["schemas"]["ViewScale"];
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "A4" | "A3" | "A2" | "A1" | "A0" | "ANSI_A" | "ANSI_B" | "ANSI_C" | "ANSI_D";
+        };
+        /**
+         * SheetFitResult
+         * @description The two ways to make a sheet's views fit; the user picks one.
+         */
+        SheetFitResult: {
+            /** @description Largest standard scale on the sheet it has; null when none fits */
+            by_scale: components["schemas"]["SheetFitOption"] | null;
+            /** @description Smallest sheet at the scale it has; null when none is big enough */
+            by_size: components["schemas"]["SheetFitOption"] | null;
+            /**
+             * Fits
+             * @description True when the sheet as it is has no layout issue
+             */
+            fits: boolean;
         };
         /**
          * SheetGood
@@ -15279,6 +15369,8 @@ export interface components {
              * @description Revision table rows, oldest first; empty = no table
              */
             revisions?: components["schemas"]["Revision"][];
+            /** @description The sheet's scale, printed in the title block; a view at another scale prints its own beside its name. Null (a sheet stored before it had one): the first view's. */
+            scale?: components["schemas"]["ViewScale"] | null;
             /**
              * Size
              * @enum {string}
@@ -15318,6 +15410,11 @@ export interface components {
          */
         SheetUpdate: {
             /**
+             * Dimension Texts
+             * @description Hand-placed dimension texts to attach to their geometry, so they follow it
+             */
+            dimension_texts?: components["schemas"]["DimensionTextEdit"][] | null;
+            /**
              * Dimension Unit
              * @description The unit dimensions print in; omitted leaves it
              */
@@ -15348,10 +15445,17 @@ export interface components {
              * @description Replacement revision rows, all of them (empty removes the table; omitted leaves it)
              */
             revisions?: components["schemas"]["Revision"][] | null;
+            /** @description The sheet's scale. Every view drawn at the old one follows; a view with its own scale keeps it. */
+            scale?: components["schemas"]["ViewScale"] | null;
             /** Size */
             size?: ("A4" | "A3" | "A2" | "A1" | "A0" | "ANSI_A" | "ANSI_B" | "ANSI_C" | "ANSI_D") | null;
             /** @description Replacement title block (None leaves it unchanged; clear via an empty TitleBlock) */
             title_block?: components["schemas"]["TitleBlock"] | null;
+            /**
+             * Views
+             * @description Views to move, re-scale, align or free in the same edit, applied after the sheet's own size and scale
+             */
+            views?: components["schemas"]["ViewEdit"][] | null;
         };
         /**
          * ShellFeature
@@ -17328,6 +17432,11 @@ export interface components {
          */
         ViewCreate: {
             /**
+             * Aligned
+             * @description True: the view stays in line with the view it projects from (top and right with front, a section with its cutting line) and moves only away from or towards it. False: the user broke the alignment. Null: placed before alignment existed, so it stays exactly where it was.
+             */
+            aligned?: boolean | null;
+            /**
              * Auto Place
              * @description Placement mode (drawing-export.md §4.2, mirrors :class:`SheetViewPlacement`): True (default) = the composer DERIVES the anchor (bounds-aware auto-layout), so `position` rides along for persistence but does not drive anchoring; False = the composer HONORS `position` verbatim (the drag-to-place seam). Additive — an omitted value keeps the auto-layout behaviour byte-identical.
              * @default true
@@ -17377,6 +17486,27 @@ export interface components {
             section_params?: components["schemas"]["SectionViewParams"] | null;
         };
         /**
+         * ViewEdit
+         * @description One view's part of a sheet edit; an omitted field is left as it is.
+         */
+        ViewEdit: {
+            /**
+             * Aligned
+             * @description False breaks the view's alignment, true restores it
+             */
+            aligned?: boolean | null;
+            /** Auto Place */
+            auto_place?: boolean | null;
+            position?: components["schemas"]["SheetPoint"] | null;
+            /** @description The view's own scale */
+            scale?: components["schemas"]["ViewScale"] | null;
+            /**
+             * View Id
+             * Format: uuid
+             */
+            view_id: string;
+        };
+        /**
          * ViewMutationResponse
          * @description Result of a single-view mutation: the view + the new version.
          */
@@ -17390,6 +17520,11 @@ export interface components {
          * @description A view as stored (design §2.2).
          */
         ViewResponse: {
+            /**
+             * Aligned
+             * @description True: the view stays in line with the view it projects from (top and right with front, a section with its cutting line) and moves only away from or towards it. False: the user broke the alignment. Null: placed before alignment existed, so it stays exactly where it was.
+             */
+            aligned?: boolean | null;
             /**
              * Auto Place
              * @description Placement mode (mirrors :class:`SheetViewPlacement`): True (default) = the composer auto-places (bounds-aware); False = a persisted drag-to-place position the composer honors verbatim. Survives reload — the compose/export path threads it into `SheetViewPlacement.auto_place`.
@@ -17481,6 +17616,11 @@ export interface components {
          *     dimensions resolve against) — that is a delete + recreate.
          */
         ViewUpdate: {
+            /**
+             * Aligned
+             * @description False breaks the view's alignment, true restores it
+             */
+            aligned?: boolean | null;
             /**
              * Auto Place
              * @description Placement mode (mirrors :class:`SheetViewPlacement`): set False to PERSIST a dragged position so the composer honors `position` verbatim (the drag-to-place seam — typically sent alongside `position`); set True to return the view to bounds-aware auto-layout. Null (default) leaves the mode unchanged. At least one of the update fields must be provided.
@@ -19154,6 +19294,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComposedSheet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fit_drawing_sheet_api_v1_drawings__drawing_id__sheet_fit_post: {
+        parameters: {
+            query?: {
+                /** @description Which sheet to fit; omit for the first (as `/sheet`) */
+                sheet?: string | null;
+            };
+            header?: never;
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetFitResult"];
                 };
             };
             /** @description Validation Error */

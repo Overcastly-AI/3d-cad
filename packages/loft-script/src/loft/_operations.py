@@ -507,6 +507,16 @@ POST_DRAWINGS_DRAWING_ID_SHEET: Final = Operation(
     required_query=(),
 )
 
+POST_DRAWINGS_DRAWING_ID_SHEET_FIT: Final = Operation(
+    operation_id="fit_drawing_sheet_api_v1_drawings__drawing_id__sheet_fit_post",
+    method="POST",
+    path="/api/v1/drawings/{drawing_id}/sheet/fit",
+    request_model=None,
+    response_model="SheetFitResult",
+    path_params=("drawing_id",),
+    required_query=(),
+)
+
 POST_DRAWINGS_DRAWING_ID_SHEETS: Final = Operation(
     operation_id="create_sheet_api_v1_drawings__drawing_id__sheets_post",
     method="POST",
@@ -1321,6 +1331,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "get_drawing_materials_csv_api_v1_drawings__drawing_id__materials_csv_get": GET_DRAWINGS_DRAWING_ID_MATERIALS_CSV,
         "move_drawing_api_v1_drawings__drawing_id__move_post": POST_DRAWINGS_DRAWING_ID_MOVE,
         "compose_drawing_sheet_api_v1_drawings__drawing_id__sheet_post": POST_DRAWINGS_DRAWING_ID_SHEET,
+        "fit_drawing_sheet_api_v1_drawings__drawing_id__sheet_fit_post": POST_DRAWINGS_DRAWING_ID_SHEET_FIT,
         "create_sheet_api_v1_drawings__drawing_id__sheets_post": POST_DRAWINGS_DRAWING_ID_SHEETS,
         "delete_sheet_api_v1_drawings__drawing_id__sheets__sheet_id__delete": DELETE_DRAWINGS_DRAWING_ID_SHEETS_SHEET_ID,
         "update_sheet_api_v1_drawings__drawing_id__sheets__sheet_id__patch": PATCH_DRAWINGS_DRAWING_ID_SHEETS_SHEET_ID,
