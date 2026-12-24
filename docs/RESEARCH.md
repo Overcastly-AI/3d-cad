@@ -4845,6 +4845,34 @@ Code: `geometry.kernel.rib`.
   and after: 15 lines 23 s and 1.9 s, 25 lines 135 s and 3.5 s, 50 lines over
   20 min (stopped) and 27 s. One rib takes at most 40 lines (12 s), well inside
   the gateway's 90 s.
+- **Draft** (RIB-DRAFT). Both programs lean both flanks, thin at the line and
+  thick at the foot, and ask where the thickness holds: SolidWorks *At Sketch
+  Plane / At Wall Interface*, Fusion *Start: From Top / From Bottom*. Loft has
+  `draft_angle_deg` (0 to 30) and `thickness_at` `top` (default) or `base`. A
+  draft of 0 takes the old code, byte for byte.
+  - A web drafts along the sketch normal, a rib square to its line's chord, as
+    SolidWorks does for its reference contour. A bent or curved rib is as thick
+    as asked at its line's highest point and widens evenly below, so each flank
+    stays one plane. Fusion also lets the user pick another pull direction for a
+    rib; Loft does not yet.
+  - `base` is the deepest point the undrafted rib of that thickness reaches. The
+    drafted rib lies inside that one, so nothing is thicker than asked (the sink
+    mark a moulder gives a base thickness to avoid). It only sets the top's
+    thickness: the line stays on the top face, and `one_side` stays on its side.
+  - A web's slab is a polyhedron, or a trapezoid turned about an arc's centre; a
+    rib's is the plain slab cut to a wedge (`kernel.rib_draft`). Nothing is
+    lofted. At each depth the section is that of a plain web as wide, which is
+    also how the tests get their volumes. A one-sided corner needs a mitre on
+    its bare side too, a pyramid with its tip on the line.
+  - Where lines land is decided at the top. A foot that would pass a boss or a
+    web its top stops at is refused, or stopped by that web's own run-on.
+  - Refusals: `rib_draft_too_steep` (no top left, or an arc or a short line
+    folds over inside), and `rib_opening` when the foot is wider than what it
+    lands on. Past 10 degrees a web takes 25 lines.
+  - Cost, 40 lines: 12 s of CPU plain, 16 s at 3 degrees, 19 s at 10; 25 lines
+    at 30 degrees 12 s.
+  - Goldens: `web-tee-draft2-tray-100x60x30-t2`,
+    `rib-gusset-one-side-draft1.5-base3-bracket-40x20x40` (closed forms).
 - **Which way it grows** is read from the geometry, never from the order the
   line was drawn in: a chain is taken towards sketch +x (+y when upright), a
   rib grows to its right (sketch -y for a level line), a web against the

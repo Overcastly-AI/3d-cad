@@ -382,7 +382,8 @@ One line each. The founder triages weekly; most are closed without work.
 - DIALOG-KEYS-HOLE-ROW: `feature-dialog-keys.spec.ts:151` misses its 5 s wait for the new Hole row on a loaded box, before and after the blend preview.
 - FILLET-RULES-FACE-PLANAR: a rule side takes planar faces only (the shared face-pick overlay); a cylindrical boss wall must be named through its feature.
 - FILLET-RULES-TANGENT-OFF: "Tangent chain" off cannot stop OCCT's own propagation along G1 edges (kink < 0.1 rad), so the preview shows those chained edges in the hover brass; a truly unchained blend needs a split edge.
-- RIB-DRAFT: Rib and Web have no draft angle (Fusion and SolidWorks offer one); a drafted slab needs a taper that survives mitred corners and curved lines. Draft the rib's faces afterwards. Likely the next step.
+- RIB-DRAFT-PULL: a drafted Rib widens square to its line; Fusion also lets you pick the pull direction (a sloped gusset in a mould that opens upward).
+- RIB-FOOT-FILLET: Fusion's Rib and Web dialogs also take a fillet radius for the foot; in Loft that is a rule fillet afterwards.
 - RIB-WEB-SPLINE: a Web refuses a spline line (`rib_line_unsupported`); its offset sides are not exact. A Rib takes one.
 - RIB-CURVE-PICK: a rib uses every line of its sketch; Fusion lets you pick some of them.
 - RIB-ACTIVE-BODY: a rib joins the active body only, not a chosen one.
