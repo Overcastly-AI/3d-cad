@@ -9,7 +9,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { fetchPartOverlay } from "../../api/measure";
+import { bodyOverlayQuery } from "./bodyOverlay";
 import type { OverlayFace, PlanarFaceSignature } from "../../api/parts";
 import type { ShapeProperties } from "../../api/tessellate";
 import { useSessionStore } from "../../auth/session";
@@ -33,6 +33,8 @@ interface SectionViewParams {
   partId: string;
   treeVersion: number | undefined;
   meshGlbId: string | null;
+  /** The feature whose input body is drawn, or null for the tip. */
+  drawnBeforeId: string | null;
   hasBody: boolean;
   datums: readonly DatumPlaneOption[];
   bodyProperties: ShapeProperties | null;
@@ -42,6 +44,7 @@ export function useSectionView({
   partId,
   treeVersion,
   meshGlbId,
+  drawnBeforeId,
   hasBody,
   datums,
   bodyProperties,
@@ -118,11 +121,8 @@ export function useSectionView({
   // request every pick shares (one cache entry, faces match the mesh).
   const [pickingFace, setPickingFace] = useState(false);
   const facesQuery = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
+    ...bodyOverlayQuery(partId, treeVersion, meshGlbId, drawnBeforeId),
     enabled: active && pickingFace && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
   });
   const pickableFaces =
     active && pickingFace ? (facesQuery.data?.faces ?? null) : null;

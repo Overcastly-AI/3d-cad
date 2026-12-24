@@ -1047,3 +1047,5 @@ One line each. The founder triages weekly; most are closed without work.
 - SEAM-NUMBERS: edge labels ("Edge 14") use the kernel's numbering, which holds the hidden seams, so numbers can skip.
 - SHELL-SEALED-BYTES: a Shell with no opened face is not byte-reproducible on some bodies: the same sound tree, built twice, differs in the last digits of volume and in the mesh and STEP bytes (seeds 100 and 111 of `test_failed_feature_dependents.py`; older than RESEARCH §39).
 - After a failed body feature in a part of several bodies, a cut of "all" bodies leaves the active body in doubt, so later joins, cuts and shells wait until a feature picks its body.
+- EDIT-FIRST-BODY: editing the feature that makes the first body (or anything before it) still draws the finished part, since no body comes before it; nothing on it can be picked. Fusion shows an empty scene with the preview.
+- SKETCH-REPLANE: a saved sketch cannot be moved to another plane or face; its plane is set when it is made.

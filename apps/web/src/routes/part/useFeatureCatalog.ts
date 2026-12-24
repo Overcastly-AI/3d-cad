@@ -105,9 +105,10 @@ export function useFeatureCatalog({
   // and a stored rename wins, as Fusion's browser names every body.
   const { catalog } = usePluginCatalog();
   const renames = part.data?.body_names;
+  const bodyNaming = useMemo(() => ({ catalog, renames }), [catalog, renames]);
   const bodies = useMemo(
-    () => partBodies(features, evaluatedBodies, { catalog, renames }),
-    [features, evaluatedBodies, catalog, renames],
+    () => partBodies(features, evaluatedBodies, bodyNaming),
+    [features, evaluatedBodies, bodyNaming],
   );
   // Per-body lump count from the evaluate wire (§MB-4c): a disjoint-union /
   // multi-solid-import body reports `lumps > 1`, which the Bodies panel flags.
@@ -214,6 +215,7 @@ export function useFeatureCatalog({
     closedProfiles,
     nextStep,
     bodies,
+    bodyNaming,
     lumpsByFeature,
     cutBodiesByFeature,
     smDefaults,

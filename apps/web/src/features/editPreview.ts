@@ -1,9 +1,11 @@
 /**
  * EDIT FEATURE SHOWS THE INPUT BODY (FILLET-EDIT-REPICK), as Fusion 360's Edit
- * Feature does: while a fillet, chamfer, shell, draft or rib is being edited, the
- * viewport shows the body the feature is BUILT ON, which is the body its picks
- * live on, and the timeline shows its stop just before the feature. At the tip
- * the edges a fillet rounded are gone, so its picks had nothing to sit on.
+ * Feature and SolidWorks' both do: while a feature is being edited, the viewport
+ * shows the body the feature is BUILT ON, which is the body its picks live on,
+ * and the timeline shows its stop just before the feature. At the tip the edges
+ * a fillet rounded are gone, and the top face may belong to a LATER boss: a hole
+ * re-picked onto that one names a face that does not exist at its own step, so
+ * the repair never took. So every kind of edit does it, not a list of them.
  *
  * This is a VIEW, never a write. The first cut moved the persisted rollback
  * bar, and a reload, crash or closed tab mid-edit then left the part rolled
@@ -16,16 +18,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { evaluatePart, type FeatureTreeResponse } from "../api/parts";
-
-/** The editors whose Edit shows the body the feature is built on. */
-export const PREVIEW_BEFORE_KINDS: ReadonlySet<string> = new Set([
-  "fillet",
-  "chamfer",
-  "shell",
-  "draft",
-  "rib",
-]);
+import {
+  evaluatePart,
+  type EvaluateTreeResult,
+  type FeatureTreeResponse,
+} from "../api/parts";
 
 /**
  * Where the timeline's stop reads while `featureId` is edited: the feature
@@ -83,37 +80,66 @@ export function editPreviewKey(
 
 /** What `useEditPreview` needs to know about the open editor. */
 export interface PreviewedEditor {
+  /** The editor's kind, or "sketch" for a saved sketch open in the sketcher. */
   kind: string;
   mode: "create" | "edit";
   featureId?: string;
 }
 
+/**
+ * The body an open editor's picks come from.
+ *
+ * - `tip`: nothing is being edited, so the whole part.
+ * - `loading`: the body before the feature is on its way. Nothing is offered:
+ *   the body still on screen is the tip.
+ * - `ready`: the body before the feature is the one drawn.
+ * - `none`: no body comes before the feature. The tip stays drawn and nothing
+ *   on it may be picked.
+ * - `failed`: the body before the feature could not be read.
+ */
+export type PickBodyState = "tip" | "loading" | "ready" | "none" | "failed";
+
 export interface EditPreview {
   /** The input body's mesh while an edit previews it, else null. */
   inputMeshGlbId: string | null;
+  /** The input body's evaluation while an edit previews it, else null. */
+  input: EvaluateTreeResult | null;
   /** The tree as the timeline shows it (the stored tree when not previewing). */
   displayTree: FeatureTreeResponse | undefined;
+  /** The feature whose input body is DRAWN, or null when the tip is. */
+  drawnBeforeId: string | null;
+  pickBody: PickBodyState;
+}
+
+/**
+ * The feature whose input body an open editor asks for, or null. A sketch with
+ * nothing after it asks for none: the tip IS the body before it, and the
+ * sketcher saves on every change.
+ */
+export function editedFeatureId(
+  features: FeatureTreeResponse["features"],
+  editor: PreviewedEditor | null,
+): string | null {
+  if (editor === null || editor.mode !== "edit") return null;
+  const id = editor.featureId;
+  if (id === undefined) return null;
+  if (editor.kind === "sketch" && features.at(-1)?.id === id) return null;
+  return id;
 }
 
 /**
  * The read-only input-body evaluation for an open Edit, and the timeline's
  * display of it. Keyed under `["evaluate", partId]`, so every invalidation of
  * the part's evaluation (a write, an evicted mesh) refreshes it too. Until it
- * lands, or if it fails, the tip stays on screen and the timeline reads the
- * stored stop.
+ * lands, or if it fails, the tip stays on screen, the timeline reads the
+ * stored stop, and `pickBody` says nothing may be picked.
  */
 export function useEditPreview(
   partId: string,
   tree: FeatureTreeResponse | undefined,
   editor: PreviewedEditor | null,
 ): EditPreview {
-  const featureId =
-    editor !== null &&
-    editor.mode === "edit" &&
-    editor.featureId !== undefined &&
-    PREVIEW_BEFORE_KINDS.has(editor.kind)
-      ? editor.featureId
-      : null;
+  const featureId = editedFeatureId(tree?.features ?? [], editor);
   const stop =
     featureId === null || tree === undefined
       ? undefined
@@ -126,9 +152,18 @@ export function useEditPreview(
     enabled: previewed !== null,
     staleTime: Infinity,
     retry: false,
+    // The sketcher saves on every change, and each save is a new version: hold
+    // the SAME feature's input body meanwhile, or the tip would flash back.
+    placeholderData: (previous, query) => {
+      const key = query?.queryKey;
+      const scope = key?.[3] as { before: string | null } | undefined;
+      return key?.[1] === partId && scope?.before === previewed
+        ? previous
+        : undefined;
+    },
   });
-  const inputMeshGlbId =
-    previewed !== null ? (inputBody.data?.mesh_glb_id ?? null) : null;
+  const input = previewed !== null ? (inputBody.data ?? null) : null;
+  const inputMeshGlbId = input?.mesh_glb_id ?? null;
   const displayTree = useMemo(
     () =>
       inputMeshGlbId !== null && stop !== undefined && tree !== undefined
@@ -136,5 +171,18 @@ export function useEditPreview(
         : tree,
     [inputMeshGlbId, stop, tree],
   );
-  return { inputMeshGlbId, displayTree };
+  let pickBody: PickBodyState = "ready";
+  if (featureId === null) pickBody = "tip";
+  else if (tree === undefined) pickBody = "loading";
+  else if (previewed === null) pickBody = "none";
+  else if (inputBody.isError) pickBody = "failed";
+  else if (input === null || inputBody.isPlaceholderData) pickBody = "loading";
+  else if (inputMeshGlbId === null) pickBody = "none";
+  return {
+    inputMeshGlbId,
+    input,
+    displayTree,
+    drawnBeforeId: inputMeshGlbId === null ? null : previewed,
+    pickBody,
+  };
 }

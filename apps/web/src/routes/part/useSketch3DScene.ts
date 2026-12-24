@@ -6,7 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { fetchPartOverlay } from "../../api/measure";
+import { bodyOverlayQuery } from "./bodyOverlay";
 import type { FeatureResponse } from "../../api/parts";
 import { sketch3DLayers, solvedSketch3DMap } from "../../features/sketch3d";
 import {
@@ -24,7 +24,9 @@ export function useSketch3DScene({
   solved,
   treeVersion,
   meshGlbId,
-  bodyFeatureId,
+  drawnBeforeId,
+  picksReady,
+  anchorFeatureId,
 }: {
   partId: string;
   features: readonly FeatureResponse[];
@@ -33,7 +35,12 @@ export function useSketch3DScene({
   solved: readonly SolvedSketchLayer[];
   treeVersion: number | undefined;
   meshGlbId: string | null;
-  bodyFeatureId: string | null;
+  /** The feature whose input body is drawn, or null for the tip. */
+  drawnBeforeId: string | null;
+  /** The body picks come from is the one drawn (`usePickOverlays`). */
+  picksReady: boolean;
+  /** The last body-affecting feature before the sketch: a vertex's anchor. */
+  anchorFeatureId: string | null;
 }) {
   const editing = editor?.kind === "sketch3d";
   const solved3d = useMemo(() => solvedSketch3DMap(results), [results]);
@@ -42,13 +49,10 @@ export function useSketch3DScene({
     [features, solved3d],
   );
   const overlay = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
-    enabled: editing && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
+    ...bodyOverlayQuery(partId, treeVersion, meshGlbId, drawnBeforeId),
+    enabled: editing && picksReady,
   });
-  const edges = overlay.data?.edges ?? null;
+  const edges = picksReady ? (overlay.data?.edges ?? null) : null;
   const targets = useMemo(() => {
     if (!editing) return [];
     // Only what comes BEFORE the sketch can be referenced (a later feature
@@ -70,9 +74,9 @@ export function useSketch3DScene({
     return snapTargets({
       flat,
       sketches3d: layers.filter((layer) => names.has(layer.featureId)),
-      edges: editor.featureId === undefined ? edges : null,
-      anchorId: bodyFeatureId,
+      edges,
+      anchorId: anchorFeatureId,
     });
-  }, [editing, editor, features, solved, layers, edges, bodyFeatureId]);
+  }, [editing, editor, features, solved, layers, edges, anchorFeatureId]);
   return { layers, targets };
 }

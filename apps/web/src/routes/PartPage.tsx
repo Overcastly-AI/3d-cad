@@ -41,6 +41,8 @@ import {
 import { InspectorRail, FeatureTreeRail } from "./part/PartSidePanels";
 import { PartViewportLayers } from "./part/PartViewportLayers";
 import { useSketch3DScene } from "./part/useSketch3DScene";
+import { layersBefore } from "../features/editCatalog";
+import { LaterFeaturesNote } from "./part/LaterFeaturesNote";
 import { Sketch3DSceneLayer } from "../viewport/Sketch3DLayer";
 import { FeatureEditorSeat } from "./part/FeatureEditorSeat";
 import { PartCommandBand } from "./part/PartCommandBand";
@@ -131,13 +133,21 @@ export function PartPage() {
     treeVersion,
     evaluation,
   } = partDocument;
-  const partBody = usePartBody({ partId, queryClient, tree, evaluation });
+  const partBody = usePartBody({
+    partId,
+    queryClient,
+    mode,
+    tree,
+    evaluation,
+  });
   const {
     meshGlbId,
     bodyProperties,
     editor,
     setEditorState,
     displayTree,
+    drawnBeforeId,
+    pickBody,
     viewMeshGlbId,
     body,
     regenerating,
@@ -371,6 +381,8 @@ export function PartPage() {
     meshGlbId,
     editor,
     displayTree,
+    drawnBeforeId,
+    pickBody,
     hasBody,
     hasPickTargets,
     facePicking,
@@ -403,8 +415,19 @@ export function PartPage() {
     solved,
     treeVersion,
     meshGlbId,
-    bodyFeatureId,
+    drawnBeforeId,
+    picksReady: pickOverlays.picksReady,
+    anchorFeatureId: pickAnchorFeatureId,
   });
+  // Sketches after the feature being edited are hidden with the body they made.
+  const drawnSketches = useMemo(
+    () => layersBefore(solved, displayTree, drawnBeforeId),
+    [solved, displayTree, drawnBeforeId],
+  );
+  const drawnSketches3d = useMemo(
+    () => layersBefore(sketch3dScene.layers, displayTree, drawnBeforeId),
+    [sketch3dScene.layers, displayTree, drawnBeforeId],
+  );
   const inContext = useInContext({
     partId,
     treeVersion,
@@ -764,6 +787,8 @@ export function PartPage() {
     treeVersion,
     editor,
     meshGlbId,
+    drawnBeforeId,
+    pickBody,
     pickAnchorFeatureId,
     scopedFeatureIds,
   });
@@ -856,6 +881,7 @@ export function PartPage() {
     partId,
     treeVersion,
     meshGlbId,
+    drawnBeforeId,
     hasBody,
     datums: featureCatalog.datumPlaneOptions,
     bodyProperties,
@@ -1227,6 +1253,10 @@ export function PartPage() {
                     SAME seat the feature editors do, so they dock the same way
                     — otherwise FB-7 would have been fixed for one surface and
                     left standing on four. */}
+                  <LaterFeaturesNote
+                    tree={displayTree}
+                    editedFeatureId={drawnBeforeId}
+                  />
                   <BodyNotices
                     partBody={partBody}
                     rebuildNotices={rebuildNotices}
@@ -1239,12 +1269,12 @@ export function PartPage() {
               }
             >
               <SketchScene
-                solved={solved}
+                solved={drawnSketches}
                 facePicking={facePicking}
                 datumPlanes={drawnDatumPlanes}
               />
               <Sketch3DSceneLayer
-                layers={sketch3dScene.layers}
+                layers={drawnSketches3d}
                 targets={sketch3dScene.targets}
               />
               <InContextLayer session={inContext} drawing={mode === "draw"} />

@@ -9,18 +9,23 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fetchBodyMesh, MeshNotFoundError } from "../../api/mesh";
-import { useEditPreview } from "../../features/editPreview";
+import {
+  type PreviewedEditor,
+  useEditPreview,
+} from "../../features/editPreview";
+import { useSketchStore } from "../../sketch/store";
 import { type OpenEditor } from "./openEditor";
 import type { PartDocument } from "./usePartDocument";
 
 type PartBodyParams = Pick<
   PartDocument,
-  "partId" | "queryClient" | "tree" | "evaluation"
+  "partId" | "queryClient" | "mode" | "tree" | "evaluation"
 >;
 
 export function usePartBody({
   partId,
   queryClient,
+  mode,
   tree,
   evaluation,
 }: PartBodyParams) {
@@ -34,22 +39,25 @@ export function usePartBody({
   const bodyProperties = evaluation.data?.properties ?? null;
 
   // The authoring seat (see the note on `setEditor`). Declared here, above
-  // the body, because WHICH body is drawn depends on it: editing a fillet,
-  // chamfer, shell or draft draws the body the feature is built on.
+  // the body, because WHICH body is drawn depends on it: editing a feature
+  // draws the body the feature is built on.
   const [editor, setEditorState] = useState<OpenEditor | null>(null);
 
   // EDIT SHOWS THE INPUT BODY (FILLET-EDIT-REPICK, `features/editPreview`): a
   // read-only evaluation cut off before the feature under edit. Nothing is
   // written, so a reload, a crash or a closed tab mid-edit leaves the part as
   // it was. Until the preview lands (or if it fails) the tip stays on screen
-  // and the picks still come from the input body's overlay.
+  // and nothing on it can be picked (`pickBody`). A saved sketch open in the
+  // sketcher is an edit too.
   // `displayTree` is the timeline's view of it: display only; everything
   // that evaluates, exports or writes reads `tree.data`.
-  const { inputMeshGlbId, displayTree } = useEditPreview(
-    partId,
-    tree.data,
-    editor,
-  );
+  const sketchFeatureId = useSketchStore((s) => s.featureId);
+  const edited: PreviewedEditor | null =
+    mode === "draw" && sketchFeatureId !== null
+      ? { kind: "sketch", mode: "edit", featureId: sketchFeatureId }
+      : editor;
+  const { inputMeshGlbId, input, displayTree, drawnBeforeId, pickBody } =
+    useEditPreview(partId, tree.data, edited);
   /** The body the viewport draws: the input body while an edit previews it. */
   const viewMeshGlbId = inputMeshGlbId ?? meshGlbId;
   const body = useQuery({
@@ -102,19 +110,27 @@ export function usePartBody({
    * PICK-2 — does ANY pick have something to pick? This is the exact predicate
    * all six pick overlays are fetched on (`meshGlbId !== null`: face pick,
    * datum face pick, hole, edge, shell, measure), lifted to one name so the
-   * arming guards below cannot drift away from the queries they guard.
+   * arming guards below cannot drift away from the queries they guard. While a
+   * feature is edited it asks about the body before it, still loading included:
+   * a repair arms its pick the moment it opens the editor.
    *
    * `hasBody` is NOT the same question and is not a substitute: it is true only
    * once the GLB has been fetched, so it also reads false while the mesh is
    * merely in flight. This says "an overlay can populate at all".
    */
-  const hasPickTargets = meshGlbId !== null;
+  const hasPickTargets =
+    pickBody === "tip"
+      ? meshGlbId !== null
+      : pickBody === "ready" || pickBody === "loading";
   return {
     meshGlbId,
     bodyProperties,
     editor,
     setEditorState,
     displayTree,
+    drawnBeforeId,
+    pickBody,
+    inputEvaluation: input,
     viewMeshGlbId,
     body,
     regenerating,

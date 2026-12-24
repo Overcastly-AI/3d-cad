@@ -36,6 +36,7 @@ import type { EditorFormulas } from "./useEditorFormulas";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 import type { FeatureCatalog } from "./useFeatureCatalog";
+import { useEditorOptions } from "./useEditorOptions";
 import type { FeatureSubmit } from "./useFeatureSubmit";
 import type { EditorRepick } from "./useEditorRepick";
 import type { EditorSeat } from "./useEditorSeat";
@@ -74,7 +75,7 @@ export function FeatureEditorSeat({
 }: {
   editorFormulas: Pick<EditorFormulas, "formulaSession" | "editorInputError">;
   partDocument: Pick<PartDocument, "mode" | "evaluation">;
-  partBody: Pick<PartBody, "editor" | "hasBody">;
+  partBody: Pick<PartBody, "editor" | "hasBody" | "inputEvaluation">;
   featureCatalog: Pick<
     FeatureCatalog,
     | "sketchProfiles"
@@ -85,6 +86,7 @@ export function FeatureEditorSeat({
     | "edgeFlangeOpts"
     | "datumPlaneOptions"
     | "bodies"
+    | "bodyNaming"
     | "features"
     | "cutBodiesByFeature"
   >;
@@ -197,7 +199,7 @@ export function FeatureEditorSeat({
     bodies,
     features,
     cutBodiesByFeature,
-  } = featureCatalog;
+  } = useEditorOptions(editor, featureCatalog, partBody.inputEvaluation);
   const {
     submitExtrude,
     submitRevolve,
@@ -308,13 +310,14 @@ export function FeatureEditorSeat({
             // To Face (EXTRUDE-EXTENTS): the datum editor's face pick and
             // datum list, slot `extrude-to-face`.
             datumRefs={datumEditorRefs}
-            canPickFace={hasBody}
+            // No body before the feature: the reason below, not a dead button.
+            canPickFace={hasBody && datumPickRefusal === null}
             activeFacePickSlot={
               datumPickRefusal === null ? datumFacePick : null
             }
             onToggleFacePick={toggleDatumFacePick}
             facePick={datumFacePicked}
-            facePickError={datumFacePickError ?? null}
+            facePickError={datumFacePickError ?? datumPickRefusal}
           />
         ) : editor.kind === "revolve" ? (
           <RevolveEditor
