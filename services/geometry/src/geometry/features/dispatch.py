@@ -66,6 +66,7 @@ from geometry.features.state import (
 )
 from geometry.features.whats_wrong import explain
 from geometry.kernel.profile_edges import profile_entities
+from geometry.kernel.resolution import LooseMatchError
 
 _logger = get_logger("geometry.features")
 
@@ -150,6 +151,15 @@ def _run(
 ) -> FeatureError | None:
     try:
         return handler(item, state)
+    except LooseMatchError:
+        # Only on an incomplete body (RESEARCH §38): the evaluator names the
+        # failed or suppressed feature that makes the match a guess.
+        return FeatureError(
+            code="subshape_unresolved",
+            message=(
+                "The picked face or edge was not found for certain. Pick it again."
+            ),
+        )
     except InvalidBodyError:
         # The CM-6 gate: the handler built a body the kernel calls invalid, and
         # EvaluationState refused to install it. A typed code, not the generic

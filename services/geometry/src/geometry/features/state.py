@@ -146,6 +146,16 @@ class RecordedFeatureTools:
         return sum(len(group.tools) for group in self.groups)
 
 
+@dataclass(frozen=True)
+class FailedFeature:
+    """A feature that did not build, and the failure at the root of it."""
+
+    root: uuid.UUID
+    type: str
+    #: Whether building it would have changed the bodies.
+    body: bool
+
+
 @dataclass
 class EvaluationState:
     """Mutable state threaded through one ordered dispatch pass.
@@ -248,6 +258,16 @@ class EvaluationState:
     #: equals the live body (same bends, no notches). Service-internal, like ``bodies``.
     sheet_metal_unfold_body: BodyShape | None = None
     active_body_id: uuid.UUID | None = None
+    #: The features that did not build so far, tree-ordered, and the failed
+    #: feature that would have chosen the active body, until a built one does
+    #: (:mod:`geometry.features.failures`, RESEARCH §38). Empty in a sound tree.
+    failures: dict[uuid.UUID, FailedFeature] = field(
+        default_factory=dict[uuid.UUID, FailedFeature]
+    )
+    active_body_lost: uuid.UUID | None = None
+    #: A failure so far might not happen again (a time limit), so nothing built
+    #: from here on may be cached. A handler sets it as it reports the failure.
+    failure_may_not_repeat: bool = False
     #: The id of the immediately-preceding ok BODY-AFFECTING feature (tree order),
     #: advanced by :func:`evaluate_tree` after each one. Read ONLY through
     #: :func:`_pattern_cut_tools`, to answer "was the last body feature the cut
@@ -342,6 +362,11 @@ class EvaluationState:
     bounds_memo: dict[uuid.UUID, tuple[weakref.ref[BodyShape], Bounds]] = field(
         default_factory=dict[uuid.UUID, tuple[weakref.ref[BodyShape], Bounds]]
     )
+
+    @property
+    def active_body_known(self) -> bool:
+        """Whether no failed feature would have chosen the active body."""
+        return self.active_body_lost is None
 
     def body_bounds(self, body_id: uuid.UUID) -> Bounds:
         """Body *body_id*'s box (:func:`shape_bounds`), taken once per shape."""
@@ -721,6 +746,7 @@ class EvaluationState:
             },
             scoped_feature_types=dict(self.scoped_feature_types),
             body_volumes=dict(self.body_volumes),
+            failures=dict(self.failures),
             bounds_memo={},
         )
         # The twin's containers are its own now, so its slots can be rewritten

@@ -57,7 +57,9 @@ from geometry.kernel import (
     select_edges,
     shell_body,
 )
+from geometry.kernel.chamfer import ChamferTimeoutError
 from geometry.kernel.edge_rules import RuleFaceSetUnavailableError
+from geometry.kernel.fillet import FilletTimeoutError
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.provenance import attribute_faces
 from geometry.kernel.shell import offset_history
@@ -192,6 +194,8 @@ def _evaluate_fillet(
     try:
         filleted = fillet_body(active, edges, params.radius_mm, history=history)
     except FilletError as exc:
+        if isinstance(exc, FilletTimeoutError):
+            state.failure_may_not_repeat = True
         return FeatureError(code="fillet_failed", message=str(exc))
     state.set_body(
         body_id,
@@ -248,6 +252,8 @@ def _evaluate_chamfer(
     try:
         chamfered = chamfer_body(active, edges, params.distance_mm, history=history)
     except ChamferError as exc:
+        if isinstance(exc, ChamferTimeoutError):
+            state.failure_may_not_repeat = True
         return FeatureError(code="chamfer_failed", message=str(exc))
     state.set_body(
         body_id,

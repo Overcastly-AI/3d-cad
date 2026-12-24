@@ -5104,7 +5104,8 @@ failure runs exactly the calls it ran before.
    that is*: a New Body, import or first body that failed, a Combine, or in a
    part of several bodies a feature that would have changed the active one.
    Later features that join, cut or fillet "the active body" wait until one
-   starts a body or names its own.
+   starts a body or names its own. A pick from before history names waits too:
+   nothing says its body is not the missing one.
 5. *It finds its geometry by searching the body*: a pattern or mirror of the
    whole body, or an edge rule ("all edges", "parallel to Z", between features).
    Without the failed feature the search lands somewhere else: a rule would

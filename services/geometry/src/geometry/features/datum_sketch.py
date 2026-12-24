@@ -356,6 +356,22 @@ def _evaluate_sketch(
     # Projected entities follow their body edges BEFORE the solve, so what
     # hangs off them follows too; one that cannot is sick, never an error.
     params, projections = project_entities(feature.params, plane, state)
+    if state.subshape_tally.strict:
+        # The body lacks a failed feature (RESEARCH §38), so a lost edge may only
+        # be missing with it: wait, rather than build on the last coordinates.
+        linked = {
+            entity.id
+            for entity in feature.params.entities
+            if entity.projection is not None and entity.projection.edge is not None
+        }
+        if any(p.state == "sick" and p.entity in linked for p in projections):
+            return FeatureError(
+                code="subshape_unresolved",
+                message=(
+                    "A projected edge of this sketch is no longer on the body. "
+                    "Project it again."
+                ),
+            )
 
     try:
         # SketchParamsV1 extends SketchDefinition (py-kit): the validated
