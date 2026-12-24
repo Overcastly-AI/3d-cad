@@ -7,7 +7,7 @@
     "Screw: the closed forms of fastener-iso10642-m6x20. Centroid: the volume moments of those pieces; y = 20 by symmetry.",
     "Box: z from the lowest screw's end, 9.5 - 20 = -10.5, to the proud head's top, 10.5. Topology: plate 6 + 3 x 2 faces and 12 + 3 x 5 edges (three circles and two seams a hole); three screws of 11 and 23."
   ],
-  "tolerance": 1e-07,
+  "tolerance": 1e-7,
   "tolerance_rationale": "The standing 1e-7 kernel bound; every body is planes, cylinders and cones and every pose a translation.",
   "status": "well_constrained",
   "remaining_dof": 0,
