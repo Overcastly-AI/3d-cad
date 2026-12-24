@@ -70,7 +70,7 @@ from geometry.kernel.healing import clean_shape, shape_volume
 from geometry.kernel.lumps import lump_sort_key
 from geometry.kernel.naming import interior_points
 from geometry.kernel.path_chain import reversed_edge
-from geometry.kernel.properties import volume_properties
+from geometry.kernel.properties import common_volumes, volume_properties
 from geometry.kernel.rib_draft import (
     THINNEST,
     ArcSection,
@@ -1609,7 +1609,12 @@ def _adds_up(whole: BodyShape, body: BodyShape, rib: Solid, fast: float) -> bool
     if abs(fast) <= max(slack, _JOIN_RIB_TOL * shape_volume(rib)):
         return True
     gap = _exact_volume(whole) - _exact_volume(body) - _exact_volume(rib)
-    return abs(gap) <= slack
+    if abs(gap) <= slack:
+        return True
+    # That rule reads a floor whose corners do not quite meet (a drafted,
+    # rounded, shelled box) differently once the rib has cut it in two.
+    common = common_volumes((whole, body, rib))
+    return common is not None and abs(common[0] - common[1] - common[2]) <= slack
 
 
 def _contact(contacts: Sequence[tuple[Edge, list[Face]]], body: BodyShape) -> str:

@@ -4857,6 +4857,18 @@ Code: `geometry.kernel.rib`.
 - **The join is checked.** The fused volume must be body + rib. The fast
   integrator is off by about 1 mm^3 on bodies with B-spline blends, so a miss
   is asked again with the exact one before it is refused.
+- **A right web the boolean guard refused** (WEB-FALSE-GUARD). In a drafted,
+  rounded, shelled box the floor's edges overlap by 0.00076 mm at each corner
+  (Shell leaves them so, inside the vertices' tolerance). The area of a loop
+  that does not close depends on where it is measured from, and OCCT measures
+  each face from its own least u, so cutting the floor in two moved the body's
+  volume by 0.2 mm^3 on 44 000. The geometry is right: from any one point, the
+  pieces are the floor to 1e-5 mm^2. Finer integration does not help (the
+  adaptive and Gauss-Kronrod rules read the same). When the reported volumes
+  fail the guard's bound, or the rib's own sum, the bodies are read once more
+  with every unclosed plane or quadric measured from one common point
+  (`properties.common_volumes`), at the same 1e-6 slack. A union wrong by
+  0.05 mm^3 on this body is still refused.
 - **Names**: a rib has `top:<line>`, `back:<key>`, `front:<key>`; a web has
   one `top` and `left:<line>` / `right:<line>`; a fixed depth adds `bottom`.
   The trimmed rib is recorded as the feature's `fuse` tool, so a pattern or a

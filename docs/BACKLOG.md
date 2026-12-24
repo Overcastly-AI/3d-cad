@@ -979,6 +979,7 @@ One line each. The founder triages weekly; most are closed without work.
 - REQUEST-ID-500: an unhandled 500 carries the request id in its body but not in the `X-Request-ID` header (`py_kit/app.py`).
 - RIB-LINE-CONTACT-COUNT: `rib_line_contact` counts edges, so it can refuse a good rib when the body already has a line contact and the rib covers part of it; compare contact length instead (`kernel/rib.py`).
 - RIB-V-TIP: a one-sided V whose tip is on a wall with its thickness inside shows a corner of thickness x cos(apex) past the other leg, and is refused at 90 degrees or wider.
+- SHELL-OPEN-LOOP: Shell leaves the floor edges of a drafted, rounded box overlapping by 0.00076 mm at the corners, so its reported volume is only good to about 0.2 mm^3 (5e-6) and moves by that much through STEP; the guard allows for it (`properties.common_volumes`), the reported volume does not.
 - RIB-NARROW-BOSS: a web ending on a boss narrower than itself is refused, while one ending short of it runs round it to the wall (`kernel/web_walls.py`).
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.
 - ASM-SUB-MATE-ERRORS: a broken mate inside a sub-assembly is not listed in the parent's `mate_errors`, and the parent reads well constrained (see ASM-SUB-CHILD-ERRORS).
