@@ -72,7 +72,7 @@ instead, and both must hold. The same predicate then gates the PAYLOAD, because
 the sweep that went looking for a lying residual found a lying STATUS instead:
 planegcs returns ``Success`` with ``conflicting=[]`` on a sketch carrying
 ``parallel`` and ``perpendicular`` between the same two lines
-(:func:`_violated_constraints`).
+(:func:`violated_constraints`).
 
 **A planegcs radius is a SIGNED parameter; a DTO radius is a magnitude**
 (SOLVE-CRASH-1, RESEARCH §2). ``SketchCircle.radius`` is ``gt=0`` and nothing
@@ -85,7 +85,7 @@ same circle written under planegcs's branch convention and must be shipped
 ANNIHILATED is no circle at all and must not be. :func:`_shippable_radius` is
 that distinction; the outcome for the second case is decided by nothing new,
 because geometry carrying the author's radius where the solve found none fails
-its own tangency residual and :func:`_violated_constraints` already refuses to
+its own tangency residual and :func:`violated_constraints` already refuses to
 ship a payload its own constraints contradict.
 
 **An arc has no radius FIELD, so the same collapse had no loud half at all**
@@ -113,7 +113,7 @@ constraint exactly, and DogLeg from the author's own configuration walks to the
 first. ARC-DEGENERATE-1 made that legible and recorded, deliberately, that
 ``conflicting`` was still the wrong answer for such a sketch. So when a solve
 annihilates an entity — geometry :meth:`read_back` substitutes and
-:func:`_violated_constraints` refuses, i.e. never an answer the author is being
+:func:`violated_constraints` refuses, i.e. never an answer the author is being
 offered — :func:`plain_solve` asks ONCE more from the author's own pose with only
 the collapsed entity relocated to where the solve put it, and prefers that answer
 only if it is shippable where the first was not. That is a choice between an
@@ -154,6 +154,7 @@ from geometry.sketch.degenerate import (
 from geometry.sketch.degenerate import shippable_radius as _shippable_radius
 from geometry.sketch.expression import evaluate_driving_dimensions
 from geometry.sketch.fit_points import referenced_fit_points
+from geometry.sketch.fitted_spline import with_fit_names
 from geometry.sketch.offset_chain import solve_with_offsets
 from geometry.sketch.point_distance import (
     add_point_dimension,
@@ -265,6 +266,7 @@ class PlanegcsSketchSolver:
         return solve_with_offsets(sketch, self._solve_once)
 
     def _solve_once(self, sketch: SketchDefinition) -> SolvedSketch:
+        sketch = with_fit_names(sketch)
         # Resolve dimension expressions FIRST (input prep): driving dimensions
         # get a concrete value (literal or evaluated expression); a bad
         # expression / unknown-or-driven ref / cycle / div-zero raises
@@ -313,7 +315,7 @@ class PlanegcsSketchSolver:
         # like every other conflicting solve — returns the input geometry
         # untouched rather than a silent least-squares compromise.
         violated = (
-            _violated_constraints(sketch, entities, driving_values, system.angle_frames)
+            violated_constraints(sketch, entities, driving_values, system.angle_frames)
             if solved
             else []
         )
@@ -348,7 +350,7 @@ def _submitted_points(
     }
 
 
-def _violated_constraints(
+def violated_constraints(
     sketch: SketchDefinition,
     entities: list[SketchEntity],
     driving_values: dict[int, float],
@@ -484,7 +486,7 @@ def _restarted_without_the_collapse(
       ANSWER AT ALL. An annihilated entity is not a branch of the solution the
       service may choose between; ARC-DEGENERATE-1 and SOLVE-CRASH-1 already
       established that such geometry never reaches a payload — ``read_back``
-      substitutes it, and :func:`_violated_constraints` then reclassifies the
+      substitutes it, and :func:`violated_constraints` then reclassifies the
       result as ``conflicting``. So the choice here is between an answer and no
       answer, not between two answers. That is the one case where re-asking
       cannot cost the author a solution they were already being shown.
@@ -523,7 +525,7 @@ def _restarted_without_the_collapse(
     return to the same collapse and this returns ``None``, leaving their
     ``conflicting`` exactly as ARC-DEGENERATE-1 shipped it. Acceptance asks the
     payload's own questions — did it converge, is anything still annihilated, does
-    :func:`_violated_constraints` object — rather than a new standard invented
+    :func:`violated_constraints` object — rather than a new standard invented
     here, so a restart can only be preferred when it is shippable and the first
     answer was not.
 
@@ -551,7 +553,7 @@ def _restarted_without_the_collapse(
         return None
     if retry.annihilated_entity_ids():
         return None
-    if _violated_constraints(
+    if violated_constraints(
         sketch, retry.read_back(), driving_values, retry.angle_frames
     ):
         return None
@@ -800,7 +802,7 @@ class _GcsBuild:
                 for index, point in enumerate(entity.points):
                     name = f"fit{index}"
                     if (entity.id, name) in self._referenced_fit_points:
-                        self._add_point(entity.id, name, point)
+                        self._add_point(entity.id, name, point, fixed)
 
     # -- constraints ---------------------------------------------------------
 
@@ -825,11 +827,15 @@ class _GcsBuild:
     def _add_constraint(self, index: int, constraint: object) -> None:
         gcs = self.gcs
         match constraint:
+            case CoincidentConstraint(b_sharp=str(sharp)):
+                point = self._resolve_point(constraint.a)  # on both: the corner
+                for leg in (constraint.b.entity, sharp):
+                    line = self._resolve_line(leg, "coincident")
+                    self.tag_to_index[gcs.point_on_line(point, line)] = index
+                return
             case CoincidentConstraint():
-                tag = gcs.coincident(
-                    self._resolve_point(constraint.a),
-                    self._resolve_point(constraint.b),
-                )
+                a, b = map(self._resolve_point, (constraint.a, constraint.b))
+                tag = gcs.coincident(a, b)
             case HorizontalConstraint():
                 line = self._resolve_line(constraint.entity, "horizontal")
                 tag = gcs.horizontal(line)
@@ -901,18 +907,15 @@ class _GcsBuild:
                 frame = self.angle_frames.get(index)
                 # Both ids must be lines; the frame is None exactly when one is
                 # not, so the kind check and the convention share one answer.
-                self._resolve_line(constraint.a, "angle")
-                self._resolve_line(constraint.b, "angle")
+                line_a = self._resolve_line(constraint.a, "angle")
+                line_b = self._resolve_line(constraint.b, "angle")
                 if frame is None:  # pragma: no cover — the two checks agree
                     raise SketchDefinitionError(
                         "An angle dimension needs two lines. Delete it, then pick "
                         "two lines."
                     )
-                tag = gcs.set_l2l_angle(
-                    self._lines[constraint.a],
-                    self._lines[constraint.b],
-                    solver_target_rad(frame, self.driving_values[index]),
-                )
+                target = solver_target_rad(frame, self.driving_values[index])
+                tag = gcs.set_l2l_angle(line_a, line_b, target)
             case ParallelConstraint():
                 tag = gcs.parallel(
                     self._resolve_line(constraint.a, "parallel"),
@@ -947,10 +950,8 @@ class _GcsBuild:
                 a_line = self._resolve_line(constraint.a, "collinear")
                 self._resolve_line(constraint.b, "collinear")  # kind check
                 for point in ("start", "end"):
-                    tag_n = gcs.point_on_line(
-                        self._points[(constraint.b, point)], a_line
-                    )
-                    self.tag_to_index[tag_n] = index
+                    on = self._points[(constraint.b, point)]
+                    self.tag_to_index[gcs.point_on_line(on, a_line)] = index
                 return
             case MidpointConstraint():
                 # planegcs has no midpoint-of-line constraint, and the two it
@@ -1158,7 +1159,7 @@ class _GcsBuild:
         changes.
 
         ``_baseline_holds`` is not a formality: planegcs returns ``Success`` on
-        sketches nothing can satisfy (:func:`_violated_constraints`), and on such
+        sketches nothing can satisfy (:func:`violated_constraints`), and on such
         a solve the ladder's every trial is REFUSED today, because
         ``_constraints_satisfied`` fails on the caller's own constraints rather
         than on the pin. Skipping the solve there would accept holds the current
@@ -1624,7 +1625,7 @@ class _GcsBuild:
         read it as an absolute one.** The plain solve can itself be wrong:
         planegcs returns ``Success`` with an empty conflict list on sketches
         nothing can satisfy, so the baseline this falls back to is not a floor
-        (:func:`_violated_constraints`, which is why the payload is checked
+        (:func:`violated_constraints`, which is why the payload is checked
         separately from the settle).
 
         **The second check is not belt-and-braces; constraint satisfaction
@@ -1837,11 +1838,6 @@ class _GcsBuild:
                             x, y = self.gcs.get_point(pid)
                             fit_points.append(Point2D(x=x, y=y))
                     solved.append(
-                        SketchSpline(
-                            id=entity.id,
-                            kind="spline",
-                            construction=entity.construction,
-                            points=fit_points,
-                        )
+                        entity.model_copy(deep=True, update={"points": fit_points})
                     )
         return solved

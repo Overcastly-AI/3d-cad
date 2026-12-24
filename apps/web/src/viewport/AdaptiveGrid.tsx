@@ -11,7 +11,12 @@
 import { Grid } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
-import type { Mesh, Quaternion, ShaderMaterial } from "three";
+import {
+  type Mesh,
+  OrthographicCamera,
+  type Quaternion,
+  type ShaderMaterial,
+} from "three";
 
 export interface AdaptiveGridProps {
   /** Minor cell edge (mm). */
@@ -58,7 +63,7 @@ export function AdaptiveGrid({
     material.polygonOffsetUnits = coplanar ? -2 : 0;
   }, [coplanar]);
 
-  useFrame(({ camera, controls }) => {
+  useFrame(({ camera, controls, size }) => {
     const mesh = ref.current;
     if (mesh === null) return;
     const material = mesh.material as ShaderMaterial;
@@ -77,7 +82,10 @@ export function AdaptiveGrid({
             camera.position.z - target.z,
           )
         : camera.position.length();
-    fade.value = Math.max(MIN_FADE_MM, radius * FADE_RADII);
+    // A parallel camera zooms without moving: its frame stands in for a radius.
+    const frame =
+      camera instanceof OrthographicCamera ? size.height / camera.zoom : 0;
+    fade.value = Math.max(MIN_FADE_MM, Math.max(radius, frame) * FADE_RADII);
   });
 
   return (

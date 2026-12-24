@@ -107,6 +107,10 @@ export function reflectEntity(
   id: string,
 ): SketchEntity {
   const r = (p: Point2D): Point2D => reflectPoint(p, a, b);
+  const turn = (d: Point2D): Point2D => {
+    const [tip, tail] = [r(d), r({ x: 0, y: 0 })];
+    return { x: tip.x - tail.x, y: tip.y - tail.y };
+  };
   switch (entity.kind) {
     case "point":
       return { ...entity, id, position: r(entity.position) };
@@ -125,6 +129,11 @@ export function reflectEntity(
     case "spline":
       // Reflecting a spline reflects each fit point in order (the interpolant
       // follows). Correct as-is — #6b only adds live rendering, not new math.
-      return { ...entity, id, points: entity.points.map(r) };
+      return {
+        ...entity,
+        id,
+        points: entity.points.map(r),
+        ...(entity.tangents ? { tangents: entity.tangents.map(turn) } : {}),
+      };
   }
 }

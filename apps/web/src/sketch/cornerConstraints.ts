@@ -17,7 +17,7 @@
  *
  * Fusion 360 and SolidWorks re-home the corner instead: each trimmed end is
  * joined to the bridge's matching end, a fillet arc carries its radius, and
- * nothing still refers to the sharp corner that is gone. That is what
+ * a point that sat on the corner stays on its virtual sharp. That is what
  * {@link reconcileCornerConstraints} authors. `equal` / `midpoint` on a leg
  * whose length changed are dropped.
  *
@@ -70,6 +70,8 @@ function pointRefs(c: SketchConstraint): EntityPointRef[] {
   const join = joinedPoints(c);
   if (join !== null) return join;
   switch (c.kind) {
+    case "coincident": // to a virtual sharp: `b` names the corner
+      return [c.a];
     case "symmetric":
       return [c.a, c.b];
     case "fixed":
@@ -195,11 +197,29 @@ export function reconcileCornerConstraints(
     if (!gone.has(movedKey(ref))) return null;
     return trimmed.find((leg) => leg.id !== ref.entity)?.id ?? null;
   };
-  const sharpened = base.constraints.map((c) =>
-    c.kind === "point_distance" || c.kind === "point_line_distance"
-      ? (sharpenOperands(c, otherLeg) ?? c)
-      : c,
-  );
+  // Anything else joined to the corner (a centre rectangle's diagonal, the
+  // origin the corner was drawn on) stays on it: one join per point, where
+  // each leg may have had its own.
+  const held = new Set<string>();
+  const sharpened = base.constraints.map((c) => {
+    if (c.kind === "point_distance" || c.kind === "point_line_distance") {
+      return sharpenOperands(c, otherLeg) ?? c;
+    }
+    if (c.kind !== "coincident" || c.b_sharp != null) return c;
+    for (const [on, ref] of [
+      [c.a, c.b],
+      [c.b, c.a],
+    ] as const) {
+      const sharp = otherLeg(ref);
+      if (sharp === null || trimmed.some((leg) => leg.id === on.entity)) {
+        continue;
+      }
+      if (held.has(movedKey(on))) return c;
+      held.add(movedKey(on));
+      return { ...c, a: on, b: ref, b_sharp: sharp };
+    }
+    return c;
+  });
   const kept = sharpened
     .filter((c) => !stale(c))
     .map((c) => (c.kind === "distance" ? (toSharp(c, trimmed) ?? c) : c));

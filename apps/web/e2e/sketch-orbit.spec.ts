@@ -345,6 +345,8 @@ async function viewProbe(
       interface Cam {
         position: Vec;
         fov?: number;
+        zoom?: number;
+        isOrthographicCamera?: boolean;
       }
       const w = window as unknown as Record<string, unknown>;
       const order = (w["__loftSceneOrder"] ?? []) as string[];
@@ -377,20 +379,26 @@ async function viewProbe(
       const rect = canvas.getBoundingClientRect();
       const eye = camera.position;
       const fov = typeof camera.fov === "number" ? camera.fov : 40;
-      /** Plane mm subtended by one screen pixel at `depth` from the eye. */
+      /** Plane mm subtended by one screen pixel at `depth` from the eye; the
+       * sketch camera is parallel, so its zoom alone says it. */
       const scale = (depth: number): number =>
-        (2 * depth * Math.tan((fov * Math.PI) / 360)) / rect.height;
+        camera.isOrthographicCamera === true
+          ? 1 / (camera.zoom ?? 1)
+          : (2 * depth * Math.tan((fov * Math.PI) / 360)) / rect.height;
 
       const hits = input.pixels.map(([px, py]) => {
         const ndcX = ((px - rect.left) / rect.width) * 2 - 1;
         const ndcY = -(((py - rect.top) / rect.height) * 2 - 1);
-        const dir = eye.clone().set(ndcX, ndcY, 0.5).unproject(camera).sub(eye);
+        // Through the near and far planes, so it is the pixel's ray whether the
+        // rays converge on the eye or run parallel.
+        const from = eye.clone().set(ndcX, ndcY, -1).unproject(camera);
+        const dir = eye.clone().set(ndcX, ndcY, 1).unproject(camera).sub(from);
         if (Math.abs(dir.y) < 1e-9) return null; // ray parallel to the plane
-        const t = -eye.y / dir.y;
+        const t = -from.y / dir.y;
         if (t <= 0) return null; // the plane is behind the camera
-        const hx = eye.x + dir.x * t;
-        const hy = eye.y + dir.y * t;
-        const hz = eye.z + dir.z * t;
+        const hx = from.x + dir.x * t;
+        const hy = from.y + dir.y * t;
+        const hz = from.z + dir.z * t;
         return {
           u: hx,
           v: -hz,

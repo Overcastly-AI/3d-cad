@@ -19,6 +19,7 @@ import {
 import { chainAngleReference, withoutRedundantClosing } from "./lineChain";
 import { originIdentity } from "./origin";
 import { typedJoin } from "./pointEntry";
+import { axisInferenceHint, inferredAxisConstraints } from "./snap";
 import { useSketchStore } from "./store";
 
 export function placeSized(
@@ -56,9 +57,8 @@ export function placeSized(
     start !== null &&
     Math.hypot(join.at.x - start.x, join.at.y - start.y) < 1e-9;
   useSketchStore.getState().placeAt(join?.at ?? end);
-  const closingId = closes
-    ? useSketchStore.getState().drawDimension?.ids[0]
-    : undefined;
+  const drawnId = useSketchStore.getState().drawDimension?.ids[0];
+  const closingId = closes ? drawnId : undefined;
   useSketchStore.setState({ snapSuppressed, axisLock });
   useSketchStore.getState().commitDrawDimensions(values, expressions);
   // ...and then the coincident fixes it: its typed numbers would say it twice
@@ -72,6 +72,23 @@ export function placeSized(
         closingId,
       ),
     });
+  }
+  // A length typed along the axis the aim was holding: the line is as
+  // horizontal or vertical as a clicked one, and says so (LINE-AXIS-SNAP).
+  // Off after a join, which already fixes the end, and under Ctrl/Cmd.
+  if (join === null && !snapSuppressed && values.angle === undefined) {
+    const after = useSketchStore.getState();
+    const axis = inferredAxisConstraints(
+      after.entities.filter((entity) => entity.id === drawnId),
+      { gridStepMm: 0, toleranceMm: 0, suppressed: false },
+      after.constraints,
+    );
+    if (axis.length > 0) {
+      useSketchStore.setState({
+        constraints: [...after.constraints, ...axis],
+        hint: axisInferenceHint(axis),
+      });
+    }
   }
   // The rubber band goes back to the POINTER, which has not moved: the next
   // segment's side is where the hand is, not the end just typed.

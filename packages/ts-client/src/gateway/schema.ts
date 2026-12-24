@@ -1625,6 +1625,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/geometry/sketch/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sketch Check
+         * @description Proxy the over-definition check to the geometry service.
+         *
+         *     Auth-protected and identity-free upstream (same posture as ``sketch/trim``);
+         *     upstream envelopes are re-surfaced verbatim.
+         */
+        post: operations["sketch_check_api_v1_geometry_sketch_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geometry/sketch/extend": {
         parameters: {
             query?: never;
@@ -4046,10 +4069,20 @@ export interface components {
         /**
          * CoincidentConstraint
          * @description Two named points share a location.
+         *
+         *     With ``b_sharp`` set, ``b`` is an end of a line a fillet or chamfer trimmed
+         *     and ``a`` sits at the **virtual sharp** instead: where ``b.entity`` and
+         *     ``b_sharp`` meet. It keeps a centre rectangle's diagonals on its corners
+         *     after they are rounded, as SolidWorks does.
          */
         CoincidentConstraint: {
             a: components["schemas"]["EntityPointRef"];
             b: components["schemas"]["EntityPointRef"];
+            /**
+             * B Sharp
+             * @description Join `a` to the virtual sharp of the line `b.entity` and this line (where the two meet), not to `b` itself. Absent = to `b`.
+             */
+            b_sharp?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -7126,7 +7159,8 @@ export interface components {
          *     ``point`` is a fixed named point (``start``/``end``/``center``/``position``)
          *     for a line/arc/circle/point entity, or a spline fit point (``"fit0"``,
          *     ``"fit1"``, …) for a :class:`SketchSpline` — a constraint addresses a
-         *     spline's Nth fit point exactly as it addresses a line's endpoint.
+         *     spline's Nth fit point exactly as it addresses a line's endpoint. A
+         *     spline's ``start`` and ``end`` name its first and last fit point.
          */
         EntityPointRef: {
             /**
@@ -13715,8 +13749,8 @@ export interface components {
          * @description Revolution of an earlier sketch feature's profile about an axis.
          *
          *     The revolve sibling of :class:`ExtrudeParamsV1` (design §4.3, second core
-         *     body-affecting feature): it consumes the SAME ``profile`` FeatureRef to an
-         *     earlier sketch and the SAME ``add``/``cut`` boolean against the body chain,
+         *     body-affecting feature): the SAME ``profile`` FeatureRef, one closed region
+         *     or several, and the SAME ``add``/``cut`` boolean against the body chain,
          *     swapping the linear prism for a swept revolution. The ``axis`` is a
          *     :data:`RevolveAxis` — a line entity of that same sketch
          *     (:class:`SketchLineAxis`) or a world origin axis (:class:`OriginAxis`);
@@ -15349,7 +15383,7 @@ export interface components {
              * @enum {string}
              */
             kind: "arc";
-            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities. */
+            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities. */
             projection?: components["schemas"]["SketchProjection"] | null;
             start: components["schemas"]["Point2D"];
         };
@@ -15444,6 +15478,22 @@ export interface components {
             entities: (components["schemas"]["SketchPoint"] | components["schemas"]["SketchLine"] | components["schemas"]["SketchCircle"] | components["schemas"]["SketchArc"] | components["schemas"]["SketchSpline"])[];
         };
         /**
+         * SketchCheckResult
+         * @description ``classification`` is null when nothing is over-defined.
+         */
+        SketchCheckResult: {
+            /**
+             * Classification
+             * @description 'redundant': it solves, but the named dimensions only agree by coincidence, so changing one on its own breaks the sketch. 'conflicting': no solution as it stands. null: not over-defined.
+             */
+            classification: ("redundant" | "conflicting") | null;
+            /**
+             * Constraints
+             * @description Input-order indices into the sketch's constraints that are over-defined together; deleting any one of them, or making a named dimension driven, resolves the group. Empty when nothing could be singled out.
+             */
+            constraints: number[];
+        };
+        /**
          * SketchCircle
          * @description A full circle.
          */
@@ -15465,7 +15515,7 @@ export interface components {
              * @enum {string}
              */
             kind: "circle";
-            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities. */
+            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities. */
             projection?: components["schemas"]["SketchProjection"] | null;
             /**
              * Radius
@@ -15541,6 +15591,28 @@ export interface components {
             /**
              * Entities
              * @description The sketch entities after the corner op: the two source curves trimmed in place (ids preserved) plus the appended bridge (fresh id `f"{a}.{n}"`).
+             */
+            entities: (components["schemas"]["SketchPoint"] | components["schemas"]["SketchLine"] | components["schemas"]["SketchCircle"] | components["schemas"]["SketchArc"] | components["schemas"]["SketchSpline"])[];
+        };
+        /**
+         * SketchDefinition
+         * @description Solver input: entities (with starting positions) plus constraints.
+         *
+         *     Entity positions double as the solver's starting guess — the solved
+         *     result stays near where the user drew. Both lists are **ordered**;
+         *     solvers must process them in list order (determinism, RESEARCH §9).
+         *     ``SketchParamsV1`` (:mod:`loft_wire.features`) extends this model
+         *     with the sketch plane, so persisted sketch params ARE valid solver input.
+         */
+        SketchDefinition: {
+            /**
+             * Constraints
+             * @description The sketch's constraints, bounded by MAX_SKETCH_CONSTRAINTS (work bound, audit G2)
+             */
+            constraints: (components["schemas"]["CoincidentConstraint"] | components["schemas"]["HorizontalConstraint"] | components["schemas"]["VerticalConstraint"] | components["schemas"]["DistanceConstraint"] | components["schemas"]["PointDistanceConstraint"] | components["schemas"]["PointLineDistanceConstraint"] | components["schemas"]["RadiusConstraint"] | components["schemas"]["DiameterConstraint"] | components["schemas"]["AngleConstraint"] | components["schemas"]["FixedConstraint"] | components["schemas"]["ParallelConstraint"] | components["schemas"]["PerpendicularConstraint"] | components["schemas"]["TangentConstraint"] | components["schemas"]["EqualConstraint"] | components["schemas"]["SymmetricConstraint"] | components["schemas"]["SymmetricLinesConstraint"] | components["schemas"]["ConcentricConstraint"] | components["schemas"]["MidpointConstraint"] | components["schemas"]["CollinearConstraint"] | components["schemas"]["OffsetConstraint"])[];
+            /**
+             * Entities
+             * @description The sketch's entities, bounded by MAX_SKETCH_ENTITIES (work bound, audit G2)
              */
             entities: (components["schemas"]["SketchPoint"] | components["schemas"]["SketchLine"] | components["schemas"]["SketchCircle"] | components["schemas"]["SketchArc"] | components["schemas"]["SketchSpline"])[];
         };
@@ -15698,7 +15770,7 @@ export interface components {
              * @enum {string}
              */
             kind: "line";
-            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities. */
+            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities. */
             projection?: components["schemas"]["SketchProjection"] | null;
             start: components["schemas"]["Point2D"];
         };
@@ -15716,7 +15788,7 @@ export interface components {
          *
          *     This variant alone can also CLOSE a half-profile: a three-sided L or
          *     rectangle whose fourth side is the centerline builds the face the
-         *     revolution needs (see :func:`geometry.kernel.revolve.build_revolve_profile_face`).
+         *     revolution needs (see :func:`geometry.kernel.revolve.build_revolve_profile_faces`).
          *     An :class:`OriginAxis` is not a sketch entity, so it cannot close anything —
          *     a profile revolved about an origin axis must already be a closed loop.
          */
@@ -15914,7 +15986,7 @@ export interface components {
              */
             kind: "point";
             position: components["schemas"]["Point2D"];
-            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities. */
+            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities. */
             projection?: components["schemas"]["SketchProjection"] | null;
         };
         /**
@@ -16034,8 +16106,13 @@ export interface components {
              * @description Ordered fit points (mm) the curve interpolates through; at least two, at most MAX_SPLINE_POINTS (work bound, audit G2). Consecutive points must be distinct (a coincident pair is a degenerate spline, rejected at profile build).
              */
             points: components["schemas"]["Point2D"][];
-            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities. */
+            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities. */
             projection?: components["schemas"]["SketchProjection"] | null;
+            /**
+             * Tangents
+             * @description The curve's directions (any length) at its first and last point. Set on a FITTED spline: a projected ellipse or B-spline edge, or the offset of one, whose points lie on that curve and are dense enough to hold it to 1e-7 mm. The kernel then clamps the ends to these directions. Its ends are named 'start' and 'end'. Absent on a drawn spline, which keeps its free ends.
+             */
+            tangents?: components["schemas"]["Point2D"][] | null;
         };
         /**
          * SkippedPluginUpdate
@@ -19644,6 +19721,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SketchCornerResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sketch_check_api_v1_geometry_sketch_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SketchDefinition"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SketchCheckResult"];
                 };
             };
             /** @description Validation Error */

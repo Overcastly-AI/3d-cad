@@ -18,7 +18,10 @@ Joins follow SolidWorks and Fusion 360 (RESEARCH, SKETCH-OFFSET-CHAIN): where
 two curves meet tangent their offsets still meet; at a sharp corner both
 offsets are extended or trimmed to the point where their supports cross (the
 crossing nearest the two loose ends), so a rectangle offsets to a rectangle and
-an arc to a concentric arc. Pure 2D float math: no kernel types, no solver.
+an arc to a concentric arc. A fitted spline (a projected ellipse or B-spline)
+offsets to a fitted spline within :data:`~geometry.sketch.fitted_spline.FIT_TOL_MM`
+of its true offset; it joins its neighbours only where they are tangent. Pure 2D
+float math: no kernel types, no solver.
 """
 
 import itertools
@@ -37,10 +40,19 @@ from loft_wire.sketch import (
     SketchLine,
     SketchOffsetReason,
     SketchOffsetStatus,
+    SketchSpline,
     SolvedSketch,
 )
 
 from geometry.sketch.expression import evaluate_driving_dimensions
+from geometry.sketch.fitted_spline import (
+    CurveFn,
+    FittedSpline,
+    fit_curve,
+    fitted,
+    spline_fields,
+    unit,
+)
 from geometry.sketch.solver import SketchDefinitionError
 
 #: Two curve ends this close are joined (the profile wire tolerance, 1e-4 mm,
@@ -56,7 +68,9 @@ SETTLED_TOL_MM = 1e-9
 MAX_PASSES = 4
 
 _P = tuple[float, float]
-Curve = SketchLine | SketchArc | SketchCircle
+Curve = SketchLine | SketchArc | SketchCircle | SketchSpline
+#: A chain curve with two ends.
+_Open = SketchLine | SketchArc | SketchSpline
 
 
 class OffsetFailure(Exception):
@@ -93,7 +107,15 @@ def _near(p: _P, q: _P, tol: float = JOIN_TOL_MM) -> bool:
 def _ends(curve: Curve) -> tuple[_P, _P] | None:
     if isinstance(curve, SketchCircle):
         return None
+    if isinstance(curve, SketchSpline):
+        return _xy(curve.points[0]), _xy(curve.points[-1])
     return _xy(curve.start), _xy(curve.end)
+
+
+def _open_ends(curve: _Open) -> tuple[_P, _P]:
+    ends = _ends(curve)
+    assert ends is not None
+    return ends
 
 
 # ---------------------------------------------------------------------------
@@ -102,6 +124,8 @@ def _ends(curve: Curve) -> tuple[_P, _P] | None:
 
 
 def _curve(entity: SketchEntity | None) -> Curve:
+    if isinstance(entity, SketchSpline) and entity.tangents is not None:
+        return entity
     if not isinstance(entity, SketchLine | SketchArc | SketchCircle):
         raise OffsetFailure("unsupported")
     return entity
@@ -114,7 +138,9 @@ def _orient(curves: Sequence[Curve]) -> tuple[list[_Seg], bool]:
         if isinstance(only, SketchCircle):
             return [], True
         a, b = _ends(only) or ((0.0, 0.0), (0.0, 0.0))
-        return [_Seg(only, a, b, True)], False
+        # A closed spline (a tilted hole's ellipse) is a loop by itself.
+        loop = isinstance(only, SketchSpline) and _near(a, b)
+        return [_Seg(only, a, b, True)], loop
     segs: list[_Seg] = []
     first = _ends(curves[0])
     second = _ends(curves[1])
@@ -159,6 +185,13 @@ def _signed_area(segs: Sequence[_Seg]) -> float:
             r = math.dist(_xy(seg.curve.start), _xy(seg.curve.center))
             phi = _sweep(seg.curve) * (1.0 if seg.ccw else -1.0)
             area += 0.5 * r * r * (phi - math.sin(phi))
+        elif isinstance(seg.curve, SketchSpline):
+            # The polygon of its fit points, dense enough to give the sign.
+            pts = [_xy(p) for p in seg.curve.points]
+            pts = pts if seg.ccw else pts[::-1]
+            area += 0.5 * sum(
+                p[0] * q[1] - q[0] * p[1] for p, q in itertools.pairwise([*pts, pts[0]])
+            )
     return area
 
 
@@ -178,14 +211,16 @@ def chain_from_seed(
     pool = [
         e
         for e in entities
-        if isinstance(e, SketchLine | SketchArc) and e.construction == root.construction
+        if isinstance(e, _Open)
+        and e.construction == root.construction
+        and not (isinstance(e, SketchSpline) and e.tangents is None)
     ]
 
     def touching(p: _P) -> list[tuple[str, bool]]:
         """(curve id, touches at its start) for every curve end at *p*."""
         out: list[tuple[str, bool]] = []
         for e in pool:
-            s, t = _xy(e.start), _xy(e.end)
+            s, t = _open_ends(e)
             if _near(s, p):
                 out.append((e.id, True))
             if _near(t, p):
@@ -208,15 +243,18 @@ def chain_from_seed(
                 return run, False
             run.append(nid)
             nxt = by_id[nid]
-            assert isinstance(nxt, SketchLine | SketchArc)
-            at = _xy(nxt.end) if at_start else _xy(nxt.start)
+            assert isinstance(nxt, _Open)
+            at = _open_ends(nxt)[1 if at_start else 0]
             came = nid
 
-    assert isinstance(root, SketchLine | SketchArc)
-    ahead, closed = walk(_xy(root.end))
+    assert isinstance(root, _Open)
+    start, end = _open_ends(root)
+    if _near(start, end):  # closed on itself
+        return [seed]
+    ahead, closed = walk(end)
     if closed:
         return [seed, *ahead]
-    behind, _ = walk(_xy(root.start))
+    behind, _ = walk(start)
     return [*reversed(behind), seed, *ahead]
 
 
@@ -228,13 +266,15 @@ def chain_from_seed(
 @dataclass
 class _Off:
     """One offset curve while its ends are joined: a line's support is the
-    point ``a`` and direction ``b - a``; an arc's is its centre and radius."""
+    point ``a`` and direction ``b - a``; an arc's is its centre and radius. A
+    spline's offset is fitted whole (``fit``) and is never extended."""
 
     seg: _Seg
     a: _P
     b: _P
     center: _P | None = None
     radius: float = 0.0
+    fit: tuple[list[_P], tuple[_P, _P]] | None = None
 
 
 def _left(p: _P, q: _P) -> _P:
@@ -245,8 +285,47 @@ def _left(p: _P, q: _P) -> _P:
     return (-dy / length, dx / length)
 
 
+def _spline_offset(curve: FittedSpline, s: float) -> CurveFn:
+    """The true offset of *curve*, *s* to the left of its own direction.
+
+    Its derivative is the curve's, scaled by ``1 - s * curvature``: where that
+    reaches zero the offset turns back on itself (:func:`_offset_spline`
+    refuses it), so the DIRECTION is the curve's own wherever it is used."""
+
+    def at(t: float) -> tuple[_P, _P]:
+        p, d = curve.at(t)
+        n = unit(d)
+        if n is None:
+            raise OffsetFailure("unsupported")
+        return (p[0] - s * n[1], p[1] + s * n[0]), d
+
+    return at
+
+
+def _offset_spline(seg: _Seg, s: float) -> _Off:
+    assert isinstance(seg.curve, SketchSpline)
+    curve = fitted(seg.curve)
+    assert curve is not None  # _curve refused a spline without tangents
+    if not seg.ccw:  # traversed end to start: its left is the curve's right
+        s = -s
+    offset = _spline_offset(curve, s)
+    spans = 4 * (len(curve.points) - 1)
+    samples = [offset(i / spans) for i in range(spans + 1)]
+    for (p, d), (q, e) in itertools.pairwise(samples):
+        run = (q[0] - p[0], q[1] - p[1])
+        if run[0] * (d[0] + e[0]) + run[1] * (d[1] + e[1]) <= 0.0:
+            raise OffsetFailure("collapsed")  # tighter than its own curvature
+    fit = fit_curve(offset)
+    if fit is None:
+        raise OffsetFailure("collapsed")
+    a, b = fit[0][0], fit[0][-1]
+    return _Off(seg, a, b, fit=fit) if seg.ccw else _Off(seg, b, a, fit=fit)
+
+
 def _offset_seg(seg: _Seg, s: float) -> _Off:
     """*seg* displaced by *s* along its traversal's left normal."""
+    if isinstance(seg.curve, SketchSpline):
+        return _offset_spline(seg, s)
     if isinstance(seg.curve, SketchLine):
         n = _left(seg.a, seg.b)
         return _Off(
@@ -316,6 +395,16 @@ def _join(u: _Off, v: _Off) -> None:
     crossing of their supports nearest the two loose ends."""
     if _near(u.b, v.a, TANGENT_TOL_MM):
         return
+    if u.fit is not None or v.fit is not None:
+        # A spline is not extended or trimmed. Tangent to the kernel's own
+        # accuracy its neighbour takes its end; a real corner is refused.
+        if not _near(u.b, v.a):
+            raise OffsetFailure("no_corner")
+        if u.fit is None:
+            u.b = v.a
+        elif v.fit is None:
+            v.a = u.b
+        return
     loose = ((u.b[0] + v.a[0]) / 2.0, (u.b[1] + v.a[1]) / 2.0)
     candidates = _crossings(u, v)
     if not candidates:
@@ -328,6 +417,8 @@ def _join(u: _Off, v: _Off) -> None:
 def _check(off: _Off) -> None:
     """Refuse an offset curve that collapsed or turned inside out."""
     seg = off.seg
+    if off.fit is not None:
+        return  # _offset_spline checked it
     if off.center is None:
         old = (seg.b[0] - seg.a[0], seg.b[1] - seg.a[1])
         new = (off.b[0] - off.a[0], off.b[1] - off.a[1])
@@ -389,6 +480,8 @@ def offset_curves(curves: Sequence[Curve], distance: float, flip: bool) -> list[
         if isinstance(source, SketchLine):
             start, end = (off.a, off.b) if off.seg.ccw else (off.b, off.a)
             out.append(source.model_copy(update={"start": _pt(start), "end": _pt(end)}))
+        elif off.fit is not None:
+            out.append(source.model_copy(update=spline_fields(*off.fit)))
         else:
             assert isinstance(source, SketchArc)
             out.append(_arc_of(off, source))
@@ -406,6 +499,8 @@ def measure_offset(
         p, q = _xy(source.start), _xy(source.end)
         n = _left(p, q)
         return abs((copy.start.x - p[0]) * n[0] + (copy.start.y - p[1]) * n[1])
+    if isinstance(source, SketchSpline) and isinstance(copy, SketchSpline):
+        return math.dist(_xy(source.points[0]), _xy(copy.points[0]))
     radii = [_radius(e) for e in (source, copy)]
     if radii[0] is None or radii[1] is None:
         raise SketchDefinitionError(
@@ -465,6 +560,8 @@ def _geometry(curve: Curve) -> dict[str, object]:
         return {"start": curve.start, "end": curve.end}
     if isinstance(curve, SketchCircle):
         return {"center": curve.center, "radius": curve.radius}
+    if isinstance(curve, SketchSpline):
+        return {"points": curve.points, "tangents": curve.tangents}
     return {"center": curve.center, "start": curve.start, "end": curve.end}
 
 
@@ -499,6 +596,8 @@ def place_offsets(
 
 
 def _numbers(entity: SketchEntity) -> list[float]:
+    if isinstance(entity, SketchSpline):
+        return [v for p in (*entity.points, *(entity.tangents or ())) for v in _xy(p)]
     if not isinstance(entity, SketchLine | SketchArc | SketchCircle):
         return []
     out: list[float] = []
@@ -509,12 +608,15 @@ def _numbers(entity: SketchEntity) -> list[float]:
 
 def _moved(before: Sequence[SketchEntity], after: Sequence[SketchEntity]) -> bool:
     """Did any curve move by more than :data:`SETTLED_TOL_MM`?"""
-    return any(
-        abs(u - v) > SETTLED_TOL_MM
-        for a, b in zip(before, after, strict=True)
-        if a is not b
-        for u, v in zip(_numbers(a), _numbers(b), strict=True)
-    )
+    for a, b in zip(before, after, strict=True):
+        if a is b:
+            continue
+        old, new = _numbers(a), _numbers(b)
+        if len(old) != len(new):  # a spline refitted with more or fewer points
+            return True
+        if any(abs(u - v) > SETTLED_TOL_MM for u, v in zip(old, new, strict=True)):
+            return True
+    return False
 
 
 def solve_with_offsets(

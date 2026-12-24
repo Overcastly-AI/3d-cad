@@ -98,3 +98,18 @@ export function sampleSpline(
   }
   return out;
 }
+
+/**
+ * A spline entity as the viewport draws and picks it. A FITTED spline (one
+ * with `tangents`: a projected curve, or an offset of one) already carries
+ * points within 1e-7 mm of its curve and a few degrees apart: they are the
+ * polyline.
+ */
+export function splinePolyline(entity: {
+  points: readonly Point2D[];
+  tangents?: unknown;
+}): Point2D[] {
+  return entity.tangents
+    ? entity.points.map((p) => ({ x: p.x, y: p.y }))
+    : sampleSpline(entity.points);
+}

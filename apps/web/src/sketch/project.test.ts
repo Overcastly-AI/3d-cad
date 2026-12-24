@@ -7,6 +7,7 @@ import {
   resolveSketchKey,
 } from "./constraints";
 import { sceneOriginBasis, faceBasis } from "./plane";
+import { namedPoints } from "./pick";
 import { pointEntryOpening } from "./pointEntry";
 import {
   allProjected,
@@ -18,7 +19,7 @@ import {
   sickProjections,
   type SketchProjection,
 } from "./project";
-import { PROJECT_SPLINE_HINT, projectOverlayEdge } from "./projectEdge";
+import { projectOverlayEdge } from "./projectEdge";
 import type { SketchEntity } from "./tools";
 
 const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
@@ -149,19 +150,58 @@ describe("projectOverlayEdge — a picked body edge to its sketch entity", () =>
     }
   });
 
-  it("refuses a circle tilted to the sketch (it would be an ellipse)", () => {
-    // A circle in the XZ plane, seen from XY.
-    const tilted = edge("circle", v(5, 0, 0), v(-5, 0, 0), v(0, 0, 5));
-    const result = projectOverlayEdge(tilted, XY, ANCHOR, "e1");
-    expect(result).toMatchObject({ reason: "ellipse" });
+  it("draws a tilted circle's ellipse as a spline until the server fits it", () => {
+    // A quarter of a circle leaning 60 degrees about X, seen from XY.
+    const at = (deg: number): Vec3 => {
+      const t = (deg * Math.PI) / 180;
+      return v(6 * Math.cos(t), 3 * Math.sin(t), 5.196 * Math.sin(t));
+    };
+    const points = [0, 15, 30, 45, 60, 75, 90].map(at);
+    for (const polyline of [points, [...points].reverse()]) {
+      const spline = entityOf(
+        projectOverlayEdge(
+          edge("other", at(90), at(0), at(45), polyline),
+          XY,
+          ANCHOR,
+          "e1",
+        ),
+      );
+      if (spline.kind !== "spline") throw new Error("not a spline");
+      expect(isProjected(spline)).toBe(true);
+      // Counter-clockwise whichever way the overlay sampled it.
+      expect(spline.points[0]).toMatchObject({ x: 6, y: 0 });
+      expect(spline.points).toHaveLength(7);
+      expect(spline.tangents?.[0]?.y).toBeGreaterThan(0);
+      // Only its ends are points a constraint can name.
+      expect(namedPoints(spline).map((n) => n.point)).toEqual(["start", "end"]);
+    }
   });
 
-  it("refuses a spline edge (SKETCH-PROJECT-SPLINE)", () => {
-    const spline = edge("other", v(0, 0, 0), v(10, 3, 0), v(5, 2, 0));
-    expect(projectOverlayEdge(spline, XY, ANCHOR, "e1")).toEqual({
-      reason: "spline",
-      hint: PROJECT_SPLINE_HINT,
-    });
+  it("projects a round seen edge-on as a line, and refuses one that folds", () => {
+    const at = (deg: number): Vec3 => {
+      const t = (deg * Math.PI) / 180;
+      return v(5 * Math.cos(t), 0, 5 * Math.sin(t));
+    };
+    const quarter = [0, 30, 60, 90].map(at);
+    expect(
+      entityOf(
+        projectOverlayEdge(
+          edge("circle", at(90), at(0), at(45), quarter),
+          XY,
+          ANCHOR,
+          "e1",
+        ),
+      ),
+    ).toMatchObject({ kind: "line", end: { x: 5, y: 0 } });
+    const most = [-60, 0, 60].map(at);
+    expect(
+      projectOverlayEdge(
+        edge("circle", at(-60), at(60), at(0), most),
+        XY,
+        ANCHOR,
+        "e1",
+      ),
+    ).toMatchObject({ reason: "folded" });
   });
 
   it("refuses a line that runs straight at the sketch (it projects to a point)", () => {

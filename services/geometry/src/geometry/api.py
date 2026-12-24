@@ -99,10 +99,12 @@ from loft_wire.ref_names import RefNamesReport
 from loft_wire.rib_preview import RibPreviewRequest, RibPreviewResult
 from loft_wire.sketch import (
     Point2D,
+    SketchDefinition,
     SketchEditRequest,
     SketchEditResult,
     SketchEntity,
 )
+from loft_wire.sketch_check import SketchCheckResult
 from loft_wire.sketch_corner import (
     SketchChamferRequest,
     SketchCornerResult,
@@ -182,6 +184,8 @@ from geometry.sketch import (
     trim_sketch,
 )
 from geometry.sketch.offset_edit import chain_offset_sketch
+from geometry.sketch.overdefined import diagnose_overdefinition
+from geometry.sketch.solver import SketchDefinitionError
 from geometry.warm import warm_scheduler, warm_work
 
 router = APIRouter(prefix="/api/v1", tags=["geometry"])
@@ -999,6 +1003,33 @@ def _run_sketch_edit(
             exc, code=f"sketch_{action}_failed", action=f"sketch {action}"
         ) from exc
     return SketchEditResult(entities=entities)
+
+
+@router.post(
+    "/sketch/check",
+    dependencies=[ADMISSION_CONTROL],
+)
+def sketch_check(request: SketchDefinition) -> SketchCheckResult:
+    """Say whether a sketch is over-defined, and by which constraints together.
+
+    **Stateless**: the sketcher asks as a dimension or relation is added, and
+    offers to make a dimension driven (SolidWorks, Fusion 360). Deterministic.
+    A malformed sketch (a bad reference, an expression that does not evaluate)
+    is a 422 ``sketch_invalid``.
+    """
+    try:
+        found = diagnose_overdefinition(request)
+    except SketchDefinitionError as exc:
+        raise ValidationApiError(str(exc), code="sketch_invalid") from exc
+    except Exception as exc:  # belt and braces: a check is never a 500
+        raise unexpected_query_failure(
+            exc, code="sketch_check_failed", action="sketch check"
+        ) from exc
+    if found is None:
+        return SketchCheckResult(classification=None, constraints=[])
+    return SketchCheckResult(
+        classification=found.classification, constraints=found.constraints
+    )
 
 
 @router.post(

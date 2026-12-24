@@ -343,22 +343,34 @@ def test_a_sketch_without_projections_dumps_byte_identically() -> None:
     assert SketchDefinition.model_validate_json(stored).model_dump_json() == stored
 
 
-@pytest.mark.parametrize(
-    "entity",
-    [
-        {"id": "q", "kind": "point", "position": {"x": 0.0, "y": 0.0}},
-        {
-            "id": "s",
-            "kind": "spline",
-            "points": [{"x": 0.0, "y": 0.0}, {"x": 1.0, "y": 1.0}],
-        },
-    ],
-    ids=["point", "spline"],
-)
-def test_only_a_line_arc_or_circle_can_be_projected(entity: dict[str, object]) -> None:
-    linked = {**entity, "projection": _projection()}
-    with pytest.raises(ValidationError, match="line, an arc or a circle"):
+def test_a_point_cannot_be_projected() -> None:
+    linked = {
+        "id": "q",
+        "kind": "point",
+        "position": {"x": 0.0, "y": 0.0},
+        "projection": _projection(),
+    }
+    with pytest.raises(ValidationError, match="point cannot be projected"):
         SketchDefinition.model_validate({"entities": [linked], "constraints": []})
+
+
+def test_a_projected_spline_carries_its_end_directions() -> None:
+    tangents = [{"x": 1.0, "y": 0.0}, {"x": 0.0, "y": 1.0}]
+    fitted = {
+        "id": "s",
+        "kind": "spline",
+        "points": [{"x": 0.0, "y": 0.0}, {"x": 1.0, "y": 1.0}],
+        "tangents": tangents,
+        "projection": _projection(),
+    }
+    sketch = SketchDefinition.model_validate({"entities": [fitted], "constraints": []})
+    dumped = sketch.model_dump(mode="json")["entities"][0]
+    assert dumped["tangents"] == tangents
+    for bad in ([], tangents[:1], [{"x": 0.0, "y": 0.0}] * 2):
+        with pytest.raises(ValidationError):
+            SketchDefinition.model_validate(
+                {"entities": [{**fitted, "tangents": bad}], "constraints": []}
+            )
 
 
 def test_feature_references_lists_each_projection_slot() -> None:

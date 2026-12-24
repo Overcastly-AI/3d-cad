@@ -153,19 +153,19 @@ class SketchEntityBase(BaseModel):
         description=(
             "The body edge this entity is projected from (Project / Convert "
             "Entities). Set, the entity is fixed and follows the edge on a "
-            "rebuild; its coordinates are the last good projection. Line, arc "
-            "and circle only. Absent on unlinked entities."
+            "rebuild; its coordinates are the last good projection. Every kind "
+            "but a point. Absent on unlinked entities."
         ),
     )
 
     #: Whether this kind may carry a ``projection``: a body edge projects to a
-    #: line, an arc or a circle (an ellipse or a B-spline is not one of these).
+    #: line, an arc, a circle or (an ellipse, a B-spline) a fitted spline.
     projectable: ClassVar[bool] = False
 
     @model_validator(mode="after")
     def _projection_is_a_curve(self) -> "SketchEntityBase":
         if self.projection is not None and not self.projectable:
-            raise ValueError("Only a line, an arc or a circle can be projected")
+            raise ValueError("A point cannot be projected")
         return self
 
 
@@ -253,6 +253,8 @@ class SketchSpline(SketchEntityBase):
     for a future solver (or a planegcs spline extension).
     """
 
+    projectable: ClassVar[bool] = True
+
     kind: Literal["spline"]
     points: list[Point2D] = Field(
         min_length=2,
@@ -264,6 +266,26 @@ class SketchSpline(SketchEntityBase):
             "degenerate spline, rejected at profile build)."
         ),
     )
+    tangents: list[Point2D] | None = Field(
+        default=None,
+        min_length=2,
+        max_length=2,
+        exclude_if=_absent,
+        description=(
+            "The curve's directions (any length) at its first and last point. "
+            "Set on a FITTED spline: a projected ellipse or B-spline edge, or "
+            "the offset of one, whose points lie on that curve and are dense "
+            "enough to hold it to 1e-7 mm. The kernel then clamps the ends "
+            "to these directions. Its ends are named 'start' and 'end'. Absent "
+            "on a drawn spline, which keeps its free ends."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _tangents_have_directions(self) -> "SketchSpline":
+        if any(t.x == 0.0 and t.y == 0.0 for t in self.tangents or ()):
+            raise ValueError("A spline's end tangent cannot be zero")
+        return self
 
 
 SketchEntity = Annotated[
@@ -328,7 +350,8 @@ class EntityPointRef(BaseModel):
     ``point`` is a fixed named point (``start``/``end``/``center``/``position``)
     for a line/arc/circle/point entity, or a spline fit point (``"fit0"``,
     ``"fit1"``, …) for a :class:`SketchSpline` — a constraint addresses a
-    spline's Nth fit point exactly as it addresses a line's endpoint.
+    spline's Nth fit point exactly as it addresses a line's endpoint. A
+    spline's ``start`` and ``end`` name its first and last fit point.
     """
 
     entity: EntityId
@@ -336,11 +359,35 @@ class EntityPointRef(BaseModel):
 
 
 class CoincidentConstraint(BaseModel):
-    """Two named points share a location."""
+    """Two named points share a location.
+
+    With ``b_sharp`` set, ``b`` is an end of a line a fillet or chamfer trimmed
+    and ``a`` sits at the **virtual sharp** instead: where ``b.entity`` and
+    ``b_sharp`` meet. It keeps a centre rectangle's diagonals on its corners
+    after they are rounded, as SolidWorks does.
+    """
 
     kind: Literal["coincident"]
     a: EntityPointRef
     b: EntityPointRef
+    b_sharp: EntityId | None = Field(
+        default=None,
+        exclude_if=_absent,
+        description="Join `a` to the virtual sharp of the line `b.entity` and "
+        "this line (where the two meet), not to `b` itself. Absent = to `b`.",
+    )
+
+    @model_validator(mode="after")
+    def _sharp_is_a_corner(self) -> "CoincidentConstraint":
+        if self.b_sharp is None:
+            return self
+        if self.b_sharp == self.b.entity:
+            raise ValueError("A virtual sharp is where TWO different lines meet")
+        if self.a.entity in (self.b.entity, self.b_sharp):
+            raise ValueError("A line's own end is always on the line")
+        if self.b.point not in ("start", "end"):
+            raise ValueError("A virtual sharp stands in for a line's start or end")
+        return self
 
 
 class HorizontalConstraint(BaseModel):

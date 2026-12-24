@@ -64,6 +64,15 @@ export const RectIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Centre rectangle: the diagonals that keep it centred, and the centre. */
+export const CenterRectIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x={5} y={7} width={14} height={10} />
+    <path d="M7.5 9 L16.5 15 M16.5 9 L7.5 15" strokeWidth={1} />
+    <Node cx={12} cy={12} />
+  </Icon>
+);
+
 /** Flat pattern — a cut blank with a dashed fold line down the middle (the
  * sheet-metal unfold: the shop's flat cut, scored where it bends). */
 export const FlatPatternIcon = (p: IconProps) => (

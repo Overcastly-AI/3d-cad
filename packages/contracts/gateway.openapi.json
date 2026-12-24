@@ -2151,13 +2151,27 @@
         "type": "object"
       },
       "CoincidentConstraint": {
-        "description": "Two named points share a location.",
+        "description": "Two named points share a location.\n\nWith ``b_sharp`` set, ``b`` is an end of a line a fillet or chamfer trimmed\nand ``a`` sits at the **virtual sharp** instead: where ``b.entity`` and\n``b_sharp`` meet. It keeps a centre rectangle's diagonals on its corners\nafter they are rounded, as SolidWorks does.",
         "properties": {
           "a": {
             "$ref": "#/components/schemas/EntityPointRef"
           },
           "b": {
             "$ref": "#/components/schemas/EntityPointRef"
+          },
+          "b_sharp": {
+            "anyOf": [
+              {
+                "description": "Sketch-local entity id, e.g. 'e1'",
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Join `a` to the virtual sharp of the line `b.entity` and this line (where the two meet), not to `b` itself. Absent = to `b`.",
+            "title": "B Sharp"
           },
           "kind": {
             "const": "coincident",
@@ -6819,7 +6833,7 @@
         "type": "object"
       },
       "EntityPointRef": {
-        "description": "Names one point of one entity, e.g. ``{\"entity\": \"e1\", \"point\": \"end\"}``.\n\n``point`` is a fixed named point (``start``/``end``/``center``/``position``)\nfor a line/arc/circle/point entity, or a spline fit point (``\"fit0\"``,\n``\"fit1\"``, \u2026) for a :class:`SketchSpline` \u2014 a constraint addresses a\nspline's Nth fit point exactly as it addresses a line's endpoint.",
+        "description": "Names one point of one entity, e.g. ``{\"entity\": \"e1\", \"point\": \"end\"}``.\n\n``point`` is a fixed named point (``start``/``end``/``center``/``position``)\nfor a line/arc/circle/point entity, or a spline fit point (``\"fit0\"``,\n``\"fit1\"``, \u2026) for a :class:`SketchSpline` \u2014 a constraint addresses a\nspline's Nth fit point exactly as it addresses a line's endpoint. A\nspline's ``start`` and ``end`` name its first and last fit point.",
         "properties": {
           "entity": {
             "description": "Sketch-local entity id, e.g. 'e1'",
@@ -18202,7 +18216,7 @@
         "type": "object"
       },
       "RevolveParamsV1": {
-        "description": "Revolution of an earlier sketch feature's profile about an axis.\n\nThe revolve sibling of :class:`ExtrudeParamsV1` (design \u00a74.3, second core\nbody-affecting feature): it consumes the SAME ``profile`` FeatureRef to an\nearlier sketch and the SAME ``add``/``cut`` boolean against the body chain,\nswapping the linear prism for a swept revolution. The ``axis`` is a\n:data:`RevolveAxis` \u2014 a line entity of that same sketch\n(:class:`SketchLineAxis`) or a world origin axis (:class:`OriginAxis`);\nneither is a picked sub-geometry reference, so revolve remains independent\nof topological naming \u2014 and ``angle_deg`` is the sweep (full 360\u00b0 by\ndefault).\n\nTwo conditions are typed refusals rather than bad solids (design \u00a74.3):\n\n* the axis must lie IN the profile's sketch plane, or\n  ``axis_not_in_sketch_plane``; and\n* the profile must clear the axis \u2014 a profile the axis CROSSES would\n  revolve into self-intersecting material, so it is\n  ``axis_intersects_profile``. A profile that merely TOUCHES the axis is\n  valid: that is the ordinary solid of revolution about its own centerline.",
+        "description": "Revolution of an earlier sketch feature's profile about an axis.\n\nThe revolve sibling of :class:`ExtrudeParamsV1` (design \u00a74.3, second core\nbody-affecting feature): the SAME ``profile`` FeatureRef, one closed region\nor several, and the SAME ``add``/``cut`` boolean against the body chain,\nswapping the linear prism for a swept revolution. The ``axis`` is a\n:data:`RevolveAxis` \u2014 a line entity of that same sketch\n(:class:`SketchLineAxis`) or a world origin axis (:class:`OriginAxis`);\nneither is a picked sub-geometry reference, so revolve remains independent\nof topological naming \u2014 and ``angle_deg`` is the sweep (full 360\u00b0 by\ndefault).\n\nTwo conditions are typed refusals rather than bad solids (design \u00a74.3):\n\n* the axis must lie IN the profile's sketch plane, or\n  ``axis_not_in_sketch_plane``; and\n* the profile must clear the axis \u2014 a profile the axis CROSSES would\n  revolve into self-intersecting material, so it is\n  ``axis_intersects_profile``. A profile that merely TOUCHES the axis is\n  valid: that is the ordinary solid of revolution about its own centerline.",
         "properties": {
           "angle_deg": {
             "default": 360.0,
@@ -20732,7 +20746,7 @@
                 "type": "null"
               }
             ],
-            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities."
+            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities."
           },
           "start": {
             "$ref": "#/components/schemas/Point2D"
@@ -20934,6 +20948,41 @@
         "title": "SketchChamferRequest",
         "type": "object"
       },
+      "SketchCheckResult": {
+        "description": "``classification`` is null when nothing is over-defined.",
+        "properties": {
+          "classification": {
+            "anyOf": [
+              {
+                "enum": [
+                  "redundant",
+                  "conflicting"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "'redundant': it solves, but the named dimensions only agree by coincidence, so changing one on its own breaks the sketch. 'conflicting': no solution as it stands. null: not over-defined.",
+            "title": "Classification"
+          },
+          "constraints": {
+            "description": "Input-order indices into the sketch's constraints that are over-defined together; deleting any one of them, or making a named dimension driven, resolves the group. Empty when nothing could be singled out.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Constraints",
+            "type": "array"
+          }
+        },
+        "required": [
+          "classification",
+          "constraints"
+        ],
+        "title": "SketchCheckResult",
+        "type": "object"
+      },
       "SketchCircle": {
         "description": "A full circle.",
         "properties": {
@@ -20966,7 +21015,7 @@
                 "type": "null"
               }
             ],
-            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities."
+            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities."
           },
           "radius": {
             "description": "Radius (mm)",
@@ -21085,6 +21134,147 @@
           "entities"
         ],
         "title": "SketchCornerResult",
+        "type": "object"
+      },
+      "SketchDefinition": {
+        "description": "Solver input: entities (with starting positions) plus constraints.\n\nEntity positions double as the solver's starting guess \u2014 the solved\nresult stays near where the user drew. Both lists are **ordered**;\nsolvers must process them in list order (determinism, RESEARCH \u00a79).\n``SketchParamsV1`` (:mod:`loft_wire.features`) extends this model\nwith the sketch plane, so persisted sketch params ARE valid solver input.",
+        "properties": {
+          "constraints": {
+            "description": "The sketch's constraints, bounded by MAX_SKETCH_CONSTRAINTS (work bound, audit G2)",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "angle": "#/components/schemas/AngleConstraint",
+                  "coincident": "#/components/schemas/CoincidentConstraint",
+                  "collinear": "#/components/schemas/CollinearConstraint",
+                  "concentric": "#/components/schemas/ConcentricConstraint",
+                  "diameter": "#/components/schemas/DiameterConstraint",
+                  "distance": "#/components/schemas/DistanceConstraint",
+                  "equal": "#/components/schemas/EqualConstraint",
+                  "fixed": "#/components/schemas/FixedConstraint",
+                  "horizontal": "#/components/schemas/HorizontalConstraint",
+                  "midpoint": "#/components/schemas/MidpointConstraint",
+                  "offset": "#/components/schemas/OffsetConstraint",
+                  "parallel": "#/components/schemas/ParallelConstraint",
+                  "perpendicular": "#/components/schemas/PerpendicularConstraint",
+                  "point_distance": "#/components/schemas/PointDistanceConstraint",
+                  "point_line_distance": "#/components/schemas/PointLineDistanceConstraint",
+                  "radius": "#/components/schemas/RadiusConstraint",
+                  "symmetric": "#/components/schemas/SymmetricConstraint",
+                  "symmetric_lines": "#/components/schemas/SymmetricLinesConstraint",
+                  "tangent": "#/components/schemas/TangentConstraint",
+                  "vertical": "#/components/schemas/VerticalConstraint"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CoincidentConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/HorizontalConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/VerticalConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/DistanceConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/PointDistanceConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/PointLineDistanceConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/RadiusConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/DiameterConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/AngleConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/FixedConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/ParallelConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/PerpendicularConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/TangentConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/EqualConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/SymmetricConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/SymmetricLinesConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/ConcentricConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/MidpointConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/CollinearConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/OffsetConstraint"
+                }
+              ]
+            },
+            "maxItems": 4000,
+            "title": "Constraints",
+            "type": "array"
+          },
+          "entities": {
+            "description": "The sketch's entities, bounded by MAX_SKETCH_ENTITIES (work bound, audit G2)",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "arc": "#/components/schemas/SketchArc",
+                  "circle": "#/components/schemas/SketchCircle",
+                  "line": "#/components/schemas/SketchLine",
+                  "point": "#/components/schemas/SketchPoint",
+                  "spline": "#/components/schemas/SketchSpline"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SketchPoint"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchLine"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchCircle"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchArc"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchSpline"
+                }
+              ]
+            },
+            "maxItems": 2000,
+            "title": "Entities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entities",
+          "constraints"
+        ],
+        "title": "SketchDefinition",
         "type": "object"
       },
       "SketchEditRequest": {
@@ -21338,7 +21528,7 @@
                 "type": "null"
               }
             ],
-            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities."
+            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities."
           },
           "start": {
             "$ref": "#/components/schemas/Point2D"
@@ -21354,7 +21544,7 @@
         "type": "object"
       },
       "SketchLineAxis": {
-        "description": "``kind: \"sketch_line\"`` \u2014 a LINE entity of the profile's own sketch.\n\nThe v1 axis reference, and still the most direct one: a line entity named by\nits sketch-local id (design \u00a72.4 entity ids) within the SAME sketch the\nprofile comes from. A **construction** line is the natural choice \u2014 a\ncenterline is reference-only (excluded from the closed-wire profile) and is\nexactly what an axis of revolution is \u2014 but any line entity resolves; the\naxis is defined by the line's two solved endpoints, mapped to world space\nthrough the profile's datum plane.\n\nThis variant alone can also CLOSE a half-profile: a three-sided L or\nrectangle whose fourth side is the centerline builds the face the\nrevolution needs (see :func:`geometry.kernel.revolve.build_revolve_profile_face`).\nAn :class:`OriginAxis` is not a sketch entity, so it cannot close anything \u2014\na profile revolved about an origin axis must already be a closed loop.",
+        "description": "``kind: \"sketch_line\"`` \u2014 a LINE entity of the profile's own sketch.\n\nThe v1 axis reference, and still the most direct one: a line entity named by\nits sketch-local id (design \u00a72.4 entity ids) within the SAME sketch the\nprofile comes from. A **construction** line is the natural choice \u2014 a\ncenterline is reference-only (excluded from the closed-wire profile) and is\nexactly what an axis of revolution is \u2014 but any line entity resolves; the\naxis is defined by the line's two solved endpoints, mapped to world space\nthrough the profile's datum plane.\n\nThis variant alone can also CLOSE a half-profile: a three-sided L or\nrectangle whose fourth side is the centerline builds the face the\nrevolution needs (see :func:`geometry.kernel.revolve.build_revolve_profile_faces`).\nAn :class:`OriginAxis` is not a sketch entity, so it cannot close anything \u2014\na profile revolved about an origin axis must already be a closed loop.",
         "properties": {
           "entity": {
             "description": "Sketch-local id of a LINE entity in the profile's sketch (a construction centerline is ideal) used as the axis of revolution",
@@ -21834,7 +22024,7 @@
                 "type": "null"
               }
             ],
-            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities."
+            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities."
           }
         },
         "required": [
@@ -21976,7 +22166,24 @@
                 "type": "null"
               }
             ],
-            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities."
+            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities."
+          },
+          "tangents": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Point2D"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The curve's directions (any length) at its first and last point. Set on a FITTED spline: a projected ellipse or B-spline edge, or the offset of one, whose points lie on that curve and are dense enough to hold it to 1e-7 mm. The kernel then clamps the ends to these directions. Its ends are named 'start' and 'end'. Absent on a drawn spline, which keeps its free ends.",
+            "title": "Tangents"
           }
         },
         "required": [
@@ -27880,6 +28087,53 @@
           }
         ],
         "summary": "Sketch Chamfer",
+        "tags": [
+          "geometry"
+        ]
+      }
+    },
+    "/api/v1/geometry/sketch/check": {
+      "post": {
+        "description": "Proxy the over-definition check to the geometry service.\n\nAuth-protected and identity-free upstream (same posture as ``sketch/trim``);\nupstream envelopes are re-surfaced verbatim.",
+        "operationId": "sketch_check_api_v1_geometry_sketch_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SketchDefinition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SketchCheckResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sketch Check",
         "tags": [
           "geometry"
         ]

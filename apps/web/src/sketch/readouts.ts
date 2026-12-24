@@ -125,3 +125,31 @@ export function readoutIn(
   const readout = solved.get(index);
   return readout?.unit === unit ? readout : undefined;
 }
+
+/**
+ * The readouts that still describe the constraints on screen. A readout is
+ * lined up by index and is as old as the last solve that worked, so after a
+ * delete it may be a neighbour's, and after a sketch fails it is the number
+ * from before the edit: a dimension typed as 14 went on reading 15.
+ */
+export function currentReadoutsFor(
+  readouts: ReadonlyMap<number, SolvedReadout>,
+  constraints: readonly object[],
+): Map<number, SolvedReadout> {
+  const current = new Map<number, SolvedReadout>();
+  for (const [index, readout] of readouts) {
+    const constraint = constraints[index];
+    if (constraint === undefined) continue;
+    const { driving, expression } = constraint as {
+      driving?: boolean | null;
+      expression?: string | null;
+    };
+    const driven = driving === false;
+    // A typed number needs no readout: it is its own value.
+    if (!driven && (expression ?? null) === null) continue;
+    if (driven === readout.driving) continue;
+    if (!driven && readout.expression !== expression) continue;
+    current.set(index, readout);
+  }
+  return current;
+}

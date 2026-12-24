@@ -59,7 +59,8 @@ import {
   type DimensionValue,
 } from "../sketch/dimensionExpr";
 import { ValueField } from "../components/ValueField";
-import { sketchDimensionScope } from "../sketch/readouts";
+import { currentReadoutsFor, sketchDimensionScope } from "../sketch/readouts";
+import { useOverDefinedStore, useOverDefinition } from "../sketch/overDefined";
 import { cornerPoint } from "../sketch/corner";
 import { planeToWorld, type PlaneBasis } from "../sketch/plane";
 import { useSketchStore } from "../sketch/store";
@@ -95,9 +96,10 @@ const PASS_THROUGH: CSSProperties = { pointerEvents: "none" };
 function useSolvedReadouts(): ReadonlyMap<number, SolvedReadout> {
   const dimensions = useSketchStore((state) => state.solvedDimensions);
   const angles = useSketchStore((state) => state.solvedAngles);
+  const constraints = useSketchStore((state) => state.constraints);
   return useMemo(
-    () => solvedReadouts(dimensions, angles),
-    [dimensions, angles],
+    () => currentReadoutsFor(solvedReadouts(dimensions, angles), constraints),
+    [dimensions, angles, constraints],
   );
 }
 
@@ -691,7 +693,7 @@ function SplineHandles({ basis }: { basis: PlaneBasis }) {
   const engaged = useMemo(() => {
     if (tool !== "select") return [];
     return entities.filter((entity) => {
-      if (entity.kind !== "spline") return false;
+      if (entity.kind !== "spline" || entity.tangents) return false;
       const inSelection = selection.some(
         (pick) =>
           (pick.kind === "entity" && pick.id === entity.id) ||
@@ -775,9 +777,17 @@ export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
       ),
     [constraints, entities, solvedReadout, documentUnit],
   );
+  const over = useOverDefinition();
+  const pointed = useOverDefinedStore((state) => state.pointed);
   const flagged = useMemo(
-    () => new Set([...(solve?.conflicting ?? []), ...(solve?.redundant ?? [])]),
-    [solve],
+    () =>
+      new Set(
+        over?.group ?? [
+          ...(solve?.conflicting ?? []),
+          ...(solve?.redundant ?? []),
+        ],
+      ),
+    [over, solve],
   );
 
   return (
@@ -802,7 +812,9 @@ export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
           >
             <SketchGlyph
               tone={tone}
-              selected={selectedConstraint === glyph.index}
+              selected={
+                selectedConstraint === glyph.index || pointed === glyph.index
+              }
               data-testid={`glyph-${glyph.index}`}
               data-kind={glyph.kind}
               data-driven={glyph.driven || undefined}

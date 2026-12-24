@@ -586,6 +586,38 @@ export interface SnapInput {
    * things (one to the drawing, one to the sheet).
    */
   originSnap: { label: string } | null;
+  /**
+   * The Line tool: an aim no grid or drawn point has claimed, within
+   * {@link AXIS_SNAP_MAX_DEG} of horizontal or vertical from `from`, lands
+   * exactly on it (LINE-AXIS-SNAP). A grid point is never moved.
+   */
+  axisSnap?: boolean;
+}
+
+/**
+ * How far off an axis a line's aim may be and still be pulled onto it
+ * (LINE-AXIS-SNAP), as Fusion's and SolidWorks' inference does. Below the
+ * three degrees {@link AXIS_INFERENCE_MAX_DEG} allows, because this one MOVES
+ * the point: a slope of 1 in 38 or more is drawn as aimed. Ctrl/Cmd draws a
+ * flatter one freehand, and so does a typed angle.
+ */
+export const AXIS_SNAP_MAX_DEG = 1.5;
+
+/** `at` pulled onto the axis through `from` it nearly lies on, or null. */
+function ontoAxis(
+  from: Point2D,
+  at: Point2D,
+): { kind: "axis-h" | "axis-v"; at: Point2D } | null {
+  const run = Math.abs(at.x - from.x);
+  const rise = Math.abs(at.y - from.y);
+  const slope = Math.tan((AXIS_SNAP_MAX_DEG * Math.PI) / 180);
+  if (run > 0 && rise <= run * slope) {
+    return { kind: "axis-h", at: { x: at.x, y: from.y } };
+  }
+  if (rise > 0 && run <= rise * slope) {
+    return { kind: "axis-v", at: { x: from.x, y: at.y } };
+  }
+  return null;
 }
 
 /**
@@ -629,11 +661,33 @@ export function resolveSnap(input: SnapInput): SnapResolution {
       ? null
       : { label: input.originSnap.label, gridStepMm },
   )[0];
-  if (best !== undefined) return { at: best.at, candidate: best };
+  // The grid's point is kept: with the grid on, an aim is level only where the
+  // grid point itself is. (200, 5) from the origin is a slope of 5, not H.
+  const straight = (at: Point2D) => {
+    if (input.axisSnap !== true || from === null) return null;
+    const level = ontoAxis(from, at);
+    const moved = level && (level.at.x !== at.x || level.at.y !== at.y);
+    return gridStepMm > 0 && moved ? null : level;
+  };
+  if (best !== undefined) {
+    // A sheet axis fixes one coordinate; the other may still hold the line
+    // straight (a horizontal line ended on the Y axis).
+    const level = straight(best.at);
+    const free = best.kind === "y-axis" ? "axis-h" : "axis-v";
+    const sheet = best.kind === "x-axis" || best.kind === "y-axis";
+    if (sheet && level?.kind === free) {
+      return { at: level.at, candidate: { ...best, at: level.at } };
+    }
+    return { at: best.at, candidate: best };
+  }
 
   // The grid is the floor, and it gets no mark: it is always catching, so a
   // mark for it would be permanent chrome that says nothing.
-  return { at: snapPoint(point, gridStepMm), candidate: null };
+  const at = snapPoint(point, gridStepMm);
+  const level = straight(at);
+  return level === null
+    ? { at, candidate: null }
+    : { at: level.at, candidate: { ...level, entities: [] } };
 }
 
 // ---------------------------------------------------------------------------
@@ -830,12 +884,14 @@ export function inferredAxisConstraints(
 ): SketchConstraint[] {
   if (input.suppressed) return [];
   const limit = Math.max(
-    input.gridStepMm > 0 ? input.gridStepMm : input.toleranceMm,
+    // (A whole step less rounding: 17 x 0.254 - 16 x 0.254 is a step, not less.)
+    input.gridStepMm > 0 ? input.gridStepMm - AXIS_EXACT_MM : input.toleranceMm,
     AXIS_EXACT_MM,
   );
   const out: SketchConstraint[] = [];
   for (const entity of emitted) {
-    if (entity.kind !== "line") continue;
+    // (Never a centre rectangle's diagonals: its frame, not a drawn line.)
+    if (entity.kind !== "line" || entity.construction) continue;
     const run = Math.abs(entity.end.x - entity.start.x);
     const rise = Math.abs(entity.end.y - entity.start.y);
     const kind = alignedAxis(run, rise, limit);

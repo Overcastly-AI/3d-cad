@@ -190,6 +190,14 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       feature: Join fuses each, Cut cuts each, New Body makes one body per
       region with stable ids (RESEARCH §30; golden
       `extrude-multi-region-4-bosses-4-ribs-plate-100x80x8`).
+- [x] **REVOLVE-MULTI-PROFILE**: Revolve takes several closed regions as
+      Extrude does, so two grooves are one cut (RESEARCH §30; golden
+      `revolve-cut-two-grooves-shaft-d30x100`).
+- [x] **CENTRE-RECTANGLE**: centre, then corner, with typed sizes; the
+      diagonals keep it centred, and hold the virtual sharp of a rounded
+      corner (`CoincidentConstraint.b_sharp`).
+- [x] **SKETCH-VIEW**: a sketch opens square on, in orthographic, framed on
+      the part and its sketches, and gives the view back on exit.
 - [x] **EXTRUDE-EXTENTS**: Through All and Through All - Both (cut only),
       To Next and To Face (a picked face, datum or origin plane), measured
       at every rebuild (RESEARCH §31; five goldens).
@@ -453,8 +461,8 @@ One line each. The founder triages weekly; most are closed without work.
 - PLUGIN-UPDATE-OFFLOOP-POOL: each request queued for an expansion thread keeps its DB connection and FOR UPDATE lock, so a burst of 34 waiting or running can exhaust SQLAlchemy's pool (15) and turn ordinary GETs into pool-timeout 500s instead of a clean 503.
 - PLUGIN-UPDATE-OFFLOOP-HOSTS: Update all re-frames a host once per opening it updates (B7's front wall 3 times, with its roof each time), most of B7's 2 s; re-framing each host once after its openings would need the per-opening refusal kept.
 - PLUGIN-UPDATE-OFFLOOP-JOB: an Update all that cannot finish in 8.5 s is refused (503 `documents_over_budget`, nothing written) rather than run as a job with progress; if a real house hits it, make it a polled job as Fusion shows Compute All.
-- REGION-BODY-REFS: a New Body multi-region extrude's bodies after the first are not features, so Objects To Cut lists, Boolean operands and body renames (all keyed by a feature id) cannot name them yet; `cut_bodies: "all"` still cuts them.
-- REGION-BODY-MIRROR: a features-scope mirror of a New Body multi-region extrude reflects nothing (its tool record names one body).
+- REGION-BODY-REFS: a New Body multi-region extrude's or revolve's bodies after the first are not features, so Objects To Cut lists, Boolean operands and body renames (all keyed by a feature id) cannot name them yet; `cut_bodies: "all"` still cuts them.
+- REGION-BODY-MIRROR: a features-scope mirror of a New Body multi-region extrude or revolve reflects nothing (its tool record names one body).
 - REGION-SPLIT: crossing or touching sketch loops are refused for an add; Fusion splits them into their smaller closed areas.
 - EXTRUDE-REGION-SELECT: an extrude cannot pick some of a sketch's regions; every closed region extrudes (Fusion picks profiles one by one).
 - ISLAND-IN-HOLE: a closed loop inside a hole of another region is refused rather than extruded as its own region.
@@ -763,7 +771,9 @@ One line each. The founder triages weekly; most are closed without work.
 - BREAK-LINK-ICON: Break link uses CloseIcon, the same as Delete.
 - UNDO-PROJECTION-STATUS: undo/redo doesn't restore `projections`, so a sick mark can be stale until the next solve.
 - SKETCH-FACE-REOPEN-ZOOM: reopening a sketch on a face parks the camera tighter than the face.
-- SKETCH-PROJECT-SPLINE: projecting a spline (or other free-form) body edge into a sketch is not supported (SKETCH-PROJECT-EDGES step 4).
+- PROJECT-ARC-GONE-ELLIPSE: an arc or circle projected from a corner that a LATER edit drafts goes sick (`kind_changed`/`unsupported_curve`); project the edge again. A curve projected as a spline follows either way.
+- OFFSET-SPLINE-CORNER: an offset chain with a projected curve is refused where the curve meets its neighbour at a sharp corner (it is not extended or trimmed); a drawn spline cannot be offset at all.
+- IN-CONTEXT-PROJECT-CURVE: Edit in Place projects only straight and circular edges of another component, not an ellipse or B-spline.
 - CHAINSTART-NOT-CLEARED: `chainStart` is never cleared by setTool, Escape or undo; it is harmless today but fragile.
 - CHAIN-CLOSE-MOVED-START: closing compares against the stored chainStart, so if the solver moved the first vertex, a click there joins it but does not end the chain.
 - CHAIN-PRESS-DRAG: a press-drag mid-chain places only the press point.
@@ -997,3 +1007,6 @@ One line each. The founder triages weekly; most are closed without work.
 - FASTENER-MODELLED-CLASH: a threaded rod modelled by hand under a library nut lists as a clash, since it can't be told from a dowel.
 - FASTENER-CALLOUT-SIZE: a hole's callout is matched by diameter within its part, so a plain hole of the same diameter as a tapped one beside it counts as tapped.
 - FASTENER-CSK-RIM: picking a countersunk or chamfered hole's outer rim reads that rim's diameter, not the bore's; pick the bore's edge or choose the size.
+- SKETCH-OVERDEFINE-LARGE: in a sketch of 50 or more entities, a conflict is named only when its dimensions sit within about 48 entities of the one added; a longer closed chain gets the general message.
+- SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric on one line, where one repeats the other, is not reported as over-defined.
+- SKETCH-LARGE-SOLVE: a 600-line fully dimensioned sketch takes about 86 s to rebuild on a busy machine, nearly all of it the solve; the gateway gives up at 90 s.

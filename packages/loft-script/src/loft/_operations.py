@@ -797,6 +797,16 @@ POST_GEOMETRY_SKETCH_CHAMFER: Final = Operation(
     required_query=(),
 )
 
+POST_GEOMETRY_SKETCH_CHECK: Final = Operation(
+    operation_id="sketch_check_api_v1_geometry_sketch_check_post",
+    method="POST",
+    path="/api/v1/geometry/sketch/check",
+    request_model="SketchDefinition",
+    response_model="SketchCheckResult",
+    path_params=(),
+    required_query=(),
+)
+
 POST_GEOMETRY_SKETCH_EXTEND: Final = Operation(
     operation_id="sketch_extend_api_v1_geometry_sketch_extend_post",
     method="POST",
@@ -1340,6 +1350,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "prefetch_cancel_api_v1_geometry_prefetch_cancel_post": POST_GEOMETRY_PREFETCH_CANCEL,
         "rib_preview_api_v1_geometry_rib_preview_post": POST_GEOMETRY_RIB_PREVIEW,
         "sketch_chamfer_api_v1_geometry_sketch_chamfer_post": POST_GEOMETRY_SKETCH_CHAMFER,
+        "sketch_check_api_v1_geometry_sketch_check_post": POST_GEOMETRY_SKETCH_CHECK,
         "sketch_extend_api_v1_geometry_sketch_extend_post": POST_GEOMETRY_SKETCH_EXTEND,
         "sketch_fillet_api_v1_geometry_sketch_fillet_post": POST_GEOMETRY_SKETCH_FILLET,
         "sketch_mirror_api_v1_geometry_sketch_mirror_post": POST_GEOMETRY_SKETCH_MIRROR,

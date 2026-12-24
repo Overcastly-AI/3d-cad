@@ -17,7 +17,10 @@ import {
   type SketchProjectionStatus,
   withInContextLink,
 } from "./project";
-import { projectOverlayEdge } from "./projectEdge";
+import {
+  PROJECT_IN_CONTEXT_CURVE_HINT,
+  projectOverlayEdge,
+} from "./projectEdge";
 import type { SketchEntity } from "./tools";
 
 /** A picked edge; with `inContext`, another component's (Edit in Place). */
@@ -34,8 +37,8 @@ interface ProjectableState {
 
 /**
  * Append the entity each picked edge projects to, or say why none could be:
- * the edge is already projected, or it cannot be (a spline, a tilted circle,
- * an end-on line). Null with no plane yet (nothing to project onto).
+ * the edge is already projected, or it cannot be (an end-on line, a curve
+ * folded edge-on). Null with no plane yet (nothing to project onto).
  *
  * Several edges (a FACE pick: its loops; a double-click: one loop) land as
  * ONE edit, so one undo takes them all back, as Fusion's Project and
@@ -87,6 +90,15 @@ export function projectEdgeTransition(
       anchorFeatureId,
       `e${nextIdIndex}`,
     );
+    if (
+      link !== undefined &&
+      "entity" in result &&
+      result.entity.kind === "spline"
+    ) {
+      refusal = PROJECT_IN_CONTEXT_CURVE_HINT;
+      refused += 1;
+      continue;
+    }
     if (!("entity" in result)) {
       refusal = result.hint;
       refused += 1;

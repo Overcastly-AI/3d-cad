@@ -19,14 +19,14 @@ import type { SketchEntity } from "./tools";
 
 /** Why an edge cannot be projected, said to the user. */
 export type ProjectRefusal =
-  | { reason: "spline"; hint: string }
-  | { reason: "ellipse"; hint: string }
+  | { reason: "folded"; hint: string }
+  | { reason: "in_context"; hint: string }
   | { reason: "degenerate"; hint: string };
 
-export const PROJECT_SPLINE_HINT =
-  "Spline edges cannot be projected yet. Pick a straight or circular edge.";
-const PROJECT_ELLIPSE_HINT =
-  "That circle is tilted to the sketch, so it would project as an ellipse. Pick an edge parallel to the sketch.";
+export const PROJECT_IN_CONTEXT_CURVE_HINT =
+  "Only straight and circular edges of another component can be projected yet.";
+const PROJECT_FOLDED_HINT =
+  "That curve is seen edge-on and folds back on itself, so it has no outline here.";
 const PROJECT_DEGENERATE_HINT =
   "That edge runs straight at the sketch, so it projects to a point.";
 
@@ -49,8 +49,11 @@ const same = (a: Point2D, b: Point2D): boolean =>
  *  - A line: its two exact signature endpoints, projected. Start is `end_a`
  *    (the kernel keeps the ends in their slots on re-projection).
  *  - A circle seen face-on: a circle when closed, else a CCW arc through the
- *    exact start/mid/end. A tilted circle would be an ellipse: refused.
- *  - Anything else (spline, ellipse): refused, SKETCH-PROJECT-SPLINE.
+ *    exact start/mid/end.
+ *  - Any other curve (a drafted corner's ellipse, a tilted circle, a B-spline):
+ *    a FITTED SPLINE, drawn first through the overlay's polyline; the server's
+ *    first solve replaces it with one within 1e-7 mm of the true curve
+ *    (SKETCH-PROJECT-SPLINE). Seen edge-on and running one way, it is a line.
  *
  * `anchorFeatureId` is the body-affecting feature the edge belongs to (the
  * body before the sketch), stamped as the ref's `feature_id`.
@@ -87,13 +90,8 @@ export function projectOverlayEdge(
       },
     };
   }
-  if (signature.curve !== "circle") {
-    return { reason: "spline", hint: PROJECT_SPLINE_HINT };
-  }
-  const circle = edgeCircle(edge);
-  if (circle === null) {
-    return { reason: "spline", hint: PROJECT_SPLINE_HINT };
-  }
+  const circle = signature.curve === "circle" ? edgeCircle(edge) : null;
+  if (circle === null) return projectCurve(edge, basis, projection, id);
   // The circle's own axis, from three exact points on it. A full circle's
   // seam and midpoint are diametric, so take a polyline sample for the third.
   const a = signature.end_a;
@@ -108,7 +106,7 @@ export function projectOverlayEdge(
   if (axisLength > 0) {
     const s = crossTuple(axisScene, sceneNormal);
     if (Math.hypot(...s) / axisLength > PARALLEL_TOL) {
-      return { reason: "ellipse", hint: PROJECT_ELLIPSE_HINT };
+      return projectCurve(edge, basis, projection, id);
     }
   }
   const center = toPlane(basis, circle.centre);
@@ -148,6 +146,105 @@ export function projectOverlayEdge(
       projection,
     },
   };
+}
+
+/** The most points a first draw stores (the wire allows 500). */
+const MAX_DRAWN_POINTS = 400;
+
+/** An edge that is no line and no face-on circle, from its polyline. */
+function projectCurve(
+  edge: OverlayEdge,
+  basis: PlaneBasis,
+  projection: SketchProjection,
+  id: string,
+): { entity: SketchEntity } | ProjectRefusal {
+  let points: Point2D[] = [];
+  const stride = Math.ceil(edge.polyline.length / MAX_DRAWN_POINTS);
+  edge.polyline.forEach((p, i) => {
+    if (i % stride !== 0 && i !== edge.polyline.length - 1) return;
+    const at = toPlane(basis, p);
+    const last = points[points.length - 1];
+    if (last === undefined || !same(last, at)) points.push(at);
+  });
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (first === undefined || last === undefined || points.length < 2) {
+    return { reason: "degenerate", hint: PROJECT_DEGENERATE_HINT };
+  }
+  const shared = { id, construction: false, projection };
+  // The exact mid-point too: a shallow curve's polyline can be its two ends.
+  const straight = straightness(
+    points,
+    toPlane(basis, edge.signature.midpoint),
+  );
+  if (straight === "folded") {
+    return { reason: "folded", hint: PROJECT_FOLDED_HINT };
+  }
+  if (straight === "line") {
+    return {
+      entity: {
+        ...shared,
+        kind: "line",
+        start: toPlane(basis, edge.signature.end_a),
+        end: toPlane(basis, edge.signature.end_b),
+      },
+    };
+  }
+  // Counter-clockwise, as the server orients it; an S from its first end.
+  let turn = last.x * first.y - first.x * last.y;
+  for (let i = 0; i + 1 < points.length; i += 1) {
+    const p = points[i] as Point2D;
+    const q = points[i + 1] as Point2D;
+    turn += p.x * q.y - q.x * p.y;
+  }
+  const flat =
+    Math.abs(turn) <=
+    DEGENERATE_MM * Math.hypot(last.x - first.x, last.y - first.y);
+  const backwards = flat
+    ? first.x > last.x || (first.x === last.x && first.y > last.y)
+    : turn < 0;
+  if (backwards) points = points.reverse();
+  return {
+    entity: {
+      ...shared,
+      kind: "spline",
+      points,
+      tangents: [
+        chord(points[0] as Point2D, points[1] as Point2D),
+        chord(
+          points[points.length - 2] as Point2D,
+          points[points.length - 1] as Point2D,
+        ),
+      ],
+    },
+  };
+}
+
+const chord = (a: Point2D, b: Point2D): Point2D => ({
+  x: b.x - a.x,
+  y: b.y - a.y,
+});
+
+/** Whether a curve's points lie on one line, and if so run one way along it. */
+function straightness(
+  points: readonly Point2D[],
+  mid: Point2D,
+): "line" | "folded" | "curved" {
+  const a = points[0] as Point2D;
+  const far = [...points, mid].reduce((best, p) =>
+    Math.hypot(p.x - a.x, p.y - a.y) > Math.hypot(best.x - a.x, best.y - a.y)
+      ? p
+      : best,
+  );
+  const d = chord(a, far);
+  const length = Math.hypot(d.x, d.y);
+  const off = (p: Point2D): number =>
+    Math.abs((p.x - a.x) * d.y - (p.y - a.y) * d.x) / length;
+  if ([...points, mid].some((p) => off(p) > DEGENERATE_MM)) return "curved";
+  const along = points.map((p) => (p.x - a.x) * d.x + (p.y - a.y) * d.y);
+  return along.every((s, i) => i === 0 || s > (along[i - 1] as number))
+    ? "line"
+    : "folded";
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => ({
