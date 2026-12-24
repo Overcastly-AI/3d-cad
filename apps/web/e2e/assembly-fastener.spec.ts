@@ -16,7 +16,7 @@ import { screenOfOcct } from "./worldScreen";
  *  2. Two holes, one insert, one undo step; the third reuses the same part.
  *  3. Nuts from underneath: each engagement is listed apart, nothing clashes.
  *  4. The parts list bills three screws and three nuts under their
- *     designations, and the assembly weighs what steel weighs.
+ *     designations.
  *  5. An M8 in an M6 hole says so in the preview, and is a real clash.
  */
 
@@ -216,7 +216,7 @@ test.describe("Assemblies — insert fastener", () => {
     await expect(page.locator('[data-clashing="true"]')).toHaveCount(0);
     await page.screenshot({ path: `${SHOTS}/bolted-joint.png` });
 
-    // ——— 4. The parts list and the mass ————————————————————————————————
+    // ——— 4. The parts list ——————————————————————————————————————————
     await page.getByTestId("inspector-view-bom").click();
     const bom = page.getByTestId("bom-row");
     await expect(bom).toHaveCount(4);
@@ -252,7 +252,7 @@ test.describe("Assemblies — insert fastener", () => {
     await expect(page.getByTestId("fastener-dialog")).toBeHidden();
     await expect(page.getByTestId("instance-row")).toHaveCount(8);
 
-    // The library part opens as an ordinary part with a steel mass.
+    // One library part per size, however many inserts used it.
     const parts = await page.request.get("/api/v1/parts", {
       headers: { Authorization: `Bearer ${token}` },
     });
