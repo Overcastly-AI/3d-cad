@@ -190,7 +190,8 @@ test.describe("pick modes refuse to arm with nothing to pick (PICK-2)", () => {
     await expect(page.getByTestId("eval-status")).toHaveText("Failed", {
       timeout: 30_000,
     });
-    await expect(page.getByTestId("feature-error-2")).toContainText(
+    await expect(page.getByTestId("feature-error-2")).toHaveAttribute(
+      "data-error-code",
       "references_suppressed",
     );
 
