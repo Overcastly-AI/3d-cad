@@ -371,14 +371,19 @@ def section_view_result(
 def _part_mass(
     evaluation: TreeEvaluation, materials: MaterialAssignment | None
 ) -> tuple[str | None, float | None]:
-    """The part's material name(s) and measured mass; None where unknown."""
+    """The part's material name(s) and measured mass; None where unknown.
+
+    One body without a material leaves the part's material unsaid: naming only the
+    others would order the whole part in them. (Its mass is unknown already.)"""
     if materials is None:
         return None, None
     names: list[str] = []
     for body in evaluation.bodies:
         key = resolve_body_material(materials, body)
-        name = None if key is None else MATERIALS_BY_KEY[key].name
-        if name is not None and name not in names:
+        if key is None:
+            return None, None
+        name = MATERIALS_BY_KEY[key].name
+        if name not in names:
             names.append(name)
     properties = evaluation.result.properties
     return " / ".join(names) or None, None if properties is None else properties.mass_g
