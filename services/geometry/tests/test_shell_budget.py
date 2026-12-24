@@ -168,7 +168,7 @@ def test_an_offset_past_its_budget_is_a_typed_refusal(
     body = _slotted_lid(6)
     monkeypatch.setattr(shell_module, "ISOLATED_ARC_FACES", 1)
     monkeypatch.setattr(shell_module, "ARC_WALL_SECONDS", 0.0)
-    with pytest.raises(ShellTimeout, match="shell the body before") as refusal:
+    with pytest.raises(ShellTimeout, match="Shell the body before") as refusal:
         shell_body(body, _top(body), 1.0)
     assert isinstance(refusal.value, ShellError)  # the feature's shell_failed
 
@@ -317,7 +317,7 @@ def test_the_arc_budget_is_the_whole_features(
     body = _lumps(lid, lid, lid)
     monkeypatch.setattr(shell_module, "ISOLATED_ARC_FACES", 1)
     calls = _spy(monkeypatch, reported=30.0)
-    with pytest.raises(ShellTimeout, match="shell the body before"):
+    with pytest.raises(ShellTimeout, match="Shell the body before"):
         shell_body(body, _tops(body), 1.0)
     assert calls == [(ARC_OP, ARC_CPU_SECONDS), (ARC_OP, ARC_CPU_SECONDS - 30.0)]
 

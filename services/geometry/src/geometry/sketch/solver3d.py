@@ -116,9 +116,8 @@ class _Budget:
         self.spent += flops
         if self.spent > WORK_BUDGET:
             raise Sketch3DTooLargeError(
-                "The 3D sketch is too large to solve here (it would take more "
-                f"than {WORK_BUDGET:.0e} operations). Split it into smaller "
-                "sketches or fix more of its points."
+                "This 3D sketch is too large to solve here. Split it into smaller "
+                "sketches, or fix more of its points in place."
             )
 
 
@@ -347,14 +346,14 @@ def _solve(
             assert jacobian is not None
     except _Degenerate:
         raise Sketch3DConflictError(
-            "A dimensioned line or distance in the 3D sketch has zero length; "
-            "move one of its points first."
+            "A dimensioned line or distance in the 3D sketch has zero length. Move "
+            "one of its points first."
         ) from None
     if m and np.max(np.abs(residual)) > _CONFLICT_RELATIVE * scale:
         worst = owner[int(np.argmax(np.abs(residual)))]
         raise Sketch3DConflictError(
-            "The 3D sketch's relations cannot all hold (they contradict each "
-            f"other; constraint {worst + 1} is furthest off). Delete or change one.",
+            "The 3D sketch's constraints contradict each other; constraint "
+            f"{worst + 1} is the furthest off. Delete or change one.",
             [worst],
         )
     rank, redundant = _greedy_rank(jacobian, owner, budget)

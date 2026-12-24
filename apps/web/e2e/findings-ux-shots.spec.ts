@@ -91,7 +91,10 @@ for (const { tag, width, height } of WIDTHS) {
         timeout: 30_000,
       });
       const error = page.getByTestId("feature-error-1");
-      await expect(error).toContainText("profile_not_closed");
+      await expect(error).toHaveAttribute(
+        "data-error-code",
+        "profile_not_closed",
+      );
       await expect(error).toContainText(/extrude/i);
       await expect(error).not.toContainText(/centerline|axis/i);
 

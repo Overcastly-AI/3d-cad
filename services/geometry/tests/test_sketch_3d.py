@@ -135,7 +135,7 @@ def test_a_redundant_relation_is_named_and_a_contradiction_refused() -> None:
     assert solved.redundant == [2]
     assert solved.dof == 0
     other = Sketch3DDistance(kind="distance", a="a", b="b", value_mm=12.0)
-    with pytest.raises(Sketch3DConflictError, match="cannot all hold"):
+    with pytest.raises(Sketch3DConflictError, match="contradict each other"):
         solve_sketch_3d(start, fixed, lines, [along, ten, other])
 
 

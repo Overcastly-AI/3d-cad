@@ -196,6 +196,7 @@ from OCP.TopoDS import (
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
 from geometry.kernel.degenerate import find_zero_width_slits
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.fillet_isolation import BlendTimedOut, CpuMeter, run_isolated
 from geometry.kernel.healing import HealingError, clean_shape, conform_solid
 from geometry.kernel.lumps import assemble_lumps, group_faces_by_lump
@@ -349,7 +350,7 @@ def shell_body(
         work, opened = working_copy_faces(body, faces_to_remove)
     except NotABodyFaceError as exc:
         raise ShellError(
-            "Shell failed: a face to open is not a face of the body."
+            "A face picked to open is not on this body. Pick the faces again."
         ) from exc
     built_on: BodyShape = work
     budget = _Budget.for_body(len(work.faces()))
@@ -401,14 +402,11 @@ def _shell_one_lump(
     except ShellTimeout:
         raise
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
-        raise _refusal(
-            definition, body, f"the kernel's offset failed ({type(exc).__name__})"
-        ) from exc
+        log_kernel_failure("shell", exc)
+        raise _refusal(definition, body, "the inside walls could not be made") from exc
 
     if len(solids) != 1:
-        raise _refusal(
-            definition, body, f"the kernel's offset produced {len(solids)} solids"
-        )
+        raise _refusal(definition, body, f"the inside came out in {len(solids)} pieces")
     # A spline wall's offset meets its neighbours along loosely FITTED edges;
     # rebuild them on the offset's exact isolines (GEOMETRY-QA 2026-09-25 F1).
     # A body without such edges is returned as is.
@@ -428,15 +426,10 @@ def _shell_one_lump(
     if slits:
         worst = slits[0]
         raise ShellThicknessError(
-            f"Wall thickness {thickness_mm} mm leaves a zero-width slit: an "
-            f"internal wall of this body is exactly {2 * thickness_mm} mm thick "
-            f"(2 x the wall thickness), so the two inward offsets land on the same "
-            f"plane and the cavity pinches to nothing over "
-            f"{worst.area_mm2:.6g} mm^2 around (x {worst.at[0]:.6g}, "
-            f"y {worst.at[1]:.6g}, z {worst.at[2]:.6g}): two coincident faces "
-            f"with no material between them. Change the thickness so it is not "
-            f"exactly half that wall - a little thinner leaves a thin cavity "
-            f"there, a little thicker merges the two walls into solid material."
+            f"A {thickness_mm:g} mm wall is exactly half of a {2 * thickness_mm:g} "
+            f"mm thick part of this body, at (x {worst.at[0]:.6g}, y "
+            f"{worst.at[1]:.6g}, z {worst.at[2]:.6g}), so the cavity closes to a "
+            "zero-width slit there. Make the wall slightly thinner or thicker."
         )
 
     # conform_solid() returns a VALID result untouched and heals the non-conformal
@@ -454,17 +447,13 @@ def _shell_one_lump(
             else conform_solid(split_pinched_faces(cleaned))
         )
     except HealingError as exc:
-        raise _refusal(
-            definition, body, "the kernel's result is not a valid solid"
-        ) from exc
+        raise _refusal(definition, body, "the result had faulty faces") from exc
 
     # Material-removed invariant: a valid inward shell strictly reduces the
     # volume. OCCT can quietly return the un-hollowed body, both where the
     # thickness leaves no cavity and where it failed to build one.
     if shelled.volume >= original_volume - _MATERIAL_REMOVED_MARGIN_MM3:
-        raise _refusal(
-            definition, body, "the kernel returned the body without its cavity"
-        )
+        raise _refusal(definition, body, "the body came back without its cavity")
     if canonicalise:
         shelled = _canonical_face_order(shelled)
     # The definition check: the walls are the thickness everywhere and every
@@ -501,8 +490,7 @@ def _refusal(
             else "Use a much thinner wall."
         )
         return ShellThicknessError(
-            f"Wall thickness {thickness} mm is too large for this body: every "
-            f"point of it is within {thickness} mm of a wall, so the walls meet "
+            f"A {thickness:g} mm wall is too thick for this body: the walls meet, "
             f"and no cavity is left. {advice}"
         )
     radii = sorted({_convex_radius(face) or 0.0 for face in body.faces()} - {0.0})
@@ -510,9 +498,9 @@ def _refusal(
     under = [r for r in radii if r < thickness]
     if split:
         hint = (
-            "The cavity splits into separate pockets here, and the kernel's offset "
-            "kept only some of them. Change the thickness so the cavity stays in "
-            "one piece, or open a face there."
+            "The cavity splits into separate pockets here, and some of them were "
+            "lost. Change the thickness so that the cavity stays in one piece, or "
+            "open a face there."
         )
     elif near:
         radius = min(near, key=lambda r: (abs(r - thickness), r))
@@ -520,29 +508,24 @@ def _refusal(
         relation = "equals" if gap < 1e-9 else f"is within {gap:.3g} mm of"
         hint = (
             f"The thickness {relation} the {radius:.4g} mm radius of a rounded "
-            f"face, which the offset shrinks to an edge: use a thickness further "
-            f"from {radius:.4g} mm."
+            "face, which leaves that round no inside radius: use a thickness "
+            f"further from {radius:.4g} mm."
         )
     elif under:
         hint = (
-            f"A rounded face has a {under[0]:.4g} mm radius, under the thickness, "
-            f"so the offset must shrink it away, which the kernel cannot always "
-            f"do: use a thickness under {under[0]:.4g} mm, or a larger round."
+            f"A rounded face has a {under[0]:.4g} mm radius, smaller than the wall, "
+            f"which may be the cause: use a wall under {under[0]:.4g} mm, or a "
+            "larger round."
         )
     elif not _all_analytic(body):
         hint = (
-            "The kernel's offset fails on some freeform (B-spline) faces, such as "
-            "a sphere or cylinder converted to B-splines on import. Try another "
-            "thickness, or rebuild those faces with sketch features."
+            "The body has freeform faces, often from an imported file, which may "
+            "be the cause: try another thickness, or rebuild those faces with "
+            "sketch features."
         )
     else:
-        hint = (
-            "The kernel's offset could not build this cavity. Try a slightly "
-            "different thickness, or open a face."
-        )
-    return ShellError(
-        f"Shell could not build a {thickness} mm wall on this body: {what}. {hint}"
-    )
+        hint = "Try a slightly different thickness, or open a face."
+    return ShellError(f"The {thickness:g} mm shell could not be built: {what}. {hint}")
 
 
 def _point(at: tuple[float, float, float]) -> str:
@@ -553,12 +536,12 @@ def _describe(fault: WallFault) -> str:
     """What the kernel's result got wrong, for a message."""
     where = _point(fault.at)
     if fault.kind is FaultKind.WALL:
-        return f"its result has a {fault.wall_mm:.4g} mm wall at {where}"
+        return f"a wall came out {fault.wall_mm:.4g} mm thick at {where}"
     if fault.kind is FaultKind.MISSING:
-        return f"its result is missing the cavity at {where}"
+        return f"the cavity is missing at {where}"
     if fault.kind is FaultKind.CORNER:
-        return f"its result does not keep the cavity's sharp corner at {where}"
-    return f"its result lost the body's face at {where}"
+        return f"the cavity lost its sharp corner at {where}"
+    return f"the body lost a face at {where}"
 
 
 #: How close (relative) the thickness must be to a rounded face's radius for
@@ -884,10 +867,10 @@ class _Budget:
     def timeout(self) -> ShellTimeout:
         """The refusal once the Arc budget is spent."""
         return ShellTimeout(
-            f"Shell stopped: the kernel's offset of this {self.faces}-face "
-            f"body ran past its {ARC_CPU_SECONDS:.0f} s limit. Its cost grows with "
-            f"the faces the walls run along: shell the body before cutting many "
-            f"small features (vents, slots, hole patterns) into it, then add them."
+            f"The shell took longer than {ARC_CPU_SECONDS:.0f} s on this "
+            f"{self.faces}-face body and was stopped. Shell the body before cutting "
+            "many small features into it (vents, slots, hole patterns), then add "
+            "them."
         )
 
 

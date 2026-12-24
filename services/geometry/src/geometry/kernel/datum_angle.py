@@ -70,10 +70,9 @@ def plane_at_angle(
     if abs(tilt) > DATUM_LINE_PARALLEL_TOLERANCE:
         degrees = math.degrees(math.asin(min(1.0, abs(tilt))))
         raise DatumLineNotParallelError(
-            f"The line crosses the reference plane at {degrees:.6g} deg, so no "
-            "plane through it has a defined angle from that reference. Choose a "
-            "line parallel to the reference (in it, or along it), or a "
-            "reference the line is parallel to."
+            f"The line crosses the reference plane at {degrees:.6g} deg, so there "
+            "is no angle to measure between them. Pick a line that lies in the "
+            "reference or runs parallel to it, or another reference."
         )
     radians = math.radians(angle_deg)
     turned = n * math.cos(radians) + d.cross(n) * math.sin(radians)

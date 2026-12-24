@@ -323,8 +323,8 @@ def resolve_cylinder_axis(
         if off_axis.length <= KERNEL_LINEAR_TOL_MM:
             return origin, direction
     raise SubshapeUnresolvedError(
-        "No cylindrical face of the body lies on the picked axis any more (the "
-        "hole or shaft moved or was removed). Pick the axis again."
+        "The hole or shaft this axis was picked on has moved or was removed. Pick "
+        "the axis again."
     )
 
 
@@ -377,7 +377,7 @@ def resolve_cylinder_faces(
         or signature.axis_end is None
     ):
         raise SubshapeUnresolvedError(
-            f"The stored reference is damaged ({problem}). Pick the face again."
+            "The saved pick is damaged and cannot be used. Pick the face again."
         )
     want_start, want_end = _vector(signature.axis_start), _vector(signature.axis_end)
     want = (want_end - want_start).normalized()

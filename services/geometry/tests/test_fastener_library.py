@@ -11,6 +11,7 @@ import gzip
 import json
 import math
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,13 +25,16 @@ from loft_wire.fasteners import (
     HEX_NUT,
     PLAIN_WASHER,
     SOCKET_HEAD,
+    STANDARDS,
     THREADS,
+    FastenerKind,
     FastenerSpec,
     designation,
     height_above_seat,
     seat_origin,
 )
 from loft_wire.features import EvaluateTreeRequest
+from pydantic import ValidationError
 
 TESTS = Path(__file__).resolve().parent
 GOLDENS = TESTS.parent / "goldens"
@@ -193,3 +197,14 @@ def test_the_golden_is_the_closed_form(name: str) -> None:
     assert properties["volume"] == pytest.approx(expected.volume, abs=1e-9)
     assert properties["surface_area"] == pytest.approx(expected.area, abs=1e-9)
     assert properties["centroid"]["z"] == pytest.approx(expected.z, abs=1e-9)
+
+
+@pytest.mark.parametrize("kind", STANDARDS)
+def test_a_length_the_standard_does_not_list_is_refused_in_plain_words(
+    kind: FastenerKind, jargon_in: Callable[[str], list[str]]
+) -> None:
+    with pytest.raises(ValidationError) as refused:
+        FastenerSpec(kind=kind, size="m6", length_mm=1234.0)
+    message = str(refused.value.errors()[0]["msg"])
+    assert "M6" in message or "has no length" in message
+    assert jargon_in(message) == []

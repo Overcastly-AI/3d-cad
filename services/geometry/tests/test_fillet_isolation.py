@@ -106,7 +106,7 @@ def test_a_crashing_fillet_is_a_typed_error_and_the_process_survives() -> None:
     body, edges = _torus_with_tangent_box()
     assert needs_isolation(body, edges)
     pid = os.getpid()
-    with pytest.raises(FilletError, match="crashed") as caught:
+    with pytest.raises(FilletError, match="could not be built") as caught:
         fillet_body(body, edges, 1.0, history=OpHistory())
     assert not isinstance(caught.value, FilletTimeoutError)
     assert os.getpid() == pid
@@ -177,7 +177,7 @@ def test_a_hung_blend_is_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
         "run_isolated",
         functools.partial(fillet_isolation.run_isolated, wall_seconds=0.0),
     )
-    with pytest.raises(FilletTimeoutError, match="time limit"):
+    with pytest.raises(FilletTimeoutError, match="took too long"):
         fillet_body(body, edges, 2.0)
     # Only the children were killed; the server was not replaced.
     assert server_pid() == server

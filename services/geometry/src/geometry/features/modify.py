@@ -138,9 +138,9 @@ def rule_no_edges_warning(verb: str) -> FeatureWarning:
     return FeatureWarning(
         code="rule_no_edges",
         message=(
-            f"This rule found no edge to {verb} on this rebuild, so the body is "
-            "unchanged. The features or faces it names may have been removed or "
-            "no longer meet; edit the rule or pick edges."
+            f"This rule found no edge to {verb}, so the body is unchanged. The "
+            "features or faces it names may have been removed, or no longer meet. "
+            "Edit the rule, or pick edges."
         ),
     )
 
@@ -170,8 +170,8 @@ def _evaluate_fillet(
         return FeatureError(
             code="no_target_body",
             message=(
-                "Fillet requires an existing body, but no body-affecting "
-                "feature precedes this one; add an extrude first."
+                "A fillet needs a body. Add a feature that makes one before this "
+                "fillet."
             ),
         )
 
@@ -224,8 +224,8 @@ def _evaluate_chamfer(
         return FeatureError(
             code="no_target_body",
             message=(
-                "Chamfer requires an existing body, but no body-affecting "
-                "feature precedes this one; add an extrude first."
+                "A chamfer needs a body. Add a feature that makes one before this "
+                "chamfer."
             ),
         )
 
@@ -286,8 +286,7 @@ def _evaluate_shell(
         return FeatureError(
             code="no_prior_body",
             message=(
-                "Shell requires an existing body, but no body-affecting feature "
-                "precedes this one; add a feature that creates a body first."
+                "A shell needs a body. Add a feature that makes one before this shell."
             ),
         )
 
@@ -369,8 +368,7 @@ def _evaluate_draft(
         return FeatureError(
             code="no_prior_body",
             message=(
-                "Draft requires an existing body, but no body-affecting feature "
-                "precedes this one; add a feature that creates a body first."
+                "A draft needs a body. Add a feature that makes one before this draft."
             ),
         )
 
@@ -395,10 +393,7 @@ def _evaluate_draft(
     if not faces:
         return FeatureError(
             code="no_draft_faces",
-            message=(
-                "Draft must taper at least one face, but the picked-face "
-                "selection is empty; pick the faces to taper."
-            ),
+            message=("No face is picked to draft. Pick the faces to taper."),
         )
 
     neutral = build_datum_plane(

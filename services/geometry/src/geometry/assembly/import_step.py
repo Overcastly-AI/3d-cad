@@ -159,9 +159,9 @@ def import_step_assembly(
             raise
         except Exception as exc:  # degenerate solid → typed 422, never a raw 500
             raise ImportParseError(
-                "The assembly STEP transferred but a product could not be "
-                "meshed, measured, or re-exported; it may be geometrically "
-                "degenerate."
+                "The STEP assembly was read, but one of its parts could not be "
+                "displayed: its shape may be damaged. Export that part again, or "
+                "leave it out."
             ) from exc
         body_step, body_step_id, mesh_id, properties, body_step_len = cached
         emitted_bytes += body_step_len
@@ -169,9 +169,8 @@ def import_step_assembly(
             # Reject BEFORE appending this product, so the response is never
             # materialised past the ceiling regardless of occurrence count.
             raise ImportResponseTooLargeError(
-                "The assembly STEP would produce more editable-body data than the "
-                "import limit allows. Split it into smaller sub-assemblies and try "
-                "again."
+                "The STEP assembly is too large to import as editable parts. Split "
+                "it into smaller sub-assemblies, and import each one."
             )
         products.append(
             ImportedProduct(

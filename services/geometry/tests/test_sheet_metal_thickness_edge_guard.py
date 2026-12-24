@@ -148,8 +148,8 @@ def test_thickness_edge_is_refused_with_a_typed_error(index: int) -> None:
         build_edge_flange(plate, edge, _LEG_MM, _ANGLE_DEG, _RADIUS_MM, _GAUGE_MM)
     message = str(excinfo.value)
     # The refusal must teach the rule, not merely deny the pick (EDGEFLANGE-1 FIX).
-    assert "cut (thickness) faces" in message
-    assert "2 mm sheet" in message
+    assert "thickness of the sheet" in message
+    assert "2 mm thickness" in message
     assert "flat face" in message
 
 
@@ -409,6 +409,6 @@ def test_thickness_edge_degrades_to_edge_flange_bad_edge(
     error = evaluation.result.features[2].error
     assert error is not None
     assert error.code == "edge_flange_bad_edge"
-    assert "cut (thickness) faces" in error.message
+    assert "thickness of the sheet" in error.message
     # Honest degradation (§5): no bend provenance is recorded for a refused fold.
     assert len(evaluation.bend_provenance) == 0

@@ -115,10 +115,7 @@ def _resolve_edge(body: BodyShape, origin: JointOrigin, face_names: FaceNames) -
     try:
         return resolve_edge_durable(body, signature, face_names=face_names).edge
     except _SUBSHAPE_ERRORS as exc:
-        raise AssemblyDefinitionError(
-            f"joint origin on instance {origin.instance_id} did not resolve to "
-            f"exactly one edge: {exc}"
-        ) from exc
+        raise AssemblyDefinitionError(str(exc)) from exc
 
 
 def _face_centre(
@@ -137,10 +134,7 @@ def _face_centre(
     try:
         (face,) = resolve_faces(body, [signature], face_names=face_names)
     except _SUBSHAPE_ERRORS as exc:
-        raise AssemblyDefinitionError(
-            f"joint origin on instance {origin.instance_id} did not resolve to "
-            f"exactly one planar face: {exc}"
-        ) from exc
+        raise AssemblyDefinitionError(str(exc)) from exc
     measured = planar_face_signature(face)
     assert measured is not None  # resolve_faces matches planar faces only
     normal, centroid, _area = measured
@@ -175,8 +169,8 @@ def _circle_centre(
     edge = _resolve_edge(body, origin, face_names)
     if edge.geom_type != GeomType.CIRCLE:
         raise AssemblyDefinitionError(
-            f"joint origin on instance {origin.instance_id} resolved to a "
-            f"{edge.geom_type.name.lower()} edge, not a circle"
+            "This pick needs a circular edge, and the edge there is no longer a "
+            "circle. Pick a round edge."
         )
     circle = BRepAdaptor_Curve(edge.wrapped).Circle()
     loc = circle.Location()
@@ -216,8 +210,8 @@ def _edge_point(
     curve.D1(param, point, tangent)
     if tangent.Magnitude() == 0.0:
         raise AssemblyDefinitionError(
-            f"joint origin on instance {origin.instance_id}: the edge has no "
-            f"tangent at its {origin.at}"
+            f"The picked edge has no clear direction at its {origin.at}. Pick "
+            "another point or edge."
         )
     z = _arr(tangent.X(), tangent.Y(), tangent.Z())
     if not forward:
@@ -265,21 +259,16 @@ def _cylinder_axis(
     try:
         walls = resolve_cylinder_faces(body, signature, face_names, at=at)
     except _SUBSHAPE_ERRORS as exc:
-        raise AssemblyDefinitionError(
-            f"joint origin on instance {origin.instance_id}: {exc}"
-        ) from exc
+        raise AssemblyDefinitionError(str(exc)) from exc
     frames = [_wall_frame(body, wall, at) for wall in walls]
     point, z = frames[0]
     for other, other_z in frames[1:]:
         if float(np.linalg.norm(other - point)) > KERNEL_LINEAR_TOL_MM:
             split = SubshapeAmbiguousError(
-                f"the cylindrical face this reference was picked on is now split "
-                f"into {len(walls)} pieces with different ends. Pick the piece "
-                "you want."
+                "The cylindrical face this was picked on is now split into "
+                f"{len(walls)} pieces with different ends. Pick the piece you want."
             )
-            raise AssemblyDefinitionError(
-                f"joint origin on instance {origin.instance_id}: {split}"
-            ) from split
+            raise AssemblyDefinitionError(str(split)) from split
         if float(np.dot(other_z, z)) < 0.0:
             # Two halves of one bore closed differently at this end: neither
             # face decides, so point away from the middle, as an open end does.

@@ -259,8 +259,7 @@ def test_the_user_gets_a_typed_feature_error_and_not_a_500() -> None:
     assert feature["status"] == "error"
     assert feature["error"]["code"] == "sketch_conflicting"
     # The tangency, NAMED — not merely "something is wrong with your sketch".
-    assert "[0]" in feature["error"]["message"]
-    assert feature["error"]["sketch_diagnosis"] is not None
+    assert feature["error"]["sketch_diagnosis"]["conflicting_constraints"] == [0]
 
 
 def test_reverting_the_magnitude_rule_to_the_dto_rule_reopens_the_silent_half() -> None:

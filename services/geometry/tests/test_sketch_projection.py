@@ -266,7 +266,7 @@ def test_a_projected_circle_is_zero_dof_with_its_radius_fixed() -> None:
 
 
 def test_a_degenerate_projected_arc_is_refused_like_any_arc() -> None:
-    with pytest.raises(SketchDefinitionError, match="degenerate"):
+    with pytest.raises(SketchDefinitionError, match="has no radius"):
         _solve([_arc("pa", (0, 0), (0, 0), (1, 1), linked=True)], [])
 
 

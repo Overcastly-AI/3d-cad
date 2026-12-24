@@ -298,12 +298,9 @@ def fillet_problem(
     for solid in solids:
         loosest = max_tolerance(solid)
         if loosest > ceiling:
-            return (
-                f"the result has a vertex or edge tolerance of {loosest:.3g} mm, "
-                f"above the {ceiling:.3g} mm a fillet may leave"
-            )
+            return f"it left gaps of up to {loosest:.3g} mm between faces"
         if _has_free_edge(solid):
-            return "the result's boundary is open (an edge bounds only one face)"
+            return "it left the body open along an edge"
     kept = TopTools_IndexedMapOfShape()
     on_surface: dict[tuple[object, tuple[float, ...]], list[TopoDS_Shape]] = {}
     result_faces: list[tuple[TopoDS_Shape, Bnd_Box]] = []
@@ -314,12 +311,9 @@ def fillet_problem(
             result_faces.append((face, _box(face, 0.0)))
     unrounded = _unrounded(work, edges, result_faces)
     if unrounded:
-        return (
-            f"{unrounded} of the {len(edges)} picked edges are still sharp in "
-            "the result (the fillet skipped them)"
-        )
+        return f"{unrounded} of the {len(edges)} picked edges stayed sharp"
     if reseamed and not all(_step_keeps(face) for face in _new_closed(work, solids)):
-        return "a re-seamed face would not survive a STEP export unchanged"
+        return "a rounded face would change when exported to STEP"
     reach = _REACH * radius_mm + KERNEL_LINEAR_TOL_MM
     near = [_box(edge.wrapped, reach) for edge in edges]
     picked = _compound([edge.wrapped for edge in edges])
@@ -328,10 +322,7 @@ def fillet_problem(
         if kept.Contains(face):
             continue  # the very same face: untouched
         if all(_box(face, 0.0).IsOut(other) for other in near):
-            return (
-                "a face farther than the fillet can reach is missing or "
-                "changed in the result"
-            )
+            return "it changed a face far from the picked edges"
         changed.append(face)
     # The sample budget is shared out over every changed face, so a defect on
     # the last of them is looked at as surely as one on the first.
@@ -342,10 +333,7 @@ def fillet_problem(
             if _distance(point, picked) <= reach:
                 continue  # within the fillet's reach: it may change here
             if not any(_holds(c, face, point) for c in candidates):
-                return (
-                    "the result lost part of a face beyond the fillet's reach "
-                    "(material removed or added away from the rounded edges)"
-                )
+                return "it removed part of a face far from the picked edges"
     return None
 
 

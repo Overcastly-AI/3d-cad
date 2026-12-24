@@ -325,7 +325,7 @@ def test_edge_to_edge_refuses_non_parallel_edges() -> None:
     )
     with pytest.raises(DimensionNotParallelError) as excinfo:
         measure_dimension(box, params, "top")
-    assert "90.000deg" in str(excinfo.value)
+    assert "90.000 deg" in str(excinfo.value)
 
 
 def test_edge_to_edge_refusal_is_a_typed_error_not_a_500() -> None:

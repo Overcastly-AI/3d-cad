@@ -40,6 +40,7 @@ from geometry.sketch.angles import AngleFrame, measured_angle_deg
 from geometry.sketch.point_distance import entity_lookups, measured
 from geometry.sketch.solver import SketchDefinitionError
 from geometry.sketch.virtual_sharp import measured_length
+from geometry.sketch.words import constraint_words
 
 
 class SketchExpressionError(SketchDefinitionError):
@@ -123,9 +124,8 @@ def measure_dimension(
                 for s in sharps
             ):
                 raise SketchDefinitionError(
-                    f"Driven 'distance' dimension requires a line entity (and "
-                    f"a line for any virtual sharp); {constraint.entity!r} "
-                    "does not resolve"
+                    "A driven distance needs a line, and the one it measures is "
+                    "gone. Delete the dimension and add it again."
                 )
             # A virtual sharp of two PARALLEL lines does not exist: the solve
             # reads conflicting (residual.py), and the readout falls back to
@@ -141,9 +141,8 @@ def measure_dimension(
             )
             if value is None:
                 raise SketchDefinitionError(
-                    f"Driven {constraint.kind!r} dimension does not resolve: a "
-                    "point it names is missing, a virtual sharp's lines are not "
-                    "two crossing lines, or the line is not a line"
+                    f"A driven {constraint_words(constraint.kind)} dimension lost "
+                    "what it measures. Delete it and add it again."
                 )
             return value
         case RadiusConstraint():
@@ -156,8 +155,8 @@ def measure_dimension(
                     entity.start.y - entity.center.y,
                 )
             raise SketchDefinitionError(
-                f"Driven 'radius' dimension requires a circle or arc entity; "
-                f"{constraint.entity!r} is neither"
+                "A driven radius needs a circle or an arc, and the one it measures "
+                "is gone. Delete the dimension and add it again."
             )
         case DiameterConstraint():
             entity = entities_by_id.get(constraint.entity)
@@ -169,8 +168,8 @@ def measure_dimension(
                     entity.start.y - entity.center.y,
                 )
             raise SketchDefinitionError(
-                f"Driven 'diameter' dimension requires a circle or arc entity; "
-                f"{constraint.entity!r} is neither"
+                "A driven diameter needs a circle or an arc, and the one it "
+                "measures is gone. Delete the dimension and add it again."
             )
         case OffsetConstraint():
             from geometry.sketch.offset_chain import measure_offset
@@ -178,7 +177,8 @@ def measure_dimension(
             return measure_offset(constraint, entities_by_id)
         case _:
             raise SketchDefinitionError(
-                f"Cannot measure driven dimension of kind {constraint!r}"
+                "This kind of dimension cannot be driven. Delete it, or make it "
+                "driving."
             )
 
 
@@ -203,13 +203,13 @@ def measure_angle(
     b = entities_by_id.get(constraint.b)
     if not isinstance(a, SketchLine) or not isinstance(b, SketchLine):
         raise SketchDefinitionError(
-            f"'angle' dimension requires two line entities; {constraint.a!r} "
-            f"and {constraint.b!r} are not both known lines"
+            "A driven angle needs two lines, and one of them is gone. Delete the "
+            "dimension and add it again."
         )
     if frame is None:  # pragma: no cover — a two-line constraint always frames
         raise SketchDefinitionError(
-            f"'angle' dimension between {constraint.a!r} and {constraint.b!r} "
-            "has no measurable frame in the submitted sketch"
+            "The angle between these two lines cannot be measured: one of them has "
+            "no length. Move an end of that line."
         )
     return measured_angle_deg(
         frame,

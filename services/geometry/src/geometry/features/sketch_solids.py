@@ -407,8 +407,8 @@ def _evaluate_extrude_cut(
         return FeatureError(
             code="no_prior_body",
             message=(
-                "Cut requires an existing body, but no body-affecting "
-                "feature precedes this one; use an additive extrude first."
+                "This extrude is set to Cut, but there is no body to cut. Add a "
+                "body before it, or set it to add material."
             ),
         )
 
@@ -439,6 +439,7 @@ def _evaluate_extrude_cut(
             cut = combine_body_measured(body, tool, "cut", body_volume=volume)
             body, volume = cut.shape, cut.volume
     except CutRemovedNothingError as exc:
+        state.missed_cut = ([body], tools)
         return FeatureError(code="cut_removed_nothing", message=str(exc))
     except BooleanError as exc:
         return FeatureError(code="boolean_failed", message=str(exc))
@@ -519,8 +520,8 @@ def _evaluate_revolve(
         return FeatureError(
             code="no_prior_body",
             message=(
-                "Cut requires an existing body, but no body-affecting "
-                "feature precedes this one; use an additive feature first."
+                "This revolve is set to Cut, but there is no body to cut. Add a "
+                "body before it, or set it to add material."
             ),
         )
 
@@ -568,8 +569,8 @@ def _resolve_path_wire(
         return FeatureError(
             code="reference_unresolved",
             message=(
-                "Path must reference an earlier successfully solved sketch "
-                "feature of this tree."
+                "The path sketch is missing, suppressed, failed, or later in the "
+                "tree. Fix that sketch, or pick another path."
             ),
             upstream_feature_id=path_id,
         )
@@ -628,8 +629,8 @@ def _evaluate_sweep(
         return FeatureError(
             code="no_prior_body",
             message=(
-                "Cut requires an existing body, but no body-affecting "
-                "feature precedes this one; use an additive feature first."
+                "This sweep is set to Cut, but there is no body to cut. Add a body "
+                "before it, or set it to add material."
             ),
         )
 
@@ -690,8 +691,9 @@ def _resolve_loft_section(
         return FeatureError(
             code="reference_unresolved",
             message=(
-                "Loft section must reference an earlier successfully solved "
-                "sketch feature of this tree."
+                "One of the loft's section sketches is missing, suppressed, "
+                "failed, or later in the tree. Fix that sketch, or pick another "
+                "section."
             ),
             upstream_feature_id=section_id,
         )
@@ -745,8 +747,8 @@ def _evaluate_loft(
         return FeatureError(
             code="no_prior_body",
             message=(
-                "Cut requires an existing body, but no body-affecting "
-                "feature precedes this one; use an additive feature first."
+                "This loft is set to Cut, but there is no body to cut. Add a body "
+                "before it, or set it to add material."
             ),
         )
 

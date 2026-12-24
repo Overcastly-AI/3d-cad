@@ -83,7 +83,7 @@ def test_the_crashing_draft_is_a_typed_error_and_the_process_lives(
     face = _round_face(body)
     assert draft_needs_isolation(body, [face])
     before = fillet_isolation.server_pid()
-    with pytest.raises(DraftError, match="crashed"):
+    with pytest.raises(DraftError, match="could not be built"):
         draft_body(body, [face], plane, 30.0, history=OpHistory())
     # This process carried on, and so did the server (only its child died).
     assert fillet_isolation.server_pid() is not None
@@ -131,7 +131,7 @@ def test_an_analytic_wall_that_crashes_is_a_typed_error() -> None:
     body, wall = _wedge_box()
     assert all(e.geom_type == GeomType.LINE for e in wall.edges())
     server = fillet_isolation.server_pid()
-    with pytest.raises(DraftError, match="crashed") as caught:
+    with pytest.raises(DraftError, match="could not be built") as caught:
         draft_body(body, [wall], Plane.XY, -20.0)
     assert not isinstance(caught.value, DraftTimeoutError)
     # Only the child died: this process and the same server carry on.

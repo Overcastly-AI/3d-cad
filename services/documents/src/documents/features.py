@@ -100,6 +100,7 @@ from documents.in_context import check_links
 from documents.offer_cache import publish_effects, staged_effects
 from documents.parts import Principal, get_owned_part, section_view_feature_refs
 from documents.ref_backfill import backfill_written_params
+from documents.references import check_new_references
 
 _logger = get_logger("documents.features")
 
@@ -676,6 +677,7 @@ async def update_feature(
                 code="feature_type_immutable",
                 details={"current": feature.type, "provided": request.feature.type},
             )
+        check_new_references(request.feature, lambda: load_feature(feature)[0])
         features = await _ordered_features(session, part.id)
         features_by_id = {row.id: row for row in features}
         hosts_before = stored_host_id(feature)

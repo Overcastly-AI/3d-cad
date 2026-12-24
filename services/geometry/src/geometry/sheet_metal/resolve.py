@@ -334,9 +334,9 @@ def _flanking_flanges(
         )
     if len(flanges) != 2:
         raise BendFlankingFacesError(
-            f"Bend (radius {inner.radius:.4g} mm) is flanked by {len(flanges)} "
-            "planar faces adjacent and tangent to its inner surface; a v1 edge "
-            "flange has exactly two flat flanges."
+            f"A bend of {inner.radius:.4g} mm radius does not have exactly one flat "
+            "face on each side, so it cannot be laid flat. Undo the feature that "
+            "changed the faces beside it."
         )
     # Deterministic order: base flange (longer developed length) first, tie-broken
     # by outward normal so the layout origin never depends on face iteration order.
@@ -408,9 +408,8 @@ def resolve_bends(body: BodyShape, thickness_mm: float) -> list[ResolvedBend]:
             break
     if not bends:
         raise NoBendFoundError(
-            "No sheet-metal bend region found: expected a concentric inner/outer "
-            f"cylindrical face pair whose radii differ by the gauge thickness "
-            f"({thickness_mm:.4g} mm). The body is not a folded sheet at this gauge."
+            f"No bend was found at the sheet's {thickness_mm:.4g} mm thickness. Add "
+            "an edge flange, or check that a later feature did not remove the bend."
         )
     return bends
 
@@ -540,14 +539,14 @@ def resolve_cylindrical_face(
     matches = [c for c in _cylindrical_faces(body) if _cyl_matches(c, signature)]
     if not matches:
         raise SubshapeUnresolvedError(
-            "No cylindrical face of the current body matches the stored bend "
-            "signature (axis / radius / centroid); the bend region no longer "
-            "exists after the rebuild. The flat pattern cannot resolve this bend."
+            "A bend of this part was removed or changed by a later feature, so it "
+            "cannot be laid flat. Suppress that feature, or move it clear of the "
+            "bend."
         )
     if len(matches) > 1:
         raise SubshapeAmbiguousError(
-            f"{len(matches)} cylindrical faces match the stored bend signature "
-            "within tolerance; the bend reference is ambiguous. Refusing to guess."
+            f"{len(matches)} bends of this part look the same, so Loft cannot tell "
+            "them apart. Change the size or position of one flange slightly."
         )
     return matches[0]
 
@@ -599,9 +598,9 @@ def _flanking_face_records(
         )
     if len(records) != 2:
         raise BendFlankingFacesError(
-            f"Bend (radius {inner.radius:.4g} mm) is flanked by {len(records)} "
-            "planar faces adjacent and tangent to its inner surface; a v1 edge "
-            "flange has exactly two flat flanges."
+            f"A bend of {inner.radius:.4g} mm radius does not have exactly one flat "
+            "face on each side, so it cannot be laid flat. Undo the feature that "
+            "changed the faces beside it."
         )
     records.sort(key=lambda f: (-f.developed_length_mm, f.normal))
     return records[0], records[1]
@@ -657,8 +656,8 @@ def find_cylindrical_face(
         matches = [c for c in matches if _axis_span_matches(c, want_dir, lo, hi)]
     if len(matches) != 1:
         raise NoBendFoundError(
-            f"Expected exactly one cylindrical face on the constructed bend axis "
-            f"at radius {radius_mm:.4g} mm, found {len(matches)}."
+            f"The {radius_mm:.4g} mm bend did not come out as one clean curve. "
+            "Change the bend radius slightly."
         )
     return matches[0].face
 

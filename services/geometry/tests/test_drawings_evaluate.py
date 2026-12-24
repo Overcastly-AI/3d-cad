@@ -207,7 +207,7 @@ def test_per_view_hlr_failure_is_a_typed_per_view_error(
         body: object, view: str, scale: float = 1.0, **kwargs: Any
     ) -> object:
         if view == "top":
-            raise ViewProjectionError("top", "synthetic HLR failure")
+            raise ViewProjectionError("top")
         return project_view(body, view, scale=scale, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(drawings_evaluate, "project_view", flaky_project_view)
