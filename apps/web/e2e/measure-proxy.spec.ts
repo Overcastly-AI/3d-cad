@@ -302,22 +302,23 @@ test.describe("MEASURE-PROXY-1 — a mark's own centre reaches the mark", () => 
     test.setTimeout(300_000);
     await openPlateWithMeasureArmed(page);
 
-    // THE FIXTURE, ASSERTED — T-14's own counts, less the nine bores' seams
-    // (SEAM-EDGES: 39 edges and 65 marks when each seam was offered as one). If these move the part
-    // changed and none of the numbers below are comparable with the report's.
+    // THE FIXTURE, ASSERTED — T-14's own counts, less the five bores' seams
+    // (SEAM-EDGES: 39 edges and 65 marks when each was offered as an edge). If
+    // these move the part changed and none of the numbers below are comparable
+    // with the report's.
     await expect(page.locator('[data-testid^="measure-vertex-"]')).toHaveCount(
       26,
     );
     await expect(page.locator('[data-testid^="measure-edge-"]')).toHaveCount(
-      30,
+      34,
     );
 
     const probes = await probeMarks(page);
-    expect(probes.length).toBe(56);
+    expect(probes.length).toBe(60);
     const wrappers = probes.filter((p) => p.topmost.startsWith("wrapper:"));
     const self = probes.filter((p) => p.topmost === "self");
     console.log(
-      `    [MEASURE-PROXY] ${self.length}/56 marks answer at their own centre; ` +
+      `    [MEASURE-PROXY] ${self.length}/60 marks answer at their own centre; ` +
         `${wrappers.length} land on a bare positioning box; ` +
         `others: ${probes
           .filter(
@@ -352,8 +353,8 @@ test.describe("MEASURE-PROXY-1 — a mark's own centre reaches the mark", () => 
     //
     // EDGE-MARK-OVERLAP moved the band from nearest-in-depth to nearest the
     // cursor, which made twelve edges live that used to be scored buried
-    // (58 live, 47 answering at their own centre, 7 buried). Nine of them are
-    // SHORT lines, the bores' eight seam lines and one 8 mm corner upright:
+    // (58 live, 47 answering at their own centre, 7 buried). Nine of them were
+    // SHORT lines, eight seam lines (no longer offered) and one corner upright:
     // in plain view, and now reachable by the pointer where before they could
     // not be reached at all. On screen each is about one mark long, so a
     // vertex mark at one of its OWN ends covers its mid-span mark, which is
@@ -388,16 +389,14 @@ test.describe("MEASURE-PROXY-1 — a mark's own centre reaches the mark", () => 
       `    [MEASURE-PROXY] short edges under their own end's vertex mark: ` +
         `${shortEdges.map((p) => `${p.id}->${p.topmost}`).join(",") || "none"}`,
     );
-    // PINNED, so the exemption cannot grow silently. The nine were checked
-    // for being hidden near-side seams (review of EDGE-MARK-OVERLAP): with
-    // the own-pixel visibility proof applied to EVERY band answer, not just
-    // to a challenger, all nine stayed live and nothing else changed, so each
-    // is seated on a stretch that is in front of every drawn surface.
+    // PINNED, so the exemption cannot grow silently. It was nine while the
+    // bores' seams were offered as edges (SEAM-EDGES); of those only the corner
+    // upright is an edge.
     expect(
       shortEdges.length,
-      "more short edges hide under their own vertex mark than the nine " +
-        "measured: re-check they are visible before raising this",
-    ).toBeLessThanOrEqual(9);
+      "more short edges hide under their own vertex mark than the one corner " +
+        "upright: re-check they are visible before raising this",
+    ).toBeLessThanOrEqual(1);
     const liveOthers = live.filter(
       (p) => p.topmost !== "self" && !coveredByOwnEnd(p),
     );
