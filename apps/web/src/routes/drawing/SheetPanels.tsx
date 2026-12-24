@@ -667,11 +667,10 @@ export function NotesPanel({
  *  - a dimension that could not be measured said only "unresolved", while
  *    `measured.error.message` carried the typed sentence the SHEET already
  *    stamps beside the marker. The words belong on both.
- *  - `measured.anchor.tier === "durable"` means the stored reference did not
- *    match after an edit and geometry re-anchored it on the rebuild invariant.
- *    The value is model-true either way, so this is not an alarm — it is the
- *    dashed "not established" {@link Stamp}, plus the one click that stores the
- *    signature geometry landed on and makes the reference exact again.
+ *  - `measured.anchor.changed` means the value, or the edge it is read from, is
+ *    not the one that was stored. The number is right for the part as it is now,
+ *    so this is not an alarm — it is the dashed "not established" {@link Stamp},
+ *    plus the one click that says a person has looked.
  */
 export function DimensionsPanel({
   dimensions,
@@ -818,7 +817,7 @@ export function DimensionsPanel({
                   {anchor !== null ? (
                     <div className="mt-1 flex items-center gap-2">
                       <Stamp indeterminate data-testid="dimension-reanchored">
-                        Re-anchored
+                        Changed
                       </Stamp>
                       <span className="grow" />
                       {healable ? (
@@ -826,7 +825,7 @@ export function DimensionsPanel({
                           type="button"
                           disabled={busy}
                           data-testid="dimension-heal"
-                          aria-label={`Confirm the re-anchored reference for the ${dim.dimension.type} dimension`}
+                          aria-label={`Confirm the changed ${dim.dimension.type} dimension`}
                           onClick={() => onHeal(dim.id)}
                           className="shrink-0 rounded-sm px-1.5 py-0.5 font-display text-2xs uppercase tracking-[0.14em] text-brass transition-colors duration-fast hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40"
                         >
@@ -859,8 +858,8 @@ export function DimensionsPanel({
               data-testid="dimension-reanchored-note"
               className="border-t border-hairline px-3 py-2 font-body text-2xs text-gauge"
             >
-              Re-anchored: the part changed, so this was re-measured from the
-              edge that is there now. Confirm to store the new reference.
+              Changed: the value or the edge is not the one this dimension was
+              stored with. Check it, then confirm.
             </p>
           ) : null}
         </>

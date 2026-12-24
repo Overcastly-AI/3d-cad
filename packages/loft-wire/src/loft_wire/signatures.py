@@ -107,6 +107,44 @@ class PlanarFaceSignature(BaseModel):
     )
 
 
+class EdgeHolder(BaseModel):
+    """What tells one face beside a drawing's edge apart from its siblings.
+
+    A history name says how a face was made, and part of it can be a NUMBER: a hole's
+    place in its feature's list of points, a copy's place in its pattern. Removing or
+    reordering a point renumbers the others, so a number alone never proves which hole
+    was meant. This records where the face stood and how its siblings were numbered
+    when the edge was picked (DRAW-SECTION-DIM, docs/RESEARCH.md section 33)."""
+
+    face: Literal[0, 1] = Field(
+        description="Which of the two face names in `topo_name` this describes"
+    )
+    at: Vec3 = Field(
+        description="A round face: the point of its axis nearest the origin. A flat "
+        "one: its centre (world mm)"
+    )
+    axis: Vec3 = Field(
+        description="A round face's axis, a flat one's normal (unit, sign-free)"
+    )
+    radius_mm: float | None = Field(
+        default=None, description="A cylinder's radius; null for any other face"
+    )
+    full_circle: bool = Field(
+        default=False,
+        description="A cylinder swept from one whole sketch circle: drawn again "
+        "elsewhere and at another size under the same id, it is another circle",
+    )
+    numbered: bool = Field(
+        default=False, description="Whether the face's name holds a number"
+    )
+    numbering: str | None = Field(
+        default=None,
+        max_length=64,
+        description="Digest of how the siblings were numbered and, for hole points, "
+        "where the others stood; null when unknown",
+    )
+
+
 class EdgeSignature(BaseModel):
     """§2b stage-1 geometric fingerprint of an EDGE — typed, kernel-free.
 
@@ -203,6 +241,14 @@ class EdgeSignature(BaseModel):
             "still touches this face (DESIGN-INTENT-REFS). Absent on older "
             "selectors and on ends without one named face."
         ),
+    )
+    holders: list[EdgeHolder] | None = Field(
+        default=None,
+        max_length=2,
+        description="Set on an edge picked in a drawing: what tells its faces apart "
+        "from their siblings (empty when their names do). Null on edges picked "
+        "elsewhere, and on dimensions made before distances were measured in the "
+        "view plane.",
     )
 
 

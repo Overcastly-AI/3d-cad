@@ -4427,6 +4427,50 @@ export interface components {
             material: "plywood" | "pvc";
         };
         /**
+         * EdgeHolder
+         * @description What tells one face beside a drawing's edge apart from its siblings.
+         *
+         *     A history name says how a face was made, and part of it can be a NUMBER: a hole's
+         *     place in its feature's list of points, a copy's place in its pattern. Removing or
+         *     reordering a point renumbers the others, so a number alone never proves which hole
+         *     was meant. This records where the face stood and how its siblings were numbered
+         *     when the edge was picked (DRAW-SECTION-DIM, docs/RESEARCH.md section 33).
+         */
+        EdgeHolder: {
+            /** @description A round face: the point of its axis nearest the origin. A flat one: its centre (world mm) */
+            at: components["schemas"]["Vec3"];
+            /** @description A round face's axis, a flat one's normal (unit, sign-free) */
+            axis: components["schemas"]["Vec3"];
+            /**
+             * Face
+             * @description Which of the two face names in `topo_name` this describes
+             * @enum {integer}
+             */
+            face: 0 | 1;
+            /**
+             * Full Circle
+             * @description A cylinder swept from one whole sketch circle: drawn again elsewhere and at another size under the same id, it is another circle
+             * @default false
+             */
+            full_circle: boolean;
+            /**
+             * Numbered
+             * @description Whether the face's name holds a number
+             * @default false
+             */
+            numbered: boolean;
+            /**
+             * Numbering
+             * @description Digest of how the siblings were numbered and, for hole points, where the others stood; null when unknown
+             */
+            numbering?: string | null;
+            /**
+             * Radius Mm
+             * @description A cylinder's radius; null for any other face
+             */
+            radius_mm?: number | null;
+        };
+        /**
          * EdgeLengthMeasurement
          * @description Measure the length of a single model edge (design §3.1 linear).
          */
@@ -4551,6 +4595,11 @@ export interface components {
             end_a_topo_name?: string | null;
             /** @description The other endpoint, world mm; the lexicographically LARGER. Equals end_a for a closed edge (a full circle's coincident seam). */
             end_b: components["schemas"]["Vec3"];
+            /**
+             * Holders
+             * @description Set on an edge picked in a drawing: what tells its faces apart from their siblings (empty when their names do). Null on edges picked elsewhere, and on dimensions made before distances were measured in the view plane.
+             */
+            holders?: components["schemas"]["EdgeHolder"][] | null;
             /**
              * Length Mm
              * @description Edge arc length (mm), full precision

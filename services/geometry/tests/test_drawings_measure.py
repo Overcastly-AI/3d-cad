@@ -35,6 +35,7 @@ from geometry.drawings import (
     measure_dimension_dto,
     project_view,
 )
+from geometry.drawings.measure import DimensionNotPlaceableError
 from geometry.kernel import build_box, build_cylinder, combine_body
 from geometry.kernel.edges import EdgeRecord, edge_signature_dto
 from geometry.kernel.shell import shell_body
@@ -375,9 +376,9 @@ def test_edge_to_edge_refuses_a_curved_edge_as_wrong_type() -> None:
     assert result.error.code == "dimension_wrong_type"
 
 
-def test_edge_to_edge_flags_foreshortening_without_changing_the_value() -> None:
-    """Viewed along the wall separation (the FRONT view of a +X/-X wall pair) the
-    thickness cannot read true-size — the flag warns, the number stays 3.000."""
+def test_edge_to_edge_is_refused_where_the_view_hides_it() -> None:
+    """Viewed along the wall separation (the RIGHT view of a +X/-X wall pair) both
+    edges are drawn on one line: there is no thickness to show there."""
     wall = 3.0
     body = _shelled_box(wall=wall)
     outer = _rim_edge(body, at_x=-30.0, wall_top_z=15.0)
@@ -386,21 +387,19 @@ def test_edge_to_edge_flags_foreshortening_without_changing_the_value() -> None:
         measurement=EdgeToEdgeMeasurement(edge_a=outer, edge_b=inner)
     )
     top = measure_dimension(body, params, "top")
-    right = measure_dimension(body, params, "right")
     assert top.value == pytest.approx(wall, abs=LENGTH_TOL_MM)
-    assert right.value == pytest.approx(wall, abs=LENGTH_TOL_MM)
     assert top.foreshortened is False
-    assert right.foreshortened is True, "the right view looks ALONG the separation"
+    with pytest.raises(DimensionNotPlaceableError, match="on one line"):
+        measure_dimension(body, params, "right")
 
 
-# --- Golden D: model-true even when foreshortened (design §3.2, DoD headline) ---
+# --- Golden D: a length is the one the view draws; the iso view's is the model's ---
 
 
-def test_measured_value_is_model_true_when_foreshortened() -> None:
-    """The hypotenuse (true length 20√2 = 28.284 mm) measures the SAME model-true
-    value in the FRONT view (true-size) and the TOP view (foreshortened to a
-    projected 20 mm), with only the `foreshortened` flag differing. Proves the
-    value comes from the MODEL, never the projection (design §3.2 / §8.4)."""
+def test_a_leaning_edge_reads_what_each_view_draws() -> None:
+    """The hypotenuse (true length 20√2 = 28.284 mm) reads 28.284 in the FRONT view,
+    whose plane it lies in, and the 20 mm it spans in the TOP view. The iso view draws
+    nothing true, so there it is the edge's own length, flagged."""
     wedge = _wedge()
     hyp = _sig(wedge, lambda e: _runs(e, (20, 0, 0), (0, 0, 20)))
     params = LinearDimensionParams(measurement=EdgeLengthMeasurement(edge=hyp))
@@ -410,12 +409,11 @@ def test_measured_value_is_model_true_when_foreshortened() -> None:
     top = measure_dimension(wedge, params, "top")
 
     assert front.value == pytest.approx(true_length, abs=LENGTH_TOL_MM)
-    assert top.value == pytest.approx(true_length, abs=LENGTH_TOL_MM)
-    assert front.value == pytest.approx(top.value, abs=LENGTH_TOL_MM), (
-        "the measured value must be model-true, identical in both views"
-    )
-    assert front.foreshortened is False, "hypotenuse lies in the front plane"
-    assert top.foreshortened is True, "hypotenuse is tilted 45° out of the top plane"
+    assert top.value == pytest.approx(20.0, abs=LENGTH_TOL_MM)
+    assert front.foreshortened is False and top.foreshortened is False
+    iso = measure_dimension(wedge, params, "iso")
+    assert iso.value == pytest.approx(true_length, abs=LENGTH_TOL_MM)
+    assert iso.foreshortened is True
 
 
 def test_diameter_foreshortened_flag_when_edge_on() -> None:
@@ -593,8 +591,7 @@ def test_wedge_top_provenance_picks_the_near_edge_of_a_different_length_pair() -
     28.284). The visible outline edge IS the near hypotenuse (the X-edge is occluded
     behind it), so the depth tie-break (max-depth-for-visible) MUST attach the
     hypotenuse — a naive 'measure the 20 mm the line is drawn' would be wrong. Assert
-    the surviving visible edge's provenance measures 28.284 (model-true) and is
-    flagged foreshortened, never the 20 mm behind it."""
+    the surviving visible edge's provenance is the 28.284 one."""
     wedge = _wedge()
     projection = project_view(wedge, "top")
     # The visible edge drawn along y=0 from x=0 to x=20 (2D length 20).
@@ -615,16 +612,11 @@ def test_wedge_top_provenance_picks_the_near_edge_of_a_different_length_pair() -
     assert edge.source_edge is not None
     # The provenance is the HYPOTENUSE (28.284), NOT the coincident 20 mm X-edge.
     assert edge.source_edge.length_mm == pytest.approx(20.0 * math.sqrt(2.0), abs=1e-6)
-    measured = measure_dimension(
-        wedge,
-        LinearDimensionParams(measurement=EdgeLengthMeasurement(edge=edge.source_edge)),
-        "top",
+    params = LinearDimensionParams(
+        measurement=EdgeLengthMeasurement(edge=edge.source_edge)
     )
-    assert measured.value == pytest.approx(20.0 * math.sqrt(2.0), abs=LENGTH_TOL_MM), (
-        "provenance must resolve to the near hypotenuse (28.284), never the 20 mm "
-        "X-edge coincident in 2D — a wrong attach here is a silently-lying drawing"
-    )
-    assert measured.foreshortened is True, "the hypotenuse is tilted 45° out of top"
+    front = measure_dimension(wedge, params, "front")
+    assert front.value == pytest.approx(20.0 * math.sqrt(2.0), abs=LENGTH_TOL_MM)
 
 
 def test_point_to_point_across_two_distinct_edges() -> None:
@@ -765,14 +757,12 @@ def test_ambiguous_signature_is_typed_error_not_raise(
     assert result.error.code == "subshape_ambiguous"
 
 
-def test_linear_edge_at_30_degrees_is_foreshortened() -> None:
-    """The `foreshortened` flag tracks a KNOWN 30° tilt out of the view plane
-    (design §3.2), value staying the true 3D length. Prism triangle
+def test_linear_edge_at_30_degrees_reads_its_span_in_the_view() -> None:
+    """A KNOWN 30° tilt out of the view plane. Prism triangle
     (0,0,0)-(10sqrt3,0,0)-(0,0,10) extruded +Y: the hypotenuse direction
     (-10sqrt3,0,10) makes 30 deg with the XY (top) plane (sin30 = 10/sqrt(400) =
-    0.5), so it is foreshortened in the TOP view (|dir.N_top| = 0.5 > tol) and
-    true-size in the FRONT view (it lies in the y=0 plane, dir.N_front = 0). Its
-    true length is sqrt(300+100) = 20.000 in BOTH views; only the flag flips."""
+    0.5), so the TOP view draws it 10sqrt3 long and the FRONT view, whose plane it
+    lies in, its true sqrt(300+100) = 20.000."""
     a = 10.0 * math.sqrt(3.0)
     tri = Face(
         Wire.make_polygon(
@@ -784,10 +774,8 @@ def test_linear_edge_at_30_degrees_is_foreshortened() -> None:
     params = LinearDimensionParams(measurement=EdgeLengthMeasurement(edge=hyp))
     front = measure_dimension(prism, params, "front")
     top = measure_dimension(prism, params, "top")
-    assert front.foreshortened is False, "the 30° edge lies in the front plane (y=0)"
-    assert top.foreshortened is True, "the 30° edge tilts out of the top plane"
     assert front.value == pytest.approx(20.0, abs=LENGTH_TOL_MM)
-    assert top.value == pytest.approx(20.0, abs=LENGTH_TOL_MM)
+    assert top.value == pytest.approx(a, abs=LENGTH_TOL_MM)
 
 
 # --- Golden G: model→projected endpoint correspondence (design §3.3) -----------

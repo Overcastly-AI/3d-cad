@@ -3779,6 +3779,72 @@
         "title": "EdgeBanding",
         "type": "object"
       },
+      "EdgeHolder": {
+        "description": "What tells one face beside a drawing's edge apart from its siblings.\n\nA history name says how a face was made, and part of it can be a NUMBER: a hole's\nplace in its feature's list of points, a copy's place in its pattern. Removing or\nreordering a point renumbers the others, so a number alone never proves which hole\nwas meant. This records where the face stood and how its siblings were numbered\nwhen the edge was picked (DRAW-SECTION-DIM, docs/RESEARCH.md section 33).",
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "A round face: the point of its axis nearest the origin. A flat one: its centre (world mm)"
+          },
+          "axis": {
+            "$ref": "#/components/schemas/Vec3",
+            "description": "A round face's axis, a flat one's normal (unit, sign-free)"
+          },
+          "face": {
+            "description": "Which of the two face names in `topo_name` this describes",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Face",
+            "type": "integer"
+          },
+          "full_circle": {
+            "default": false,
+            "description": "A cylinder swept from one whole sketch circle: drawn again elsewhere and at another size under the same id, it is another circle",
+            "title": "Full Circle",
+            "type": "boolean"
+          },
+          "numbered": {
+            "default": false,
+            "description": "Whether the face's name holds a number",
+            "title": "Numbered",
+            "type": "boolean"
+          },
+          "numbering": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Digest of how the siblings were numbered and, for hole points, where the others stood; null when unknown",
+            "title": "Numbering"
+          },
+          "radius_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cylinder's radius; null for any other face",
+            "title": "Radius Mm"
+          }
+        },
+        "required": [
+          "face",
+          "at",
+          "axis"
+        ],
+        "title": "EdgeHolder",
+        "type": "object"
+      },
       "EdgeLengthMeasurement": {
         "description": "Measure the length of a single model edge (design \u00a73.1 linear).",
         "properties": {
@@ -3894,6 +3960,22 @@
           "end_b": {
             "$ref": "#/components/schemas/Vec3",
             "description": "The other endpoint, world mm; the lexicographically LARGER. Equals end_a for a closed edge (a full circle's coincident seam)."
+          },
+          "holders": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EdgeHolder"
+                },
+                "maxItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on an edge picked in a drawing: what tells its faces apart from their siblings (empty when their names do). Null on edges picked elsewhere, and on dimensions made before distances were measured in the view plane.",
+            "title": "Holders"
           },
           "length_mm": {
             "description": "Edge arc length (mm), full precision",

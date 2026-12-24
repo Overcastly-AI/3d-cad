@@ -425,17 +425,15 @@ class DimensionAnchor(BaseModel):
     point-to-point endpoint's edge) and the secondary the second one where the
     dimension type has one (``edge_b``, the second endpoint's edge).
 
-    They are what the composer matches against the PROJECTED edges, so an annotation
-    lands on the geometry that is actually there after a rebuild rather than on the
-    stale authored signature (which is exactly why a re-measured dimension used to
-    still vanish from the sheet). A client may also persist them to heal the stored
-    ref, and ``tier == "durable"`` is the honest signal that the reference moved.
+    The composer places the annotation by them. A client may store them to heal the
+    reference; ``changed`` says when a person should look first.
     """
 
     tier: DimensionAnchorTier = Field(
         description="'exact' (stored signature matched verbatim) or 'durable' "
         "(re-anchored on the curve-kind rebuild invariant, §11)"
     )
+    changed: bool = Field(default=False, description="Reads differently than stored")
     primary: EdgeSignature | None = Field(
         default=None,
         description="Current signature of the dimension's primary edge, or null "

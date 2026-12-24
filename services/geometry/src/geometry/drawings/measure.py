@@ -6,16 +6,14 @@ A drawing dimension names MODEL geometry with the shipped
 ``concentric`` mate and a picked-edge fillet use — design §3.3). This module
 resolves that ref against the view's evaluated body with the shipped
 :func:`geometry.kernel.edges.resolve_edge` (exactly one or an honest error) and
-measures the value off the EXACT 3D B-rep — never the foreshortened 2D
-projection (design §3.1). ``linear``/``diameter``/``radius`` are millimetres,
-``angular`` is degrees.
+measures the value off the EXACT 3D B-rep, never off a rounded 2D drawing.
+``linear``/``diameter``/``radius`` are millimetres, ``angular`` is degrees.
 
-Foreshortening (design §3.2): the measured value is ALWAYS the model-true value,
-but a feature not parallel to the view plane would *draw* shorter than reality — a
-real footgun. The result carries a ``foreshortened`` flag (measured against the
-SAME view normal :func:`geometry.drawings.project.view_normal` the projection
-uses) so the UI can warn "dimension this in a true-size view". The flag is the
-warning; the number stays honest.
+What a size means (DRAW-SECTION-DIM): on an orthographic or section view a distance is
+the one the view draws, in its own plane; on an isometric view it is the model's own,
+and refused when it does not run along a model axis (see "what a size means in a view"
+below). ``foreshortened`` flags a size an isometric view draws shorter than it is, and
+a circle seen at an angle.
 
 Surviving the edit it measures (audit N1, topological-naming §11): the ref resolves
 through :func:`geometry.drawings.anchor.resolve_anchor_edge` — the shipped strict
@@ -56,7 +54,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from build123d import Edge, GeomType
 from loft_wire.drawings import (
@@ -85,6 +83,7 @@ from geometry.drawings.anchor import (
     ANCHOR_DIRECTION_SIN_TOL,
     BodyNaming,
     ResolvedAnchor,
+    circle_centre,
     resolve_anchor_edge,
 )
 from geometry.drawings.house import ELEVATION_DIRECTIONS
@@ -176,6 +175,10 @@ class DimensionValue:
     hole: HoleCallout | None = None
 
 
+#: How far (mm or degrees) a value may differ from the stored one and be the same.
+_SAME_VALUE = 1e-5
+
+
 def _anchor_dto(
     primary: ResolvedAnchor, secondary: ResolvedAnchor | None = None
 ) -> DimensionAnchor:
@@ -183,12 +186,11 @@ def _anchor_dto(
 
     The reported ``tier`` is the WEAKER of the two (``durable`` if either reference
     had to be re-anchored), so a consumer never reads "exact" for a dimension that
-    half-moved."""
-    durable = primary.tier == "durable" or (
-        secondary is not None and secondary.tier == "durable"
-    )
+    half-moved. ``changed`` starts as "one of them is a guess" (:func:`_marked`)."""
+    found = [primary] if secondary is None else [primary, secondary]
     return DimensionAnchor(
-        tier="durable" if durable else "exact",
+        tier="durable" if any(a.tier == "durable" for a in found) else "exact",
+        changed=not all(a.proved for a in found),
         primary=primary.signature,
         secondary=secondary.signature if secondary is not None else None,
     )
@@ -282,114 +284,48 @@ def _endpoint(
 def _measure_linear(
     params: LinearDimensionParams,
     body: BodyShape,
-    view: ViewProjection,
+    sight: ViewDirection,
     drawn: Sequence[EdgeSignature] = (),
     naming: BodyNaming | None = None,
-    frame: ViewDirection | None = None,
 ) -> DimensionValue:
-    direction_of_view = frame or _as_direction(view)
-    normal = view_normal(direction_of_view)
     source = params.measurement
     if isinstance(source, EdgeLengthMeasurement):
         resolved = resolve_anchor_edge(body, source.edge, naming=naming)
-        edge = resolved.edge
-        # Length is the EXACT B-rep arc length (an arc's length, a line's length) —
-        # always model-true. Foreshortening only applies to a STRAIGHT edge (a
-        # single direction); a curved edge's length is direction-free, never
-        # flagged — so the direction is only needed inside the LINE guard (and a
-        # degenerate edge never reaches `_line_direction`'s unit-vector divide).
-        foreshortened = edge.geom_type == GeomType.LINE and _linear_foreshortened(
-            _line_direction(resolved.signature), normal
-        )
-        return DimensionValue(
-            value=float(edge.length),
-            unit="mm",
-            foreshortened=foreshortened,
-            anchor=_anchor_dto(resolved),
-        )
+        value, foreshortened = _length(resolved.signature, sight)
+        return DimensionValue(value, "mm", foreshortened, _anchor_dto(resolved))
     if isinstance(source, EdgeToEdgeMeasurement):
-        in_plane = frame if view == "section" else None
-        return _measure_edge_to_edge(source, body, normal, naming, in_plane)
+        return _measure_edge_to_edge(source, body, sight, naming)
     if isinstance(source, EdgeToCentreMeasurement | CentreToCentreMeasurement):
-        return _measure_centre(source, body, view, drawn, naming, frame)
+        return _measure_centre(source, body, sight, drawn, naming)
     assert isinstance(source, PointToPointMeasurement)
     a, anchor_a = _endpoint(source.a, body, naming)
     b, anchor_b = _endpoint(source.b, body, naming)
-    distance = _dist(a, b)
-    direction = _sub(b, a)
-    foreshortened = distance > 0.0 and _linear_foreshortened(direction, normal)
-    if source.orientation != "aligned" and view == "section" and frame is None:
-        # The section did not build, so the frame it is drawn in is unknown: the
-        # top frame would print a plausible wrong number (DRAWINGS-DRAFTER).
-        raise DimensionNotPlaceableError(
-            "A horizontal or vertical dimension needs the section view it sits "
-            "on; that view could not be built. Fix the section, or re-pick it in "
-            "a standard view."
-        )
-    if source.orientation == "aligned" and view == "section" and frame is not None:
-        # A section shows edges at different depths side by side (the cut, and what
-        # is behind it), so its distances are the ones drawn: in the view plane.
-        a2, b2 = _flat(_t3(a), frame), _flat(_t3(b), frame)
-        foreshortened = False
-        distance = math.dist(a2, b2)
-    if source.orientation != "aligned":
-        # Horizontal / vertical: the component along the view's own x / y axis
-        # (the SolidWorks / Fusion linear-dimension orientations). The view axes of
-        # front/top/right are model axes, so the value is a true model length. A
-        # section measures in the frame its cut is drawn in (DRAWINGS-DRAFTER).
-        _, x_dir, y_dir = view_frame_axes(direction_of_view)
-        axis = x_dir if source.orientation == "horizontal" else y_dir
-        distance = abs(_dot(direction, axis))
-        foreshortened = view == "iso"
-    return DimensionValue(
-        value=distance,
-        unit="mm",
-        foreshortened=foreshortened,
-        anchor=_anchor_dto(anchor_a, anchor_b),
-    )
+    value, foreshortened = _between_points(_t3(a), _t3(b), source.orientation, sight)
+    return DimensionValue(value, "mm", foreshortened, _anchor_dto(anchor_a, anchor_b))
 
 
 def _measure_edge_to_edge(
     source: EdgeToEdgeMeasurement,
     body: BodyShape,
-    normal: tuple[float, float, float],
+    sight: ViewDirection,
     naming: BodyNaming | None = None,
-    in_plane: ViewDirection | None = None,
 ) -> DimensionValue:
     """The PERPENDICULAR distance between two parallel straight edges (FB-10).
 
-    *in_plane* (a section view's frame) measures it as that view draws it: a section
-    shows the cut and the edges behind it side by side, and the depth between them is
-    no part of the size the reader sees.
-
-    The wall-thickness measurement. Both refs resolve through the two-tier anchor
-    like every other dimension, then:
-
-    1. both edges must be STRAIGHT (a curve has no single direction) — otherwise
-       :class:`DimensionTypeError`, the shipped ``dimension_wrong_type``;
-    2. they must be PARALLEL — ``|d_a x d_b| <= _PARALLEL_SIN_TOL`` — otherwise
-       :class:`DimensionNotParallelError`. A degenerate (zero-length) edge has no
-       direction at all, so it refuses on the same channel rather than reading as
-       trivially parallel and returning a meaningless number;
-    3. the value is the length of the component of ``(p_b - p_a)`` PERPENDICULAR to
-       the shared direction — i.e. the distance between the two supporting lines,
-       independent of where along either edge it is taken. That independence is the
-       whole point: it is what ``point_to_point`` cannot give, because two endpoints
-       carry the along-wall offset as well.
-
-    Foreshortening (design §3.2) is judged on the SEPARATION direction, exactly as
-    ``point_to_point`` judges it on ``b - a``: the thickness reads true-size when the
-    across-the-wall direction lies in the view plane.
-    """
+    The wall-thickness measurement. Both refs resolve through the anchor like every
+    other dimension; both edges must be STRAIGHT (a curve has no single direction,
+    :class:`DimensionTypeError`) and PARALLEL (``|d_a x d_b| <= _PARALLEL_SIN_TOL``,
+    else :class:`DimensionNotParallelError`; a zero-length edge has no direction and
+    refuses the same way). The value is the distance between the two supporting lines
+    as the view draws them (:func:`_between_lines`), wherever along either edge it is
+    taken. That independence is what ``point_to_point`` cannot give, because two
+    endpoints carry the along-wall offset as well."""
     resolved_a = resolve_anchor_edge(body, source.edge_a, naming=naming, need="line")
     resolved_b = resolve_anchor_edge(body, source.edge_b, naming=naming, need="line")
     _require_line(resolved_a.edge, "the first edge", "An edge-to-edge")
     _require_line(resolved_b.edge, "the second edge", "An edge-to-edge")
-    sig_a = resolved_a.signature
-    sig_b = resolved_b.signature
-
-    da = _line_direction(sig_a)
-    db = _line_direction(sig_b)
+    sig_a, sig_b = resolved_a.signature, resolved_b.signature
+    da, db = _line_direction(sig_a), _line_direction(sig_b)
     if _norm(da) == 0.0 or _norm(db) == 0.0:
         raise DimensionNotParallelError(
             "An edge-to-edge dimension measures ACROSS two parallel edges, but one "
@@ -406,34 +342,193 @@ def _measure_edge_to_edge(
             "thickness to stamp. Re-pick two parallel edges, or use an angular "
             "dimension (design §3.1)."
         )
-
-    # The perpendicular component of the offset between the two supporting lines.
-    offset = _sub(sig_b.end_a, sig_a.end_a)
-    along = _dot(offset, da)
-    perpendicular = (
-        offset[0] - along * da[0],
-        offset[1] - along * da[1],
-        offset[2] - along * da[2],
-    )
-    if in_plane is not None:
-        if _linear_foreshortened(da, normal):
-            raise DimensionNotPlaceableError(
-                "These edges lean out of the section's plane, so it does not show the "
-                "distance between them. Dimension them in a view that does."
-            )
-        depth = _dot(perpendicular, normal)
-        perpendicular = (
-            perpendicular[0] - depth * normal[0],
-            perpendicular[1] - depth * normal[1],
-            perpendicular[2] - depth * normal[2],
-        )
-    distance = _norm(perpendicular)
-    foreshortened = distance > 0.0 and _linear_foreshortened(perpendicular, normal)
+    value, foreshortened = _between_lines(sig_a, sig_b, sight)
     return DimensionValue(
-        value=distance,
-        unit="mm",
-        foreshortened=foreshortened,
-        anchor=_anchor_dto(resolved_a, resolved_b),
+        value, "mm", foreshortened, _anchor_dto(resolved_a, resolved_b)
+    )
+
+
+# --- what a size means in a view ------------------------------------------------------
+#
+# A distance on an orthographic or section view is the one the view DRAWS: in its own
+# plane, as SolidWorks, Fusion and Onshape measure it. Two edges side by side on the
+# sheet can stand at different depths, and the depth between them is no part of the
+# size the reader sees.
+#
+# An isometric view draws no true size, so there a size is the model's: an edge's own
+# length, and a distance only when it runs along a model axis, as every size on an
+# isometric drawing does. Any other distance would read as something else, so it is
+# refused.
+#
+# These take signatures and points only, so the same code says what a stored reference
+# measured when it was picked (:func:`_stored_value`).
+
+
+def _sight(view: ViewProjection, frame: ViewDirection | None) -> ViewDirection:
+    """The frame *view* is drawn in.
+
+    Raises:
+        DimensionNotPlaceableError: the view draws no model edge to dimension, or
+            could not be built.
+    """
+    if view == "flat_pattern":
+        raise DimensionNotPlaceableError(
+            "A flat pattern draws the unfolded blank, not the part's own edges, so "
+            "this dimension has nothing to stand on there. Dimension the edge in a "
+            "standard view."
+        )
+    if view == "section" and frame is None:
+        raise DimensionNotPlaceableError(
+            "This dimension sits on a section view that could not be built. Fix the "
+            "section, or re-pick the dimension in a standard view."
+        )
+    return frame or _as_direction(view)
+
+
+def _not_shown(what: str) -> DimensionNotPlaceableError:
+    return DimensionNotPlaceableError(
+        f"This view {what}. Dimension it in a view that shows the distance."
+    )
+
+
+def _axial(vector: tuple[float, float, float]) -> float:
+    """The length of a distance on an isometric view: along a model axis only."""
+    length = _norm(vector)
+    if max(abs(c) for c in vector) < length - _VERTEX_TOL_MM:
+        raise _not_shown(
+            "is isometric, and this distance does not run along a model axis"
+        )
+    return length
+
+
+def _length(sig: EdgeSignature, sight: ViewDirection) -> tuple[float, bool]:
+    """An edge's length as the view draws it; a curve's own length."""
+    if sig.curve != "line":
+        return sig.length_mm, False
+    if sight == "iso":
+        return sig.length_mm, True
+    drawn = math.dist(_flat(_t3(sig.end_a), sight), _flat(_t3(sig.end_b), sight))
+    if drawn <= _VERTEX_TOL_MM:
+        raise _not_shown("sees the edge end-on, as a point")
+    return drawn, False
+
+
+def _between_points(
+    a: tuple[float, float, float],
+    b: tuple[float, float, float],
+    orientation: str,
+    sight: ViewDirection,
+) -> tuple[float, bool]:
+    if sight == "iso":
+        if orientation != "aligned":
+            raise _not_shown("is isometric, so its horizontal is no model direction")
+        return _axial((b[0] - a[0], b[1] - a[1], b[2] - a[2])), True
+    (ax, ay), (bx, by) = _flat(a, sight), _flat(b, sight)
+    if orientation == "horizontal":
+        return abs(bx - ax), False
+    if orientation == "vertical":
+        return abs(by - ay), False
+    value = math.hypot(bx - ax, by - ay)
+    if value <= _VERTEX_TOL_MM < math.dist(a, b):
+        raise _not_shown("draws these two points on top of each other")
+    return value, False
+
+
+def _between_lines(
+    sig_a: EdgeSignature, sig_b: EdgeSignature, sight: ViewDirection
+) -> tuple[float, bool]:
+    """Between two parallel lines; the depth between them is not part of it."""
+    offset = _sub(sig_b.end_a, sig_a.end_a)
+    along = _line_direction(sig_a)
+    apart = _norm(_cross(offset, along))
+    if sight == "iso":
+        reach = _dot(offset, along)
+        return (
+            _axial(
+                (
+                    offset[0] - reach * along[0],
+                    offset[1] - reach * along[1],
+                    offset[2] - reach * along[2],
+                )
+            ),
+            True,
+        )
+    value = _off_drawn_line(_t3(sig_b.end_a), sig_a, sight)
+    if value <= _VERTEX_TOL_MM < apart:
+        raise _not_shown("draws these two edges on one line")
+    return value, False
+
+
+def _off_drawn_line(
+    point: tuple[float, float, float], line: EdgeSignature, sight: ViewDirection
+) -> float:
+    """How far *point* is drawn from the line *line* is drawn on."""
+    p0, p1 = _flat(_t3(line.end_a), sight), _flat(_t3(line.end_b), sight)
+    dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+    length = math.hypot(dx, dy)
+    if length <= _VERTEX_TOL_MM:
+        raise _not_shown("sees the edge end-on, as a point")
+    c = _flat(point, sight)
+    return abs((c[0] - p0[0]) * dy - (c[1] - p0[1]) * dx) / length
+
+
+def _line_to_point(
+    line: EdgeSignature, point: tuple[float, float, float], sight: ViewDirection
+) -> tuple[float, bool]:
+    if sight != "iso":
+        return _off_drawn_line(point, line, sight), False
+    along = _line_direction(line)
+    offset = tuple(p - q for p, q in zip(point, _t3(line.end_a), strict=True))
+    reach = _dot((offset[0], offset[1], offset[2]), along)
+    return (
+        _axial(
+            (
+                offset[0] - reach * along[0],
+                offset[1] - reach * along[1],
+                offset[2] - reach * along[2],
+            )
+        ),
+        True,
+    )
+
+
+def _angle(
+    sig_a: EdgeSignature, sig_b: EdgeSignature, sight: ViewDirection
+) -> tuple[float, bool]:
+    """The angle between two straight edges, as the view draws them.
+
+    Edges that meet read the vee between them (0,180). Two that meet only when
+    extended (a rounded or sectioned corner) read the angle the sheet draws: from
+    their crossing point towards each edge. Otherwise it is the undirected angle
+    between the two lines in [0,90] (design §3.1)."""
+    normal = view_normal(sight)
+    iso = sight == "iso"
+    if not iso:
+        sig_a, sig_b = _drawn(sig_a, sight), _drawn(sig_b, sight)
+        normal = (0.0, 0.0, 1.0)
+    shared, da, db = _oriented_directions(sig_a, sig_b)
+    if not shared:
+        from_crossing = _from_crossing(sig_a, sig_b, normal)
+        if from_crossing is not None:
+            shared, (da, db) = True, from_crossing
+    cos_theta = _dot(da, db)
+    if not shared:
+        cos_theta = abs(cos_theta)
+    return math.degrees(math.acos(max(-1.0, min(1.0, cos_theta)))), iso
+
+
+def _drawn(sig: EdgeSignature, sight: ViewDirection) -> EdgeSignature:
+    """A straight edge as the view draws it, in the view's own plane."""
+    (ax, ay), (bx, by) = _flat(_t3(sig.end_a), sight), _flat(_t3(sig.end_b), sight)
+    length = math.hypot(bx - ax, by - ay)
+    if length <= _VERTEX_TOL_MM:
+        raise _not_shown("sees the edge end-on, as a point")
+    return sig.model_copy(
+        update={
+            "end_a": Vec3(x=ax, y=ay, z=0.0),
+            "end_b": Vec3(x=bx, y=by, z=0.0),
+            "length_mm": length,
+        }
     )
 
 
@@ -513,7 +608,7 @@ def _measure_radius(
 def _measure_angular(
     params: AngularDimensionParams,
     body: BodyShape,
-    normal: tuple[float, float, float],
+    sight: ViewDirection,
     naming: BodyNaming | None = None,
 ) -> DimensionValue:
     resolved_a = resolve_anchor_edge(body, params.edge_a, naming=naming, need="line")
@@ -522,34 +617,9 @@ def _measure_angular(
     edge_b = resolved_b.edge
     _require_line(edge_a, "the first edge")
     _require_line(edge_b, "the second edge")
-    sig_a = resolved_a.signature
-    sig_b = resolved_b.signature
-
-    # If the two edges share a vertex, orient each AWAY from it so the measured
-    # angle is the unambiguous vee angle (0,180). Two edges that meet only when
-    # extended (a rounded or sectioned corner) read the angle the sheet draws: from
-    # their crossing point towards each edge. Otherwise fall back to the undirected
-    # angle between the two lines in [0,90] (design §3.1).
-    shared, da, db = _oriented_directions(sig_a, sig_b)
-    if not shared:
-        drawn_from = _from_crossing(sig_a, sig_b, normal)
-        if drawn_from is not None:
-            shared, (da, db) = True, drawn_from
-    cos_theta = _dot(da, db)
-    if not shared:
-        cos_theta = abs(cos_theta)
-    cos_theta = max(-1.0, min(1.0, cos_theta))
-    degrees = math.degrees(math.acos(cos_theta))
-
-    # Angular reads true only when BOTH edges lie in the view plane (design §3.2).
-    foreshortened = _linear_foreshortened(da, normal) or _linear_foreshortened(
-        db, normal
-    )
+    value, foreshortened = _angle(resolved_a.signature, resolved_b.signature, sight)
     return DimensionValue(
-        value=degrees,
-        unit="deg",
-        foreshortened=foreshortened,
-        anchor=_anchor_dto(resolved_a, resolved_b),
+        value, "deg", foreshortened, _anchor_dto(resolved_a, resolved_b)
     )
 
 
@@ -578,55 +648,22 @@ def _hole_centre(
 def _measure_centre(
     source: EdgeToCentreMeasurement | CentreToCentreMeasurement,
     body: BodyShape,
-    view: ViewProjection,
+    sight: ViewDirection,
     drawn: Sequence[EdgeSignature],
     naming: BodyNaming | None,
-    frame: ViewDirection | None = None,
 ) -> DimensionValue:
-    """A hole-centre distance, measured IN THE VIEW PLANE (QA-DRAWING-CENTRE-MARKS).
+    """A hole-centre distance (QA-DRAWING-CENTRE-MARKS): square from a straight edge to
+    the centre (Fusion's line-to-point dimension), or between two centres.
 
-    Both points are projected onto the view's own frame — the exact
-    (normal, x, y) triple the HLR projector draws with — and measured there:
-
-    * ``edge_to_centre``: the perpendicular distance from the centre to the edge's
-      projected line (Fusion's line-to-point dimension);
-    * ``centre_to_centre``: the in-plane distance, or its x / y component for a
-      ``horizontal`` / ``vertical`` orientation.
-
-    In-plane is the only well-defined value: a through hole's two rims project to the
-    same centre, and a user picking the centre mark cannot choose between them. For
-    the front/top/right views the frame axes are model axes, so the value is a true
-    model length; an iso view is drawn foreshortened and is flagged so (design §3.2).
-    """
-    if view == "flat_pattern" or (view == "section" and frame is None):
-        raise DimensionNotPlaceableError(
-            "Hole-centre dimensions are measured in a standard view (front, top, "
-            "right or iso); this view has no fixed projection frame yet. Re-pick "
-            "the centre in a standard view."
-        )
-    direction_of_view = frame or _as_direction(view)
-
-    def flat(p: tuple[float, float, float]) -> tuple[float, float]:
-        return _flat(p, direction_of_view)
-
-    foreshortened = view == "iso"
+    In the view plane it is well defined: a through hole's two rims project to the
+    same centre, and a user picking the centre mark cannot choose between them."""
     if isinstance(source, CentreToCentreMeasurement):
         a, anchor_a = _hole_centre(source.a, body, drawn, naming)
         b, anchor_b = _hole_centre(source.b, body, drawn, naming)
-        (ax, ay), (bx, by) = flat(a), flat(b)
-        if source.orientation == "horizontal":
-            value = abs(bx - ax)
-        elif source.orientation == "vertical":
-            value = abs(by - ay)
-        else:
-            value = math.hypot(bx - ax, by - ay)
+        value, foreshortened = _between_points(a, b, source.orientation, sight)
         return DimensionValue(
-            value=value,
-            unit="mm",
-            foreshortened=foreshortened,
-            anchor=_anchor_dto(anchor_a, anchor_b),
+            value, "mm", foreshortened, _anchor_dto(anchor_a, anchor_b)
         )
-
     line = resolve_anchor_edge(body, source.edge, naming=naming, need="line")
     if line.edge.geom_type != GeomType.LINE:
         raise DimensionTypeError(
@@ -634,27 +671,125 @@ def _measure_centre(
             f"referenced edge is {line.edge.geom_type}. Re-pick a straight edge."
         )
     centre, anchor_c = _hole_centre(source.centre, body, drawn, naming)
-    p0 = flat(_t3(line.signature.end_a))
-    p1 = flat(_t3(line.signature.end_b))
-    dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-    length = math.hypot(dx, dy)
-    if length <= _VERTEX_TOL_MM:
-        raise DimensionNotPlaceableError(
-            "An edge-to-centre dimension measures square to the edge as this view "
-            "draws it, but this view sees the edge end-on, as a point. Re-pick the "
-            "edge in a view that shows its length."
+    value, foreshortened = _line_to_point(line.signature, centre, sight)
+    return DimensionValue(value, "mm", foreshortened, _anchor_dto(line, anchor_c))
+
+
+# --- has it changed since it was stored? ----------------------------------------------
+
+
+def _references(dimension: DimensionParams) -> tuple[EdgeSignature, ...]:
+    """The stored signatures *dimension* names, primary first."""
+    if isinstance(dimension, AngularDimensionParams):
+        return dimension.edge_a, dimension.edge_b
+    if not isinstance(dimension, LinearDimensionParams):
+        return (dimension.edge,)
+    source = dimension.measurement
+    if isinstance(source, EdgeLengthMeasurement):
+        return (source.edge,)
+    if isinstance(source, EdgeToEdgeMeasurement):
+        return source.edge_a, source.edge_b
+    if isinstance(source, EdgeToCentreMeasurement):
+        return source.edge, source.centre
+    if isinstance(source, CentreToCentreMeasurement):
+        return source.a, source.b
+    return source.a.signature, source.b.signature
+
+
+def _stored_value(dimension: DimensionParams, sight: ViewDirection) -> float | None:
+    """What *dimension* read when its references were stored, from the geometry they
+    carry; ``None`` when they do not say."""
+    refs = _references(dimension)
+    if not isinstance(dimension, LinearDimensionParams | AngularDimensionParams):
+        edge = refs[0]
+        centre = circle_centre(edge) if edge.curve == "circle" else None
+        radius = None if centre is None else math.dist(_t3(edge.end_a), centre)
+        if radius is None and edge.holders:
+            radius = edge.holders[0].radius_mm
+        if radius is None:
+            return None
+        return radius if isinstance(dimension, RadiusDimensionParams) else 2.0 * radius
+    if any(ref.holders is None for ref in refs):
+        return _legacy_value(dimension, refs, sight)
+    if isinstance(dimension, AngularDimensionParams):
+        return _angle(refs[0], refs[1], sight)[0]
+    source = dimension.measurement
+    if isinstance(source, EdgeLengthMeasurement):
+        return _length(source.edge, sight)[0]
+    if isinstance(source, EdgeToEdgeMeasurement):
+        return _between_lines(source.edge_a, source.edge_b, sight)[0]
+    if isinstance(source, PointToPointMeasurement):
+        a, b = _stored_end(source.a), _stored_end(source.b)
+        return _between_points(a, b, source.orientation, sight)[0]
+    last = circle_centre(refs[1])
+    if last is None:
+        return None
+    if isinstance(source, EdgeToCentreMeasurement):
+        return _line_to_point(source.edge, last, sight)[0]
+    first = circle_centre(source.a)
+    if first is None:
+        return None
+    return _between_points(first, last, source.orientation, sight)[0]
+
+
+def _legacy_value(
+    dimension: LinearDimensionParams | AngularDimensionParams,
+    refs: Sequence[EdgeSignature],
+    sight: ViewDirection,
+) -> float | None:
+    """What a dimension stored before distances were measured in the view plane
+    printed: lengths, angles and aligned distances in 3D, the rest in the plane."""
+    if isinstance(dimension, AngularDimensionParams):
+        return _angle(refs[0], refs[1], "iso")[0]
+    source = dimension.measurement
+    if isinstance(source, EdgeLengthMeasurement):
+        return source.edge.length_mm
+    if isinstance(source, EdgeToEdgeMeasurement):
+        offset = _sub(refs[1].end_a, refs[0].end_a)
+        return _norm(_cross(offset, _line_direction(refs[0])))
+    if isinstance(source, EdgeToCentreMeasurement):
+        centre = circle_centre(source.centre)
+        return None if centre is None else _off_drawn_line(centre, refs[0], sight)
+    if isinstance(source, PointToPointMeasurement):
+        a, b = _stored_end(source.a), _stored_end(source.b)
+        if source.orientation == "aligned":
+            return math.dist(a, b)
+    else:
+        first, last = circle_centre(source.a), circle_centre(source.b)
+        if first is None or last is None:
+            return None
+        a, b = first, last
+    (ax, ay), (bx, by) = _flat(a, sight), _flat(b, sight)
+    across = {"horizontal": abs(bx - ax), "vertical": abs(by - ay)}
+    return across.get(source.orientation, math.hypot(bx - ax, by - ay))
+
+
+def _stored_end(ref: DimensionEndpointRef) -> tuple[float, float, float]:
+    sig = ref.signature
+    return _t3(sig.end_a if ref.endpoint == "end_a" else sig.end_b)
+
+
+def _marked(
+    dimension: DimensionParams, measured: DimensionValue, sight: ViewDirection
+) -> DimensionValue:
+    """*measured*, marked as changed when a person should look at it: its value is
+    not the one its references were stored with, or an edge was found again by where
+    it lies alone. An edge that moved and still reads the same is no news."""
+    changed = measured.anchor.changed
+    if not changed:
+        try:
+            before = _stored_value(dimension, sight)
+        except DimensionNotPlaceableError:
+            before = None
+        changed = (
+            measured.anchor.tier == "durable"
+            if before is None
+            else abs(before - measured.value) > _SAME_VALUE
         )
-    c = flat(centre)
-    value = abs((c[0] - p0[0]) * dy - (c[1] - p0[1]) * dx) / length
-    # The edge itself tilted out of the view plane draws shorter than it is, and
-    # the distance square to its drawn line is then not a model distance.
-    normal = view_normal(direction_of_view)
-    tilted = _linear_foreshortened(_line_direction(line.signature), normal)
-    return DimensionValue(
-        value=value,
-        unit="mm",
-        foreshortened=foreshortened or tilted,
-        anchor=_anchor_dto(line, anchor_c),
+    if not changed:
+        return measured
+    return replace(
+        measured, anchor=measured.anchor.model_copy(update={"changed": True})
     )
 
 
@@ -729,9 +864,7 @@ def measure_dimension(
     horizontal / vertical / in-plane values are taken in it.
 
     Resolves the dimension's model-edge signature(s) against *body* and measures
-    the value off the EXACT 3D B-rep (never the projected 2D). *view* supplies the
-    projection normal for the §3.2 foreshortening flag ONLY — it never changes the
-    value.
+    the value off the EXACT 3D B-rep, as *view* shows it: distances are in its plane.
 
     *drawn* is the set of model-edge signatures THIS VIEW projects (the ``source_edge``
     of its projected edges). It is used by one thing only: the tier-3 re-anchor for a
@@ -757,9 +890,23 @@ def measure_dimension(
             perpendicular distance exists (FB-10) — refuse rather than stamp a
             plausible, unusable number.
     """
-    normal = view_normal(frame or _as_direction(view))
+    sight = _sight(view, frame)
+    return _marked(
+        dimension, _measure(dimension, body, sight, drawn, naming, holes), sight
+    )
+
+
+def _measure(
+    dimension: DimensionParams,
+    body: BodyShape,
+    sight: ViewDirection,
+    drawn: Sequence[EdgeSignature],
+    naming: BodyNaming | None,
+    holes: HoleFeatures | None,
+) -> DimensionValue:
+    normal = view_normal(sight)
     if isinstance(dimension, LinearDimensionParams):
-        return _measure_linear(dimension, body, view, drawn, naming, frame)
+        return _measure_linear(dimension, body, sight, drawn, naming)
     if isinstance(dimension, DiameterDimensionParams):
         return _measure_diameter(dimension, body, normal, drawn, naming)
     if isinstance(dimension, RadiusDimensionParams):
@@ -777,13 +924,11 @@ def measure_dimension(
                     "hole to call out. Use a diameter dimension."
                 )
             rim = whole
+        names = None if naming is None else naming.described_names
+        if naming is not None and naming.part_of is not None:
+            body, names = naming.part_of(rim) or body, None
         try:
-            hole = measure_hole(
-                body,
-                rim,
-                None if naming is None else naming.described_names,
-                holes,
-            )
+            hole = measure_hole(body, rim, names, holes)
         except NotAHoleError as exc:
             raise DimensionTypeError(str(exc)) from exc
         return DimensionValue(
@@ -794,7 +939,7 @@ def measure_dimension(
             hole=hole,
         )
     assert isinstance(dimension, AngularDimensionParams)
-    return _measure_angular(dimension, body, normal, naming)
+    return _measure_angular(dimension, body, sight, naming)
 
 
 def _as_direction(view: ViewProjection) -> ViewDirection:

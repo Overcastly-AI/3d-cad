@@ -157,7 +157,7 @@ def projected_edge_dto(
     )
 
 
-def _drawn_edges_by_view(
+def drawn_edges_by_view(
     views: list[DrawingViewResult],
 ) -> dict[ViewProjection, list[EdgeSignature]]:
     """The MODEL edges each projected view actually draws, keyed by projection.
@@ -203,7 +203,7 @@ def _measure_dimensions(
     ``id`` correlation token is echoed straight back for client mapping.
 
     ``drawn_by_view`` hands each dimension the model edges ITS OWN view draws
-    (:func:`_drawn_edges_by_view`) — used only by the tier-3 circle re-anchor, and
+    (:func:`drawn_edges_by_view`) — used only by the tier-3 circle re-anchor, and
     never by a measured value. ``naming`` (the part's persistent names) lets a
     reference follow an edge a resize carried elsewhere (QA-DRAWING-DIMS-DURABLE).
     ``sections`` holds the edges each section view's plane made, for the dimensions on
@@ -370,7 +370,7 @@ def section_view_result(
         cut.faces,
         cut.axis,
         cut.offset,
-        naming.face_names,
+        naming.identities,
         naming.signatures,
     )
     try:
@@ -562,7 +562,7 @@ def evaluate_drawing_views(
         tree_version=request.tree_version,
         views=views,
         dimensions=_measure_dimensions(
-            body, request, _drawn_edges_by_view(views), naming, frames, sections
+            body, request, drawn_edges_by_view(views), naming, frames, sections
         ),
         part_error=None,
     )

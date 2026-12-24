@@ -324,8 +324,9 @@
             },
             "length_mm": 43.0,
             "adjacent_faces": null,
-            "topo_name": "[\"00000000-0000-0000-0000-0000005ec002:start\",\"section:0:c9b097a41995c1a8:819095d91114e5a7\"]",
-            "end_a_topo_name": null
+            "topo_name": "[\"00000000-0000-0000-0000-0000005ec002:start\",\"section:0:c9b097a41995.c9b097a41995.e3b0c44298fc.e3b0c44298fc.e3b0c44298fc:819095d91114.819095d91114.e3b0c44298fc.ecb18c2755b5.c0202b321689\"]",
+            "end_a_topo_name": null,
+            "holders": []
           },
           "edge_b": {
             "subshape_type": "edge",
@@ -347,8 +348,9 @@
             },
             "length_mm": 35.0,
             "adjacent_faces": null,
-            "topo_name": "[\"00000000-0000-0000-0000-0000005ec002:end\",\"section:0:c9b097a41995c1a8:7287b3212f252a0d\"]",
-            "end_a_topo_name": null
+            "topo_name": "[\"00000000-0000-0000-0000-0000005ec002:end\",\"section:0:c9b097a41995.c9b097a41995.e3b0c44298fc.e3b0c44298fc.e3b0c44298fc:7287b3212f25.7287b3212f25.e3b0c44298fc.ecb18c2755b5.48919ab6fea1\"]",
+            "end_a_topo_name": null,
+            "holders": []
           }
         },
         "placement": {
@@ -385,8 +387,9 @@
             },
             "length_mm": 43.0,
             "adjacent_faces": null,
-            "topo_name": "[\"00000000-0000-0000-0000-0000005ec002:start\",\"section:0:c9b097a41995c1a8:819095d91114e5a7\"]",
-            "end_a_topo_name": null
+            "topo_name": "[\"00000000-0000-0000-0000-0000005ec002:start\",\"section:0:c9b097a41995.c9b097a41995.e3b0c44298fc.e3b0c44298fc.e3b0c44298fc:819095d91114.819095d91114.e3b0c44298fc.ecb18c2755b5.c0202b321689\"]",
+            "end_a_topo_name": null,
+            "holders": []
           },
           "edge_b": {
             "subshape_type": "edge",
@@ -408,8 +411,9 @@
             },
             "length_mm": 8.0,
             "adjacent_faces": null,
-            "topo_name": "[\"00000000-0000-0000-0000-0000005ec004:end\",\"section:0:7287b3212f252a0d:819095d91114e5a7\"]",
-            "end_a_topo_name": null
+            "topo_name": "[\"00000000-0000-0000-0000-0000005ec004:end\",\"section:0:7287b3212f25.7287b3212f25.e3b0c44298fc.ecb18c2755b5.48919ab6fea1:819095d91114.819095d91114.e3b0c44298fc.ecb18c2755b5.c0202b321689\"]",
+            "end_a_topo_name": null,
+            "holders": []
           }
         },
         "placement": {
@@ -444,8 +448,27 @@
           },
           "length_mm": 25.0,
           "adjacent_faces": null,
-          "topo_name": "[\"00000000-0000-0000-0000-0000005ec006:side:c1\",\"section:y-:bd6117c0c9e9cc43:e1468ba5ded7a506\"]",
-          "end_a_topo_name": null
+          "topo_name": "[\"00000000-0000-0000-0000-0000005ec006:side:c1\",\"section:y-:bd6117c0c9e9.bd6117c0c9e9.e3b0c44298fc.e3b0c44298fc.e3b0c44298fc:e1468ba5ded7.e1468ba5ded7.e3b0c44298fc.e3b0c44298fc.e3b0c44298fc\"]",
+          "end_a_topo_name": null,
+          "holders": [
+            {
+              "face": 0,
+              "at": {
+                "x": 50.0,
+                "y": 30.0,
+                "z": 0.0
+              },
+              "axis": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              },
+              "radius_mm": 7.0,
+              "full_circle": true,
+              "numbered": false,
+              "numbering": null
+            }
+          ]
         },
         "placement": {
           "offset_mm": 0.0,
@@ -479,8 +502,27 @@
           },
           "length_mm": 17.0,
           "adjacent_faces": null,
-          "topo_name": "[\"00000000-0000-0000-0000-0000005ec004:side:c1\",\"section:y-:638427d94c72467c:e1468ba5ded7a506\"]",
-          "end_a_topo_name": null
+          "topo_name": "[\"00000000-0000-0000-0000-0000005ec004:side:c1\",\"section:y-:638427d94c72.638427d94c72.e3b0c44298fc.e3b0c44298fc.e3b0c44298fc:e1468ba5ded7.e1468ba5ded7.e3b0c44298fc.e3b0c44298fc.e3b0c44298fc\"]",
+          "end_a_topo_name": null,
+          "holders": [
+            {
+              "face": 0,
+              "at": {
+                "x": 50.0,
+                "y": 30.0,
+                "z": 0.0
+              },
+              "axis": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 1.0
+              },
+              "radius_mm": 15.0,
+              "full_circle": true,
+              "numbered": false,
+              "numbering": null
+            }
+          ]
         },
         "placement": {
           "offset_mm": 0.0,

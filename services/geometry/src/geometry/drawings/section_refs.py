@@ -53,8 +53,7 @@ from build123d import Edge, Face, GeomType, Vector, Vertex
 from loft_wire.drawing_section import SECTION_CUT_TOKEN, section_cut_name
 from loft_wire.features import EdgeSignature
 from loft_wire.geometry import Vec3
-from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.GeomAbs import GeomAbs_SurfaceType
+from loft_wire.signatures import EdgeHolder
 from OCP.TopAbs import (
     TopAbs_EDGE,
     TopAbs_FACE,
@@ -68,14 +67,19 @@ from OCP.TopTools import (
     TopTools_IndexedMapOfShape,
 )
 
+from geometry.drawings.face_identity import (
+    FaceIdentities,
+    is_numbered,
+    loosen,
+)
+from geometry.drawings.face_identity import cylinder as _cylinder
+from geometry.drawings.face_identity import round_axis as _axis
 from geometry.kernel.edges import edge_signature_dto, edge_signatures_match
 from geometry.kernel.faces import (
     CENTROID_TOL_MM,
     SubshapeAmbiguousError,
     SubshapeUnresolvedError,
-    answers_to,
     base_face_name,
-    same_face_base,
 )
 from geometry.kernel.naming import FaceName, edge_name
 from geometry.kernel.provenance import SurfaceKey, surface_key
@@ -92,6 +96,8 @@ _SIN_TOL = 1e-7
 #: Where along a cut edge the part's faces are asked for: a face the plane crosses
 #: contains all three; two coplanar faces the cut joined own one end each.
 _SAMPLES = (0.1, 0.5, 0.9)
+#: What an unnamed face's stand-in name begins with.
+_SURFACE_TOKEN = "surface:"
 #: Decimals (mm) an unnamed face's surface is written with.
 _SURFACE_DECIMALS = 6
 #: Window (mm) the part's edges are searched in, wider than any match tolerance.
@@ -99,6 +105,50 @@ _NEAR_MM = 1e-3
 
 _V = tuple[float, float, float]
 _WORLD: tuple[_V, _V, _V] = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+
+
+@dataclass(frozen=True)
+class End:
+    """What the outline turns onto at one end of a cut edge, as digests: the faces'
+    ``names``; the same with every number blanked and the numbered faces' ``places``
+    beside them; how those are ``numbered``; and the place and size of each whole
+    sketch circle (:mod:`geometry.drawings.face_identity`)."""
+
+    names: str = ""
+    places: str = ""
+    numbering: str = ""
+    circles_at: str = ""
+    circles_size: str = ""
+
+    def __str__(self) -> str:
+        return ".".join(
+            (
+                self.names,
+                self.places,
+                self.numbering,
+                self.circles_at,
+                self.circles_size,
+            )
+        )
+
+    @classmethod
+    def parse(cls, text: str) -> End:
+        parts = text.split(".")
+        return cls(*parts) if len(parts) == 5 else cls(names=text)
+
+    def same(self, now: End) -> bool:
+        """Whether *now* is this end: the same faces, by place or else by a numbering
+        that still fits, with no circle drawn again elsewhere at another size."""
+        held = self.places == now.places or (
+            self.names == now.names and self.numbering == now.numbering != _UNKNOWN
+        )
+        return held and (
+            self.circles_at == now.circles_at or self.circles_size == now.circles_size
+        )
+
+
+#: The numbering digest of a neighbour whose siblings cannot be read.
+_UNKNOWN = "?"
 
 
 @dataclass(frozen=True)
@@ -110,9 +160,10 @@ class CutEdge:
     signature: EdgeSignature
     face: str
     side: str
-    ends: tuple[str, str]
-    #: The part's face it was cut from (index into ``body.faces()``).
-    source: int
+    ends: tuple[End, End]
+    #: The part's faces it was cut from (indexes into ``body.faces()``): one, or the
+    #: coplanar ones the cut joined.
+    sources: tuple[int, ...]
     #: Axis point, unit direction and radius when that face is a cylinder.
     cylinder: tuple[_V, _V, float] | None = None
 
@@ -126,7 +177,7 @@ class SectionEdges:
 
     axis: int
     offset: float
-    face_names: Sequence[str | None]
+    identities: FaceIdentities
     signatures: list[EdgeSignature | None]
     cuts: list[CutEdge]
     hole_rims: list[bool | None] = field(default_factory=list["bool | None"])
@@ -143,11 +194,11 @@ class SectionEdges:
         if parsed is None:
             return self._strict(target)
         face, side, ends = parsed
-        found = [c for c in self._of_face(face) if c.side == side]
+        found = [c for c in self._of_face(face, target) if c.side == side]
         if need in ("end_a", "end_b"):
             at = 0 if need == "end_a" else 1
-            found = [c for c in found if c.ends[at] == ends[at]]
-        whole = [c for c in found if sorted(c.ends) == sorted(ends)]
+            found = [c for c in found if ends[at].same(c.ends[at])]
+        whole = [c for c in found if _same_ends(ends, c.ends)]
         if need == "edge" or whole:
             found = whole
         if not found:
@@ -178,16 +229,43 @@ class SectionEdges:
             "No edge of the section matches the stored edge. Re-pick the edge."
         )
 
-    def _of_face(self, name: str) -> list[CutEdge]:
-        """The cut edges of the face stored as *name*. A split face's piece may have
-        a new qualifier (it digests the neighbours); then the pieces with its base
-        stand in, unless another face of the part still holds the exact name."""
+    def _of_face(self, name: str, target: EdgeSignature) -> list[CutEdge]:
+        """The cut edges of the face *target* stored as *name*: of the one standing
+        where it stood, else of the one its name still proves. A split face's piece may
+        have a new qualifier (it digests the neighbours); then the pieces with its
+        base stand in, unless another face of the part still holds the exact name."""
         if not name:
             return []
-        exact = [c for c in self.cuts if c.face and answers_to(c.face, name)]
-        if exact or any(n is not None and answers_to(n, name) for n in self.face_names):
+        if name.startswith(_SURFACE_TOKEN):
+            return [c for c in self.cuts if str(c.face) == name]
+        holder = next(iter(target.holders or ()), None)
+
+        def matching(level: str, only_in_place: bool) -> list[CutEdge]:
+            return [
+                c
+                for c in self.cuts
+                if self._match(c, name, holder, only_in_place) == level
+            ]
+
+        exact = matching("same", True) or matching("same", False)
+        if exact or any(
+            self.identities.match(i, name, holder) == "same"
+            for i in range(len(self.identities.names))
+        ):
             return exact
-        return [c for c in self.cuts if c.face and same_face_base(c.face, name)]
+        return matching("drift", True) or matching("drift", False)
+
+    def _match(
+        self, cut: CutEdge, name: str, holder: EdgeHolder | None, only_in_place: bool
+    ) -> str | None:
+        """The best match among the faces a cut edge was joined from."""
+        if not cut.face or cut.face.startswith(_SURFACE_TOKEN):
+            return None
+        levels = [
+            self.identities.match(i, name, holder, only_in_place=only_in_place)
+            for i in cut.sources
+        ]
+        return "same" if "same" in levels else "drift" if "drift" in levels else None
 
     def across(self, cut: CutEdge) -> CutEdge | None:
         """The opposite wall of a round section edge: the other line the plane cuts
@@ -227,7 +305,7 @@ def section_edges(
     cut_faces: Sequence[Face],
     axis: int,
     offset: float,
-    face_names: Sequence[str | None],
+    identities: FaceIdentities,
     body_signatures: Sequence[EdgeSignature],
 ) -> SectionEdges:
     """Name every edge of *remaining*, the part *body* cut square to world *axis* at
@@ -241,7 +319,7 @@ def section_edges(
         position[index.FindIndex(e.wrapped)] for face in cut_faces for e in face.edges()
     }
     cuts = _cut_edges(body, remaining, edges, on_plane, cut_faces, axis)
-    named = _name_cuts(cuts, remaining, position, index, face_names)
+    named = _name_cuts(cuts, remaining, position, index, identities)
 
     signatures: list[EdgeSignature | None] = [None] * len(edges)
     for cut in named:
@@ -256,7 +334,7 @@ def section_edges(
             originals[i] = original
             signatures[i] = body_signatures[original]
 
-    made = SectionEdges(axis, offset, face_names, signatures, named)
+    made = SectionEdges(axis, offset, identities, signatures, named)
     rims = hole_rims(body)
     walls = [False] * len(edges)
     hollow: list[bool | None] = [None] * len(edges)
@@ -265,7 +343,7 @@ def section_edges(
     body_faces = body.faces()
     for cut in named:
         if cut.signature.curve == "circle":
-            hollow[cut.index] = _hollow(body_faces[cut.source])
+            hollow[cut.index] = _hollow(body_faces[cut.sources[0]])
         walls[cut.index] = made.across(cut) is not None
     made.hole_rims.extend(hollow)
     made.round_walls.extend(walls)
@@ -302,7 +380,7 @@ def source_rim(body: BodyShape, cut: CutEdge) -> Edge | None:
     origin, direction, radius = cut.cylinder
     rims = [
         edge
-        for edge in body.faces()[cut.source].edges()
+        for edge in body.faces()[cut.sources[0]].edges()
         if edge.geom_type == GeomType.CIRCLE
         and abs(float(edge.radius) - radius) <= _TOL_MM
         and _off_line(_v(edge.arc_center), origin, direction) <= _TOL_MM
@@ -403,7 +481,7 @@ def _surface_token(key: SurfaceKey | None) -> str:
         for v in (*key.axis, *key.origin, *key.scalars)
     ]
     text = f"{key.family.name}:{numbers}"
-    return "surface:" + hashlib.sha256(text.encode()).hexdigest()[:32]
+    return _SURFACE_TOKEN + hashlib.sha256(text.encode()).hexdigest()[:32]
 
 
 def _face_name(raw: _Raw, face_names: Sequence[str | None]) -> str:
@@ -425,57 +503,105 @@ def _name_cuts(
     remaining: BodyShape,
     position: dict[int, int],
     index: TopTools_IndexedMapOfShape,
-    face_names: Sequence[str | None],
+    identities: FaceIdentities,
 ) -> list[CutEdge]:
     """*raw* with each edge's name: its face, its side, and what it turns onto."""
-    faces = {r.index: _face_name(r, face_names) for r in raw}
-    tokens = {r.index: f"{base_face_name(faces[r.index])}|{r.side}" for r in raw}
+    faces = {r.index: _face_name(r, identities.names) for r in raw}
+    by_index = {r.index: r for r in raw}
     around = _ancestors(remaining, TopAbs_VERTEX, TopAbs_EDGE)
 
-    def end(r: _Raw, at: Vec3) -> str:
-        """A digest of what the outline turns onto at one end of *r*."""
-        others: set[str] = set()
+    def end(r: _Raw, at: Vec3) -> End:
+        """What the outline turns onto at one end of *r*."""
+        others: set[int] = set()
         for vertex in r.edge.vertices():
             if math.dist((vertex.X, vertex.Y, vertex.Z), _t(at)) > _TOL_MM:
                 continue
             for shape in around.FindFromKey(vertex.wrapped):
                 j = position.get(index.FindIndex(shape))
-                if j is not None and j != r.index and j in tokens:
-                    others.add(tokens[j])
-        return hashlib.sha256("\n".join(sorted(others)).encode()).hexdigest()[:16]
+                if j is not None and j != r.index and j in by_index:
+                    others.add(j)
+        return _end([(by_index[j], faces[j]) for j in sorted(others)], identities)
 
     out: list[CutEdge] = []
     for r in raw:
         bare = _steady(edge_signature_dto(r.edge))
         closed = math.dist(_t(bare.end_a), _t(bare.end_b)) <= _TOL_MM
-        ends = ("", "") if closed else (end(r, bare.end_a), end(r, bare.end_b))
+        ends = (End(), End()) if closed else (end(r, bare.end_a), end(r, bare.end_b))
         face = faces[r.index]
         token = f"{SECTION_CUT_TOKEN}{r.side}:{ends[0]}:{ends[1]}"
+        name = edge_name(face, token) if face else None
+        holder = (
+            None
+            if name is None or face.startswith(_SURFACE_TOKEN)
+            else identities.holder(r.sources[0], sorted((face, token)).index(face))
+        )
         out.append(
             CutEdge(
                 index=r.index,
                 edge=r.edge,
                 signature=bare.model_copy(
-                    update={"topo_name": edge_name(face, token) if face else None}
+                    update={
+                        "topo_name": name,
+                        "holders": [] if holder is None else [holder],
+                    }
                 ),
                 face=face,
                 side=r.side,
                 ends=ends,
-                source=r.sources[0],
+                sources=r.sources,
                 cylinder=r.cylinder,
             )
         )
     return out
 
 
-def _parse(name: str | None) -> tuple[str, str, tuple[str, str]] | None:
+def _end(around: Sequence[tuple[_Raw, str]], identities: FaceIdentities) -> End:
+    names: list[str] = []
+    places: list[str] = []
+    numbering: list[str] = []
+    circles_at: list[str] = []
+    circles_size: list[str] = []
+    for raw, face in around:
+        base = base_face_name(face)
+        place = identities.place(raw.sources[0])
+        names.append(f"{base}|{raw.side}")
+        if is_numbered(base):
+            where = "" if place is None else place.key
+            places.append(f"{loosen(base)}|{raw.side}|{where}")
+            numbering.append(identities.numbering(face) or _UNKNOWN)
+        else:
+            places.append(names[-1])
+        if identities.full_circle(raw.sources[0]) and place is not None:
+            circles_at.append(place.key)
+            circles_size.append(f"{identities.radius(raw.sources[0]):.{4}f}")
+    return End(
+        names=_short(names),
+        places=_short(places),
+        numbering=_UNKNOWN if _UNKNOWN in numbering else _short(numbering),
+        circles_at=_short(circles_at),
+        circles_size=_short(circles_size),
+    )
+
+
+def _short(parts: Sequence[str]) -> str:
+    return hashlib.sha256("\n".join(sorted(set(parts))).encode()).hexdigest()[:12]
+
+
+def _same_ends(stored: tuple[End, End], now: tuple[End, End]) -> bool:
+    (a, b), (c, d) = stored, now
+    return (a.same(c) and b.same(d)) or (a.same(d) and b.same(c))
+
+
+def _parse(name: str | None) -> tuple[str, str, tuple[End, End]] | None:
     """``(face, side, ends)`` of a cut edge's name, or ``None`` for any other."""
     pair = section_cut_name(name)
     if pair is None:
         return None
     face, token = pair
     parts = token[len(SECTION_CUT_TOKEN) :].split(":")
-    return (face, parts[0], (parts[1], parts[2])) if len(parts) == 3 else None
+    if len(parts) != 3:
+        return None
+    return face, parts[0], (End.parse(parts[1]), End.parse(parts[2]))
 
 
 def _steady(sig: EdgeSignature) -> EdgeSignature:
@@ -512,30 +638,6 @@ def _side(wall: Face, edge: Edge, axis: int) -> str:
 
 
 # --- surfaces and geometry ------------------------------------------------------------
-
-
-def _axis(face: Face) -> tuple[_V, _V] | None:
-    """A point on, and the unit direction of, a round face's axis."""
-    surface = BRepAdaptor_Surface(face.wrapped)
-    kind = surface.GetType()
-    if kind == GeomAbs_SurfaceType.GeomAbs_Cylinder:
-        axis = surface.Cylinder().Axis()
-    elif kind == GeomAbs_SurfaceType.GeomAbs_Cone:
-        axis = surface.Cone().Axis()
-    elif kind == GeomAbs_SurfaceType.GeomAbs_Torus:
-        axis = surface.Torus().Axis()
-    else:
-        return None
-    at, along = axis.Location(), axis.Direction()
-    return (at.X(), at.Y(), at.Z()), (along.X(), along.Y(), along.Z())
-
-
-def _cylinder(face: Face) -> tuple[_V, _V, float] | None:
-    if face.geom_type != GeomType.CYLINDER:
-        return None
-    axis = _axis(face)
-    assert axis is not None
-    return (*axis, float(BRepAdaptor_Surface(face.wrapped).Cylinder().Radius()))
 
 
 def _hollow(face: Face) -> bool | None:

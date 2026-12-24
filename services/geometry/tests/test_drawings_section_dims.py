@@ -333,15 +333,21 @@ def test_the_section_reads_the_hand_values(authored: dict[str, Any]) -> None:
 
 def test_every_size_follows_a_model_edit(authored: dict[str, Any]) -> None:
     """Plate 8 -> 10, bore Ø14 -> Ø16, boss moved 5 mm: every number is the new one,
-    including the bottom edge whose length and end both moved."""
+    including the bottom edge whose length and end both moved. Only a bore that moved
+    AND changed size at once is lost: it may be another circle drawn under the id."""
     dims = list(authored.values())
     assert _read(_measure(dims, _bracket(10.0))) == [
         *(10.0, 25.0, 14.0, 30.0, 10.0, 25.0, 43.0, 43.0)
     ]
-    revised = _bracket(10.0, bore=8.0, boss_x=55.0)
-    assert _read(_measure(dims, revised)) == [
-        *(10.0, 25.0, 16.0, 30.0, 10.0, 25.0, 47.0, 47.0)
+    assert _read(_measure(dims, _bracket(10.0, bore=8.0))) == [
+        *(10.0, 25.0, 16.0, 30.0, 10.0, 25.0, 42.0, 42.0)
     ]
+    assert _read(_measure(dims, _bracket(10.0, boss_x=55.0))) == [
+        *(10.0, 25.0, 14.0, 30.0, 10.0, 25.0, 48.0, 48.0)
+    ]
+    gone = "subshape_unresolved"
+    both = _read(_measure(dims, _bracket(10.0, bore=8.0, boss_x=55.0)))
+    assert both == [10.0, 25.0, gone, 30.0, 10.0, gone, gone, gone]
 
 
 def test_a_moved_cut_reads_true_or_says_lost(authored: dict[str, Any]) -> None:
@@ -395,7 +401,7 @@ def test_a_section_that_cannot_be_drawn_loses_its_dimensions(
     authored: dict[str, Any],
 ) -> None:
     values = _read(_measure([authored["thickness"]], _bracket(), 200.0))
-    assert values == ["subshape_unresolved"]
+    assert values == ["dimension_not_placeable"]
 
 
 # --- edges seen behind the plane --------------------------------------------------

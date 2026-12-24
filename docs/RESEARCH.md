@@ -4831,11 +4831,45 @@ ambiguous, and says so. A face with no history name (a pattern's copy) is named
 by the surface it lies on, so it is lost, not guessed, when it moves. An edge the
 plane shortened cannot be dimensioned. A bore's or boss's Ø is picked on one wall
 and is the cylinder's own diameter, refused once the plane leaves the axis (the
-walls are then closer together than the Ø). Distances on a section are in its
-plane, whatever the depth between the edges. (Rejected: signatures of the cut
+walls are then closer together than the Ø). (Rejected: signatures of the cut
 body, which any edit breaks; following by position, which can land on another
 hole.) An exact geometric match is also refused now when the part names that edge
 as another feature's.
+
+**A number in a name is not an identity (2026-12-24, DRAW-SECTION-DIM).** A Hole
+feature's points and a pattern's copies are named by their place in a list, so
+removing or reordering one renumbers the rest. A drawing reference therefore
+stores, beside the name, where the hole stood and a digest of how its siblings
+were numbered (`EdgeSignature.holders`, `face_identity.py`). A hole standing where
+it stood keeps its dimension whatever its number is. One that moved is followed
+only while everything else about the numbering is as it was (every other point in
+place, the same copies); otherwise the dimension is lost. A sketched circle whose place and size
+both changed is another circle drawn under a reused id. References stored without
+the evidence are found in place or lost. Hole callouts, a section line through a
+hole and centre distances use the same rule; centre marks store nothing. Stored
+face names are unchanged: fillets and mates use them. (Rejected: following the
+number, which printed the neighbour's distance.)
+
+**What a distance means in a view (2026-12-24, DRAW-SECTION-DIM).** On every
+standard, projected and section view a distance, a length and an angle are the
+ones the view draws, as SolidWorks, Fusion and Onshape measure them: never the
+3D distance between edges at different depths, and so never "~". What a view
+draws as a point, or two edges it draws on one line, is `dimension_not_placeable`.
+An isometric view draws nothing true: an edge there reads its own length, and a
+distance is accepted only along a model axis (as every size on an isometric
+drawing runs) and reads the model's; any other is refused.
+
+**"Changed: check it" (2026-12-24).** An edge found again after an edit is news
+only if a reader would see a difference. `DimensionAnchor.changed` compares the
+value with what the stored references measured when they were saved (by the rule
+of that time), and is also set when an edge without a name was found by position.
+So a dimension saved when a distance was 3D asks once; confirming stores the
+current references.
+
+**Assembly and flat-pattern sheets (2026-12-24).** A dimension on an assembly view
+is measured on the solved assembly, its faces named per occurrence, and printed
+like any other; a hole is called out off its own part. A flat pattern has no model
+edge to measure, so a dimension there is lost, and the export says so.
 
 **Undo in drawings (2026-12-24, DRAW-NO-UNDO).** Server-side snapshots, as
 parts and assemblies: one step per gesture (`same_step` folds the writes of
