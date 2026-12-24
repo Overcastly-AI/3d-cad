@@ -1321,10 +1321,10 @@ def test_seed1_pattern_of_a_hole_arrays_the_cut_not_the_body() -> None:
     assert props.volume == pytest.approx(expected, abs=CURVED_TOL)
     # A pattern of a CUT must never grow the body.
     assert props.volume < 16000.0
-    # 9 faces = 2 caps + 4 walls + 3 bore cylinders; 21 edges = 2*(4 + 3) loop
-    # edges + 4 vertical box corners + 3 cylinder seams. A whole-body union
+    # 9 faces = 2 caps + 4 walls + 3 bore cylinders; 18 edges = 2*(4 + 3) loop
+    # edges + 4 vertical box corners (a bore's seam is no edge). A whole-body union
     # would report a wholly different count.
-    assert props.topology.model_dump() == {"faces": 9, "edges": 21, "shells": 1}
+    assert props.topology.model_dump() == {"faces": 9, "edges": 18, "shells": 1}
 
 
 def test_seed2_mirror_of_a_hole_keeps_the_hole() -> None:
@@ -1359,9 +1359,8 @@ def test_seed2_mirror_of_a_hole_keeps_the_hole() -> None:
 
     assert props.volume == pytest.approx(32000.0 - 640 * math.pi, abs=CURVED_TOL)
     assert props.volume < 32000.0, "the mirror filled the hole (FINDINGS #2)"
-    # 8 faces = 6 box + 2 bore cylinders; 18 edges = 12 box + 2*2 bore circles
-    # + 2 seams.
-    assert props.topology.model_dump() == {"faces": 8, "edges": 18, "shells": 1}
+    # 8 faces = 6 box + 2 bore cylinders; 16 edges = 12 box + 2*2 bore circles.
+    assert props.topology.model_dump() == {"faces": 8, "edges": 16, "shells": 1}
 
 
 def test_seed3_mirror_of_a_cut_about_a_clearing_plane_doubles_the_body() -> None:
@@ -1699,8 +1698,8 @@ def test_circular_pattern_of_a_hole_removes_exactly_n_bores() -> None:
         "hole+circular",
     )
     assert props.volume == pytest.approx(PLATE_VOLUME + 3 * HOLE_DV, abs=CURVED_TOL)
-    # 2 caps + 4 walls + 3 bore cylinders = 9 faces; 2*(4+3) + 4 + 3 = 21 edges.
-    assert props.topology.model_dump() == {"faces": 9, "edges": 21, "shells": 1}
+    # 2 caps + 4 walls + 3 bore cylinders = 9 faces; 2*(4+3) + 4 = 18 edges.
+    assert props.topology.model_dump() == {"faces": 9, "edges": 18, "shells": 1}
 
 
 def test_shell_and_hole_compose_analytically_in_both_orders() -> None:
@@ -2943,7 +2942,8 @@ def test_cm1_boss_is_mirrored_by_an_explicit_selection() -> None:
     assert props.volume == pytest.approx(30629.380701702532, abs=CURVED_TOL)
     # 6 plate + 2 bore cylinders + 2 x (4 boss walls + 1 boss top). The implicit
     # reading reads 13 faces (one boss), so topology discriminates too.
-    assert props.topology.model_dump() == {"faces": 18, "edges": 42, "shells": 1}
+    # Edges: 12 plate + 2 x 2 bore circles + 2 x 12 boss.
+    assert props.topology.model_dump() == {"faces": 18, "edges": 40, "shells": 1}
     # Both bores and both bosses straddle the mirror plane symmetrically in x.
     assert props.centroid.x == pytest.approx(20.0, abs=CURVED_TOL)
 

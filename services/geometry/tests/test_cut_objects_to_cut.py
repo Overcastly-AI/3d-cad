@@ -36,6 +36,7 @@ from geometry.features import evaluate_tree
 from geometry.features import owner as owner_module
 from geometry.features.tree import TreeEvaluation
 from geometry.kernel import face_match_tier
+from geometry.kernel.seams import visible_edge_count
 from geometry.kernel.tessellate import tessellate_glb
 from loft_wire.features import EvaluateTreeRequest, ExtrudeParamsV1, SolvedSketchData
 from pydantic import ValidationError
@@ -171,7 +172,7 @@ def test_goldens_match_an_independent_build123d_construction(
         )
     topology = expected["topology"]
     assert len(shape.faces()) == topology["faces"]
-    assert len(shape.edges()) == topology["edges"]
+    assert visible_edge_count(shape) == topology["edges"]
     assert len(shape.shells()) == topology["shells"]
     _, mesh = tessellate_glb(shape, 0.1)
     assert (mesh.vertices, mesh.triangles) == (
