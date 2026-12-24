@@ -269,7 +269,7 @@ export class PickMarkLayer {
    * as the mark yields and as the pointer leaves it, which clears its hover.
    */
   private moveOnModel(event: PointerEvent): void {
-    const { clientX, clientY, pointerId, pointerType } = event;
+    const { clientX, clientY, pointerId, pointerType, buttons } = event;
     this.store.getState().gl.domElement.dispatchEvent(
       new PointerEvent("pointermove", {
         bubbles: true,
@@ -277,6 +277,8 @@ export class PickMarkLayer {
         clientY,
         pointerId,
         pointerType,
+        // A held button stays held: without it a drag reads as a release.
+        buttons,
       }),
     );
   }

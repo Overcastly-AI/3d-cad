@@ -257,6 +257,22 @@ const marksIn = (harness: Harness) =>
   harness.host.querySelectorAll("[data-testid^='face-']");
 
 describe("the shared pick mark host", () => {
+  it("passes a held button on when a yielding mark gives the pointer back", async () => {
+    const harness = boot();
+    await mount(harness, PickMark, 1);
+    const mark = marksIn(harness)[0] as HTMLElement;
+    mark.dataset["pickYield"] = "true";
+    const moves: PointerEvent[] = [];
+    harness
+      .state()
+      .gl.domElement.addEventListener("pointermove", (e) => moves.push(e));
+    mark.dispatchEvent(
+      new PointerEvent("pointerout", { bubbles: true, buttons: 1 }),
+    );
+    // A gauge drag crossing the mark reads no buttons as a release.
+    expect(moves.map((e) => e.buttons)).toEqual([1]);
+  });
+
   it("gives sixty marks ONE host, not sixty roots", async () => {
     const harness = boot();
     await mount(harness, PickMark, 60);
