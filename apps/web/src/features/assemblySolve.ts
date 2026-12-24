@@ -53,6 +53,7 @@ import type {
   EvaluateAssemblyResult,
   InstancePlacementResult,
   MateEvaluationError,
+  SubAssemblyFault,
 } from "../api/assemblies";
 
 export interface AssemblySolveInput {
@@ -151,11 +152,18 @@ export interface AssemblySolve {
    * file. Empty while stale, for the same reason as `mateErrors`.
    */
   readonly failedRows: readonly InstancePlacementResult[];
+  /**
+   * Sub-assemblies, at any depth, whose OWN mates or patterns failed
+   * (ASM-SUB-MATE-ERRORS): `status` speaks of this assembly's mates only.
+   * Empty while stale, for the same reason as `mateErrors`.
+   */
+  readonly subFaults: readonly SubAssemblyFault[];
 }
 
 /** Nothing known — one frozen empty, so a stale solve allocates nothing. */
 const NO_MATE_ERRORS: readonly MateEvaluationError[] = [];
 const NO_FAILED_ROWS: readonly InstancePlacementResult[] = [];
+const NO_SUB_FAULTS: readonly SubAssemblyFault[] = [];
 
 const STATUS_LABEL: Record<AssemblyStatus, string> = {
   well_constrained: "Well constrained",
@@ -210,6 +218,9 @@ export function deriveAssemblySolve({
       : (evaluation?.instances ?? []).filter(
           (row) => row.part_mesh_glb_id === null,
         ),
+    subFaults: stale
+      ? NO_SUB_FAULTS
+      : (evaluation?.sub_assembly_faults ?? NO_SUB_FAULTS),
   };
 }
 
@@ -218,9 +229,14 @@ export function deriveAssemblySolve({
  *
  * "Solving…" is a transient state; "—" is an absence (nothing to solve, or
  * nothing solved yet). Neither is a claim, which is the point: the only claims
- * this function can spend are the five the solver actually returned.
+ * this function can spend are the five the solver actually returned, and
+ * "Sub-assembly error" when this assembly's own mates hold but one inside a
+ * sub-assembly does not.
  */
 export function assemblySolveLabel(solve: AssemblySolve): string {
+  if (ownSolveIsHealthy(solve) && solve.subFaults.length > 0) {
+    return "Sub-assembly error";
+  }
   if (solve.status !== null) return STATUS_LABEL[solve.status];
   return solve.activity === "solving" ? "Solving…" : "—";
 }
@@ -228,8 +244,13 @@ export function assemblySolveLabel(solve: AssemblySolve): string {
 /** A sick solve reads flag; a healthy, under-constrained or unknown one is quiet. */
 export function assemblySolveTone(solve: AssemblySolve): string {
   if (solve.status === null) return "text-gauge";
-  return solve.status === "well_constrained" ||
-    solve.status === "under_constrained"
+  return ownSolveIsHealthy(solve) && solve.subFaults.length === 0
     ? "text-mist"
     : "text-flag";
+}
+
+function ownSolveIsHealthy(solve: AssemblySolve): boolean {
+  return (
+    solve.status === "well_constrained" || solve.status === "under_constrained"
+  );
 }

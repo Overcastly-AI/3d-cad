@@ -5022,6 +5022,14 @@
             "title": "Sub Assemblies",
             "type": "array"
           },
+          "sub_assembly_faults": {
+            "description": "Sub-assemblies, at any depth, whose own mates or patterns failed: `status` and `mate_errors` cover this assembly's own mates only, so a `well_constrained` assembly with an entry here is not sound. Omitted while empty.",
+            "items": {
+              "$ref": "#/components/schemas/SubAssemblyFault"
+            },
+            "title": "Sub Assembly Faults",
+            "type": "array"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -14469,6 +14477,64 @@
           "products"
         ],
         "title": "StepAssemblyImportResult",
+        "type": "object"
+      },
+      "SubAssemblyFault": {
+        "description": "A sub-assembly occurrence whose OWN mates or patterns did not hold.\n\nA rigid sub-assembly is solved in its own frame, so the containing\nassembly's ``status``, ``diagnosis`` and ``mate_errors`` speak of its own\nmates only. Its parts are misplaced all the same when a mate inside it is\ndropped or cannot be met, so each such sub-assembly is listed, at any depth\n(ASM-SUB-MATE-ERRORS). A free or redundant one is not a fault.",
+        "properties": {
+          "conflicting_mates": {
+            "description": "Its mutually-unsatisfiable mates",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Conflicting Mates",
+            "type": "array"
+          },
+          "mate_errors": {
+            "description": "Its mates that did not resolve and were dropped",
+            "items": {
+              "$ref": "#/components/schemas/MateEvaluationError"
+            },
+            "title": "Mate Errors",
+            "type": "array"
+          },
+          "path": {
+            "description": "Instance ids from the top-level sub-assembly instance down to the faulty one",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Path",
+            "type": "array"
+          },
+          "pattern_errors": {
+            "description": "Its component patterns that placed nothing, and why",
+            "items": {
+              "$ref": "#/components/schemas/PatternCount"
+            },
+            "title": "Pattern Errors",
+            "type": "array"
+          },
+          "status": {
+            "description": "That sub-assembly's own solve",
+            "enum": [
+              "well_constrained",
+              "under_constrained",
+              "over_constrained",
+              "conflicting",
+              "not_converged"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "status"
+        ],
+        "title": "SubAssemblyFault",
         "type": "object"
       },
       "SubAssemblyPlacement": {

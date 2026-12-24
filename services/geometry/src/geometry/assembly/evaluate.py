@@ -60,6 +60,7 @@ from loft_wire.assemblies import (
     InstancePlacementResult,
     MateEvaluationError,
     Placement,
+    SubAssemblyFault,
     SubAssemblyPlacement,
     mate_instance_ids,
     nested_occurrence_id,
@@ -786,6 +787,40 @@ def _solve(
     )
 
 
+def sub_assembly_faults(
+    request: EvaluateAssemblyRequest,
+    subs: dict[str, SolvedAssembly],
+    above: tuple[uuid.UUID, ...] = (),
+) -> list[SubAssemblyFault]:
+    """Every sub-assembly occurrence, depth first, whose own solve dropped or
+    could not satisfy a mate, or whose pattern placed nothing."""
+    out: list[SubAssemblyFault] = []
+    for inst in request.instances:
+        child = subs.get(inst.part_key) if inst.sub_assembly is not None else None
+        if child is None or inst.sub_assembly is None:
+            continue
+        path = (*above, inst.instance_id)
+        pattern_errors = [s for s in child.pattern_states if s.error_code is not None]
+        conflicting = child.diagnosis.conflicting_mates if child.diagnosis else []
+        if (
+            child.status in ("conflicting", "not_converged")
+            or conflicting
+            or child.mate_errors
+            or pattern_errors
+        ):
+            out.append(
+                SubAssemblyFault(
+                    path=list(path),
+                    status=child.status,
+                    conflicting_mates=conflicting,
+                    mate_errors=child.mate_errors,
+                    pattern_errors=pattern_errors,
+                )
+            )
+        out.extend(sub_assembly_faults(inst.sub_assembly, child.subs, path))
+    return out
+
+
 def _all_pattern_states(
     request: EvaluateAssemblyRequest,
     own: list[PatternCount],
@@ -1176,6 +1211,7 @@ def evaluate_assembly(request: EvaluateAssemblyRequest) -> EvaluateAssemblyResul
             SubAssemblyPlacement(instance_id=instance_id, placement=placement)
             for instance_id, placement in solved_assembly.sub_assembly_poses.items()
         ],
+        sub_assembly_faults=sub_assembly_faults(request, solved_assembly.subs),
         pattern_states=solved_assembly.pattern_states,
         mirror_states=solved_assembly.mirror_states,
         in_context=solved_assembly.in_context,

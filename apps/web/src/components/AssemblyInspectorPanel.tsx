@@ -23,6 +23,7 @@ import { AssemblyBomPanel } from "./AssemblyBomPanel";
 import { AssemblyClashPanel } from "./AssemblyClashPanel";
 import { CutListPanel } from "./CutListPanel";
 import type { NestedPart } from "../assembly/subAssemblies";
+import type { SubFaultNote } from "../assembly/subFaults";
 import { AssemblyInspector } from "./AssemblyInspector";
 import { ExportRow } from "./ExportRow";
 import type { FloatingPanelProps } from "./FloatingPanel";
@@ -69,6 +70,8 @@ export interface AssemblyInspectorPanelProps {
   mates: readonly MateResponse[];
   /** Remove a mate the diagnosis named — the tree panel's own handler. */
   onDeleteMate: (mate: MateResponse) => void;
+  /** Sub-assemblies whose own mates failed, named. */
+  subFaults?: readonly SubFaultNote[];
   /** A graph write is in flight; the diagnosis's remove actions are inert. */
   busy: boolean;
   /** The last interference check's result, or null before the first run. */
@@ -125,6 +128,7 @@ export function AssemblyInspectorPanel({
   instances,
   mates,
   onDeleteMate,
+  subFaults,
   busy,
   clashResult,
   clashBusy,
@@ -153,6 +157,7 @@ export function AssemblyInspectorPanel({
           instances={instances}
           mates={mates}
           onDeleteMate={onDeleteMate}
+          subFaults={subFaults}
           busy={busy}
         />
       ) : view === "bom" ? (

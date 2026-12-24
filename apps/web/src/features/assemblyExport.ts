@@ -24,6 +24,7 @@ import type {
   AssemblyStatus,
   MateEvaluationError,
   MateResponse,
+  SubAssemblyFault,
 } from "../api/assemblies";
 import type { FailedPart } from "../assembly/partFailures";
 import type { AssemblySolve } from "./assemblySolve";
@@ -39,6 +40,8 @@ export interface AssemblySolveFaults {
    * a mate to blame — still a pose nobody asked for.
    */
   readonly unsolved: AssemblyStatus | null;
+  /** Sub-assemblies, at any depth, whose own mates or patterns failed. */
+  readonly subAssemblies: number;
 }
 
 /**
@@ -50,6 +53,8 @@ export interface AssemblySolveFacts {
   /** `diagnosis.conflicting_mates`: mutually unsatisfiable mates, by id. */
   readonly conflictingMates: readonly string[];
   readonly mateErrors: readonly MateEvaluationError[];
+  /** The faults inside sub-assemblies, which `status` does not cover. */
+  readonly subFaults?: readonly SubAssemblyFault[];
 }
 
 /** The claimable facts of the solve on screen (empty while it is stale). */
@@ -58,6 +63,7 @@ export function solveFacts(solve: AssemblySolve): AssemblySolveFacts {
     status: solve.status,
     conflictingMates: solve.diagnosis?.conflicting_mates ?? [],
     mateErrors: solve.mateErrors,
+    subFaults: solve.subFaults,
   };
 }
 
@@ -110,6 +116,7 @@ export function assemblySolveFaults(
       (facts.status === "conflicting" || facts.status === "not_converged")
         ? facts.status
         : null,
+    subAssemblies: facts.subFaults?.length ?? 0,
   };
 }
 
@@ -135,6 +142,10 @@ export function assemblyFaultSummary(
     parts.push(`${plural(faults.conflictingMates, "mate")} conflicting`);
   if (faults.unsolved === "conflicting") parts.push("mates conflicting");
   if (faults.unsolved === "not_converged") parts.push("solve did not converge");
+  if (faults.subAssemblies > 0)
+    parts.push(
+      `${faults.subAssemblies} ${faults.subAssemblies === 1 ? "sub-assembly" : "sub-assemblies"} with failed mates or patterns`,
+    );
   return parts.length === 0 ? null : parts.join(", ");
 }
 

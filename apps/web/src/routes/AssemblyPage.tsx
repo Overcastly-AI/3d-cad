@@ -80,6 +80,7 @@ import {
   withoutPattern,
 } from "../assembly/sceneInstances";
 import { componentClashIds, componentName } from "../assembly/subAssemblies";
+import { subFaultNotes } from "../assembly/subFaults";
 import { useNestedSolve, useSubAssemblies } from "../assembly/useSubAssemblies";
 import {
   useJointDialog,
@@ -1154,6 +1155,7 @@ export function AssemblyPage() {
   // in the filename, and one confirm before it writes (QA 2026-10-10).
   // A part that failed to build is in no file at all: Partial, named, asked.
   const failed = failedParts(solve.failedRows, evaluateRequest);
+  const subFaults = subFaultNotes(solve.subFaults, evaluateRequest);
   const exportGate = assemblyExportGate(solveFacts(solve), mates, failed);
   const exportBlockedReason = assemblyExportBlockedReason(
     exportDisabledReason,
@@ -1467,6 +1469,7 @@ export function AssemblyPage() {
                 </>
               }
               failedByComponent={failuresByComponent(failed)}
+              subFaults={subFaults}
             />
           </FloatingPanel>
           <FloatingPanel {...inspectorPanelProps(inspectorView)}>
@@ -1481,6 +1484,7 @@ export function AssemblyPage() {
               instances={instances}
               mates={mates}
               onDeleteMate={handleDeleteMate}
+              subFaults={subFaults}
               busy={busy || historyStep !== null}
               clashResult={clashResult}
               clashBusy={clashBusy}

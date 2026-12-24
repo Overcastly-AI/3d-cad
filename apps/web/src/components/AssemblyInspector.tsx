@@ -32,6 +32,7 @@ import { assemblyDiagnosisReadout } from "../assembly/diagnosis";
 import { assemblyMassState, combinedEyebrow } from "../assembly/mass";
 import { positionedBy } from "../assembly/joints";
 import { mateNamesById } from "../assembly/mates";
+import type { SubFaultNote } from "../assembly/subFaults";
 import { assemblyReadout } from "../assembly/readout";
 import {
   assemblySolveLabel,
@@ -41,6 +42,7 @@ import {
 import { missingMaterialNotice } from "../features/materials";
 import { formatCount, formatVec3 } from "../lib/format";
 import { useDocumentLengthUnit } from "../units/documentUnit";
+import { SubFaultNotes } from "./SubFaultNote";
 
 export interface AssemblyInspectorProps {
   evaluation: EvaluateAssemblyResult | undefined;
@@ -75,6 +77,8 @@ export interface AssemblyInspectorProps {
   onDeleteMate?: (mate: MateResponse) => void;
   /** A graph write is in flight — the remove actions are inert until it lands. */
   busy?: boolean;
+  /** Sub-assemblies whose own mates failed, named (`subFaultNotes`). */
+  subFaults?: readonly SubFaultNote[];
 }
 
 export function AssemblyInspector({
@@ -84,6 +88,7 @@ export function AssemblyInspector({
   mates = [],
   onDeleteMate,
   busy = false,
+  subFaults = [],
 }: AssemblyInspectorProps) {
   const em = "—";
   // Both cells read the SAME derivation. Reading `evaluation.diagnosis`
@@ -102,12 +107,15 @@ export function AssemblyInspector({
   // way: it can still be dragged). When every DOF left is a driven joint axis
   // the part IS placed, and the cell says by what instead of reading like a
   // warning.
-  const positioned = positionedBy(
-    status,
-    diagnosis?.remaining_dof ?? null,
-    mates,
-    new Set(solve.mateErrors.map((e) => e.mate_id)),
-  );
+  const positioned =
+    solve.subFaults.length > 0
+      ? null
+      : positionedBy(
+          status,
+          diagnosis?.remaining_dof ?? null,
+          mates,
+          new Set(solve.mateErrors.map((e) => e.mate_id)),
+        );
   const diagnosisReadout =
     positioned !== null
       ? {
@@ -163,6 +171,11 @@ export function AssemblyInspector({
                 ? "0"
                 : em}
           </PanelRow>
+          <SubFaultNotes
+            notes={subFaults}
+            testId="assembly-sub-faults"
+            className="px-3 pt-1 pb-1"
+          />
           {diagnosisReadout !== null ? (
             <div className="px-3 pt-1 pb-2">
               <p

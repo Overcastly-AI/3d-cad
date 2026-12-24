@@ -4609,6 +4609,11 @@ export interface components {
              * @description Solved pose of each top-level sub-assembly instance; its parts are in `instances` with a `path`. Omitted while empty.
              */
             sub_assemblies?: components["schemas"]["SubAssemblyPlacement"][];
+            /**
+             * Sub Assembly Faults
+             * @description Sub-assemblies, at any depth, whose own mates or patterns failed: `status` and `mate_errors` cover this assembly's own mates only, so a `well_constrained` assembly with an entry here is not sound. Omitted while empty.
+             */
+            sub_assembly_faults?: components["schemas"]["SubAssemblyFault"][];
             /** Version */
             version: number;
         };
@@ -10767,6 +10772,44 @@ export interface components {
              * @description Recovered products, in deterministic product-tree order
              */
             products: components["schemas"]["ImportedProduct"][];
+        };
+        /**
+         * SubAssemblyFault
+         * @description A sub-assembly occurrence whose OWN mates or patterns did not hold.
+         *
+         *     A rigid sub-assembly is solved in its own frame, so the containing
+         *     assembly's ``status``, ``diagnosis`` and ``mate_errors`` speak of its own
+         *     mates only. Its parts are misplaced all the same when a mate inside it is
+         *     dropped or cannot be met, so each such sub-assembly is listed, at any depth
+         *     (ASM-SUB-MATE-ERRORS). A free or redundant one is not a fault.
+         */
+        SubAssemblyFault: {
+            /**
+             * Conflicting Mates
+             * @description Its mutually-unsatisfiable mates
+             */
+            conflicting_mates?: string[];
+            /**
+             * Mate Errors
+             * @description Its mates that did not resolve and were dropped
+             */
+            mate_errors?: components["schemas"]["MateEvaluationError"][];
+            /**
+             * Path
+             * @description Instance ids from the top-level sub-assembly instance down to the faulty one
+             */
+            path: string[];
+            /**
+             * Pattern Errors
+             * @description Its component patterns that placed nothing, and why
+             */
+            pattern_errors?: components["schemas"]["PatternCount"][];
+            /**
+             * Status
+             * @description That sub-assembly's own solve
+             * @enum {string}
+             */
+            status: "well_constrained" | "under_constrained" | "over_constrained" | "conflicting" | "not_converged";
         };
         /**
          * SubAssemblyPlacement

@@ -52,6 +52,16 @@ describe("assemblyExportGate", () => {
     expect(assemblyExporter(raw, gate.partial)).toBe(raw);
   });
 
+  it("is Partial when only a sub-assembly's own mates failed", () => {
+    const gate = assemblyExportGate(
+      facts({ subFaults: [{ path: ["w"], status: "conflicting" }] }),
+      mates,
+    );
+    expect(gate.statusLabel).toBe(
+      "Partial · 1 sub-assembly with failed mates or patterns",
+    );
+  });
+
   it("is Ready for an under-constrained solve with nothing dropped", () => {
     expect(
       assemblyExportGate(facts({ status: "under_constrained" }), mates).state,
@@ -124,6 +134,7 @@ describe("assemblyExportGate", () => {
         },
         mateErrors: [],
         failedRows: [],
+        subFaults: [],
       }),
       mates,
     );
