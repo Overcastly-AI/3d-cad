@@ -6,6 +6,7 @@
     "assembly-clash-unverified.spec.ts": 28.7,
     "assembly-conflict.spec.ts": 103.3,
     "assembly-cylinder-face.spec.ts": 100.0,
+    "assembly-edge-ink.spec.ts": 30.0,
     "assembly-drawing-fit.spec.ts": 55.6,
     "assembly-drawing.spec.ts": 13.7,
     "assembly-failed-part.spec.ts": 36.9,
