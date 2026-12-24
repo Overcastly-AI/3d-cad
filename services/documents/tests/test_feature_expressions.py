@@ -384,6 +384,10 @@ def test_a_hole_x_formula_moves_the_hole_with_its_parameter(
 ) -> None:
     """HOLE-POSITION-FORMULA: X = W - 20 on the top face; W 100 -> 80 moves
     the stored world position from x = 80 to x = 60."""
+
+    def at(x: float) -> dict[str, Any]:
+        return {"x": x, "y": 12.5, "z": 10.0, "id": "p0"}
+
     part, _, extrude_id = _box(client)
     rows = part.rows()
     assert part.put([*rows, _row("W", "100")]).status_code == 200
@@ -396,14 +400,14 @@ def test_a_hole_x_formula_moves_the_hole_with_its_parameter(
     assert response.status_code == 201, response.text
     stored = part.feature(2)
     assert stored["params"]["face_x_mm"] == 80.0
-    assert stored["params"]["position"] == {"x": 80.0, "y": 12.5, "z": 10.0}
+    assert stored["params"]["position"] == at(80.0)
     assert stored["expressions"] == {"/face_x_mm": "W - 20"}
 
     rows = part.rows()
     w = next(r for r in rows if r["name"] == "W")
     others = [r for r in rows if r["name"] != "W"]
     assert part.put([*others, {**w, "expression": "80"}]).status_code == 200
-    assert part.feature(2)["params"]["position"] == {"x": 60.0, "y": 12.5, "z": 10.0}
+    assert part.feature(2)["params"]["position"] == at(60.0)
     sent = part.request()["features"][2]["feature"]
     assert sent["params"]["position"]["x"] == 60.0
     assert "expressions" not in sent
@@ -412,11 +416,12 @@ def test_a_hole_x_formula_moves_the_hole_with_its_parameter(
 def test_a_hole_placed_by_world_position_alone_is_stored_unchanged(
     client: TestClient,
 ) -> None:
+    """But for the id its point gets."""
     part, _, extrude_id = _box(client)
     response = part.add(_hole(extrude_id), "Hole1")
     assert response.status_code == 201, response.text
     params = part.feature(2)["params"]
-    assert params["position"] == {"x": 20.0, "y": 12.5, "z": 10.0}
+    assert params["position"] == {"x": 20.0, "y": 12.5, "z": 10.0, "id": "p0"}
     assert "face_x_mm" not in params and "face_y_mm" not in params
     # A formula needs the coordinate it drives to be stored.
     refused = part.add(_hole(extrude_id, expressions={"/face_x_mm": "D"}))

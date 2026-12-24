@@ -9,6 +9,7 @@ from loft_wire.expr import Quantity
 from loft_wire.feature_resolve import resolve_feature
 from loft_wire.features import FEATURE_REGISTRY, HoleParamsV1
 from loft_wire.geometry import Vec3
+from loft_wire.hole_params import HolePoint
 from loft_wire.hole_placement import deterministic_x_dir, face_frame
 from pydantic import ValidationError
 
@@ -54,7 +55,7 @@ TOP_CENTROID = Vec3(x=20.0, y=12.5, z=10.0)
 def test_a_hole_without_face_coordinates_keeps_its_position_and_bytes() -> None:
     raw = _params(TOP, TOP_CENTROID, position={"x": 3.25, "y": -1.0, "z": 10.0001})
     hole = HoleParamsV1.model_validate(raw)
-    assert hole.position == Vec3(x=3.25, y=-1.0, z=10.0001)
+    assert hole.position == HolePoint(x=3.25, y=-1.0, z=10.0001)
     dumped = hole.model_dump(mode="json")
     assert "face_x_mm" not in dumped and "face_y_mm" not in dumped
 
@@ -64,7 +65,7 @@ def test_face_coordinates_derive_the_world_position_on_the_face_plane() -> None:
         _params(TOP, TOP_CENTROID, face_x_mm=30.0, face_y_mm=-4.0)
     )
     # The top face's frame: origin (0, 0, 10), X along +X, Y along +Y.
-    assert hole.position == Vec3(x=30.0, y=-4.0, z=10.0)
+    assert hole.position == HolePoint(x=30.0, y=-4.0, z=10.0)
     # Idempotent: validating the dump again derives the same bytes.
     again = HoleParamsV1.model_validate(hole.model_dump(mode="json"))
     assert again.model_dump_json() == hole.model_dump_json()
@@ -105,9 +106,9 @@ def test_a_formula_on_x_moves_the_hole_when_its_parameter_changes() -> None:
         expressions={"/face_x_mm": "W - 20"},
     )
     at_100 = resolve_feature(envelope, {"W": Quantity(100.0, "length")})
-    assert _hole(at_100).position == Vec3(x=80.0, y=12.5, z=10.0)
+    assert _hole(at_100).position == HolePoint(x=80.0, y=12.5, z=10.0)
     at_80 = resolve_feature(at_100, {"W": Quantity(80.0, "length")})
-    assert _hole(at_80).position == Vec3(x=60.0, y=12.5, z=10.0)
+    assert _hole(at_80).position == HolePoint(x=60.0, y=12.5, z=10.0)
     assert at_80.expressions == {"/face_x_mm": "W - 20"}
 
 
