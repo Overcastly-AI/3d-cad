@@ -512,8 +512,13 @@ test.describe("session refresh (any stack)", () => {
     );
 
     // The command is open, on a whole-body rule, with its reads answered (the
-    // edge overlay and the rule's edge preview): the CREATE must be the first
-    // request the revoked session makes.
+    // edge overlay, the rule's edge preview and the shaded one of the typed
+    // size): the CREATE must be the first request the revoked session makes.
+    const shaded = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/geometry/blend-preview") &&
+        /"size_mm":1[,}]/.test(r.request().postData() ?? ""),
+    );
     await page.getByTestId("new-chamfer").click();
     await expect(page.getByTestId("chamfer-editor")).toBeVisible();
     await page.getByTestId("chamfer-mode-rule").click();
@@ -522,17 +527,24 @@ test.describe("session refresh (any stack)", () => {
       "Will bevel 12 edges",
       { timeout: 30_000 },
     );
+    await page.getByTestId("chamfer-distance").fill("1");
+    expect((await shaded).status()).toBe(200);
+    // ...and its mesh, which is asked for once the preview is answered.
+    await expect(page.getByTestId("viewport")).toHaveAttribute(
+      "data-blend-preview-faces",
+      /[1-9]/,
+      { timeout: 30_000 },
+    );
 
     // End the session server-side, as a sign-out on another device would:
     // the access token AND the refresh cookie stop working together.
     const revoked = await page.request.post("/api/v1/auth/logout", {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${await storedToken(page)}` },
     });
     expect(revoked.status()).toBe(204);
 
     // Mid-command: the CREATE is refused, the renewal is refused, and only
     // now does the app give up on the session.
-    await page.getByTestId("chamfer-distance").fill("1");
     await page.getByTestId("chamfer-distance").press("Enter");
 
     await expect(page).toHaveURL(/\/sign-in$/, { timeout: 15_000 });
