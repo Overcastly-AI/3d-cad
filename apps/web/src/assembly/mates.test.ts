@@ -36,7 +36,7 @@ const facePick = (instanceId: string): MatePick => ({
 const axisPick = (instanceId: string): MatePick => ({
   kind: "axis",
   instanceId,
-  edgeIndex: 0,
+  index: 0,
   signature: axisSig,
 });
 const instancePick = (instanceId: string): MatePick => ({

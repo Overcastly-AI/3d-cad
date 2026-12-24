@@ -63,7 +63,7 @@ import { Line } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Vector3 } from "three";
-import type { BufferGeometry, Mesh, Vector2 } from "three";
+import type { BufferGeometry, Mesh } from "three";
 import type { LineSegments2 } from "three-stdlib";
 
 import {
@@ -127,6 +127,11 @@ export interface EdgeBandLayerProps {
   /** A click on a face, clear of every edge's band. */
   onFacePick?: (ordinal: number) => void;
   /**
+   * Several bodies carry a layer at once (an assembly): the nearest one takes
+   * the pointer, so what is behind it neither lights nor picks.
+   */
+  exclusive?: boolean;
+  /**
    * A double-click that resolved to an edge, with the face under the pointer
    * (null when the pointer is off the surface) — Fusion's loop gesture.
    */
@@ -160,6 +165,7 @@ export function EdgeBandLayer({
   onAnchors,
   onFaceHover,
   onFacePick,
+  exclusive = false,
   onEdgeDoublePick,
   onFaceDoublePick,
   onStack,
@@ -382,21 +388,25 @@ export function EdgeBandLayer({
   );
 
   const handleMove = useCallback(
-    (event: { pointer: Vector2 }) => {
+    (event: ThreeEvent<PointerEvent>) => {
       const index = pointerAt(event.pointer.x, event.pointer.y);
+      // Stop BEFORE reporting: stopping leaves everything farther at once, and
+      // those "left" reports must not land on top of this one.
+      if (exclusive && index !== null) event.stopPropagation();
       onHover(index);
       if (index !== null) onFaceHover?.(null);
     },
-    [pointerAt, onHover, onFaceHover],
+    [pointerAt, exclusive, onHover, onFaceHover],
   );
 
   const handleSurfaceMove = useCallback(
-    (ordinal: number | null, event: { pointer: Vector2 }) => {
+    (ordinal: number | null, event: ThreeEvent<PointerEvent>) => {
       const index = pointerAt(event.pointer.x, event.pointer.y);
+      if (exclusive) event.stopPropagation();
       onHover(index);
       onFaceHover?.(index === null ? ordinal : null);
     },
-    [pointerAt, onHover, onFaceHover],
+    [pointerAt, exclusive, onHover, onFaceHover],
   );
 
   const handleOut = useCallback(() => {

@@ -22,6 +22,14 @@ Rules, as in Fusion 360 joint origins and Onshape mate connectors (RESEARCH §21
   OUT of the body: when the circle bounds a planar face perpendicular to its axis
   (a hole rim, a shaft end), Z is that face's outward normal. A circle with no
   such face (between two curved faces) keeps the ``gp_Circ`` axis sense.
+- ``cylinder_axis``: a point on the axis of a cylindrical face (a bore or a
+  shaft; ASM-CYL-FACE-ORIGIN): the centre of one of its two ends (``start`` /
+  ``end``) or halfway between them (``mid``). At an end, Z is what that end's rim
+  would give as a ``circle_centre``, so picking the wall and picking the rim seat
+  a part the same way: out of the planar face there, which points back up the
+  hole at a blind hole's floor. An end on a cone takes the side the cone faces
+  (up a drilled hole's point, out of a countersink); any other end points away
+  from the middle. At ``mid``, Z runs from start to end.
 - ``edge_point``: the edge's ``start`` / ``mid`` / ``end``, Z the unit tangent
   there. Start is the endpoint with the smaller ``(x, y, z)`` (the signature's
   canonical ``end_a`` ordering, with a 1e-6 mm tie band), so it is independent
@@ -41,11 +49,14 @@ The OCP wheel ships no type stubs; the directives scope that to this file.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Literal
 
 import numpy as np
 from build123d import Edge, Face, GeomType
+from build123d import Vector as KernelVector
 from loft_wire.features import EdgeSignature, PlanarFaceSignature
 from loft_wire.joints import JointOrigin
+from loft_wire.signatures import CylindricalFaceSignature
 from numpy.typing import NDArray
 from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.GCPnts import GCPnts_AbscissaPoint
@@ -58,6 +69,11 @@ from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
 from geometry.assembly.joint_math import build_frame
 from geometry.assembly.protocol import AssemblyDefinitionError, ResolvedFrame
 from geometry.assembly.transform import as_vec3
+from geometry.kernel.cylinder_axis import (
+    CylinderFace,
+    resolve_cylinder_faces,
+    starts_first,
+)
 from geometry.kernel.edges import resolve_edge_durable
 from geometry.kernel.faces import (
     SubshapeAmbiguousError,
@@ -65,6 +81,7 @@ from geometry.kernel.faces import (
     planar_face_signature,
     resolve_faces,
 )
+from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
 
 Vector = NDArray[np.float64]
@@ -77,11 +94,9 @@ _SUBSHAPE_ERRORS = (SubshapeUnresolvedError, SubshapeAmbiguousError)
 #: solid cannot have, without trusting an exact 1.0).
 _PARALLEL_COS = 1.0 - 1e-9
 
-
-#: Endpoint coordinates closer than this (mm) compare as equal when picking an
-#: edge's canonical start (:func:`_canonical_forward`): far above float64 noise
-#: on model coordinates, far below any real edge length.
-_ENDPOINT_TIE_MM = 1e-6
+#: |n·a| below this is a face alongside a cylinder's axis, not one closing its
+#: end (a keyway's wall meeting the bore's rim).
+_ENDS_FACING_COS = 1e-6
 
 
 def _arr(x: float, y: float, z: float) -> Vector:
@@ -174,18 +189,11 @@ def _circle_centre(
 
 
 def _canonical_forward(p_first: gp_Pnt, p_last: gp_Pnt) -> bool:
-    """True when the curve's first point is the canonical START: the endpoint
-    with the smaller ``(x, y, z)``, coordinates within :data:`_ENDPOINT_TIE_MM`
-    compared as equal (so round-off cannot swap the ends). A closed edge is
-    forward."""
-    for a, b in (
-        (p_first.X(), p_last.X()),
-        (p_first.Y(), p_last.Y()),
-        (p_first.Z(), p_last.Z()),
-    ):
-        if abs(a - b) > _ENDPOINT_TIE_MM:
-            return a < b
-    return True
+    """True when the curve's first point is the canonical START
+    (:func:`~geometry.kernel.cylinder_axis.starts_first`)."""
+    return starts_first(
+        (p_first.X(), p_first.Y(), p_first.Z()), (p_last.X(), p_last.Y(), p_last.Z())
+    )
 
 
 def _edge_point(
@@ -217,6 +225,82 @@ def _edge_point(
     return _arr(point.X(), point.Y(), point.Z()), z
 
 
+def _end_faces(
+    body: BodyShape, wall: CylinderFace, end: KernelVector, outward: KernelVector
+) -> float | None:
+    """Which way the faces closing one *end* of a cylindrical *wall* look along
+    *outward* (the axis, away from the wall's middle): positive out, negative
+    back. ``None`` when nothing square or conical closes it, or they disagree."""
+    ancestors = TopTools_IndexedDataMapOfShapeListOfShape()
+    TopExp.MapShapesAndAncestors_s(body.wrapped, TopAbs_EDGE, TopAbs_FACE, ancestors)
+    axis = _arr(*outward)
+    found: float | None = None
+    for edge in wall.face.edges():
+        if edge.geom_type != GeomType.CIRCLE:
+            continue
+        centre = BRepAdaptor_Curve(edge.wrapped).Circle().Location()
+        offset = KernelVector(centre.X(), centre.Y(), centre.Z()) - end
+        if offset.length > KERNEL_LINEAR_TOL_MM or not ancestors.Contains(edge.wrapped):
+            continue
+        for shape in ancestors.FindFromKey(edge.wrapped):
+            face = Face(TopoDS.Face_s(shape))
+            if face.geom_type not in (GeomType.PLANE, GeomType.CONE):
+                continue
+            facing = float(np.dot(_arr(*face.normal_at(edge.position_at(0.5))), axis))
+            if abs(facing) <= _ENDS_FACING_COS:
+                continue
+            if found is not None and found * facing < 0.0:
+                return None
+            found = facing
+    return found
+
+
+def _cylinder_axis(
+    body: BodyShape, origin: JointOrigin, face_names: FaceNames
+) -> tuple[Vector, Vector]:
+    """The point and Z of a ``cylinder_axis`` origin (module docstring)."""
+    signature = origin.signature
+    assert isinstance(signature, CylindricalFaceSignature)
+    at = origin.at or "mid"
+    try:
+        walls = resolve_cylinder_faces(body, signature, face_names, at=at)
+    except _SUBSHAPE_ERRORS as exc:
+        raise AssemblyDefinitionError(
+            f"joint origin on instance {origin.instance_id}: {exc}"
+        ) from exc
+    frames = [_wall_frame(body, wall, at) for wall in walls]
+    point, z = frames[0]
+    for other, other_z in frames[1:]:
+        if float(np.linalg.norm(other - point)) > KERNEL_LINEAR_TOL_MM:
+            split = SubshapeAmbiguousError(
+                f"the cylindrical face this reference was picked on is now split "
+                f"into {len(walls)} pieces with different ends. Pick the piece "
+                "you want."
+            )
+            raise AssemblyDefinitionError(
+                f"joint origin on instance {origin.instance_id}: {split}"
+            ) from split
+        if float(np.dot(other_z, z)) < 0.0:
+            # Two halves of one bore closed differently at this end: neither
+            # face decides, so point away from the middle, as an open end does.
+            away = walls[0].direction * (-1.0 if origin.at == "start" else 1.0)
+            return point, _arr(*away)
+    return point, z
+
+
+def _wall_frame(
+    body: BodyShape, wall: CylinderFace, at: Literal["start", "mid", "end"]
+) -> tuple[Vector, Vector]:
+    if at == "mid":
+        return _arr(*((wall.start + wall.end) * 0.5)), _arr(*wall.direction)
+    end = wall.start if at == "start" else wall.end
+    outward = wall.direction * (-1.0 if at == "start" else 1.0)
+    facing = _end_faces(body, wall, end, outward)
+    if facing is not None and facing < 0.0:
+        outward = outward * -1.0
+    return _arr(*end), _arr(*outward)
+
+
 def resolve_joint_origin(
     body: BodyShape, origin: JointOrigin, *, face_names: FaceNames = None
 ) -> ResolvedFrame:
@@ -236,6 +320,8 @@ def resolve_joint_origin(
         point, z = _face_centre(body, origin, face_names)
     elif origin.kind == "circle_centre":
         point, z = _circle_centre(body, origin, face_names)
+    elif origin.kind == "cylinder_axis":
+        point, z = _cylinder_axis(body, origin, face_names)
     else:
         point, z = _edge_point(body, origin, face_names)
     frame = build_frame(point, z, flip=origin.flip, quarter_turns=origin.quarter_turns)

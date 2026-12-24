@@ -23,6 +23,7 @@ import { Box3, Matrix4, Quaternion, Vector3 } from "three";
 
 import type { OverlayResult } from "../api/measure";
 import type { PlanarFaceSignature } from "../api/parts";
+import type { AxisCylinder } from "../assembly/cylinderFaces";
 import type { SceneTransform } from "../assembly/placement";
 import { poseKey } from "../assembly/posePublication";
 import {
@@ -425,7 +426,33 @@ export function AssemblyScene({
   const [mateHover, setMateHover] = useState<{
     instanceId: string;
     index: number;
+    /** `index` is a cylindrical face, not an edge (Concentric). */
+    cylinder?: boolean;
   } | null>(null);
+  /**
+   * An entity of one instance was addressed, or left (null). Leaving is scoped
+   * to that instance and kind: crossing from one to the next fires the old
+   * one's "left" after the new one's "entered", and an unguarded clear would
+   * drop the live hover the pointer just reached.
+   */
+  const hoverMate = (
+    instanceId: string,
+    index: number | null,
+    cylinder = false,
+  ) =>
+    setMateHover((current) =>
+      index !== null
+        ? { instanceId, index, cylinder }
+        : current?.instanceId === instanceId &&
+            (current.cylinder ?? false) === cylinder
+          ? null
+          : current,
+    );
+  const hoveredIndex = (instanceId: string, cylinder: boolean) =>
+    mateHover?.instanceId === instanceId &&
+    (mateHover.cylinder ?? false) === cylinder
+      ? mateHover.index
+      : null;
 
   // Drop a stale hover when the offered set changes out from under it.
   useEffect(() => {
@@ -437,7 +464,7 @@ export function AssemblyScene({
     "matePickHover",
     overlayTool === null || mateHover === null
       ? null
-      : `${mateHover.instanceId}:${mateHover.index}`,
+      : `${mateHover.instanceId}:${mateHover.cylinder ? "face-" : ""}${mateHover.index}`,
   );
 
   // ——— MATE-1: THE COLUMN UNDER THE CURSOR ————————————————————————————————
@@ -604,11 +631,17 @@ export function AssemblyScene({
         : "none";
 
   /** The face/edge index picked on a given instance (overlay highlight). */
-  const selectedPickIndex = (instanceId: string): number | null => {
+  const selectedPickIndex = (
+    instanceId: string,
+    cylinder = false,
+  ): number | null => {
     const pick = picks.find((p) => p.instanceId === instanceId);
     if (pick === undefined) return null;
-    if (pick.kind === "face") return pick.faceIndex;
-    if (pick.kind === "axis") return pick.edgeIndex;
+    if (pick.kind === "axis")
+      return (pick.signature.subshape_type === "face") === cylinder
+        ? pick.index
+        : null;
+    if (pick.kind === "face" && !cylinder) return pick.faceIndex;
     return null;
   };
 
@@ -722,22 +755,8 @@ export function AssemblyScene({
                 tool={overlayTool}
                 overlay={overlay}
                 selectedIndex={selectedPickIndex(inst.id)}
-                hovered={
-                  mateHover?.instanceId === inst.id ? mateHover.index : null
-                }
-                // The null case is scoped to THIS instance: crossing from one
-                // instance to the next fires the old one's "left" after the new
-                // one's "entered", and an unguarded clear would drop the live
-                // hover on the instance the pointer just reached.
-                onHover={(index) =>
-                  setMateHover((current) =>
-                    index === null
-                      ? current?.instanceId === inst.id
-                        ? null
-                        : current
-                      : { instanceId: inst.id, index },
-                  )
-                }
+                hovered={hoveredIndex(inst.id, false)}
+                onHover={(index) => hoverMate(inst.id, index)}
                 onPickFace={(index, signature) =>
                   pickFace(inst.id, index, signature)
                 }
@@ -747,6 +766,18 @@ export function AssemblyScene({
                     : pickAxis(inst.id, index, signature)
                 }
                 straightEdges={patternPick === "axis"}
+                {...(patternPick === null && tool === "concentric"
+                  ? {
+                      cylinders: {
+                        hovered: hoveredIndex(inst.id, true),
+                        selected: selectedPickIndex(inst.id, true),
+                        onHover: (index: number | null) =>
+                          hoverMate(inst.id, index, true),
+                        onPick: (index: number, signature: AxisCylinder) =>
+                          pickAxis(inst.id, index, signature),
+                      },
+                    }
+                  : {})}
               />
             );
           })

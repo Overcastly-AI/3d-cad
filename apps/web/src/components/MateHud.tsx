@@ -20,9 +20,9 @@ import { RailDock } from "./ChromeRail";
 
 const FIRST: Record<string, string> = {
   joint:
-    "Pick origin A on the first component: hover a face, then a centre or edge point.",
+    "Pick origin A on the first component: hover a face, bore or shaft, then click a snap point.",
   coincident: "Pick a flat face on the first part.",
-  concentric: "Pick a hole edge on the first part.",
+  concentric: "Pick a bore, shaft or hole edge on the first part.",
   lock: "Pick the first part to anchor to.",
   distance: "Pick a flat face on the first part.",
   angle: "Pick a flat face on the first part.",
@@ -30,7 +30,8 @@ const FIRST: Record<string, string> = {
 const SECOND: Record<string, string> = {
   joint: "Now pick origin B on the OTHER component — it snaps to A.",
   coincident: "Now pick the mating face on the OTHER part — they snap flush.",
-  concentric: "Now pick the mating hole edge on the OTHER part — axes align.",
+  concentric:
+    "Now pick the bore, shaft or hole edge on the OTHER part — axes align.",
   lock: "Now pick the OTHER part to lock it rigidly.",
   distance: "Now pick the offset face on the OTHER part — set the gap next.",
   angle: "Now pick the angled face on the OTHER part — set the angle next.",
