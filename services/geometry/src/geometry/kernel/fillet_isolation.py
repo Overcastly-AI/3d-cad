@@ -78,6 +78,7 @@ from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
 from OCP.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Iterator, TopoDS_Shape
 
+from geometry.kernel.clock import ClockFailure
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.types import BodyShape
 
@@ -95,11 +96,11 @@ class BlendFailed(RuntimeError):
     """The isolated blend raised (OCCT's ordinary, clean failure)."""
 
 
-class BlendCrashed(RuntimeError):
+class BlendCrashed(ClockFailure, RuntimeError):
     """The isolated blend killed its process (a signal, not an exception)."""
 
 
-class BlendTimedOut(RuntimeError):
+class BlendTimedOut(ClockFailure, RuntimeError):
     """The isolated blend exceeded its CPU or wall-clock bound."""
 
 

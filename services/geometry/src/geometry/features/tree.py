@@ -15,7 +15,7 @@ threaded through the dispatch loop itself.
 
 import time
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import cast
 
@@ -70,6 +70,7 @@ from geometry.kernel import (
     measure_shape,
     tessellate_glb,
 )
+from geometry.kernel.clock import clock_failures
 from geometry.kernel.fork import weigh_shapes
 from geometry.kernel.healing import body_is_valid
 from geometry.kernel.lumps import lump_count
@@ -240,6 +241,10 @@ class TreeEvaluation:
     def active_body_known(self) -> bool:
         """A preview works on the body shown, whatever failed before it."""
         return True
+
+    @property
+    def consumed_bodies(self) -> Mapping[uuid.UUID, uuid.UUID]:
+        return {}
 
     def body_face_names(self, body_id: uuid.UUID) -> list[str | None]:
         """Body *body_id*'s face names, as the build's own state reads them
@@ -652,15 +657,19 @@ def _dispatch_prefix(
         if stop is not None and stop():
             break
         item = features[position]
+        clean = True
         if position in known:
             results.append(known[position])
-        elif not _dispatch_one(item, state, results, suppressed_ids, observer):
-            known[position] = results[-1]
-            unrepeatable = (
-                unrepeatable
-                or state.failure_may_not_repeat
-                or may_not_repeat(results[-1].error)
-            )
+        else:
+            clean = _dispatch_one(item, state, results, suppressed_ids, observer)
+            if results[-1].error is not None:
+                known[position] = results[-1]
+                unrepeatable = (
+                    unrepeatable
+                    or state.failure_may_not_repeat
+                    or may_not_repeat(results[-1].error)
+                )
+        if not clean:
             if ladder is None:
                 position += 1
                 break
@@ -790,8 +799,11 @@ def _dispatch_one(
         # body and names this feature's resolvers are about to see, and writes
         # nothing to the state.
         observer(item, state)
+    of_the_moment = clock_failures()
     error = _dispatch(item, state)
     if error is not None:
+        if clock_failures() != of_the_moment:
+            state.failure_may_not_repeat = True
         if after_suppressed is not None and pick_was_lost(error):
             return refuse(references_suppressed(after_suppressed))
         # Whether the state is clean is for the ORIGINAL code to say.

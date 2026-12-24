@@ -96,6 +96,7 @@ from OCP.TopoDS import TopoDS, TopoDS_Shape
 from OCP.TopTools import TopTools_FormatVersion
 from py_kit.metrics import observe_step_import
 
+from geometry.kernel.clock import ClockFailure
 from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.types import BodyShape
 
@@ -166,7 +167,7 @@ class ImportParseError(Exception):
     """OCCT could not parse the STEP payload (maps to ``import_parse_failed``)."""
 
 
-class ImportParseTimeoutError(Exception):
+class ImportParseTimeoutError(ClockFailure):
     """The OCCT parse exceeded a hard parse bound (``import_parse_timeout``).
 
     Raised when the killable parse subprocess is killed for exceeding EITHER its

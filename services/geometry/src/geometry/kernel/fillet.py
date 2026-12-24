@@ -23,6 +23,7 @@ from OCP.Standard import Standard_Failure
 from OCP.StdFail import StdFail_NotDone
 from OCP.TopoDS import TopoDS
 
+from geometry.kernel.clock import ClockFailure
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.fillet_guard import (
     chain_turns,
@@ -62,7 +63,7 @@ class FilletSizeError(FilletError):
         )
 
 
-class FilletTimeoutError(FilletError):
+class FilletTimeoutError(ClockFailure, FilletError):
     """The OCCT fillet ran past its CPU or wall-clock bound (an isolated blend,
     :mod:`geometry.kernel.fillet_isolation`) and was killed."""
 

@@ -21,6 +21,7 @@ from loft_wire.features import (
 from loft_wire.geometry import Vec3
 from loft_wire.resolution_tiers import SUBSHAPE_RESOLUTION_TIERS
 
+from geometry.features.intact import waiting_for
 from geometry.kernel import edge_match_tier, face_match_tier
 from geometry.kernel.removal import Bounds
 from geometry.kernel.types import BodyShape
@@ -36,6 +37,8 @@ class BodySet(Protocol):
     def active_body_id(self) -> uuid.UUID | None: ...
     @property
     def active_body_known(self) -> bool: ...
+    @property
+    def consumed_bodies(self) -> Mapping[uuid.UUID, uuid.UUID]: ...
     def body_face_names(self, body_id: uuid.UUID) -> list[str | None]: ...
     def body_bounds(self, body_id: uuid.UUID) -> Bounds: ...
 
@@ -47,7 +50,23 @@ TierOf = Callable[[BodyShape, list[str | None]], SubshapeResolutionTier | None]
 def _owner(
     state: BodySet, tier_of: TierOf, upstream: uuid.UUID, point: Vec3
 ) -> uuid.UUID | FeatureError | None:
-    """The body ONE picked reference belongs to.
+    """The body ONE picked reference belongs to (:func:`_matched_owner`), unless a
+    failed Combine would have used that body up: its face may then be a face of
+    the combined body, facing the other way (a subtracted tool's)."""
+    owner = _matched_owner(state, tier_of, upstream, point)
+    if isinstance(owner, uuid.UUID) and owner in state.consumed_bodies:
+        return waiting_for(
+            state.consumed_bodies[owner],
+            "This feature was not built, because the body its picked face or edge "
+            "is on should have been combined into another by a feature that failed.",
+        )
+    return owner
+
+
+def _matched_owner(
+    state: BodySet, tier_of: TierOf, upstream: uuid.UUID, point: Vec3
+) -> uuid.UUID | FeatureError | None:
+    """The body ONE picked reference matches.
 
     The reference is matched against EVERY body (tree order) at the resolver's
     own tiers:

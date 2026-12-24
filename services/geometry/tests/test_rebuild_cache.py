@@ -934,7 +934,7 @@ _SHARED_IMMUTABLE_FIELDS = frozenset(
         "last_cut_names",
         "last_cut_body_id",
         "tool_scope_ids",
-        "active_body_lost",
+        "intact",
         "failure_may_not_repeat",
     }
 )
