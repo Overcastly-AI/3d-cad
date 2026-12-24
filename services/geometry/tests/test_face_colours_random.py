@@ -145,33 +145,21 @@ def _makers(evaluation: TreeEvaluation, ops: list[Op]) -> list[set[Maker]]:
     assert evaluation.body is not None
     live = [op for op in ops if not op.suppressed]
     join = next((i for i, op in enumerate(live) if op.kind == "join"), len(live))
-    found: list[tuple[list[tuple[str, str, bool]], str]] = []
+    out: list[set[Maker]] = []
     for face in evaluation.body.faces():
         box = face.bounding_box()
         spans = tuple(
             (getattr(box.min, axis), getattr(box.max, axis)) for axis in "XYZ"
         )
-        sides = [
-            (op.id, side, i > join)
-            for i, op in enumerate(live)
-            for side in op.makes(spans)  # pyright: ignore[reportArgumentType]
-        ]
-        found.append((sides, "near" if box.center().Y < 50 else "far"))
-    blocks: dict[tuple[str, str, bool], set[str]] = {}
-    for sides, block in found:
-        for side in sides:
-            blocks.setdefault(side, set()).add(block)
-    out: list[set[Maker]] = []
-    for sides, block in found:
-        made: set[Maker] = set()
-        for op, side, joined in sides:
-            if not joined:
-                made.add((op, side, block))
-            elif len(blocks[op, side, joined]) == 2:
-                made.add((op, side, f"joined {block}"))
-            else:  # one body, and its only such face: it may move across
-                made |= {(op, side, "joined near"), (op, side, "joined far")}
-        out.append(made)
+        block = "near" if box.center().Y < 50 else "far"
+        out.append(
+            {
+                # A cut made after the join is on the one body they are then.
+                (op.id, side, "joined" if i > join and op.kind != "sweep" else block)
+                for i, op in enumerate(live)
+                for side in op.makes(spans)  # pyright: ignore[reportArgumentType]
+            }
+        )
     return out
 
 

@@ -452,22 +452,14 @@ def _note_past(
     rebuilt that face hands its name on): then it is that body's. A name given on
     a body joined from several, or held by faces of two bodies that were joined
     into this one, gets a ``+``: it is not the name a face of the *owner* had
-    before the join. A piece's name goes with its base.
+    before the join. ``++`` when it comes by way of a wall joined from two, so
+    that not even that is sure. A piece's name goes with its base.
     """
     wanted = frozenset(
         old.base
         for old, entry in zip(before, named, strict=True)
         if old.base is not None and all(old.base != name for _, name in entry.past)
     )
-    given: dict[str, set[HeldName]] = {}
-    if wanted:
-        for source in sources:
-            for entry in source._entries:  # pyright: ignore[reportPrivateUsage]
-                for held in entry.past:
-                    if (name := held[1].removesuffix("+")) in wanted:
-                        given.setdefault(name, set()).add(held)
-                for name in entry.aliases & wanted:
-                    given.setdefault(name, set()).add((owner, f"{name}+"))
     bodies = {
         body
         for source in sources
@@ -475,15 +467,27 @@ def _note_past(
         for body, _ in entry.past
     }
     plus = "+" if len(bodies) > 1 else ""
+    given: dict[str, set[HeldName]] = {}
+    if wanted:
+        for source in sources:
+            for entry in source._entries:  # pyright: ignore[reportPrivateUsage]
+                for held in entry.past:
+                    if (name := held[1].rstrip("+")) in wanted:
+                        given.setdefault(name, set()).add(held)
+                # A wall joined from two holds the other's name too: on a joined
+                # body, that may have been the other body's.
+                for name in entry.aliases & wanted if plus else ():
+                    given.setdefault(name, set()).add((owner, f"{name}++"))
     out: list[_Entry] = []
     for old, entry in zip(before, named, strict=True):
         if old.base is None:
             out.append(entry)
             continue
         base = str(old.base)
-        own = {held for held in entry.past if held[1].removesuffix("+") == base}
+        own = {held for held in entry.past if held[1].rstrip("+") == base}
         own = own or given.get(base) or {(owner, base + plus)}
-        body, held_as = next(iter(own)) if len(own) == 1 else (owner, f"{base}+")
+        names = {f"{base}+", *(name for _, name in own)}
+        body, held_as = next(iter(own)) if len(own) == 1 else (owner, max(names))
         new = {(body, held_as)}
         if entry.name is not None and entry.name != base:
             new.add((body, entry.name + held_as[len(base) :]))
