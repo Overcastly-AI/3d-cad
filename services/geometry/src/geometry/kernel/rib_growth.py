@@ -14,6 +14,7 @@ from build123d import Face, Solid, Vector, Vertex
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Builder
 from OCP.BRepBndLib import BRepBndLib
+from OCP.gp import gp_Pnt
 from OCP.TopoDS import TopoDS_Compound, TopoDS_Shape
 
 from geometry.kernel import rib_errors as say
@@ -26,6 +27,7 @@ from geometry.kernel.rib_slabs import (
     cut_slab,
 )
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
+from geometry.kernel.web_joints import Landing
 from geometry.kernel.web_walls import (
     PROBE_IN,
 )
@@ -163,6 +165,27 @@ def bounds_of(shape: TopoDS_Shape) -> Bnd_Box:
     box = Bnd_Box()
     BRepBndLib.Add_s(shape, box, False)
     return box
+
+
+def tools_from(
+    at: Vector, slabs: Sequence[Slab], bounds: Sequence[Bnd_Box], skip: set[int]
+) -> list[tuple[TopoDS_Shape, Bnd_Box]]:
+    """Every web but those in *skip*, nearest to *at* first."""
+    here = Bnd_Box(gp_Pnt(at.X, at.Y, at.Z), gp_Pnt(at.X, at.Y, at.Z))
+    away: list[tuple[float, int]] = [
+        (float(bounds[i].Distance(here)), i) for i in range(len(slabs)) if i not in skip
+    ]
+    return [(slabs[i].solid, bounds[i]) for _, i in sorted(away)]
+
+
+def past_landing(
+    landing: Landing, whole: Sequence[Slab], drawn: Slab, built: Slab
+) -> list[Solid]:
+    """What of a web as *drawn* is on the far side of those it lands on: the
+    pieces that touch nothing of it as *built*, pulled back from them."""
+    cut = cut_slab(drawn.solid, [whole[n].solid for n in landing.webs])
+    kept = Solid(built.solid)
+    return [s for s in cut.solids if s.distance_to(kept) > KERNEL_LINEAR_TOL_MM]
 
 
 def _owns(solid: Solid, face: Face) -> bool:

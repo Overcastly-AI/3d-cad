@@ -49,7 +49,7 @@ from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
-from OCP.gp import gp_Circ, gp_Pnt
+from OCP.gp import gp_Circ
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
 from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS, TopoDS_Shape
@@ -84,7 +84,13 @@ from geometry.kernel.rib_draft import (
     within,
 )
 from geometry.kernel.rib_errors import MAX_RIB_LINES, RibError
-from geometry.kernel.rib_growth import Growth, bounds_of, carried_on
+from geometry.kernel.rib_growth import (
+    Growth,
+    bounds_of,
+    carried_on,
+    past_landing,
+    tools_from,
+)
 from geometry.kernel.rib_slabs import (
     Prism,
     Slab,
@@ -96,7 +102,7 @@ from geometry.kernel.rib_slabs import (
 )
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
-from geometry.kernel.web_joints import FlatCurve, Landing, landing
+from geometry.kernel.web_joints import FlatCurve, Landing, landing, side_by_side
 from geometry.kernel.web_walls import (
     PROBE_BACK,
     PROBE_IN,
@@ -866,6 +872,7 @@ def _free_ends(webs: Sequence[_Web], thickness: float) -> list[_WebEnd]:
         return [web.piece.edge.position_at(i) for i in (0, 1) if web.free[i]]
 
     out: list[_WebEnd] = []
+    reached: list[tuple[FlatCurve, list[tuple[int, tuple[FlatCurve, ...]]]]] = []
     for web in webs:
         for slot, tail in enumerate(("start", "end")):
             if not web.free[slot]:
@@ -893,6 +900,16 @@ def _free_ends(webs: Sequence[_Web], thickness: float) -> list[_WebEnd]:
                     landing(arm, others, thickness),
                 )
             )
+            reached.append((arm, others))
+    settled = side_by_side(
+        [(e.owner, arm, e.landing) for e, (arm, _) in zip(out, reached, strict=True)],
+        [web.flat for web in webs],
+    )
+    for i, (arm, others) in enumerate(reached):
+        beside = {n for n in settled[i] if not on(out[i].at, webs[n])}
+        if beside:
+            others = [(n, curves) for n, curves in others if n not in beside]
+            out[i] = replace(out[i], landing=landing(arm, others, thickness))
     return out
 
 
@@ -952,17 +969,6 @@ def _grown(band: _Band, seam: int, far: int, sweep: Vector, *, to_next: bool) ->
     slab.far_ends = [swept(band.outline[far])]
     slab.extended = [(slab.drawn[0], band.outline[seam])]
     return slab
-
-
-def _tools_from(
-    at: Vector, slabs: Sequence[Slab], bounds: Sequence[Bnd_Box], skip: set[int]
-) -> list[tuple[TopoDS_Shape, Bnd_Box]]:
-    """Every web but those in *skip*, nearest to *at* first."""
-    here = Bnd_Box(gp_Pnt(at.X, at.Y, at.Z), gp_Pnt(at.X, at.Y, at.Z))
-    away: list[tuple[float, int]] = [
-        (float(bounds[i].Distance(here)), i) for i in range(len(slabs)) if i not in skip
-    ]
-    return [(slabs[i].solid, bounds[i]) for _, i in sorted(away)]
 
 
 def _land(
@@ -1230,6 +1236,12 @@ def _build_normal(
     if to_next and any(clear):
         raise RibError("rib_misses_body", say.MISSES)
 
+    def lessen(number: int, gone: Sequence[Solid]) -> None:
+        """Take from a web as drawn what it does not have when built."""
+        cut = cut_slab(whole[number].solid, [solid.wrapped for solid in gone])
+        whole[number] = replace(whole[number], solid=cut.maker.Shape())
+        bounds[number] = bounds_of(whole[number].solid)
+
     # The ends that run on to a wall, and what comes out behind it.
     grown: list[tuple[_WebEnd, Slab, Growth]] = []
     strays: list[tuple[int, int]] = []
@@ -1255,15 +1267,18 @@ def _build_normal(
         gone = {i for n, i in strays if n == number}
         pieces[number].keep -= gone
         # Nor does another web's end stop at them.
-        cut = cut_slab(
-            whole[number].solid,
-            [pieces[number].cut.solids[i].wrapped for i in sorted(gone)],
-        )
-        whole[number] = replace(whole[number], solid=cut.maker.Shape())
-        bounds[number] = bounds_of(whole[number].solid)
+        lessen(number, [pieces[number].cut.solids[i] for i in sorted(gone)])
         for end, _, growth in grown:
             if end.owner == number:
                 growth.carry_on(pieces[number].kept())
+
+    # A web that lands on another has none of its square end beyond that one, so
+    # nothing stops there either.
+    landed = [(end.owner, end.landing) for end in ends if end.landing is not None]
+    beyond = [(n, past_landing(on, whole, whole[n], slabs[n])) for n, on in landed]
+    for number, past in beyond:
+        if past:
+            lessen(number, past)
 
     # A line that runs past the body is told so before anything is said of
     # leaks: its web leaks as well.
@@ -1272,7 +1287,7 @@ def _build_normal(
         skip = {end.owner} | {
             e.owner for e in ends if e.landing and end.owner in e.landing.webs
         }
-        growth.cut_near(_tools_from(end.at, whole, bounds, skip))
+        growth.cut_near(tools_from(end.at, whole, bounds, skip))
         if growth.runs_past():
             if clear[end.owner] and growth.untouched:
                 raise RibError("rib_misses_body", say.MISSES)
@@ -1300,14 +1315,14 @@ def _build_normal(
     for end in ends:
         if end.landing is None:
             continue
-        landed = [webs[n].piece.edge for n in end.landing.webs]
+        onto_edges = [webs[n].piece.edge for n in end.landing.webs]
         tools = [whole[n].solid for n in end.landing.webs]
         tools += [
             slab.solid
             for slab, mitre in zip(whole[len(webs) :], mitres, strict=True)
             if any(
                 e.distance_to(Vertex(*mitre.corner)) <= PROFILE_WIRE_TOLERANCE
-                for e in landed
+                for e in onto_edges
             )
         ]
         tools += [part for n in end.landing.webs for part in run_ons.get(n, [])]

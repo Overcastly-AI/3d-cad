@@ -4827,7 +4827,10 @@ Code: `geometry.kernel.rib`.
   of the web it lands on and grown again to its near face
   (`geometry.kernel.web_joints` finds how far back, by sampling; the kernel
   does the trimming). When two ends lie in each other's webs, the one drawn on
-  the other's line lands and the other runs on. A one-sided corner that turns
+  the other's line lands and the other runs on. Lines that both END on a third
+  (tips in its metal) stop there, not at each other's square end as drawn, and
+  that end's part beyond the third stops nothing: it left an open notch between
+  staggered arms, or refused them as too short. A one-sided corner that turns
   by more than a right angle toward its thickness ends along the other line.
   An end on or in a WALL already in the body (a divider, a boss, an earlier
   web) is the same case with no curve to consult: the run-on fills the short

@@ -283,6 +283,67 @@ def test_a_corner_on_a_wall_joins_it(kind: str, seed: int, tmp_path: Path) -> No
     _run(_corner_case(kind, random.Random(f"{kind}{seed}")), tmp_path / "part.step")
 
 
+def _double_tee(
+    stagger: float,
+    tilts: tuple[float, float],
+    side: str,
+    t: float,
+    draft: float = 0.0,
+    short: float = 0.0,
+) -> Case:
+    """A stem at x = 50 with an arm on either side, *stagger* apart along it and
+    each tilted from square. Both stop at the stem's near face, so the area is
+    the stem's and each arm's own. The right arm is drawn *short* of the line."""
+    arms = [
+        (_go((50.0, 30.0), 180 + tilts[0], 17), (50.0, 30.0)),
+        (
+            _go((50.0, 30.0 + stagger), tilts[1], short),
+            _go((50.0, 30.0 + stagger), tilts[1], 17),
+        ),
+    ]
+    clear = (arms[0][0], arms[1][1])
+    left, right = _reach(side, t)
+    middle = (50.0 - (left - right) / 2, 30.0)
+
+    def section(e: float) -> float:
+        walls = [*OUTSIDE, _plate(middle, 90, t + 2 * e)]
+        return 56 * (t + 2 * e) + sum(
+            _area(_taken(arm), side, t, at, walls, e)
+            for arm, at in zip(arms, clear, strict=True)
+        )
+
+    lines: list[Line] = [((50, 12), (50, 48)), *arms]
+    return _tray(), lines, side, t, _mean(section, draft), set()
+
+
+@pytest.mark.parametrize(
+    ("stagger", "tilts", "side", "t", "short"),
+    [
+        (1.0, (-45.0, 0.0), "one_side", 2.0, 0.0),  # 1.5 mm^2 was missing
+        (-0.5, (0.0, 0.0), "one_side", 2.0, 0.0),  # was refused as too short
+        (1.0, (0.0, 40.0), "other_side", 2.0, 0.0),
+        (0.6, (30.0, -30.0), "symmetric", 4.0, 0.0),
+        (2.0, (-50.0, 10.0), "one_side", 2.0, 1.5),  # stops at the stem, not at
+        (1.5, (50.0, 0.0), "other_side", 2.0, 1.5),  # the other arm's end
+    ],
+)
+def test_arms_on_both_sides_stop_at_the_stem(
+    stagger: float, tilts: tuple[float, float], side: str, t: float, short: float
+) -> None:
+    for draft in (0.0, 5.0):
+        case = _double_tee(stagger, tilts, side, t, draft, short)
+        assert _run(case, None, draft) == "exact"
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_random_arms_on_both_sides_of_a_stem(seed: int, tmp_path: Path) -> None:
+    rng = random.Random(f"tee{seed}")
+    side, t = rng.choice(SIDES), rng.choice([1.0, 2.0, 4.0])
+    tilts = (rng.uniform(-45, 45), rng.uniform(-45, 45))
+    case = _double_tee(rng.uniform(-3, 3) * t, tilts, side, t)
+    assert _run(case, tmp_path / "part.step") == "exact"
+
+
 # --- the review's own cases -------------------------------------------------
 
 
