@@ -705,6 +705,7 @@ export function DrawingPage() {
                 projections={requestedViews}
                 viewKeys={viewKeys}
                 busy={sectionLineBusy}
+                dimensions={dimensions}
                 onDeleteSection={handleDeleteSection}
                 resultByProjection={resultByProjection}
                 composedByProjection={composedByProjection}

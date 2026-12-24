@@ -47,10 +47,13 @@ export function ViewsPanel({
   resultByProjection,
   composedByProjection,
   busy,
+  dimensions,
   onDeleteSection,
 }: {
   projecting: boolean;
   busy: boolean;
+  /** The sheet's dimensions: those on a section are deleted with it. */
+  dimensions: readonly DimensionResponse[];
   /** Take a section off the sheet; a section's `viewKey` is its view id. */
   onDeleteSection: (viewId: string) => void;
   projections: readonly ViewProjection[];
@@ -67,6 +70,7 @@ export function ViewsPanel({
    */
   composedByProjection: ReadonlyMap<string, ComposedView>;
 }) {
+  const [deleting, setDeleting] = useState<string | null>(null);
   const flatPattern = projections.includes("flat_pattern");
   const bendCount =
     resultByProjection.get("flat_pattern")?.bend_table?.length ?? 0;
@@ -99,6 +103,43 @@ export function ViewsPanel({
           // Prefer the evaluated reading (it exists the moment the projection
           // lands, before the compose returns); fall back to what was placed.
           const count = result?.edges?.length ?? placed?.edges?.length ?? 0;
+          const attached = dimensions.filter((d) => d.view_id === key).length;
+          if (projection === "section" && deleting === key && attached > 0) {
+            return (
+              <li
+                key={key}
+                className="flex flex-col gap-2 px-3 py-2"
+                data-testid="section-delete-confirm"
+              >
+                <span className="font-body text-xs text-mist">
+                  {`Delete ${placed?.label ?? "the section"} and its ${
+                    attached === 1 ? "dimension" : `${attached} dimensions`
+                  }?`}
+                </span>
+                <span className="flex gap-2">
+                  <Button
+                    type="button"
+                    autoFocus
+                    disabled={busy}
+                    data-testid="section-delete-ok"
+                    onClick={() => {
+                      setDeleting(null);
+                      onDeleteSection(key);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setDeleting(null)}
+                  >
+                    Cancel
+                  </Button>
+                </span>
+              </li>
+            );
+          }
           return (
             <li
               key={key}
@@ -119,7 +160,9 @@ export function ViewsPanel({
                   disabled={busy}
                   data-testid="section-delete"
                   aria-label={`Delete ${placed?.label ?? "the section view"}`}
-                  onClick={() => onDeleteSection(key)}
+                  onClick={() =>
+                    attached > 0 ? setDeleting(key) : onDeleteSection(key)
+                  }
                   className="mr-2 shrink-0 rounded-sm px-1.5 py-0.5 font-display text-2xs uppercase tracking-[0.14em] text-gauge transition-colors duration-fast hover:text-flag focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40"
                 >
                   Delete
