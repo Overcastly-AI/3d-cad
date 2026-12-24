@@ -1015,12 +1015,15 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.
 - WRONG-CAUSE-SPLIT: a cut that leaves the body in pieces is blamed on its profile when a corner of it also touches its own edge off the body (whats_wrong.py `boolean_failed`); keep the "in N pieces" message there.
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
-- FASTENER-RESIZE: a placed fastener's size or length changes only by deleting it and inserting another; Toolbox edits it in place.
-- FASTENER-STACKS: a screw, washer and nut are three inserts; Smart Fasteners adds the washer and nut in one.
-- FASTENER-RANGE: metric coarse M3 to M12 only; no fine or inch threads, countersunk, button or set screws, or partly threaded bolts (ISO 4014).
+- FASTENER-LENGTH-FOLLOW: a placed screw's length stays when its plates get thicker; one that no longer reaches through its nut is flagged in the component list and parts list, but a screw in a tapped hole that loses engagement or bottoms out is not, nor is a stack inside a sub-assembly. Without a shared stack, a nut more than 3 thread diameters past a screw's tip is taken to be something else's and not flagged; nor is a screw or nut placed by hand with no mate. A recessed hole made wider leaves a countersunk head at its old height until it is edited.
+- FASTENER-EDIT-UNEVEN: "Every hole like it" warns of holes whose parts differ when inserting; editing a stack that a pattern repeats does not check the copies' holes.
+- FASTENER-EDIT-MATES: changing a fastener's type can break a mate the user made to its head; the preview shows the fastener but names the broken mate only after OK.
+- FASTENER-EDIT-LINKS: a part sketched in context from a fastener's edges is not re-linked when that fastener changes size.
+- FASTENER-CSK-WIDE: a 90 degree head in a wider-angled countersink (120) is seated by the outer rim, so it overlaps the plate; the dialog says the angles differ and Clash lists it.
+- ASM-SECTION: an assembly has no section view; to look inside a bolted joint, import its STEP into a part.
+- FASTENER-RANGE: metric coarse M3 to M12 only; no fine or inch threads, button or set screws, or partly threaded bolts (ISO 4014).
 - FASTENER-MODELLED-CLASH: a threaded rod modelled by hand under a library nut lists as a clash, since it can't be told from a dowel.
 - FASTENER-CALLOUT-SIZE: a hole's callout is matched by diameter within its part, so a plain hole of the same diameter as a tapped one beside it counts as tapped.
-- FASTENER-CSK-RIM: picking a countersunk or chamfered hole's outer rim reads that rim's diameter, not the bore's; pick the bore's edge or choose the size.
 - SKETCH-OVERDEFINE-LARGE: in a sketch of 50 or more entities, a conflict is named only when its dimensions sit within about 48 entities of the one added; a longer closed chain gets the general message.
 - SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric on one line, where one repeats the other, is not reported as over-defined.
 - SKETCH-LARGE-SOLVE: a 600-line fully dimensioned sketch takes about 86 s to rebuild on a busy machine, nearly all of it the solve; the gateway gives up at 90 s.
