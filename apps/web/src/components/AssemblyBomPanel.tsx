@@ -23,6 +23,7 @@ import { useState } from "react";
 
 import type { AssemblyBomResponse, BomLine, RefDocumentKind } from "../api/bom";
 import { formatCount } from "../lib/format";
+import { ShortScrewNote } from "./ShortScrewNote";
 
 export interface AssemblyBomPanelProps {
   bom: AssemblyBomResponse | undefined;
@@ -34,6 +35,8 @@ export interface AssemblyBomPanelProps {
    * body of theirs is drawn or exported (BIKE2-FAILED-PART-KILLS-PICKS).
    */
   failedDocumentIds?: ReadonlySet<string>;
+  /** Screws too short for their nut, by library part: how far (mm). */
+  shortDocumentIds?: ReadonlyMap<string, number>;
 }
 
 type BomView = "top" | "indented" | "parts";
@@ -109,6 +112,7 @@ export function AssemblyBomPanel({
   loading,
   error,
   failedDocumentIds,
+  shortDocumentIds,
 }: AssemblyBomPanelProps) {
   const [view, setView] = useState<BomView>("top");
   const rows = rowsOf(bom, view);
@@ -239,6 +243,11 @@ export function AssemblyBomPanel({
                             </span>
                           ) : null}
                         </span>
+                        <ShortScrewNote
+                          missing={shortDocumentIds?.get(line.ref_document_id)}
+                          where="parts-list"
+                          testId="bom-short"
+                        />
                       </td>
                       <td
                         data-testid="bom-quantity"

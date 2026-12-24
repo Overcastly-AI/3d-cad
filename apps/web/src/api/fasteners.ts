@@ -13,7 +13,11 @@ export type FastenerSpec = components["schemas"]["FastenerSpec"];
 export type FastenerKind = FastenerSpec["kind"];
 export type FastenerSize = FastenerSpec["size"];
 export type FastenerPreview = components["schemas"]["FastenerPreview"];
+export type FastenerStack = components["schemas"]["FastenerStack"];
+export type FastenerMember = components["schemas"]["FastenerMember"];
+export type FastenerRole = FastenerMember["role"];
 export type FastenerHole = components["schemas"]["FastenerHole"];
+export type FastenerEditBody = components["schemas"]["FastenerEdit"];
 export type FastenerInsertResponse =
   components["schemas"]["FastenerInsertResponse"];
 
@@ -47,6 +51,7 @@ export async function previewFastener(
 export async function insertFasteners(
   assemblyId: string,
   fastener: FastenerSpec,
+  stack: FastenerStack | null,
   holes: FastenerHole[],
   expectedVersion: number,
   client: GatewayClient = gatewayClient,
@@ -55,12 +60,48 @@ export async function insertFasteners(
     "/api/v1/assemblies/{assembly_id}/fasteners",
     {
       params: { path: { assembly_id: assemblyId } },
-      body: { expected_version: expectedVersion, fastener, holes },
+      body: { expected_version: expectedVersion, fastener, stack, holes },
     },
   );
   if (error !== undefined) {
     throw new Error(
       envelopeMessage(error, "The fasteners could not be inserted."),
+    );
+  }
+  return data;
+}
+
+/** Change placed fasteners in place (one write, one undo step). */
+export async function editFasteners(
+  assemblyId: string,
+  body: FastenerEditBody,
+  client: GatewayClient = gatewayClient,
+): Promise<components["schemas"]["FastenerEditResponse"]> {
+  const { data, error } = await client.PATCH(
+    "/api/v1/assemblies/{assembly_id}/fasteners",
+    { params: { path: { assembly_id: assemblyId } }, body },
+  );
+  if (error !== undefined) {
+    throw new Error(
+      envelopeMessage(error, "The fastener could not be changed."),
+    );
+  }
+  return data;
+}
+
+/** The assembly as that edit would leave it, to solve. Nothing is stored. */
+export async function previewFastenerEdit(
+  assemblyId: string,
+  body: FastenerEditBody,
+  client: GatewayClient = gatewayClient,
+): Promise<components["schemas"]["FastenerEditPreview"]> {
+  const { data, error } = await client.POST(
+    "/api/v1/assemblies/{assembly_id}/fasteners/edit-preview",
+    { params: { path: { assembly_id: assemblyId } }, body },
+  );
+  if (error !== undefined) {
+    throw new Error(
+      envelopeMessage(error, "The change could not be previewed."),
     );
   }
   return data;

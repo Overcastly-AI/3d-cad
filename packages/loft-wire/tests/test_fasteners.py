@@ -8,6 +8,7 @@ import math
 
 import pytest
 from loft_wire.fasteners import (
+    COUNTERSUNK,
     HEX_BOLT,
     HEX_NUT,
     PLAIN_WASHER,
@@ -16,11 +17,13 @@ from loft_wire.fasteners import (
     FastenerKind,
     FastenerSize,
     FastenerSpec,
+    countersunk_stand_off,
     designation,
     fastener_catalog,
     fastener_info,
     fastener_inputs,
     fastener_thread,
+    head_width,
     spec_of_inputs,
     standard_lengths,
 )
@@ -43,6 +46,49 @@ def test_iso_4762() -> None:
     ]
     # The head is as tall as the thread is wide, at every size.
     assert all(q.k == THREADS[size].d for size, q in SOCKET_HEAD.items())
+
+
+def test_iso_10642() -> None:
+    assert list(COUNTERSUNK) == list(SIZES)
+    rows = [(q.dk, q.dk_min, q.k, q.s, q.t, q.b) for q in COUNTERSUNK.values()]
+    assert rows == [
+        (6.72, 5.54, 1.86, 2, 1.1, 18),
+        (8.96, 7.53, 2.48, 2.5, 1.5, 20),
+        (11.2, 9.43, 3.1, 3, 1.9, 22),
+        (13.44, 11.34, 3.72, 4, 2.2, 24),
+        (17.92, 15.24, 4.96, 5, 3, 28),
+        (22.4, 19.22, 6.2, 6, 3.6, 32),
+        (26.88, 23.12, 7.44, 8, 4.3, 36),
+    ]
+    for size, q in COUNTERSUNK.items():
+        d, pitch = THREADS[size].d, THREADS[size].pitch
+        # The table is one 90 degree cone from dk down to the thread, and dk is
+        # 2.24 d throughout.
+        assert q.k == pytest.approx((q.dk - d) / 2, abs=1e-9)
+        assert q.dk == pytest.approx(2.24 * d, abs=1e-9)
+        # Threaded to the head up to the last length with no plain shank:
+        # ls = l - b - 5P is listed from the next one.
+        listed = standard_lengths("countersunk_screw", size)
+        plain = next(n for n in listed if n > q.full_thread_to)
+        assert plain - q.b - 5 * pitch > 0
+        assert q.full_thread_to - q.b - 5 * pitch < plain - q.b - 5 * pitch
+
+
+def test_a_countersunk_head_rests_on_its_cone() -> None:
+    # Flush where the countersink is as wide as the head; 45 degree walls, so
+    # half of any difference in diameter shows as height.
+    assert countersunk_stand_off("m6", 13.44) == pytest.approx(0, abs=1e-12)
+    assert countersunk_stand_off("m6", 12.44) == pytest.approx(0.5, abs=1e-12)
+    assert countersunk_stand_off("m6", 14.44) == pytest.approx(-0.5, abs=1e-12)
+
+
+def test_the_recess_each_head_needs() -> None:
+    assert head_width("socket_head_cap_screw", "m6") == 10
+    assert head_width("countersunk_screw", "m6") == 13.44
+    assert head_width("plain_washer", "m6") == 12
+    # Across the corners of a 10 mm hexagon.
+    assert head_width("hex_bolt", "m6") == pytest.approx(11.547, abs=1e-3)
+    assert head_width("hex_nut", "m6") == head_width("hex_bolt", "m6")
 
 
 def test_iso_4017_and_4032() -> None:
@@ -115,6 +161,10 @@ def test_threads_agree_with_their_own_geometry() -> None:
             [(5, 30), (6, 40), (8, 50), (10, 60), (12, 80), (16, 100), (20, 120)],
         ),
         (
+            "countersunk_screw",
+            [(8, 30), (8, 40), (8, 50), (8, 60), (10, 80), (12, 100), (20, 100)],
+        ),
+        (
             "hex_bolt",
             [(6, 30), (8, 40), (10, 50), (12, 60), (16, 80), (20, 100), (25, 120)],
         ),
@@ -179,6 +229,7 @@ def test_the_catalogue_lists_everything_once() -> None:
     catalog = fastener_catalog()
     assert [t.standard for t in catalog.types] == [
         "ISO 4762",
+        "ISO 10642",
         "ISO 4017",
         "ISO 4032",
         "ISO 7089",

@@ -86,6 +86,8 @@ export interface AssemblyInspectorPanelProps {
   exportGate?: AssemblyExportGate;
   /** Parts inside sub-assemblies, by occurrence id (clash names). */
   nested?: ReadonlyMap<string, NestedPart>;
+  /** Screws too short for their nut, by library part: the BOM says so. */
+  shortDocumentIds?: ReadonlyMap<string, number>;
   /** Part documents that failed to build: the BOM flags their lines. */
   failedDocumentIds?: ReadonlySet<string>;
   /** The assembly, for its cut list (all levels, times quantity). */
@@ -138,6 +140,7 @@ export function AssemblyInspectorPanel({
   exportGate,
   nested,
   failedDocumentIds,
+  shortDocumentIds,
   assemblyId,
   cutListRevision,
 }: AssemblyInspectorPanelProps) {
@@ -166,6 +169,7 @@ export function AssemblyInspectorPanel({
           loading={bomLoading}
           error={bomError}
           failedDocumentIds={failedDocumentIds}
+          shortDocumentIds={shortDocumentIds}
         />
       ) : view === "cut" ? (
         <CutListPanel

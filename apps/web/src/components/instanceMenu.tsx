@@ -11,6 +11,7 @@ import {
   DuplicateIcon,
   EyeIcon,
   EyeOffIcon,
+  FastenerIcon,
   FixedIcon,
   formatChord,
   IsolateIcon,
@@ -56,6 +57,8 @@ export interface InstanceMenuActions {
    * a part, not a sub-assembly (open that to edit its parts).
    */
   editInPlace?: () => void;
+  /** Another size, length or type for a library fastener. */
+  editFastener?: () => void;
 }
 
 const WAITING = "Waiting for the current edit…";
@@ -102,7 +105,23 @@ export function instanceMenuSections(
     {
       key: "edit",
       items: [
-        ...(instance.ref_document_kind === "part" && actions.editInPlace
+        ...(actions.editFastener
+          ? [
+              {
+                key: "edit-fastener",
+                label: "Edit fastener",
+                icon: <FastenerIcon />,
+                disabled: state.busy,
+                disabledReason: WAITING,
+                onSelect: actions.editFastener,
+                "data-testid": "instance-ctx-edit-fastener",
+              },
+            ]
+          : []),
+        // A library fastener's own part is read-only.
+        ...(instance.ref_document_kind === "part" &&
+        actions.editInPlace &&
+        !actions.editFastener
           ? [
               {
                 key: "edit-in-place",

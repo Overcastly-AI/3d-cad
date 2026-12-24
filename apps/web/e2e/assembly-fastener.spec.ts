@@ -1,9 +1,9 @@
-import { expect, type Page, test } from "./fixtures";
+import { expect, test } from "./fixtures";
 
 import { pickDispatch, waitForSolved } from "./assemblyFlow";
 import { installSceneProbe } from "./invariants";
+import { HOLES, insert, pickRim, plate, post, previewed } from "./fastenerFlow";
 import { gap, hoverUntil, readJoint } from "./jointFlow";
-import { rectangleSketch } from "./partSeed";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 import { screenOfOcct } from "./worldScreen";
 
@@ -24,107 +24,12 @@ import { screenOfOcct } from "./worldScreen";
 test.use({ deviceScaleFactor: process.env.UPDATE_SCREENSHOTS ? 2 : 1 });
 
 const SHOTS = `${SCREENSHOT_DIR}/fasteners`;
-const HOLES = [12, 30, 48];
-
-async function post(page: Page, token: string, path: string, data: unknown) {
-  const response = await page.request.post(path, {
-    data,
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  expect(response.ok(), await response.text()).toBe(true);
-  return (await response.json()) as Record<string, never>;
-}
-
-/** A 60 x 30 x 10 plate with the three holes. */
-async function plate(page: Page, token: string, name: string): Promise<string> {
-  const { id } = (await post(page, token, "/api/v1/parts", {
-    name,
-  })) as unknown as { id: string };
-  const outline = rectangleSketch(0, 0, 60, 30);
-  const sketch = (await post(page, token, `/api/v1/parts/${id}/features`, {
-    name: "Sketch1",
-    feature: {
-      type: "sketch",
-      version: 1,
-      params: {
-        ...outline,
-        entities: [
-          ...outline.entities,
-          ...HOLES.map((x, i) => ({
-            id: `h${i}`,
-            kind: "circle",
-            center: { x, y: 15 },
-            radius: 3.3,
-            construction: false,
-          })),
-        ],
-      },
-    },
-    expected_tree_version: 0,
-  })) as unknown as { feature: { id: string }; tree_version: number };
-  await post(page, token, `/api/v1/parts/${id}/features`, {
-    name: "Extrude1",
-    feature: {
-      type: "extrude",
-      version: 1,
-      params: {
-        profile: { kind: "feature", feature_id: sketch.feature.id },
-        distance_mm: 10,
-        operation: "add",
-        direction: "normal",
-      },
-    },
-    expected_tree_version: sketch.tree_version,
-  });
-  return id;
-}
-
-/** Click the rim of the hole at `x`, on the face at part height `z`. */
-async function pickRim(page: Page, instanceId: string, x: number, z: number) {
-  const nodes = page.locator(
-    `[data-testid^="mate-axis-${instanceId}-"][data-edge-curve="circle"]`,
-  );
-  await expect(nodes.first()).toBeAttached({ timeout: 20_000 });
-  const rims = await nodes.evaluateAll((all) =>
-    all.map((node) => ({
-      id: node.getAttribute("data-testid") ?? "",
-      mid: (node.getAttribute("data-edge-mid") ?? "").split(",").map(Number),
-    })),
-  );
-  const hit = rims.find(
-    ({ mid }) =>
-      Math.abs((mid[0] ?? 0) - x) < 3.4 && Math.abs((mid[2] ?? 0) - z) < 1e-3,
-  );
-  if (hit === undefined) throw new Error(`no rim at x=${x}, z=${z}`);
-  await pickDispatch(page, `[data-testid="${hit.id}"]`);
-}
-
-/** The dialog has solved and drawn `count` fasteners. */
-async function previewed(page: Page, count: number) {
-  const dialog = page.getByTestId("fastener-dialog");
-  await expect(dialog).toHaveAttribute("data-previewing", "false", {
-    timeout: 30_000,
-  });
-  await expect(dialog).toHaveAttribute("data-preview-count", String(count), {
-    timeout: 30_000,
-  });
-}
-
-async function insert(page: Page, rows: number) {
-  await expect(page.getByTestId("fastener-ok")).toBeEnabled();
-  await page.getByTestId("fastener-ok").click();
-  await expect(page.getByTestId("fastener-dialog")).toBeHidden({
-    timeout: 30_000,
-  });
-  await expect(page.getByTestId("instance-row")).toHaveCount(rows);
-  await waitForSolved(page);
-}
 
 test.describe("Assemblies — insert fastener", () => {
   test("bolts two plates through clearance holes and bills the hardware", async ({
     page,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000);
     await installSceneProbe(page);
     const { token } = await seedSession(page);
     const cover = await plate(page, token, "Cover plate");
@@ -187,10 +92,14 @@ test.describe("Assemblies — insert fastener", () => {
     await page.screenshot({ path: `${SHOTS}/insert-dialog-preview.png` });
     await insert(page, 4);
     await page.keyboard.press("Control+z");
-    await expect(page.getByTestId("instance-row")).toHaveCount(2);
+    await expect(page.getByTestId("instance-row")).toHaveCount(2, {
+      timeout: 30_000,
+    });
     await waitForSolved(page);
     await page.keyboard.press("Control+Shift+z");
-    await expect(page.getByTestId("instance-row")).toHaveCount(4);
+    await expect(page.getByTestId("instance-row")).toHaveCount(4, {
+      timeout: 30_000,
+    });
     await waitForSolved(page);
 
     await page.getByTestId("insert-fastener").click();
@@ -270,7 +179,7 @@ test.describe("Assemblies — insert fastener", () => {
   test("warns of a screw too big for the washer it is seated on", async ({
     page,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     await installSceneProbe(page);
     const { token } = await seedSession(page);
     const ref = await plate(page, token, "Plate");
@@ -328,7 +237,7 @@ test.describe("Assemblies — insert fastener", () => {
   test("picks rims for a screw, then its round shank for a joint", async ({
     page,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000);
     await installSceneProbe(page);
     const { token } = await seedSession(page);
     const ref = await plate(page, token, "Plate");

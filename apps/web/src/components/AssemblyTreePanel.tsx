@@ -72,6 +72,7 @@ import {
 } from "../viewport/instanceVisibility";
 import type { SubFaultNote } from "../assembly/subFaults";
 import { FailedPartNotes } from "./FailedPartNote";
+import { ShortScrewNote } from "./ShortScrewNote";
 import { SubFaultNotes } from "./SubFaultNote";
 
 export interface AssemblyTreePanelProps {
@@ -118,6 +119,11 @@ export interface AssemblyTreePanelProps {
   ) => void;
   onSelectInstance: (instanceId: string) => void;
   onToggleGrounded: (instance: InstanceResponse) => void;
+  /** Library fasteners offer Edit: their size, length, type and washers. */
+  fastenerEditable?: (instance: InstanceResponse) => boolean;
+  onEditFastener?: (instance: InstanceResponse) => void;
+  /** Screws that end inside or before their nut, and by how much (mm). */
+  shortScrews?: ReadonlyMap<string, number>;
   onDeleteInstance: (instance: InstanceResponse) => void;
   onDeleteMate: (mate: MateResponse) => void;
   /** Re-open a joint's dialog (double-click or Enter on its row). */
@@ -192,6 +198,9 @@ export function AssemblyTreePanel({
   onInstanceContextMenu,
   onSelectInstance,
   onToggleGrounded,
+  fastenerEditable,
+  onEditFastener,
+  shortScrews,
   onDeleteInstance,
   onDeleteMate,
   onEditJoint,
@@ -348,20 +357,37 @@ export function AssemblyTreePanel({
                           Unverified
                         </span>
                       ) : null}
-                      <button
-                        type="button"
-                        onClick={() => onToggleGrounded(instance)}
-                        disabled={busy}
-                        aria-pressed={instance.grounded}
-                        data-testid={`instance-ground-${instance.id}`}
-                        className={`shrink-0 rounded-sm px-1 font-display text-2xs uppercase tracking-[0.14em] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-50 ${
-                          instance.grounded
-                            ? "text-brass"
-                            : "text-gauge hover:text-mist"
-                        }`}
-                      >
-                        {instance.grounded ? "Grounded" : "Ground"}
-                      </button>
+                      {fastenerEditable?.(instance) ? (
+                        <button
+                          type="button"
+                          onClick={() => onEditFastener?.(instance)}
+                          disabled={busy}
+                          aria-label={`Edit ${instance.name}`}
+                          data-testid={`instance-edit-fastener-${instance.id}`}
+                          className="shrink-0 rounded-sm px-1 font-display text-2xs uppercase tracking-[0.14em] text-gauge outline-none hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-50"
+                        >
+                          Edit
+                        </button>
+                      ) : null}
+                      {/* A seated fastener's size needs the room; Ground is on
+                          its right-click menu. */}
+                      {fastenerEditable?.(instance) &&
+                      !instance.grounded ? null : (
+                        <button
+                          type="button"
+                          onClick={() => onToggleGrounded(instance)}
+                          disabled={busy}
+                          aria-pressed={instance.grounded}
+                          data-testid={`instance-ground-${instance.id}`}
+                          className={`shrink-0 rounded-sm px-1 font-display text-2xs uppercase tracking-[0.14em] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-50 ${
+                            instance.grounded
+                              ? "text-brass"
+                              : "text-gauge hover:text-mist"
+                          }`}
+                        >
+                          {instance.grounded ? "Grounded" : "Ground"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onDeleteInstance(instance)}
@@ -373,6 +399,11 @@ export function AssemblyTreePanel({
                         Remove
                       </button>
                     </div>
+                    <ShortScrewNote
+                      missing={shortScrews?.get(instance.id)}
+                      where="tree"
+                      testId={`instance-short-${instance.id}`}
+                    />
                     <FailedPartNotes
                       componentId={instance.id}
                       failures={failedByComponent?.get(instance.id)}

@@ -22,6 +22,7 @@ import type {
   EvaluateAssemblyRequest,
   EvaluateAssemblyResult,
   InstanceResponse,
+  MateResponse,
 } from "../api/assemblies";
 import {
   createPattern,
@@ -33,6 +34,7 @@ import {
 import { PatternPanel } from "../components/PatternPanel";
 import { PatternTreeSection } from "../components/PatternTreeSection";
 import type { AssemblyCommand } from "./assemblyCommands";
+import { withWholeStacks } from "./fastenerStacks";
 import {
   buildPattern,
   formFromPattern,
@@ -62,6 +64,8 @@ export interface CopyToolInput {
 
 export interface UsePatternsInput extends CopyToolInput {
   patterns: readonly PatternResponse[];
+  /** The joints, which say what belongs to one bolted stack. */
+  mates: readonly MateResponse[];
   /** The stored assembly's evaluate request, and what it was built from. */
   evaluateRequest: EvaluateAssemblyRequest | null;
   worldKey: string;
@@ -101,6 +105,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
     assemblyId,
     docVersion,
     patterns,
+    mates,
     instances,
     evaluation,
     selectedInstanceId,
@@ -148,10 +153,12 @@ export function usePatterns(input: UsePatternsInput): Patterns {
       mode: "create",
       patternId: null,
       form: newPatternForm(
-        selectedInstanceId === null ? [] : [selectedInstanceId],
+        selectedInstanceId === null
+          ? []
+          : withWholeStacks(mates, [selectedInstanceId]),
       ),
     });
-  }, [selectedInstanceId]);
+  }, [selectedInstanceId, mates]);
 
   const openEdit = useCallback((pattern: PatternResponse) => {
     setError(null);
@@ -284,7 +291,12 @@ export function usePatterns(input: UsePatternsInput): Patterns {
           form={dialog.form}
           onChange={(form) => {
             setError(null);
-            setDialog({ ...dialog, form });
+            // Ticking a screw brings its washers and nut; any can be unticked.
+            const added = form.seeds.filter(
+              (id) => !dialog.form.seeds.includes(id),
+            );
+            const seeds = withWholeStacks(mates, form.seeds, added);
+            setDialog({ ...dialog, form: { ...form, seeds } });
           }}
           instances={instances}
           nameOf={input.nameOf}
