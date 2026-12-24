@@ -185,7 +185,7 @@ def test_the_order_of_drawing_does_not_change_random_pairs(seed: int) -> None:
     assert whole == pytest.approx([whole[0]] * 8, rel=1e-7)
 
 
-@pytest.mark.parametrize("order", itertools.permutations(range(3)))
+@pytest.mark.parametrize("order", list(itertools.permutations(range(3))))
 def test_the_order_of_drawing_does_not_change_three_ends(
     order: tuple[int, ...],
 ) -> None:
