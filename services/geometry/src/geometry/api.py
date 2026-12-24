@@ -611,13 +611,12 @@ def compose_sheet(request: ComposeDrawingRequest) -> ComposedSheet:
     contract); an ASSEMBLY compose projects the solved compound
     (``evaluate_assembly_drawing_views``) and folds its per-view results into the
     same envelope. Either way ``place_sheet`` consumes ONE result shape — an
-    assembly view is placed exactly as a part view. Assembly-view dimensioning is
-    out of v1, so an assembly compose places NO dimensions (the evaluation carries
-    none; passing the request's authored inputs would desynchronise the strict
-    input/measured pairing and 500 — never-500 posture instead: they are ignored).
+    assembly view is placed exactly as a part view. Dimensions are measured
+    and placed on either; one that cannot be is drawn as lost, never left out.
     """
     evaluation = compose_drawing_evaluation(request)
-    dimensions = request.dimensions if request.assembly is None else []
+    # With no body at all every view says so, and nothing was measured.
+    dimensions = request.dimensions if evaluation.part_error is None else []
     # Tapped-hole callouts are DERIVED from the part's feature params on every
     # compose (BACKLOG #50) — never stored, so a re-tapped hole cannot leave a stale
     # thread on the next print. An ASSEMBLY compose has no single feature tree (its

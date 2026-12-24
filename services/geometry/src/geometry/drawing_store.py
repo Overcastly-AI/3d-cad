@@ -52,7 +52,8 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: Part of every key: bump it when a serializer's output changes for an unchanged
 #: request, or a shared (S3) store keeps serving sheets drawn the old way.
 #: 2: errors never print, and a value no longer blanks the outline behind it.
-ARTIFACT_REVISION = 2
+#: 3: distances are measured in the view plane; no dimension is left out unsaid.
+ARTIFACT_REVISION = 3
 
 
 def drawing_artifact_key(request: ComposeDrawingRequest) -> str:

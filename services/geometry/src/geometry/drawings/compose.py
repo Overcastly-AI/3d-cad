@@ -584,7 +584,7 @@ def place_sheet(
                 sheet_w,
                 sheet_h,
                 flat_result,
-                [],
+                dims_by_view.get(FLAT_PATTERN_PROJECTION, []),
                 [],
                 pinned_at.get(FLAT_PATTERN_PROJECTION),
             )

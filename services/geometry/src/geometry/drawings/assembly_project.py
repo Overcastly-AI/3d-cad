@@ -36,24 +36,42 @@ byte-identical projected edges for the same request, in-process and across a res
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import replace
+from functools import partial
 from typing import cast
 
-from build123d import Compound
+from build123d import Compound, Edge
 from loft_wire.assemblies import InstanceEvaluationError
 from loft_wire.drawings import (
     ComposeDrawingRequest,
+    DrawingDimensionInput,
     DrawingViewResult,
     EvaluateAssemblyDrawingViewsRequest,
     EvaluateAssemblyDrawingViewsResult,
     EvaluateDrawingViewsResult,
+    MeasuredDimensionResult,
 )
 from loft_wire.features import FeatureError
 
-from geometry.assembly.evaluate import PlacedInstance, solve_assembly
+from geometry.assembly.evaluate import (
+    PlacedInstance,
+    SolvedAssembly,
+    solve_assembly,
+)
 from geometry.assembly.transform import Pose
-from geometry.drawings.evaluate import evaluate_drawing_views, projected_edge_dto
+from geometry.drawings.anchor import body_naming, index_of
+from geometry.drawings.evaluate import (
+    drawn_edges_by_view,
+    evaluate_drawing_views,
+    projected_edge_dto,
+)
+from geometry.drawings.face_identity import scoped
+from geometry.drawings.measure import measure_dimension_dto
 from geometry.drawings.project import ViewDirection, ViewProjectionError, project_view
+from geometry.drawings.section_refs import hole_rims
 from geometry.kernel import place_body
+from geometry.kernel.naming import FaceName
 from geometry.kernel.types import BodyShape
 
 #: The standard orthographic + isometric view directions an assembly view supports
@@ -90,12 +108,35 @@ def compose_assembly_body(placed: list[PlacedInstance]) -> BodyShape | None:
     one-instance assembly projects byte-identically to that part alone (the consistency
     contract). ``None`` when no instance produced a body (nothing to project).
     """
-    if not placed:
+    return _compose([_world_body(p) for p in placed])
+
+
+def _compose(bodies: list[BodyShape]) -> BodyShape | None:
+    if not bodies:
         return None
-    bodies = [_world_body(p) for p in placed]
     if len(bodies) == 1:
         return bodies[0]
     return Compound(children=bodies)
+
+
+def _occurrence_names(
+    placed: PlacedInstance, solved: SolvedAssembly, count: int
+) -> list[str | None]:
+    """The names of one placed part's faces, told apart from another occurrence's of
+    the same part (:func:`geometry.drawings.face_identity.scoped`)."""
+    names = solved.parts[placed.part_key].face_names()
+    if names is None or len(names) != count:
+        return [None] * count
+    who = placed.instance_id
+    return [
+        None
+        if name is None
+        else FaceName(
+            scoped(who, name),
+            frozenset(scoped(who, a) for a in getattr(name, "aliases", ())),
+        )
+        for name in names
+    ]
 
 
 def evaluate_assembly_drawing_views(
@@ -113,6 +154,14 @@ def evaluate_assembly_drawing_views(
     instance a whole-request ``assembly_error`` (empty ``views``). Deterministic
     (RESEARCH §9): byte-identical projected edges for the same request.
     """
+    return _project(request, ())[0]
+
+
+def _project(
+    request: EvaluateAssemblyDrawingViewsRequest,
+    dimensions: Sequence[DrawingDimensionInput],
+) -> tuple[EvaluateAssemblyDrawingViewsResult, list[MeasuredDimensionResult]]:
+    """The assembly's views, and *dimensions* measured on the same solved body."""
     solved = solve_assembly(request.assembly)
     scale_value = request.scale.numerator / request.scale.denominator
 
@@ -125,11 +174,12 @@ def evaluate_assembly_drawing_views(
         if occ.error is not None
     ]
 
-    body = compose_assembly_body(solved.placed)
+    parts = [_world_body(p) for p in solved.placed]
+    body = _compose(parts)
     if body is None:
         # No instance produced a body — nothing to project (the assembly analogue of
         # the part `part_error`). Per-instance reasons ride `instance_errors`.
-        return EvaluateAssemblyDrawingViewsResult(
+        empty = EvaluateAssemblyDrawingViewsResult(
             assembly_id=request.assembly.assembly_id,
             version=request.assembly.version,
             views=[],
@@ -145,7 +195,13 @@ def evaluate_assembly_drawing_views(
                 ),
             ),
         )
+        return empty, []
 
+    names: list[str | None] = []
+    for placed, part in zip(solved.placed, parts, strict=True):
+        names += _occurrence_names(placed, solved, len(part.faces()))
+    naming = body_naming(body, names)
+    rims = hole_rims(body)
     views: list[DrawingViewResult] = []
     for view in request.views:
         if view not in _STANDARD_VIEWS:
@@ -170,7 +226,10 @@ def evaluate_assembly_drawing_views(
             continue
         try:
             projection = project_view(
-                body, cast(ViewDirection, view), scale=scale_value
+                body,
+                cast(ViewDirection, view),
+                scale=scale_value,
+                edge_signatures=naming.signatures,
             )
         except ViewProjectionError as exc:
             views.append(
@@ -186,12 +245,12 @@ def evaluate_assembly_drawing_views(
             DrawingViewResult(
                 view=view,
                 scale=request.scale,
-                edges=[projected_edge_dto(e) for e in projection.edges],
+                edges=[projected_edge_dto(e, rims) for e in projection.edges],
                 error=None,
             )
         )
 
-    return EvaluateAssemblyDrawingViewsResult(
+    result = EvaluateAssemblyDrawingViewsResult(
         assembly_id=request.assembly.assembly_id,
         version=request.assembly.version,
         views=views,
@@ -201,6 +260,27 @@ def evaluate_assembly_drawing_views(
         mate_errors=solved.mate_errors,
         assembly_error=None,
     )
+    drawn = drawn_edges_by_view(views)
+    return result, [
+        MeasuredDimensionResult(
+            id=item.id,
+            view=item.view,
+            measured=measure_dimension_dto(
+                body,
+                item.dimension,
+                item.view,
+                drawn.get(item.view, ()),
+                replace(naming, part_of=partial(_owner, parts)),
+            ),
+        )
+        for item in dimensions
+    ]
+
+
+def _owner(parts: Sequence[BodyShape], edge: Edge) -> BodyShape | None:
+    """The placed part *edge* belongs to: a hole is called out off its own part, never
+    counted together with another part's."""
+    return next((part for part in parts if index_of(part, edge) >= 0), None)
 
 
 def compose_drawing_evaluation(
@@ -223,9 +303,10 @@ def compose_drawing_evaluation(
       :class:`DrawingViewResult` shape, so a placed assembly view IS a placed part
       view to the composer), ``assembly_error`` rides the ``part_error`` channel
       (NO instance produced a body → every placed view a typed VIEW-FAILED
-      placeholder inside a 200), and ``dimensions`` stay empty (assembly-view
-      dimensioning is out of v1). ``part_id`` / ``tree_version`` echo the request's
-      inherited part fields (documents fills them with the assembly's id/version;
+      placeholder inside a 200), and ``dimensions`` are measured on the same solved
+      body (one that cannot be is that dimension's typed error). ``part_id`` /
+      ``tree_version`` echo the request's inherited part fields (documents
+      fills them with the assembly's id/version;
       the composer never reads them). The richer solve context
       (``instance_errors`` / ``mate_errors`` / ``status``) has no envelope slot
       here — a bad instance is DROPPED from the projection by
@@ -237,17 +318,18 @@ def compose_drawing_evaluation(
     """
     if request.assembly is None:
         return evaluate_drawing_views(request)
-    assembly_result = evaluate_assembly_drawing_views(
+    assembly_result, dimensions = _project(
         EvaluateAssemblyDrawingViewsRequest(
             assembly=request.assembly,
             views=request.views,
             scale=request.scale,
-        )
+        ),
+        request.dimensions,
     )
     return EvaluateDrawingViewsResult(
         part_id=request.part_id,
         tree_version=request.tree_version,
         views=assembly_result.views,
-        dimensions=[],
+        dimensions=dimensions,
         part_error=assembly_result.assembly_error,
     )
