@@ -738,8 +738,11 @@ class PluginManifest(BaseModel):
     version: SemVer = Field(description="Released version, MAJOR.MINOR.PATCH.")
     title: Label = Field(description="Toolbar and tree title, e.g. 'Twisted prism'.")
     description: Description = Field(description="One-line help for the tool.")
-    group: Literal["build"] = Field(
-        default="build", description="Toolbar group the tool sits in."
+    group: Literal["build", "fastener"] = Field(
+        default="build",
+        description="Where the tool is offered: `build` in a part's Build "
+        "toolbar, `fastener` in an assembly's Insert fastener only "
+        "(FASTENER-LIBRARY).",
     )
     inputs: list[PluginInput] = Field(min_length=1, max_length=MAX_PLUGIN_INPUTS)
     members: list[PluginMemberRole] = Field(

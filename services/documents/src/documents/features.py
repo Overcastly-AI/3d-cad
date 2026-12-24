@@ -88,6 +88,7 @@ from documents.custom_features import (
     updated_envelope,
 )
 from documents.expansion import check_budget, check_deadline, deadline, off_loop
+from documents.fastener_rows import fastener_of
 from documents.feature_expressions import (
     enter_units,
     evaluation_features,
@@ -374,6 +375,7 @@ def _tree_of(
         ],
         can_undo=can_undo,
         can_redo=can_redo,
+        fastener=fastener_of(features),
     )
 
 

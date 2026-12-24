@@ -24,6 +24,12 @@ Pipeline (reusing the shipped solve VERBATIM):
    clash for inspection — never silently dropped — and the failure is logged with
    both instance ids.
 
+**Threaded engagements** (ASM-FASTENER-CLASH). Threads are cosmetic, so a
+library screw in its tapped hole or nut always overlaps it by the thread's
+depth. Such a pair is reported in ``engagements`` instead of ``clashes``, and
+only when the overlap is nothing but that (:mod:`geometry.assembly.engagement`):
+a fastener that hits anything else is a clash like any other part.
+
 **Cost — accepted v1 bound.** The scan is O(N²) in the number of bodied
 instances (every unordered pair booleaned). That is the deliberate v1 bound: it
 is exact and simple, and an assembly's bodied-instance count is small in
@@ -51,6 +57,7 @@ from loft_wire.assemblies import (
 from py_kit import get_logger
 from py_kit.errors import ValidationApiError
 
+from geometry.assembly.engagement import ThreadBook, ThreadedBody, is_engaged
 from geometry.assembly.evaluate import PlacedInstance, solve_assembly
 from geometry.assembly.transform import Pose
 from geometry.kernel import place_body, probe_overlap
@@ -101,8 +108,24 @@ def check_interference(request: EvaluateAssemblyRequest) -> InterferenceResult:
     world_bodies = [
         (placed.instance_id, _world_body(placed)) for placed in solved.placed
     ]
+    threads = ThreadBook(request)
+
+    def engaged(i: int, j: int) -> bool:
+        """The overlap is a library fastener in its own thread."""
+        if not threads.any_fastener:
+            return False
+        a, b = (
+            ThreadedBody(
+                world_bodies[k][1],
+                Pose.from_placement(solved.placed[k].placement),
+                threads.of(solved.placed[k].part_key),
+            )
+            for k in (i, j)
+        )
+        return is_engaged(a, b)
 
     clashes: list[ClashPair] = []
+    engagements: list[ClashPair] = []
     for i in range(len(world_bodies)):
         id_a, body_a = world_bodies[i]
         for j in range(i + 1, len(world_bodies)):
@@ -131,7 +154,7 @@ def check_interference(request: EvaluateAssemblyRequest) -> InterferenceResult:
                     )
                 )
             elif probe.volume_mm3 > CLASH_VOLUME_FLOOR_MM3:
-                clashes.append(
+                (engagements if engaged(i, j) else clashes).append(
                     ClashPair(
                         instance_a=id_a,
                         instance_b=id_b,
@@ -143,6 +166,7 @@ def check_interference(request: EvaluateAssemblyRequest) -> InterferenceResult:
         assembly_id=request.assembly_id,
         version=request.version,
         clashes=clashes,
+        engagements=engagements,
         status=solved.status,
         diagnosis=solved.diagnosis,
         mate_errors=solved.mate_errors,

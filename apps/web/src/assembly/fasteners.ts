@@ -1,0 +1,500 @@
+/**
+ * Insert fastener, the pure half (FASTENER-LIBRARY, RESEARCH §36): what a
+ * picked hole says about the fastener that goes in it.
+ *
+ * A pick is a round rim. From the parts' own pick geometry this reads the
+ * hole's diameter, where it opens, and every hole in line with it through the
+ * stack, and derives the two defaults SolidWorks' Smart Fasteners and Fusion's
+ * Insert Fastener derive: the size the hole was made for, and a length that
+ * reaches. Both are only defaults; the kernel seats the fastener and the user
+ * may choose any size or length the standard lists.
+ */
+import { Quaternion, Vector3 } from "three";
+
+import type {
+  FastenerCatalog,
+  FastenerKind,
+  FastenerSize,
+  FastenerSpec,
+} from "../api/fasteners";
+import type { OverlayResult } from "../api/measure";
+import type { EdgeSignature, FeatureTreeResponse } from "../api/parts";
+import { circleCentre } from "./joints";
+import type { Placement, Vec3 } from "./placement";
+
+/** Diameters closer than this are the same hole (mm). */
+const DIAMETER_TOL_MM = 0.02;
+/** Points nearer than this to a line or plane are on it (mm). */
+const ON_TOL_MM = 1e-3;
+/** Parts whose faces are this close are clamped together (mm). */
+const CLAMPED_GAP_MM = 0.05;
+const PARALLEL_COS = 1 - 1e-6;
+
+/** One round edge of a part, in the part's own frame. */
+export interface Rim {
+  /** Overlay edge index. */
+  index: number;
+  signature: EdgeSignature;
+  centre: Vector3;
+  diameter: number;
+  /** Unit axis, out of the planar face around the rim when there is one. */
+  axis: Vector3;
+  /** The rim bounds a planar face, so `axis` points out of the body. */
+  onFace: boolean;
+}
+
+/** A thread the Hole feature cut, by the bore it drilled. */
+export interface HoleCallout {
+  diameter: number;
+  nominal: number;
+  pitch: number;
+}
+
+/** A placed part as the hole reading needs it. */
+export interface StackPart {
+  id: string;
+  placement: Placement;
+  rims: readonly Rim[];
+  callouts: readonly HoleCallout[];
+  /** A library screw or bolt: it fills a hole, it does not lengthen the stack. */
+  isScrew: boolean;
+}
+
+/** A hole picked for a fastener. */
+export interface PickedHole {
+  instanceId: string;
+  index: number;
+  signature: EdgeSignature;
+}
+
+export const holeKey = (hole: Pick<PickedHole, "instanceId" | "index">) =>
+  `${hole.instanceId}:${hole.index}`;
+
+const vec = (p: Vec3) => new Vector3(p.x, p.y, p.z);
+
+const rimCache = new WeakMap<OverlayResult, Rim[]>();
+
+/** Every round edge of a part (cached per overlay). */
+export function readRims(overlay: OverlayResult): Rim[] {
+  const cached = rimCache.get(overlay);
+  if (cached !== undefined) return cached;
+  const planes = overlay.faces.flatMap((face) =>
+    face.signature == null
+      ? []
+      : [
+          {
+            normal: vec(face.signature.normal).normalize(),
+            point: vec(face.signature.centroid),
+          },
+        ],
+  );
+  const rims = overlay.edges.flatMap((edge, index): Rim[] => {
+    if (edge.signature.curve !== "circle") return [];
+    const line = edge.polyline;
+    const a = line[0];
+    const b = line[Math.floor(line.length / 3)];
+    const c = line[Math.floor((2 * line.length) / 3)];
+    if (a === undefined || b === undefined || c === undefined) return [];
+    const centre = vec(circleCentre(edge.signature));
+    const axis = vec(b)
+      .sub(vec(a))
+      .cross(vec(c).sub(vec(a)));
+    if (axis.lengthSq() < 1e-12) return [];
+    axis.normalize();
+    const face = planes.find(
+      (plane) =>
+        Math.abs(plane.normal.dot(axis)) > PARALLEL_COS &&
+        Math.abs(plane.normal.dot(centre.clone().sub(plane.point))) < ON_TOL_MM,
+    );
+    return [
+      {
+        index,
+        signature: edge.signature,
+        centre,
+        diameter: 2 * centre.distanceTo(vec(a)),
+        axis: face === undefined ? axis : face.normal.clone(),
+        onFace: face !== undefined,
+      },
+    ];
+  });
+  rimCache.set(overlay, rims);
+  return rims;
+}
+
+/** The threads a part's Hole features cut (a hole kept in the tree but rolled
+ * back or suppressed is not in the body). */
+export function calloutsOf(
+  features: readonly FeatureTreeResponse["features"][number]["feature"][],
+): HoleCallout[] {
+  return features.flatMap((feature) => {
+    if (feature.type !== "hole" || feature.params.thread == null) return [];
+    const { diameter_mm, thread } = feature.params;
+    return [
+      {
+        diameter: diameter_mm,
+        nominal: thread.nominal_diameter_mm,
+        pitch: thread.pitch_mm,
+      },
+    ];
+  });
+}
+
+/**
+ * The rim a fastener picked at `index` seats on. The top rim of a counterbore
+ * stands for the hole at its bottom: the head goes down onto the counterbore's
+ * floor, not over the mouth. Any other rim is its own seat.
+ */
+export function seatRim(
+  rims: readonly Rim[],
+  index: number,
+  suits: (diameter: number) => boolean,
+): Rim | null {
+  const picked = rims.find((rim) => rim.index === index);
+  if (picked === undefined) return null;
+  if (!picked.onFace) return picked;
+  let best: Rim | null = null;
+  let bestDepth = Infinity;
+  for (const rim of rims) {
+    if (!rim.onFace || rim.diameter >= picked.diameter - DIAMETER_TOL_MM) {
+      continue;
+    }
+    // Same axis, looking the same way: the counterbore's floor.
+    if (rim.axis.dot(picked.axis) < PARALLEL_COS) continue;
+    const offset = rim.centre.clone().sub(picked.centre);
+    const depth = -offset.dot(picked.axis);
+    if (depth <= ON_TOL_MM || depth >= bestDepth) continue;
+    if (offset.addScaledVector(picked.axis, depth).length() > ON_TOL_MM) {
+      continue;
+    }
+    if (!suits(rim.diameter)) continue;
+    best = rim;
+    bestDepth = depth;
+  }
+  return best ?? picked;
+}
+
+/** What a hole's diameter says about the thread that goes in it. */
+export interface HoleFit {
+  size: FastenerSize;
+  /** `tapped`: the thread is in the hole; `clearance`: it passes through. */
+  kind: "tapped" | "clearance";
+  /** Said by the Hole feature, not read off the diameter. */
+  callout: boolean;
+}
+
+const within = (d: number, low: number, high: number) =>
+  d >= low - DIAMETER_TOL_MM && d <= high + DIAMETER_TOL_MM;
+
+/**
+ * The size a hole was made for: the Hole feature's own thread when it was
+ * tapped, else the ISO 273 clearance range its diameter falls in, else a
+ * tapping bore (ISO 965-2), else a close hole a little over nominal. Null when
+ * no library size fits, or the feature says a thread the library does not hold.
+ */
+export function fitOfHole(
+  diameter: number,
+  callouts: readonly HoleCallout[],
+  catalog: FastenerCatalog,
+): HoleFit | null {
+  const said = callouts.find((c) => within(diameter, c.diameter, c.diameter));
+  if (said !== undefined) {
+    const row = catalog.holes.find(
+      (h) =>
+        h.nominal_diameter_mm === said.nominal && h.pitch_mm === said.pitch,
+    );
+    return row === undefined
+      ? null
+      : { size: row.size, kind: "tapped", callout: true };
+  }
+  const clearance = catalog.holes.find((h) =>
+    within(diameter, h.clearance_fine_mm, h.clearance_coarse_mm),
+  );
+  if (clearance !== undefined) {
+    return { size: clearance.size, kind: "clearance", callout: false };
+  }
+  const tapped = catalog.holes.find((h) =>
+    within(diameter, h.tapped_min_mm, h.tapped_max_mm),
+  );
+  if (tapped !== undefined) {
+    return { size: tapped.size, kind: "tapped", callout: false };
+  }
+  const close = catalog.holes.find((h) =>
+    within(diameter, h.nominal_diameter_mm, h.clearance_fine_mm),
+  );
+  return close === undefined
+    ? null
+    : { size: close.size, kind: "clearance", callout: false };
+}
+
+/** How a hole takes a fastener of the chosen size: `loose` is wider than the
+ * size's clearance holes, `tight` too small for it to go through. */
+export type HoleTakes = "yes" | "loose" | "tight";
+
+export function holeTakes(
+  diameter: number,
+  callouts: readonly HoleCallout[],
+  size: FastenerSize,
+  catalog: FastenerCatalog,
+): HoleTakes {
+  if (fitOfHole(diameter, callouts, catalog)?.size === size) return "yes";
+  const row = catalog.holes.find((h) => h.size === size);
+  if (row === undefined) return "yes";
+  if (diameter < row.nominal_diameter_mm - DIAMETER_TOL_MM) return "tight";
+  return diameter > row.clearance_coarse_mm + DIAMETER_TOL_MM ? "loose" : "yes";
+}
+
+/** The parts a hole runs through, measured from the seat. */
+export interface Stack {
+  /** From the seat to the far face of the last part clamped (mm). */
+  grip: number;
+  /** The hole comes out the far side of the last part. */
+  through: boolean;
+  /** Where the screw's own thread starts, when a part in line is tapped. */
+  thread: { start: number; depth: number; through: boolean } | null;
+}
+
+interface Bore {
+  start: number;
+  end: number;
+  diameter: number;
+  through: boolean;
+  callouts: readonly HoleCallout[];
+}
+
+function boreOf(part: StackPart, seat: Vector3, inward: Vector3): Bore | null {
+  const { position: t, orientation: q } = part.placement;
+  const turn = new Quaternion(q.x, q.y, q.z, q.w).normalize();
+  let start = Infinity;
+  let end = -Infinity;
+  let diameter = Infinity;
+  let through = false;
+  for (const rim of part.rims) {
+    const axis = rim.axis.clone().applyQuaternion(turn);
+    if (Math.abs(axis.dot(inward)) < PARALLEL_COS) continue;
+    const offset = rim.centre.clone().applyQuaternion(turn).add(vec(t));
+    offset.sub(seat);
+    const depth = offset.dot(inward);
+    if (offset.addScaledVector(inward, -depth).length() > ON_TOL_MM) continue;
+    if (depth < -ON_TOL_MM) continue;
+    start = Math.min(start, depth);
+    diameter = Math.min(diameter, rim.diameter);
+    if (depth > end + ON_TOL_MM) {
+      end = depth;
+      through = false;
+    }
+    if (depth >= end - ON_TOL_MM && rim.onFace && axis.dot(inward) > 0) {
+      through = true;
+    }
+  }
+  return end <= ON_TOL_MM
+    ? null
+    : { start, end, diameter, through, callouts: part.callouts };
+}
+
+/**
+ * Follow the picked hole through the parts in line with it, for a fastener of
+ * `size`: until the stack ends, a gap opens, or a part is tapped for it.
+ */
+export function readStack(
+  parts: readonly StackPart[],
+  pickedId: string,
+  rim: Rim,
+  size: FastenerSize,
+  catalog: FastenerCatalog,
+): Stack | null {
+  const picked = parts.find((part) => part.id === pickedId);
+  if (picked === undefined || !rim.onFace) return null;
+  const { position: t, orientation: q } = picked.placement;
+  const turn = new Quaternion(q.x, q.y, q.z, q.w).normalize();
+  const seat = rim.centre.clone().applyQuaternion(turn).add(vec(t));
+  const inward = rim.axis.clone().applyQuaternion(turn).negate();
+  const bores = parts
+    .flatMap((part) => {
+      if (part.isScrew) return [];
+      const bore = boreOf(part, seat, inward);
+      if (bore === null) return [];
+      return [part.id === pickedId ? { ...bore, start: 0 } : bore];
+    })
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  if (bores.length === 0) return null;
+  let grip = 0;
+  let through = true;
+  for (const bore of bores) {
+    if (bore.start > grip + CLAMPED_GAP_MM) break;
+    const fit = fitOfHole(bore.diameter, bore.callouts, catalog);
+    if (fit?.kind === "tapped" && fit.size === size) {
+      return {
+        grip: Math.max(grip, bore.end),
+        through: bore.through,
+        thread: {
+          start: bore.start,
+          depth: bore.end - bore.start,
+          through: bore.through,
+        },
+      };
+    }
+    if (bore.end > grip) {
+      grip = bore.end;
+      through = bore.through;
+    }
+  }
+  return grip <= ON_TOL_MM ? null : { grip, through, thread: null };
+}
+
+const sizeRow = (
+  catalog: FastenerCatalog,
+  kind: FastenerKind,
+  size: FastenerSize,
+) =>
+  catalog.types
+    .find((type) => type.kind === kind)
+    ?.sizes.find((row) => row.size === size);
+
+export function lengthsOf(
+  catalog: FastenerCatalog,
+  kind: FastenerKind,
+  size: FastenerSize,
+): readonly number[] {
+  return sizeRow(catalog, kind, size)?.lengths_mm ?? [];
+}
+
+/** The library nut's height, used to size a through bolt. */
+function nutHeight(catalog: FastenerCatalog, size: FastenerSize): number {
+  return sizeRow(catalog, "hex_nut", size)?.height_mm ?? 0;
+}
+
+/**
+ * The length to start from, or null for a nut or washer.
+ *
+ * Into a thread: at least one diameter of engagement (steel in steel), and
+ * short of the bottom of a blind hole. Through: past the stack by a nut and
+ * two threads. Unknown stack: the shortest length of at least three diameters.
+ * Always a length the standard lists.
+ */
+export function defaultLength(
+  lengths: readonly number[],
+  size: FastenerSize,
+  stack: Stack | null,
+  catalog: FastenerCatalog,
+): number | null {
+  const longest = lengths[lengths.length - 1];
+  const shortest = lengths[0];
+  const hole = catalog.holes.find((h) => h.size === size);
+  if (longest === undefined || shortest === undefined || hole === undefined) {
+    return null;
+  }
+  const d = hole.nominal_diameter_mm;
+  let reach: number;
+  let limit = Infinity;
+  if (stack === null) reach = 3 * d;
+  else if (stack.thread !== null) {
+    const { start, depth, through } = stack.thread;
+    reach = start + Math.min(d, depth);
+    if (through && depth <= d) reach = start + depth + 2 * hole.pitch_mm;
+    if (!through) limit = start + depth;
+  } else if (stack.through) {
+    reach = stack.grip + nutHeight(catalog, size) + 2 * hole.pitch_mm;
+  } else {
+    reach = stack.grip;
+    limit = stack.grip;
+  }
+  const next = lengths.find((n) => n >= reach - ON_TOL_MM) ?? longest;
+  if (next <= limit + ON_TOL_MM) return next;
+  return [...lengths].reverse().find((n) => n <= limit + ON_TOL_MM) ?? shortest;
+}
+
+/** The dialog's choices; null size or length means "as the hole says". */
+export interface FastenerForm {
+  kind: FastenerKind;
+  size: FastenerSize | null;
+  length: number | null;
+  /** Head on the other side of the face. */
+  flip: boolean;
+}
+
+export const NEW_FASTENER: FastenerForm = {
+  kind: "socket_head_cap_screw",
+  size: null,
+  length: null,
+  flip: false,
+};
+
+/** Size when neither the user nor a hole has said one. */
+const FALLBACK_SIZE: FastenerSize = "m6";
+
+/** One picked hole, read. */
+export interface HoleReading {
+  hole: PickedHole;
+  /** Where the fastener seats (a counterbore's floor for its top rim). */
+  seat: Rim;
+  fit: HoleFit | null;
+  takes: HoleTakes;
+}
+
+export interface FastenerPlan {
+  spec: FastenerSpec;
+  /** Nothing said a size: the holes are not a library size, or none is picked. */
+  sizeGuessed: boolean;
+  lengths: readonly number[];
+  readings: HoleReading[];
+  /** The first hole's stack, for the length note. */
+  stack: Stack | null;
+}
+
+/** The fastener the dialog describes, its defaults filled in from the holes. */
+export function planFastener(
+  form: FastenerForm,
+  holes: readonly PickedHole[],
+  parts: readonly StackPart[],
+  catalog: FastenerCatalog,
+): FastenerPlan {
+  const found = holes.flatMap((hole) => {
+    const part = parts.find((p) => p.id === hole.instanceId);
+    if (part === undefined) return [];
+    const seat = seatRim(
+      part.rims,
+      hole.index,
+      (d) => fitOfHole(d, part.callouts, catalog) !== null,
+    );
+    if (seat === null) return [];
+    const fit = fitOfHole(seat.diameter, part.callouts, catalog);
+    return [{ hole, seat, fit, callouts: part.callouts }];
+  });
+  const suggested = found.find((f) => f.fit !== null)?.fit?.size ?? null;
+  const size = form.size ?? suggested ?? FALLBACK_SIZE;
+  const lengths = lengthsOf(catalog, form.kind, size);
+  const stacks = found.map((f) => {
+    const rim = form.flip
+      ? { ...f.seat, axis: f.seat.axis.clone().negate() }
+      : f.seat;
+    return readStack(parts, f.hole.instanceId, rim, size, catalog);
+  });
+  // One size for the whole pick, so the stack that needs the longest decides.
+  const automatic =
+    stacks.length === 0
+      ? defaultLength(lengths, size, null, catalog)
+      : stacks.reduce<number | null>((longest, stack) => {
+          const n = defaultLength(lengths, size, stack, catalog);
+          return n === null ? longest : Math.max(longest ?? 0, n);
+        }, null);
+  const length =
+    form.length !== null && lengths.includes(form.length)
+      ? form.length
+      : automatic;
+  return {
+    spec: {
+      kind: form.kind,
+      size,
+      ...(length === null ? {} : { length_mm: length }),
+    },
+    sizeGuessed: form.size === null && suggested === null,
+    lengths,
+    readings: found.map(({ hole, seat, fit, callouts }) => ({
+      hole,
+      seat,
+      fit,
+      takes: holeTakes(seat.diameter, callouts, size, catalog),
+    })),
+    stack: stacks[0] ?? null,
+  };
+}

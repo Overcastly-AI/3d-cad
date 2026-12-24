@@ -17,6 +17,7 @@ stack overflow at eval.
 """
 
 import uuid
+from collections.abc import Sequence
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
@@ -48,6 +49,7 @@ from loft_wire.assemblies import (
 )
 from loft_wire.component_mirrors import ComponentMirror, EvaluatedMirror
 from loft_wire.component_patterns import EvaluatedPattern
+from loft_wire.fasteners import FastenerInfo
 from loft_wire.features import EvaluatedFeatureInput
 from loft_wire.materials import MaterialAssignment
 from py_kit import ConflictError, NotFoundError, ValidationApiError, get_logger
@@ -67,6 +69,7 @@ from documents.assembly_history import (
 )
 from documents.bom import assembly_bom, parse_pattern_counts
 from documents.custom_features import SentMembers
+from documents.fastener_rows import fasteners_of
 from documents.features import evaluation_materials, evaluation_prefix
 from documents.filing import resolve_destination
 from documents.history_core import Direction
@@ -239,9 +242,7 @@ async def _sub_assembly_children(
     return list(result.scalars())
 
 
-async def _serialize_owner_cycle_writes(
-    session: AsyncSession, owner_id: uuid.UUID
-) -> None:
+async def serialize_owner_writes(session: AsyncSession, owner_id: uuid.UUID) -> None:
     """Serialize cycle-sensitive writes PER OWNER before the acyclicity walk.
 
     The :func:`_reaches` guard is read-then-write: it walks sub-assembly edges
@@ -265,6 +266,9 @@ async def _serialize_owner_cycle_writes(
     writer), so the TOCTOU cannot occur there and ``pg_advisory_xact_lock`` does
     not exist — skip the lock on any non-Postgres dialect (the same
     dialect-aware posture as :func:`get_owned_assembly`'s ``for_update``).
+
+    A fastener insert (:mod:`documents.fasteners`) takes the same lock before
+    it looks for the library part it may have to make.
     """
     if session.get_bind().dialect.name != "postgresql":
         return
@@ -404,6 +408,15 @@ async def _instance_part_inputs(
     return features, evaluation_materials(part, sent)
 
 
+async def _fasteners(
+    session: AsyncSession, instances: Sequence[db.Instance]
+) -> dict[uuid.UUID, FastenerInfo]:
+    """The library fasteners among the instanced parts, by part id: the same
+    reading the part's own tree response carries, so the web's request agrees."""
+    part_ids = {i.ref_document_id for i in instances if i.ref_document_kind == "part"}
+    return await fasteners_of(session, part_ids)
+
+
 async def build_evaluate_assembly_request(
     session: AsyncSession,
     assembly: db.Assembly,
@@ -436,6 +449,7 @@ async def build_evaluate_assembly_request(
     built = {} if _built is None else _built
     instances = await ordered_instances(session, assembly.id)
     mates = await ordered_mates(session, assembly.id)
+    fasteners = await _fasteners(session, instances)
     evaluated: list[EvaluatedInstance] = []
     for instance in instances:
         sub_assembly: EvaluateAssemblyRequest | None = None
@@ -468,6 +482,7 @@ async def build_evaluate_assembly_request(
                 placement=Placement.model_validate(instance.placement),
                 grounded=instance.grounded,
                 sub_assembly=sub_assembly,
+                fastener=fasteners.get(instance.ref_document_id),
             )
         )
     return EvaluateAssemblyRequest(
@@ -702,7 +717,7 @@ async def create_instance(
     # (Postgres) before the read-then-write acyclicity walk so two concurrent
     # reciprocal adds can't each miss the other's uncommitted edge (TOCTOU).
     if request.ref_document_kind == "assembly":
-        await _serialize_owner_cycle_writes(session, owner_id)
+        await serialize_owner_writes(session, owner_id)
 
     if not await referenced_document_exists(
         session, owner_id, request.ref_document_id, request.ref_document_kind
@@ -1042,7 +1057,7 @@ async def _reject_restore_integrity_violations(
     """
     instances = await ordered_instances(session, assembly_id)
     if any(row.ref_document_kind == "assembly" for row in instances):
-        await _serialize_owner_cycle_writes(session, owner_id)
+        await serialize_owner_writes(session, owner_id)
     for row in instances:
         if not await referenced_document_exists(
             session, owner_id, row.ref_document_id, row.ref_document_kind

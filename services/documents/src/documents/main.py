@@ -36,6 +36,7 @@ from documents.duplicate import assemblies_router as duplicate_assemblies_router
 from documents.duplicate import drawings_router as duplicate_drawings_router
 from documents.duplicate import parts_router as duplicate_parts_router
 from documents.expansion import ExpansionContext, ExpansionLane
+from documents.fasteners import router as fasteners_router
 from documents.features import router as features_router
 from documents.folders import assemblies_router as folder_assemblies_router
 from documents.folders import drawings_router as folder_drawings_router
@@ -122,6 +123,7 @@ def build_app(settings: DocumentsSettings | None = None) -> FastAPI:
     app.include_router(assembly_patterns_router)
     app.include_router(assembly_mirrors_router)
     app.include_router(instance_copy_router)
+    app.include_router(fasteners_router)
     app.include_router(drawings_router)
     app.include_router(step_import_router)
     app.include_router(loft_file_router)
