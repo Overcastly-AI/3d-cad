@@ -205,15 +205,18 @@ def spline_fields(
 
 
 def with_fit_names(sketch: SketchDefinition) -> SketchDefinition:
-    """*sketch* with every constraint on a spline's ``start`` / ``end`` naming
-    that fit point (``fit0``, ``fitN``) instead.
+    """*sketch* with every constraint on a fitted spline's ``start`` / ``end``
+    naming that fit point (``fit0``, ``fitN``) instead.
 
-    A fitted spline gains and loses points as its edge changes, so a
-    constraint names its ends and only the solve, here, says which points they
-    are. The same object when no constraint does.
+    Only a spline with ``tangents`` has those names; a drawn one is addressed by
+    ``fitN`` alone, as the wire says. A fitted one gains and loses points as its
+    edge changes, so a constraint names its ends and only the solve, here, says
+    which points they are. The same object when no constraint does.
     """
     last = {
-        e.id: len(e.points) - 1 for e in sketch.entities if isinstance(e, SketchSpline)
+        e.id: len(e.points) - 1
+        for e in sketch.entities
+        if isinstance(e, SketchSpline) and e.tangents is not None
     }
     if not last:
         return sketch
