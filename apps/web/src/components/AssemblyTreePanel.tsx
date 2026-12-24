@@ -118,6 +118,9 @@ export interface AssemblyTreePanelProps {
   ) => void;
   onSelectInstance: (instanceId: string) => void;
   onToggleGrounded: (instance: InstanceResponse) => void;
+  /** Library fasteners offer Edit: their size, length, type and washers. */
+  fastenerEditable?: (instance: InstanceResponse) => boolean;
+  onEditFastener?: (instance: InstanceResponse) => void;
   onDeleteInstance: (instance: InstanceResponse) => void;
   onDeleteMate: (mate: MateResponse) => void;
   /** Re-open a joint's dialog (double-click or Enter on its row). */
@@ -192,6 +195,8 @@ export function AssemblyTreePanel({
   onInstanceContextMenu,
   onSelectInstance,
   onToggleGrounded,
+  fastenerEditable,
+  onEditFastener,
   onDeleteInstance,
   onDeleteMate,
   onEditJoint,
@@ -347,6 +352,18 @@ export function AssemblyTreePanel({
                         >
                           Unverified
                         </span>
+                      ) : null}
+                      {fastenerEditable?.(instance) ? (
+                        <button
+                          type="button"
+                          onClick={() => onEditFastener?.(instance)}
+                          disabled={busy}
+                          aria-label={`Edit ${instance.name}`}
+                          data-testid={`instance-edit-fastener-${instance.id}`}
+                          className="shrink-0 rounded-sm px-1 font-display text-2xs uppercase tracking-[0.14em] text-gauge outline-none hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-50"
+                        >
+                          Edit
+                        </button>
                       ) : null}
                       <button
                         type="button"

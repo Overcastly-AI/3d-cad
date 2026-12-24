@@ -16,6 +16,7 @@ import {
   Panel,
   PanelActionCell,
   ReverseIcon,
+  SegmentedControl,
   SelectField,
 } from "@loft/design";
 import { formatLength, type LengthUnit } from "@loft/design";
@@ -37,6 +38,18 @@ import { useDocumentLengthUnit } from "../units/documentUnit";
 import { EditorCard } from "./EditorCard";
 import { Section } from "./PatternPanel";
 
+/** Which placed fasteners an edit changes: the user is asked. */
+export interface FastenerEditing {
+  scope: "this" | "identical";
+  onScope: (scope: "this" | "identical") => void;
+  /** Placed ones like it, itself included. */
+  identical: number;
+  /** Pattern copies that change with what is edited. */
+  copies: number;
+  /** The choices are what is placed already. */
+  unchanged: boolean;
+}
+
 export interface FastenerPanelProps {
   catalog: FastenerCatalog | null;
   catalogError: string | null;
@@ -50,7 +63,9 @@ export interface FastenerPanelProps {
   /** Holes the insert fills, pattern copies included. */
   filled: number;
   nameOf: (instanceId: string) => string;
-  onRemoveHole: (hole: PickedHole) => void;
+  onRemoveHole?: (hole: PickedHole) => void;
+  /** Set when the card changes a placed fastener instead of adding some. */
+  editing?: FastenerEditing;
   previewing: boolean;
   /** Fasteners drawn in the viewport right now. */
   previewCount: number;
@@ -157,6 +172,7 @@ export function FastenerPanel({
   filled,
   nameOf,
   onRemoveHole,
+  editing,
   previewing,
   previewCount,
   problem,
@@ -173,7 +189,19 @@ export function FastenerPanel({
   const holes = plan?.readings ?? [];
   const note = plan === null ? null : lengthNote(plan, unit);
   const isScrew = (type?.sizes[0]?.lengths_mm.length ?? 0) > 0;
+  const title = editing === undefined ? "Insert fastener" : "Edit fastener";
   const alert = error ?? catalogError ?? problem;
+
+  const flip = (
+    <Button
+      variant={form.flip ? "solid" : "ghost"}
+      aria-pressed={form.flip}
+      data-testid="fastener-flip"
+      onClick={() => set({ flip: !form.flip })}
+    >
+      <ReverseIcon size={14} /> Flip
+    </Button>
+  );
 
   return (
     <EditorCard
@@ -181,7 +209,7 @@ export function FastenerPanel({
       header={
         <div className="border border-b-0 border-hairline bg-anvil px-3 pb-2 pt-3">
           <h2 className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">
-            Insert fastener
+            {title}
           </h2>
           <p
             data-testid="fastener-designation"
@@ -231,17 +259,25 @@ export function FastenerPanel({
               onClick={onCancel}
             />
             <PanelActionCell
-              label={submitting ? "Inserting…" : "OK"}
+              label={
+                submitting
+                  ? editing === undefined
+                    ? "Inserting…"
+                    : "Changing…"
+                  : "OK"
+              }
               caption="Enter"
               data-testid="fastener-ok"
               aria-busy={submitting}
               disabled={!canInsert || submitting}
               disabledReason={
-                holes.length === 0
-                  ? "Click the rim of a hole"
-                  : previewing
-                    ? "Seating the preview…"
-                    : undefined
+                editing?.unchanged
+                  ? "Nothing has changed yet"
+                  : editing === undefined && holes.length === 0
+                    ? "Click the rim of a hole"
+                    : previewing
+                      ? "Seating the preview…"
+                      : undefined
               }
               onClick={onSubmit}
             />
@@ -250,11 +286,32 @@ export function FastenerPanel({
       }
     >
       <Panel
-        aria-label="Insert fastener"
+        aria-label={title}
         data-testid="fastener-dialog"
         data-previewing={previewing ? "true" : "false"}
         data-preview-count={previewCount}
       >
+        {editing !== undefined && editing.identical > 1 ? (
+          <Section title="Change">
+            <SegmentedControl<FastenerEditing["scope"]>
+              label="Change"
+              value={editing.scope}
+              options={[
+                {
+                  value: "this",
+                  label: "This one",
+                  "data-testid": "fastener-scope-this",
+                },
+                {
+                  value: "identical",
+                  label: `All ${editing.identical} like it`,
+                  "data-testid": "fastener-scope-identical",
+                },
+              ]}
+              onChange={editing.onScope}
+            />
+          </Section>
+        ) : null}
         <Section title="Type">
           <div
             role="radiogroup"
@@ -403,73 +460,78 @@ export function FastenerPanel({
             ) : null}
           </Section>
         ) : null}
-        <Section title="Holes">
-          {holes.length === 0 ? (
-            <p
-              data-testid="fastener-pick-hint"
-              className="font-body text-xs text-gauge"
-            >
-              Click the rim of each hole, on the side the head goes.
-            </p>
-          ) : (
-            <ul
-              className="max-h-[9rem] overflow-y-auto"
-              data-testid="fastener-holes"
-            >
-              {holes.map((reading) => (
-                <li
-                  key={holeKey(reading.hole)}
-                  data-testid="fastener-hole"
-                  data-takes={reading.takes}
-                  className="flex items-center gap-2 py-0.5"
-                >
-                  <span className="min-w-0 grow">
-                    <span className="block truncate font-body text-xs text-mist">
-                      {nameOf(reading.hole.instanceId)}
-                    </span>
-                    <span
-                      className={`block font-data text-2xs ${
-                        reading.takes === "tight" ? "text-flag" : "text-gauge"
-                      }`}
-                    >
-                      Ø{formatLength(reading.seat.diameter, unit)} ·{" "}
-                      {plan === null ? "" : holeNote(reading, plan.spec.size)}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={`Remove the hole on ${nameOf(reading.hole.instanceId)}`}
-                    data-testid="fastener-hole-remove"
-                    onClick={() => onRemoveHole(reading.hole)}
-                    className="min-h-target-dense shrink-0 px-1 font-body text-xs text-gauge outline-none hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
+        {editing === undefined ? (
+          <Section title="Holes">
+            {holes.length === 0 ? (
+              <p
+                data-testid="fastener-pick-hint"
+                className="font-body text-xs text-gauge"
+              >
+                Click the rim of each hole, on the side the head goes.
+              </p>
+            ) : (
+              <ul
+                className="max-h-[9rem] overflow-y-auto"
+                data-testid="fastener-holes"
+              >
+                {holes.map((reading) => (
+                  <li
+                    key={holeKey(reading.hole)}
+                    data-testid="fastener-hole"
+                    data-takes={reading.takes}
+                    className="flex items-center gap-2 py-0.5"
                   >
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <label className="mt-2 flex min-h-target-dense cursor-pointer items-center gap-2 font-body text-xs text-mist">
-            <input
-              type="checkbox"
-              className="accent-brass"
-              data-testid="fastener-every-hole"
-              checked={form.everyHole}
-              onChange={(event) => set({ everyHole: event.target.checked })}
-            />
-            Every hole like it on the same face
-          </label>
-          <div className="mt-2">
-            <Button
-              variant={form.flip ? "solid" : "ghost"}
-              aria-pressed={form.flip}
-              data-testid="fastener-flip"
-              onClick={() => set({ flip: !form.flip })}
-            >
-              <ReverseIcon size={14} /> Flip
-            </Button>
-          </div>
-        </Section>
+                    <span className="min-w-0 grow">
+                      <span className="block truncate font-body text-xs text-mist">
+                        {nameOf(reading.hole.instanceId)}
+                      </span>
+                      <span
+                        className={`block font-data text-2xs ${
+                          reading.takes === "tight" ? "text-flag" : "text-gauge"
+                        }`}
+                      >
+                        Ø{formatLength(reading.seat.diameter, unit)} ·{" "}
+                        {plan === null ? "" : holeNote(reading, plan.spec.size)}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove the hole on ${nameOf(reading.hole.instanceId)}`}
+                      data-testid="fastener-hole-remove"
+                      onClick={() => onRemoveHole?.(reading.hole)}
+                      className="min-h-target-dense shrink-0 px-1 font-body text-xs text-gauge outline-none hover:text-mist focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <label className="mt-2 flex min-h-target-dense cursor-pointer items-center gap-2 font-body text-xs text-mist">
+              <input
+                type="checkbox"
+                className="accent-brass"
+                data-testid="fastener-every-hole"
+                checked={form.everyHole}
+                onChange={(event) => set({ everyHole: event.target.checked })}
+              />
+              Every hole like it on the same face
+            </label>
+            <div className="mt-2">{flip}</div>
+          </Section>
+        ) : (
+          <Section title="Hole">
+            {editing.copies > 0 ? (
+              <p
+                data-testid="fastener-copies-note"
+                className="mb-2 font-body text-2xs text-gauge"
+              >
+                Its pattern copies change with it.
+              </p>
+            ) : null}
+            {flip}
+          </Section>
+        )}
       </Panel>
     </EditorCard>
   );

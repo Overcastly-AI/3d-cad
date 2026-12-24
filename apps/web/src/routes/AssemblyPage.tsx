@@ -95,7 +95,7 @@ import {
 import { copyBlocker, useCopyComponent } from "../assembly/useCopyComponent";
 import { useAssemblyUnit } from "../assembly/useAssemblyUnit";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
-import { useFastenerInsert } from "../assembly/useFastenerInsert";
+import { useFasteners } from "../assembly/useFasteners";
 import { useInterference } from "../assembly/useInterference";
 import { useMirrors } from "../assembly/useMirrors";
 import { usePatterns } from "../assembly/usePatterns";
@@ -696,17 +696,14 @@ export function AssemblyPage() {
     byMeshId,
   });
   const { replacedPatternId } = patterns;
-  const drawnInstances = useMemo(
-    () => withoutPattern(sceneInstances, replacedPatternId),
-    [sceneInstances, replacedPatternId],
-  );
   const mirrors = useMirrors({ ...copyTools, mirrors: graph?.mirrors ?? [] });
-  // Insert fastener (FASTENER-LIBRARY): the dialog, its preview, its write.
+  // Insert fastener (FASTENER-LIBRARY) and change one in place.
   const cancelMove = move.cancel;
-  const fasteners = useFastenerInsert({
+  const fasteners = useFasteners({
     assemblyId,
     docVersion,
     instances,
+    mates,
     sceneInstances,
     overlaysByInstance,
     partTrees,
@@ -715,6 +712,9 @@ export function AssemblyPage() {
     nameOf: copyTools.nameOf,
     refreshGraph,
   });
+  const drawnInstances = fasteners.withoutReplaced(
+    withoutPattern(sceneInstances, replacedPatternId),
+  );
   const canUndo = graph?.can_undo ?? false;
   const canRedo = graph?.can_redo ?? false;
   /** Any graph mutation in flight — history must never race its version. */
@@ -905,7 +905,7 @@ export function AssemblyPage() {
     { name: "add", open: addOpen, cancel: () => setAddOpen(false) },
     patterns.command,
     mirrors.command,
-    fasteners.command,
+    ...fasteners.commands,
   ]);
 
   // Keyboard-first: A opens the picker; I runs the clash check; F/N/K arm the
@@ -1060,6 +1060,9 @@ export function AssemblyPage() {
         toggleGrounded: () => void handleToggleGrounded(instance),
         remove: () => void handleDeleteInstance(instance),
         editInPlace: () => editInPlace(instance.ref_document_id, instance.id),
+        ...(fasteners.editable(instance)
+          ? { editFastener: () => fasteners.openEdit(instance) }
+          : {}),
       },
     );
 
@@ -1370,11 +1373,7 @@ export function AssemblyPage() {
                 : {})}
             />
             <PlacementPreviewLayer
-              parts={
-                fasteners.command.open
-                  ? fasteners.previewed
-                  : patterns.previewed
-              }
+              parts={fasteners.previewed ?? patterns.previewed}
             />
             <JointDragLayer
               target={driveTarget}
@@ -1409,6 +1408,8 @@ export function AssemblyPage() {
               }
               onSelectInstance={selectInstance}
               onToggleGrounded={handleToggleGrounded}
+              fastenerEditable={fasteners.editable}
+              onEditFastener={fasteners.openEdit}
               onDeleteInstance={handleDeleteInstance}
               onDeleteMate={handleDeleteMate}
               onEditJoint={jointDialog.openEdit}
