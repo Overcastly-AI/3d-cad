@@ -302,21 +302,22 @@ test.describe("MEASURE-PROXY-1 — a mark's own centre reaches the mark", () => 
     test.setTimeout(300_000);
     await openPlateWithMeasureArmed(page);
 
-    // THE FIXTURE, ASSERTED — T-14's own counts. If these move the part
+    // THE FIXTURE, ASSERTED — T-14's own counts, less the nine bores' seams
+    // (SEAM-EDGES: 39 edges and 65 marks when each seam was offered as one). If these move the part
     // changed and none of the numbers below are comparable with the report's.
     await expect(page.locator('[data-testid^="measure-vertex-"]')).toHaveCount(
       26,
     );
     await expect(page.locator('[data-testid^="measure-edge-"]')).toHaveCount(
-      39,
+      30,
     );
 
     const probes = await probeMarks(page);
-    expect(probes.length).toBe(65);
+    expect(probes.length).toBe(56);
     const wrappers = probes.filter((p) => p.topmost.startsWith("wrapper:"));
     const self = probes.filter((p) => p.topmost === "self");
     console.log(
-      `    [MEASURE-PROXY] ${self.length}/65 marks answer at their own centre; ` +
+      `    [MEASURE-PROXY] ${self.length}/56 marks answer at their own centre; ` +
         `${wrappers.length} land on a bare positioning box; ` +
         `others: ${probes
           .filter(
