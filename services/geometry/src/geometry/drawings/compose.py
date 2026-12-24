@@ -693,7 +693,7 @@ def place_sheet(
                 sheet_w,
                 sheet_h,
                 flat_result,
-                [],
+                dims_by_view.get(FLAT_PATTERN_PROJECTION, []),
                 [],
                 pinned_at.get(FLAT_PATTERN_PROJECTION),
             )
@@ -760,8 +760,8 @@ def place_sheet(
             sheet_w,
             sheet_h,
             section_result,
-            [],
-            [],
+            dims_by_view.get(section_key, []),
+            list(svg_rect_by_proj.values()),
             pinned_at.get(section_key),
             fmt=fmt,
         )

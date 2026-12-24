@@ -215,6 +215,30 @@ class IsoMetricThread(BaseModel):
     )
 
 
+class HolePoint(Vec3):
+    """One drill point: a world point (mm) and, once saved, its own id.
+
+    The id is what a drawing's dimension follows: a point's place in the list changes
+    when another is removed, inserted or reordered, its id never does. Omitted from a
+    dump while null, so a hole saved before ids keeps its bytes; such a point answers
+    to :func:`implied_point_id` until the feature is next saved."""
+
+    id: str | None = Field(
+        default=None,
+        exclude_if=is_none,
+        pattern=r"^[A-Za-z0-9_-]{1,64}$",
+        description="The point's own id, kept while it is moved or the list around "
+        "it changes. Omit it for a new point: saving fills it in",
+    )
+
+
+def implied_point_id(number: int) -> str:
+    """The id of the *number*-th point of a hole saved without ids. An editor that
+    changes such a list writes these ids out, so what was put on a point before still
+    finds it; a new point never gets one."""
+    return f"p{number}"
+
+
 class HoleParamsV1(BaseModel):
     """A face-placed cylindrical hole — through-all or blind, plain or recessed.
 
@@ -259,7 +283,7 @@ class HoleParamsV1(BaseModel):
         description="Planar face of an earlier body-affecting feature to drill "
         "into (the SAME stage-1 signature reference the on_face datum uses)"
     )
-    position: Vec3 = Field(
+    position: HolePoint = Field(
         description="World-space placement point, projected onto the face plane "
         "to fix the drill axis (mm)"
     )
@@ -282,7 +306,7 @@ class HoleParamsV1(BaseModel):
     )
     face_x_mm: float | None = FACE_X_FIELD
     face_y_mm: float | None = FACE_Y_FIELD
-    extra_positions: list[Vec3] | None = Field(
+    extra_positions: list[HolePoint] | None = Field(
         default=None,
         exclude_if=is_none,
         max_length=MAX_HOLE_POSITIONS - 1,
@@ -305,7 +329,7 @@ class HoleParamsV1(BaseModel):
     )
     _derive_position = model_validator(mode="after")(derive_hole_position)
 
-    def positions(self) -> list[Vec3]:
+    def positions(self) -> list[HolePoint]:
         """Every drill point, ``position`` first."""
         return [self.position, *(self.extra_positions or [])]
 

@@ -141,7 +141,7 @@ test("a hole's X typed as W - 20 follows W", async ({ page }) => {
   let hole = await storedHole(page, part.id, account.token);
   expect(hole?.expressions).toEqual({ "/face_x_mm": "W - 20" });
   expect(hole?.params.face_x_mm).toBe(80);
-  expect(hole?.params.position).toEqual({ x: 80, y: 20, z: 10 });
+  expect(hole?.params.position).toEqual({ x: 80, y: 20, z: 10, id: "p0" });
   await expect(page.getByTestId("body-inspector")).toBeVisible({
     timeout: 30_000,
   });
@@ -167,7 +167,7 @@ test("a hole's X typed as W - 20 follows W", async ({ page }) => {
         (await storedHole(page, part.id, account.token))?.params.position,
       { timeout: 30_000 },
     )
-    .toEqual({ x: 60, y: 20, z: 10 });
+    .toEqual({ x: 60, y: 20, z: 10, id: "p0" });
   hole = await storedHole(page, part.id, account.token);
   expect(hole?.params.face_x_mm).toBe(60);
   await expect(page.getByTestId("feature-error-2")).toHaveCount(0);

@@ -26,7 +26,6 @@
         <polygon points="118.0190,125.8506 121.4190,126.7506 121.4190,124.9506" fill="#2A3542"/>
         <polygon points="158.0190,125.8506 154.6190,124.9506 154.6190,126.7506" fill="#2A3542"/>
         <g transform="rotate(0.0000 138.0190 128.2006)">
-          <rect x="130.6090" y="125.7506" width="14.8200" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
           <text data-testid="drawing-dimension-value" x="138.0190" y="128.2006" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">40.000</text>
         </g>
       </g>
@@ -37,9 +36,9 @@
         <line x1="130.0295" y1="109.8757" x2="129.2774" y2="108.3506" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <line x1="129.2774" y1="108.3506" x2="128.3326" y2="106.9367" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <line x1="128.3326" y1="106.9367" x2="127.2114" y2="105.6582" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
-        <line x1="127.2114" y1="105.6582" x2="125.9329" y2="104.5370" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
-        <line x1="125.9329" y1="104.5370" x2="124.5190" y2="103.5922" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
-        <line x1="124.5190" y1="103.5922" x2="122.9939" y2="102.8401" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <line x1="127.2114" y1="105.6582" x2="125.9329" y2="104.5370" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="butt" stroke-dasharray="1.1454 0.5551 0.0000 1.7005"/>
+        <line x1="125.9329" y1="104.5370" x2="124.5190" y2="103.5922" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="butt" stroke-dasharray="0.0000 1.7005 0.0000 1.7005"/>
+        <line x1="124.5190" y1="103.5922" x2="122.9939" y2="102.8401" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="butt" stroke-dasharray="0.0000 0.6996 1.0009 1.7005"/>
         <line x1="122.9939" y1="102.8401" x2="121.3837" y2="102.2935" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <line x1="121.3837" y1="102.2935" x2="119.7159" y2="101.9618" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <line x1="119.7159" y1="101.9618" x2="118.0190" y2="101.8506" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
@@ -48,7 +47,6 @@
         <polygon points="131.0190,114.8506 130.1458,118.2575 131.9457,118.2434" fill="#2A3542"/>
         <polygon points="118.0190,101.8506 114.6262,100.9239 114.6121,102.7238" fill="#2A3542"/>
         <g transform="rotate(0.0000 130.2166 102.6530)">
-          <rect x="123.8916" y="100.2030" width="12.6500" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
           <text data-testid="drawing-dimension-value" x="130.2166" y="102.6530" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">90.0°</text>
         </g>
       </g>
@@ -84,7 +82,6 @@
         <line x1="119.4124" y1="140.7440" x2="116.4124" y2="140.7440" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <polygon points="126.4835,147.8150 124.7157,144.7745 123.4429,146.0473" fill="#2A3542"/>
         <g transform="rotate(0.0000 107.1174 140.7440)">
-          <rect x="98.6224" y="138.2940" width="16.9900" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
           <text data-testid="drawing-dimension-value" x="107.1174" y="140.7440" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">Ø10.000</text>
         </g>
       </g>
@@ -93,7 +90,6 @@
         <line x1="138.5043" y1="142.8653" x2="141.5043" y2="142.8653" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <polygon points="133.5546,147.8150 130.5140,149.5828 131.7868,150.8556" fill="#2A3542"/>
         <g transform="rotate(0.0000 149.7143 142.8653)">
-          <rect x="142.3043" y="140.4153" width="14.8200" height="4.9000" fill="#FFFFFF" opacity="0.92"/>
           <text data-testid="drawing-dimension-value" x="149.7143" y="142.8653" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">R5.000</text>
         </g>
       </g>

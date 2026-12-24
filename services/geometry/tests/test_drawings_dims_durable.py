@@ -427,7 +427,7 @@ def test_a_deleted_hole_loses_only_its_dimensions_and_their_labels_stack() -> No
                 for x1, y1, x2, y2 in lines:
                     seg = (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
                     assert not _boxes_overlap(box, seg)
-    assert serialize_pdf(sheet).count(b"REFERENCE LOST") == 2
+    assert b"REFERENCE LOST" not in serialize_pdf(sheet)
 
 
 def test_a_legacy_reference_without_names_keeps_its_geometric_tiers() -> None:

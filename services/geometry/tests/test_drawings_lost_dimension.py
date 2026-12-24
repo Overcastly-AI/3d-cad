@@ -1,28 +1,19 @@
-"""A dimension that is not drawn leaves WORDS on the print — asserted on the BYTES.
+"""An export never prints the app's error text, and never drops a dimension unsaid.
 
-QA-4 (docs/QA-REVIEW.md 2026-07-30, P1): "a lost dimension leaves no trace on the
-print". The commit that introduced the sheet caption
-(:func:`geometry.drawings.compose.dimension_error_caption`) asserted the words reach
-SVG/PDF/DXF, but its gates called ``place_sheet`` + a serializer directly — a function
-can be perfectly correct while nothing calls it. So every gate in this module goes
-through the SHIPPED ROUTE (``POST /api/v1/drawing/compose``) and asserts on the
-returned ARTIFACT BYTES, which is what a shop actually receives.
+DRAW-ERROR-PRINTS. A dimension that cannot be drawn used to stamp its error on the SVG,
+PDF and DXF ("REFERENCE LOST - RE-PICK THE EDGE"), so a shop received the app's own
+words as drawing content. Leaving it off quietly would be worse (QA-4): a print that has
+lost a dimension looks exactly like a complete one. So the export REFUSES, naming what
+would be missing, until the caller sets ``allow_incomplete``; then it prints without it
+and without a word about it.
 
 Two failure modes are covered, because they reach the paper by different doors:
 
-1. **Unmeasurable** — the reference genuinely cannot be re-anchored (a hole that
-   MOVED). Measurement reports a typed error; the composer stamps it.
-2. **Unplaceable** — the dimension MEASURES fine but there is nothing on its view to
-   draw it on (its edge is not drawn in that view, is drawn as a primitive the
-   dimension type cannot annotate, or the placement itself is degenerate). Before
-   QA-4 the composer returned ``None`` here and the caller SKIPPED the dimension: the
-   authored dimension vanished from the sheet and from every exported artifact with
-   no marker, no caption and no error — a print that has silently lost a dimension
-   looks exactly like a complete one, which is the one failure a shop cannot catch.
+1. **Unmeasurable**: the reference cannot be re-anchored (a hole that MOVED).
+2. **Unplaceable**: the dimension measures fine but its view has nothing to draw it on.
 
-Byte assertions, not model assertions: the words must survive composition AND
-serialization in all three formats, so a serializer that forgets the caption is a
-failing gate rather than a silent regression.
+Every gate goes through the SHIPPED ROUTE and asserts on the returned bytes, which is
+what a shop actually receives.
 """
 
 from __future__ import annotations
@@ -164,6 +155,23 @@ def _artifact(request: ComposeDrawingRequest) -> bytes:
     return response.content
 
 
+def _refused_then_printed(request: ComposeDrawingRequest, expected: str) -> bytes:
+    """The default export is refused naming *expected*; the bytes when told to go on."""
+    refused = client.post(_COMPOSE_URL, json=request.model_dump(mode="json"))
+    assert refused.status_code == 422, refused.text
+    error = refused.json()["error"]
+    assert error["code"] == "drawing_incomplete"
+    assert error["message"].startswith("1 dimension on this sheet cannot be drawn")
+    (gap,) = error["details"]["left_off"]
+    assert (gap["kind"], gap["dimension_id"]) == ("dimension", _DIM_ID)
+    assert gap["message"] == expected
+    return _artifact(request.model_copy(update={"allow_incomplete": True}))
+
+
+#: The app's own words about a dimension it cannot draw. None may ever print.
+_APP_WORDS = ("REFERENCE LOST", "CANNOT BE", "RE-PICK", " DIM:")
+
+
 def _dxf_text_set(read_dxf: Callable[[bytes], Drawing], payload: bytes) -> set[str]:
     """Every TEXT string in the DXF, read back through the conftest `read_dxf`
     fixture — which derives the encoding from the file's own `$DWGCODEPAGE` instead
@@ -172,20 +180,30 @@ def _dxf_text_set(read_dxf: Callable[[bytes], Drawing], payload: bytes) -> set[s
     return {e.dxf.text for e in doc.modelspace() if e.dxftype() == "TEXT"}
 
 
+def _assert_no_app_words(
+    payload: bytes, fmt: str, read_dxf: Callable[[bytes], Drawing]
+) -> None:
+    if fmt == "dxf":
+        texts = _dxf_text_set(read_dxf, payload)
+        assert "!" not in texts
+        assert not [t for t in texts for words in _APP_WORDS if words in t]
+    else:
+        assert not [w for w in _APP_WORDS if w.encode() in payload]
+    assert b"drawing-dimension-error" not in payload
+
+
 # --- 1. an unmeasurable reference ------------------------------------------------
 @pytest.mark.parametrize("fmt", ["svg", "pdf", "dxf"])
-def test_a_lost_reference_prints_words_in_the_exported_bytes(
+def test_a_lost_reference_is_refused_and_its_error_never_prints(
     fmt: str, read_dxf: Callable[[bytes], Drawing]
 ) -> None:
-    """THE QA-4 gate. The hole MOVED (x 20 → 30), so its Ø dimension cannot be
-    re-anchored — an honest refusal (a dimension that silently retargets onto a
-    different hole would be worse). The exported file must SAY so."""
-    payload = _artifact(_request(hole_x=30.0, dim_hole_x=20.0, view="top", fmt=fmt))
-    expected = "DIAMETER DIM: REFERENCE LOST - RE-PICK THE EDGE"
-    if fmt == "dxf":
-        assert expected in _dxf_text_set(read_dxf, payload)
-    else:
-        assert expected.encode("utf-8") in payload
+    """The hole MOVED (x 20 to 30), so its diameter cannot be re-anchored: an honest
+    refusal, because retargeting onto a different hole would print a wrong number."""
+    payload = _refused_then_printed(
+        _request(hole_x=30.0, dim_hole_x=20.0, view="top", fmt=fmt),
+        "DIAMETER DIM: REFERENCE LOST - RE-PICK THE EDGE",
+    )
+    _assert_no_app_words(payload, fmt, read_dxf)
 
 
 def test_a_resolvable_reference_prints_its_value_and_no_caption() -> None:
@@ -200,20 +218,16 @@ def test_a_resolvable_reference_prints_its_value_and_no_caption() -> None:
 
 # --- 2. an unplaceable (but perfectly measurable) dimension ----------------------
 @pytest.mark.parametrize("fmt", ["svg", "pdf", "dxf"])
-def test_a_dimension_with_nothing_to_draw_on_prints_words_too(
+def test_a_dimension_with_nothing_to_draw_on_is_refused_too(
     fmt: str, read_dxf: Callable[[bytes], Drawing]
 ) -> None:
-    """The silent half of QA-4. A Ø dimension authored on the FRONT view measures
-    fine off the 3-D bore, but the front view draws that rim edge-on — there is no
-    circle to span, so the annotation cannot be placed. It used to be dropped with no
-    trace anywhere in the artifact; the exported bytes must now carry the marker and
-    the words."""
-    payload = _artifact(_request(hole_x=20.0, dim_hole_x=20.0, view="front", fmt=fmt))
-    expected = "DIAMETER DIM: CANNOT BE PLACED IN THIS VIEW - RE-PICK IT"
-    if fmt == "dxf":
-        assert expected in _dxf_text_set(read_dxf, payload)
-    else:
-        assert expected.encode("utf-8") in payload
+    """A diameter on the FRONT view measures fine off the 3-D bore, but that view draws
+    the rim edge-on: there is no circle to span."""
+    payload = _refused_then_printed(
+        _request(hole_x=20.0, dim_hole_x=20.0, view="front", fmt=fmt),
+        "DIAMETER DIM: CANNOT BE PLACED IN THIS VIEW - RE-PICK IT",
+    )
+    _assert_no_app_words(payload, fmt, read_dxf)
 
 
 def test_every_authored_dimension_lands_on_the_composed_sheet() -> None:

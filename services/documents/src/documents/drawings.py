@@ -22,6 +22,7 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Query, status
 from loft_wire.drawing_bom import PartsListStructure
+from loft_wire.drawing_section import is_section_cut_edge
 from loft_wire.drawings import (
     MAX_DRAWING_ANNOTATIONS,
     MAX_DRAWING_DIMENSIONS,
@@ -77,6 +78,11 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from documents import db
 from documents.bom import BomViews, bom_views, parse_pattern_counts
+from documents.drawing_history import (
+    DRAWING_HISTORY,
+    SameStep,
+    save_edit,
+)
 from documents.drawing_setup import (
     adopt_setup,
     apply_setup,
@@ -107,7 +113,7 @@ _OrderedModel = (
 # --- shared plumbing --------------------------------------------------------------
 
 
-def _ensure_fresh(drawing: db.Drawing, expected_version: int) -> None:
+def ensure_fresh(drawing: db.Drawing, expected_version: int) -> None:
     """Optimistic-concurrency gate: stale writes are 422 (design §2.1).
 
     422 — NOT 409 — so the two write-failure modes are distinguishable by status
@@ -329,6 +335,8 @@ def _validate_dimension(dimension: DimensionParams) -> None:
         dimension,
         DiameterDimensionParams | RadiusDimensionParams | HoleCalloutDimensionParams,
     ):
+        if dimension.type == "diameter" and is_section_cut_edge(dimension.edge):
+            return  # the wall of a sectioned bore; geometry checks it is round
         if dimension.edge.curve != "circle":
             raise ValidationApiError(
                 f"A {dimension.type} dimension requires a circular edge; the "
@@ -465,7 +473,7 @@ async def _by_sheet[SheetScoped: (db.View, db.Dimension, db.Annotation)](
     """All of *sheet_ids*' rows of *model*, grouped by sheet, in stored order.
 
     ONE query for the whole drawing instead of one per sheet (engineering audit
-    **H5**): ``_tree_response`` is the body of ``GET /drawings/{id}`` AND of every
+    **H5**): ``tree_response`` is the body of ``GET /drawings/{id}`` AND of every
     delete route, and it used to issue three queries PER SHEET. Ordering by
     ``(sheet_id, order_index)`` makes each group's insertion order the stored
     order, so the grouping is a single pass with no per-group sort.
@@ -486,7 +494,7 @@ async def _by_sheet[SheetScoped: (db.View, db.Dimension, db.Annotation)](
     return grouped
 
 
-async def _tree_response(
+async def tree_response(
     session: AsyncSession, drawing: db.Drawing
 ) -> DrawingTreeResponse:
     sheets = [
@@ -508,10 +516,13 @@ async def _tree_response(
         for sheet in sheets
     ]
     _letter_sections(contents)
+    can_undo, can_redo = await DRAWING_HISTORY.availability(session, drawing)
     return DrawingTreeResponse(
         drawing=DrawingResponse.model_validate(drawing),
         doc_version=drawing.doc_version,
         sheets=contents,
+        can_undo=can_undo,
+        can_redo=can_redo,
     )
 
 
@@ -647,7 +658,7 @@ async def get_drawing(
 ) -> DrawingTreeResponse:
     """One owned drawing with its full sheet/view/dimension/annotation tree."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id)
-    return await _tree_response(session, drawing)
+    return await tree_response(session, drawing)
 
 
 # --- the sheet's bill of materials (design §7 BOM — a DERIVED read model) ---------
@@ -824,12 +835,12 @@ async def update_drawing(
 ) -> DrawingResponse:
     """Rename a drawing (bumps ``doc_version``; envelope 409 on a name clash)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, request.expected_version)
+    ensure_fresh(drawing, request.expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     drawing.name = request.name
-    drawing.doc_version += 1
     try:
-        await session.commit()
+        await save_edit(session, drawing, baseline)
     except IntegrityError:
         await session.rollback()
         raise ConflictError(
@@ -867,11 +878,13 @@ async def create_sheet(
     request: SheetCreate,
     owner_id: Principal,
     session: SessionDep,
+    same_step: SameStep = False,
 ) -> SheetMutationResponse:
     """Add a sheet to a drawing (append at the tip)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, request.expected_version)
+    ensure_fresh(drawing, request.expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     position = await _count(session, db.Sheet, db.Sheet.drawing_id, drawing_id)
     # Write-side twin of `DrawingTreeResponse.sheets`' `max_length` parse bound
     # (audit H5, the G2 idiom): every read of this drawing serializes the WHOLE
@@ -908,8 +921,7 @@ async def create_sheet(
         order_index=position,
     )
     session.add(sheet)
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline, same_step=same_step)
     _logger.info(
         "sheet_created",
         drawing_id=str(drawing_id),
@@ -928,6 +940,7 @@ async def update_sheet(
     request: SheetUpdate,
     owner_id: Principal,
     session: SessionDep,
+    same_step: SameStep = False,
 ) -> SheetMutationResponse:
     """Update a sheet's header (bumps ``doc_version``)."""
     if (
@@ -946,8 +959,9 @@ async def update_sheet(
             code="empty_sheet_update",
         )
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, request.expected_version)
+    ensure_fresh(drawing, request.expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     sheet = await _get_sheet(session, drawing, sheet_id)
 
     if request.name is not None:
@@ -971,8 +985,7 @@ async def update_sheet(
             None if tolerance is None else tolerance.model_dump(mode="json")
         )
 
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline, same_step=same_step)
     _logger.info(
         "sheet_updated",
         drawing_id=str(drawing_id),
@@ -997,22 +1010,22 @@ async def delete_sheet(
     """Delete a sheet (cascades its views/dimensions/annotations); renumbers the
     remaining sheets dense (bumps ``doc_version``)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, expected_version)
+    ensure_fresh(drawing, expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     sheet = await _get_sheet(session, drawing, sheet_id)
 
     await session.delete(sheet)
     await session.flush()
     await _renumber_dense(session, db.Sheet, db.Sheet.drawing_id, drawing_id)
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline)
     _logger.info(
         "sheet_deleted",
         drawing_id=str(drawing_id),
         sheet_id=str(sheet_id),
         doc_version=drawing.doc_version,
     )
-    return await _tree_response(session, drawing)
+    return await tree_response(session, drawing)
 
 
 # --- view routes ------------------------------------------------------------------
@@ -1027,6 +1040,7 @@ async def create_view(
     request: ViewCreate,
     owner_id: Principal,
     session: SessionDep,
+    same_step: SameStep = False,
 ) -> ViewMutationResponse:
     """Add a view referencing a part / assembly (append at the tip).
 
@@ -1046,8 +1060,9 @@ async def create_view(
     inches when the document is modelled in them.
     """
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, request.expected_version)
+    ensure_fresh(drawing, request.expected_version)
     taken = await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     sheet = await _get_sheet(session, drawing, sheet_id)
 
     if not await referenced_document_exists(
@@ -1109,8 +1124,7 @@ async def create_view(
         order_index=position,
     )
     session.add(view)
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline, same_step=same_step)
     _logger.info(
         "view_created",
         drawing_id=str(drawing_id),
@@ -1130,6 +1144,7 @@ async def update_view(
     request: ViewUpdate,
     owner_id: Principal,
     session: SessionDep,
+    same_step: SameStep = False,
 ) -> ViewMutationResponse:
     """Re-frame / re-scale / re-place a view (bumps ``doc_version``).
 
@@ -1155,8 +1170,9 @@ async def update_view(
             code="empty_view_update",
         )
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, request.expected_version)
+    ensure_fresh(drawing, request.expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     view, sheet = await _get_view_and_sheet(session, drawing, view_id)
 
     if request.projection is not None and request.projection != view.projection:
@@ -1181,8 +1197,7 @@ async def update_view(
     if request.aligned is not None:
         view.aligned = request.aligned
 
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline, same_step=same_step)
     _logger.info(
         "view_updated",
         drawing_id=str(drawing_id),
@@ -1212,8 +1227,9 @@ async def delete_view(
     per-sheet dimension order). Returns the updated tree (the client's new
     ``doc_version``)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, expected_version)
+    ensure_fresh(drawing, expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     view, sheet = await _get_view_and_sheet(session, drawing, view_id)
 
     # It has printed in millimetres: the next first view does not relabel it.
@@ -1222,15 +1238,14 @@ async def delete_view(
     await session.flush()
     await _renumber_dense(session, db.View, db.View.sheet_id, sheet.id)
     await _renumber_dense(session, db.Dimension, db.Dimension.sheet_id, sheet.id)
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline)
     _logger.info(
         "view_deleted",
         drawing_id=str(drawing_id),
         view_id=str(view_id),
         doc_version=drawing.doc_version,
     )
-    return await _tree_response(session, drawing)
+    return await tree_response(session, drawing)
 
 
 # --- dimension routes -------------------------------------------------------------
@@ -1252,8 +1267,9 @@ async def create_dimension(
     geometry-side (design §3.3); documents stores the reference + type and runs
     the kernel-free write-time checks (:func:`_validate_dimension`)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, request.expected_version)
+    ensure_fresh(drawing, request.expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     view, sheet = await _get_view_and_sheet(session, drawing, view_id)
     _validate_dimension(request.dimension)
 
@@ -1276,8 +1292,7 @@ async def create_dimension(
         params=_with_default_precision(request.dimension).model_dump(mode="json"),
     )
     session.add(dimension)
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline)
     _logger.info(
         "dimension_created",
         drawing_id=str(drawing_id),
@@ -1301,12 +1316,13 @@ async def update_dimension(
 ) -> DimensionMutationResponse:
     """Replace a dimension's definition: its tolerance, places, text or placement.
 
-    The whole definition is replaced, so sending back the one it replaced undoes the
-    edit. A dimension keeps its type; to measure something else, delete it and add
-    another."""
+    The whole definition is replaced. It keeps its id, view and order, so a move or a
+    re-anchor is one undo step; and its type: to measure something else, delete it and
+    add another."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, request.expected_version)
+    ensure_fresh(drawing, request.expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     dimension, _sheet = await _get_dimension_and_sheet(session, drawing, dimension_id)
     if request.dimension.type != dimension.type:
         raise ValidationApiError(
@@ -1319,8 +1335,7 @@ async def update_dimension(
     # Stored as sent: a dimension from before precision existed keeps its three
     # places through an edit of something else.
     dimension.params = request.dimension.model_dump(mode="json")
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline)
     _logger.info(
         "dimension_updated",
         drawing_id=str(drawing_id),
@@ -1344,22 +1359,22 @@ async def delete_dimension(
 ) -> DrawingTreeResponse:
     """Delete a dimension; renumbers the sheet's dimensions dense (bumps version)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, expected_version)
+    ensure_fresh(drawing, expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     dimension, sheet = await _get_dimension_and_sheet(session, drawing, dimension_id)
 
     await session.delete(dimension)
     await session.flush()
     await _renumber_dense(session, db.Dimension, db.Dimension.sheet_id, sheet.id)
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline)
     _logger.info(
         "dimension_deleted",
         drawing_id=str(drawing_id),
         dimension_id=str(dimension_id),
         doc_version=drawing.doc_version,
     )
-    return await _tree_response(session, drawing)
+    return await tree_response(session, drawing)
 
 
 # --- annotation routes ------------------------------------------------------------
@@ -1377,8 +1392,9 @@ async def create_annotation(
 ) -> AnnotationMutationResponse:
     """Add an annotation (v1: a note) to a sheet (append at the tip)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, request.expected_version)
+    ensure_fresh(drawing, request.expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     sheet = await _get_sheet(session, drawing, sheet_id)
 
     position = await _count(session, db.Annotation, db.Annotation.sheet_id, sheet.id)
@@ -1399,8 +1415,7 @@ async def create_annotation(
         params=request.annotation.model_dump(mode="json"),
     )
     session.add(annotation)
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline)
     _logger.info(
         "annotation_created",
         drawing_id=str(drawing_id),
@@ -1426,19 +1441,19 @@ async def delete_annotation(
     """Delete an annotation; renumbers the sheet's annotations dense (bumps
     version)."""
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
-    _ensure_fresh(drawing, expected_version)
+    ensure_fresh(drawing, expected_version)
     await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
     annotation, sheet = await _get_annotation_and_sheet(session, drawing, annotation_id)
 
     await session.delete(annotation)
     await session.flush()
     await _renumber_dense(session, db.Annotation, db.Annotation.sheet_id, sheet.id)
-    drawing.doc_version += 1
-    await session.commit()
+    await save_edit(session, drawing, baseline)
     _logger.info(
         "annotation_deleted",
         drawing_id=str(drawing_id),
         annotation_id=str(annotation_id),
         doc_version=drawing.doc_version,
     )
-    return await _tree_response(session, drawing)
+    return await tree_response(session, drawing)

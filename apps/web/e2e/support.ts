@@ -29,15 +29,14 @@ export async function persistArtifact(from: string, to: string): Promise<void> {
 }
 
 /**
- * Pick a hole on the drawing sheet for a diameter / radius: click inside the
- * disc near its rim. The disc's MIDDLE is the hole's centre mark, a separate
- * pick (a hole-position anchor, QA-DRAWING-CENTRE-MARKS), so a bare `click()`
- * — which aims at the box centre — would start a centre pick instead.
+ * Pick a hole on the drawing sheet for a diameter / radius: click ON its rim, as
+ * a user does. The middle of the disc is the centre mark, a separate pick (a
+ * hole-position anchor), and the open disc between them picks nothing.
  */
 export async function clickHoleRim(hole: Locator): Promise<void> {
   const box = await hole.boundingBox();
   if (!box) throw new Error("the hole pick target has no box");
-  await hole.click({ position: { x: box.width * 0.12, y: box.height / 2 } });
+  await hole.click({ position: { x: 1, y: box.height / 2 } });
 }
 
 /** Meets the gateway's 8–256 char policy; not a secret (test-only). */

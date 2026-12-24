@@ -337,3 +337,52 @@ def test_the_route_is_byte_deterministic() -> None:
     second = client.post(_ROUTE, json=payload)
     assert first.status_code == second.status_code == 200
     assert first.content == second.content
+
+
+# --- a dimension somebody put on the pattern --------------------------------------
+
+
+@pytest.mark.parametrize("fmt", ["svg", "pdf", "dxf"])
+def test_a_dimension_on_the_pattern_stops_the_export(fmt: str) -> None:
+    """The pattern has no model edge to measure, so the dimension is lost: the sheet
+    says so and the drawing is not exported without a word (DRAW-SECTION-DIM)."""
+    tree = _tree("l-bracket")
+    scale = {"numerator": 1, "denominator": 1}
+    edge = {
+        "subshape_type": "edge",
+        "curve": "line",
+        "end_a": {"x": 0, "y": 0, "z": 0},
+        "end_b": {"x": 50, "y": 0, "z": 0},
+        "midpoint": {"x": 25, "y": 0, "z": 0},
+        "length_mm": 50,
+    }
+    measurement = {"mode": "edge_length", "edge": edge}
+    view = {"projection": "flat_pattern", "scale": scale}
+    request = {
+        **tree.model_dump(mode="json", include={"part_id", "tree_version", "features"}),
+        "views": ["flat_pattern"],
+        "scale": scale,
+        "dimensions": [
+            {
+                "id": "00000000-0000-0000-0000-00000000004d",
+                "view": "flat_pattern",
+                "dimension": {"type": "linear", "measurement": measurement},
+            }
+        ],
+        "layout": {
+            "size": "A4",
+            "orientation": "landscape",
+            "title": "Blank",
+            "views": [{**view, "position": {"x_mm": 0, "y_mm": 0}}],
+        },
+        "format": fmt,
+    }
+    refused = client.post("/api/v1/drawing/compose", json=request)
+    assert refused.status_code == 422, refused.text
+    (left_off,) = refused.json()["error"]["details"]["left_off"]
+    assert left_off["kind"] == "dimension"
+    assert "CANNOT BE PLACED" in left_off["message"]
+    allowed = client.post(
+        "/api/v1/drawing/compose", json={**request, "allow_incomplete": True}
+    )
+    assert allowed.status_code == 200

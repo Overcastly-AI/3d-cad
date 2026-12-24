@@ -497,6 +497,16 @@ POST_DRAWINGS_DRAWING_ID_MOVE: Final = Operation(
     required_query=(),
 )
 
+POST_DRAWINGS_DRAWING_ID_REDO: Final = Operation(
+    operation_id="redo_drawing_api_v1_drawings__drawing_id__redo_post",
+    method="POST",
+    path="/api/v1/drawings/{drawing_id}/redo",
+    request_model="DrawingUndoRedoRequest",
+    response_model="DrawingTreeResponse",
+    path_params=("drawing_id",),
+    required_query=(),
+)
+
 POST_DRAWINGS_DRAWING_ID_SHEET: Final = Operation(
     operation_id="compose_drawing_sheet_api_v1_drawings__drawing_id__sheet_post",
     method="POST",
@@ -573,6 +583,16 @@ GET_DRAWINGS_DRAWING_ID_THUMBNAIL: Final = Operation(
     path="/api/v1/drawings/{drawing_id}/thumbnail",
     request_model=None,
     response_model=None,
+    path_params=("drawing_id",),
+    required_query=(),
+)
+
+POST_DRAWINGS_DRAWING_ID_UNDO: Final = Operation(
+    operation_id="undo_drawing_api_v1_drawings__drawing_id__undo_post",
+    method="POST",
+    path="/api/v1/drawings/{drawing_id}/undo",
+    request_model="DrawingUndoRedoRequest",
+    response_model="DrawingTreeResponse",
     path_params=("drawing_id",),
     required_query=(),
 )
@@ -1340,6 +1360,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "export_drawing_api_v1_drawings__drawing_id__export_post": POST_DRAWINGS_DRAWING_ID_EXPORT,
         "get_drawing_materials_csv_api_v1_drawings__drawing_id__materials_csv_get": GET_DRAWINGS_DRAWING_ID_MATERIALS_CSV,
         "move_drawing_api_v1_drawings__drawing_id__move_post": POST_DRAWINGS_DRAWING_ID_MOVE,
+        "redo_drawing_api_v1_drawings__drawing_id__redo_post": POST_DRAWINGS_DRAWING_ID_REDO,
         "compose_drawing_sheet_api_v1_drawings__drawing_id__sheet_post": POST_DRAWINGS_DRAWING_ID_SHEET,
         "fit_drawing_sheet_api_v1_drawings__drawing_id__sheet_fit_post": POST_DRAWINGS_DRAWING_ID_SHEET_FIT,
         "create_sheet_api_v1_drawings__drawing_id__sheets_post": POST_DRAWINGS_DRAWING_ID_SHEETS,
@@ -1348,6 +1369,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "create_annotation_api_v1_drawings__drawing_id__sheets__sheet_id__annotations_post": POST_DRAWINGS_DRAWING_ID_SHEETS_SHEET_ID_ANNOTATIONS,
         "create_view_api_v1_drawings__drawing_id__sheets__sheet_id__views_post": POST_DRAWINGS_DRAWING_ID_SHEETS_SHEET_ID_VIEWS,
         "drawing_thumbnail_api_v1_drawings__drawing_id__thumbnail_get": GET_DRAWINGS_DRAWING_ID_THUMBNAIL,
+        "undo_drawing_api_v1_drawings__drawing_id__undo_post": POST_DRAWINGS_DRAWING_ID_UNDO,
         "delete_view_api_v1_drawings__drawing_id__views__view_id__delete": DELETE_DRAWINGS_DRAWING_ID_VIEWS_VIEW_ID,
         "update_view_api_v1_drawings__drawing_id__views__view_id__patch": PATCH_DRAWINGS_DRAWING_ID_VIEWS_VIEW_ID,
         "create_dimension_api_v1_drawings__drawing_id__views__view_id__dimensions_post": POST_DRAWINGS_DRAWING_ID_VIEWS_VIEW_ID_DIMENSIONS,

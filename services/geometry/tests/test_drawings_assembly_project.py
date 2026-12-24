@@ -62,7 +62,7 @@ def _unnamed(edges: list[ProjectedViewEdge]) -> list[ProjectedViewEdge]:
         else e.model_copy(
             update={
                 "source_edge": e.source_edge.model_copy(
-                    update={"adjacent_faces": None, "topo_name": None}
+                    update={"adjacent_faces": None, "topo_name": None, "holders": None}
                 )
             }
         )
@@ -348,7 +348,7 @@ def test_single_instance_assembly_projects_identically_to_the_part() -> None:
     for part_view, asm_view in zip(part.views, assembly.views, strict=True):
         assert asm_view.error is None
         # Byte-for-byte identical projected edges: single-instance assembly == part.
-        assert asm_view.edges == _unnamed(part_view.edges), (
+        assert _unnamed(asm_view.edges) == _unnamed(part_view.edges), (
             f"single-instance assembly '{asm_view.view}' view diverged from the part"
         )
 
@@ -576,7 +576,7 @@ def test_single_instance_assembly_projects_identically_to_the_part_iso() -> None
     assert part.part_error is None
     assert assembly.assembly_error is None
     assert assembly.views[0].error is None
-    assert assembly.views[0].edges == _unnamed(part.views[0].edges), (
+    assert _unnamed(assembly.views[0].edges) == _unnamed(part.views[0].edges), (
         "single-instance assembly iso view diverged from the standalone part"
     )
 

@@ -613,7 +613,7 @@ test.describe("B — a print survives a revision", () => {
    * the dimension's edge came from — and asserts the SAME sentence in both
    * places: the print a shop reads, and the sheet the engineer is looking at.
    */
-  test("a lost reference is announced on the sheet AND in the exported file", async ({
+  test("a lost reference is announced on the sheet, and the export asks before leaving it off", async ({
     page,
   }) => {
     const account = await seedSession(page);
@@ -676,11 +676,15 @@ test.describe("B — a print survives a revision", () => {
       "DIAMETER DIM: REFERENCE LOST - RE-PICK THE EDGE",
     );
 
-    // The print a shop reads says the same thing, in the same words.
-    const svg = page.waitForEvent("download");
+    // The print a shop reads carries none of the app's words (DRAW-ERROR-PRINTS):
+    // the export says what it would leave off, and writes nothing until told to.
     await page.getByTestId("drawing-export-svg").click();
+    await expect(page.getByTestId("drawing-export-confirm")).toBeVisible();
+    const svg = page.waitForEvent("download");
+    await page.getByTestId("drawing-export-confirm-export").click();
     const body = await readFile(await (await svg).path(), "utf-8");
-    expect(body).toContain("DIAMETER DIM: REFERENCE LOST - RE-PICK THE EDGE");
+    expect(body).toContain("<svg");
+    expect(body).not.toContain("REFERENCE LOST");
   });
 });
 

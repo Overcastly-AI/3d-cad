@@ -316,11 +316,12 @@ def test_the_revised_print_carries_BOTH_numbers_in_the_exported_bytes(
         assert b"CANNOT BE PLACED" not in payload
 
 
-def test_a_hole_that_MOVED_is_still_a_refusal_with_words_on_the_print() -> None:
+def test_a_hole_that_MOVED_is_still_a_refusal_with_words_for_the_screen() -> None:
     """The refusal QA-3 must not trade away — a fix that turned a visible failure into
     a silently wrong number would be worse than the defect. The hole is relocated
     (x 20 -> 28) AND the plate thickened, so its rim leaves the axis line the
-    dimension named: honest error, and the exported print SAYS so."""
+    dimension named: honest error, and the export refuses rather than print
+    a sheet with the dimension missing."""
     request = _request(thickness=_REVISED_THICK, hole_x=28.0, fmt="svg")
     evaluation = evaluate_drawing_views(request)
     diameter = next(d for d in evaluation.dimensions if str(d.id) == _HOLE_DIM_ID)
@@ -330,7 +331,11 @@ def test_a_hole_that_MOVED_is_still_a_refusal_with_words_on_the_print() -> None:
     errors = _errors(_compose(request))
     assert [e.dimension_type for e in errors] == ["diameter"]
     assert errors[0].message == "DIAMETER DIM: REFERENCE LOST - RE-PICK THE EDGE"
-    assert b"DIAMETER DIM: REFERENCE LOST" in _artifact(request)
+    response = client.post(
+        "/api/v1/drawing/compose", json=request.model_dump(mode="json")
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "drawing_incomplete"
 
 
 def test_the_revised_sheet_is_byte_deterministic() -> None:

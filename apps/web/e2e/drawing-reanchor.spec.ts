@@ -7,7 +7,7 @@ import { SCREENSHOT_DIR, seedSession } from "./support";
  * PRINT and not on the SCREEN. Geometry has shipped all three facts for a while
  * and the app dropped every one of them:
  *
- *  * a re-anchored dimension (`MeasuredDimension.anchor.tier == "durable"`) —
+ *  * a changed dimension (`MeasuredDimension.anchor.changed`) —
  *    the reference moved when the part changed and geometry re-measured from the
  *    edge that is actually there — read on screen exactly like an untouched one;
  *  * `ComposedSheet.layout_issues` — two views that collide — appeared on the
@@ -257,7 +257,7 @@ test.describe("drawings — a resized part, said on screen", () => {
     });
     await expect(row.getByTestId("dimension-reanchored")).toBeVisible();
     await expect(page.getByTestId("dimension-reanchored-note")).toContainText(
-      "Confirm to store the new reference",
+      "Check it, then confirm",
     );
 
     // Founder AFTER frame — re-measured, and honest about why.
@@ -335,7 +335,7 @@ test.describe("drawings — a dimension follows an edge the edit MOVED", () => {
     await expect(sixty).toHaveCount(1, { timeout: 30_000 });
 
     // W 100 -> 80, then re-project: the dimension is still there, still 60,
-    // and says it re-anchored — no "REFERENCE LOST" anywhere on the sheet.
+    // with no "REFERENCE LOST" anywhere on the sheet.
     await widenPlate(page, account.token, part, 80);
     await page.getByTestId("drawing-reproject").click();
     const row = page.locator(
@@ -345,6 +345,8 @@ test.describe("drawings — a dimension follows an edge the edit MOVED", () => {
       timeout: 30_000,
     });
     await expect(row.getByTestId("dimension-row-value")).toHaveText("60");
+    // Nothing a reader would check is different, so nothing asks to be checked.
+    await expect(page.getByTestId("dimension-reanchored")).toHaveCount(0);
     await expect(sixty).toHaveCount(1);
     await expect(page.getByTestId("drawing-dimension-error")).toHaveCount(0);
   });
