@@ -9,10 +9,8 @@ what the rebuild keeps.
 
 from loft_wire.sketch import (
     OffsetConstraint,
-    SketchArc,
-    SketchCircle,
     SketchEntity,
-    SketchLine,
+    SketchPoint,
 )
 from loft_wire.sketch_offset_mirror import (
     SketchChainOffsetRequest,
@@ -31,9 +29,11 @@ _FAILURE_TEXT = {
     "collapsed": "That distance collapses part of the chain. Try a smaller "
     "distance or the other side.",
     "no_corner": "Two neighbouring offsets never meet at that distance. Try a "
-    "smaller distance or the other side.",
+    "smaller distance or the other side. A projected curve must run smoothly "
+    "into its neighbours.",
     "not_a_chain": "Those curves are not joined end to end.",
-    "unsupported": "Only lines, arcs and circles can be offset.",
+    "unsupported": "Only lines, arcs, circles and projected curves can be "
+    "offset; not a drawn spline.",
     "not_converged": "The offset did not settle.",
 }
 
@@ -59,9 +59,7 @@ def chain_offset_sketch(request: SketchChainOffsetRequest) -> SketchChainOffsetR
     try:
         source = chain_from_seed(request.entities, request.seed, chain=request.chain)
         curves = [
-            c
-            for c in (by_id[eid] for eid in source)
-            if isinstance(c, SketchLine | SketchArc | SketchCircle)
+            c for c in (by_id[eid] for eid in source) if not isinstance(c, SketchPoint)
         ]
         placed = offset_curves(curves, request.distance_mm, request.flip)
     except OffsetFailure as failure:

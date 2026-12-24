@@ -4595,7 +4595,8 @@ export interface components {
          *     ``point`` is a fixed named point (``start``/``end``/``center``/``position``)
          *     for a line/arc/circle/point entity, or a spline fit point (``"fit0"``,
          *     ``"fit1"``, …) for a :class:`SketchSpline` — a constraint addresses a
-         *     spline's Nth fit point exactly as it addresses a line's endpoint.
+         *     spline's Nth fit point exactly as it addresses a line's endpoint. A
+         *     spline's ``start`` and ``end`` name its first and last fit point.
          */
         EntityPointRef: {
             /**
@@ -11612,7 +11613,7 @@ export interface components {
              * @enum {string}
              */
             kind: "arc";
-            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities. */
+            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities. */
             projection?: components["schemas"]["SketchProjection"] | null;
             start: components["schemas"]["Point2D"];
         };
@@ -11638,7 +11639,7 @@ export interface components {
              * @enum {string}
              */
             kind: "circle";
-            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities. */
+            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities. */
             projection?: components["schemas"]["SketchProjection"] | null;
             /**
              * Radius
@@ -11745,7 +11746,7 @@ export interface components {
              * @enum {string}
              */
             kind: "line";
-            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities. */
+            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities. */
             projection?: components["schemas"]["SketchProjection"] | null;
             start: components["schemas"]["Point2D"];
         };
@@ -11833,7 +11834,7 @@ export interface components {
              */
             kind: "point";
             position: components["schemas"]["Point2D"];
-            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities. */
+            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities. */
             projection?: components["schemas"]["SketchProjection"] | null;
         };
         /**
@@ -11923,8 +11924,13 @@ export interface components {
              * @description Ordered fit points (mm) the curve interpolates through; at least two, at most MAX_SPLINE_POINTS (work bound, audit G2). Consecutive points must be distinct (a coincident pair is a degenerate spline, rejected at profile build).
              */
             points: components["schemas"]["Point2D"][];
-            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities. */
+            /** @description The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities. */
             projection?: components["schemas"]["SketchProjection"] | null;
+            /**
+             * Tangents
+             * @description The curve's directions (any length) at its first and last point. Set on a FITTED spline: a projected ellipse or B-spline edge, or the offset of one, whose points lie on that curve and are dense enough to hold it to 1e-7 mm. The kernel then clamps the ends to these directions. Its ends are named 'start' and 'end'. Absent on a drawn spline, which keeps its free ends.
+             */
+            tangents?: components["schemas"]["Point2D"][] | null;
         };
         /**
          * SkippedPluginUpdate

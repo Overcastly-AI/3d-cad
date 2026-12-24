@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from geometry.sketch.expression import evaluate_driving_dimensions
+from geometry.sketch.fitted_spline import with_fit_names
 from geometry.sketch.offset_chain import place_offsets
 from geometry.sketch.planegcs_solver import plain_solve, violated_constraints
 from geometry.sketch.schemas import (
@@ -67,7 +68,7 @@ class _Probe:
         if any(isinstance(c, OffsetConstraint) for c in sketch.constraints):
             # Offsets are placed, not solved: hold them where they belong.
             entities, _ = place_offsets(entities, sketch.constraints, self.values)
-        self.sketch = sketch.model_copy(update={"entities": entities})
+        self.sketch = with_fit_names(sketch.model_copy(update={"entities": entities}))
         size = max(len(entities), 1)
         self.solves_left = max(DIAGNOSIS_WORK_UNITS // (size * size), 8)
 

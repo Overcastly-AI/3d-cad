@@ -154,6 +154,7 @@ from geometry.sketch.degenerate import (
 from geometry.sketch.degenerate import shippable_radius as _shippable_radius
 from geometry.sketch.expression import evaluate_driving_dimensions
 from geometry.sketch.fit_points import referenced_fit_points
+from geometry.sketch.fitted_spline import with_fit_names
 from geometry.sketch.offset_chain import solve_with_offsets
 from geometry.sketch.point_distance import (
     add_point_dimension,
@@ -264,6 +265,7 @@ class PlanegcsSketchSolver:
         return solve_with_offsets(sketch, self._solve_once)
 
     def _solve_once(self, sketch: SketchDefinition) -> SolvedSketch:
+        sketch = with_fit_names(sketch)
         # Resolve dimension expressions FIRST (input prep): driving dimensions
         # get a concrete value (literal or evaluated expression); a bad
         # expression / unknown-or-driven ref / cycle / div-zero raises
@@ -798,7 +800,7 @@ class _GcsBuild:
                 for index, point in enumerate(entity.points):
                     name = f"fit{index}"
                     if (entity.id, name) in self._referenced_fit_points:
-                        self._add_point(entity.id, name, point)
+                        self._add_point(entity.id, name, point, fixed)
 
     # -- constraints ---------------------------------------------------------
 
@@ -1837,11 +1839,6 @@ class _GcsBuild:
                             x, y = self.gcs.get_point(pid)
                             fit_points.append(Point2D(x=x, y=y))
                     solved.append(
-                        SketchSpline(
-                            id=entity.id,
-                            kind="spline",
-                            construction=entity.construction,
-                            points=fit_points,
-                        )
+                        entity.model_copy(deep=True, update={"points": fit_points})
                     )
         return solved

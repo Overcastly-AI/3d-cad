@@ -1,6 +1,6 @@
 """Re-project a sketch's projected entities on a rebuild (SKETCH-PROJECT-EDGES).
 
-A projected line, arc or circle is linked to a body edge (Fusion 360's
+A projected line, arc, circle or fitted spline is linked to a body edge (Fusion 360's
 Project, SolidWorks' Convert Entities). Each rebuild re-finds that edge on the
 body at the sketch's tree position (``state.active_body``, the body every
 ``on_face`` datum and fillet at this position resolves against) and replaces
@@ -51,15 +51,19 @@ from geometry.kernel.project import (
     ProjectedArc,
     ProjectedCircle,
     ProjectedLine,
+    ProjectedSpline,
     plane_point,
     project_edge,
 )
+from geometry.sketch.fitted_spline import spline_fields
 from geometry.sketch.schemas import (
     Point2D,
     SketchArc,
     SketchCircle,
     SketchEntity,
     SketchLine,
+    SketchPoint,
+    SketchSpline,
 )
 
 #: An end of the edge and a vertex of it are one point: the subshape linear
@@ -168,7 +172,7 @@ def _project_one(
     ends: _Ends,
 ) -> SketchEntity | SketchProjectionReason:
     assert entity.projection is not None and entity.projection.edge is not None
-    assert isinstance(entity, SketchLine | SketchArc | SketchCircle)
+    assert not isinstance(entity, SketchPoint)
     projected = project_edge(resolved.edge, plane, entity.kind)
     if isinstance(projected, str):
         return projected
@@ -188,6 +192,10 @@ def _project_one(
             return entity.model_copy(
                 update={"center": _pt(projected.center), "radius": projected.radius}
             )
+        case SketchSpline(), ProjectedSpline():
+            return entity.model_copy(
+                update=spline_fields(projected.points, projected.tangents)
+            )
         case _:  # pragma: no cover — project_edge already checked the kind
             return "kind_changed"
 
@@ -199,7 +207,7 @@ def _project_in_context(
     (ASM-A3-IN-CONTEXT), which is in this part's frame; without one yet it
     keeps the coordinates it was drawn with."""
     assert entity.projection is not None and entity.projection.in_context
-    assert isinstance(entity, SketchLine | SketchArc | SketchCircle)
+    assert not isinstance(entity, SketchPoint)
     curve = entity.projection.in_context.resolved
     if curve is None:
         return entity
@@ -227,6 +235,10 @@ def _project_in_context(
         case SketchCircle(), ProjectedCircle():
             return entity.model_copy(
                 update={"center": _pt(projected.center), "radius": projected.radius}
+            )
+        case SketchSpline(), ProjectedSpline():
+            return entity.model_copy(
+                update=spline_fields(projected.points, projected.tangents)
             )
         case _:  # pragma: no cover — project_edge already checked the kind
             return "kind_changed"

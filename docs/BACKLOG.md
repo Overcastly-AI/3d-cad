@@ -760,7 +760,9 @@ One line each. The founder triages weekly; most are closed without work.
 - BREAK-LINK-ICON: Break link uses CloseIcon, the same as Delete.
 - UNDO-PROJECTION-STATUS: undo/redo doesn't restore `projections`, so a sick mark can be stale until the next solve.
 - SKETCH-FACE-REOPEN-ZOOM: reopening a sketch on a face parks the camera tighter than the face.
-- SKETCH-PROJECT-SPLINE: projecting a spline (or other free-form) body edge into a sketch is not supported (SKETCH-PROJECT-EDGES step 4).
+- PROJECT-ARC-GONE-ELLIPSE: an arc or circle projected from a corner that a LATER edit drafts goes sick (`kind_changed`/`unsupported_curve`); project the edge again. A curve projected as a spline follows either way.
+- OFFSET-SPLINE-CORNER: an offset chain with a projected curve is refused where the curve meets its neighbour at a sharp corner (it is not extended or trimmed); a drawn spline cannot be offset at all.
+- IN-CONTEXT-PROJECT-CURVE: Edit in Place projects only straight and circular edges of another component, not an ellipse or B-spline.
 - CHAINSTART-NOT-CLEARED: `chainStart` is never cleared by setTool, Escape or undo; it is harmless today but fragile.
 - CHAIN-CLOSE-MOVED-START: closing compares against the stored chainStart, so if the solver moved the first vertex, a click there joins it but does not end the chain.
 - CHAIN-PRESS-DRAG: a press-drag mid-chain places only the press point.

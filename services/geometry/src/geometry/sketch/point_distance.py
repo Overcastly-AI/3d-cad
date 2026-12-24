@@ -94,7 +94,8 @@ def named_point(entity: SketchEntity | None, name: str) -> _Vec | None:
         case SketchCircle() | SketchArc() if name == "center":
             return (entity.center.x, entity.center.y)
         case SketchSpline():
-            index = spline_fit_index(name)
+            ends = {"start": 0, "end": len(entity.points) - 1}
+            index = ends.get(name, spline_fit_index(name))
             if index is None or not 0 <= index < len(entity.points):
                 return None
             return (entity.points[index].x, entity.points[index].y)

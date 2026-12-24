@@ -44,7 +44,9 @@ import {
 } from "../sketch/offsetChain";
 import { useOffsetStatusStore } from "../sketch/offsetStatus";
 import { planeToWorld, type PlaneBasis } from "../sketch/plane";
+import { isProjected } from "../sketch/project";
 import { useSketchStore } from "../sketch/store";
+import type { SketchEntity } from "../sketch/tools";
 import { useDocumentLengthUnit } from "../units/documentUnit";
 import { lengthInputValue } from "../units/length";
 import { InkSegments } from "./sketchInk";
@@ -88,7 +90,11 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
   const [baseConstruction, setBaseConstruction] = useState(false);
   /** The last preview, with the distance and side it was built at. */
   const [preview, setPreview] = useState<Built | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setError] = useState<string | null>(null);
+  // A projected curve is a coarse first draw until the solve that fits it
+  // lands; an offset refused over that draw is asked for again then.
+  const settling = useSketchStore(awaitsProjection);
+  const error = settling ? null : failure;
 
   // A new panel (another curve, or another offset to edit) starts afresh.
   useEffect(() => {
@@ -122,12 +128,12 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
           setPreview(built);
           setError(null);
         })
-        .catch((failure: unknown) => {
+        .catch((reason: unknown) => {
           if (!live) return;
           setPreview(null);
           setError(
-            failure instanceof SketchEditError
-              ? failure.message
+            reason instanceof SketchEditError
+              ? reason.message
               : "The offset could not be built.",
           );
         });
@@ -186,10 +192,10 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
           offsetNote(result.entities.length),
         );
       })
-      .catch((failure: unknown) =>
+      .catch((reason: unknown) =>
         setError(
-          failure instanceof SketchEditError
-            ? failure.message
+          reason instanceof SketchEditError
+            ? reason.message
             : "The offset could not be built.",
         ),
       );
@@ -206,7 +212,7 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
   };
   const count =
     existing?.entities.length ?? preview?.result.entities.length ?? 0;
-  const ready = valid && (existing !== null || error === null);
+  const ready = valid && (existing !== null || failure === null);
 
   return (
     <>
@@ -289,6 +295,18 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
         </Panel>
       </Html>
     </>
+  );
+}
+
+/** Whether a projected curve still waits for the solve that fits it. */
+function awaitsProjection(state: {
+  revision: number;
+  solveRevision: number | null;
+  entities: readonly SketchEntity[];
+}): boolean {
+  return (
+    state.solveRevision !== state.revision &&
+    state.entities.some((e) => e.kind === "spline" && isProjected(e))
   );
 }
 

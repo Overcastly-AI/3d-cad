@@ -693,7 +693,7 @@ function SplineHandles({ basis }: { basis: PlaneBasis }) {
   const engaged = useMemo(() => {
     if (tool !== "select") return [];
     return entities.filter((entity) => {
-      if (entity.kind !== "spline") return false;
+      if (entity.kind !== "spline" || entity.tangents) return false;
       const inSelection = selection.some(
         (pick) =>
           (pick.kind === "entity" && pick.id === entity.id) ||

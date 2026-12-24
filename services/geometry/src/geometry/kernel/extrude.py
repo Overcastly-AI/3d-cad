@@ -93,6 +93,7 @@ from geometry.kernel.naming import OpHistory
 from geometry.kernel.profile_edges import profile_entities
 from geometry.kernel.removal import removal_reaches_body
 from geometry.kernel.types import BodyShape
+from geometry.sketch.fitted_spline import chord_parameters, unit
 
 #: Wire-assembly tolerance (mm) for chaining profile edges. Solved coincident
 #: endpoints are bitwise identical (solver gate, RESEARCH §2), so this is a
@@ -269,6 +270,20 @@ def entity_edges(plane: Plane, entity: SketchEntity) -> list[Edge]:
                         f"points at ({prev.x}, {prev.y}); each fit point must be "
                         "distinct from the previous one."
                     )
+            if entity.tangents is not None:
+                # A FITTED spline (a projected ellipse or B-spline edge, or an
+                # offset of one): the curve geometry.sketch.fitted_spline
+                # defines, clamped to its end directions over its chord length.
+                points = [(p.x, p.y) for p in entity.points]
+                ends = [unit((t.x, t.y)) or (t.x, t.y) for t in entity.tangents]
+                return [
+                    Edge.make_spline(
+                        [_to_world(plane, point) for point in entity.points],
+                        tangents=[plane.x_dir * x + plane.y_dir * y for x, y in ends],
+                        parameters=chord_parameters(points),
+                        scale=False,
+                    )
+                ]
             return [
                 Edge.make_spline([_to_world(plane, point) for point in entity.points])
             ]

@@ -8,7 +8,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { OverlayEdge, Vec3 } from "../api/measure";
 import { isProjected } from "./project";
-import { PROJECT_SPLINE_HINT } from "./projectEdge";
 import { useSketchStore } from "./store";
 import { placesPoints, TOOL_SHORTCUTS } from "./tools";
 
@@ -101,15 +100,12 @@ describe("the Project tool", () => {
     expect(store().entities).toHaveLength(1);
     expect(store().hint).toMatch(/already projected/);
     store().projectEdge(
-      {
-        ...RIM,
-        kind: "other",
-        signature: { ...RIM.signature, curve: "other" },
-      },
+      // Seen end-on: a point.
+      line(v(3, 4, 0), v(3, 4, 20)),
       ANCHOR,
     );
     expect(store().entities).toHaveLength(1);
-    expect(store().hint).toBe(PROJECT_SPLINE_HINT);
+    expect(store().hint).toMatch(/projects to a point/);
   });
 
   it("Escape drops the tool back to Select", () => {

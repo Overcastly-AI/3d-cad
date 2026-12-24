@@ -10,7 +10,7 @@
 import type { components } from "@loft/ts-client/gateway";
 
 import type { Point2D } from "./plane";
-import { sampleSpline } from "./spline";
+import { splinePolyline } from "./spline";
 import type { SketchEntity } from "./tools";
 
 export type PointName = components["schemas"]["EntityPointRef"]["point"];
@@ -54,6 +54,14 @@ export function namedPoints(
         { point: "end", at: entity.end },
       ];
     case "spline":
+      // A FITTED spline (a projected curve, or an offset of one) gains and
+      // loses points on a rebuild, so only its two ends have names.
+      if (entity.tangents) {
+        return [
+          { point: "start", at: entity.points[0] as Point2D },
+          { point: "end", at: entity.points[entity.points.length - 1]! },
+        ];
+      }
       // A spline's fit points ARE its constraint-addressable points: the Nth
       // fit point is `fitN` — zero-based, no leading zeros (the EntityPointRef
       // contract). Exposing them here is the whole seam: a fit point then
@@ -133,7 +141,7 @@ export function closestOnCurve(
       // Measure to the SAMPLED interpolant (the same curve the viewport draws),
       // so hover/pick tracks the ink the user sees rather than the straight
       // fit-point polygon. Matches `entityPolylines`' centripetal Catmull-Rom.
-      const sampled = sampleSpline(entity.points);
+      const sampled = splinePolyline(entity);
       let best: Point2D | null = null;
       let bestDistance = Infinity;
       for (let i = 0; i + 1 < sampled.length; i += 1) {

@@ -499,9 +499,11 @@ _NOT_EXACT: dict[tuple[str, str], str] = {
             "revise-width-lip-projected-rim-130x80x35",
             "revise-width-lip-inset-projected-rim-130x80x35",
             "revise-width-lip-offset-projected-rim-130x80x35",
+            "revise-width-lip-offset-drafted-rim-130x80x35",
         )
         for kind in ("fillet", "shell", "datum", "sketch")
     },
+    ("revise-width-lip-offset-drafted-rim-130x80x35", "draft"): "named",
 }
 
 #: holed-bracket drills two holes per face with ONE stored face signature each;

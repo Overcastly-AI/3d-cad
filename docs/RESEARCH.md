@@ -809,12 +809,22 @@ or circle re-finds its edge on the body at the sketch's tree position (the
 active body, as `on_face` and fillet use) through the same picked-edge
 matcher, once per sketch (`resolve_edges_each`, non-raising), and is
 re-projected along the plane normal BEFORE the solve, so what is constrained
-to it follows. Only exact projections: a line (its two ends), and a circle or
-arc whose axis is parallel to the normal (CCW kept by swapping the ends when
-the axis is antiparallel). A tilted circle is an ellipse, and an ellipse or
-B-spline has no exact sketch entity: those are `unsupported_curve`, never a
-fit-point approximation (SKETCH-PROJECT-SPLINE). Rules:
+to it follows. A line (its two ends), and a circle or arc whose axis is
+parallel to the normal (CCW kept by swapping the ends when the axis is
+antiparallel), project exactly. Rules:
 
+- _Any other curve is a FITTED spline (SKETCH-PROJECT-SPLINE)._ A drafted
+  corner round meets a flat rim in an ellipse; a tilted circle and a B-spline
+  are no arc either. They project to a `SketchSpline` with `tangents`: points
+  on the exact projected curve plus its end directions, added until the C2
+  cubic through them (chord-length knots, clamped ends) lies within 1e-7 mm,
+  OCCT's own confusion, so a lip drawn on the rim meets it without a sliver.
+  At 480 points 1e-5 mm is accepted; past that the edge is refused. An ellipse
+  entity was the alternative: exact, but its OFFSET is no ellipse, so the
+  fitted spline was needed anyway. Offsets of one are fitted the same way to
+  the true offset, and join neighbours only where tangent. Point counts change
+  on a rebuild, so constraints name its `start` and `end`. `tangents` is
+  absent on drawn splines, which keep OCCT's free-ended interpolant.
 - _Sick, as in Fusion._ An edge that does not resolve, resolves to several,
   has no body, projects to nothing (`degenerate`) or to another kind
   (`kind_changed`) leaves the entity at its stored coordinates, which are its

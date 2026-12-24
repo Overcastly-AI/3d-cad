@@ -6803,7 +6803,7 @@
         "type": "object"
       },
       "EntityPointRef": {
-        "description": "Names one point of one entity, e.g. ``{\"entity\": \"e1\", \"point\": \"end\"}``.\n\n``point`` is a fixed named point (``start``/``end``/``center``/``position``)\nfor a line/arc/circle/point entity, or a spline fit point (``\"fit0\"``,\n``\"fit1\"``, \u2026) for a :class:`SketchSpline` \u2014 a constraint addresses a\nspline's Nth fit point exactly as it addresses a line's endpoint.",
+        "description": "Names one point of one entity, e.g. ``{\"entity\": \"e1\", \"point\": \"end\"}``.\n\n``point`` is a fixed named point (``start``/``end``/``center``/``position``)\nfor a line/arc/circle/point entity, or a spline fit point (``\"fit0\"``,\n``\"fit1\"``, \u2026) for a :class:`SketchSpline` \u2014 a constraint addresses a\nspline's Nth fit point exactly as it addresses a line's endpoint. A\nspline's ``start`` and ``end`` name its first and last fit point.",
         "properties": {
           "entity": {
             "description": "Sketch-local entity id, e.g. 'e1'",
@@ -20655,7 +20655,7 @@
                 "type": "null"
               }
             ],
-            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities."
+            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities."
           },
           "start": {
             "$ref": "#/components/schemas/Point2D"
@@ -20924,7 +20924,7 @@
                 "type": "null"
               }
             ],
-            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities."
+            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities."
           },
           "radius": {
             "description": "Radius (mm)",
@@ -21437,7 +21437,7 @@
                 "type": "null"
               }
             ],
-            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities."
+            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities."
           },
           "start": {
             "$ref": "#/components/schemas/Point2D"
@@ -21933,7 +21933,7 @@
                 "type": "null"
               }
             ],
-            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities."
+            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities."
           }
         },
         "required": [
@@ -22075,7 +22075,24 @@
                 "type": "null"
               }
             ],
-            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Line, arc and circle only. Absent on unlinked entities."
+            "description": "The body edge this entity is projected from (Project / Convert Entities). Set, the entity is fixed and follows the edge on a rebuild; its coordinates are the last good projection. Every kind but a point. Absent on unlinked entities."
+          },
+          "tangents": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Point2D"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The curve's directions (any length) at its first and last point. Set on a FITTED spline: a projected ellipse or B-spline edge, or the offset of one, whose points lie on that curve and are dense enough to hold it to 1e-7 mm. The kernel then clamps the ends to these directions. Its ends are named 'start' and 'end'. Absent on a drawn spline, which keeps its free ends.",
+            "title": "Tangents"
           }
         },
         "required": [

@@ -214,9 +214,20 @@ export function pipeCurveOptions(
           lengthMm: null,
           // The end chords: an interpolating spline's end tangent leans off
           // them, so a spline joint chains only within the tolerance below.
+          // A fitted spline says its own.
           tangents: [
-            unit({ x: second.x - first.x, y: second.y - first.y }),
-            unit({ x: last.x - before.x, y: last.y - before.y }),
+            unit(
+              e.tangents?.[0] ?? {
+                x: second.x - first.x,
+                y: second.y - first.y,
+              },
+            ),
+            unit(
+              e.tangents?.[1] ?? {
+                x: last.x - before.x,
+                y: last.y - before.y,
+              },
+            ),
           ],
         });
       }
