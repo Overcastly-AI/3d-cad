@@ -181,8 +181,8 @@ def _part_no_body_error(result: EvaluateTreeResult) -> FeatureError:
     return FeatureError(
         code="no_body",
         message=(
-            "The instance's part evaluated to no body (no body-affecting "
-            "feature); there is nothing to place."
+            "This part has no body yet, so there is nothing to place. Open the "
+            "part and add a feature that makes one."
         ),
     )
 
@@ -219,8 +219,8 @@ def _mate_self_reference_error(
         error=FeatureError(
             code="mate_self_reference",
             message=(
-                f"mate {mate_id} constrains instance {instance_id} to itself; a "
-                "mate must relate two distinct instances"
+                "This mate joins a component to itself. Edit it, and pick two "
+                "different components."
             ),
         ),
     )
@@ -343,9 +343,8 @@ def _mate_within_sub_assembly_error(mate_id: uuid.UUID) -> MateEvaluationError:
         error=FeatureError(
             code="mate_within_sub_assembly",
             message=(
-                f"mate {mate_id} joins two parts of the same rigid sub-assembly, "
-                "which cannot move relative to each other; join them in the "
-                "sub-assembly itself"
+                "Both sides of this mate are in the same rigid sub-assembly, so "
+                "they cannot move apart. Join them inside the sub-assembly instead."
             ),
         ),
     )
@@ -717,7 +716,7 @@ def _solve(
             status = "not_converged"
             diagnosis = AssemblySolveDiagnosis(
                 remaining_dof=0,
-                message=f"Assembly could not be evaluated: {exc}",
+                message=f"The assembly could not be solved. {exc}",
             )
         else:
             status = result.status
@@ -727,7 +726,11 @@ def _solve(
     else:
         diagnosis = AssemblySolveDiagnosis(
             remaining_dof=0,
-            message="No instance produced a body to place; nothing to solve.",
+            message=(
+                "No component of this assembly has a body, so there is nothing "
+                "to place. Open the parts and fix the first failed feature in "
+                "each."
+            ),
         )
 
     sub_assembly_poses = {
@@ -1072,9 +1075,9 @@ def assembly_too_large() -> ValidationApiError:
     clash pair or STEP occurrence is built (audit G2).
     """
     return ValidationApiError(
-        f"This assembly places more than {MAX_ASSEMBLY_INSTANCES} parts across "
-        "its sub-assemblies and patterns; at most that many can be evaluated "
-        "at once.",
+        f"This assembly places more than {MAX_ASSEMBLY_INSTANCES} parts, counting "
+        "its sub-assemblies and patterns, which is the most it can hold. Reduce a "
+        "pattern's count, or split the assembly.",
         code="assembly_too_large",
         details={"max_instances": MAX_ASSEMBLY_INSTANCES},
     )

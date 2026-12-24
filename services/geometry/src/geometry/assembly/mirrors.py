@@ -213,7 +213,10 @@ def _reflection(normal: Vector) -> NDArray[np.float64]:
 def _unit(vec: Vector) -> Vector:
     norm = float(np.linalg.norm(vec))
     if norm == 0.0:
-        raise MirrorError("mirror_plane_degenerate", "the mirror plane has no normal")
+        raise MirrorError(
+            "mirror_plane_degenerate",
+            "The mirror plane has no direction. Pick another plane or a flat face.",
+        )
     return vec / norm
 
 
@@ -230,8 +233,8 @@ def resolve_plane(
     if target is None or target.body is None:
         raise MirrorError(
             "mirror_reference_missing",
-            f"the mirror plane is picked on {plane.instance_id}, which is not a "
-            "part with a body placed by this assembly",
+            "The mirror plane was picked on a component that is missing or has no "
+            "body. Pick the plane again.",
         )
     origin = JointOrigin(
         instance_id=plane.instance_id, kind="face_centre", signature=plane.signature
@@ -246,7 +249,7 @@ def resolve_plane(
             if isinstance(exc.__cause__, SubshapeAmbiguousError)
             else "subshape_unresolved"
         )
-        raise MirrorError(code, f"mirror plane: {exc}") from exc
+        raise MirrorError(code, f"Mirror plane: {exc}") from exc
     point = target.placement.apply_point(as_vector(frame.origin))
     normal = target.placement.apply_direction(as_vector(frame.z))
     return point, _unit(normal)
@@ -359,20 +362,21 @@ def expand_mirror(
             if seed is None:
                 raise MirrorError(
                     "mirror_seed_missing",
-                    f"seed {seed_id} is not an instance of this assembly",
+                    "A component picked for this mirror is no longer in the "
+                    "assembly. Edit the mirror and pick its components again.",
                 )
             if seed_id in opposite and not seed.is_part:
                 raise MirrorError(
                     "mirror_opposite_hand_needs_part",
-                    "an opposite-hand version is made of a part; mirror a "
-                    "sub-assembly as a copy",
+                    "Only a part can have an opposite-hand version. Mirror the "
+                    "sub-assembly as a copy instead.",
                 )
         adds = sum(len(seeds[s].parts) for s in mirror.seed_instance_ids)
         if adds > budget:
             raise MirrorError(
                 "mirror_too_large",
-                f"the mirror would place {adds} more parts; at most "
-                f"{MAX_ASSEMBLY_INSTANCES} can be evaluated at once",
+                f"This mirror would add {adds} parts, and an assembly can place at "
+                f"most {MAX_ASSEMBLY_INSTANCES}. Mirror fewer components.",
             )
         point, normal = resolve_plane(evaluated, targets)
     except MirrorError as exc:

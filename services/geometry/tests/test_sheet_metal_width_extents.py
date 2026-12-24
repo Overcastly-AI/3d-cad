@@ -437,7 +437,7 @@ def test_span_overflowing_the_edge_is_a_typed_feature_error() -> None:
         assert statuses == ["ok", "ok", "error"], (width, offset, statuses)
         err = evaluation.result.features[2].error
         assert err is not None and err.code == "edge_flange_failed"
-        assert "width extents" in err.message
+        assert "does not fit its edge" in err.message
 
 
 def test_offset_with_omitted_width_spans_the_remainder() -> None:

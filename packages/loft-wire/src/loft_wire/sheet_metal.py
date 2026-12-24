@@ -396,12 +396,9 @@ def resolve_hem_bend_radius_mm(
             return HEM_CLOSED_RADIUS_RATIO * thickness_mm
         if override_mm > boundary:
             raise HemRadiusError(
-                f"A closed hem is pressed flat against the parent face, so its "
-                f"layers must very nearly touch; a {override_mm:g} mm inner radius "
-                f"leaves a {2 * override_mm:g} mm air gap on {thickness_mm:g} mm "
-                f"sheet, which is an OPEN hem. Use hem_type='open' to keep that "
-                f"gap, or a radius of at most {boundary:g} mm (the default is "
-                f"{HEM_CLOSED_RADIUS_RATIO * thickness_mm:g} mm) for a closed hem."
+                f"A closed hem is pressed flat, and a {override_mm:g} mm radius "
+                f"leaves a {2 * override_mm:g} mm gap. Use a radius of at most "
+                f"{boundary:g} mm, or choose an open hem to keep the gap."
             )
         return override_mm
     if hem_type == "open":
@@ -409,12 +406,9 @@ def resolve_hem_bend_radius_mm(
             return HEM_OPEN_RADIUS_RATIO * thickness_mm
         if override_mm < boundary:
             raise HemRadiusError(
-                f"An open hem folds back leaving a deliberate air gap; a "
-                f"{override_mm:g} mm inner radius leaves only "
-                f"{2 * override_mm:g} mm on {thickness_mm:g} mm sheet, which is a "
-                f"CLOSED hem. Use hem_type='closed' for a flattened fold, or a "
-                f"radius of at least {boundary:g} mm (the default is "
-                f"{HEM_OPEN_RADIUS_RATIO * thickness_mm:g} mm) for an open hem."
+                f"An open hem keeps a gap, and a {override_mm:g} mm radius leaves "
+                f"only {2 * override_mm:g} mm. Use a radius of at least "
+                f"{boundary:g} mm, or choose a closed hem."
             )
         return override_mm
     raise HemRadiusError(  # pragma: no cover - the Literal admits no other value

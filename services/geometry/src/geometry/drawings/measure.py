@@ -241,16 +241,16 @@ def _circle_foreshortened(edge: Edge, normal: tuple[float, float, float]) -> boo
 def _require_circle(edge: Edge, kind: str) -> None:
     if edge.geom_type != GeomType.CIRCLE:
         raise DimensionTypeError(
-            f"A {kind} dimension needs a circular edge, but the referenced edge is "
-            f"{edge.geom_type}. Re-pick a circular/arc edge (design §3.1)."
+            f"A {kind} dimension needs a round edge, and the picked edge is not "
+            "one. Pick a circle or an arc."
         )
 
 
 def _require_line(edge: Edge, which: str, kind: str = "An angular") -> None:
     if edge.geom_type != GeomType.LINE:
         raise DimensionTypeError(
-            f"{kind} dimension needs two straight edges, but {which} is "
-            f"{edge.geom_type}. Re-pick a straight edge (design §3.1)."
+            f"{kind} dimension needs two straight edges, and {which} is curved. "
+            "Pick a straight edge."
         )
 
 
@@ -320,9 +320,8 @@ def _measure_linear(
         # The section did not build, so the frame it is drawn in is unknown: the
         # top frame would print a plausible wrong number (DRAWINGS-DRAFTER).
         raise DimensionNotPlaceableError(
-            "A horizontal or vertical dimension needs the section view it sits "
-            "on; that view could not be built. Fix the section, or re-pick it in "
-            "a standard view."
+            "This dimension sits on a section view that could not be built. Fix "
+            "the section, or place the dimension in another view."
         )
     if source.orientation != "aligned":
         # Horizontal / vertical: the component along the view's own x / y axis
@@ -379,19 +378,16 @@ def _measure_edge_to_edge(
     db = _line_direction(sig_b)
     if _norm(da) == 0.0 or _norm(db) == 0.0:
         raise DimensionNotParallelError(
-            "An edge-to-edge dimension measures ACROSS two parallel edges, but one "
-            "of the referenced edges is degenerate (zero length) and has no "
-            "direction, so there is no perpendicular distance. Re-pick the edges."
+            "One of the picked edges has no length, so there is no distance to "
+            "measure from it. Pick the edges again."
         )
     sin_angle = _norm(_cross(da, db))
     if sin_angle > _PARALLEL_SIN_TOL:
         degrees = math.degrees(math.asin(min(1.0, sin_angle)))
         raise DimensionNotParallelError(
-            "An edge-to-edge dimension measures the PERPENDICULAR distance between "
-            f"two parallel edges, but these two meet at {degrees:.3f}deg. Their "
-            "separation depends on where it is measured, so there is no single "
-            "thickness to stamp. Re-pick two parallel edges, or use an angular "
-            "dimension (design §3.1)."
+            f"The two picked edges are not parallel: they meet at {degrees:.3f} "
+            "deg, so there is no single distance between them. Pick two parallel "
+            "edges, or use an angular dimension."
         )
 
     # The perpendicular component of the offset between the two supporting lines.
@@ -500,8 +496,8 @@ def _hole_centre(
     resolved = resolve_anchor_edge(body, sig, drawn, naming)
     if resolved.edge.geom_type != GeomType.CIRCLE:
         raise DimensionTypeError(
-            "A hole-centre dimension needs a circular edge, but the referenced edge "
-            f"is {resolved.edge.geom_type}. Re-pick the hole's centre mark."
+            "A hole-centre dimension needs a round edge, and the picked edge is "
+            "not one. Pick the hole's centre mark again."
         )
     centre = resolved.edge.arc_center
     return (float(centre.X), float(centre.Y), float(centre.Z)), resolved
@@ -532,9 +528,8 @@ def _measure_centre(
     """
     if view == "flat_pattern" or (view == "section" and frame is None):
         raise DimensionNotPlaceableError(
-            "Hole-centre dimensions are measured in a standard view (front, top, "
-            "right or iso); this view has no fixed projection frame yet. Re-pick "
-            "the centre in a standard view."
+            "Hole centres can be dimensioned in a front, top, right or isometric "
+            "view, not in this one. Pick the centre in one of those."
         )
     direction_of_view = frame or _as_direction(view)
     _, x_dir, y_dir = view_frame_axes(direction_of_view)
@@ -566,8 +561,8 @@ def _measure_centre(
     line = resolve_anchor_edge(body, source.edge, naming=naming)
     if line.edge.geom_type != GeomType.LINE:
         raise DimensionTypeError(
-            "An edge-to-centre dimension measures from a straight edge, but the "
-            f"referenced edge is {line.edge.geom_type}. Re-pick a straight edge."
+            "A dimension from an edge to a centre needs a straight edge, and the "
+            "picked edge is curved. Pick a straight edge."
         )
     centre, anchor_c = _hole_centre(source.centre, body, drawn, naming)
     p0 = flat(_t3(line.signature.end_a))
@@ -576,9 +571,8 @@ def _measure_centre(
     length = math.hypot(dx, dy)
     if length <= _VERTEX_TOL_MM:
         raise DimensionNotPlaceableError(
-            "An edge-to-centre dimension measures square to the edge as this view "
-            "draws it, but this view sees the edge end-on, as a point. Re-pick the "
-            "edge in a view that shows its length."
+            "This view sees the picked edge end-on, as a point. Pick the edge in a "
+            "view that shows its length."
         )
     c = flat(centre)
     value = abs((c[0] - p0[0]) * dy - (c[1] - p0[1]) * dx) / length
