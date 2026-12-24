@@ -50,6 +50,7 @@ import {
   type SolvedDimension,
 } from "./constraints";
 import { type SolveInfo } from "./solveFeedback";
+import { solvedReadouts, withSolvedValues } from "./readouts";
 import { operandRef, type DimensionPointRef } from "./pointDimension";
 import {
   armedDistanceClick,
@@ -347,12 +348,7 @@ export interface SketchState {
    * drawn into a DOF 0 sketch must not borrow the old verdict (BENCH-12).
    */
   solveRevision: number | null;
-  /**
-   * Per-dimension solve readouts from the last evaluate, keyed off
-   * `constraint_index` (a driving dim's evaluated value / a driven dim's
-   * measured value). Empty until the first solve; drives the glyph labels so an
-   * expression `width/2` shows as its resolved `10`.
-   */
+  /** Per-dimension values from the last evaluate, by `constraint_index`. */
   solvedDimensions: SolvedDimension[];
   /** The constraints those readouts were solved from. */
   solvedFor: readonly SketchConstraint[];
@@ -1822,15 +1818,13 @@ const createSketchState = (
     const dims = {
       ...(dimensions === undefined
         ? {}
-        : { solvedDimensions: [...dimensions], solvedFor: get().constraints }),
+        : { solvedDimensions: [...dimensions] }),
       // An evaluate with no angle constraints sends an EMPTY list, not a
-      // missing one, so `[]` must clear the previous degrees rather than be
-      // mistaken for "no report" — deleting the last angle would otherwise
-      // leave its reading behind for the next one to inherit.
+      // missing one, so `[]` must clear the previous degrees: deleting the last
+      // angle would otherwise leave its reading behind.
       ...(angles === undefined ? {} : { solvedAngles: [...angles] }),
       ...(projections === undefined ? {} : { projections: [...projections] }),
     };
-    // THE seam where the solve report becomes something the user is shown.
     // Sanitised once, here. PartPage adopts only while the buffer is clean, so
     // these indices and `state.constraints` describe the same sketch.
     const safe = (state: SketchState): SolveInfo | null =>
@@ -1844,7 +1838,13 @@ const createSketchState = (
       return;
     }
     const solvedById = new Map(entities.map((e) => [e.id, e]));
+    const constraints = withSolvedValues(
+      get().constraints,
+      solvedReadouts(dimensions ?? [], angles ?? []),
+    );
     set((state) => ({
+      constraints,
+      solvedFor: constraints,
       solve: safe(state),
       solveRevision: state.revision,
       ...dims,

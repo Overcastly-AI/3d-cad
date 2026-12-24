@@ -126,12 +126,43 @@ export function readoutIn(
   return readout?.unit === unit ? readout : undefined;
 }
 
-/** A constraint without the number the solve gives it. */
-function authored(constraint: object): string {
+/** The solve, not the user, gives this dimension its number. */
+const solveOwnsValue = (constraint: object): boolean => {
+  const { driving, expression } = constraint as {
+    driving?: boolean | null;
+    expression?: string | null;
+  };
+  return driving === false || (expression ?? null) !== null;
+};
+
+/** A constraint as the user made it, without a number the solve gave it. */
+export function authored(constraint: object): string {
   const rest: Record<string, unknown> = { ...constraint };
-  delete rest.value_mm;
-  delete rest.value_deg;
+  if (solveOwnsValue(constraint)) {
+    delete rest.value_mm;
+    delete rest.value_deg;
+  }
   return JSON.stringify(rest);
+}
+
+/**
+ * The constraints holding the numbers they solved to, as the wire says
+ * `value_mm` does, so a later edit (made driven, a neighbour deleted) and the
+ * next opening start from the true size.
+ */
+export function withSolvedValues<C extends object>(
+  constraints: readonly C[],
+  readouts: ReadonlyMap<number, SolvedReadout>,
+): C[] {
+  return constraints.map((constraint, index) => {
+    const readout = readouts.get(index);
+    if (readout === undefined || !(readout.value > 0)) return constraint;
+    const field = readout.unit === "deg" ? "value_deg" : "value_mm";
+    if (!(field in constraint) || !solveOwnsValue(constraint)) {
+      return constraint;
+    }
+    return { ...constraint, [field]: readout.value };
+  });
 }
 
 /**
@@ -154,12 +185,8 @@ export function currentReadoutsFor(
     const constraint = constraints[index];
     const solved = solvedFor[index];
     if (constraint === undefined || solved === undefined) continue;
-    const { driving, expression } = constraint as {
-      driving?: boolean | null;
-      expression?: string | null;
-    };
     // A typed number needs no readout: it is its own value.
-    if (driving !== false && (expression ?? null) === null) continue;
+    if (!solveOwnsValue(constraint)) continue;
     if (constraint !== solved && authored(constraint) !== authored(solved)) {
       continue;
     }

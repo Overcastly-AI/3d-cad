@@ -14,11 +14,7 @@ import {
 } from "./constraints";
 import { isDatumPin } from "./datum";
 import { SKETCH_HISTORY_LIMIT, snapshotOf } from "./history";
-import {
-  currentReadoutsFor,
-  solvedReadouts,
-  type SolvedReadout,
-} from "./readouts";
+import type { SolvedReadout } from "./readouts";
 import { sketchFullyDefined } from "./solveFeedback";
 import { useSketchStore } from "./store";
 
@@ -213,16 +209,5 @@ export function makeDriven(index: number): void {
         ? { ...constraint, driving: false, expression: null }
         : constraint,
     ),
-  );
-}
-
-/** The live readouts, outside React. */
-export function currentReadouts(): ReadonlyMap<number, SolvedReadout> {
-  const { solvedDimensions, solvedAngles, solvedFor, constraints } =
-    useSketchStore.getState();
-  return currentReadoutsFor(
-    solvedReadouts(solvedDimensions, solvedAngles),
-    constraints,
-    solvedFor,
   );
 }
