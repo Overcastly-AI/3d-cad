@@ -141,8 +141,9 @@ def allocate_sharps(
                 continue
             if sharp not in lines:
                 raise SketchDefinitionError(
-                    "A 'distance' virtual sharp is where two lines meet; "
-                    f"{sharp!r} is not a known line"
+                    "A virtual sharp is where two lines meet, and what this "
+                    "distance names is not a line. Delete the dimension and add it "
+                    "again."
                 )
             ends = [(constraint.entity, "start"), (constraint.entity, "end")]
             own = [gcs.get_point(points[key]) for key in ends]

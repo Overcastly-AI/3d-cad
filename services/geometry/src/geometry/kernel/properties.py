@@ -38,12 +38,13 @@ from OCP.BRepGProp import (
     BRepGProp_Face,
     BRepGProp_Vinert,
 )
-from OCP.GeomAbs import GeomAbs_CurveType, GeomAbs_SurfaceType
-from OCP.gp import gp_Pnt, gp_Vec
+from OCP.GeomAbs import GeomAbs_CurveType, GeomAbs_Shape, GeomAbs_SurfaceType
+from OCP.gp import gp_Pnt, gp_Pnt2d, gp_Vec, gp_Vec2d
 from OCP.GProp import GProp_GProps
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_REVERSED
+from OCP.TColStd import TColStd_Array1OfReal
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FORWARD, TopAbs_REVERSED
 from OCP.TopExp import TopExp_Explorer
-from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Iterator
+from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Face, TopoDS_Iterator
 
 from geometry.kernel.types import BodyShape
 from geometry.schemas import BoundingBox, ShapeProperties, TopologyCounts, Vec3
@@ -338,6 +339,14 @@ def _checked_offset_moments(
     return check
 
 
+def _adaptive_face(target: TopoDS_Face, location: gp_Pnt) -> BRepGProp_Vinert:
+    """OCCT's adaptive integral of one face at :data:`VOLUME_EPS`."""
+    surface = BRepGProp_Face(target)
+    if TopoDS_Iterator(target).More():
+        return BRepGProp_Vinert(surface, BRepGProp_Domain(target), location, VOLUME_EPS)
+    return BRepGProp_Vinert(surface, location, VOLUME_EPS)
+
+
 def _offset_body_reading(shape: BodyShape) -> VolumeReading:
     """Volume and centroid of a body with offset faces, face by face.
 
@@ -370,13 +379,7 @@ def _offset_body_reading(shape: BodyShape) -> VolumeReading:
             )
         else:
             target = TopoDS.Face_s(face.wrapped)
-        surface = BRepGProp_Face(target)
-        if TopoDS_Iterator(target).More():
-            part = BRepGProp_Vinert(
-                surface, BRepGProp_Domain(target), location, VOLUME_EPS
-            )
-        else:
-            part = BRepGProp_Vinert(surface, location, VOLUME_EPS)
+        part = _adaptive_face(target, location)
         m = float(part.Mass())
         g = part.CentreOfMass()
         mass += m
@@ -428,6 +431,155 @@ def volume_properties(shape: BodyShape) -> VolumeReading:
         volume=float(props.Mass()),
         centroid=(float(centre.X()), float(centre.Y()), float(centre.Z())),
     )
+
+
+#: Surfaces :func:`_boundary_flux` integrates across by a Gauss rule that has
+#: converged (a turn is cut into pieces of at most 45 degrees).
+_ELEMENTARY = frozenset(
+    {
+        GeomAbs_SurfaceType.GeomAbs_Plane,
+        GeomAbs_SurfaceType.GeomAbs_Cylinder,
+        GeomAbs_SurfaceType.GeomAbs_Cone,
+        GeomAbs_SurfaceType.GeomAbs_Sphere,
+        GeomAbs_SurfaceType.GeomAbs_Torus,
+    }
+)
+
+#: Ends of a face's edges further apart than this in its (u, v) do not meet.
+_LOOP_GAP = 1e-6
+
+
+def _loop(face: TopoDS_Face) -> list[tuple[BRepAdaptor_Curve2d, bool]]:
+    """The edges that bound *face*, taken forward: each one's curve in (u, v)
+    and whether it runs with the boundary."""
+    forward = TopoDS.Face_s(face.Oriented(TopAbs_FORWARD))
+    explorer = TopExp_Explorer(forward, TopAbs_EDGE)
+    out: list[tuple[BRepAdaptor_Curve2d, bool]] = []
+    while explorer.More():
+        edge = TopoDS.Edge_s(explorer.Current())
+        explorer.Next()
+        # An edge inside the face (INTERNAL) bounds nothing.
+        if edge.Orientation() in (TopAbs_FORWARD, TopAbs_REVERSED):
+            with_it = edge.Orientation() == TopAbs_FORWARD
+            out.append((BRepAdaptor_Curve2d(edge, forward), with_it))
+    return out
+
+
+def _is_open(face: Face) -> bool:
+    """Whether the boundary of an elementary *face* fails to close by more than
+    :data:`_LOOP_GAP` (within its vertices' tolerance, so the face is valid)."""
+    if BRepAdaptor_Surface(face.wrapped).GetType() not in _ELEMENTARY:
+        return False
+    starts: list[gp_Pnt2d] = []
+    ends: list[gp_Pnt2d] = []
+    for curve, with_it in _loop(face.wrapped):
+        first = curve.Value(curve.FirstParameter())
+        last = curve.Value(curve.LastParameter())
+        starts.append(first if with_it else last)
+        ends.append(last if with_it else first)
+    return any(min(end.Distance(at) for at in starts) > _LOOP_GAP for end in ends)
+
+
+def _boundary_flux(face: Face, about: gp_Pnt) -> float:
+    """The face's share of the volume, as an integral round its boundary.
+
+    With f = (X - about) . (dX/du x dX/dv) / 3, the integral of f over the face
+    is that of G(u, v) dv round its edges, G being f integrated along u from u =
+    0 (Green). Over a plane f is one number, and the area is taken about the foot
+    of *about* in it. Neither depends on how far the face reaches, so the pieces
+    of a face that was cut in two add up to it, closed or not. Each edge is cut
+    at its knots and integrated by Gauss-Legendre.
+    """
+    surface = BRepAdaptor_Surface(face.wrapped, False)
+    nodes, weights = np.polynomial.legendre.leggauss(_OFFSET_GAUSS_ORDER)
+    point, d_u, d_v = gp_Pnt(), gp_Vec(), gp_Vec()
+
+    def density(u: float, v: float) -> float:
+        surface.D1(u, v, point, d_u, d_v)
+        return gp_Vec(about, point).Dot(d_u.Crossed(d_v)) / 3
+
+    def along_u(u: float, v: float) -> float:
+        pieces = max(1, math.ceil(abs(u) / (math.pi / 4)))
+        width = u / pieces
+        return sum(
+            float(w) * width / 2 * density(width * (k + (float(x) + 1) / 2), v)
+            for k in range(pieces)
+            for x, w in zip(nodes, weights, strict=True)
+        )
+
+    flat = surface.GetType() == GeomAbs_SurfaceType.GeomAbs_Plane
+    foot, height = (0.0, 0.0), 0.0
+    if flat:
+        height = density(0.0, 0.0)
+        away = gp_Vec(point, about)
+        foot = (away.Dot(d_u), away.Dot(d_v))
+
+    total = 0.0
+    at, travel = gp_Pnt2d(), gp_Vec2d()
+    for curve, with_it in _loop(face.wrapped):
+        first, last = curve.FirstParameter(), curve.LastParameter()
+        # A conic has no knots; an eighth of it is polynomial enough.
+        breaks = [first + (last - first) * k / 8 for k in range(9)]
+        if curve.GetType() in _SPLINE_CURVE_KINDS:
+            count = curve.NbIntervals(GeomAbs_Shape.GeomAbs_CN)
+            cuts = TColStd_Array1OfReal(1, count + 1)
+            curve.Intervals(cuts, GeomAbs_Shape.GeomAbs_CN)
+            knots = [cuts.Value(i) for i in range(1, count + 2)]
+            breaks = _knot_breaks(knots, first, last)
+        sign = 1.0 if with_it else -1.0
+        for a, b in itertools.pairwise(breaks):
+            for x, w in zip(nodes, weights, strict=True):
+                curve.D1((a + b) / 2 + (b - a) / 2 * float(x), at, travel)
+                weight = sign * float(w) * (b - a) / 2
+                if flat:
+                    u, v = at.X() - foot[0], at.Y() - foot[1]
+                    total += weight * height * (u * travel.Y() - v * travel.X()) / 2
+                elif travel.Y() != 0:
+                    total += weight * travel.Y() * along_u(at.X(), at.Y())
+    return -total if face.wrapped.Orientation() == TopAbs_REVERSED else total
+
+
+def common_volumes(shapes: Sequence[BodyShape]) -> list[float] | None:
+    """The volumes of *shapes*, bodies of one boolean, read so that a face and
+    the pieces it was cut into agree; ``None`` when no face needs it.
+
+    WHY (WEB-FALSE-GUARD, docs/RESEARCH.md §34). OCCT integrates a face along u
+    from that face's own least u. That is right while its boundary closes. Shell
+    leaves the floor of a drafted box with rounded corners with edges that
+    overlap by 0.00076 mm at each corner, inside the vertices' tolerance: the
+    area of such a loop depends on where it is measured from, and a web that cuts
+    the floor in two moves that. The body gained 0.2 mm^3 it does not have, too
+    little to matter in a mass and five times the boolean guard's slack. No
+    finer rule helps (the adaptive and Gauss-Kronrod ones agree on it), so here
+    every such face is measured from one point. It is for COMPARING the volumes
+    of one boolean, after the reported ones have disagreed.
+    """
+    faces = [shape.faces() for shape in shapes]
+    ours = [[_is_open(face) for face in own] for own in faces]
+    if not any(any(own) for own in ours):
+        return None
+    # Any one point will do; the exact box costs ten times the rest.
+    centre = shapes[0].bounding_box(optimal=False).center()
+    about = gp_Pnt(centre.X, centre.Y, centre.Z)
+    return [
+        sum(
+            _boundary_flux(face, about) if is_open else _face_volume(face, about)
+            for face, is_open in zip(own, flags, strict=True)
+        )
+        for own, flags in zip(faces, ours, strict=True)
+    ]
+
+
+def _face_volume(face: Face, about: gp_Pnt) -> float:
+    """A face's share as :func:`_offset_body_reading` takes it."""
+    if _is_offset(face):
+        moments = _checked_offset_moments(face, about)
+        if moments is not None:
+            return moments[0]
+    target = face.wrapped
+    if _is_offset(face) or _sweeps_a_spline(face):
+        target = BRepBuilderAPI_NurbsConvert(face.wrapped, True).Shape()
+    return float(_adaptive_face(TopoDS.Face_s(target), about).Mass())
 
 
 def measure_shape(

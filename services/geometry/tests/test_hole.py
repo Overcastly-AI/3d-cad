@@ -1705,7 +1705,7 @@ def test_unknown_designations_raise_the_typed_kernel_error() -> None:
     names what IS available (a dead end with directions, not a bare refusal)."""
     with pytest.raises(ThreadUnsupportedError) as off_series:
         resolve_iso_metric_thread(7.0, 1.0)
-    assert "ISO 261" in str(off_series.value)
+    assert "not a standard ISO metric thread" in str(off_series.value)
 
     with pytest.raises(ThreadUnsupportedError) as off_pitch:
         resolve_iso_metric_thread(10.0, 1.4)

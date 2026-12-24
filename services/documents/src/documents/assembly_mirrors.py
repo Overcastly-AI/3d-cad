@@ -38,6 +38,7 @@ from documents.mirror_rows import (
 )
 from documents.occurrences import reject_oversize
 from documents.parts import Principal, get_owned_assembly
+from documents.references import check_new_references
 
 _logger = get_logger("documents.assembly_mirrors")
 
@@ -122,6 +123,7 @@ async def update_mirror(
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
     ensure_fresh(assembly, request.expected_version)
     row = await _get_mirror(session, assembly, mirror_id)
+    check_new_references(request.mirror, lambda: mirror_response(row).mirror)
     await validate_mirror(session, owner_id, assembly_id, request.mirror)
 
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)

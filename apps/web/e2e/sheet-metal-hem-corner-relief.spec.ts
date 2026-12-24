@@ -413,11 +413,12 @@ test("a closed hem REFUSES an open-hem radius, names the fix, and the editor rec
     timeout: 30_000,
   });
   const failure = page.getByTestId("feature-error-2");
-  // The code as the DOM holds it — the panel's `uppercase` is CSS, so asserting
-  // the SCREAMING form would be asserting the stylesheet, not the payload.
-  await expect(failure).toContainText("hem_type_radius_conflict");
-  await expect(failure).toContainText("2 mm air gap on 2 mm sheet");
-  await expect(failure).toContainText("hem_type='open'");
+  await expect(failure).toHaveAttribute(
+    "data-error-code",
+    "hem_type_radius_conflict",
+  );
+  await expect(failure).toContainText("leaves a 2 mm gap");
+  await expect(failure).toContainText("choose an open hem");
   await expect(failure).toContainText("at most 0.25 mm");
   // NOTHING half-built was fused: the body is still the bare 2 mm plate. A
   // refusal that left a mislabelled solid behind would be the defect wearing a
@@ -525,8 +526,8 @@ test("repairing an orphaned hem never meets a silent disabled Save (HEM-1B)", as
   await expect(page.getByTestId("eval-status")).toHaveText("Failed", {
     timeout: 30_000,
   });
-  // The code as the DOM holds it — the panel's `uppercase` is CSS.
-  await expect(page.getByTestId("feature-error-2")).toContainText(
+  await expect(page.getByTestId("feature-error-2")).toHaveAttribute(
+    "data-error-code",
     "subshape_unresolved",
   );
 

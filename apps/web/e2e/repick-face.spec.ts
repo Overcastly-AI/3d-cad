@@ -182,7 +182,10 @@ test.describe("re-pick repair — a lost face reference is re-attachable", () =>
     });
     const errorRow = page.getByTestId("feature-error-2");
     await expect(errorRow).toBeVisible();
-    await expect(errorRow).toContainText("subshape_unresolved");
+    await expect(errorRow).toHaveAttribute(
+      "data-error-code",
+      "subshape_unresolved",
+    );
 
     // The last-good body (the extrude) still renders — wait for it so the frame
     // captures the lit solid, not a pre-paint flash.
@@ -245,7 +248,8 @@ test.describe("re-pick repair — a lost face reference is re-attachable", () =>
     await expect(page.getByTestId("eval-status")).toHaveText("Failed", {
       timeout: 30_000,
     });
-    await expect(page.getByTestId("feature-error-2")).toContainText(
+    await expect(page.getByTestId("feature-error-2")).toHaveAttribute(
+      "data-error-code",
       "subshape_unresolved",
     );
 
@@ -320,7 +324,8 @@ test.describe("re-pick repair — a lost face reference is re-attachable", () =>
     await expect(page.getByTestId("eval-status")).toHaveText("Failed", {
       timeout: 30_000,
     });
-    await expect(page.getByTestId("feature-error-2")).toContainText(
+    await expect(page.getByTestId("feature-error-2")).toHaveAttribute(
+      "data-error-code",
       "subshape_unresolved",
     );
 
@@ -349,7 +354,9 @@ test.describe("re-pick repair — a lost face reference is re-attachable", () =>
     await submit.click();
     await expect(page.getByTestId("hole-editor")).toHaveCount(0);
     const errorRow = page.getByTestId("feature-error-2");
-    await expect(errorRow).toContainText("hole_off_body", { timeout: 30_000 });
+    await expect(errorRow).toHaveAttribute("data-error-code", "hole_off_body", {
+      timeout: 30_000,
+    });
     await expect(errorRow).toContainText("Move the point onto solid material");
   });
 });

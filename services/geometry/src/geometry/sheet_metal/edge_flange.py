@@ -46,6 +46,7 @@ from OCP.TopoDS import TopoDS
 from geometry.kernel.clean_history import boolean_recording
 from geometry.kernel.edges import edge_signature_dto
 from geometry.kernel.faces import face_signature_dto
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.types import BodyShape
@@ -253,7 +254,8 @@ def build_edge_flange(
     """
     if edge.geom_type != GeomType.LINE:
         raise EdgeFlangeEdgeError(
-            "An edge flange folds off a STRAIGHT edge; the picked edge is curved."
+            "An edge flange folds off a straight edge, and the picked edge is "
+            "curved. Pick a straight edge."
         )
 
     p0 = edge @ 0.0
@@ -271,9 +273,9 @@ def build_edge_flange(
         span_width = width_mm if width_mm is not None else edge_len - offset_mm
         if span_width <= span_tol or offset_mm + span_width > edge_len + span_tol:
             raise EdgeFlangeError(
-                f"The flange width extents do not fit the picked edge: offset "
-                f"{offset_mm:g} mm + width {span_width:g} mm exceeds the edge "
-                f"length {edge_len:g} mm (design §4.5.1)."
+                f"The flange does not fit its edge: an offset of {offset_mm:g} mm "
+                f"plus a width of {span_width:g} mm is more than the {edge_len:g} "
+                "mm edge. Reduce the offset or the width."
             )
         # The span's start end: *offset_from* when the caller anchored it
         # (a re-found edge, DESIGN-INTENT-REFS), else the canonical start, the
@@ -294,7 +296,8 @@ def build_edge_flange(
     faces = _adjacent_faces(body, edge)
     if len(faces) < 1:
         raise EdgeFlangeEdgeError(
-            "The picked edge is not incident to a planar face of the sheet body."
+            "The picked edge is not on a flat face of the sheet. Pick an edge of "
+            "the flat face you want to fold from."
         )
     # The flange must fold out of one of the sheet's SKINS, so only a gauge-pair
     # face can be the reference (EDGEFLANGE-1 / audit S-4). A thickness edge -- the
@@ -305,10 +308,9 @@ def build_edge_flange(
     sheet_faces = [f for f in faces if _is_sheet_face(body, f, thickness_mm)]
     if not sheet_faces:
         raise EdgeFlangeEdgeError(
-            f"An edge flange folds off a boundary edge of one of the sheet's FLAT "
-            f"faces, but the picked edge borders only cut (thickness) faces of the "
-            f"{thickness_mm:g} mm sheet; there is no material in a cut edge to bend "
-            f"a flange out of. Pick an edge of the flat face you want to fold from."
+            f"The picked edge runs across the {thickness_mm:g} mm thickness of the "
+            "sheet, where there is no material to fold. Pick an edge of the flat "
+            "face you want to fold from."
         )
     # Reference face = the larger adjacent skin (the plate face the flange extends
     # from). Deterministic: max area, tie-broken by the face's signature centroid so
@@ -379,8 +381,8 @@ def build_edge_flange(
         wires = Wire.combine(edges)
         if len(wires) != 1 or not wires[0].is_closed:
             raise EdgeFlangeError(
-                "The edge-flange cross-section did not close into one wire "
-                "(check the bend radius / flange length for this gauge)."
+                "The flange's cross-section did not close at this bend radius and "
+                "length. Change the bend radius, or make the flange longer."
             )
         section = Face(wires[0])
         if history is None:
@@ -403,16 +405,17 @@ def build_edge_flange(
     except EdgeFlangeError:
         raise
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("edge flange", exc)
         raise EdgeFlangeError(
-            f"Edge-flange geometry failed in the kernel ({type(exc).__name__}); "
-            "the bend radius / flange length may self-intersect the sheet."
+            "The flange could not be built: it may run into the sheet at this bend "
+            "radius and length. Change the bend radius, or shorten the flange."
         ) from exc
 
     solids = fused.solids()
     if len(solids) != 1:
         raise EdgeFlangeError(
-            f"Edge flange produced {len(solids)} solids; a sheet-metal part is one "
-            "connected body in v1 (the flange must fold off an edge of the sheet)."
+            f"The flange is left in {len(solids)} pieces with the sheet. Pick an "
+            "edge on the outside of the sheet."
         )
     result_body = solids[0]
 
@@ -473,9 +476,10 @@ def build_edge_flange(
     except EdgeFlangeError:
         raise
     except Exception as exc:
+        log_kernel_failure("edge flange bend", exc)
         raise EdgeFlangeError(
-            f"Edge-flange bend face could not be resolved ({type(exc).__name__}); "
-            "the bend radius may be too small to form a valid bend arc for this gauge."
+            "The bend could not be formed: its radius may be too small for this "
+            "sheet. Use a larger bend radius."
         ) from exc
     if relief_spans:
         # The end-relief notches changed the base flat's area/centroid, so the
@@ -548,7 +552,8 @@ def _cut_end_reliefs(
             tool_wires = Wire.combine(tool_edges)
             if len(tool_wires) != 1 or not tool_wires[0].is_closed:
                 raise EdgeFlangeError(
-                    "The bend-end relief tool section did not close into one wire."
+                    "The notch beside the bend could not be drawn. Change the "
+                    "flange's width or offset slightly."
                 )
             section = Face(tool_wires[0])
             if history is None:
@@ -577,14 +582,16 @@ def _cut_end_reliefs(
     except EdgeFlangeError:
         raise
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("bend-end relief", exc)
         raise EdgeFlangeError(
-            f"Bend-end relief boolean failed in the kernel ({type(exc).__name__})."
+            "The notch beside the bend could not be cut. Change the flange's width "
+            "or offset slightly."
         ) from exc
     solids = cleaned.solids()
     if len(solids) != 1:
         raise EdgeFlangeError(
-            f"Bend-end relief produced {len(solids)} solids; the notch must not "
-            "sever the sheet (design §4.5.2)."
+            f"The notch beside the bend cuts the sheet into {len(solids)} pieces. "
+            "Move the flange along its edge, or make it full width."
         )
     return solids[0]
 
@@ -618,8 +625,8 @@ def _post_relief_base_signature(
         matches.append(face)
     if len(matches) != 1:
         raise EdgeFlangeError(
-            f"Expected exactly one notched base flat adjacent to the bend, found "
-            f"{len(matches)}; the bend-end relief left an unresolvable base face."
+            "The notch beside the bend left no single flat face to fold from. "
+            "Change the flange's width or offset, or make it full width."
         )
     sig = face_signature_dto(matches[0])
     assert sig is not None, "the notched base flat is planar"

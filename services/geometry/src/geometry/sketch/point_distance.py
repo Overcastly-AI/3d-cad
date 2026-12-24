@@ -330,8 +330,8 @@ def allocate_aux(
             own, other = line_at(ref.entity), line_at(ref.sharp)
             if own is None or other is None:
                 raise SketchDefinitionError(
-                    "A virtual sharp is where two lines meet; "
-                    f"{ref.entity!r} and {ref.sharp!r} are not both known lines"
+                    "A virtual sharp is where two lines meet, and one of them is "
+                    "gone. Delete the dimension and add it again."
                 )
             guess = intersect(own[0], own[1], other[0], other[1])
             own_end = own[0 if ref.point == "start" else 1]
@@ -400,7 +400,8 @@ def add_point_dimension(
     tip = aux.get("tip")
     if tip is None:  # pragma: no cover — allocate_aux made one for every line
         raise SketchDefinitionError(
-            f"Constraint 'point_line_distance' requires a line; {constraint.line!r}"
+            "A distance from a point to a line needs a line. Delete the dimension, "
+            "then pick a line."
         )
     # The stick (module docstring): its length, its signed right angle to the
     # line, and its tip on the line.

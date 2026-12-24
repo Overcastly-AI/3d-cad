@@ -479,7 +479,7 @@ def test_shell_body_offset_failure_raises_shell_error() -> None:
     boundary. A 40 x 20 x 10 plate bored r8.5, sealed at 1 mm: the cavity must
     split in two either side of the bore, and OCCT raises."""
     plate = (Box(40, 20, 10) - Cylinder(8.5, 10)).solids()[0]
-    with pytest.raises(ShellError, match="could not build this cavity"):
+    with pytest.raises(ShellError, match="inside walls could not be made"):
         shell_body(plate, [], 1.0)
 
 
@@ -560,9 +560,8 @@ def test_thickness_that_pinches_a_rib_to_zero_width_is_refused() -> None:
 
     message = str(raised.value)
     assert "zero-width slit" in message
-    assert f"{PINCH_RIB_MM} mm" in message, message
-    assert "112 mm^2" in message, message
-    assert "a little thicker" in message, message
+    assert f"{PINCH_RIB_MM:g} mm" in message, message
+    assert "slightly thinner or thicker" in message, message
 
 
 def test_the_pinch_guard_discriminates_a_tenth_of_a_millimetre() -> None:

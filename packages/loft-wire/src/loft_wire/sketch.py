@@ -1343,19 +1343,15 @@ def classify_overconstraint(solved: SolvedSketch) -> SketchConstraintDiagnosis |
         redundant = list(solved.redundant_constraints)
         named = conflicting or redundant
         fix = f"Remove or relax constraint {named[0]}" if named else None
-        detail = (
-            f"constraint(s) {conflicting} conflict"
-            if conflicting
-            else "constraints conflict"
-        )
         return SketchConstraintDiagnosis(
             classification="conflicting",
             removable=False,
             conflicting_constraints=conflicting,
             redundant_constraints=redundant,
             message=(
-                f"Sketch constraints are mutually unsatisfiable: {detail}. No "
-                "solution exists until one is removed or relaxed."
+                "Some constraints of this sketch contradict each other, so it cannot "
+                f"be solved{f' (constraints {conflicting})' if conflicting else ''}. "
+                "Remove or change one of them."
             ),
             suggested_fix=fix,
         )
@@ -1368,9 +1364,8 @@ def classify_overconstraint(solved: SolvedSketch) -> SketchConstraintDiagnosis |
             conflicting_constraints=[],
             redundant_constraints=redundant,
             message=(
-                f"Sketch is over-constrained but consistent: constraint(s) "
-                f"{redundant} are redundant and can be removed; the sketch still "
-                "solves."
+                f"The sketch solves, but constraints {redundant} add nothing. "
+                "Remove them to keep it easy to edit."
             ),
             suggested_fix=fix,
         )

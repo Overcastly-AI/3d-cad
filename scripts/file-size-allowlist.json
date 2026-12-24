@@ -16,7 +16,7 @@
     "packages/loft-wire/src/loft_wire/drawings.py": 1982,
     "packages/loft-wire/src/loft_wire/features.py": 3207,
     "scripts/e2e-shard-plan.py": 1585,
-    "services/geometry/src/geometry/sheet_metal/unfold.py": 2489,
+    "services/geometry/src/geometry/sheet_metal/unfold.py": 2488,
     "services/geometry/src/geometry/sketch/planegcs_solver.py": 1843,
     "services/geometry/tests/test_composition_matrix.py": 3514,
     "services/geometry/tests/test_drawings_compose.py": 2504,

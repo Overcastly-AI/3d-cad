@@ -4845,7 +4845,10 @@ Code: `geometry.kernel.rib`.
   of the web it lands on and grown again to its near face
   (`geometry.kernel.web_joints` finds how far back, by sampling; the kernel
   does the trimming). When two ends lie in each other's webs, the one drawn on
-  the other's line lands and the other runs on. A one-sided corner that turns
+  the other's line lands and the other runs on. Lines that both END on a third
+  (tips in its metal) stop there, not at each other's square end as drawn, and
+  that end's part beyond the third stops nothing: it left an open notch between
+  staggered arms, or refused them as too short. A one-sided corner that turns
   by more than a right angle toward its thickness ends along the other line.
   An end on or in a WALL already in the body (a divider, a boss, an earlier
   web) is the same case with no curve to consult: the run-on fills the short
@@ -4863,6 +4866,37 @@ Code: `geometry.kernel.rib`.
   and after: 15 lines 23 s and 1.9 s, 25 lines 135 s and 3.5 s, 50 lines over
   20 min (stopped) and 27 s. One rib takes at most 40 lines (12 s), well inside
   the gateway's 90 s.
+- **Draft** (RIB-DRAFT). Both programs lean both flanks, thin at the line and
+  thick at the foot, and ask where the thickness holds: SolidWorks *At Sketch
+  Plane / At Wall Interface*, Fusion *Start: From Top / From Bottom*. Loft has
+  `draft_angle_deg` (0 to 30) and `thickness_at` `top` (default) or `base`. A
+  draft of 0 takes the old code, byte for byte.
+  - A web drafts along the sketch normal, a rib square to its line's chord, as
+    SolidWorks does for its reference contour. A bent or curved rib is as thick
+    as asked at its line's highest point and widens evenly below, so each flank
+    stays one plane. Fusion also lets the user pick another pull direction for a
+    rib; Loft does not yet.
+  - `base` is the deepest point the undrafted rib of that thickness reaches. The
+    drafted rib lies inside that one, so nothing is thicker than asked (the sink
+    mark a moulder gives a base thickness to avoid). It only sets the top's
+    thickness: the line stays on the top face, and `one_side` stays on its side.
+  - A web's slab is a polyhedron, or a trapezoid turned about an arc's centre; a
+    rib's is the plain slab cut to a wedge (`kernel.rib_draft`). Nothing is
+    lofted. At each depth the section is that of a plain web as wide, which is
+    also how the tests get their volumes. A one-sided corner needs a mitre on
+    its bare side too, a pyramid with its tip on the line.
+  - Where lines land is decided at the top. A foot that would pass a boss or a
+    web its top stops at is refused, or stopped by that web's own run-on.
+  - A corner on a wall drops its square ends behind the wall by the size of
+    their TOP, so exactly as undrafted. Measured whole, a wide foot passed for a
+    strip cut off lengthwise by a thin wall, which stays, and left a fin.
+  - Refusals: `rib_draft_too_steep` (no top left, or an arc or a short line
+    folds over inside), and `rib_opening` when the foot is wider than what it
+    lands on. Past 10 degrees a web takes 25 lines.
+  - Cost, 40 lines: 12 s of CPU plain, 16 s at 3 degrees, 19 s at 10; 25 lines
+    at 30 degrees 12 s.
+  - Goldens: `web-tee-draft2-tray-100x60x30-t2`,
+    `rib-gusset-one-side-draft1.5-base3-bracket-40x20x40` (closed forms).
 - **Which way it grows** is read from the geometry, never from the order the
   line was drawn in: a chain is taken towards sketch +x (+y when upright), a
   rib grows to its right (sketch -y for a level line), a web against the
@@ -4875,6 +4909,18 @@ Code: `geometry.kernel.rib`.
 - **The join is checked.** The fused volume must be body + rib. The fast
   integrator is off by about 1 mm^3 on bodies with B-spline blends, so a miss
   is asked again with the exact one before it is refused.
+- **A right web the boolean guard refused** (WEB-FALSE-GUARD). In a drafted,
+  rounded, shelled box the floor's edges overlap by 0.00076 mm at each corner
+  (Shell leaves them so, inside the vertices' tolerance). The area of a loop
+  that does not close depends on where it is measured from, and OCCT measures
+  each face from its own least u, so cutting the floor in two moved the body's
+  volume by 0.2 mm^3 on 44 000. The geometry is right: from any one point, the
+  pieces are the floor to 1e-5 mm^2. Finer integration does not help (the
+  adaptive and Gauss-Kronrod rules read the same). When the reported volumes
+  fail the guard's bound, or the rib's own sum, the bodies are read once more
+  with every unclosed plane or quadric measured from one common point
+  (`properties.common_volumes`), at the same 1e-6 slack. A union wrong by
+  0.05 mm^3 on this body is still refused.
 - **Names**: a rib has `top:<line>`, `back:<key>`, `front:<key>`; a web has
   one `top` and `left:<line>` / `right:<line>`; a fixed depth adds `bottom`.
   The trimmed rib is recorded as the feature's `fuse` tool, so a pattern or a

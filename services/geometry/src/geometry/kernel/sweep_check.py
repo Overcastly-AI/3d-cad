@@ -35,7 +35,7 @@ def check_not_self_intersecting(solid: Solid) -> None:
     """
     if not BRepAlgoAPI_Check(solid.wrapped, True, True).IsValid():
         raise SweepSelfIntersectingError(
-            "The swept solid passes through itself: the path crosses itself or "
-            "comes back within the profile's reach of itself. Move that part of "
-            "the path further away, or shrink the profile."
+            "The sweep runs through itself: the path may cross itself, or pass "
+            "closer to itself than the profile is wide. Spread the path out there, "
+            "or shrink the profile."
         )

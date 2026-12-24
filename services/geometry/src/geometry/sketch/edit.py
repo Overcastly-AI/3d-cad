@@ -338,7 +338,7 @@ def _trim_line(
     p = _line_param(entity, pick)
     if p < -_TOL or p > 1.0 + _TOL:
         raise SketchEditError(
-            "pick does not project onto the target line's extent",
+            "That click is past the end of the line. Click on the line itself.",
             code="sketch_pick_not_on_target",
         )
     params = _dedup_sorted(
@@ -381,7 +381,7 @@ def _trim_arc(
         p -= _TWO_PI
     if p < -_TOL or p > sweep + _TOL:
         raise SketchEditError(
-            "pick does not project onto the target arc's extent",
+            "That click is past the end of the arc. Click on the arc itself.",
             code="sketch_pick_not_on_target",
         )
     offs = _dedup_sorted(
@@ -493,7 +493,7 @@ def trim_sketch(
         replacement = _trim_circle(target, pv, cutters)
     else:
         raise SketchEditError(
-            f"trim does not support a {target.kind!r} entity",
+            "Only lines, arcs and circles can be trimmed. Pick one of those.",
             code="sketch_unsupported_entity",
         )
     return _splice(entities, target_id, replacement)
@@ -523,7 +523,8 @@ def _extend_line(
                 candidates.append(t)
     if not candidates:
         raise SketchEditError(
-            "no neighbouring entity found to extend the line to",
+            "There is nothing ahead of this line to extend it to. Draw a curve for "
+            "it to meet.",
             code="sketch_extend_no_target",
         )
     best_t = min(candidates) if which == "end" else max(candidates)  # nearest
@@ -557,7 +558,8 @@ def _extend_arc(
                     candidates.append(cand)
     if not candidates:
         raise SketchEditError(
-            "no neighbouring entity found to extend the arc to",
+            "There is nothing ahead of this arc to extend it to. Draw a curve for "
+            "it to meet.",
             code="sketch_extend_no_target",
         )
     best = min(candidates) if which == "end" else max(candidates)  # nearest
@@ -595,13 +597,12 @@ def extend_sketch(
         replacement = _extend_arc(target, _nearest_end(target, pv), cutters)
     else:
         raise SketchEditError(
-            f"extend does not support a {target.kind!r} entity "
-            "(only line and arc have a free end to lengthen)",
+            "Only lines and arcs can be extended. Pick one of those.",
             code="sketch_unsupported_entity",
         )
     if _dist(_pt(replacement.start), _pt(replacement.end)) < _TOL:
         raise SketchEditError(
-            "extend produced a degenerate (zero-length) curve",
+            "Extending this curve would leave it with no length. Pick another end.",
             code="sketch_degenerate_result",
         )
     return _splice(entities, target_id, [replacement])
@@ -635,7 +636,7 @@ def _offset_line(entity: SketchLine, distance: float, ident: str) -> SketchLine:
     length = math.hypot(d.x, d.y)
     if length < _TOL:
         raise SketchEditError(
-            "cannot offset a zero-length line",
+            "This line has no length, so it cannot be offset. Pick another curve.",
             code="sketch_degenerate_result",
         )
     # Left-hand unit normal: rotate the unit direction +90° CCW, (x,y)->(-y,x).
@@ -654,7 +655,8 @@ def _offset_circle(entity: SketchCircle, distance: float, ident: str) -> SketchC
     new_r = entity.radius - distance  # +distance = inward (CCW left normal)
     if new_r <= _TOL:
         raise SketchEditError(
-            "inward offset collapses the circle (radius <= 0)",
+            "This inward offset is larger than the circle's radius. Use a smaller "
+            "distance, or the other side.",
             code="sketch_degenerate_result",
         )
     return SketchCircle(
@@ -673,13 +675,14 @@ def _offset_arc(entity: SketchArc, distance: float, ident: str) -> SketchArc:
     r = _dist(c, s)
     if r < _TOL:
         raise SketchEditError(
-            "cannot offset a degenerate (zero-radius) arc",
+            "This arc has no radius, so it cannot be offset. Pick another curve.",
             code="sketch_degenerate_result",
         )
     new_r = r - distance  # +distance = inward (CCW left normal)
     if new_r <= _TOL:
         raise SketchEditError(
-            "inward offset collapses the arc (radius <= 0)",
+            "This inward offset is larger than the arc's radius. Use a smaller "
+            "distance, or the other side.",
             code="sketch_degenerate_result",
         )
     scale = new_r / r  # exact radial rescale — preserves the angular span
@@ -707,7 +710,7 @@ def offset_sketch(
     target = _find_target(entities, target_id)
     if not math.isfinite(distance) or abs(distance) < _TOL:
         raise SketchEditError(
-            "offset distance must be a nonzero, finite value",
+            "The offset distance must be a number other than 0. Enter a distance.",
             code="sketch_offset_zero_distance",
         )
     ident = _fresh_id(target_id, {e.id for e in entities})
@@ -720,8 +723,7 @@ def offset_sketch(
         new = _offset_arc(target, distance, ident)
     else:
         raise SketchEditError(
-            f"offset does not support a {target.kind!r} entity "
-            "(only line, arc and circle have a parallel offset)",
+            "Only lines, arcs and circles can be offset. Pick one of those.",
             code="sketch_unsupported_entity",
         )
     return [new]
@@ -764,7 +766,8 @@ def _resolve_axis(
         entity = _find_target(entities, axis.entity)
         if not isinstance(entity, SketchLine):
             raise SketchEditError(
-                f"mirror axis entity {axis.entity!r} is a {entity.kind!r}, not a line",
+                "The mirror axis must be a line, and the picked curve is not one. "
+                "Pick a line.",
                 code="sketch_mirror_axis_not_line",
             )
         a, b = _pt(entity.start), _pt(entity.end)
@@ -773,7 +776,7 @@ def _resolve_axis(
     d = _sub(b, a)
     if math.hypot(d.x, d.y) < _TOL:
         raise SketchEditError(
-            "mirror axis is degenerate (zero-length)",
+            "The mirror axis has no length. Pick a longer line.",
             code="sketch_mirror_degenerate_axis",
         )
     return a, d, _dot(d, d)
@@ -913,7 +916,8 @@ def _corner_lines(
     """Resolve ``a_id``/``b_id`` to two distinct **line** entities (v1 scope)."""
     if a_id == b_id:
         raise SketchEditError(
-            "a corner needs two distinct entities (the same id was given twice)",
+            "A corner needs two different lines, and the same one was picked "
+            "twice. Pick the other line.",
             code="sketch_corner_not_found",
         )
     lines: list[SketchLine] = []
@@ -921,9 +925,8 @@ def _corner_lines(
         entity = _refuse_linked(_find_target(entities, ident), "fillet or chamfer")
         if not isinstance(entity, SketchLine):
             raise SketchEditError(
-                f"corner fillet/chamfer v1 supports line-line corners only; "
-                f"entity {ident!r} is a {entity.kind!r} (line-arc and arc-arc "
-                "corners are deferred)",
+                "Only corners between two lines can be filleted or chamfered, and "
+                "one of these is not a line. Pick two lines.",
                 code="sketch_unsupported_entity",
             )
         lines.append(entity)
@@ -957,7 +960,7 @@ def _corner_leg(line: SketchLine, corner: _V) -> _Leg:
     length = _dist(anchor, corner)
     if length < _TOL:
         raise SketchEditError(
-            "a corner leg collapses onto the corner (zero-length kept segment)",
+            "This size uses up a whole line at the corner. Enter a smaller size.",
             code="sketch_degenerate_result",
         )
     u = _V((anchor.x - corner.x) / length, (anchor.y - corner.y) / length)
@@ -996,7 +999,8 @@ def _corner_edit(
     isect = _isect_line_line(_support(line_a), _support(line_b))
     if not isect:
         raise SketchEditError(
-            "the two curves have no isolated corner (parallel or collinear)",
+            "These two lines never cross, so they make no corner. Pick two lines "
+            "that meet.",
             code="sketch_corner_not_found",
         )
     corner = isect[0]
@@ -1009,7 +1013,8 @@ def _corner_edit(
         # Collinear legs: a straight line through the corner (θ ≈ 0 or π), no
         # real corner to round/bevel.
         raise SketchEditError(
-            "the two curves are collinear at the corner (no angle to round)",
+            "These two lines run in the same direction, so there is no corner to "
+            "round. Pick two lines that meet at an angle.",
             code="sketch_corner_not_found",
         )
 
@@ -1020,8 +1025,7 @@ def _corner_edit(
 
     if setback > leg_a.length - _TOL or setback > leg_b.length - _TOL:
         raise SketchEditError(
-            "radius/distance is too large for the available leg length "
-            "(the tangent/setback point falls past the corner leg)",
+            "This size is too large for the lines at the corner. Enter a smaller size.",
             code="sketch_corner_too_large",
         )
 
@@ -1055,7 +1059,7 @@ def _corner_edit(
     else:
         if _dist(t_a, t_b) < _TOL:
             raise SketchEditError(
-                "chamfer collapses to a zero-length line",
+                "The chamfer has no length at this size. Enter a larger distance.",
                 code="sketch_degenerate_result",
             )
         bridge = SketchLine(
@@ -1113,7 +1117,7 @@ def _find_target(entities: list[SketchEntity], target_id: str) -> SketchEntity:
         if e.id == target_id:
             return e
     raise SketchEditError(
-        f"target entity {target_id!r} is not in the sketch",
+        "The picked curve is no longer in the sketch. Pick it again.",
         code="sketch_target_not_found",
     )
 
@@ -1128,7 +1132,7 @@ def _refuse_linked(entity: SketchEntity, op: str) -> SketchEntity:
     """
     if entity.projection is not None:
         raise SketchEditError(
-            f"cannot {op} {entity.id!r}: it is linked to the body; Break link first",
+            f"Cannot {op} this curve: it is linked to the body. Break link first.",
             code="sketch_entity_linked",
         )
     return entity

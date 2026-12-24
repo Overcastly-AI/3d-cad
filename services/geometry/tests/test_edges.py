@@ -463,7 +463,7 @@ def test_two_equally_valid_re_anchors_are_an_honest_ambiguity(
         return [record, record]
 
     monkeypatch.setattr("geometry.kernel.edges.enumerate_edges", _two)
-    with pytest.raises(SubshapeAmbiguousError, match="re-anchors"):
+    with pytest.raises(SubshapeAmbiguousError, match="cannot tell which one"):
         resolve_edge_durable(grown, _front_top_edge_signature())
 
 
@@ -671,7 +671,7 @@ def test_two_edges_shared_by_the_SAME_face_pair_are_an_honest_ambiguity() -> Non
     for face in stored.adjacent_faces:
         assert len(match_face_records(records, face)[0]) == 1
 
-    with pytest.raises(SubshapeAmbiguousError, match="shared by BOTH faces"):
+    with pytest.raises(SubshapeAmbiguousError, match="meet along 2 edges"):
         resolve_edge_durable(moved, stored)
 
 

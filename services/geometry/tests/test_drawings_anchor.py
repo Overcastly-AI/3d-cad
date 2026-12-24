@@ -154,7 +154,9 @@ def test_free_form_curve_has_no_durable_tier() -> None:
         midpoint=_vec(5.0, 1.0, 0.0),
         length_mm=10.5,
     )
-    with pytest.raises(SubshapeUnresolvedError, match="no rebuild-invariant"):
+    with pytest.raises(
+        SubshapeUnresolvedError, match="spline or ellipse cannot be followed"
+    ):
         resolve_anchor_edge(_plate(100.0), stored)
 
 

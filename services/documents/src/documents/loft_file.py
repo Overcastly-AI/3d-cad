@@ -60,6 +60,7 @@ from loft_wire.loft_file import (
 )
 from loft_wire.materials import MaterialAssignment
 from loft_wire.parts import PART_NAME_MAX_LENGTH, PartResponse
+from loft_wire.signatures import STORED_REFERENCES
 from loft_wire.units import LengthUnit
 from loft_wire.versions import MAX_PART_VERSIONS_TOTAL_BYTES
 from loft_wire.workspace import copy_name
@@ -263,7 +264,10 @@ def _current_params(feature: LoftTreeFeature) -> tuple[int, JsonObject]:
 def _feature_create(
     feature: LoftTreeFeature, version: int, params: JsonObject
 ) -> FeatureCreate:
-    """The SAME request model ``POST /features`` validates, or a 422 naming it."""
+    """The SAME request model ``POST /features`` validates, or a 422 naming it.
+
+    Its picked edges and faces are taken as the file has them: one damaged
+    reference fails its own feature at rebuild, not the whole file."""
     try:
         return FeatureCreate.model_validate(
             {
@@ -276,7 +280,8 @@ def _feature_create(
                     "expressions": feature.expressions,
                 },
                 "expected_tree_version": 0,
-            }
+            },
+            context=STORED_REFERENCES,
         )
     except ValidationError as exc:
         _refuse(

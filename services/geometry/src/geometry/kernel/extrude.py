@@ -76,6 +76,7 @@ from geometry.kernel.boolean_guard import (
     fuzzy_boolean_solids,
     guarded_boolean,
 )
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import (
     BodyReading,
     clean_and_read,
@@ -226,8 +227,8 @@ def entity_edges(plane: Plane, entity: SketchEntity) -> list[Edge]:
             )
             if radius <= 0.0:
                 raise ProfileNotClosedError(
-                    f"Arc '{entity.id}' is degenerate (zero radius) and cannot "
-                    "bound a profile."
+                    "An arc in this sketch has no radius, so it cannot be part of "
+                    "a profile. Delete the arc and draw it again."
                 )
             start_angle = math.degrees(
                 math.atan2(
@@ -266,9 +267,9 @@ def entity_edges(plane: Plane, entity: SketchEntity) -> list[Edge]:
                     prev.y, nxt.y, abs_tol=1e-9
                 ):
                     raise ProfileNotClosedError(
-                        f"Spline '{entity.id}' has coincident consecutive fit "
-                        f"points at ({prev.x}, {prev.y}); each fit point must be "
-                        "distinct from the previous one."
+                        "Two neighbouring points of a spline are in the same "
+                        f"place, at ({prev.x:g}, {prev.y:g}). Move or delete one of "
+                        "them."
                     )
             if entity.tangents is not None:
                 # A FITTED spline (a projected ellipse or B-spline edge, or an
@@ -369,14 +370,16 @@ def _region_face(outer_wire: Wire, inner_wires: Sequence[Wire]) -> Face:
         face = Face(outer_wire, sorted(inner_wires, key=_wire_sort_key))
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
         raise ProfileUnsupportedError(
-            "Sketch holes could not be subtracted from the outer boundary; "
-            "each inner loop must be a simple, interior, non-overlapping hole."
+            "The holes in this profile could not be cut out of its outline. Check "
+            "that each inner loop is closed, lies inside the outline, and does not "
+            "cross itself."
         ) from exc
 
     if not face.is_valid:
         raise ProfileUnsupportedError(
-            "Sketch holes cross the outer boundary, overlap one another, or "
-            "nest; v1 supports one outer boundary with disjoint interior holes."
+            "The inner loops of this profile cross the outline, overlap, or lie "
+            "inside one another. Move them so that each is a separate hole inside "
+            "the outline."
         )
     return face
 
@@ -406,11 +409,9 @@ def _build_face_with_holes(wires: Sequence[Wire]) -> Face:
     for inner in inner_wires:
         if not _wire_strictly_inside(inner, outer_face):
             raise ProfileUnsupportedError(
-                f"Sketch profile has {len(wires)} closed loops that are not all "
-                "enclosed by a single outer boundary (a loop lies outside it or "
-                "crosses it); extrude builds one body from one outer boundary "
-                "with interior holes in v1 — separate regions (multi-body) and "
-                "boundary-crossing loops are a later item."
+                f"This profile has {len(wires)} closed loops, and they do not all "
+                "lie inside one outline: a loop is outside it or crosses it. Move "
+                "that loop inside, or build it as a separate feature."
             )
     return _region_face(outer_wire, inner_wires)
 
@@ -453,10 +454,9 @@ def _group_regions(wires: Sequence[Wire]) -> list[tuple[Wire, list[Wire]]]:
         # hole, is a loop nested two deep — outside v1.
         if len(conts) > 1 or conts[0] not in holes_by_root:
             raise ProfileUnsupportedError(
-                f"Sketch profile has {len(wires)} closed loops with a loop "
-                "nested more than one level deep (a hole inside a hole); a CUT "
-                "supports disjoint regions of one outer boundary with interior "
-                "holes, not deeper nesting."
+                f"This profile has a loop inside a hole ({len(wires)} loops in "
+                "all), which one cut cannot make. Cut the inner loop as a separate "
+                "feature."
             )
         holes_by_root[conts[0]].append(i)
 
@@ -490,17 +490,17 @@ def _profile_wires(plane: Plane, entities: Sequence[SketchEntity]) -> list[Wire]
 
     if not edges:
         raise ProfileNotClosedError(
-            "Sketch contains no profile curves (only construction geometry, "
-            "points and/or projected edges that close no region); nothing to "
-            "extrude."
+            "This sketch has no profile to build from: it has only points, "
+            "construction lines, or edges that enclose no area. Draw a closed "
+            "outline."
         )
 
     wires = Wire.combine(edges, tol=PROFILE_WIRE_TOLERANCE)
     for wire in wires:
         if not wire.is_closed:
             raise ProfileNotClosedError(
-                "Sketch profile is not a closed loop; close the boundary (e.g. "
-                "with coincident constraints) before extruding."
+                "This profile is not closed. Join the ends of its lines so that "
+                "they form one unbroken loop."
             )
     return list(wires)
 
@@ -593,10 +593,9 @@ def check_regions_apart(faces: Sequence[Face]) -> None:
                 )
             if measure.Value() <= PROFILE_WIRE_TOLERANCE:  # pyright: ignore[reportUnknownMemberType]
                 raise ProfileUnsupportedError(
-                    f"Profile regions {i + 1} and {j + 1} of {len(faces)} cross "
-                    "or touch. Adding material needs separate "
-                    "closed regions: move them apart, or merge them into one "
-                    "outline (a cut accepts overlapping regions)."
+                    f"Regions {i + 1} and {j + 1} of the {len(faces)} in this "
+                    "profile cross or touch. Move them apart, or merge them into "
+                    "one outline (a cut accepts overlapping regions)."
                 )
 
 
@@ -665,6 +664,10 @@ def symmetric_start(
         raise ValueError(f"distance_mm must be > 0, got {distance_mm}")
     back = distance_mm / 2.0 if reverse else -distance_mm / 2.0
     return face.translate(plane.z_dir * back, transform=True), plane.offset(back)
+
+
+#: What a message calls the way a feature joins the body.
+_VERB: dict[str, str] = {"add": "join", "cut": "cut"}
 
 
 def combine_body(
@@ -764,10 +767,10 @@ def combine_body_measured(
         reaches = local is not None or removal_reaches_body(body, [tool])
     if operation == "cut" and not reaches:
         raise CutRemovedNothingError(
-            "This cut removed no material: the profile lies off the body (beside "
-            "it, or in free space), the cut direction points away from the "
-            "material, or an identical cut has already been made here. Move or "
-            "resize the profile so it overlaps the body."
+            "This cut misses the body, so it removes no material: the profile may "
+            "lie beside the part, the cut may point away from it, or the same cut "
+            "may already be there. Move the profile over the body, or flip the "
+            "direction."
         )
 
     guarded = "union" if operation == "add" else "subtract"
@@ -789,28 +792,31 @@ def combine_body_measured(
                 )
                 solids = list(result.solids())
         except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+            log_kernel_failure("extrude", exc)
             raise BooleanError(
-                f"Boolean {operation} failed in the kernel "
-                f"({type(exc).__name__}); the profile may self-intersect or "
-                "graze the body."
+                f"The {_VERB[operation]} failed: the profile may only graze a face "
+                "or an edge of the body. Change its size or position slightly."
             ) from exc
 
         if len(solids) == 0:
             raise BooleanError(
-                f"Boolean {operation} left no material — the cut consumed the "
-                "entire body."
+                "This cut removes the whole body. Make the profile smaller, or "
+                "shorten the cut."
+                if operation == "cut"
+                else "Adding this shape left no body. Change its size or position "
+                "slightly."
             )
         if operation == "add" and len(solids) > lump_count:
             raise DisjointAddError(
-                f"Boolean add produced {len(solids)} lumps from a "
-                f"{lump_count}-lump body: the added solid does not touch the "
-                "body (start a new body with merge=False instead)."
+                "The added shape does not touch the body, so the part would be "
+                f"left in {len(solids)} pieces. Move it onto the body, or make it a "
+                "New Body."
             )
         if len(solids) != lump_count:
             raise BooleanError(
-                f"Boolean {operation} produced {len(solids)} lumps from a "
-                f"{lump_count}-lump body; an in-chain add/cut must preserve each "
-                "lump (start a new body with merge=False, or a disjoint boolean)."
+                f"This {_VERB[operation]} leaves the body in {len(solids)} pieces "
+                f"instead of {lump_count}. Move or resize the profile so that "
+                "material still connects them."
             )
         # One face merge per boolean (RESEARCH §15a step 1): build123d's fuse /
         # cut already merged the plain result's redundant seam faces, so its

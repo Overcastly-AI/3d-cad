@@ -15,6 +15,8 @@ migrated Postgres schema.
 """
 
 import asyncio
+import json
+import sqlite3
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -515,6 +517,148 @@ def test_an_imported_version_that_would_not_restore_is_refused_naming_it(
     error = response.json()["error"]
     assert error["code"] == "loft_feature_unknown_type"
     assert error["details"]["version_seq"] == 1
+
+
+# --- picked faces, large and damaged (EDGE-REF-NAN) --------------------------------
+
+_WIDE = 40_000.0
+
+
+def _shell(extrude_id: str, thickness: float, height: float = 300.0) -> dict[str, Any]:
+    """A shell opening the top of a 40 m square slab: 1600 m2."""
+    signature = {
+        "subshape_type": "face",
+        "surface": "plane",
+        "normal": {"x": 0.0, "y": 0.0, "z": 1.0},
+        "centroid": {"x": _WIDE / 2, "y": _WIDE / 2, "z": height},
+        "area_mm2": _WIDE * _WIDE,
+    }
+    face = {
+        "kind": "subshape",
+        "feature_id": extrude_id,
+        "subshape_type": "face",
+        "selector": {"selector_version": 1, "signature": signature},
+    }
+    return {
+        "type": "shell",
+        "version": 1,
+        "params": {
+            "thickness_mm": thickness,
+            "faces": {"kind": "faces", "refs": [face]},
+        },
+    }
+
+
+def _shelled_slab(client: TestClient) -> tuple[Part, str, str]:
+    part = Part(client)
+    extrude = part.add("Extrude1", _extrude(part.add("S1", _sketch(_WIDE)), 300.0))
+    return part, extrude, part.add("Shell1", _shell(extrude, 50.0))
+
+
+def _patch(part: Part, feature_id: str, feature: dict[str, Any]) -> Any:
+    response = part.client.patch(
+        f"/api/v1/parts/{part.id}/features/{feature_id}",
+        json={"feature": feature, "expected_tree_version": part.version},
+        headers=_headers(),
+    )
+    if response.status_code == 200:
+        part.version = response.json()["tree_version"]
+    return response
+
+
+def _damage(tmp_path: Path, shell_id: str, bad: float) -> None:
+    """Rewrite the stored shell's face, in its row and in every saved version, as
+    a client without the check once could have."""
+    with sqlite3.connect(tmp_path / "install-a.db") as db:
+        ((params,),) = db.execute(
+            "SELECT params FROM features WHERE type = 'shell'"
+        ).fetchall()
+        body = json.loads(params)
+        face = body["faces"]["refs"][0]["selector"]["signature"]
+        face["centroid"]["z"] = bad
+        db.execute(
+            "UPDATE features SET params = ? WHERE type = 'shell'", (json.dumps(body),)
+        )
+        for row, tree in db.execute("SELECT id, tree FROM part_versions").fetchall():
+            saved = json.loads(tree)
+            for feature in saved["features"]:
+                if feature["id"] == shell_id:
+                    feature["params"] = body
+            db.execute(
+                "UPDATE part_versions SET tree = ? WHERE id = ?",
+                (json.dumps(saved), row),
+            )
+
+
+def test_a_40_m_face_can_be_picked_edited_restored_and_imported(
+    client: TestClient, make_client: Callable[[str], TestClient]
+) -> None:
+    part, extrude, shell = _shelled_slab(client)
+    assert part.save("Rev A").status_code == 201
+    response = _patch(part, shell, _shell(extrude, 60.0))
+    assert response.status_code == 200, response.text
+    data = _export(client, part.id)
+    response = part.restore(1)
+    assert response.status_code == 200, response.text
+    imported = _import(make_client("install-b"), data)
+    assert imported.status_code == 201, imported.text
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), 1e300])
+def test_a_damaged_stored_reference_never_blocks_the_tree(
+    client: TestClient, tmp_path: Path, bad: float
+) -> None:
+    part, _, shell = _shelled_slab(client)
+    assert part.save("Rev A").status_code == 201
+    _damage(tmp_path, shell, bad)
+    part.delete(shell)
+    assert part.history("undo")["features"][-1]["id"] == shell
+    part.history("redo")
+    response = part.restore(1)
+    assert response.status_code == 200, response.text
+    assert part.feature_ids()[-1] == shell
+    copy = client.post(
+        f"/api/v1/parts/{part.id}/duplicate", json={}, headers=_headers()
+    )
+    assert copy.status_code == 201, copy.text
+
+
+@pytest.mark.parametrize("bad", [float("nan"), 1e300])
+def test_a_damaged_reference_in_a_file_or_its_versions_is_imported(
+    client: TestClient, make_client: Callable[[str], TestClient], bad: float
+) -> None:
+    part, extrude, _ = _shelled_slab(client)
+    assert part.save("Rev A").status_code == 201
+    archive = read_loft(_export(client, part.id))
+    versions = [v.model_dump(mode="json") for v in archive.versions]
+    tree = archive.tree.model_dump(mode="json")
+    for holder in (tree, versions[0]["tree"]):
+        holder["features"][-1]["params"] = _shell(extrude, 50.0, bad)["params"]
+    body = {
+        "document_id": str(archive.manifest.document_id),
+        "tree": tree,
+        "versions": versions,
+    }
+    response = make_client("install-b").post(
+        "/api/v1/parts/import-loft",
+        content=json.dumps(body),
+        headers={**_headers(), "content-type": "application/json"},
+    )
+    assert response.status_code == 201, response.text
+
+
+def test_an_edit_is_refused_only_for_the_reference_it_brings(
+    client: TestClient, tmp_path: Path
+) -> None:
+    part, extrude, shell = _shelled_slab(client)
+    refused = _patch(part, shell, _shell(extrude, 60.0, height=1e300))
+    assert refused.status_code == 422
+    assert refused.json()["error"]["message"] == (
+        "A picked face's position and length must be within 1,000 km."
+    )
+    _damage(tmp_path, shell, 1e300)
+    response = _patch(part, shell, _shell(extrude, 60.0, height=1e300))
+    assert response.status_code == 200, response.text
 
 
 def test_versions_on_postgres_with_the_migrated_schema(pg_url: str) -> None:

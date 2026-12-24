@@ -45,6 +45,7 @@ from geometry.api import ARTIFACT_CACHE_HEADER, compose_sheet
 from geometry.assembly import AssemblyExportError, export_assembly_reporting
 from geometry.features import evaluate_tree
 from geometry.kernel import MeshExportNotManifoldError, MeshExportTooDenseError
+from geometry.kernel.failures import log_kernel_failure
 from geometry.mesh_store import fetch_mesh_glb
 from geometry.thumbnail import ThumbnailError, render_glb, render_sheet
 from geometry.thumbnail_gate import gates
@@ -72,7 +73,8 @@ def _render(render: Callable[[], bytes]) -> bytes:
     try:
         return render()
     except ThumbnailError as exc:
-        raise _empty(f"Nothing to draw: {exc}.") from exc
+        log_kernel_failure("thumbnail", exc)
+        raise _empty("There is nothing to draw yet.") from exc
 
 
 async def _cached(

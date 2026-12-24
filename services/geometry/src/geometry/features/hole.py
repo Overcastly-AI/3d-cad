@@ -134,8 +134,8 @@ def _evaluate_hole(
         return FeatureError(
             code="no_prior_body",
             message=(
-                "Hole requires an existing body, but no body-affecting feature "
-                "precedes this one; add a feature that creates a body first."
+                "A hole needs a body to drill. Add a feature that makes one before "
+                "this hole."
             ),
         )
 
@@ -161,7 +161,9 @@ def _evaluate_hole(
     for index, ref in enumerate([] if blind else params.scope_bodies or []):
         if ref.feature_id == owner_id:
             continue
-        body = _resolve_operand_body(ref, state, slot=f"Hole scope_bodies[{index}]")
+        body = _resolve_operand_body(
+            ref, state, slot=f"Body {index + 1} of the hole's Feature Scope"
+        )
         if isinstance(body, FeatureError):
             return body
         scoped.append((ref.feature_id, body))

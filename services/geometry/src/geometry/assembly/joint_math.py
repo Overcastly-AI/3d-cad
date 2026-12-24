@@ -112,7 +112,10 @@ def wrap_deg(angle: float) -> float:
 def _unit(vec: Vector) -> Vector:
     n = float(np.linalg.norm(vec))
     if n == 0.0:
-        raise ValueError("a joint frame axis has zero length")
+        raise ValueError(
+            "A joint's axis has no direction. Edit the joint and pick "
+            "its origins again."
+        )
     return vec / n
 
 

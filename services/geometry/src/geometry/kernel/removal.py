@@ -50,12 +50,19 @@ tool of a plain cut) costs at most one classification and one boolean.
 
 from collections.abc import Sequence
 
-from build123d import CenterOf, Solid
+from build123d import CenterOf, Face, Solid
 from OCP.Bnd import Bnd_Box
+from OCP.BOPTools import BOPTools_AlgoTools3D
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.BRepBndLib import BRepBndLib
+from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-from OCP.gp import gp_Pnt
-from OCP.TopAbs import TopAbs_IN
+from OCP.gp import gp_Pnt, gp_Pnt2d
+from OCP.IntTools import IntTools_Context
+from OCP.TopAbs import TopAbs_FACE, TopAbs_IN
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopoDS import TopoDS, TopoDS_Shape
+from OCP.TopTools import TopTools_ListOfShape
 
 from geometry.kernel.types import BodyShape
 
@@ -101,6 +108,57 @@ def bounds_apart(body: BodyShape, tool: BodyShape) -> bool:
     return _bounds(body).IsOut(_bounds(tool))
 
 
+def walls_enter(body: BodyShape, tool: BodyShape) -> bool:
+    """Does a face of *tool* pass through the inside of *body*?
+
+    For a tool the solid booleans cannot read (its profile crosses itself, so it
+    bounds no volume), whose :func:`removal_reaches_body` is ``False`` wherever it
+    lies. Each sound face is asked by itself; one that only lies against the
+    body's boundary does not enter it. For a failed cut's message only: a few
+    booleans, stopping at the first group of faces that enters."""
+    box = _bounds(body)
+    if box.IsOut(_bounds(tool)):
+        return False
+    walls = [
+        face.wrapped
+        for face in tool.faces()
+        if not box.IsOut(_bounds(face)) and BRepCheck_Analyzer(face.wrapped).IsValid()
+    ]
+    return any(
+        _any_enters(body, walls[start : start + _WALLS_AT_ONCE])
+        for start in range(0, len(walls), _WALLS_AT_ONCE)
+    )
+
+
+_WALLS_AT_ONCE = 32
+
+
+def _any_enters(body: BodyShape, walls: Sequence[TopoDS_Shape]) -> bool:
+    common = BRepAlgoAPI_Common()
+    arguments, tools = TopTools_ListOfShape(), TopTools_ListOfShape()
+    arguments.Append(body.wrapped)
+    for wall in walls:
+        tools.Append(wall)
+    common.SetArguments(arguments)
+    common.SetTools(tools)
+    common.Build()
+    if not common.IsDone():
+        return False
+    pieces = TopExp_Explorer(common.Shape(), TopAbs_FACE)
+    inside = BRepClass3d_SolidClassifier(body.wrapped)
+    while pieces.More():
+        point, flat = gp_Pnt(), gp_Pnt2d()
+        found = BOPTools_AlgoTools3D.PointInFace_s(
+            TopoDS.Face_s(pieces.Current()), point, flat, IntTools_Context()
+        )
+        if found == 0:
+            inside.Perform(point, _CONFUSION_MM)
+            if inside.State() == TopAbs_IN:
+                return True
+        pieces.Next()
+    return False
+
+
 #: An axis-aligned box: ``(xmin, ymin, zmin, xmax, ymax, zmax)`` (mm).
 Bounds = tuple[float, float, float, float, float, float]
 
@@ -111,7 +169,7 @@ def shape_bounds(shape: BodyShape) -> Bounds:
     return _bounds(shape).Get()
 
 
-def _bounds(shape: BodyShape) -> Bnd_Box:
+def _bounds(shape: BodyShape | Face) -> Bnd_Box:
     box = Bnd_Box()
     BRepBndLib.Add_s(shape.wrapped, box, False)
     return box

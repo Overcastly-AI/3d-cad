@@ -142,9 +142,8 @@ def flat_pattern_view_result(
             error=FeatureError(
                 code="flat_pattern_not_sheet_metal",
                 message=(
-                    "A flat_pattern view requires a sheet-metal body (a base flange "
-                    "+ edge flanges); this part has no sheet-metal feature. Add a "
-                    "sheet-metal base flange, or request a standard projection."
+                    "This part has no sheet metal, so it has no flat pattern. "
+                    "Start it with a base flange, or use another view."
                 ),
             ),
         )

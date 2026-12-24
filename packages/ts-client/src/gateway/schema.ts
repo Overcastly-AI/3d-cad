@@ -13819,6 +13819,12 @@ export interface components {
              */
             distance_mm: number;
             /**
+             * Draft Angle Deg
+             * @description Lean of each flank (degrees): the rib widens from its line toward the wall or floor it lands on. 0 is a plain rib.
+             * @default 0
+             */
+            draft_angle_deg: number;
+            /**
              * Extent
              * @description `to_next` fills down to the body; `distance` stops `distance_mm` from the line (or at the body, when that is nearer).
              * @default to_next
@@ -13840,6 +13846,13 @@ export interface components {
              * @enum {string}
              */
             side: "symmetric" | "one_side" | "other_side";
+            /**
+             * Thickness At
+             * @description Where `thickness_mm` is measured when there is a draft: `top`, at the sketch line; `base`, at the deepest point of the rib. Kept but unused without a draft.
+             * @default top
+             * @enum {string}
+             */
+            thickness_at: "top" | "base";
             /**
              * Thickness Mm
              * @description Whole thickness of the rib (mm).

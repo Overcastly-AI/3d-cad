@@ -73,9 +73,9 @@ def _sketch_line(
         return FeatureError(
             code="reference_unresolved",
             message=(
-                "The plane's line must be in an earlier, successfully solved "
-                "sketch of this tree; that sketch is missing, later, suppressed "
-                "or failed."
+                "The plane's line is in a sketch that is missing, suppressed, "
+                "failed, or later in the tree. Fix that sketch, or pick another "
+                "line."
             ),
             upstream_feature_id=sketch_id,
         )
@@ -84,15 +84,15 @@ def _sketch_line(
         return FeatureError(
             code="reference_unresolved",
             message=(
-                f"The plane's line '{ref.entity}' is no longer in its sketch "
-                "(deleted or renamed). Pick the line again."
+                "The plane's line is no longer in its sketch (it may have been "
+                "deleted). Pick the line again."
             ),
             upstream_feature_id=sketch_id,
         )
     if not isinstance(entity, SketchLine):
         return _line_error(
-            f"The plane's line '{ref.entity}' is a '{entity.kind}', not a "
-            "straight line; a plane at an angle turns about a line."
+            "A plane at an angle turns about a straight line, and the picked "
+            "sketch curve is not one. Pick a straight line."
         )
     start = plane.origin + plane.x_dir * entity.start.x + plane.y_dir * entity.start.y
     end = plane.origin + plane.x_dir * entity.end.x + plane.y_dir * entity.end.y
@@ -107,8 +107,8 @@ def _edge_line(ref: EdgeSubshapeRef, state: EvaluationState) -> _Line | FeatureE
         return FeatureError(
             code="subshape_unresolved",
             message=(
-                "The plane's line is a model edge, but no body precedes this "
-                "datum; add a feature that creates a body first."
+                "The plane's line is a model edge, but there is no body before "
+                "this plane. Move the plane after the feature that makes the body."
             ),
             upstream_feature_id=ref.feature_id,
         )
@@ -134,8 +134,8 @@ def _edge_line(ref: EdgeSubshapeRef, state: EvaluationState) -> _Line | FeatureE
     signature = resolved.signature
     if signature.curve != "line":
         return _line_error(
-            f"The plane's edge is a '{signature.curve}' edge, not a straight "
-            "one; a plane at an angle turns about a straight edge."
+            "A plane at an angle turns about a straight edge, and the picked edge "
+            "is curved. Pick a straight edge."
         )
     a, b = signature.end_a, signature.end_b
     start = Vector(a.x, a.y, a.z)
@@ -169,8 +169,8 @@ def resolve_angle_plane(
         return line
     if line.direction.length <= DATUM_LINE_MIN_LENGTH_MM:
         return _line_error(
-            "The plane's line has no length (its ends coincide), so it has no "
-            "direction to turn about."
+            "The plane's line has no length, so it gives no direction to turn "
+            "about. Pick another line."
         )
     try:
         return plane_at_angle(

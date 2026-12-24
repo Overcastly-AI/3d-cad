@@ -517,7 +517,7 @@ def test_an_arc_that_arrives_degenerate_is_still_refused_as_malformed_input() ->
         ],
         constraints=[],
     )
-    with pytest.raises(SketchDefinitionError, match="degenerate"):
+    with pytest.raises(SketchDefinitionError, match="has no radius"):
         SOLVER.solve(degenerate)
 
 
@@ -543,7 +543,7 @@ def test_the_input_refusal_is_a_magnitude_test_not_an_equality() -> None:
         constraints=[],
     )
     assert math.hypot(1e-14, 0.0) > 0.0, "the old ``== 0.0`` rule admits this radius"
-    with pytest.raises(SketchDefinitionError, match="degenerate"):
+    with pytest.raises(SketchDefinitionError, match="has no radius"):
         SOLVER.solve(barely)
 
 
@@ -688,5 +688,4 @@ def test_the_user_gets_a_typed_conflict_and_not_a_silent_void() -> None:
     feature = response.json()["features"][0]
     assert feature["status"] == "error"
     assert feature["error"]["code"] == "sketch_conflicting"
-    assert "[0]" in feature["error"]["message"]
-    assert feature["error"]["sketch_diagnosis"] is not None
+    assert feature["error"]["sketch_diagnosis"]["conflicting_constraints"] == [0]

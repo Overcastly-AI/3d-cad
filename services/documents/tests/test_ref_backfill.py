@@ -15,6 +15,7 @@ available, required in CI); the race is Postgres only, since SQLite ignores
 
 import asyncio
 import copy
+import json
 import uuid
 from collections.abc import Iterator
 from typing import Any
@@ -971,3 +972,26 @@ def test_a_name_the_backfill_did_not_write_is_the_clients_to_drop(
         _signature(_feature(client, ids["part"], ids["fillet"])).get("topo_name")
         is None
     )
+
+
+def test_a_picked_edge_that_is_not_finite_is_a_422(client: TestClient) -> None:
+    """EDGE-REF-NAN: refused on create, and the tree is left as it was."""
+    ids = _part(client)
+    signature = _edge_signature()
+    signature["end_a"]["x"] = float("nan")
+    before = client.get(f"/api/v1/parts/{ids['part']}/features", headers=_headers())
+    response = client.post(
+        f"/api/v1/parts/{ids['part']}/features",
+        content=json.dumps(
+            {
+                "name": "Fillet2",
+                "feature": _fillet(ids["extrude"], signature),
+                "expected_tree_version": 3,
+            }
+        ),
+        headers={**_headers(), "content-type": "application/json"},
+    )
+    assert response.status_code == 422, response.text
+    assert "must be finite" in response.text
+    after = client.get(f"/api/v1/parts/{ids['part']}/features", headers=_headers())
+    assert after.json() == before.json()

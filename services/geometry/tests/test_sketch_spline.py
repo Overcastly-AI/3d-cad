@@ -335,7 +335,7 @@ def test_coincident_consecutive_fit_points_raise_profile_error() -> None:
     """A degenerate spline surfaces as a legible profile error (maps to the
     per-feature ``profile_not_closed`` code), never an opaque kernel failure."""
     degenerate = _spline("e1", [(0.0, 0.0), (5.0, 5.0), (5.0, 5.0), (10.0, 0.0)])
-    with pytest.raises(ProfileNotClosedError, match="coincident"):
+    with pytest.raises(ProfileNotClosedError, match="in the same place"):
         entity_edges(Plane.XY, degenerate)
 
 

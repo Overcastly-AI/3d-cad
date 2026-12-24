@@ -62,7 +62,7 @@ export function operationCopy(operation: BooleanOperation): OperationCopy {
         toolLabel: "Tool (subtracted)",
         note: "Subtract removes the Tool from the Target — order matters: Target − Tool. If the Tool covers the whole Target, nothing remains.",
         disjointNote:
-          "If the cut severs the Target into disconnected pieces, keep them as one multi-lump body.",
+          "If the cut severs the Target into disconnected pieces, keep them as one body.",
       };
     case "intersect":
       return {
@@ -71,7 +71,7 @@ export function operationCopy(operation: BooleanOperation): OperationCopy {
         toolLabel: "Body B",
         note: "Intersect keeps only the volume the two bodies share. They must overlap — no overlap leaves nothing.",
         disjointNote:
-          "If the bodies meet in two separate regions, keep both as one multi-lump body.",
+          "If the bodies meet in two separate regions, keep both as one body.",
       };
     case "union":
     default:
@@ -81,7 +81,7 @@ export function operationCopy(operation: BooleanOperation): OperationCopy {
         toolLabel: "Tool (consumed)",
         note: "Union fuses the two bodies into one — normally they must touch.",
         disjointNote:
-          "If the bodies don't touch, keep them as one multi-lump body instead of failing.",
+          "If the bodies don't touch, keep them as one body instead of failing.",
       };
   }
 }

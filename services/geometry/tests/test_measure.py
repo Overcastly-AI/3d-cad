@@ -324,7 +324,7 @@ def test_unexpected_kernel_raise_is_sanitized_422(
     error = excinfo.value
     assert error.code == "measure_failed"
     assert error.status_code == 422
-    assert "RuntimeError" in error.message  # class name kept
+    assert "RuntimeError" not in error.message  # logged instead
     assert "gp_Pnt internals" not in error.message  # OCCT detail sanitized out
 
 

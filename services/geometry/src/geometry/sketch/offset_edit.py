@@ -33,8 +33,10 @@ _FAILURE_TEXT = {
     "into its neighbours.",
     "not_a_chain": "Those curves are not joined end to end.",
     "unsupported": "Only lines, arcs, circles and projected curves can be "
-    "offset; not a drawn spline.",
-    "not_converged": "The offset did not settle.",
+    "offset, not a drawn spline.",
+    "not_converged": (
+        "The offset could not be worked out at that distance. Try a smaller distance."
+    ),
 }
 
 
@@ -53,7 +55,7 @@ def chain_offset_sketch(request: SketchChainOffsetRequest) -> SketchChainOffsetR
     by_id = {e.id: e for e in request.entities}
     if request.seed not in by_id:
         raise SketchEditError(
-            f"entity {request.seed!r} is not in the sketch",
+            "The picked curve is no longer in the sketch. Pick it again.",
             code="sketch_target_not_found",
         )
     try:

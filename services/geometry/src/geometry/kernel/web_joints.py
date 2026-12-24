@@ -160,6 +160,36 @@ def landing(
     return Landing(tuple(webs), back + 2 * step, ahead + 2 * step)
 
 
+def side_by_side(
+    ends: Sequence[tuple[int, FlatCurve, Landing | None]],
+    webs: Sequence[FlatCurve],
+) -> list[set[int]]:
+    """For each end (its web's number, its arm, what it lands on): the webs it
+    only seems to land on.
+
+    Two lines that END on a third, one from each side of it or both from one,
+    both stop there: neither stops the other, though their square ends as drawn
+    may overlap. Taken for one, it leaves a notch where neither is. A line whose
+    corner merely grazes the third web does not end on it."""
+    onto = {(owner, n) for owner, _, on in ends if on for n in on.webs}
+    ending = {
+        (owner, n)
+        for owner, arm, on in ends
+        for n in (on.webs if on else ())
+        if webs[n].holds(arm.at(np.array([arm.length]))[0])[0]
+    }
+    out: list[set[int]] = []
+    for owner, _, on in ends:
+        near = on.webs if on else ()
+        stems = {
+            n
+            for n in near
+            if (owner, n) in ending and not any((n, m) in onto for m in (owner, *near))
+        }
+        out.append({n for n in near if any((n, stem) in ending for stem in stems)})
+    return out
+
+
 def _around_zero(ordered: Points, gap: float) -> tuple[float, float]:
     """The run of *ordered* about 0 with no hole wider than *gap*."""
     low, high = 0.0, 0.0

@@ -276,12 +276,10 @@ def _developed_edge(
         )
         key = (2.0, start[0], start[1], end[0], end[1], mid[0], mid[1], 0.0, 0.0, 0.0)
         return cut, key
-    curve = str(kind).split(".")[-1].lower()
     raise UnfoldCutoutError(
-        f"An interior cut in this part is bounded by a {curve} curve; the flat pattern "
-        "develops straight, circular and arc cut edges only, so developing this blank "
-        "would either drop the cut or approximate it. Replace the cut with lines and "
-        "arcs, or export the folded body."
+        "The flat pattern cannot be made: a cut in this part has a freeform edge, "
+        "and only lines, arcs and circles can be laid flat. Redraw that cut with "
+        "lines and arcs, or export the folded body."
     )
 
 
@@ -332,12 +330,9 @@ def _planar_faces(body: BodyShape) -> list[tuple[Face, Vector, Vector, list[Wire
         if face.geom_type != GeomType.PLANE:
             if face.inner_wires():
                 raise UnfoldCutoutError(
-                    "An interior cut passes through a CURVED region of this part (a "
-                    "bend, or a rolled section): its loops lie on a surface the blank "
-                    "does not develop as a flat run, so the cut has no developed "
-                    "position. The blank is refused rather than exported with the cut "
-                    "missing from it (sheet-metal.md §5). Move the cut clear of the "
-                    "bend, or export the folded body."
+                    "The flat pattern cannot be made: a cut passes through a bend, "
+                    "so it has no clear place on the flat sheet. Move the cut "
+                    "clear of the bend, or export the folded body."
                 )
             continue
         centroid = face.center(CenterOf.MASS)
@@ -366,10 +361,9 @@ def _area_reconciliation(
         ]
         if len(skins) > 1:
             raise UnfoldCutoutError(
-                "Two faces of the live body occupy the same developed region of the "
-                "blank (a fold that lands material back on itself). The developed "
-                "position of any cut there is ambiguous, so the blank is refused "
-                "rather than exported with the cuts stacked (sheet-metal.md §5)."
+                "The flat pattern cannot be made: two folded faces land in the "
+                "same place on the flat sheet, so a cut there has no clear place. "
+                "Move the cut, or change the flanges."
             )
         if skins:
             delta += float(skins[0].area) - region.layout_area_mm2
@@ -396,11 +390,10 @@ def develop_cutouts(
         return DevelopedCuts()
     if not regions:
         raise UnfoldCutoutError(
-            "This part has interior cuts (holes / cutouts) and its blank develops "
-            "through a layout that cannot yet place them — a relieved tray, a "
-            "partial-width flange, or a depth-2 bend chain. A flat pattern missing its "
-            "holes is scrap at the laser, so it is refused rather than exported "
-            "(sheet-metal.md §5)."
+            "The flat pattern cannot be made: this part has holes or cutouts "
+            "together with a corner relief, a partial-width flange or a flange on "
+            "a flange, which Loft cannot lay flat yet. Remove the holes, or export "
+            "the folded body."
         )
 
     loops: list[tuple[_LoopKey, tuple[FlatCutEdge2D, ...], int]] = []
@@ -408,11 +401,9 @@ def develop_cutouts(
         holders = [r for r in regions if r.holds(normal, centroid)]
         if not holders:
             raise UnfoldCutoutError(
-                "An interior cut sits on a face the flat pattern does not develop as "
-                "part of the blank — a cut through a bend region or through the "
-                "sheet's thickness. The developed position of such a cut is not "
-                "defined by this unfold, so the blank is refused rather than exported "
-                "with the cut in a guessed place (sheet-metal.md §5)."
+                "The flat pattern cannot be made: a cut passes through a bend or "
+                "through the edge of the sheet. Move the cut onto a flat face, or "
+                "export the folded body."
             )
         if len(holders) > 1:
             # A 180-degree fold (a hem, or a flange folded flat back over its base) puts
@@ -421,10 +412,9 @@ def develop_cutouts(
             # on whichever run OCCT happened to enumerate first — a coin flip, and the
             # DXF-4 defect in a subtler form. Refuse instead.
             raise UnfoldCutoutError(
-                "An interior cut sits where two flat runs of the blank fold back onto "
-                "each other (a hem, or a flange folded flat over its base), so which "
-                "run the cut belongs to is ambiguous. The blank is refused rather than "
-                "exported with the cut on a guessed run (sheet-metal.md §5)."
+                "The flat pattern cannot be made: a cut sits where the sheet folds "
+                "back on itself, so it could belong to either layer. Move the cut "
+                "off the fold, or export the folded body."
             )
         region = holders[0]
         for wire in inner:
@@ -441,17 +431,14 @@ def develop_cutouts(
         key, cuts, face_index = loops[index]
         if index + 1 >= len(loops) or not _keys_match(key, loops[index + 1][0]):
             raise UnfoldCutoutError(
-                "This part has a BLIND interior feature (a pocket, an emboss or a "
-                "counterbore): it breaks one face of the sheet and not the other, so "
-                "it is not a cut path. A flat pattern is what the laser cuts; a blind "
-                "feature has to be formed, not cut, and cannot be exported as an "
-                "outline (sheet-metal.md §5)."
+                "The flat pattern cannot be made: a pocket or counterbore does not "
+                "go through the sheet, and only through cuts can be cut from flat. "
+                "Make it a through cut, or export the folded body."
             )
         if loops[index + 1][2] == face_index:
             raise UnfoldCutoutError(
-                "Two coincident interior cuts develop to the same place on the SAME "
-                "face of the sheet; the blank would be ambiguous, so it is refused "
-                "rather than exported with one of them dropped (sheet-metal.md §5)."
+                "The flat pattern cannot be made: two cuts land in the same place "
+                "on the flat sheet. Move or delete one of them."
             )
         emitted.extend(cuts)
         index += 2

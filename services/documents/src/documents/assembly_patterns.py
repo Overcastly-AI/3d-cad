@@ -45,6 +45,7 @@ from documents.pattern_rows import (
     resolve_expressions,
     validate_pattern,
 )
+from documents.references import check_new_references
 
 _logger = get_logger("documents.assembly_patterns")
 
@@ -161,6 +162,7 @@ async def update_pattern(
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
     ensure_fresh(assembly, request.expected_version)
     row = await _get_pattern(session, assembly, pattern_id)
+    check_new_references(request.pattern, lambda: pattern_response(row).pattern)
     pattern = await _checked(session, owner_id, assembly_id, request.pattern)
 
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)

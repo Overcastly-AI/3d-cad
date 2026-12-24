@@ -93,6 +93,7 @@ from geometry.kernel.extrude import (
     plane_point_to_world,
     plane_vector_to_local,
 )
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.profile_edges import profile_entities
@@ -161,20 +162,20 @@ def resolve_axis_line(
     match = next((e for e in entities if e.id == axis_entity_id), None)
     if match is None:
         raise NoAxisError(
-            f"Revolve axis references sketch entity '{axis_entity_id}', which "
-            "is not in the profile's sketch."
+            "The revolve axis is no longer in the profile's sketch. Pick the axis "
+            "again."
         )
     if not isinstance(match, SketchLine):
         raise NoAxisError(
-            f"Revolve axis '{axis_entity_id}' is a '{match.kind}' entity; the "
-            "axis of revolution must be a line."
+            "The revolve axis must be a straight line, and the picked sketch curve "
+            "is not one. Pick a line."
         )
     if math.hypot(match.end.x - match.start.x, match.end.y - match.start.y) <= (
         AXIS_CLEARANCE_TOL
     ):
         raise NoAxisError(
-            f"Revolve axis '{axis_entity_id}' is degenerate (its endpoints "
-            "coincide); it has no direction to revolve about."
+            "The revolve axis has no length: its two ends are in the same place. "
+            "Pick another line, or move one end."
         )
     return match
 
@@ -262,27 +263,23 @@ def _world_axis_to_sketch_line(
     length = direction.length
     if length <= AXIS_CLEARANCE_TOL:
         raise NoAxisError(
-            f"{subject} is degenerate (zero direction); it has no direction to "
-            "revolve about."
+            f"{subject} has no direction to revolve about. Pick another axis."
         )
     unit = direction / length
 
     base_u, base_v, point_out_of_plane = plane_point_to_local(plane, origin)
     if abs(point_out_of_plane) > AXIS_CLEARANCE_TOL:
         raise AxisNotInSketchPlaneError(
-            f"{subject} is {abs(point_out_of_plane):.6g} mm away from the "
-            "profile's sketch plane, so revolving about it would not sweep the "
-            "profile's own cross-section. Revolve about an axis that lies in "
-            "the sketch plane, or draw a construction centerline in the sketch."
+            f"{subject} is {abs(point_out_of_plane):.6g} mm away from the profile's "
+            "sketch plane. Pick an axis that lies in that plane, or draw a "
+            "construction line in the sketch."
         )
 
     du, dv, direction_out_of_plane = plane_vector_to_local(plane, unit)
     if abs(direction_out_of_plane) > AXIS_CLEARANCE_TOL:
         raise AxisNotInSketchPlaneError(
-            f"{subject} points out of the profile's sketch plane, so revolving "
-            "about it would sweep the profile through itself. Choose an axis "
-            "that lies in the sketch plane (a plane's own normal is never one), "
-            "or draw a construction centerline in the sketch."
+            f"{subject} points out of the profile's sketch plane. Pick an axis that "
+            "lies in that plane, or draw a construction line in the sketch."
         )
 
     return SketchLine(
@@ -445,9 +442,9 @@ def check_axis_clears_profile(
     lo, hi = _axis_side_bounds(axis.line, entities)
     if lo < -AXIS_CLEARANCE_TOL and hi > AXIS_CLEARANCE_TOL:
         raise AxisIntersectsProfileError(
-            "The axis of revolution crosses the profile: revolving it would "
-            "sweep material through itself. Move the axis so the whole profile "
-            "lies on one side of it (touching is allowed)."
+            "The axis passes through the profile, so the revolve would run through "
+            "itself. Move the axis so that the whole profile is on one side of it; "
+            "touching is fine."
         )
 
 
@@ -493,15 +490,17 @@ def revolve_face(
         result = _revolve(face, angle_deg, revolution_axis, history)
         solids = result.solids()
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("revolve", exc)
         raise RevolveError(
-            f"Revolve failed in the kernel ({type(exc).__name__}); the profile "
-            "or axis may be degenerate for a revolution."
+            "The revolve could not be built from this profile and axis: a line of "
+            "the profile may lie almost on the axis. Move the profile onto the "
+            "axis or clear of it."
         ) from exc
 
     if len(solids) != 1:
         raise RevolveError(
-            f"Revolve produced {len(solids)} solids; parts are a single body "
-            "in v1 (design §7.6)."
+            f"The revolve came out in {len(solids)} pieces instead of one. Close "
+            "the gap where the profile only touches the axis."
         )
     # clean() removes redundant seam faces/edges the operation can leave
     # behind, keeping topology counts meaningful (and golden-assertable).

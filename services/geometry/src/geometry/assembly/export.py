@@ -247,8 +247,8 @@ def export_assembly_reporting(
     solved = solve_assembly(request)
     if not solved.placed:
         raise AssemblyExportError(
-            "No instance in the assembly produced a body; there is nothing to "
-            "export. Check the parts' feature trees for errors."
+            "No component of this assembly has a body, so there is nothing to "
+            "export. Open the parts and fix the first failed feature in each."
         )
     # Parts with a twisted extrude mesh their flanks with the bounded mesher
     # in the mesh exports, as the single-part export does

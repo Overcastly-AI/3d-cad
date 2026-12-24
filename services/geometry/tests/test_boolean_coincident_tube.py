@@ -599,7 +599,7 @@ def test_a_violation_is_retried_fuzzy_once_then_refused() -> None:
         calls.append(fuzzy)
         return TOO_BIG, _reading(5.0)
 
-    with pytest.raises(BooleanIntegrityError, match="tangent contact"):
+    with pytest.raises(BooleanIntegrityError, match="may touch exactly along a face"):
         guarded_boolean(attempt, "union", (TARGET, TOOL), 1.0, 0.5)
     assert calls == [None, FUZZY_RETRY_MM]
 

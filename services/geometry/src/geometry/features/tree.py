@@ -307,8 +307,8 @@ def tree_no_body_error(
     )
     if failed is not None and failed.error is not None:
         return ValidationApiError(
-            "The feature tree could not be evaluated to a body, so there is "
-            f"nothing to {action}.",
+            "The part has a failed feature and no body, so there is nothing to "
+            f"{action}. Fix the first failed feature in the tree.",
             code=code,
             details={
                 "feature_id": str(failed.feature_id),
@@ -316,8 +316,8 @@ def tree_no_body_error(
             },
         )
     return ValidationApiError(
-        "The feature tree evaluated with no body-affecting feature, so there "
-        f"is nothing to {action}; add an extrude first.",
+        f"The part has no body yet, so there is nothing to {action}. Add a feature "
+        "that makes one, such as an extrude.",
         code=code,
         details={"reason": "no_body"},
     )
@@ -346,9 +346,8 @@ def _suppressed_reference_error(
             return FeatureError(
                 code="references_suppressed",
                 message=(
-                    "This feature references a suppressed feature, so it cannot "
-                    "rebuild off the current body; un-suppress that feature or "
-                    "repoint the reference."
+                    "This feature uses a suppressed feature. Unsuppress that "
+                    "feature, or edit this one to use something else."
                 ),
                 upstream_feature_id=ref.feature_id,
             )
@@ -374,10 +373,9 @@ def _blame_invalidated_body(
             error=FeatureError(
                 code="invalid_body",
                 message=(
-                    "The body this feature produced was valid when it was built "
-                    "and is not valid now: a later operation modified it in place "
-                    "and OCCT rejects the result. Its volume, mesh and STEP export "
-                    "would be wrong, so none are published."
+                    "A later step damaged the body this feature made, so the part "
+                    "is not shown and cannot be exported. Change one of the sizes "
+                    "slightly, or suppress the last feature."
                 ),
             ),
         )

@@ -614,7 +614,7 @@ def test_nonrectangular_base_is_unfold_star_error() -> None:
         normal=(0.0, 0.0, 1.0),
         centroid=(0.0, 0.0, 2.0),
     )
-    with pytest.raises(UnfoldStarError, match="RECTANGULAR"):
+    with pytest.raises(UnfoldStarError, match="need a rectangular base"):
         _base_frame(rec)
 
 
@@ -655,5 +655,5 @@ def test_split_base_moving_no_base_match_is_unfold_star_error() -> None:
         centroid=Vec3(x=500.0, y=0.0, z=0.0),
         area_mm2=100.0,
     )
-    with pytest.raises(UnfoldStarError, match="Neither flanking face"):
+    with pytest.raises(UnfoldStarError, match="no longer folds off"):
         _split_base_moving((flange(10.0), flange(20.0)), base_sig)
