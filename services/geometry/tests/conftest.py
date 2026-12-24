@@ -13,7 +13,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +36,7 @@ from geometry.kernel import measure_shape
 from geometry.kernel.export import STEP_MAGIC
 from geometry.main import app
 from geometry.schemas import ExportFormat, ShapeProperties
+from loft_wire.assemblies import AssemblySolveDiagnosis
 from loft_wire.drawings import (
     ComposeDrawingRequest,
     ComposedSheet,
@@ -47,9 +48,12 @@ from loft_wire.drawings import (
 from loft_wire.features import (
     EvaluateTreeRequest,
     ExportTreeRequest,
+    FeatureError,
     export_tree_filename,
 )
 from loft_wire.geometry import EXPORT_MEDIA_TYPES
+from loft_wire.sketch import SketchConstraintDiagnosis
+from py_kit.errors import ValidationApiError
 
 #: Round-trip tolerance for mass properties: the CLAUDE.md kernel linear
 #: tolerance (1e-7), NOT a fitted epsilon — the measured round-trip deviation
@@ -119,6 +123,102 @@ def _cold_rebuild_cache() -> None:
     other gate — goldens, determinism, timings — measuring a real rebuild.
     """
     reset_rebuild_cache()
+
+
+#: What a message to an engineer never contains: the kernel and its libraries,
+#: exception classes, modelling-kernel jargon, code (parameter names, section
+#: marks) and raw ids. Each entry is (what it is, pattern).
+_FORBIDDEN_IN_MESSAGES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (what, re.compile(pattern))
+    for what, pattern in (
+        (
+            "a library or kernel name",
+            r"(?i)\b(?:kernel|occt?|ocp|brep\w*|build123d|planegcs|ezdxf|hlr)\b",
+        ),
+        (
+            "an exception or kernel class",
+            r"\b\w+(?:Error|Exception)\b"
+            r"|\b(?:Standard|StdFail|Geom\w*|TopoDS|BRep\w*|gp)_\w+",
+        ),
+        (
+            "kernel jargon",
+            r"(?i)\b(?:booleans?|lumps?|tessellat\w*|(?:non-)?manifold|topolog\w*"
+            r"|degenerate|signatures?|re-anchors?|provenance)\b",
+        ),
+        ("a section mark or version tag", r"§|\bv1\b|\bphase \d"),
+        (
+            "a name from the code",
+            r"\b[a-z][a-z0-9]*_[a-z0-9_]+\b|\b(?:None|True|False)\b",
+        ),
+        ("a raw id", r"[0-9a-f]{8}-[0-9a-f]{4}-|'[a-z]{1,3}\d+(?:\.\d+)?'"),
+    )
+)
+
+
+#: The types whose ``message`` (and ``suggested_fix``) the app shows.
+_USER_MESSAGES: tuple[type[Any], ...] = (
+    FeatureError,
+    AssemblySolveDiagnosis,
+    SketchConstraintDiagnosis,
+    ValidationApiError,
+)
+
+
+def _jargon_in(message: str) -> list[str]:
+    """Every forbidden word of *message*, with what it is."""
+    return [
+        f"{match.group()!r} is {what}"
+        for what, pattern in _FORBIDDEN_IN_MESSAGES
+        for match in pattern.finditer(message)
+    ]
+
+
+@pytest.fixture(scope="session")
+def jargon_in() -> Callable[[str], list[str]]:
+    """:func:`_jargon_in` for test modules (importlib mode blocks imports)."""
+    return _jargon_in
+
+
+@pytest.fixture(autouse=True)
+def _messages_are_plain(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Every message this suite makes a feature, drawing or assembly fail with is
+    readable by an engineer, whatever the test itself is about.
+
+    The suite drives almost every failure Loft can report, so watching the wire
+    types here scans the messages that failing models really produce. A test that
+    injects a failure gives it plain text too.
+    """
+    seen: dict[str, None] = {}
+
+    def note(shown: Any) -> None:
+        for text in (shown.message, getattr(shown, "suggested_fix", None)):
+            if text:
+                seen[str(text)] = None
+
+    def watch(cls: type[Any]) -> None:
+        original = cls.__init__
+
+        def init(self: Any, *args: Any, **kwargs: Any) -> None:
+            original(self, *args, **kwargs)
+            note(self)
+
+        monkeypatch.setattr(cls, "__init__", init)
+
+    for cls in _USER_MESSAGES:
+        watch(cls)
+    copy_error = FeatureError.model_copy
+
+    def model_copy(self: FeatureError, **kwargs: Any) -> FeatureError:
+        copied = copy_error(self, **kwargs)
+        note(copied)
+        return copied
+
+    monkeypatch.setattr(FeatureError, "model_copy", model_copy)
+    yield
+    problems = [
+        f"{words}\n    in: {text}" for text in seen if (words := _jargon_in(text))
+    ]
+    assert not problems, "a message is not plain:\n" + "\n".join(problems)
 
 
 @pytest.fixture(scope="session")
