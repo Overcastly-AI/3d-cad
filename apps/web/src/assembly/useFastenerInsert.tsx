@@ -33,7 +33,7 @@ import type { OverlayResult } from "../api/measure";
 import { fetchBodyMesh } from "../api/mesh";
 import type { FeatureTreeResponse } from "../api/parts";
 import { FastenerPanel } from "../components/FastenerPanel";
-import { isTypingTarget } from "../lib/isTypingTarget";
+import { useGlobalKeys } from "../lib/modalGate";
 import type { SceneInstance } from "../viewport/AssemblyScene";
 import {
   type InstanceGeometry,
@@ -341,24 +341,20 @@ export function useFastenerInsert(
   ]);
 
   // Picking leaves focus on the canvas, so Enter and Escape are read here too.
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || isTypingTarget(event.target)) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        if (!writing) close();
-      } else if (
-        event.key === "Enter" &&
-        !(event.target instanceof HTMLButtonElement)
-      ) {
-        event.preventDefault();
-        submit();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, writing, close, submit]);
+  useGlobalKeys(
+    "insert-fastener",
+    open
+      ? (event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            if (!writing) close();
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            submit();
+          }
+        }
+      : null,
+  );
 
   return {
     open,
