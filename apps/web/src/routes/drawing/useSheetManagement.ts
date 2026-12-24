@@ -183,6 +183,7 @@ export function useSheetManagement(
             for (const view of views) {
               const updated = await updateView(drawingId, view.id, {
                 expected_version: version,
+                sameStep: true,
                 // An auto-placed view re-seeds to the new paper's anchors (the
                 // composer re-derives the final placement from them anyway); a
                 // HAND-PLACED one keeps its composition, remapped, so the pin

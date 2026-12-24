@@ -96,6 +96,7 @@ export function useViewPlacement(
             if (view === undefined) continue;
             const updated = await updateView(drawingId, view.id, {
               expected_version: version,
+              sameStep: version !== docVersion,
               auto_place: true,
             });
             version = updated.doc_version;

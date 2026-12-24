@@ -29,6 +29,7 @@ import {
   SOURCE_KIND_LABEL,
   type DrawingSourceOption,
 } from "../drawing/source";
+import { HistoryGroup, type HistoryGroupProps } from "./HistoryGroup";
 import type {
   RefDocumentKind,
   SheetResponse,
@@ -113,6 +114,8 @@ export interface DrawingCommandBandProps {
   /** True while a server-composed export (PDF or DXF) is in flight. */
   exporting: boolean;
   busy: boolean;
+  /** Undo / redo, as in the part and assembly bands (`useDrawingHistory`). */
+  history: Omit<HistoryGroupProps, "ready">;
 }
 
 export function DrawingCommandBand({
@@ -143,6 +146,7 @@ export function DrawingCommandBand({
   onExportDxf,
   exporting,
   busy,
+  history,
 }: DrawingCommandBandProps) {
   const noSources = sources.length === 0;
   // Grouped so the cell says WHICH REGISTER a name comes from — two documents
@@ -190,6 +194,7 @@ export function DrawingCommandBand({
 
   return (
     <div className="flex items-stretch divide-x divide-hairline">
+      <HistoryGroup ready {...history} />
       <div className="flex items-center gap-3 px-3">
         {hasLayout ? (
           <Readout

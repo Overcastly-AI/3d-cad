@@ -12,6 +12,7 @@ import {
   type DimensionParams,
   createDimension,
   deleteDimension,
+  replaceDimension,
 } from "../../api/drawings";
 import {
   type DimensionGrabEvent,
@@ -279,19 +280,14 @@ export function useDimensionAuthoring(
       persistDimension(commit.viewId, commit.params);
       return;
     }
-    // No PATCH route for a dimension, so: APPEND the moved copy, then DELETE
-    // the original. That order is deliberate and matches `handleHealDimension`
-    // — a failure between the two leaves a visible duplicate the user can
-    // remove, never a lost dimension.
     setDimBusy(true);
     setActionError(null);
     void (async () => {
       try {
-        const created = await createDimension(drawingId, commit.viewId, {
+        await replaceDimension(drawingId, replaces, {
           dimension: commit.params,
           expected_version: docVersion,
         });
-        await deleteDimension(drawingId, replaces, created.doc_version);
         await queryClient.invalidateQueries({
           queryKey: ["drawing", drawingId],
         });
@@ -443,11 +439,6 @@ export function useDimensionAuthoring(
   // geometry re-anchored the dimension on its rebuild invariant — reporting
   // `tier: "durable"` plus the signature of the edge it landed on. One click
   // stores that signature, so the reference stops being a re-derived guess.
-  //
-  // There is no PATCH route for a dimension, so the write is an APPEND of the
-  // healed dimension followed by a DELETE of the stale one. That order matters:
-  // a failure between the two leaves a visible duplicate the user can remove,
-  // never a lost dimension.
   const handleHealDimension = useCallback(
     (dimensionId: string) => {
       if (dimBusy) return;
@@ -460,11 +451,10 @@ export function useDimensionAuthoring(
       setActionError(null);
       void (async () => {
         try {
-          const created = await createDimension(drawingId, dim.view_id, {
+          await replaceDimension(drawingId, dim.id, {
             dimension: healed,
             expected_version: docVersion,
           });
-          await deleteDimension(drawingId, dim.id, created.doc_version);
           await queryClient.invalidateQueries({
             queryKey: ["drawing", drawingId],
           });
