@@ -110,7 +110,9 @@ describe("buildRibParams", () => {
   });
 
   it("opens a rib saved before there was a draft without one", () => {
-    const { draft_angle_deg: _d, thickness_at: _t, ...old } = STORED;
+    const old: Partial<RibParams> = { ...STORED };
+    delete old.draft_angle_deg;
+    delete old.thickness_at;
     expect(
       buildRibParams(formFromRibParams(old as RibParams, "mm"), "mm"),
     ).toEqual({

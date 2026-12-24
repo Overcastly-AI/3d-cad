@@ -42,7 +42,7 @@ TOO_MANY = (
     "Split them over two sketches and two ribs, or pattern a smaller rib."
 )
 #: Past this draft (degrees) a dense web's feet all run into each other, and 40
-#: lines take a minute; this many take about 12 s, as 40 do at 3 degrees.
+#: lines take a minute; this many take about 12 s.
 STEEP_DRAFT = 10.0
 MAX_STEEP_LINES = 25
 TOO_MANY_STEEP = (
