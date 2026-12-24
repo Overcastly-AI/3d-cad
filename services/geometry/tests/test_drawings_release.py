@@ -253,6 +253,34 @@ def test_two_sections_are_two_views_and_keep_apart() -> None:
     assert [ln.label for ln in top.section_lines] == ["A", "B"]
 
 
+def test_sections_stay_on_a_paper_that_is_full() -> None:
+    """With no clear spot left a section lands over another view, which the sheet
+    reports, and never off the paper, where nobody could see or drag it."""
+    raw = _raw()
+    raw["layout"].update(size="A4")
+    at = next(i for i, v in enumerate(raw["views"]) if v == "section")
+    placement = next(
+        v for v in raw["layout"]["views"] if v.get("view_id") == raw["view_ids"][at]
+    )
+    for n in range(4):
+        extra = str(UUID(int=0xF00 + n))
+        raw["section_params"][str(len(raw["views"]))] = {
+            **raw["section_params"][str(at)],
+            "label": "WXYZ"[n],
+        }
+        raw["views"].append("section")
+        raw["view_ids"].append(extra)
+        raw["layout"]["views"].append({**placement, "view_id": extra})
+    sheet = _compose(raw)
+    sections = [v for v in sheet.views if v.projection == "section"]
+    assert len(sections) == 6
+    for view in sections:
+        for line in view.hatch.lines if view.hatch else []:
+            assert 0 <= min(line.x1, line.x2) <= max(line.x1, line.x2) <= 297
+            assert 0 <= min(line.y1, line.y2) <= max(line.y1, line.y2) <= 210
+    assert any("OVERLAP" in issue.message for issue in sheet.layout_issues)
+
+
 def test_a_section_keeps_its_letter_when_another_goes() -> None:
     raw = _raw()
     for rows in (raw["views"], raw["view_ids"], raw["layout"]["views"]):

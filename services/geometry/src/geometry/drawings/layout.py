@@ -713,7 +713,8 @@ def _scan_slot(
     )
     cx = (min(r.min_x for r in occupied) + max(r.max_x for r in occupied)) / 2
     cy = (min(r.min_y for r in occupied) + max(r.max_y for r in occupied)) / 2
-    for gap in (VIEW_GUTTER_MM / 2, MIN_VIEW_CLEARANCE_MM):
+    # The full gutter first: it leaves room for the dimensions around a view.
+    for gap in (VIEW_GUTTER_MM, VIEW_GUTTER_MM / 2, MIN_VIEW_CLEARANCE_MM):
         best: tuple[float, Vec2] | None = None
         for i in range(int(max(-1.0, (room.max_x - room.min_x) // _SCAN_STEP_MM)) + 1):
             for j in range(
@@ -803,6 +804,8 @@ def _free_slot_anchor(
         )
     for c in candidates:
         rect = _yup_rect(c, half)
+        if scan:  # its caption, below it, needs room too
+            rect = rect._replace(min_y=rect.min_y - _VIEW_CAPTION_BAND_MM)
         fits = (
             rect.min_x >= m
             and rect.max_x <= dims.x - m
@@ -815,8 +818,15 @@ def _free_slot_anchor(
             and not any(_rects_overlap(rect, o) for o in occupied)
         ):
             return c
-    found = _scan_slot(half, occupied, blocks, dims) if scan else None
-    return found or Vec2(ux1 + g + half.x, ucy)
+    beside = Vec2(ux1 + g + half.x, ucy)
+    if not scan:
+        return beside
+    # A full sheet has no clear spot. Keep the view on the paper, where the drafter
+    # can see and drag it; the overlap is reported on the sheet.
+    return _scan_slot(half, occupied, blocks, dims) or Vec2(
+        max(m + half.x, min(beside.x, dims.x - m - half.x)),
+        max(m + half.y, min(beside.y, dims.y - m - half.y)),
+    )
 
 
 def resolve_view_anchors(

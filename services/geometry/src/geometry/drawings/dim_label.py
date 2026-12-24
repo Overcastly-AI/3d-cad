@@ -82,8 +82,9 @@ class DimLabel(NamedTuple):
 
     @property
     def lift(self) -> float:
-        """Distance from the dimension line to the text's centre."""
-        return self.half.y - 0.7 + 0.6 if self.runs else _TXT * 0.5 + 0.6
+        """Distance from the dimension line to the text's centre. Stacked text keeps
+        its halo off the line, so the line stays whole under it."""
+        return self.half.y + 0.3 if self.runs else _TXT * 0.5 + 0.6
 
 
 def basic_box(label: DimLabel, text: ComposedDimText) -> list[ComposedDimLine]:
