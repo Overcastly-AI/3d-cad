@@ -1197,7 +1197,7 @@ function SketchOrigin({
           <span
             data-testid={`sketch-axis-label-${span.key}`}
             data-pick-state={axisState[span.key]}
-            className={`font-data text-2xs tracking-[0.18em] ${
+            className={`inline-block font-data text-2xs tracking-[0.18em] ${span.labelShift} ${
               axisState[span.key] === "idle" ? "text-gauge" : "text-brass"
             }`}
           >

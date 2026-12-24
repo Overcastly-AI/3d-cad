@@ -170,6 +170,11 @@ export interface OriginAxisSpan {
   negative: [Point2D, Point2D];
   /** Where the letter hangs — on the positive half, inside the entry frame. */
   tip: Point2D;
+  /**
+   * Utility class that sets the letter beside the axis, not on it: a centred
+   * shape puts its dimension on the axis itself.
+   */
+  labelShift: string;
 }
 
 /**
@@ -200,6 +205,7 @@ export function originAxisSpans(halfLengthMm: number): OriginAxisSpan[] {
       positive: [zero, { x: L, y: 0 }],
       negative: [zero, { x: -L, y: 0 }],
       tip: { x: at, y: 0 },
+      labelShift: "translate-y-4",
     },
     {
       key: "y",
@@ -207,6 +213,7 @@ export function originAxisSpans(halfLengthMm: number): OriginAxisSpan[] {
       positive: [zero, { x: 0, y: L }],
       negative: [zero, { x: 0, y: -L }],
       tip: { x: 0, y: at },
+      labelShift: "-translate-x-4",
     },
   ];
 }
