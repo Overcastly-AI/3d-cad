@@ -3,12 +3,12 @@
  * state, its server-solved preview and the one write, owned here so the page
  * only mounts what this returns.
  *
- * The preview evaluates the assembly with one unstored fastener per picked
- * hole (`fastenerPreview`), and runs the same interference check Clash does,
+ * The preview evaluates the assembly with the unstored fasteners of every
+ * picked hole (`fastenerPreview`), and runs the same interference check Clash does,
  * so a screw too long for its hole says so before it is inserted. OK sends one
  * write: one undo step takes every fastener back.
  */
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import {
   type ReactNode,
   useCallback,
@@ -24,6 +24,8 @@ import {
   type InstanceResponse,
 } from "../api/assemblies";
 import {
+  type FastenerPreview,
+  type FastenerRole,
   fetchFastenerCatalog,
   insertFasteners,
   previewFastener,
@@ -39,9 +41,10 @@ import { useInstanceGeometries } from "../viewport/useInstanceGeometries";
 import type { AssemblyCommand } from "./assemblyCommands";
 import {
   fastenerPreviewRequest,
-  holeOrigin,
   previewFastenerId,
-  previewJointId,
+  previewMembers,
+  previewPatternId,
+  seatOrigin,
 } from "./fastenerPreview";
 import {
   calloutsOf,
@@ -59,6 +62,10 @@ import type { NestedPart } from "./subAssemblies";
 const PREVIEW_DEBOUNCE_MS = 180;
 /** Overlap below this (mm³) is a touching seat, not a clash. */
 const CLASH_MM3 = 0.01;
+
+/** What every previewed fastener's, and pattern's, id starts with. */
+const PREVIEW_IDS = previewFastenerId(0).slice(0, -4);
+const PREVIEW_PATTERNS = previewPatternId(0).slice(0, -4);
 
 const NO_MESHES = new Map<string, ArrayBuffer>();
 
@@ -143,40 +150,69 @@ export function useFastenerInsert(
     [form, holes, parts, catalog],
   );
 
-  const specKey = plan === null ? "" : JSON.stringify(plan.spec);
-  const previewQuery = useQuery({
-    queryKey: ["fastener-preview", specKey],
-    enabled: open && plan !== null,
-    queryFn: () => previewFastener((plan as NonNullable<typeof plan>).spec),
-    staleTime: Infinity,
-    retry: false,
+  // One expanded fastener per member; the two washers are one request.
+  const memberKey = JSON.stringify(
+    (plan?.members ?? []).map((m) => [m.role, m.spec, m.offset]),
+  );
+  const { previews, previewError } = useQueries({
+    queries: (plan?.members ?? []).map((member) => ({
+      queryKey: ["fastener-preview", JSON.stringify(member.spec)],
+      enabled: open,
+      queryFn: () => previewFastener(member.spec),
+      staleTime: Infinity,
+      retry: false,
+    })),
+    combine: (results) => {
+      const byRole = new Map<FastenerRole, FastenerPreview>();
+      results.forEach((result, i) => {
+        const role = plan?.members[i]?.role;
+        if (role !== undefined && result.data !== undefined) {
+          byRole.set(role, result.data);
+        }
+      });
+      return {
+        previews: byRole,
+        previewError:
+          results.find((result) => result.error !== null)?.error?.message ??
+          null,
+      };
+    },
   });
-  const preview = previewQuery.data;
+  const previewsReady =
+    plan !== null && plan.members.every((m) => previews.has(m.role));
 
   // The seats as text, so a re-render with the same holes is the same request.
-  const readings = plan?.readings ?? [];
+  const seats = plan?.seats ?? [];
   const holesKey = JSON.stringify([
-    readings.map((r) => [r.hole.instanceId, r.seat.index]),
-    form.flip,
+    seats.map((s) => [
+      s.near.instanceId,
+      s.near.rim.index,
+      s.far?.instanceId,
+      s.far?.rim.index,
+    ]),
+    plan?.flip,
+    form.everyHole,
   ]);
   const request = useMemo(
     () =>
       !open ||
       evaluateRequest === null ||
-      preview === undefined ||
-      readings.length === 0
+      plan === null ||
+      !previewsReady ||
+      plan.seats.length === 0
         ? null
         : {
-            key: `${specKey}|${holesKey}`,
+            key: `${memberKey}|${holesKey}`,
+            members: previewMembers(plan),
             body: fastenerPreviewRequest(
               evaluateRequest,
-              preview,
-              readings,
-              form.flip,
+              previews,
+              plan,
+              form.everyHole,
             ),
           },
-    // `readings` is covered by its key.
-    [open, evaluateRequest, preview, specKey, holesKey],
+    // `plan` and `previews` are covered by the keys.
+    [open, evaluateRequest, previewsReady, memberKey, holesKey],
   );
   const settled = useSettled(request, PREVIEW_DEBOUNCE_MS);
   const live = settled !== null && settled.key === request?.key;
@@ -201,52 +237,64 @@ export function useFastenerInsert(
   const solved = request === null ? undefined : solveQuery.data;
   const ready = live && solved !== undefined && !solveQuery.isPlaceholderData;
 
-  const meshId =
-    solved?.instances.find((row) => row.instance_id === previewFastenerId(0))
-      ?.part_mesh_glb_id ?? null;
+  /** The solved rows of the previewed fasteners and their pattern copies. */
+  const rows = useMemo(
+    () =>
+      (solved?.instances ?? []).filter(
+        (row) =>
+          row.instance_id.startsWith(PREVIEW_IDS) ||
+          row.pattern?.pattern_id.startsWith(PREVIEW_PATTERNS) === true,
+      ),
+    [solved],
+  );
+  const meshIds = [
+    ...new Set(rows.flatMap((row) => row.part_mesh_glb_id ?? [])),
+  ].sort();
   const meshQuery = useQuery({
-    queryKey: ["fastener-mesh", meshId],
-    enabled: meshId !== null,
-    queryFn: async () => {
-      const id = meshId as string;
-      return new Map([[id, await fetchBodyMesh(id)]]);
-    },
+    queryKey: ["fastener-mesh", ...meshIds],
+    enabled: meshIds.length > 0,
+    queryFn: async () =>
+      new Map(
+        await Promise.all(
+          meshIds.map(async (id) => [id, await fetchBodyMesh(id)] as const),
+        ),
+      ),
     staleTime: Infinity,
     placeholderData: keepPreviousData,
   });
   const { byMeshId } = useInstanceGeometries(meshQuery.data ?? NO_MESHES);
   const previewed = useMemo<readonly PreviewedPart[]>(() => {
-    if (!open || solved === undefined || meshId === null) return NO_FASTENERS;
-    const geometry = byMeshId.get(meshId);
-    if (geometry === undefined) return NO_FASTENERS;
-    const poses = new Map(
-      solved.instances.map((row) => [row.instance_id, row.placement]),
-    );
-    return holes.flatMap((_, i) => {
-      const id = previewFastenerId(i);
-      const placement = poses.get(id);
-      return placement === undefined ? [] : [{ id, placement, geometry }];
+    if (!open || rows.length === 0) return NO_FASTENERS;
+    return rows.flatMap((row) => {
+      const geometry = byMeshId.get(row.part_mesh_glb_id ?? "");
+      return geometry === undefined
+        ? []
+        : [{ id: row.instance_id, placement: row.placement, geometry }];
     });
-  }, [open, solved, meshId, byMeshId, holes]);
+  }, [open, rows, byMeshId]);
 
   /** A fastener the solve could not seat, in the kernel's words. */
   const problem = useMemo(() => {
-    const ids = new Set(holes.map((_, i) => previewJointId(i)));
+    if (previewError !== null) return previewError;
+    if (solveQuery.isError) return solveQuery.error.message;
+    if (request === null) return null;
+    const joints = new Set(request.members.map((row) => row.jointId));
     return (
-      previewQuery.error?.message ??
-      (solveQuery.isError ? solveQuery.error.message : null) ??
-      (request === null
-        ? null
-        : (solveQuery.data?.mate_errors?.find((e) => ids.has(e.mate_id))?.error
-            .message ?? null))
+      solveQuery.data?.mate_errors?.find((e) => joints.has(e.mate_id))?.error
+        .message ??
+      solveQuery.data?.pattern_states?.find(
+        (s) =>
+          s.pattern_id.startsWith(PREVIEW_PATTERNS) && s.error_message != null,
+      )?.error_message ??
+      null
     );
-  }, [holes, previewQuery.error, solveQuery, request]);
+  }, [previewError, solveQuery, request]);
 
   /** What the previewed fasteners run into, by name. */
   const { nameOf } = input;
   const clashesWith = useMemo(() => {
     if (!live || clashQuery.data === undefined) return [];
-    const ids = new Set(holes.map((_, i) => previewFastenerId(i)));
+    const ids = new Set(rows.map((row) => row.instance_id));
     const names = new Set<string>();
     for (const clash of clashQuery.data.clashes) {
       if (clash.unresolved || clash.overlap_volume_mm3 < CLASH_MM3) continue;
@@ -257,26 +305,44 @@ export function useFastenerInsert(
       else if (b) names.add(nameOf(clash.instance_a));
     }
     return [...names];
-  }, [live, clashQuery.data, holes, nameOf]);
+  }, [live, clashQuery.data, rows, nameOf]);
+
+  /** Holes the whole insert fills, its patterns' included. */
+  const filled = seats.reduce((sum, _, i) => {
+    const state = form.everyHole
+      ? solved?.pattern_states?.find(
+          (s) => s.pattern_id === previewPatternId(i),
+        )
+      : undefined;
+    return sum + (state?.count ?? 1);
+  }, 0);
 
   const close = useCallback(() => {
     setActive(false);
     setError(null);
   }, [setActive]);
   const start = () => {
-    setForm(NEW_FASTENER);
+    // The washers and nut stay as last chosen, as Toolbox keeps its stacks.
+    setForm(({ headWasher, far }) => ({ ...NEW_FASTENER, headWasher, far }));
     setError(null);
     setActive(true);
   };
   // Leaving the workspace ends the pick.
   useEffect(() => () => setActive(false), [setActive]);
 
-  const canInsert = ready && problem === null && readings.length > 0;
+  const canInsert = ready && problem === null && seats.length > 0;
   const submit = useCallback(() => {
     if (!canInsert || writing || plan === null) return;
     const poses = new Map(
       (solved?.instances ?? []).map((row) => [row.instance_id, row.placement]),
     );
+    const members = previewMembers(plan);
+    const placed = (seat: number, role: FastenerRole) =>
+      poses.get(
+        members.find(
+          (row) => row.seatIndex === seat && row.member.role === role,
+        )?.id ?? "",
+      );
     setWriting(true);
     setError(null);
     void (async () => {
@@ -284,9 +350,18 @@ export function useFastenerInsert(
         await insertFasteners(
           assemblyId,
           plan.spec,
-          plan.readings.map((reading, i) => ({
-            origin: holeOrigin(reading, form.flip),
-            placement: poses.get(previewFastenerId(i)) ?? null,
+          plan.withStack,
+          plan.seats.map((seat, i) => ({
+            origin: seatOrigin(seat.near, plan.flip),
+            far: seat.far === null ? null : seatOrigin(seat.far, false),
+            every_hole: form.everyHole,
+            placement: placed(i, "screw") ?? null,
+            stack_placements: Object.fromEntries(
+              plan.members.flatMap(({ role }) => {
+                const pose = role === "screw" ? undefined : placed(i, role);
+                return pose === undefined ? [] : [[role, pose]];
+              }),
+            ),
           })),
           docVersion,
         );
@@ -308,7 +383,7 @@ export function useFastenerInsert(
     plan,
     solved,
     assemblyId,
-    form.flip,
+    form.everyHole,
     docVersion,
     refreshGraph,
     close,
@@ -337,12 +412,16 @@ export function useFastenerInsert(
         form={form}
         onChange={setForm}
         plan={plan}
-        designation={preview?.designation ?? null}
+        designation={previews.get("screw")?.designation ?? null}
+        stackDesignations={(plan?.members ?? []).flatMap(({ role }) =>
+          role === "screw" ? [] : (previews.get(role)?.designation ?? []),
+        )}
+        filled={filled}
         nameOf={nameOf}
         onRemoveHole={(hole) =>
           toggleHole(hole.instanceId, hole.index, hole.signature)
         }
-        previewing={readings.length > 0 && !ready && problem === null}
+        previewing={seats.length > 0 && !ready && problem === null}
         previewCount={previewed.length}
         problem={problem}
         clashesWith={clashesWith}

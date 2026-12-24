@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { EvaluateAssemblyRequest } from "../api/assemblies";
+import type { EvaluateAssemblyRequest, MateResponse } from "../api/assemblies";
 import type { FastenerCatalog, FastenerPreview } from "../api/fasteners";
 import type { OverlayResult } from "../api/measure";
 import type { FeatureTreeResponse } from "../api/parts";
@@ -24,6 +24,8 @@ import {
   seatRim,
   type StackPart,
 } from "./fasteners";
+import { lengthNote } from "../components/FastenerPanel";
+import { withWholeStacks } from "./fastenerStacks";
 import type { Vec3 } from "./placement";
 
 const LENGTHS = [10, 12, 16, 20, 25, 30, 35, 40, 45, 50];
@@ -54,6 +56,12 @@ const CATALOG: FastenerCatalog = {
       title: "Socket head cap screw",
       standard: "ISO 4762",
       sizes: sizes(LENGTHS, [6, 8, 10]),
+    },
+    {
+      kind: "plain_washer",
+      title: "Plain washer",
+      standard: "ISO 7089",
+      sizes: sizes([], [1.6, 1.6, 2]),
     },
     {
       kind: "hex_nut",
@@ -272,11 +280,15 @@ describe("where it seats", () => {
 });
 
 describe("the length", () => {
-  it("clamps both plates, and leaves room for the nut and two threads", () => {
+  it("clamps both plates, and leaves room for the nut and one thread", () => {
     const parts = [part("top", 10, PLATE), part("low", 0, PLATE)];
     const made = plan(parts, [["top", 0]]);
-    expect(made.stack).toEqual({ grip: 20, through: true, thread: null });
-    // 20 + 5.2 + 2 = 27.2, so the next listed length up.
+    expect(made.stack).toMatchObject({
+      grip: 20,
+      through: true,
+      thread: null,
+    });
+    // 20 + 5.2 + 1 = 26.2, so the next listed length up.
     expect(made.spec).toEqual({
       kind: "socket_head_cap_screw",
       size: "m6",
@@ -330,6 +342,7 @@ describe("the length", () => {
       grip: 14,
       through: false,
       thread: { start: 10, depth: 4, through: false },
+      far: null,
     };
     expect(defaultLength(LENGTHS, "m6", stack, CATALOG)).toBe(12);
   });
@@ -418,11 +431,21 @@ describe("fastenerPreviewRequest", () => {
       seat: { instance_id: "x", kind: "circle_centre", flip: false },
     } as unknown as FastenerPreview;
     const parts = [part("top", 0, PLATE)];
-    const { readings } = plan(parts, [
-      ["top", 0],
-      ["top", 1],
-    ]);
-    const request = fastenerPreviewRequest(base, preview, readings, true);
+    const made = plan(
+      parts,
+      [
+        ["top", 0],
+        ["top", 1],
+      ],
+      { flip: true },
+    );
+    const request = fastenerPreviewRequest(
+      base,
+      new Map([["screw", preview]]),
+      made,
+      false,
+    );
+    expect(request.patterns).toBeUndefined();
     expect(request.instances.map((i) => i.instance_id)).toEqual([
       "top",
       previewFastenerId(0),
@@ -439,5 +462,181 @@ describe("fastenerPreviewRequest", () => {
       a: { instance_id: "top", kind: "circle_centre", flip: true },
       b: { instance_id: previewFastenerId(1) },
     });
+  });
+});
+
+describe("a stack", () => {
+  const plates = [part("top", 10, PLATE), part("low", 0, PLATE)];
+  const whole = { headWasher: true, far: "washer_nut" } as const;
+
+  it("is long enough for its washers, and seats the nut on the far face", () => {
+    const made = plan(plates, [["top", 0]], whole);
+    // 1.6 + 20 + 1.6 + 5.2 + 1 = 29.4: M6 x 30, 1.6 mm proud.
+    expect(made.needed?.reach).toBeCloseTo(29.4, 9);
+    expect(made.spec.length_mm).toBe(30);
+    expect(made.proud).toBeCloseTo(1.6, 9);
+    expect(made.members.map((m) => [m.role, m.spec.kind, m.offset])).toEqual([
+      ["screw", "socket_head_cap_screw", 1.6],
+      ["head_washer", "plain_washer", 0],
+      ["nut_washer", "plain_washer", 0],
+      ["nut", "hex_nut", 1.6],
+    ]);
+    const seat = made.seats[0];
+    expect([seat?.near.instanceId, seat?.near.rim.index]).toEqual(["top", 0]);
+    expect([seat?.far?.instanceId, seat?.far?.rim.index]).toEqual(["low", 1]);
+  });
+
+  it("goes up a length when one full thread would not stand past the nut", () => {
+    const thicker = overlay(10.5, [
+      [6.6, 10.5],
+      [6.6, 0],
+    ]);
+    const parts = [part("top", 10, thicker), part("low", 0, PLATE)];
+    expect(plan(parts, [["top", 0]], whole).spec.length_mm).toBe(30);
+    // 0.7 mm more grip leaves 0.9 mm: under one 1 mm pitch.
+    const more = overlay(10.7, [
+      [6.6, 10.7],
+      [6.6, 0],
+    ]);
+    const made = plan(
+      [part("top", 10, more), part("low", 0, PLATE)],
+      [["top", 0]],
+      whole,
+    );
+    expect(made.spec.length_mm).toBe(35);
+    const short = plan(
+      [part("top", 10, more), part("low", 0, PLATE)],
+      [["top", 0]],
+      { ...whole, length: 30 },
+    );
+    expect(lengthNote(short, "mm").short).toBe(true);
+    expect(lengthNote(made, "mm").short).toBe(false);
+  });
+
+  it("swaps the head and the nut when flipped", () => {
+    const made = plan(plates, [["top", 0]], { ...whole, flip: true });
+    expect(made.flip).toBe(false);
+    expect(made.seats[0]?.near.instanceId).toBe("low");
+    expect(made.seats[0]?.far?.instanceId).toBe("top");
+  });
+
+  it("sinks the nut into a counterbore on the far side", () => {
+    // Ø6.6 with a Ø13 recess 4 mm deep in the underside.
+    const recessed = overlay(
+      10,
+      [
+        [6.6, 10],
+        [6.6, 4],
+        [13, 4],
+        [13, 0],
+      ],
+      [[4, false]],
+    );
+    const made = plan([part("low", 0, recessed)], [["low", 0]], {
+      far: "nut",
+    });
+    expect(made.stack?.grip).toBeCloseTo(6, 9);
+    expect(made.seats[0]?.far?.rim.index).toBe(1);
+  });
+
+  it("needs no nut in a tapped part, and says why", () => {
+    const tapped = overlay(12, [
+      [5, 12],
+      [5, 0],
+    ]);
+    const parts = [
+      part("top", 12, PLATE),
+      part("low", 0, tapped, [{ diameter: 5, nominal: 6, pitch: 1 }]),
+    ];
+    const made = plan(parts, [["top", 0]], whole);
+    expect(made.noNut).toBe("tapped");
+    expect(made.members.map((m) => m.role)).toEqual(["screw", "head_washer"]);
+    // 1.6 + 10 + one diameter = 17.6.
+    expect(made.spec.length_mm).toBe(20);
+    expect(lengthNote(made, "mm").text).toContain("No nut needed");
+  });
+
+  it("stays off a hole that does not come out", () => {
+    const blind = overlay(20, [
+      [6.6, 20],
+      [6.6, 5],
+    ]);
+    const made = plan([part("a", 0, blind)], [["a", 0]], { far: "nut" });
+    expect(made.noNut).toBe("blind");
+    expect(made.withStack).toBeNull();
+  });
+
+  it("previews each member on its own side, repeated as one pattern", () => {
+    const base = {
+      assembly_id: "asm",
+      version: 3,
+      instances: [{ instance_id: "top" }, { instance_id: "low" }],
+    } as unknown as EvaluateAssemblyRequest;
+    const preview = {
+      instance: { instance_id: "x", part_key: "fastener" },
+      seat: { instance_id: "x", kind: "circle_centre", flip: false },
+    } as unknown as FastenerPreview;
+    const made = plan(plates, [["top", 0]], { ...whole, everyHole: true });
+    const request = fastenerPreviewRequest(
+      base,
+      new Map(made.members.map((m) => [m.role, preview])),
+      made,
+      true,
+    );
+    expect(
+      request.mates?.map(({ mate }) =>
+        mate.type === "joint" ? [mate.a.instance_id, mate.offset_mm] : null,
+      ),
+    ).toEqual([
+      ["top", 1.6],
+      ["top", 0],
+      ["low", 0],
+      ["low", 1.6],
+    ]);
+    expect(request.patterns?.[0]?.pattern.seed_instance_ids).toEqual(
+      [0, 1, 2, 3].map(previewFastenerId),
+    );
+  });
+
+  it("fills a set of holes once when two of it are picked", () => {
+    const two = {
+      ...PLATE,
+      edges: [...PLATE.edges, circle(20, 0, 10, 6.6), circle(20, 0, 0, 6.6)],
+    } as unknown as OverlayResult;
+    const parts = [part("a", 0, two)];
+    const picks: [string, number][] = [
+      ["a", 0],
+      ["a", 2],
+    ];
+    expect(plan(parts, picks).seats).toHaveLength(2);
+    expect(plan(parts, picks, { everyHole: true }).seats).toHaveLength(1);
+  });
+});
+
+describe("withWholeStacks", () => {
+  const joint = (id: string, b: string, stack: string | null) =>
+    ({
+      id,
+      mate: {
+        type: "joint",
+        b: { instance_id: b },
+        ...(stack === null
+          ? {}
+          : { fastener: { stack_id: stack, role: "screw" } }),
+      },
+    }) as unknown as MateResponse;
+  it("adds the rest of a stack, and leaves a lone part alone", () => {
+    const mates = [
+      joint("1", "screw", "s"),
+      joint("2", "nut", "s"),
+      joint("3", "other", "t"),
+      joint("4", "lone", null),
+    ];
+    expect(withWholeStacks(mates, ["lone", "nut"])).toEqual([
+      "lone",
+      "nut",
+      "screw",
+    ]);
+    expect(withWholeStacks(mates, ["screw"], [])).toEqual(["screw"]);
   });
 });

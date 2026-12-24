@@ -690,6 +690,7 @@ export function AssemblyPage() {
   const patterns = usePatterns({
     ...copyTools,
     patterns: graph?.patterns ?? [],
+    mates,
     evaluateRequest,
     worldKey: `${docVersion}|${partStamp}|${subs.stamp}`,
     byMeshId,

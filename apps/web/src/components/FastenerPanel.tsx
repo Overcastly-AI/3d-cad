@@ -4,8 +4,10 @@
  *
  * Click the round rim of every hole that takes one. The size follows the hole
  * and the length follows the parts it goes through; either can be set from the
- * standard's own list, and "From the hole" gives it back. The preview seats a
- * fastener in every hole before anything is stored.
+ * standard's own list, and "From the hole" gives it back. A screw may bring a
+ * washer under its head and a nut for the far side (FASTENER-STACKS), and one
+ * hole may stand for every hole like it. The preview seats all of it before
+ * anything is stored.
  *
  * Keyboard: Enter inserts, Escape cancels.
  */
@@ -24,6 +26,7 @@ import type {
   FastenerSize,
 } from "../api/fasteners";
 import {
+  type FarStack,
   type FastenerForm,
   type FastenerPlan,
   holeKey,
@@ -42,6 +45,10 @@ export interface FastenerPanelProps {
   /** The fastener as chosen, defaults filled in; null while the library loads. */
   plan: FastenerPlan | null;
   designation: string | null;
+  /** The washers and nut that go with it, as the parts list prints them. */
+  stackDesignations: readonly string[];
+  /** Holes the insert fills, pattern copies included. */
+  filled: number;
   nameOf: (instanceId: string) => string;
   onRemoveHole: (hole: PickedHole) => void;
   previewing: boolean;
@@ -71,17 +78,72 @@ export function holeNote(reading: HoleReading, size: FastenerSize): string {
   return `takes ${chosen}`;
 }
 
-/** Where the length came from. */
-export function lengthNote(plan: FastenerPlan, unit: LengthUnit): string {
-  const { stack } = plan;
-  if (plan.readings.length === 0) return "Set from the parts once you pick.";
-  if (stack === null) return "The clamped thickness is not known here.";
-  if (stack.thread !== null) {
-    return `Threads into ${formatLength(stack.thread.depth, unit)} after ${formatLength(stack.thread.start, unit)}.`;
+/** Lengths closer than this are the same (mm). */
+const SAME_MM = 1e-3;
+
+/** Where the length came from, or what is wrong with the chosen one. */
+export function lengthNote(
+  plan: FastenerPlan,
+  unit: LengthUnit,
+): { text: string; short: boolean } {
+  const { stack, needed, spec } = plan;
+  const say = (text: string, short = false) => ({ text, short });
+  const show = (mm: number) => formatLength(mm, unit);
+  if (plan.readings.length === 0) {
+    return say("Set from the parts once you pick.");
   }
-  return stack.through
-    ? `Clamps ${formatLength(stack.grip, unit)}, with room for a nut.`
-    : `The hole is ${formatLength(stack.grip, unit)} deep.`;
+  if (stack === null || needed === null) {
+    return say("The clamped thickness is not known here.");
+  }
+  const length = spec.length_mm ?? 0;
+  if (length > needed.limit + SAME_MM) {
+    return say(
+      `Too long: it meets the bottom of the hole at ${show(needed.limit)}.`,
+      true,
+    );
+  }
+  const washer = stackWasher(plan);
+  if (stack.thread !== null) {
+    const { start, depth } = stack.thread;
+    const engaged = Math.min(length - washer - start, depth);
+    return engaged <= 0
+      ? say(`Too short: the thread starts ${show(washer + start)} down.`, true)
+      : say(
+          `Clamps ${show(start)}, then ${show(engaged)} of a ${show(depth)} thread. No nut needed.`,
+        );
+  }
+  if (plan.proud !== null) {
+    const pitchShort = length < needed.reach - SAME_MM;
+    return pitchShort
+      ? say(
+          `Too short: with this nut it needs ${show(needed.reach)} or more.`,
+          true,
+        )
+      : say(
+          `Clamps ${show(stack.grip)}. ${show(plan.proud)} of thread stands past the nut.`,
+        );
+  }
+  return say(
+    stack.through
+      ? `Clamps ${show(stack.grip)}, with room for a nut.`
+      : `The hole is ${show(stack.grip)} deep.`,
+  );
+}
+
+/** The washer under the head (mm). */
+const stackWasher = (plan: FastenerPlan) =>
+  plan.members.find((m) => m.role === "screw")?.offset ?? 0;
+
+const NO_NUT = {
+  tapped: "The far part is tapped, so it needs no nut.",
+  blind: "The hole does not come out, so there is no place for a nut.",
+} as const;
+
+/** "ISO 7089 M6" twice reads "2 × ISO 7089 M6". */
+function tally(names: readonly string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name));
 }
 
 export function FastenerPanel({
@@ -91,6 +153,8 @@ export function FastenerPanel({
   onChange,
   plan,
   designation,
+  stackDesignations,
+  filled,
   nameOf,
   onRemoveHole,
   previewing,
@@ -107,6 +171,8 @@ export function FastenerPanel({
   const set = (patch: Partial<FastenerForm>) => onChange({ ...form, ...patch });
   const type = catalog?.types.find((t) => t.kind === form.kind);
   const holes = plan?.readings ?? [];
+  const note = plan === null ? null : lengthNote(plan, unit);
+  const isScrew = (type?.sizes[0]?.lengths_mm.length ?? 0) > 0;
   const alert = error ?? catalogError ?? problem;
 
   return (
@@ -121,11 +187,20 @@ export function FastenerPanel({
             data-testid="fastener-designation"
             className="mt-1 font-data text-sm text-mist"
           >
-            {holes.length > 1 ? (
-              <span className="text-gauge">{holes.length} × </span>
+            {filled > 1 ? (
+              <span className="text-gauge">{filled} × </span>
             ) : null}
             {designation ?? "…"}
           </p>
+          {stackDesignations.length > 0 ? (
+            <p
+              data-testid="fastener-stack-designations"
+              className="mt-0.5 font-data text-2xs text-gauge"
+            >
+              {filled > 1 ? "each with" : "with"}{" "}
+              {tally(stackDesignations).join(", ")}
+            </p>
+          ) : null}
         </div>
       }
       footer={
@@ -280,13 +355,54 @@ export function FastenerPanel({
               />
               <p
                 data-testid="fastener-length-note"
-                className="mt-1 font-body text-2xs text-gauge"
+                data-short={note?.short ? "true" : undefined}
+                className={`mt-1 font-body text-2xs ${note?.short ? "text-flag" : "text-gauge"}`}
               >
-                {lengthNote(plan, unit)}
+                {note?.text}
               </p>
             </>
           ) : null}
         </Section>
+        {isScrew ? (
+          <Section title="Stack">
+            <SelectField
+              label="Under head"
+              layout="inline"
+              data-testid="fastener-head-washer"
+              value={form.headWasher ? "washer" : "none"}
+              options={[
+                { value: "none", label: "Nothing" },
+                {
+                  value: "washer",
+                  label: "Plain washer",
+                },
+              ]}
+              onChange={(event) =>
+                set({ headWasher: event.target.value === "washer" })
+              }
+            />
+            <SelectField
+              label="Far side"
+              layout="inline"
+              data-testid="fastener-far-stack"
+              value={form.far}
+              options={[
+                { value: "none", label: "Nothing" },
+                { value: "nut", label: "Hex nut" },
+                { value: "washer_nut", label: "Washer and nut" },
+              ]}
+              onChange={(event) => set({ far: event.target.value as FarStack })}
+            />
+            {plan !== null && plan.noNut !== null ? (
+              <p
+                data-testid="fastener-no-nut"
+                className="mt-1 font-body text-2xs text-gauge"
+              >
+                {NO_NUT[plan.noNut]}
+              </p>
+            ) : null}
+          </Section>
+        ) : null}
         <Section title="Holes">
           {holes.length === 0 ? (
             <p
@@ -333,6 +449,16 @@ export function FastenerPanel({
               ))}
             </ul>
           )}
+          <label className="mt-2 flex min-h-target-dense cursor-pointer items-center gap-2 font-body text-xs text-mist">
+            <input
+              type="checkbox"
+              className="accent-brass"
+              data-testid="fastener-every-hole"
+              checked={form.everyHole}
+              onChange={(event) => set({ everyHole: event.target.checked })}
+            />
+            Every hole like it on the same face
+          </label>
           <div className="mt-2">
             <Button
               variant={form.flip ? "solid" : "ghost"}

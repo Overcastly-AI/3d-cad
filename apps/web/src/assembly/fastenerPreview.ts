@@ -1,67 +1,133 @@
 /**
- * The insert fastener preview's request: the assembly as it stands, plus one
- * unstored fastener per picked hole, each on the same rigid joint the insert
- * writes, so the server's own solve places them. Pure.
+ * The insert fastener preview's request: the assembly as it stands, plus the
+ * unstored fasteners of every hole to fill, each on the same rigid joint the
+ * insert writes, and the same hole-driven patterns, so the server's own solve
+ * places them. Pure.
  */
 import type {
   EvaluateAssemblyRequest,
   EvaluatedInstance,
   JointMate,
 } from "../api/assemblies";
-import type { FastenerPreview } from "../api/fasteners";
-import type { HoleReading } from "./fasteners";
+import type { FastenerPreview, FastenerRole } from "../api/fasteners";
+import type { FastenerPlan, PlannedMember, SeatSide } from "./fasteners";
 import type { JointOrigin } from "./joints";
 
 const hex = (n: number) => n.toString(16).padStart(4, "0");
-/** Ids of the previewed fasteners and joints; never stored. */
+/** Ids of the previewed fasteners, joints and patterns; never stored. */
 export const previewFastenerId = (i: number) =>
   `00000000-0000-4000-8000-0000fa57${hex(i)}`;
 export const previewJointId = (i: number) =>
   `00000000-0000-4000-8000-0000fa58${hex(i)}`;
+export const previewPatternId = (i: number) =>
+  `00000000-0000-4000-8000-0000fa59${hex(i)}`;
 
-/** The hole's side of the joint: its rim, the head on the side it opens to. */
-export function holeOrigin(reading: HoleReading, flip: boolean): JointOrigin {
+/** The hole's side of a joint: its rim, the fastener on the side it opens to. */
+export function seatOrigin(side: SeatSide, flip: boolean): JointOrigin {
   return {
-    instance_id: reading.hole.instanceId,
+    instance_id: side.instanceId,
     kind: "circle_centre",
-    signature: reading.seat.signature,
+    signature: side.rim.signature,
     at: null,
     flip,
     quarter_turns: 0,
   };
 }
 
+const FAR_ROLES: ReadonlySet<FastenerRole> = new Set(["nut", "nut_washer"]);
+
+/** One previewed fastener: which hole it is for, and what it is there. */
+export interface PreviewedMember {
+  id: string;
+  jointId: string;
+  seatIndex: number;
+  member: PlannedMember;
+  origin: JointOrigin;
+}
+
+/** Every fastener the insert would add, hole by hole. */
+export function previewMembers(
+  plan: Pick<FastenerPlan, "seats" | "members" | "flip">,
+): PreviewedMember[] {
+  return plan.seats.flatMap((seat, s) =>
+    plan.members.flatMap((member, m): PreviewedMember[] => {
+      const side = FAR_ROLES.has(member.role) ? seat.far : seat.near;
+      if (side === null) return [];
+      const i = s * plan.members.length + m;
+      return [
+        {
+          id: previewFastenerId(i),
+          jointId: previewJointId(i),
+          seatIndex: s,
+          member,
+          origin: seatOrigin(side, plan.flip),
+        },
+      ];
+    }),
+  );
+}
+
 export function fastenerPreviewRequest(
   base: EvaluateAssemblyRequest,
-  preview: FastenerPreview,
-  readings: readonly HoleReading[],
-  flip: boolean,
+  previews: ReadonlyMap<FastenerRole, FastenerPreview>,
+  plan: Pick<FastenerPlan, "seats" | "members" | "flip">,
+  everyHole: boolean,
 ): EvaluateAssemblyRequest {
   const mates = base.mates ?? [];
-  const next = mates.reduce((max, m) => Math.max(max, m.order_index), 0) + 1;
+  const patterns = base.patterns ?? [];
+  const nextMate =
+    mates.reduce((max, m) => Math.max(max, m.order_index), 0) + 1;
+  const nextPattern =
+    patterns.reduce((max, p) => Math.max(max, p.order_index), 0) + 1;
+  const members = previewMembers(plan).flatMap((row) => {
+    const preview = previews.get(row.member.role);
+    return preview === undefined ? [] : [{ ...row, preview }];
+  });
   return {
     ...base,
     instances: [
       ...base.instances,
-      ...readings.map((_, i): EvaluatedInstance => ({
+      ...members.map(({ id, preview }): EvaluatedInstance => ({
         ...preview.instance,
-        instance_id: previewFastenerId(i),
+        instance_id: id,
       })),
     ],
     mates: [
       ...mates,
-      ...readings.map((reading, i) => ({
-        mate_id: previewJointId(i),
-        order_index: next + i,
+      ...members.map(({ id, jointId, origin, member, preview }, i) => ({
+        mate_id: jointId,
+        order_index: nextMate + i,
         mate: {
           type: "joint",
           motion: "rigid",
-          a: holeOrigin(reading, flip),
-          b: { ...preview.seat, instance_id: previewFastenerId(i) },
-          offset_mm: 0,
+          a: origin,
+          b: { ...preview.seat, instance_id: id },
+          offset_mm: member.offset,
           angle_deg: 0,
         } satisfies JointMate,
       })),
     ],
+    ...(everyHole
+      ? {
+          patterns: [
+            ...patterns,
+            ...plan.seats.map((seat, s) => ({
+              pattern_id: previewPatternId(s),
+              order_index: nextPattern + s,
+              pattern: {
+                type: "hole" as const,
+                seed_instance_ids: members
+                  .filter((row) => row.seatIndex === s)
+                  .map((row) => row.id),
+                seed_hole: {
+                  instance_id: seat.near.instanceId,
+                  signature: seat.near.rim.signature,
+                },
+                also_on: [],
+              },
+            })),
+          ],
+        }
+      : {}),
   };
 }

@@ -13,6 +13,9 @@ export type FastenerSpec = components["schemas"]["FastenerSpec"];
 export type FastenerKind = FastenerSpec["kind"];
 export type FastenerSize = FastenerSpec["size"];
 export type FastenerPreview = components["schemas"]["FastenerPreview"];
+export type FastenerStack = components["schemas"]["FastenerStack"];
+export type FastenerMember = components["schemas"]["FastenerMember"];
+export type FastenerRole = FastenerMember["role"];
 export type FastenerHole = components["schemas"]["FastenerHole"];
 export type FastenerInsertResponse =
   components["schemas"]["FastenerInsertResponse"];
@@ -47,6 +50,7 @@ export async function previewFastener(
 export async function insertFasteners(
   assemblyId: string,
   fastener: FastenerSpec,
+  stack: FastenerStack | null,
   holes: FastenerHole[],
   expectedVersion: number,
   client: GatewayClient = gatewayClient,
@@ -55,7 +59,7 @@ export async function insertFasteners(
     "/api/v1/assemblies/{assembly_id}/fasteners",
     {
       params: { path: { assembly_id: assemblyId } },
-      body: { expected_version: expectedVersion, fastener, holes },
+      body: { expected_version: expectedVersion, fastener, stack, holes },
     },
   );
   if (error !== undefined) {
