@@ -20,13 +20,11 @@ import {
   exportAssembly,
   fetchAssemblyGraph,
   type InstanceResponse,
-  type LengthUnit,
   type Mate,
   type MateResponse,
   redoAssembly,
   StaleAssemblyVersionError,
   undoAssembly,
-  updateAssemblyUnit,
   updateInstance,
 } from "../api/assemblies";
 import type { ExportFormat } from "../api/exportPart";
@@ -74,8 +72,13 @@ import {
 } from "../assembly/partFailures";
 import { usePickOverlays } from "../assembly/pickOverlays";
 import { placementToScene } from "../assembly/placement";
-import { buildSceneInstances, componentPose } from "../assembly/sceneInstances";
+import {
+  buildSceneInstances,
+  componentPose,
+  withoutPattern,
+} from "../assembly/sceneInstances";
 import { componentClashIds, componentName } from "../assembly/subAssemblies";
+import { subFaultNotes } from "../assembly/subFaults";
 import { useNestedSolve, useSubAssemblies } from "../assembly/useSubAssemblies";
 import {
   useJointDialog,
@@ -83,18 +86,20 @@ import {
 } from "../assembly/useJointDialog";
 import * as jointDrive from "../assembly/useJointDrive";
 import { useJointHandles } from "../assembly/useJointHandles";
-import { FastenerPreviewLayer } from "../viewport/FastenerPreviewLayer";
+import { PlacementPreviewLayer } from "../viewport/PlacementPreviewLayer";
 import { JointDragLayer } from "../viewport/JointDragLayer";
 import {
   useMoveSession,
   useReleaseWhenSolved,
 } from "../assembly/useMoveSession";
 import { copyBlocker, useCopyComponent } from "../assembly/useCopyComponent";
+import { useAssemblyUnit } from "../assembly/useAssemblyUnit";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
 import { useFastenerInsert } from "../assembly/useFastenerInsert";
 import { useInterference } from "../assembly/useInterference";
 import { useMirrors } from "../assembly/useMirrors";
 import { usePatterns } from "../assembly/usePatterns";
+import { useOneCommand } from "../assembly/assemblyCommands";
 import {
   type DrawnPoses,
   NO_DRAWN_POSES,
@@ -124,18 +129,8 @@ import {
   AssemblyScene,
   type SceneInstance,
 } from "../viewport/AssemblyScene";
-import {
-  EMPTY_VISIBILITY,
-  hiddenInstanceCount,
-  isolateInstance,
-  isolatedInstanceId,
-  showAllInstances,
-  toggleInstanceHidden,
-  visibilityModeOf,
-  withVisibilityMode,
-  type VisibilityMode,
-  type VisibilityState,
-} from "../viewport/instanceVisibility";
+import { visibilityModeOf } from "../viewport/instanceVisibility";
+import { useInstanceVisibility } from "../viewport/useInstanceVisibility";
 import { useInstanceGeometries } from "../viewport/useInstanceGeometries";
 import { MoveTriad } from "../viewport/MoveTriad";
 import { Viewport } from "../viewport/Viewport";
@@ -249,36 +244,6 @@ export function AssemblyPage() {
   );
   const { nested, subPoses } = useNestedSolve(evaluation, evaluateRequest);
 
-  // ---------------------------------------------------------------------
-  // Interference (clash) check — the same solve as evaluate, scanned for
-  // overlapping instance pairs. Held on the workspace so the result also drives
-  // the tree badge + viewport highlight, not just the CLASH panel.
-  // ---------------------------------------------------------------------
-  const {
-    result: clashResult,
-    busy: clashBusy,
-    error: clashError,
-    run: runInterference,
-  } = useInterference(evaluateRequest, docVersion, setInspectorView);
-
-  // The instances the last check flagged, split by how much the kernel actually
-  // knows (`assembly/clash`): a MEASURED clash badges red, a pair whose exact
-  // boolean failed badges a quiet dashed UNVERIFIED instead — no surface may
-  // claim a measurement the kernel never took. ALL THREE surfaces get the split
-  // — schedule, tree AND viewport: the viewport's job is still "look here", but
-  // it says so with a dashed gauge balloon and an edge-light, keeping red for
-  // facts. Handing the scene the UNION (`flagged`) painted an unmeasured pair
-  // in the alarm colour and told screen readers "interfering" (UI-REVIEW
-  // 2026-07-30 P1).
-  const clashIds = useMemo(
-    () => clashInstanceIds(clashResult?.clashes ?? []),
-    [clashResult],
-  );
-  const treeClashIds = useMemo(
-    () => componentClashIds(clashIds, nested),
-    [clashIds, nested],
-  );
-
   // Export the WHOLE solved assembly as one STEP/STL file. Bound to the shared
   // ExportRow (the same strip the part page exports from). Disabled until a
   // request exists and at least one instance produced a body.
@@ -361,34 +326,15 @@ export function AssemblyPage() {
   // (`SceneInstance.visibility`), the tree writes it, and the ISOLATED stamp
   // derives its claim from it.
   // ---------------------------------------------------------------------
-  const [visibility, setVisibility] =
-    useState<VisibilityState>(EMPTY_VISIBILITY);
-  const instanceIds = useMemo(() => instances.map((i) => i.id), [instances]);
-  const hiddenCount = hiddenInstanceCount(visibility, instanceIds);
-  const isolatedId = isolatedInstanceId(visibility, instanceIds);
-  const isolatedName =
-    isolatedId === null
-      ? null
-      : (instances.find((i) => i.id === isolatedId)?.name ?? null);
-
-  const toggleVisibility = useCallback((instanceId: string) => {
-    setVisibility((state) => toggleInstanceHidden(state, instanceId));
-  }, []);
-  const setVisibilityMode = useCallback(
-    (instanceId: string, mode: VisibilityMode) => {
-      setVisibility((state) => withVisibilityMode(state, instanceId, mode));
-    },
-    [],
-  );
-  const isolate = useCallback(
-    (instanceId: string) => {
-      setVisibility((state) => isolateInstance(state, instanceIds, instanceId));
-    },
-    [instanceIds],
-  );
-  const showAll = useCallback(() => {
-    setVisibility((state) => showAllInstances(state, instanceIds));
-  }, [instanceIds]);
+  const {
+    visibility,
+    hiddenCount,
+    isolatedName,
+    toggleVisibility,
+    setVisibilityMode,
+    isolate,
+    showAll,
+  } = useInstanceVisibility(instances);
 
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -430,6 +376,41 @@ export function AssemblyPage() {
     evaluateRequest,
     refreshGraph,
   });
+  // ---------------------------------------------------------------------
+  // Interference (clash) check — the solve on screen (a pending joint's
+  // preview included), scanned for overlapping instance pairs. Held on the
+  // workspace so the result also drives the tree badge + viewport highlight,
+  // not just the CLASH panel.
+  // ---------------------------------------------------------------------
+  const {
+    result: clashResult,
+    busy: clashBusy,
+    error: clashError,
+    run: runInterference,
+  } = useInterference(
+    jointDialog.shown?.request ?? evaluateRequest,
+    `${docVersion}|${jointDialog.shown?.key ?? ""}`,
+    setInspectorView,
+  );
+
+  // The instances the last check flagged, split by how much the kernel actually
+  // knows (`assembly/clash`): a MEASURED clash badges red, a pair whose exact
+  // boolean failed badges a quiet dashed UNVERIFIED instead — no surface may
+  // claim a measurement the kernel never took. ALL THREE surfaces get the split
+  // — schedule, tree AND viewport: the viewport's job is still "look here", but
+  // it says so with a dashed gauge balloon and an edge-light, keeping red for
+  // facts. Handing the scene the UNION (`flagged`) painted an unmeasured pair
+  // in the alarm colour and told screen readers "interfering" (UI-REVIEW
+  // 2026-07-30 P1).
+  const clashIds = useMemo(
+    () => clashInstanceIds(clashResult?.clashes ?? []),
+    [clashResult],
+  );
+  const treeClashIds = useMemo(
+    () => componentClashIds(clashIds, nested),
+    [clashIds, nested],
+  );
+
   const drive = jointDrive.useJointDrive({
     assemblyId,
     docVersion,
@@ -548,27 +529,11 @@ export function AssemblyPage() {
     setActionError,
   );
 
-  // Document-unit change (docs/design/units.md §U2): a pure re-label under the
-  // doc_version OCC. No stored mm value changes, so the assembly never
-  // re-solves — every dimension echo simply re-formats on the next render.
-  const [unitBusy, setUnitBusy] = useState(false);
-  const changeUnit = useCallback(
-    (next: LengthUnit) => {
-      if (next === lengthUnit || unitBusy) return;
-      setUnitBusy(true);
-      void (async () => {
-        try {
-          await updateAssemblyUnit(assemblyId, next, docVersion);
-          await refreshGraph();
-        } catch {
-          // A stale-version race (422) or transient failure leaves the unit as
-          // it was; nothing stored changed and the user can retry.
-        } finally {
-          setUnitBusy(false);
-        }
-      })();
-    },
-    [lengthUnit, unitBusy, assemblyId, docVersion, refreshGraph],
+  const { unitBusy, changeUnit } = useAssemblyUnit(
+    assemblyId,
+    lengthUnit,
+    docVersion,
+    refreshGraph,
   );
 
   // Add part: seed the Nth instance APART along +X so a later mate visibly
@@ -725,7 +690,15 @@ export function AssemblyPage() {
   const patterns = usePatterns({
     ...copyTools,
     patterns: graph?.patterns ?? [],
+    evaluateRequest,
+    worldKey: `${docVersion}|${partStamp}|${subs.stamp}`,
+    byMeshId,
   });
+  const { replacedPatternId } = patterns;
+  const drawnInstances = useMemo(
+    () => withoutPattern(sceneInstances, replacedPatternId),
+    [sceneInstances, replacedPatternId],
+  );
   const mirrors = useMirrors({ ...copyTools, mirrors: graph?.mirrors ?? [] });
   // Insert fastener (FASTENER-LIBRARY): the dialog, its preview, its write.
   const cancelMove = move.cancel;
@@ -740,13 +713,6 @@ export function AssemblyPage() {
     evaluateRequest,
     nameOf: copyTools.nameOf,
     refreshGraph,
-    onOpen: () => {
-      setTool(null);
-      setAddOpen(false);
-      cancelMove();
-      jointDialog.cancel();
-    },
-    displaced: tool !== null || addOpen || move.session !== null,
   });
   const canUndo = graph?.can_undo ?? false;
   const canRedo = graph?.can_redo ?? false;
@@ -852,19 +818,20 @@ export function AssemblyPage() {
   const selectedInstance =
     instances.find((i) => i.id === selectedInstanceId) ?? null;
   const startSession = move.start;
+  const cancelJoint = jointDialog.cancel;
   const { targetFor: driveTargetFor, arm: armDrive } = drive;
   const startMove = useCallback(
     (instance: InstanceResponse) => {
       if (instance.grounded) return;
       setTool(null);
-      setAddOpen(false);
+      cancelJoint();
       setSelectedInstanceId(instance.id);
       // A jointed part moves only along its joint: Move puts up the joint's
       // handle instead of the free triad.
       if (driveTargetFor(instance.id) !== null) armDrive(instance.id);
       else startSession(instance.id);
     },
-    [setTool, startSession, driveTargetFor, armDrive],
+    [setTool, cancelJoint, startSession, driveTargetFor, armDrive],
   );
   const movingId = move.session?.instanceId ?? null;
   // The joint the selected (or Move-armed) part can be dragged along.
@@ -901,16 +868,47 @@ export function AssemblyPage() {
     },
     [copyWriting, setTool, cancelMove, copy, startMove],
   );
-  // A session ends when its part is grounded, removed, or a mate tool arms.
+  // A session ends when its part is grounded or removed.
   useEffect(() => {
     if (movingId === null) return;
-    if (movingInstance === null || movingInstance.grounded || tool !== null) {
+    if (movingInstance === null || movingInstance.grounded) {
       cancelMove();
     }
-  }, [movingId, movingInstance, tool, cancelMove]);
+  }, [movingId, movingInstance, cancelMove]);
+
+  // One command at a time; Enter and Esc act on it (`assembly/assemblyCommands`).
+  const moveOk = useRef<(() => void) | null>(null);
+  const command = useOneCommand([
+    {
+      name: "mate",
+      open: tool !== null || jointDialog.open,
+      cancel: () => {
+        jointDialog.cancel();
+        setTool(null);
+      },
+      ...(jointDialog.open
+        ? { ok: jointDialog.submit }
+        : tool !== null && isParametricMate(tool) && picks.length === 2
+          ? { ok: commitMate }
+          : {}),
+    },
+    {
+      name: "move",
+      open: movingId !== null || drive.armed !== null,
+      cancel: () => {
+        cancelMove();
+        armDrive(null);
+      },
+      ok: () => (movingId === null ? armDrive(null) : moveOk.current?.()),
+    },
+    { name: "add", open: addOpen, cancel: () => setAddOpen(false) },
+    patterns.command,
+    mirrors.command,
+    fasteners.command,
+  ]);
 
   // Keyboard-first: A opens the picker; I runs the clash check; F/N/K arm the
-  // mate tools; Escape disarms the tool / closes the picker.
+  // mate tools. Escape and Enter belong to the open command (`useOneCommand`).
   const canMate = instances.length >= 2;
   const canCheckInterference = evaluateRequest !== null && canMate;
   useEffect(() => {
@@ -931,23 +929,6 @@ export function AssemblyPage() {
         return;
       }
       if (chord || event.altKey) return;
-      if (event.key === "Escape") {
-        if (movingId !== null) {
-          event.preventDefault();
-          cancelMove();
-        } else if (jointDialog.open || drive.armed !== null) {
-          event.preventDefault();
-          if (jointDialog.open) jointDialog.cancel();
-          else armDrive(null);
-        } else if (useMateAuthoringStore.getState().tool !== null) {
-          event.preventDefault();
-          setTool(null);
-        } else if (addOpen) {
-          event.preventDefault();
-          setAddOpen(false);
-        }
-        return;
-      }
       if (key === "a") {
         event.preventDefault();
         setAddOpen((open) => !open);
@@ -1001,21 +982,15 @@ export function AssemblyPage() {
     canMate,
     canCheckInterference,
     runInterference,
-    addOpen,
-    setTool,
     toggleTool,
     selectedInstanceId,
     hiddenCount,
     isolate,
     showAll,
     toggleVisibility,
-    movingId,
-    cancelMove,
     selectedInstance,
     startMove,
-    jointDialog,
-    drive.armed,
-    armDrive,
+    jointDialog.open,
     copyComponent,
   ]);
 
@@ -1032,8 +1007,8 @@ export function AssemblyPage() {
           ? `Finish the ${mateToolLabel(tool)} mate first`
           : addOpen
             ? "Close the part picker first"
-            : fasteners.open
-              ? "Finish the fastener first"
+            : command !== null && command.name !== "move"
+              ? `Finish the ${command.name} first`
               : null;
 
   // Undo/redo keyboard grammar: Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y — assembly
@@ -1134,6 +1109,7 @@ export function AssemblyPage() {
   // in the filename, and one confirm before it writes (QA 2026-10-10).
   // A part that failed to build is in no file at all: Partial, named, asked.
   const failed = failedParts(solve.failedRows, evaluateRequest);
+  const subFaults = subFaultNotes(solve.subFaults, evaluateRequest);
   const exportGate = assemblyExportGate(solveFacts(solve), mates, failed);
   const exportBlockedReason = assemblyExportBlockedReason(
     exportDisabledReason,
@@ -1298,6 +1274,7 @@ export function AssemblyPage() {
                     placement={moveOverride(movingInstance.id) ?? movingBase}
                     mated={movingMated}
                     committing={move.committing}
+                    okRef={moveOk}
                     onPreview={(placement) => move.preview(placement, false)}
                     onCommit={() => move.commit(movingBase, true)}
                     onCancel={cancelMove}
@@ -1375,7 +1352,7 @@ export function AssemblyPage() {
             }
           >
             <AssemblyScene
-              instances={sceneInstances}
+              instances={drawnInstances}
               reducedMotion={reducedMotion}
               selectedInstanceId={selectedInstanceId}
               onSelectInstance={selectInstance}
@@ -1383,10 +1360,21 @@ export function AssemblyPage() {
               clashingInstanceIds={clashIds.measured}
               unverifiedInstanceIds={clashIds.unverifiedOnly}
               onPoseDrawn={onPoseDrawn}
-              bodiesPickable={movingId === null && !fastening}
-              onBodyPress={handles.onBodyPress}
+              bodiesPickable={
+                movingId === null && !fastening && !patternPicking
+              }
+              seeThrough={patterns.seeThrough}
+              {...(command === null || command.name === "move"
+                ? { onBodyPress: handles.onBodyPress }
+                : {})}
             />
-            <FastenerPreviewLayer fasteners={fasteners.previewed} />
+            <PlacementPreviewLayer
+              parts={
+                fasteners.command.open
+                  ? fasteners.previewed
+                  : patterns.previewed
+              }
+            />
             <JointDragLayer
               target={driveTarget}
               showHandle={drive.armed !== null}
@@ -1435,6 +1423,7 @@ export function AssemblyPage() {
                 </>
               }
               failedByComponent={failuresByComponent(failed)}
+              subFaults={subFaults}
             />
           </FloatingPanel>
           <FloatingPanel {...inspectorPanelProps(inspectorView)}>
@@ -1449,6 +1438,7 @@ export function AssemblyPage() {
               instances={instances}
               mates={mates}
               onDeleteMate={handleDeleteMate}
+              subFaults={subFaults}
               busy={busy || historyStep !== null}
               clashResult={clashResult}
               clashBusy={clashBusy}

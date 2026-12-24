@@ -839,12 +839,20 @@ def _mirror_entity(
         case SketchSpline():
             # Reflecting a spline reflects each fit point in order; the
             # interpolant follows. No CCW/orientation invariant to preserve
-            # (a fit-point spline carries no directed-sweep convention).
+            # (a fit-point spline carries no directed-sweep convention). End
+            # tangents are directions: reflected as the tip of a vector from
+            # the origin, less the reflected origin.
+            tangents = None
+            if entity.tangents is not None:
+                origin = reflect(_V(0.0, 0.0))
+                first, last = (_sub(reflect(_pt(t)), origin) for t in entity.tangents)
+                tangents = [_point2d(first), _point2d(last)]
             return SketchSpline(
                 id=ident,
                 construction=entity.construction,
                 kind="spline",
                 points=[_point2d(reflect(_pt(p))) for p in entity.points],
+                tangents=tangents,
             )
         case _:
             assert_never(entity)

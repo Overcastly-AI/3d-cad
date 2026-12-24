@@ -98,9 +98,13 @@ Fonts
 
   Hanken Grotesk    SIL Open Font License 1.1
   Fragment Mono     SIL Open Font License 1.1
+  JetBrains Mono    SIL Open Font License 1.1
+  DejaVu Sans Mono  Bitstream Vera licence (permissive)
 
-Distributed unmodified via @fontsource. The OFL Reserved Font Name clause
-applies; Loft does not modify or rename these fonts.
+The first two are distributed unmodified via @fontsource. The other two are in
+services/geometry/src/geometry/drawings/fonts/, unmodified, each beside its
+licence; a PDF drawing embeds a subset when its text needs one. The OFL Reserved
+Font Name clause applies; Loft does not modify or rename these fonts.
 
 ================================================================================
 Other notable components

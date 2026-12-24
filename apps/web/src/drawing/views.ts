@@ -1,22 +1,12 @@
 /**
- * Composed view → persisted view ROW correlation, kept out of React so it runs
- * (and is tested) without a DOM — the `authoring.ts` posture.
+ * Composed view to persisted view ROW correlation, kept out of React so it runs
+ * (and is tested) without a DOM.
  *
- * A `ComposedView` is pure placed geometry: the server-composed sheet carries no
- * view ids, only the projection each placed view was projected along. Every
- * per-view interaction the sheet offers (edge/endpoint picks, drag-to-place, the
- * AUTO reset) must nevertheless target a persisted ROW — `PATCH /views/{id}` —
- * so the renderer maps projection → row.
- *
- * That map is exact because `(sheet_id, projection)` is UNIQUE server-side
- * (documents migration `0011`, engineering audit **H3**). Before that constraint
- * a sheet could hold two `section` views: only one composed, the map was
- * last-write-wins, and dragging the rendered view PATCHed the OTHER row's
- * position — silent corruption of a persisted document from a UI gesture. This
- * helper is first-write-wins (the sheet's stored `order_index` order, i.e. the
- * row the composer anchored, for any legacy row predating the constraint) and is
- * also what supplies the stable per-VIEW-ID React key, so element identity
- * follows the row a drag actually targets rather than the projection slot.
+ * A front, top or other standard view is the only one of its projection on the
+ * sheet (`uq_views_sheet_projection`, documents), so its projection names it. A
+ * sheet holds any number of sections, and each of those carries its row's id as
+ * `view_id` on the wire. {@link viewKey} is the one place that says so; every map
+ * the page keeps over a sheet's views is keyed by it.
  */
 import type { ViewProjection } from "../api/drawings";
 
@@ -26,18 +16,30 @@ export interface ProjectedRow {
   projection: ViewProjection;
 }
 
+/** What tells one view of a sheet from another. */
+export function viewKey(
+  projection: ViewProjection,
+  viewId?: string | null,
+): string {
+  return projection === "section" && viewId ? viewId : projection;
+}
+
+/** The key of a persisted view row. */
+export function rowKey(row: ProjectedRow): string {
+  return viewKey(row.projection, row.id);
+}
+
 /**
- * Index persisted view rows by projection, keeping the FIRST row per projection.
- *
- * @param views persisted rows in the sheet's stored order.
+ * Index persisted view rows by {@link viewKey}, keeping the first of a repeated
+ * one (a legacy row from before the constraint: the composer anchors the first).
  */
-export function viewRowsByProjection<T extends ProjectedRow>(
+export function viewRowsByKey<T extends ProjectedRow>(
   views: readonly T[],
-): Map<ViewProjection, T> {
-  const byProjection = new Map<ViewProjection, T>();
+): Map<string, T> {
+  const byKey = new Map<string, T>();
   for (const view of views) {
-    if (byProjection.has(view.projection)) continue;
-    byProjection.set(view.projection, view);
+    const key = rowKey(view);
+    if (!byKey.has(key)) byKey.set(key, view);
   }
-  return byProjection;
+  return byKey;
 }

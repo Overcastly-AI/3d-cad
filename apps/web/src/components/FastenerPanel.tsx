@@ -17,7 +17,6 @@ import {
   SelectField,
 } from "@loft/design";
 import { formatLength, type LengthUnit } from "@loft/design";
-import type { KeyboardEvent } from "react";
 
 import type {
   FastenerCatalog,
@@ -110,25 +109,9 @@ export function FastenerPanel({
   const holes = plan?.readings ?? [];
   const alert = error ?? catalogError ?? problem;
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!submitting) onCancel();
-    } else if (
-      event.key === "Enter" &&
-      canInsert &&
-      !(event.target instanceof HTMLButtonElement)
-    ) {
-      event.preventDefault();
-      onSubmit();
-    }
-  };
-
   return (
     <EditorCard
       seat="right"
-      onKeyDown={onKeyDown}
       header={
         <div className="border border-b-0 border-hairline bg-anvil px-3 pb-2 pt-3">
           <h2 className="font-display text-2xs uppercase tracking-[0.18em] text-gauge">

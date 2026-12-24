@@ -48,7 +48,7 @@ export interface PatternForm {
    */
   spacingSeed: { shown: string; stored: string } | null;
   angle: string;
-  /** The hole the seed sits at (hole kind). */
+  /** Any hole of the set the seed sits in (hole kind). */
   hole: PickedEdge | null;
   /** Further instances of the driving part (hole kind). */
   alsoOn: string[];
@@ -141,8 +141,7 @@ export function buildPattern(
   if (form.seeds.length === 0) return { error: "Choose a component to repeat" };
   try {
     if (form.kind === "hole") {
-      if (form.hole === null)
-        return { error: "Pick the hole the seed sits in" };
+      if (form.hole === null) return { error: "Pick one of the holes" };
       return {
         pattern: {
           type: "hole",

@@ -40,7 +40,7 @@ import type { Vec3 } from "../api/measure";
 import { useCommandActionStore } from "../features/commandActions";
 import { edgeSignatureKey } from "../features/edge";
 import { useEdgePickStore } from "../features/edgePickStore";
-import { PROJECT_SPLINE_HINT } from "../sketch/projectEdge";
+import { PROJECT_IN_CONTEXT_CURVE_HINT } from "../sketch/projectEdge";
 import {
   occtToScene,
   polylineMidpoint,
@@ -555,10 +555,12 @@ export function EdgePickOverlay() {
         const midpoint = polylineMidpoint(edge.polyline);
         const anchor = anchors[slot];
         const hidden = anchor?.buried === true;
-        // Project cannot take a spline yet (SKETCH-PROJECT-SPLINE): the mark
-        // says so rather than offering a click that only earns a refusal.
+        // Another component's curve cannot be projected yet: the mark says so
+        // rather than offering a click that only earns a refusal.
         const refused =
-          purpose === "project" && edge.signature.curve === "other";
+          purpose === "project" &&
+          edge.signature.curve === "other" &&
+          "inContext" in edge;
         return (
           <PickMark
             key={`e${index}`}
@@ -582,7 +584,7 @@ export function EdgePickOverlay() {
               data-buried={hidden ? "true" : "false"}
               aria-label={edgeLabel(index, edge.kind, midpoint)}
               disabled={refused || undefined}
-              title={refused ? PROJECT_SPLINE_HINT : undefined}
+              title={refused ? PROJECT_IN_CONTEXT_CURVE_HINT : undefined}
               onClick={(event) => clickMark(index, event)}
               // Fusion's loop gesture works on the mark as on the edge.
               onDoubleClick={

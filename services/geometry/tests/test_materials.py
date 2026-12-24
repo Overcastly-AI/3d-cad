@@ -22,6 +22,9 @@ import uuid
 import pytest
 from build123d import Box, Location, Pos
 from geometry.assembly.evaluate import evaluate_assembly
+from geometry.drawings.evaluate import (
+    _part_mass,  # pyright: ignore[reportPrivateUsage]
+)
 from geometry.features import evaluate_tree
 from geometry.kernel import combine_properties, measure_shape
 from loft_wire.assemblies import (
@@ -407,6 +410,16 @@ class TestEvaluateTreeThreadsMaterials:
         assert result.properties.mass_g is None
         assert result.bodies[0].mass_g == pytest.approx(STEEL_MASS_G, abs=TOL)
         assert result.bodies[1].mass_g is None
+
+    def test_an_unassigned_body_leaves_the_drawing_material_unsaid(self) -> None:
+        """ "Steel" over a part that is half something else would be ordered so."""
+        steel = BodyMaterialAssignment(base_feature_id=EXTRUDE_A, material="steel_1018")
+        partly = MaterialAssignment(bodies=[steel])
+        assert _part_mass(evaluate_tree(_tree(partly)), partly) == (None, None)
+        whole = MaterialAssignment(default_material="aluminium_6061", bodies=[steel])
+        material, mass = _part_mass(evaluate_tree(_tree(whole)), whole)
+        assert material is not None and " / " in material
+        assert mass is not None
 
 
 class TestAssemblyRollUp:

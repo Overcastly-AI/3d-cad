@@ -49,6 +49,7 @@ const PLACING_TOOLS: ReadonlySet<SketchTool> = new Set<SketchTool>([
   ...SEQUENCE_TOOLS,
   "line",
   "rect",
+  "center_rect",
   "circle",
 ]);
 
@@ -197,6 +198,7 @@ export function withNamedPointAt(
       if (point === "end") return { ...entity, end: to };
       return null;
     case "spline": {
+      if (entity.tangents) return null; // a fitted curve's ends are its own
       const match = /^fit(0|[1-9][0-9]*)$/.exec(point);
       const index = match === null ? -1 : Number(match[1]);
       if (index < 0 || index >= entity.points.length) return null;

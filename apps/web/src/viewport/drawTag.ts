@@ -12,7 +12,8 @@ import {
   useParameterScopeStore,
 } from "../features/fieldFormulas";
 import type { Quantity } from "../features/expr";
-import { sketchDimensionScope, solvedReadouts } from "../sketch/readouts";
+import { useLiveReadouts } from "../sketch/liveReadouts";
+import { sketchDimensionScope } from "../sketch/readouts";
 import { useSketchStore } from "../sketch/store";
 
 /** The tag rail rides with the snap mark, under the HUD strips. */
@@ -74,15 +75,13 @@ export interface DrawNames {
  */
 export function useDrawNames(): DrawNames {
   const constraints = useSketchStore((state) => state.constraints);
-  const solvedDimensions = useSketchStore((state) => state.solvedDimensions);
-  const solvedAngles = useSketchStore((state) => state.solvedAngles);
+  const { readouts } = useLiveReadouts();
   const parameters = useParameterScopeStore((state) => state.parameters);
   return useMemo(() => {
-    const solved = solvedReadouts(solvedDimensions, solvedAngles);
-    const dimensions = sketchDimensionScope(constraints, solved, null);
+    const dimensions = sketchDimensionScope(constraints, readouts, null);
     return {
       dimensions,
       names: scopeQuantities(parameters ?? [], dimensions) ?? new Map(),
     };
-  }, [constraints, solvedDimensions, solvedAngles, parameters]);
+  }, [constraints, readouts, parameters]);
 }

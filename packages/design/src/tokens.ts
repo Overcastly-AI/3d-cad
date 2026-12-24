@@ -514,8 +514,8 @@ export const measure = {
 export const assembly = {
   /** Every instance's default surface — machined aluminum (== a lone part). */
   instanceSurface: color.aluminum,
-  /** B-rep edge overlay on an instance — matches the part viewport. */
-  instanceEdge: "#454F5B",
+  /** B-rep edge ink on an instance: the part viewport's own. */
+  instanceEdge: viewport.modelEdge,
   /** The grounded instance ("fixed to the bench") reads a touch warmer. */
   grounded: color.brass,
   /** The addressed/selected instance — brass, matching viewport.selection. */

@@ -103,7 +103,7 @@ def shippable_radius(solved: float, submitted: float) -> float:
     author's submitted value — read_back must produce a DTO — and the geometry
     it produces then fails its own tangency residual by the whole radius, which
     is what reclassifies the payload as the conflict it is
-    (:func:`_violated_constraints`). Nothing new decides that: the existing
+    (:func:`violated_constraints`). Nothing new decides that: the existing
     payload gate already refuses to ship geometry a payload's own constraints
     contradict, and a circle the constraints have annihilated is the sharpest
     case of it. The other NINE of the twelve are this case, and nearly all are
@@ -196,7 +196,7 @@ def shippable_arc_points(
     the solved centre, and for the same reason: ``read_back`` must produce a DTO,
     and geometry carrying the author's radius where the solve found none fails
     the very constraint that annihilated it, which is what reclassifies the
-    payload through :func:`_violated_constraints`. Nothing new decides the
+    payload through :func:`violated_constraints`. Nothing new decides the
     outcome. A translation is used rather than a re-derivation of angles because
     it preserves the author's radius, both endpoint angles and the CCW-from-start
     invariant :class:`~loft_wire.sketch.SketchArc` documents, exactly.

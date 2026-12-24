@@ -401,6 +401,12 @@ def _rounded_request(seed_hole: dict[str, Any]) -> EvaluateAssemblyRequest:
     model["instances"] = [plate, model["instances"][2]]
     model["mates"] = []
     model["instances"][1]["grounded"] = True
+    # The seed plate's own hole, local (12, 12.5), over the picked one.
+    model["instances"][1]["placement"]["position"] = {
+        "x": (seed_hole["end_a"]["x"] + seed_hole["midpoint"]["x"]) / 2 - 12.0,
+        "y": seed_hole["midpoint"]["y"] - 12.5,
+        "z": 10.0,
+    }
     pattern = model["patterns"][0]["pattern"]
     pattern["seed_hole"] = {"instance_id": str(A), "signature": seed_hole}
     pattern["also_on"] = []
@@ -527,6 +533,7 @@ def test_a_tree_past_the_bound_is_refused_fast_at_every_entry() -> None:
     sub["instances"] = [driver, sub["instances"][2]]
     sub["mates"] = []
     sub["instances"][1]["grounded"] = True
+    sub["instances"][1]["placement"]["position"] = {"x": -2.0, "y": -2.5, "z": 4.0}
     pattern = sub["patterns"][0]["pattern"]
     pattern["seed_hole"] = {"instance_id": str(A), "signature": _rim(10, 10, 4, 1)}
     pattern["also_on"] = []

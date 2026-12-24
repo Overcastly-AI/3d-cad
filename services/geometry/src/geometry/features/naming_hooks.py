@@ -102,16 +102,27 @@ def prism_names(
         (face, None if eid is None else face_name(feature_id, f"side:{eid}"))
         for (_source, face), eid in zip(history.generated, ids, strict=True)
     ]
+    return [*hook, *_cap_names(feature_id, history, ids, region=region)]
+
+
+def _cap_names(
+    feature_id: uuid.UUID,
+    history: OpHistory,
+    ids: Sequence[str | None],
+    *,
+    region: bool,
+) -> NameHook:
+    """``start`` / ``end``, keyed by the region's smallest entity id when the
+    profile has several (:func:`prism_names` says why)."""
     suffix: str | None = ""
     if region:
         named = [eid for eid in ids if eid is not None]
         suffix = None if len(named) != len(ids) or not named else f":{min(named)}"
-    for cap, label in ((history.start, "start"), (history.end, "end")):
-        if cap is not None:
-            hook.append(
-                (cap, None if suffix is None else face_name(feature_id, label + suffix))
-            )
-    return hook
+    return [
+        (cap, None if suffix is None else face_name(feature_id, label + suffix))
+        for cap, label in ((history.start, "start"), (history.end, "end"))
+        if cap is not None
+    ]
 
 
 def region_rank(
@@ -146,6 +157,7 @@ def swept_names(
     entities: Sequence[SketchEntity],
     *,
     spans: int = 1,
+    region: bool = False,
 ) -> NameHook:
     """Names for a loft's or a revolve's faces: each side face from the sketch
     entity of its profile edge (``side:<entity id>``), and the caps
@@ -157,6 +169,8 @@ def swept_names(
     other number of faces names none of them, and an edge no entity claims (see
     :func:`_entity_ids`) leaves its faces unnamed, exactly as for an extrude.
     For a loft, *plane* and *entities* are the FIRST profile section's.
+    *region* marks one of several regions of a revolve, whose caps are keyed as
+    an extrude's are (:func:`prism_names`).
     """
     edges: list[Edge] = []
     produced: dict[int, list[Face]] = {}
@@ -177,10 +191,7 @@ def swept_names(
             label = f"side:{eid}" if spans == 1 else f"side:{eid}:{span}"
             named = eid is not None and len(faces) == spans
             hook.append((face, face_name(feature_id, label) if named else None))
-    for cap, label in ((history.start, "start"), (history.end, "end")):
-        if cap is not None:
-            hook.append((cap, face_name(feature_id, label)))
-    return hook
+    return [*hook, *_cap_names(feature_id, history, ids, region=region)]
 
 
 def labelled_names(feature_id: uuid.UUID, history: OpHistory) -> NameHook:

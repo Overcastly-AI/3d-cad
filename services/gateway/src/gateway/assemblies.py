@@ -216,6 +216,8 @@ async def get_assembly_extents(
             result.diagnosis.conflicting_mates if result.diagnosis else []
         ),
         mate_errors=result.mate_errors,
+        sub_assembly_faults=result.sub_assembly_faults,
+        pattern_errors=[s for s in result.pattern_states if s.error_code is not None],
         omitted=result.omitted,
     )
 

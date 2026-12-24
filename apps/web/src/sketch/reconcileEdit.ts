@@ -91,7 +91,8 @@ export function reconcileEditedConstraints(
       case "coincident":
       case "symmetric": {
         const a = follow(c.a);
-        const b = follow(c.b);
+        const sharp = c.kind === "coincident" && c.b_sharp != null;
+        const b = sharp ? c.b : follow(c.b);
         return a === null || b === null ? null : { ...c, a, b };
       }
       case "fixed": {

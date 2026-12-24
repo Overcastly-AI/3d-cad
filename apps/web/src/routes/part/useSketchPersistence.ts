@@ -22,6 +22,7 @@ import {
 import { type SolveInfo } from "../../sketch/solveFeedback";
 import { planeRefFromSpec } from "../../sketch/plane";
 import { useOffsetStatusStore } from "../../sketch/offsetStatus";
+import { isProjected } from "../../sketch/project";
 import { useSketchStore } from "../../sketch/store";
 import {
   clearSketchDraft,
@@ -446,18 +447,30 @@ export function useSketchPersistence({
 
   // The live loop: debounce-save every edit once constraints exist or the
   // sketch is bound. Plain entity drawing before the first save stays local
-  // (the explicit SAVE action owns that moment).
+  // (the explicit SAVE action owns that moment), unless a projected curve in it
+  // still needs the solve that fits it to its edge.
+  const projectedCurve = useSketchStore((state) =>
+    state.entities.some((e) => e.kind === "spline" && isProjected(e)),
+  );
   useEffect(() => {
     if (mode !== "draw") return;
     if (revision === 0 || revision <= lastSynced.current) return;
     if (revision === failedRevision.current) return; // next edit retries
-    if (featureId === null && !userConstrained) return;
+    if (featureId === null && !userConstrained && !projectedCurve) return;
     const timer = window.setTimeout(
       () => persistBuffer(false),
       SYNC_DEBOUNCE_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [mode, revision, featureId, userConstrained, syncPending, persistBuffer]);
+  }, [
+    mode,
+    revision,
+    featureId,
+    userConstrained,
+    projectedCurve,
+    syncPending,
+    persistBuffer,
+  ]);
 
   // Feed the solve back in: adopt solved positions + diagnosis for the
   // bound feature (only when the buffer is clean — indices and positions

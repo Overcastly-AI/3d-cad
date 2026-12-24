@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./fixtures";
+import { centreMm } from "./drawingBench";
 
 import { SCREENSHOT_DIR, seedSession } from "./support";
 
@@ -210,8 +211,9 @@ test.describe("drawings — drag-to-place", () => {
       path: `${SCREENSHOT_DIR}/drawing-place-view-before-1440.png`,
     });
 
-    const before = await front.boundingBox();
-    if (!before) throw new Error("front view has no box");
+    // In sheet mm: a check strip above the sheet changes its size on the screen.
+    const plate = front.getByTestId("drawing-view-drag");
+    const before = await centreMm(plate);
 
     // Reveal the grip (hover the view), then drag it by a known screen delta.
     await front.hover();
@@ -232,10 +234,9 @@ test.describe("drawings — drag-to-place", () => {
     await expect(front).toHaveAttribute("data-placed", "true", {
       timeout: 30_000,
     });
-    const after = await front.boundingBox();
-    if (!after) throw new Error("front view has no box after drag");
-    expect(Math.abs(after.x - (before.x + dx))).toBeLessThan(25);
-    expect(Math.abs(after.y - (before.y + dy))).toBeLessThan(25);
+    const after = await centreMm(plate);
+    expect(Math.abs(after.x - before.x - dx * before.perPx)).toBeLessThan(2);
+    expect(Math.abs(after.y - before.y - dy * before.perPx)).toBeLessThan(2);
 
     // The reset-to-auto affordance is now offered (hover keeps the frame up).
     await front.hover();
@@ -262,9 +263,8 @@ test.describe("drawings — drag-to-place", () => {
       '[data-testid="drawing-view"][data-view="front"]',
     );
     await expect(reloaded).toHaveAttribute("data-placed", "true");
-    const persisted = await reloaded.boundingBox();
-    if (!persisted) throw new Error("front view has no box after reload");
-    expect(Math.abs(persisted.x - after.x)).toBeLessThan(25);
-    expect(Math.abs(persisted.y - after.y)).toBeLessThan(25);
+    const persisted = await centreMm(reloaded.getByTestId("drawing-view-drag"));
+    expect(persisted.x).toBeCloseTo(after.x, 0);
+    expect(persisted.y).toBeCloseTo(after.y, 0);
   });
 });

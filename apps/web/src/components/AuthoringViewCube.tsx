@@ -12,8 +12,8 @@
  * WHY IT IS NOT SIMPLY A BUG IN THAT PROP. Whoever built the sketch rig had a
  * real reason, recorded in `ProjectionRig`'s doc comment: the sketch rig frames
  * a plane by parking the camera at a computed DISTANCE
- * (`SketchScene.sketchCameraDistanceMm`), which a parallel camera does not
- * answer to — so the rig holds perspective for the duration, and putting the
+ * (since SKETCH-VIEW, at a ZOOM under a parallel camera) — so the rig holds
+ * one projection for the duration, and putting the
  * PROJECTION control on screen would offer a mode it cannot honour. That half
  * is correct and is preserved: the view rail (which carries `view-projection`)
  * stays unmounted. Only the cube comes back, through the `hud` slot, which is
@@ -45,7 +45,7 @@
  * WHAT DOES HAVE TO BE HELD BACK: THE PROJECTION PREFERENCE.
  * `requestDirection` arms orthographic unconditionally — correct in the part
  * workspace, where "look along this axis" is what orthographic is for. But
- * `ProjectionRig` is pinned to perspective while the sketch rig owns the
+ * `ProjectionRig` picks the projection itself while the sketch rig owns the
  * camera, so during authoring that preference cannot be honoured NOW; it is
  * simply banked, and cashed at sketch exit. Measured before this guard existed:
  * enter a sketch in perspective, click one facet, leave — and the stamp reads

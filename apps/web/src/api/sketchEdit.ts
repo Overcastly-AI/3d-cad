@@ -18,6 +18,8 @@ export type SketchChainOffsetRequest =
   components["schemas"]["SketchChainOffsetRequest"];
 export type SketchChainOffsetResult =
   components["schemas"]["SketchChainOffsetResult"];
+export type SketchCheckRequest = components["schemas"]["SketchDefinition"];
+export type SketchCheckResult = components["schemas"]["SketchCheckResult"];
 export type SketchMirrorRequest = components["schemas"]["SketchMirrorRequest"];
 export type SketchMirrorResult = components["schemas"]["SketchMirrorResult"];
 export type SketchFilletRequest = components["schemas"]["SketchFilletRequest"];
@@ -63,6 +65,26 @@ export async function editSketch(
     throw new SketchEditError(
       envelopeCode(error) ?? `sketch_${op}_failed`,
       envelopeMessage(error, `The ${op} could not be applied.`),
+    );
+  }
+  return data;
+}
+
+/**
+ * Is this sketch over-defined, and by which constraints together? Asked as a
+ * dimension or relation is added (SKETCH-OVERDEFINE); stateless.
+ */
+export async function checkSketch(
+  request: SketchCheckRequest,
+  client = gatewayClient,
+): Promise<SketchCheckResult> {
+  const { data, error } = await client.POST("/api/v1/geometry/sketch/check", {
+    body: request,
+  });
+  if (error !== undefined) {
+    throw new SketchEditError(
+      envelopeCode(error) ?? "sketch_check_failed",
+      envelopeMessage(error, "The sketch could not be checked."),
     );
   }
   return data;

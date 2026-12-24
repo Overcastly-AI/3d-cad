@@ -106,7 +106,7 @@ describe("the pattern form", () => {
       error: "Pick an edge for the direction",
     });
     expect(buildPattern({ ...newPatternForm(["s1"]), kind: "hole" })).toEqual({
-      error: "Pick the hole the seed sits in",
+      error: "Pick one of the holes",
     });
     expect(
       buildPattern({

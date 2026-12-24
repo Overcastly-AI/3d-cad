@@ -21,6 +21,8 @@ import { SCREENSHOT_DIR, distinctCanvasColors } from "./support";
  *     all-levels counts, parts only 5.
  *  5. The STEP export holds every placed plate.
  *  6. Inserting the bike into the wheel is refused, naming the chain.
+ *  7. A joint that cannot hold inside the wheel shows on the bike, whose own
+ *     mates are all fine (ASM-SUB-MATE-ERRORS).
  */
 
 /** A balloon's solved scene pose (Y-up: scene y = kernel z). */
@@ -209,5 +211,46 @@ test.describe("Assemblies — nested sub-assemblies", () => {
     await expect(page.getByTestId("add-instance-submit-error")).toHaveText(
       "Bike already contains Bolted plates, so inserting it here would make the assembly contain itself.",
     );
+
+    // ——— 7. The wheel breaks; the bike says so ————————————————————————
+    const wheelUrl = `/api/v1/assemblies/${wheel.assemblyId}`;
+    const { doc_version } = (await (
+      await page.request.get(wheelUrl, { headers: auth })
+    ).json()) as { doc_version: number };
+    // Both plates fixed, apart: the revolute joint between them cannot hold.
+    const stuck = await page.request.patch(
+      `${wheelUrl}/instances/${wheel.idB}`,
+      {
+        headers: auth,
+        data: {
+          expected_version: doc_version,
+          grounded: true,
+          placement: {
+            position: { x: 60, y: 0, z: 0 },
+            orientation: { x: 0, y: 0, z: 0, w: 1 },
+          },
+        },
+      },
+    );
+    expect(stuck.status(), await stuck.text()).toBe(200);
+    await page.goto(`/assemblies/${bikeId}`);
+    await waitForSolved(page);
+    await expect(page.getByTestId("assembly-solve-status")).toHaveText(
+      "Sub-assembly error",
+    );
+    for (const id of [front, rear]) {
+      await expect(page.getByTestId(`instance-sub-fault-${id}`)).toContainText(
+        "1 joint conflicting",
+      );
+    }
+    await page.mouse.move(1400, 900);
+    await page.screenshot({
+      path: `${SCREENSHOT_DIR}/asm-subassembly-error.png`,
+    });
+    await page
+      .getByTestId(`instance-sub-fault-${front}`)
+      .getByRole("link", { name: "Open sub-assembly" })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`${wheel.assemblyId}$`));
   });
 });

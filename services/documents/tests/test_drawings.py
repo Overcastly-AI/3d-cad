@@ -843,38 +843,19 @@ def test_view_referencing_another_document_on_the_same_sheet_is_422(
     assert tree["doc_version"] == 2
 
 
-def test_view_with_a_different_scale_on_the_same_sheet_is_422(
-    client: TestClient,
-) -> None:
+def test_a_view_can_have_a_scale_of_its_own(client: TestClient) -> None:
     part = _create_part(client, "one-part")
     drawing_id = _create_drawing(client, "two-scales")
     sheet_id = _add_sheet(client, drawing_id, 0).json()["sheet"]["id"]
-    assert (
-        _add_view(
-            client,
-            drawing_id,
-            sheet_id,
-            part,
-            1,
-            scale={"numerator": 1, "denominator": 2},
-        ).status_code
-        == 201
-    )
-
+    half, full = ({"numerator": 1, "denominator": d} for d in (2, 1))
+    _add_view(client, drawing_id, sheet_id, part, 1, scale=half)
     response = _add_view(
-        client,
-        drawing_id,
-        sheet_id,
-        part,
-        2,
-        projection="top",
-        scale={"numerator": 1, "denominator": 1},
+        client, drawing_id, sheet_id, part, 2, projection="top", scale=full
     )
-    assert response.status_code == 422, response.text
-    error = _error(response.json())
-    assert error["code"] == "sheet_view_scale_mismatch"
-    assert error["details"]["sheet_scale"] == "1:2"
-    assert error["details"]["scale"] == "1:1"
+    assert response.status_code == 201, response.text
+    assert response.json()["view"]["scale"] == full
+    tree = client.get(f"/api/v1/drawings/{drawing_id}", headers=_headers()).json()
+    assert tree["sheets"][0]["sheet"]["scale"] == half
 
 
 def test_second_view_matching_source_and_scale_is_accepted(client: TestClient) -> None:
@@ -906,29 +887,18 @@ def test_second_view_matching_source_and_scale_is_accepted(client: TestClient) -
     ]
 
 
-def test_rescaling_one_view_of_a_multi_view_sheet_is_422(client: TestClient) -> None:
+def test_rescaling_and_placing_one_view_of_several(client: TestClient) -> None:
     part = _create_part(client, "rescale")
     drawing_id = _create_drawing(client, "rescale-one")
     sheet_id = _add_sheet(client, drawing_id, 0).json()["sheet"]["id"]
     first = _add_view(client, drawing_id, sheet_id, part, 1).json()["view"]["id"]
-    assert (
-        _add_view(client, drawing_id, sheet_id, part, 2, projection="top").status_code
-        == 201
-    )
-
-    response = client.patch(
-        f"/api/v1/drawings/{drawing_id}/views/{first}",
-        json={"expected_version": 3, "scale": {"numerator": 1, "denominator": 4}},
-        headers=_headers(),
-    )
-    assert response.status_code == 422, response.text
-    assert _error(response.json())["code"] == "sheet_view_scale_mismatch"
-
-    # Re-placing that same view (no scale change) still works.
+    _add_view(client, drawing_id, sheet_id, part, 2, projection="top")
+    quarter = {"numerator": 1, "denominator": 4}
     ok = client.patch(
         f"/api/v1/drawings/{drawing_id}/views/{first}",
         json={
             "expected_version": 3,
+            "scale": quarter,
             "position": {"x_mm": 120.0, "y_mm": 90.0},
             "auto_place": False,
         },
@@ -936,6 +906,7 @@ def test_rescaling_one_view_of_a_multi_view_sheet_is_422(client: TestClient) -> 
     )
     assert ok.status_code == 200, ok.text
     assert ok.json()["view"]["auto_place"] is False
+    assert ok.json()["view"]["scale"] == quarter
 
 
 def test_rescaling_the_only_view_of_a_sheet_is_allowed(client: TestClient) -> None:
@@ -957,42 +928,19 @@ def test_rescaling_the_only_view_of_a_sheet_is_allowed(client: TestClient) -> No
 
 
 def test_duplicate_projection_on_one_sheet_is_422(client: TestClient) -> None:
-    """The compose layer + the frontend key views by PROJECTION, so a second
-    `section` view collapsed to one composed view and made a drag-to-place PATCH
-    write to the OTHER row. Now a typed refusal (uq_views_sheet_projection)."""
-    part = _create_part(client, "sectioned")
-    drawing_id = _create_drawing(client, "two-sections")
+    """The composer and the web key a sheet's orthographic views by projection, so a
+    second `front` would shadow the first (uq_views_sheet_projection)."""
+    part = _create_part(client, "fronted")
+    drawing_id = _create_drawing(client, "two-fronts")
     sheet_id = _add_sheet(client, drawing_id, 0).json()["sheet"]["id"]
-    first = _add_view(
-        client,
-        drawing_id,
-        sheet_id,
-        part,
-        1,
-        projection="section",
-        section_params={
-            "plane": {"kind": "datum_plane", "plane": "XY"},
-            "flip": False,
-        },
-    )
+    first = _add_view(client, drawing_id, sheet_id, part, 1)
     assert first.status_code == 201, first.text
 
-    response = _add_view(
-        client,
-        drawing_id,
-        sheet_id,
-        part,
-        2,
-        projection="section",
-        section_params={
-            "plane": {"kind": "datum_plane", "plane": "YZ"},
-            "flip": False,
-        },
-    )
+    response = _add_view(client, drawing_id, sheet_id, part, 2)
     assert response.status_code == 422, response.text
     error = _error(response.json())
     assert error["code"] == "duplicate_view_projection"
-    assert error["details"]["projection"] == "section"
+    assert error["details"]["projection"] == "front"
     assert error["details"]["existing_view_id"] == first.json()["view"]["id"]
 
     tree = client.get(f"/api/v1/drawings/{drawing_id}", headers=_headers()).json()

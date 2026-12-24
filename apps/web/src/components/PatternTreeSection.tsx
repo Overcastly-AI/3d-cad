@@ -42,6 +42,7 @@ export function PatternTreeSection({
           const state = states.get(pattern.id);
           const count = stale ? null : (state?.count ?? null);
           const failed = !stale && state !== undefined && state.count === null;
+          const warning = stale ? null : (state?.warning_message ?? null);
           return (
             <li
               key={pattern.id}
@@ -88,6 +89,16 @@ export function PatternTreeSection({
                   {patternSeedNames(instances, pattern.pattern)}
                   {failed ? ` · ${state?.error_message ?? "not placed"}` : ""}
                 </span>
+                {warning !== null ? (
+                  <span
+                    role="note"
+                    data-testid="pattern-row-warning"
+                    className="block font-body text-xs text-mist"
+                  >
+                    <span aria-hidden>⚠ </span>
+                    {warning}
+                  </span>
+                ) : null}
               </span>
               <button
                 type="button"

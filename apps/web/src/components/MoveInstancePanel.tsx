@@ -9,7 +9,7 @@
  * the first cell takes focus, so `M`, a number and Enter is a whole move.
  */
 import { NumberField, Panel, PanelActionCell } from "@loft/design";
-import { type KeyboardEvent, useState } from "react";
+import { type RefObject, useLayoutEffect, useState } from "react";
 
 import {
   fieldsFromPlacement,
@@ -32,6 +32,8 @@ export interface MoveInstancePanelProps {
   /** The instance has mates: the solver, not the drop, has the last word. */
   mated: boolean;
   committing: boolean;
+  /** Filled with the panel's OK, for the workspace's Enter. */
+  okRef: RefObject<(() => void) | null>;
   onPreview: (placement: Placement) => void;
   onCommit: () => void;
   onCancel: () => void;
@@ -59,6 +61,7 @@ export function MoveInstancePanel({
   placement,
   mated,
   committing,
+  okRef,
   onPreview,
   onCommit,
   onCancel,
@@ -95,20 +98,15 @@ export function MoveInstancePanel({
   };
 
   const canCommit = invalid.size === 0 && !committing;
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (canCommit) onCommit();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onCancel();
-    }
-  };
+  useLayoutEffect(() => {
+    okRef.current = canCommit ? onCommit : null;
+    return () => {
+      okRef.current = null;
+    };
+  }, [okRef, canCommit, onCommit]);
 
   return (
     <EditorCard
-      onKeyDown={onKeyDown}
       footer={
         <div className="grid grid-cols-2 divide-x divide-hairline border border-t-0 border-hairline bg-anvil">
           <PanelActionCell

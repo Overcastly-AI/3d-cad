@@ -13,6 +13,7 @@ gateway-side 422.
 """
 
 import asyncio
+import json
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -29,6 +30,8 @@ from loft_wire.assemblies import (
     EvaluatedMate,
     LockMate,
 )
+from loft_wire.drawing_release import Revision
+from loft_wire.drawing_tolerance import Iso2768Tolerance
 from loft_wire.drawings import (
     ARTIFACT_MEDIA_TYPES,
     ComposedLineEdge,
@@ -45,6 +48,7 @@ from loft_wire.drawings import (
     PointToPointMeasurement,
     SectionViewParams,
     SheetContent,
+    SheetFitResult,
     SheetResponse,
     ViewResponse,
     ViewScale,
@@ -1184,27 +1188,63 @@ def _mixed_scale_tree() -> DrawingTreeResponse:
     return tree
 
 
-@pytest.mark.parametrize(
-    ("tree_factory", "code"),
-    [
-        (_mixed_source_tree, "sheet_source_document_mismatch"),
-        (_mixed_scale_tree, "sheet_view_scale_mismatch"),
-    ],
-)
-def test_mixed_sheet_is_refused_before_any_part_or_compose_hop(
+def test_a_views_own_scale_reaches_the_compose(db_url: str) -> None:
+    """The sheet's scale and the one view's that differs both go to geometry."""
+    geometry_seen: list[httpx.Request] = []
+
+    def documents_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/api/v1/drawings/{DRAWING}":
+            return httpx.Response(200, content=_mixed_scale_tree().model_dump_json())
+        return httpx.Response(200, content=_evaluation_request().model_dump_json())
+
+    with make_client(
+        db_url, documents_handler, _geometry_sheet(geometry_seen)
+    ) as client:
+        _, bearer = _register(client)
+        response = client.post(f"/api/v1/drawings/{DRAWING}/sheet", headers=bearer)
+    assert response.status_code == 200, response.text
+    [geometry_req] = geometry_seen
+    relayed = ComposeDrawingRequest.model_validate_json(geometry_req.content)
+    assert relayed.scale == ViewScale(numerator=1, denominator=2)
+    assert relayed.view_scales == {1: ViewScale(numerator=1, denominator=1)}
+
+
+def test_a_fit_is_measured_on_the_same_request_as_the_sheet(db_url: str) -> None:
+    geometry_seen: list[httpx.Request] = []
+    answer = SheetFitResult(fits=True, by_size=None, by_scale=None)
+
+    def documents_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/api/v1/drawings/{DRAWING}":
+            return httpx.Response(200, content=_drawing_tree().model_dump_json())
+        return httpx.Response(200, content=_evaluation_request().model_dump_json())
+
+    def geometry_handler(request: httpx.Request) -> httpx.Response:
+        geometry_seen.append(request)
+        return httpx.Response(200, content=answer.model_dump_json())
+
+    with make_client(db_url, documents_handler, geometry_handler) as client:
+        _, bearer = _register(client)
+        path = f"/api/v1/drawings/{DRAWING}/sheet/fit"
+        assert client.post(path).status_code == 401
+        response = client.post(path, headers=bearer)
+    assert response.status_code == 200, response.text
+    assert SheetFitResult.model_validate(response.json()) == answer
+    [request] = geometry_seen
+    assert request.url.path == "/api/v1/drawing/compose/fit"
+    ComposeDrawingRequest.model_validate_json(request.content)
+
+
+def test_a_sheet_of_two_parts_is_refused_before_any_part_or_compose_hop(
     db_url: str,
-    tree_factory: Callable[[], DrawingTreeResponse],
-    code: str,
 ) -> None:
-    """A sheet mixing source documents / scales composed EVERY view from `views[0]`'s
-    part at `views[0]`'s scale — a silently wrong print (audit H2). It is now a typed
-    422 taken on the drawing GET alone: no part evaluation-request, no compose."""
+    """Every view is composed from `views[0]`'s part, so a sheet mixing two would print
+    wrong (audit H2): a typed 422 on the drawing GET alone."""
     documents_seen: list[httpx.Request] = []
     geometry_seen: list[httpx.Request] = []
 
     def documents_mixed(request: httpx.Request) -> httpx.Response:
         documents_seen.append(request)
-        return httpx.Response(200, content=tree_factory().model_dump_json())
+        return httpx.Response(200, content=_mixed_source_tree().model_dump_json())
 
     with make_client(db_url, documents_mixed, _geometry_pdf(geometry_seen)) as client:
         _, bearer = _register(client)
@@ -1214,7 +1254,7 @@ def test_mixed_sheet_is_refused_before_any_part_or_compose_hop(
 
     assert response.status_code == 422, response.text
     error = _envelope(response.json())
-    assert error["code"] == code
+    assert error["code"] == "sheet_source_document_mismatch"
     assert error["details"]["view_id"] == str(TOP_VIEW)
     assert [r.url.path for r in documents_seen] == [f"/api/v1/drawings/{DRAWING}"]
     assert geometry_seen == []
@@ -1285,3 +1325,103 @@ def test_single_sheet_export_filename_is_unchanged(db_url: str) -> None:
 
     assert response.status_code == 200, response.text
     assert _disposition(response) == 'attachment; filename="bracket-detail.pdf"'
+
+
+def test_release_fields_reach_the_compose_request(db_url: str) -> None:
+    """Two sections, told apart by view id, with the sheet's revisions, general
+    tolerance, unit and number, and a dimension on the second section."""
+    tree = _section_drawing_tree()
+    second = uuid.UUID("00000000-0000-0000-0000-0000000000b3")
+    first = tree.sheets[0].views[1]
+    tree.sheets[0].views.append(
+        first.model_copy(update={"id": second, "order_index": 2})
+    )
+    tree.sheets[0].dimensions = [
+        DimensionResponse(
+            id=DIM,
+            sheet_id=SHEET,
+            view_id=second,
+            order_index=0,
+            dimension=_dimension(),
+        )
+    ]
+    revision = Revision(revision="A", description="First issue", date="", by="")
+    tolerance = Iso2768Tolerance(linear="m", geometric="K")
+    tree.sheets[0].sheet = tree.sheets[0].sheet.model_copy(
+        update={
+            "revisions": [revision],
+            "general_tolerance": tolerance,
+            "dimension_unit": "in",
+        }
+    )
+    geometry_seen: list[httpx.Request] = []
+
+    def documents(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/api/v1/drawings/{DRAWING}":
+            return httpx.Response(200, content=tree.model_dump_json())
+        return httpx.Response(200, content=_evaluation_request().model_dump_json())
+
+    with make_client(db_url, documents, _geometry_sheet(geometry_seen)) as client:
+        _, bearer = _register(client)
+        response = client.post(f"/api/v1/drawings/{DRAWING}/sheet", headers=bearer)
+
+    assert response.status_code == 200, response.text
+    relayed = _relayed_compose(geometry_seen)
+    assert relayed.views == ["front", "section", "section"]
+    assert relayed.view_ids == [FRONT_VIEW, SECTION_VIEW, second]
+    assert [v.view_id for v in relayed.layout.views][1:] == [SECTION_VIEW, second]
+    [dimension] = relayed.dimensions
+    assert (dimension.view, dimension.view_id) == ("section", second)
+    assert relayed.layout.revisions == [revision]
+    assert relayed.layout.general_tolerance == tolerance
+    assert relayed.layout.dimension_unit == "in"
+    assert (relayed.layout.sheet_number, relayed.layout.sheet_count) == (1, 1)
+
+
+def test_dimension_edit_and_cleared_tolerance_are_relayed_as_sent(db_url: str) -> None:
+    """The dimension PATCH reaches documents whole, and an explicit null general
+    tolerance is not dropped on the way: it is how one is cleared."""
+    seen: list[httpx.Request] = []
+
+    def documents(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            404,
+            json={
+                "error": {
+                    "code": "drawing_not_found",
+                    "message": "Drawing not found.",
+                    "details": None,
+                    "request_id": "upstream-id",
+                }
+            },
+        )
+
+    dimension = _dimension().model_dump(mode="json") | {
+        "tolerance": {"type": "deviation", "upper": 0.1, "lower": -0.05, "unit": "mm"},
+        "prefix": "2X",
+    }
+    with make_client(db_url, documents, _geometry_sheet([])) as client:
+        _, bearer = _register(client)
+        edit = client.patch(
+            f"/api/v1/drawings/{DRAWING}/dimensions/{DIM}",
+            json={"expected_version": 3, "dimension": dimension},
+            headers=bearer,
+        )
+        client.patch(
+            f"/api/v1/drawings/{DRAWING}/sheets/{SHEET}",
+            json={"expected_version": 3, "general_tolerance": None},
+            headers=bearer,
+        )
+
+    assert edit.status_code == 404
+    assert edit.json()["error"]["code"] == "drawing_not_found"
+    dimension_request, sheet_request = seen
+    assert dimension_request.url.path.endswith(f"/dimensions/{DIM}")
+    sent = json.loads(dimension_request.content)["dimension"]
+    assert sent["tolerance"] == dimension["tolerance"]
+    assert sent["prefix"] == "2X"
+    assert json.loads(sheet_request.content) == {
+        "expected_version": 3,
+        "general_tolerance": None,
+    }

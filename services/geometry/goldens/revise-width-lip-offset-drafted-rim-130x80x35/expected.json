@@ -1,0 +1,44 @@
+{
+  "description": "SKETCH-PROJECT-SPLINE (benchmark 2026-12b gap 4): Project and Offset on a DRAFTED rim. A 120x80x35 box drafted 1.5 degrees about the rim plane, R6 on the four leaning corner edges, 2 mm shell open at the top, on_face datum on the rim. Each rim corner is an ellipse (semi-axes 6 and 6.0041), which no arc holds; the rim sketch projects all 16 edges, the 8 corners as splines fitted within 1e-7 mm of the exact ellipse. The outer loop is construction and carries one associative offset, 1 mm in; that loop around the projected inner rim is extruded 1.5 mm. Picks and stored coordinates at width 120 (tests/_drafted_lip_builder.py), then ONLY the base width retyped to 130.",
+  "derivation": [
+    "derive.py, no kernel: a section of the drafted box at height z is a rectangle with four congruent corner cuts (a tilted cylinder's horizontal section), so volume and z-moment are Simpson-exact quadratics; the lip's outer area is A - P + pi (Steiner), P the rim perimeter with its ellipse arcs by Simpson's rule. volume 47004.465162250475, area 48423.737763883655, centroid z 11.302476049124014.",
+    "Harness: volume 47004.46516710 (+4.9e-6), area 48423.73776209 (-1.8e-6), centroid z 11.30247624 (+2.0e-7). Of the volume difference 4.0e-6 is there before the rim is sketched: the solid agrees with derive.py to 3e-10 up to the fillet, and OCCT's shell adds the 4.0e-6 (its walls sit within its own 1e-7 mm of true). The projected and offset lip adds 9e-7.",
+    "An offset or a projection left at the authored 120 mm width would cross the inner rim at 130 and close no lip profile; an arc in place of the ellipse (radius 6) would leave the rim's tangent line by 4e-3 mm at the corner's middle.",
+    "topology: the arc lip's 36 faces / 88 edges / 1 shell (revise-width-lip-offset-projected-rim-130x80x35), with spline-walled lip corners.",
+    "mesh counts are the harness's at linear 0.1 mm (asserted exactly)."
+  ],
+  "tolerance": 1e-5,
+  "tolerance_rationale": "New golden, not a loosened one: the pinned values are derive.py's, and OCCT's shell of a drafted, rounded box is 4.0e-6 mm^3 off them before any code this golden locks runs (1e-10 relative; walls within Precision::Confusion). Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
+  "roundtrip_tolerance": 5e-6,
+  "roundtrip_tolerance_rationale": "Re-imported volume reads -2.8e-6 mm^3 (6e-11 relative), the same at every GProp precision down to 1e-12, so it is not quadrature. It fits one flat side of the lip whose area shifts 1.7e-7 mm^2, about 1e-7 mm of length, which is OCCT's own tolerance. Both solids are valid and their edges agree within 1.5e-9 mm. The reading does not depend on the spline fit (the same -2.8e-6 with a fit tolerance of 1e-8 and of 1e-9), and the arc twin of this golden, which has no such boundary, keeps the 1e-7 bound.",
+  "properties": {
+    "volume": 47004.465162250475,
+    "surface_area": 48423.737763883655,
+    "centroid": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 11.302476049124014
+    },
+    "bounding_box": {
+      "min": {
+        "x": -65.0,
+        "y": -40.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 65.0,
+        "y": 40.0,
+        "z": 36.5
+      }
+    }
+  },
+  "topology": {
+    "faces": 36,
+    "edges": 88,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 3064,
+    "triangles": 4092
+  }
+}

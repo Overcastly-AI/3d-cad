@@ -84,8 +84,8 @@ export function withInContextLink(
   entity: SketchEntity,
   link: NonNullable<SketchProjection["in_context"]>,
 ): SketchEntity {
-  // Only a line, an arc or a circle can carry a projection (the server
-  // refuses any other kind), and those are all a projected edge becomes.
+  // A curve of another component is refused before it gets here: an in-context
+  // link stores a line, an arc or a circle.
   if (
     entity.kind !== "line" &&
     entity.kind !== "arc" &&
@@ -106,7 +106,7 @@ export const SICK_REASON_TEXT: Readonly<Record<ProjectionSickReason, string>> =
     no_body:
       "There is no body before this sketch to project from. It keeps its last position.",
     unsupported_curve:
-      "Its edge is no longer a line or a circle seen face-on. It keeps its last position.",
+      "Its edge is now a curve this entity cannot hold. It keeps its last position; project the edge again.",
     degenerate: "Its edge now projects to a point. It keeps its last position.",
     kind_changed:
       "Its edge changed kind (a line became an arc, or the reverse). It keeps its last position.",

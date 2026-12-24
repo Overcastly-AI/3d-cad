@@ -114,37 +114,61 @@ def _at(p: Vec2, d: Vec2, t: float) -> Vec2:
     return Vec2(p.x + d.x * t, p.y + d.y * t)
 
 
-def _span(line: SectionLineResult, bounds: ViewBounds | None) -> tuple[Vec2, Vec2]:
+def at_parent_scale(line: SectionLineResult, ratio: float) -> SectionLineResult:
+    """The line in its parent's frame, when the section has a scale of its own."""
+    if ratio == 1.0:
+        return line
+    return line.model_copy(
+        update={k: getattr(line, k) * ratio for k in ("ax", "ay", "bx", "by")}
+    )
+
+
+def _span(
+    line: SectionLineResult,
+    bounds: ViewBounds | None,
+    ends: tuple[float, float] = (_SPAN_OVERRUN, _SPAN_OVERRUN),
+) -> tuple[Vec2, Vec2]:
     """The cutting line's drawn ends: across the parent's current extents.
 
     The plane is unbounded, so the line is drawn across the whole view as every
     CAD tool draws it, at its offset and in its a -> b sense. Stored ends would
     stop short once the part grows (a 100 -> 120 plate showed the right arrow
-    inside the part). With no bounds the stored ends are drawn.
+    inside the part). With no bounds the stored ends are drawn. ``ends`` is how far
+    ends a and b run past the extents.
     """
     a, b = Vec2(line.ax, line.ay), Vec2(line.bx, line.by)
     if bounds is None:
         return a, b
-    o = _SPAN_OVERRUN
     if abs(b.x - a.x) >= abs(b.y - a.y):
-        lo, hi = bounds.min.x - o, bounds.max.x + o
-        x1, x2 = (lo, hi) if b.x >= a.x else (hi, lo)
+        x1, x2 = _run_out(bounds.min.x, bounds.max.x, b.x >= a.x, ends)
         return Vec2(x1, a.y), Vec2(x2, a.y)
-    lo, hi = bounds.min.y - o, bounds.max.y + o
-    y1, y2 = (lo, hi) if b.y >= a.y else (hi, lo)
+    y1, y2 = _run_out(bounds.min.y, bounds.max.y, b.y >= a.y, ends)
     return Vec2(a.x, y1), Vec2(a.x, y2)
 
 
+def _run_out(
+    lo: float, hi: float, forward: bool, ends: tuple[float, float]
+) -> tuple[float, float]:
+    if forward:
+        return lo - ends[0], hi + ends[1]
+    return hi + ends[0], lo - ends[1]
+
+
 def compose_section_line(
-    line: SectionLineResult, to_svg: ToSvg, bounds: ViewBounds | None = None
+    line: SectionLineResult,
+    to_svg: ToSvg,
+    bounds: ViewBounds | None = None,
+    ends: tuple[float, float] | None = None,
 ) -> ComposedSectionLine:
     """Place a section's cutting line on its parent view (sheet-SVG mm).
 
     ``bounds`` is the parent's projected extents; the line spans them (see
-    :func:`_span`). Deterministic: the chain's dashes start at end ``a`` and
+    :func:`_span`). ``ends`` (:func:`~geometry.drawings.section_place.mark_ends`)
+    runs its ends out so that the marks stand clear of the view, with each arrow at
+    the very end (ISO 128-44). Deterministic: the chain's dashes start at end ``a`` and
     repeat at a fixed pitch, so the same line composes byte-identically.
     """
-    pa, pb = _span(line, bounds)
+    pa, pb = _span(line, bounds) if ends is None else _span(line, bounds, ends)
     a = to_svg(pa)
     b = to_svg(pb)
     # The sight in sheet space (the view transform flips y once).
@@ -171,7 +195,7 @@ def compose_section_line(
     letters: list[SectionSheetPoint] = []
     perp = Vec2(-sight.y, sight.x)
     for end_pt, inward in ((a, u), (b, Vec2(-u.x, -u.y))):
-        base = _at(end_pt, inward, thick_len / 2)
+        base = _at(end_pt, inward, thick_len / 2 if ends is None else 0.0)
         tip = _at(base, sight, _ARROW_SHAFT)
         shafts.append(_stroke(base, _at(tip, sight, -_ARROW_HEAD)))
         neck = _at(tip, sight, -_ARROW_HEAD)

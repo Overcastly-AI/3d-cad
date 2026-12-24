@@ -1,0 +1,130 @@
+{
+  "description": "SEED-HOLE GOLDEN (ASM-HOLE-PATTERN-SEED). A 100 x 60 x 8 bracket with four r4.5 holes at (10|90, 10|50); an r4 x 20 pin stands in the hole at (90, 10); the hole pattern's stored seed_hole is the rim at (90, 50), the hole the user clicked. The pin fills (90, 10), so the copies go to the other three holes: one pin in every hole. Counting from the clicked hole instead would put two pins at y = -30, outside the bracket, and a second one on the seed.",
+  "derivation": [
+    "Expectations are HAND-DERIVED, not recorded pipeline output.",
+    "Holes sorted by centre: (10, 10), (10, 50), (90, 10), (90, 50). The seed's axis is at (90, 10), so that hole is skipped; copies 1, 2, 3 are the pin at (10, 10, 0), (10, 50, 0), (90, 50, 0), unrotated. Copy ids are uuid5(pattern id, '<seed id>/<k>').",
+    "Bracket: volume 48000 - 4 x 4.5^2 pi x 8 = 48000 - 648 pi; area 2 (6000 - 81 pi) + 320 x 8 + 4 x 9 pi x 8 = 14560 + 126 pi; centroid (50, 30, 4) by symmetry; faces 6 + 4 = 10, edges 12 + 4 x 3 = 24.",
+    "Pin: volume 320 pi, area 2 x 16 pi + 8 pi x 20 = 192 pi, centroid 10 up; 3 faces, 3 edges.",
+    "Combined: volume 48000 + 632 pi, area 14560 + 894 pi; the four pins are symmetric about (50, 30), so x = 50, y = 30, z = (4 (48000 - 648 pi) + 10 x 1280 pi) / (48000 + 632 pi). Box [0,0,0]..[100,60,20]. Faces 10 + 4 x 3 = 22, edges 24 + 4 x 3 = 36, 5 shells, 2 meshes."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "CLOSED-FORM tolerance: every pose is a grounded seed or an exact translation, and the mass properties are exact areas of lines and circles. 1e-9 matches the other assembly goldens. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
+  "status": "well_constrained",
+  "remaining_dof": 0,
+  "pattern_counts": [
+    {
+      "pattern_id": "00000000-0000-0000-0000-0000000000f1",
+      "count": 4
+    }
+  ],
+  "distinct_mesh_count": 2,
+  "instances": [
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e1",
+      "placement": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e2",
+      "placement": {
+        "position": {
+          "x": 90.0,
+          "y": 10.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "c70fd1e8-5135-55e3-9ad7-bf089ed1bf16",
+      "placement": {
+        "position": {
+          "x": 10.0,
+          "y": 10.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "68a0712f-c781-5200-855f-519ea546d5da",
+      "placement": {
+        "position": {
+          "x": 10.0,
+          "y": 50.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "305c0058-6af3-5a7f-8c9b-fda24fff7556",
+      "placement": {
+        "position": {
+          "x": 90.0,
+          "y": 50.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    }
+  ],
+  "probes": [],
+  "properties": {
+    "volume": 49985.48655706875,
+    "surface_area": 17368.583832309276,
+    "centroid": {
+      "x": 50.0,
+      "y": 30.0,
+      "z": 4.482688741101343
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 100.0,
+        "y": 60.0,
+        "z": 20.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 22,
+    "edges": 36,
+    "shells": 5
+  }
+}

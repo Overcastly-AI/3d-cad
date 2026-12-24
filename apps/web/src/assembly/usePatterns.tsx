@@ -6,7 +6,9 @@
  * A pattern is created or replaced with ONE write and deleted with one, each
  * an undo step; the workspace then re-reads the graph, whose new version
  * re-solves the assembly and draws the copies. A viewport edge pick (the
- * direction, axis or seed hole) goes through `usePatternPickStore`.
+ * direction, axis or a hole of the set) goes through `usePatternPickStore`.
+ * While the dialog is open the server solves its pattern on every change
+ * (`usePatternPreview`), so the copies are seen before OK.
  */
 import {
   type ReactNode,
@@ -17,6 +19,7 @@ import {
 } from "react";
 
 import type {
+  EvaluateAssemblyRequest,
   EvaluateAssemblyResult,
   InstanceResponse,
 } from "../api/assemblies";
@@ -29,6 +32,7 @@ import {
 } from "../api/patterns";
 import { PatternPanel } from "../components/PatternPanel";
 import { PatternTreeSection } from "../components/PatternTreeSection";
+import type { AssemblyCommand } from "./assemblyCommands";
 import {
   buildPattern,
   formFromPattern,
@@ -36,11 +40,14 @@ import {
   type PatternForm,
 } from "./patterns";
 import { usePatternPickStore } from "./patternStore";
+import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
+import type { InstanceGeometry } from "../viewport/useInstanceGeometries";
+import { usePatternPreview } from "./usePatternPreview";
 
-export interface UsePatternsInput {
+/** What the pattern and mirror dialogs both read. */
+export interface CopyToolInput {
   assemblyId: string;
   docVersion: number;
-  patterns: readonly PatternResponse[];
   instances: readonly InstanceResponse[];
   evaluation: EvaluateAssemblyResult | undefined;
   /** The solve on screen is superseded: counts are not claimed. */
@@ -53,6 +60,15 @@ export interface UsePatternsInput {
   busy: boolean;
 }
 
+export interface UsePatternsInput extends CopyToolInput {
+  patterns: readonly PatternResponse[];
+  /** The stored assembly's evaluate request, and what it was built from. */
+  evaluateRequest: EvaluateAssemblyRequest | null;
+  worldKey: string;
+  /** The meshes on screen, by content address. */
+  byMeshId: ReadonlyMap<string, InstanceGeometry>;
+}
+
 interface DialogState {
   mode: "create" | "edit";
   patternId: string | null;
@@ -60,8 +76,8 @@ interface DialogState {
 }
 
 export interface Patterns {
-  /** The dialog is open (the page's other tools stand down). */
-  open: boolean;
+  /** The dialog, as the workspace's one-command rule sees it. */
+  command: AssemblyCommand;
   /** A pattern write is in flight. */
   writing: boolean;
   /** A viewport edge pick is armed (the page fetches overlays for it). */
@@ -70,7 +86,15 @@ export interface Patterns {
   band: { active: boolean; blocker: string | null; onToggle: () => void };
   hud: ReactNode;
   treeSection: ReactNode;
+  /** The copies the open dialog would make. */
+  previewed: readonly PreviewedPart[];
+  /** The stored pattern whose own copies the preview replaces, or null. */
+  replacedPatternId: string | null;
+  /** Components a hole pick looks through: the ones being repeated. */
+  seeThrough: ReadonlySet<string>;
 }
+
+const NO_COMPONENTS: ReadonlySet<string> = new Set();
 
 export function usePatterns(input: UsePatternsInput): Patterns {
   const {
@@ -138,9 +162,23 @@ export function usePatterns(input: UsePatternsInput): Patterns {
     });
   }, []);
 
+  const built = useMemo(
+    () => (dialog === null ? null : buildPattern(dialog.form)),
+    [dialog],
+  );
+  const preview = usePatternPreview({
+    assemblyId,
+    worldKey: input.worldKey,
+    evaluateRequest: input.evaluateRequest,
+    byMeshId: input.byMeshId,
+    pattern: built !== null && "pattern" in built ? built.pattern : null,
+    patternId: dialog?.patternId ?? null,
+  });
+  const refusal = preview.problem;
+
   const submit = useCallback(() => {
-    if (dialog === null || writing) return;
-    const built = buildPattern(dialog.form);
+    if (dialog === null || built === null || writing || refusal !== null)
+      return;
     if ("error" in built) {
       setError(built.error);
       return;
@@ -171,7 +209,16 @@ export function usePatterns(input: UsePatternsInput): Patterns {
         setWriting(false);
       }
     })();
-  }, [dialog, writing, assemblyId, docVersion, refreshGraph, close]);
+  }, [
+    dialog,
+    built,
+    writing,
+    refusal,
+    assemblyId,
+    docVersion,
+    refreshGraph,
+    close,
+  ]);
 
   const remove = useCallback(
     (pattern: PatternResponse) => {
@@ -202,9 +249,27 @@ export function usePatterns(input: UsePatternsInput): Patterns {
     [evaluation],
   );
 
+  const seeds = dialog?.form.seeds;
+  const seeThrough = useMemo(
+    () =>
+      picking === "hole" && seeds !== undefined
+        ? new Set(seeds)
+        : NO_COMPONENTS,
+    [picking, seeds],
+  );
+
   const blocker = instances.length === 0 ? "Add a part first" : null;
   return {
-    open: dialog !== null,
+    command: {
+      name: "pattern",
+      open: dialog !== null,
+      cancel: close,
+      back: () => {
+        if (picking !== null) arm(null);
+        else if (!writing) close();
+      },
+      ok: submit,
+    },
     writing,
     picking: picking !== null,
     band: {
@@ -217,13 +282,20 @@ export function usePatterns(input: UsePatternsInput): Patterns {
         <PatternPanel
           mode={dialog.mode}
           form={dialog.form}
-          onChange={(form) => setDialog({ ...dialog, form })}
+          onChange={(form) => {
+            setError(null);
+            setDialog({ ...dialog, form });
+          }}
           instances={instances}
           nameOf={input.nameOf}
           picking={picking}
           onPick={arm}
           submitting={writing}
-          error={error}
+          error={error ?? refusal}
+          refused={refusal !== null}
+          warning={preview.warning}
+          previewing={preview.pending}
+          previewCount={preview.copies.length}
           onSubmit={submit}
           onCancel={close}
         />
@@ -239,5 +311,8 @@ export function usePatterns(input: UsePatternsInput): Patterns {
         onDelete={remove}
       />
     ),
+    previewed: preview.copies,
+    replacedPatternId: preview.replaces,
+    seeThrough,
   };
 }

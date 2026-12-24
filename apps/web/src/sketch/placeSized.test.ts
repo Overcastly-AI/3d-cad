@@ -40,11 +40,38 @@ describe("typed line segments after the first point", () => {
     store().begin();
     store().choosePlane("XY");
     store().setTool("line");
+    useSketchStore.setState({ snapEnabled: true });
   });
 
   it("never opens absolute X / Y once the chain has a point", () => {
     click({ x: 0, y: 0 });
     expect(pointEntryOpening(store())).toBeNull();
+  });
+
+  it("a length alone, aimed along an axis, is Horizontal (LINE-AXIS-SNAP)", () => {
+    useSketchStore.setState({ snapEnabled: false });
+    click({ x: 0, y: 0 });
+    // Under a degree off: what used to be left slanted with no relation.
+    hover({ x: 80, y: 1.1 });
+    placeSized({ length: 62.5 }, {});
+    const [a] = lines();
+    expect(a?.end).toEqual({ x: 62.5, y: 0 });
+    expect(axisOf(a?.id ?? "")).toEqual(["horizontal"]);
+    // A real slope stays one, and claims nothing.
+    hover({ x: 80, y: 30 });
+    placeSized({ length: 10 }, {});
+    expect(axisOf(lines()[1]?.id ?? "")).toEqual([]);
+  });
+
+  it("a click keeps its grid point, however flat the line", () => {
+    click({ x: 0, y: 0 });
+    click({ x: 200, y: 5 });
+    const [a] = lines();
+    expect(a?.end).toEqual({ x: 200, y: 5 });
+    expect(axisOf(a?.id ?? "")).toEqual([]);
+    // Exactly level still says so.
+    click({ x: 260, y: 5 });
+    expect(axisOf(lines()[1]?.id ?? "")).toEqual(["horizontal"]);
   });
 
   it("types a staircase as length and angle, each segment relative", () => {

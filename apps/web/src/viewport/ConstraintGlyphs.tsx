@@ -47,7 +47,6 @@ import {
   dimensionEditorAnchor,
   formatDimensionMm,
   readoutIn,
-  solvedReadouts,
   type ConstraintGlyph,
   type SolvedReadout,
 } from "../sketch/constraints";
@@ -59,7 +58,9 @@ import {
   type DimensionValue,
 } from "../sketch/dimensionExpr";
 import { ValueField } from "../components/ValueField";
+import { useLiveReadouts } from "../sketch/liveReadouts";
 import { sketchDimensionScope } from "../sketch/readouts";
+import { useOverDefinedStore, useOverDefinition } from "../sketch/overDefined";
 import { cornerPoint } from "../sketch/corner";
 import { planeToWorld, type PlaneBasis } from "../sketch/plane";
 import { useSketchStore } from "../sketch/store";
@@ -84,22 +85,6 @@ const GLYPH_Z_RANGE: [number, number] = [20, 0];
  * target again the moment Select is.
  */
 const PASS_THROUGH: CSSProperties = { pointerEvents: "none" };
-
-/**
- * THE solve readout the annotation layer reads — linear and angular merged by
- * `constraint_index`, in one place, for both consumers (the glyph builder and
- * the inline editor). One merge point is the whole point: QA-R2 was two
- * consumers reading the linear list alone, so an expression-driven angle showed
- * the placeholder the client had guessed while the solver held another number.
- */
-function useSolvedReadouts(): ReadonlyMap<number, SolvedReadout> {
-  const dimensions = useSketchStore((state) => state.solvedDimensions);
-  const angles = useSketchStore((state) => state.solvedAngles);
-  return useMemo(
-    () => solvedReadouts(dimensions, angles),
-    [dimensions, angles],
-  );
-}
 
 /**
  * Local editor state that belongs to ONE target and dies with it: `null` means
@@ -278,7 +263,7 @@ function DimensionEditor({ basis }: { basis: PlaneBasis }) {
   // An angle's editor sits on the bisector of the corner its two lines SHARE,
   // and that corner is read from the sketch's own coincident constraints.
   const constraints = useSketchStore((state) => state.constraints);
-  const solvedReadout = useSolvedReadouts();
+  const { readouts: solvedReadout } = useLiveReadouts();
   const commitDimension = useSketchStore((state) => state.commitDimension);
   const cancelDimension = useSketchStore((state) => state.cancelDimension);
   const removeConstraint = useSketchStore((state) => state.removeConstraint);
@@ -691,7 +676,7 @@ function SplineHandles({ basis }: { basis: PlaneBasis }) {
   const engaged = useMemo(() => {
     if (tool !== "select") return [];
     return entities.filter((entity) => {
-      if (entity.kind !== "spline") return false;
+      if (entity.kind !== "spline" || entity.tangents) return false;
       const inSelection = selection.some(
         (pick) =>
           (pick.kind === "entity" && pick.id === entity.id) ||
@@ -756,7 +741,7 @@ export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
   const selectConstraint = useSketchStore((state) => state.selectConstraint);
   const editDimension = useSketchStore((state) => state.editDimension);
   const solve = useSketchStore((state) => state.solve);
-  const solvedReadout = useSolvedReadouts();
+  const { readouts: solvedReadout } = useLiveReadouts();
   const editing = useSketchStore(
     (state) => state.dimensionEdit?.constraintIndex ?? null,
   );
@@ -775,9 +760,17 @@ export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
       ),
     [constraints, entities, solvedReadout, documentUnit],
   );
+  const over = useOverDefinition();
+  const pointed = useOverDefinedStore((state) => state.pointed);
   const flagged = useMemo(
-    () => new Set([...(solve?.conflicting ?? []), ...(solve?.redundant ?? [])]),
-    [solve],
+    () =>
+      new Set(
+        over?.group ?? [
+          ...(solve?.conflicting ?? []),
+          ...(solve?.redundant ?? []),
+        ],
+      ),
+    [over, solve],
   );
 
   return (
@@ -802,7 +795,9 @@ export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
           >
             <SketchGlyph
               tone={tone}
-              selected={selectedConstraint === glyph.index}
+              selected={
+                selectedConstraint === glyph.index || pointed === glyph.index
+              }
               data-testid={`glyph-${glyph.index}`}
               data-kind={glyph.kind}
               data-driven={glyph.driven || undefined}

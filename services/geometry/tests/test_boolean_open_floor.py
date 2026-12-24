@@ -151,7 +151,10 @@ def test_a_wrong_union_of_the_same_bodies_is_still_refused(extra: float) -> None
             raise BooleanError("no repair")
         return measured_shape(wrong)
 
-    with capture_logs() as logs, pytest.raises(BooleanIntegrityError):
+    with (
+        capture_logs() as logs,
+        pytest.raises(BooleanIntegrityError, match="came out wrong"),
+    ):
         guarded_boolean(
             attempt, "union", (body, web), shape_volume(body), shape_volume(web)
         )

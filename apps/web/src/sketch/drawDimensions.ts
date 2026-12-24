@@ -53,13 +53,14 @@
  * merely dimensioned as OVER-CONSTRAINED, which is a worse failure than the
  * one being fixed. One author, one place; the typed path adds only dimensions.
  */
+import { centerRectTies, DIAGONALS, oppositeCorner } from "./centerRect";
 import type { Point2D } from "./plane";
 import { rectangleCorners, type SketchEntity, type SketchTool } from "./tools";
 import type { SketchConstraint } from "./constraints";
 import { DATUM_X_AXIS_ID } from "./datum";
 
 /** The shapes whose size is offered at draw time. */
-export type DrawShape = "rect" | "line" | "circle";
+export type DrawShape = "rect" | "center_rect" | "line" | "circle";
 
 /** Which measurement a cell drives. */
 export type DrawDimensionKey =
@@ -96,6 +97,8 @@ export function drawShapeOf(tool: SketchTool): DrawShape | null {
   switch (tool) {
     case "rect":
       return "rect";
+    case "center_rect":
+      return "center_rect";
     case "line":
       return "line";
     case "circle":
@@ -168,12 +171,15 @@ export function drawDimensionFields(
 ): DrawDimensionField[] {
   switch (shape) {
     case "rect":
+    case "center_rect": {
+      // From the centre the gesture spans half of each size.
+      const spans = shape === "rect" ? 1 : 2;
       return [
         {
           key: "width",
           label: "W",
           name: "Width",
-          measured: Math.abs(to.x - from.x),
+          measured: spans * Math.abs(to.x - from.x),
           entity: ids[0] ?? null,
           kind: "distance",
         },
@@ -181,11 +187,12 @@ export function drawDimensionFields(
           key: "height",
           label: "H",
           name: "Height",
-          measured: Math.abs(to.y - from.y),
+          measured: spans * Math.abs(to.y - from.y),
           entity: ids[1] ?? null,
           kind: "distance",
         },
       ];
+    }
     case "line":
       return [
         {
@@ -287,12 +294,14 @@ export function resizedTo(
   reference: AngleReference = X_AXIS_REFERENCE,
 ): Point2D {
   switch (shape) {
-    case "rect": {
-      const width = values.width ?? Math.abs(to.x - from.x);
-      const height = values.height ?? Math.abs(to.y - from.y);
+    case "rect":
+    case "center_rect": {
+      const spans = shape === "rect" ? 1 : 2;
+      const across = (typed: number | undefined, drawn: number) =>
+        typed === undefined ? drawn : sign(drawn) * (typed / spans);
       return {
-        x: from.x + sign(to.x - from.x) * width,
-        y: from.y + sign(to.y - from.y) * height,
+        x: from.x + across(values.width, to.x - from.x),
+        y: from.y + across(values.height, to.y - from.y),
       };
     }
     case "line":
@@ -331,13 +340,26 @@ export function resizeDrawn(
   const end = resizedTo(shape, from, to, values, reference);
   const patch = new Map<string, (entity: SketchEntity) => SketchEntity>();
   switch (shape) {
-    case "rect": {
-      const corners = rectangleCorners(from, end);
+    case "rect":
+    case "center_rect": {
+      const corners = rectangleCorners(
+        shape === "rect" ? from : oppositeCorner(from, end),
+        end,
+      );
       ids.slice(0, 4).forEach((id, i) => {
         const start = corners[i] as Point2D;
         const finish = corners[(i + 1) % 4] as Point2D;
         patch.set(id, (entity) =>
           entity.kind === "line" ? { ...entity, start, end: finish } : entity,
+        );
+      });
+      // A centre rectangle's diagonals, then its centre, which stays put.
+      ids.slice(4, 6).forEach((id, i) => {
+        const [a, b] = DIAGONALS[i] as (typeof DIAGONALS)[number];
+        patch.set(id, (entity) =>
+          entity.kind === "line"
+            ? { ...entity, start: corners[a], end: corners[b] }
+            : entity,
         );
       });
       break;
@@ -379,7 +401,14 @@ export function shapeRigidity(
   shape: DrawShape,
   ids: readonly string[],
 ): SketchConstraint[] {
-  return shape === "rect" ? rectangleRigidity(ids) : [];
+  switch (shape) {
+    case "rect":
+      return rectangleRigidity(ids);
+    case "center_rect":
+      return [...rectangleRigidity(ids), ...centerRectTies(ids)];
+    default:
+      return [];
+  }
 }
 
 /**
@@ -540,21 +569,24 @@ export function dimensionWitness(
   ];
 }
 
+/** How far the reference ray runs past the arc, as a multiple of its radius. */
+const REFERENCE_OVERRUN = 1.5;
+
 /** Chords per angle-witness arc: smooth at callout size, cheap to rebuild. */
 const ARC_CHORDS = 24;
 
 /**
  * Witness geometry for a line's ANGLE cell (SKETCH-LINE-ANGLE): the reference
  * ray from the line's start (along the X axis, or back along the previous
- * segment), as long as the line, and the arc between it and the line at
- * `radiusFraction` of the line's length: the angle callout a drawing shows.
+ * segment), a little past the arc, and the arc between it and the line at
+ * `maxRadiusMm`, or 0.4 of a shorter line: the angle callout a drawing shows.
  * Returns plane-mm segment pairs; nothing for a zero-length line.
  */
 export function angleWitness(
   from: Point2D,
   to: Point2D,
   reference: Point2D,
-  radiusFraction = 0.4,
+  maxRadiusMm = Infinity,
 ): Array<[Point2D, Point2D]> {
   const length = distance(from, to);
   const scale = Math.hypot(reference.x, reference.y);
@@ -567,8 +599,10 @@ export function angleWitness(
     x: from.x + Math.cos(theta) * r,
     y: from.y + Math.sin(theta) * r,
   });
-  const segments: Array<[Point2D, Point2D]> = [[from, at(start, length)]];
-  const radius = length * radiusFraction;
+  const radius = Math.min(length * 0.4, maxRadiusMm);
+  const segments: Array<[Point2D, Point2D]> = [
+    [from, at(start, radius * REFERENCE_OVERRUN)],
+  ];
   for (let i = 0; i < ARC_CHORDS; i += 1) {
     segments.push([
       at(start + (sweep * i) / ARC_CHORDS, radius),

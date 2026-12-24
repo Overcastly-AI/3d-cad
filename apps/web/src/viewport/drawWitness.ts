@@ -6,7 +6,6 @@
 import { sketch } from "@loft/design/tokens";
 
 import {
-  angleWitness,
   dimensionWitness,
   type DrawDimensionKey,
 } from "../sketch/drawDimensions";
@@ -16,8 +15,7 @@ import type { SketchEntity } from "../sketch/tools";
 
 /**
  * Extension lines and a dimension line laid on the very edge the number
- * drives (or, for a line's angle, its reference ray and the arc it is
- * measured on). Without it a pair of cells labelled W and H is a form
+ * drives. Without it a pair of cells labelled W and H is a form
  * floating over a picture; with it, typing in a cell points at its own edge,
  * which is how a drawing says the same thing. Empty whenever no cell has
  * focus.
@@ -38,13 +36,10 @@ export function witnessPositions(
     y: (draft.from.y + draft.to.y) / 2,
   };
   let segments: Array<[Point2D, Point2D]> = [];
-  if (entity.kind === "line" && field.reference !== undefined) {
-    segments = angleWitness(
-      entity.start,
-      entity.end,
-      field.reference.direction,
-    );
-  } else if (entity.kind === "line") {
+  // The angle cell has its own callout, up for as long as the box is
+  // (`AngleCallout`).
+  if (field.reference !== undefined) return new Float32Array(0);
+  if (entity.kind === "line") {
     segments = dimensionWitness(
       entity.start,
       entity.end,
@@ -61,7 +56,14 @@ export function witnessPositions(
       ],
     ];
   }
-  if (segments.length === 0) return new Float32Array(0);
+  return segmentPositions(segments, basis);
+}
+
+/** Plane-mm segment pairs as the flat world positions `InkSegments` takes. */
+export function segmentPositions(
+  segments: ReadonlyArray<readonly [Point2D, Point2D]>,
+  basis: PlaneBasis,
+): Float32Array {
   const positions = new Float32Array(segments.length * 6);
   segments.forEach(([a, b], i) => {
     positions.set(planeToWorld(basis, a), i * 6);

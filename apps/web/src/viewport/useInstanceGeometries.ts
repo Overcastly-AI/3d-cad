@@ -10,13 +10,16 @@
  * unmounts (GPU hygiene, CLAUDE.md viewport discipline).
  */
 import { useEffect, useState } from "react";
-import { BufferGeometry, EdgesGeometry } from "three";
+import { type BufferGeometry, EdgesGeometry } from "three";
+import type { LineSegmentsGeometry } from "three-stdlib";
 
-import { loadGlbGeometry } from "./glbGeometry";
+import { inkSegments } from "./EdgeInk";
+import { faceBoundaryEdges, loadGlbGeometry } from "./glbGeometry";
 
 export interface InstanceGeometry {
   surface: BufferGeometry;
-  edges: EdgesGeometry;
+  /** Every B-rep face boundary, as in the part workspace, ready to ink. */
+  edges: LineSegmentsGeometry;
 }
 
 export interface InstanceGeometries {
@@ -49,10 +52,13 @@ export function useInstanceGeometries(
         await loadGlbGeometry(bytes, {
           isCancelled: () => cancelled,
           onGeometry: (geometry) => {
+            const lines =
+              faceBoundaryEdges(geometry) ?? new EdgesGeometry(geometry, 25);
             built.set(meshId, {
               surface: geometry,
-              edges: new EdgesGeometry(geometry, 25),
+              edges: inkSegments(lines),
             });
+            lines.dispose();
           },
           onError: (cause) => {
             error = error ?? cause.message;

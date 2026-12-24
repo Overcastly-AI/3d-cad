@@ -83,12 +83,6 @@ export function JointDriveCard({
   return (
     <EditorCard
       seat="right"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          onDone();
-        }
-      }}
       footer={
         <div className="grid grid-cols-2 divide-x divide-hairline border border-t-0 border-hairline bg-anvil">
           <PanelActionCell

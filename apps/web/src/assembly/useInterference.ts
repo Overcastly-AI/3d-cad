@@ -2,8 +2,13 @@
  * The interference (clash) check: the same solve as evaluate, scanned for
  * overlapping pairs. Held by the workspace so one result drives the Clash
  * panel, the tree badges and the viewport.
+ *
+ * It tests what is ON SCREEN: the stored assembly, or, while a Joint is
+ * pending, the joint's preview (ASM-CLASH-PREVIEW). A result belongs to the
+ * world it was measured in, so it is dropped the moment that world changes,
+ * including one still on its way.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   checkInterference,
@@ -12,8 +17,10 @@ import {
 } from "../api/assemblies";
 
 export function useInterference(
-  evaluateRequest: EvaluateAssemblyRequest | null,
-  docVersion: number,
+  /** The assembly drawn now. */
+  shown: EvaluateAssemblyRequest | null,
+  /** Changes whenever `shown` describes a different world. */
+  shownKey: string,
   /** The check starts: show where its result will appear. */
   show: (view: "clash") => void,
 ) {
@@ -21,22 +28,25 @@ export function useInterference(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Any graph edit re-solves the assembly, so a prior report (and its
-  // highlight) is stale: drop it on every doc_version change.
+  const world = useRef(shownKey);
   useEffect(() => {
+    world.current = shownKey;
     setResult(null);
     setError(null);
-  }, [docVersion]);
+  }, [shownKey]);
 
   const run = useCallback(() => {
-    if (evaluateRequest === null || busy) return;
+    if (shown === null || busy) return;
+    const measured = world.current;
     show("clash");
     setBusy(true);
     setError(null);
     void (async () => {
       try {
-        setResult(await checkInterference(evaluateRequest));
+        const found = await checkInterference(shown);
+        if (world.current === measured) setResult(found);
       } catch (failure) {
+        if (world.current !== measured) return;
         setError(
           failure instanceof Error
             ? failure.message
@@ -46,7 +56,7 @@ export function useInterference(
         setBusy(false);
       }
     })();
-  }, [evaluateRequest, busy, show]);
+  }, [shown, busy, show]);
 
   return { result, busy, error, run };
 }

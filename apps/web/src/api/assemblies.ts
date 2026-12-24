@@ -64,6 +64,7 @@ export type InstancePlacementResult =
 export type AssemblySolveDiagnosis =
   components["schemas"]["AssemblySolveDiagnosis"];
 export type MateEvaluationError = components["schemas"]["MateEvaluationError"];
+export type SubAssemblyFault = components["schemas"]["SubAssemblyFault"];
 export type AssemblyStatus = EvaluateAssemblyResult["status"];
 export type ExportAssemblyRequest =
   components["schemas"]["ExportAssemblyRequest"];

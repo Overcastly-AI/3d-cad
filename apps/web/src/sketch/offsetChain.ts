@@ -117,6 +117,8 @@ function middleOf(entity: SketchEntity): Point2D | null {
         y: entity.center.y + r * Math.sin(mid),
       };
     }
+    case "spline":
+      return entity.points[Math.floor(entity.points.length / 2)] ?? null;
     default:
       return null;
   }

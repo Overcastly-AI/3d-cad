@@ -273,6 +273,11 @@ export function useJointDialog({
     submitting,
     /** The draft's preview pose for an instance, while the dialog is open. */
     previewFor,
+    /** The previewed assembly on screen and its key, or null while closed. */
+    shown:
+      open && settledRequest !== null
+        ? { request: settledRequest, key: previewKey }
+        : null,
     previewing: previewQuery.isFetching,
     throughEachOther,
     previewProblem,

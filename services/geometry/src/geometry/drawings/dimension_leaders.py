@@ -38,6 +38,7 @@ from loft_wire.drawings import (
     ProjectedViewEdge,
 )
 
+from geometry.drawings.dim_label import DimLabel
 from geometry.drawings.layout import (
     _AL,
     _AW,
@@ -197,8 +198,7 @@ def place_leader(
     radius: float,
     toward_centre: bool,
     fixed_direction: Vec2 | None,
-    label: str,
-    half: Vec2,
+    label: DimLabel,
     view_center: Vec2,
     to_svg: ToSvg,
     ink: Sequence[Segment],
@@ -221,6 +221,8 @@ def place_leader(
     stands clear of the ink, the obstacles and the sheet edge wins.
     """
 
+    half = label.half
+
     def compose(u: Vec2, elbow: Vec2, sx: float, tx: Vec2) -> ComposedMeasuredDimension:
         tip = _add(centre, _mul(u, radius))
         shoulder_end = Vec2(elbow.x + sx * _SHOULDER, elbow.y)
@@ -237,8 +239,7 @@ def place_leader(
             ]
             arrows = [arrow(tip, u, to_svg)]
         t = to_svg(tx)
-        text = ComposedDimText(x=t.x, y=t.y, angle=0.0, value=label)
-        return build(lines, arrows, text)
+        return build(lines, arrows, label.at(t.x, t.y, 0.0))
 
     def layout(u: Vec2, reach: float) -> tuple[Vec2, float, Vec2]:
         elbow = _add(centre, _mul(u, radius + reach))

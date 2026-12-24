@@ -63,7 +63,8 @@ into the geometry image's planegcs module. Eigen therefore has a §3.2 source
 duty and is in the corresponding-source manifest at the Debian version the image
 build records (`/app/.venv/loft-build-inputs.json`, checked by the licence
 gate). Boost.Graph (BSL-1.0) is compiled in too; BSL asks nothing of object
-code, and NOTICE names it anyway. The fonts are OFL-1.1 and unmodified.
+code, and NOTICE names it anyway. The fonts are unmodified: OFL-1.1, and
+DejaVu Sans Mono under the permissive Bitstream Vera licence.
 
 **The bundled object store is SeaweedFS, Apache-2.0** (its `LICENSE`, checked
 at the pinned 4.48 source). The compose stack pulls the upstream image
