@@ -21,6 +21,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from structlog.testing import capture_logs
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build123d import (
@@ -150,10 +151,13 @@ def test_a_wrong_union_of_the_same_bodies_is_still_refused(extra: float) -> None
             raise BooleanError("no repair")
         return measured_shape(wrong)
 
-    with pytest.raises(BooleanIntegrityError, match="exceeds the sum"):
+    with capture_logs() as logs, pytest.raises(BooleanIntegrityError):
         guarded_boolean(
             attempt, "union", (body, web), shape_volume(body), shape_volume(web)
         )
+    # The reason is for the log; the message is for the user.
+    (refused,) = [entry for entry in logs if entry["event"] == "boolean_refused"]
+    assert "exceeds the sum" in refused["violation"]
 
 
 # --- the reading itself -----------------------------------------------------
