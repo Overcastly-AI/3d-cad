@@ -175,6 +175,8 @@ export function DimensionTagCell({
         ref={ref}
         type="text"
         inputMode="decimal"
+        // What the app's keys read to know a number is being typed here.
+        data-value-field="default"
         autoComplete="off"
         spellCheck={false}
         className={cx(

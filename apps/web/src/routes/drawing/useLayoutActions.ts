@@ -76,6 +76,8 @@ export function useLayoutActions(
   // ---------------------------------------------------------------------
   // The auto-layout action: create the sheet (if needed) + the four views,
   // threading the optimistic-concurrency version through each write.
+  // Every write after a gesture's first (the version has moved past the one it
+  // started from) carries `sameStep`, so one undo takes the whole gesture back.
   // ---------------------------------------------------------------------
   const [busy, setBusy] = useState(false);
 
@@ -155,6 +157,7 @@ export function useLayoutActions(
             orientation: header.orientation,
             projection: header.projection,
             expected_version: version,
+            sameStep: version !== docVersion,
           });
           version = created.doc_version;
           sheetId = created.sheet.id;
@@ -217,6 +220,7 @@ export function useLayoutActions(
             // it); views laid out before keep composing exactly as they did.
             clear_title_block: true,
             expected_version: version,
+            sameStep: version !== docVersion,
           });
           version = created.doc_version;
         }
@@ -293,6 +297,7 @@ export function useLayoutActions(
             orientation: header.orientation,
             projection: header.projection,
             expected_version: version,
+            sameStep: version !== docVersion,
           });
           version = created.doc_version;
           sheetId = created.sheet.id;
@@ -315,6 +320,7 @@ export function useLayoutActions(
           auto_place: true,
           clear_title_block: false,
           expected_version: version,
+          sameStep: version !== docVersion,
         });
         version = created.doc_version;
         await queryClient.invalidateQueries({
@@ -377,6 +383,7 @@ export function useLayoutActions(
               orientation: header.orientation,
               projection: header.projection,
               expected_version: version,
+              sameStep: version !== docVersion,
             });
             version = created.doc_version;
             sheetId = created.sheet.id;
@@ -400,6 +407,7 @@ export function useLayoutActions(
             auto_place: true,
             clear_title_block: false,
             expected_version: version,
+            sameStep: version !== docVersion,
           });
           setSectionOpen(false);
           await queryClient.invalidateQueries({
@@ -453,6 +461,7 @@ export function useLayoutActions(
               size: HOUSE_SHEET_SIZE,
               orientation: "landscape",
               expected_version: version,
+              sameStep: version !== docVersion,
             });
             version = updated.doc_version;
             sheetId = sheet.id;
@@ -463,6 +472,7 @@ export function useLayoutActions(
               orientation: "landscape",
               projection: sheet?.projection ?? "third_angle",
               expected_version: version,
+              sameStep: version !== docVersion,
             });
             version = created.doc_version;
             sheetId = created.sheet.id;
@@ -477,6 +487,7 @@ export function useLayoutActions(
               auto_place: true,
               clear_title_block: false,
               expected_version: version,
+              sameStep: version !== docVersion,
             });
             version = made.doc_version;
           }

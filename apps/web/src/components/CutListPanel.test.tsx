@@ -281,6 +281,27 @@ function renderPanel() {
 }
 
 describe("CutListPanel", () => {
+  it("stays off a drawing of a machined part, and on one of a framed part", async () => {
+    const panel = () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <CutListPanel kind="part" documentId="p1" revision={3} onlyWithStock />
+      </QueryClientProvider>
+    );
+    // Nothing on a machined part matches a stock profile.
+    vi.mocked(fetchCutList).mockResolvedValueOnce({
+      ...RESPONSE,
+      lines: RESPONSE.lines?.slice(-1),
+    });
+    const machined = render(panel());
+    await waitFor(() => expect(fetchCutList).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(machined.container).toBeEmptyDOMElement();
+    machined.unmount();
+
+    render(panel());
+    expect(await screen.findAllByTestId("cut-list-row")).toHaveLength(3);
+  });
+
   it("lists each line in the document unit with its stock", async () => {
     renderPanel();
     const rows = await screen.findAllByTestId("cut-list-row");

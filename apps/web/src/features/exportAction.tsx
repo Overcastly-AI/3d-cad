@@ -15,6 +15,7 @@
 import { GlbIcon, StepIcon, StlIcon, ThreeMfIcon } from "@loft/design";
 import type { ReactNode } from "react";
 import { useCallback, useState } from "react";
+import { create } from "zustand";
 
 import {
   downloadBlob,
@@ -83,6 +84,16 @@ export const EXPORT_FORMATS: readonly ExportFormatEntry[] = [
     icon: <GlbIcon />,
   },
 ];
+
+/**
+ * An export asked for from somewhere other than its button (the `/` search).
+ * The band's Export group takes it, so it runs through the same confirm and
+ * reports its failure in the same place as a click would.
+ */
+export const useExportRequestStore = create<{
+  format: ExportFormat | null;
+  ask: (format: ExportFormat | null) => void;
+}>((set) => ({ format: null, ask: (format) => set({ format }) }));
 
 export interface ExportAction {
   /** The format currently being written, or null. */

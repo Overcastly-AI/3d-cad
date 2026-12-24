@@ -11,6 +11,7 @@ draft, fillet and chamfer, later steps the rest (a hole by role,
 import math
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 
 from build123d import Edge, Face, Plane
 from loft_wire.sketch import SketchEntity
@@ -287,6 +288,19 @@ def placed_names(
     ]
 
 
+def described_copies(
+    feature_id: uuid.UUID,
+    group: RecordedToolGroup,
+    placed: Sequence[BodyShape],
+    labels: Sequence[str],
+) -> list[NameHook]:
+    """:func:`placed_names` for a *group* whose tools are only described."""
+    if not group.described:
+        return []
+    known = replace(group, names=group.described)
+    return placed_names(feature_id, known, placed, labels)
+
+
 def body_copy_names(
     feature_id: uuid.UUID,
     labels: Sequence[str],
@@ -328,7 +342,7 @@ def body_scope_descriptions(
     :attr:`~geometry.kernel.naming.BodyNames.copies`: of the last cut's tools
     when it cut *placed_tools*, else of the active body's faces."""
     out = _whole_copies(
-        feature_id, labels, active, _described_names(state, active), copies
+        feature_id, labels, active, body_descriptions(state, active), copies
     )
     if placed_tools and state.last_cut_tools:
         cut = RecordedToolGroup(
@@ -339,7 +353,7 @@ def body_scope_descriptions(
     return out
 
 
-def _described_names(state: EvaluationState, active: BodyShape) -> list[str | None]:
+def body_descriptions(state: EvaluationState, active: BodyShape) -> list[str | None]:
     """The active body's face names, a copy's description where it has none."""
     body_id = state.active_body_id
     names = None if body_id is None else state.topo_names.get(body_id)

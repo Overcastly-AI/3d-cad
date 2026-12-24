@@ -6,10 +6,12 @@ import {
   canSubmitPattern,
   coordError,
   countError,
+  totalCountError,
   defaultPatternForm,
   formFromPatternParams,
   nearestPreset,
   parseCount,
+  patternSubmitBlocker,
   parseSpacingMm,
   presetVec,
   spacingError,
@@ -43,6 +45,28 @@ describe("countError", () => {
     expect(countError("")).toBeNull();
     expect(countError("3")).toBeNull();
     expect(countError("1")).toContain("seed");
+  });
+
+  it("stops at the server's limit, and says so", () => {
+    expect(countError("500")).toBeNull();
+    expect(parseCount("500")).toBe(500);
+    expect(countError("501")).toContain("at most 500");
+    expect(parseCount("30000000")).toBeNull();
+  });
+
+  it("holds a grid and a symmetric row to the same limit", () => {
+    const row = { ...defaultPatternForm(), countInput: "250" };
+    expect(totalCountError(row)).toBeNull();
+    const symmetric = { ...row, countInput: "251", symmetric: true };
+    expect(totalCountError(symmetric)).toContain("This one has 501");
+    const grid = { ...row, secondOn: true, count2Input: "2" };
+    expect(totalCountError(grid)).toBeNull();
+    const tooMany = { ...grid, count2Input: "250" };
+    expect(totalCountError(tooMany)).toContain("This one has 62500");
+    expect(patternSubmitBlocker(tooMany, "mm")).toBe(
+      "Use 500 instances or fewer.",
+    );
+    expect(buildPatternParams(tooMany, "mm")).toBeNull();
   });
 });
 

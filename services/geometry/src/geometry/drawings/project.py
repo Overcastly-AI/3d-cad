@@ -203,6 +203,12 @@ class ProjectedEdge:
     #: OUT of the canonical keys, so it NEVER perturbs the §1.4 order or the
     #: byte-stable serialisation.
     start_is_end_a: bool | None = field(default=None, compare=False)
+    #: The source edge's position in ``shape.edges()`` (None without provenance), for
+    #: a caller that knows more about that edge than its signature says.
+    source_index: int | None = field(default=None, compare=False)
+    #: The two ends of the WHOLE source edge, when this line is only the part of it
+    #: that no visible line covers: a dimension measures and spans the whole edge.
+    whole: tuple[Point2D, Point2D] | None = field(default=None, compare=False)
 
     def _points_key(self) -> tuple[tuple[float, float], ...]:
         """The rounded interior sample points — the identity of a ``polyline``
@@ -511,6 +517,7 @@ def _resolve_hidden_line(
                 midpoint=_at((lo + hi) / 2),
                 # A split fragment no longer names a single model endpoint pair.
                 start_is_end_a=None,
+                whole=(hidden.start, hidden.end),
             )
         )
     return residuals
@@ -605,8 +612,11 @@ class _ModelEdgeProjection:
     to the same 2D edge (a box's coincident top/bottom edges). Not frozen (it
     holds an unhashable pydantic signature and is only ever list-stored)."""
 
-    signature: EdgeSignature
+    #: ``None``: this edge may not be dimensioned (a section shortened it). It still
+    #: takes part in the depth tie-break, so an edge behind it is never named instead.
+    signature: EdgeSignature | None
     depth: float
+    index: int
     #: For a STRAIGHT model edge: does the projected edge's canonical ``start``
     #: correspond to this edge's canonical ``end_a`` (design §3.3)? ``None`` for a
     #: circle/arc (no straight-endpoint correspondence). Captured here, BEFORE the
@@ -621,6 +631,7 @@ def _project_model_edge(
     x_dir: tuple[float, float, float],
     y_dir: tuple[float, float, float],
     scale: float,
+    signature: EdgeSignature | None,
 ) -> tuple[tuple[object, ...], _ModelEdgeProjection] | None:
     """Project one MODEL edge into the view plane, returning its ``geometry_key``
     and provenance record — or ``None`` when it has no clean single-edge projection.
@@ -666,14 +677,17 @@ def _project_model_edge(
             primitive="line", visible=False, start=start, end=end, midpoint=at(mid_u)
         )
         # Which of the model edge's canonical endpoints does the emitted (canonical)
-        # `start` project from? `_canonical_segment` picks the lexicographically
-        # smaller 2D point, so `start` == proj(end_a) iff proj(end_a) <= proj(end_b)
-        # — the one bit the canonicalisation drops. Captured NOW, from the SAME
-        # canonical `end_a`/`end_b` a picked EdgeSignature carries, so a picked
-        # projected end maps to the right model endpoint with no re-projection.
-        proj_a = project_world(record.signature.end_a)
-        proj_b = project_world(record.signature.end_b)
-        start_is_end_a = proj_a <= proj_b
+        # `start` project from? The one whose projection it is nearest: comparing the
+        # two projections in the canonical order instead lets float noise in a shared
+        # coordinate decide. Captured NOW, from the SAME canonical `end_a`/`end_b` a
+        # picked EdgeSignature carries, so a picked projected end maps to the right
+        # model endpoint with no re-projection.
+        ends = signature or record.signature
+        proj_a = project_world(ends.end_a)
+        proj_b = project_world(ends.end_b)
+        start_is_end_a = math.dist((start.x, start.y), (proj_a.x, proj_a.y)) <= (
+            math.dist((start.x, start.y), (proj_b.x, proj_b.y))
+        )
     elif kind == GeomAbs_Circle:
         circ = curve.Circle()
         axis = circ.Axis().Direction()
@@ -716,7 +730,10 @@ def _project_model_edge(
         return None
 
     return edge.geometry_key(), _ModelEdgeProjection(
-        signature=record.signature, depth=depth, start_is_end_a=start_is_end_a
+        signature=signature,
+        depth=depth,
+        index=record.index,
+        start_is_end_a=start_is_end_a,
     )
 
 
@@ -726,7 +743,7 @@ def _model_edge_index(
     x_dir: tuple[float, float, float],
     y_dir: tuple[float, float, float],
     scale: float,
-    signatures: Sequence[EdgeSignature] | None = None,
+    signatures: Sequence[EdgeSignature | None] | None = None,
 ) -> dict[tuple[object, ...], list[_ModelEdgeProjection]]:
     """Index every model edge by its projected ``geometry_key`` (design §3.3).
 
@@ -741,16 +758,15 @@ def _model_edge_index(
     signature of each edge (:func:`geometry.kernel.edges.annotated_edge_signatures`
     — adjacency + history names), so a dimension authored on a projected edge
     stores a reference that survives an edit which carries the edge elsewhere
-    (QA-DRAWING-DIMS-DURABLE). The stage-1 fields are identical either way.
+    (QA-DRAWING-DIMS-DURABLE). The stage-1 fields are identical either way. A
+    ``None`` entry is an edge that may not be dimensioned (a section shortened it).
     """
     index: dict[tuple[object, ...], list[_ModelEdgeProjection]] = {}
     records = enumerate_edges(shape)
-    if signatures is not None and len(signatures) == len(records):
-        records = [
-            replace(record, signature=signatures[record.index]) for record in records
-        ]
+    given = signatures if signatures and len(signatures) == len(records) else None
     for record in records:
-        projected = _project_model_edge(record, normal, x_dir, y_dir, scale)
+        signature = record.signature if given is None else given[record.index]
+        projected = _project_model_edge(record, normal, x_dir, y_dir, scale, signature)
         if projected is None:
             continue
         key, entry = projected
@@ -776,31 +792,25 @@ def _attach_provenance(
     candidates = index.get(edge.geometry_key())
     if not candidates:
         return edge
-    if len(candidates) == 1:
-        return replace(
-            edge,
-            source_edge=candidates[0].signature,
-            dimensionable=True,
-            start_is_end_a=candidates[0].start_is_end_a,
-        )
     depths = [c.depth for c in candidates]
     target = max(depths) if edge.visible else min(depths)
     front = [c for c in candidates if abs(c.depth - target) <= _DEPTH_TIE_TOL]
-    if len(front) == 1:
-        return replace(
-            edge,
-            source_edge=front[0].signature,
-            dimensionable=True,
-            start_is_end_a=front[0].start_is_end_a,
-        )
-    return edge
+    if len(front) != 1 or front[0].signature is None:
+        return edge
+    return replace(
+        edge,
+        source_edge=front[0].signature,
+        dimensionable=True,
+        start_is_end_a=front[0].start_is_end_a,
+        source_index=front[0].index,
+    )
 
 
 def project_view(
     shape: BodyShape,
     view: ViewDirection,
     scale: float = 1.0,
-    edge_signatures: Sequence[EdgeSignature] | None = None,
+    edge_signatures: Sequence[EdgeSignature | None] | None = None,
 ) -> ViewProjection:
     """Project *shape* to canonically-ordered visible/hidden 2D edges (design §1).
 
@@ -815,7 +825,8 @@ def project_view(
     preserved (a positive scale is monotone on every coordinate).
     *edge_signatures* (aligned with ``shape.edges()``) replaces the bare stage-1
     provenance with the durable pick-side signature; it never changes a projected
-    coordinate or the canonical order.
+    coordinate or the canonical order. A ``None`` entry leaves that edge
+    un-dimensionable.
 
     Returns a :class:`ViewProjection` whose ``edges`` are byte-deterministic across
     a fresh interpreter (§1.4 / RESEARCH §9). Raises :class:`ViewProjectionError`

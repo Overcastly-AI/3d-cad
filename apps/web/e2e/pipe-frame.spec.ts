@@ -240,7 +240,7 @@ test("a two-tube frame from one skeleton follows a head-angle edit", async ({
       timeout: 45_000,
     })
     .toBeCloseTo(-157.253, 1);
-  await page.keyboard.press("0");
+  await page.keyboard.press("Shift+0");
   await page.mouse.move(1500, 950);
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${SCREENSHOT_DIR}/pipe-frame.png` });

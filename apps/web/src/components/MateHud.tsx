@@ -110,6 +110,7 @@ export function MateHud({ submitError, submitting, onCommit }: MateHudProps) {
       <div
         role="status"
         data-testid="mate-hud"
+        data-command-surface=""
         data-mate-tool={tool}
         className="border border-brass bg-anvil px-3 py-2"
       >

@@ -606,9 +606,9 @@ export interface paths {
          * Update Dimension
          * @description Replace a dimension's definition: its tolerance, places, text or placement.
          *
-         *     The whole definition is replaced, so sending back the one it replaced undoes the
-         *     edit. A dimension keeps its type; to measure something else, delete it and add
-         *     another.
+         *     The whole definition is replaced. It keeps its id, view and order, so a move or a
+         *     re-anchor is one undo step; and its type: to measure something else, delete it and
+         *     add another.
          */
         patch: operations["update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch"];
         trace?: never;
@@ -650,6 +650,26 @@ export interface paths {
          * @description File a drawing into a folder, or un-file it (200) — see :func:`move_part`.
          */
         post: operations["move_drawing_api_v1_drawings__drawing_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/{drawing_id}/redo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redo
+         * @description Restore the next history snapshot verbatim; a no-op at the top.
+         */
+        post: operations["redo_api_v1_drawings__drawing_id__redo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -750,6 +770,26 @@ export interface paths {
          *     inches when the document is modelled in them.
          */
         post: operations["create_view_api_v1_drawings__drawing_id__sheets__sheet_id__views_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/{drawing_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo
+         * @description Restore the previous history snapshot verbatim; a no-op at the baseline.
+         */
+        post: operations["undo_api_v1_drawings__drawing_id__undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3818,7 +3858,7 @@ export interface components {
          *     (2·radius) is computed geometry-side.
          */
         DiameterDimensionParams: {
-            /** @description Circular model edge (curve == 'circle') */
+            /** @description Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore) */
             edge: components["schemas"]["EdgeSignature"];
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
@@ -4447,6 +4487,18 @@ export interface components {
          */
         DrawingTreeResponse: {
             /**
+             * Can Redo
+             * @description True when a later history snapshot exists to restore
+             * @default false
+             */
+            can_redo: boolean;
+            /**
+             * Can Undo
+             * @description True when an earlier history snapshot exists to restore
+             * @default false
+             */
+            can_undo: boolean;
+            /**
              * Doc Version
              * @description Echoed OCC token (== drawing.doc_version)
              */
@@ -4457,6 +4509,22 @@ export interface components {
              * @description The drawing's sheets in order_index order, bounded by MAX_DRAWING_SHEETS (work bound, audit H5 — every drawing read serializes the whole tree). documents refuses to persist past the ceiling (`sheet_limit_exceeded` 422), so the bound can never make a stored drawing unreadable.
              */
             sheets: components["schemas"]["SheetContent"][];
+        };
+        /**
+         * DrawingUndoRedoRequest
+         * @description Restore the adjacent drawing history snapshot.
+         *
+         *     Undo/redo ARE document edits: each bumps ``doc_version`` under the same
+         *     guard as every other drawing write (stale → 422 ``stale_drawing_version``),
+         *     and the response is the restored tree with every id preserved verbatim. At
+         *     a boundary the op is a clean no-op: 200 with the current tree.
+         */
+        DrawingUndoRedoRequest: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §2.1)
+             */
+            expected_version: number;
         };
         /**
          * DrawingUpdate
@@ -4512,6 +4580,49 @@ export interface components {
              * @enum {string}
              */
             material: "plywood" | "pvc";
+        };
+        /**
+         * EdgeHolder
+         * @description Which face beside a drawing's edge is meant, where its name does not say.
+         *
+         *     A history name says how a face was made. A hole's place in its feature's list of
+         *     points is a NUMBER in it, and removing or reordering a point renumbers the others,
+         *     so this carries the points' ids beside the name; and what an unnamed copy of a cut
+         *     is a copy of (docs/RESEARCH.md section 33). Only drawings read it: fillets and
+         *     mates resolve by the name.
+         */
+        EdgeHolder: {
+            /**
+             * Face
+             * @description Which of the edge's two faces this describes: its place in `topo_name`, or in this list when the edge has none
+             * @enum {integer}
+             */
+            face: 0 | 1;
+            /**
+             * Hidden
+             * @description For a name that holds a digest of other names: digest of every Hole feature's list of points
+             */
+            hidden?: string | null;
+            /**
+             * Numbering
+             * @description For points saved without ids: digest of how their list was laid out, the same while it only moves as a whole. Null when ids say it all
+             */
+            numbering?: string | null;
+            /**
+             * Points
+             * @description The ids of the Hole points the face's name numbers, in order (`p<n>` for the n-th point of a feature saved without ids)
+             */
+            points?: string[] | null;
+            /**
+             * Radius Mm
+             * @description A cylinder's radius; null for any other face
+             */
+            radius_mm?: number | null;
+            /**
+             * Topo Name
+             * @description What the face is a copy of, when the edge has no `topo_name`
+             */
+            topo_name?: string | null;
         };
         /**
          * EdgeLengthMeasurement
@@ -4638,6 +4749,11 @@ export interface components {
             end_a_topo_name?: string | null;
             /** @description The other endpoint, world mm; the lexicographically LARGER. Equals end_a for a closed edge (a full circle's coincident seam). */
             end_b: components["schemas"]["Vec3"];
+            /**
+             * Holders
+             * @description Set on an edge picked in a drawing: what tells its faces apart from their siblings (empty when their names do). Null on edges picked elsewhere, and on dimensions made before distances were measured in the view plane.
+             */
+            holders?: components["schemas"]["EdgeHolder"][] | null;
             /**
              * Length Mm
              * @description Edge arc length (mm), full precision
@@ -6393,7 +6509,7 @@ export interface components {
              * Extra Positions
              * @description Further drill points on the same face (SolidWorks Hole Wizard positions): world mm, each projected onto the face plane like `position`, each drilled with the same diameter, depth, type and thread. `null`/omitted is a single hole at `position`. Each point is checked on its own: a point off the body is `hole_off_body`
              */
-            extra_positions?: components["schemas"]["Vec3"][] | null;
+            extra_positions?: components["schemas"]["HolePoint"][] | null;
             /** @description Planar face of an earlier body-affecting feature to drill into (the SAME stage-1 signature reference the on_face datum uses) */
             face: components["schemas"]["SubshapeRef"];
             /**
@@ -6407,7 +6523,7 @@ export interface components {
              */
             face_y_mm?: number | null;
             /** @description World-space placement point, projected onto the face plane to fix the drill axis (mm) */
-            position: components["schemas"]["Vec3"];
+            position: components["schemas"]["HolePoint"];
             /**
              * Scope Bodies
              * @description Feature Scope (SolidWorks): further bodies a THROUGH-ALL bore also cuts, each named by its base (body-creating) feature. `null`/omitted cuts only the body that owns `face` (the Fusion 360 / SolidWorks default). The bore cuts each listed body coaxially; a counterbore / countersink recess seats in the owner only. A listed body the bore cannot reach is `hole_off_body`. A BLIND hole keeps its scope (so switching back to through-all restores it) but cuts only its owner: the scope is not read while the depth is blind
@@ -6420,6 +6536,28 @@ export interface components {
              * @description Hole type: a plain bore (`simple`, the default when omitted — slice-1 behaviour) or a bore plus a coaxial counterbore / countersink recess at the face (:data:`HoleType`)
              */
             type?: components["schemas"]["HoleSimple"] | components["schemas"]["HoleCounterbore"] | components["schemas"]["HoleCountersink"];
+        };
+        /**
+         * HolePoint
+         * @description One drill point: a world point (mm) and, once saved, its own id.
+         *
+         *     The id is what a drawing's dimension follows: a point's place in the list changes
+         *     when another is removed, inserted or reordered, its id never does. Omitted from a
+         *     dump while null, so a hole saved before ids keeps its bytes; such a point answers
+         *     to :func:`implied_point_id` until the feature is next saved.
+         */
+        HolePoint: {
+            /**
+             * Id
+             * @description The point's own id, kept while it is moved or the list around it changes. Omit it for a new point: saving fills it in
+             */
+            id?: string | null;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z */
+            z: number;
         };
         /**
          * HoleRef
@@ -14393,9 +14531,50 @@ export interface operations {
             };
         };
     };
-    create_sheet_api_v1_drawings__drawing_id__sheets_post: {
+    redo_api_v1_drawings__drawing_id__redo_post: {
         parameters: {
             query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingUndoRedoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingTreeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sheet_api_v1_drawings__drawing_id__sheets_post: {
+        parameters: {
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: {
                 /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
                 "X-Loft-User"?: string | null;
@@ -14471,7 +14650,10 @@ export interface operations {
     };
     update_sheet_api_v1_drawings__drawing_id__sheets__sheet_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: {
                 /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
                 "X-Loft-User"?: string | null;
@@ -14549,7 +14731,10 @@ export interface operations {
     };
     create_view_api_v1_drawings__drawing_id__sheets__sheet_id__views_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: {
                 /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
                 "X-Loft-User"?: string | null;
@@ -14573,6 +14758,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_api_v1_drawings__drawing_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingUndoRedoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingTreeResponse"];
                 };
             };
             /** @description Validation Error */
@@ -14626,7 +14849,10 @@ export interface operations {
     };
     update_view_api_v1_drawings__drawing_id__views__view_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: {
                 /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
                 "X-Loft-User"?: string | null;

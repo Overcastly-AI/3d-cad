@@ -1,201 +1,223 @@
 /**
- * The part workspace's commands for the command search (benchmark 2026-12,
- * item 14). Pure: `PartPage` hands in the same openers and the same gates its
- * create-shortcut handler and the band use, so the search can never run a verb
- * the band would refuse. Shortcuts are read from the registry, never written
- * here, so each row teaches the key that actually fires.
+ * WHAT THE PART WORKSPACE'S `/` SEARCH RUNS. The rows come from the registry
+ * (`shortcuts/commands.ts`); the verbs and their gates come from the SAME props
+ * the command band is drawn from, so the search cannot offer a verb the band
+ * refuses, or miss one it has: `BAND_COMMANDS` names a command for every verb
+ * the band takes, and a new one without a name does not compile.
  */
-import {
-  CHORD_SAVE_VERSION,
-  KEY_MEASURE,
-  KEY_PARAMETERS,
-  KEY_SHORTCUT_SHEET,
-  PART_CREATE_SHORTCUTS,
-  type PartVerbId,
-} from "../../shortcuts/registry";
+import type { FeatureResponse } from "../../api/parts";
+import type { PluginManifest } from "../../api/plugins";
+import type { CreateStripProps } from "../../components/CreateStrip";
+import { buildTools } from "../../features/customFeature";
+import { useExportRequestStore } from "../../features/exportAction";
+import { pickStepFile } from "../../lib/pickFile";
 import type { CommandEntry } from "../../shortcuts/commandSearch";
 import {
-  PROJECTION_SHORTCUT,
-  VIEW_SHORTCUTS,
-} from "../../viewport/viewCommands";
+  commandEntries,
+  exportActions,
+  PART_COMMANDS,
+  viewActions,
+  type CommandAction,
+  type PartCommandId,
+} from "../../shortcuts/commands";
+import { useShortcutSheetStore } from "../../shortcuts/sheetStore";
 
-type ViewKind = (typeof VIEW_SHORTCUTS)[string];
+type BandVerb = Exclude<
+  Extract<keyof CreateStripProps, `on${string}`>,
+  // The open command's own buttons, and the scope chip's clear.
+  "onCommandOk" | "onCommandCancel" | "onClearScope"
+>;
 
-export interface PartCommandInput {
-  hasBody: boolean;
-  hasSolvedSketch: boolean;
-  canSweep: boolean;
-  canLoft: boolean;
-  bodyCount: number;
-  /** The Rib command (RIB-WEB), a menu verb with no letter of its own. */
-  rib?: { ready: boolean; run: () => void };
-  openers: Partial<Record<PartVerbId, () => void>>;
-  measure: () => void;
-  /** Toggle the section view (benchmark 2026-12, item 11). */
-  section?: () => void;
-  /** Open the Appearance panel. */
-  appearance?: () => void;
-  parameters: () => void;
+/** The command each of the band's verbs is. */
+export const BAND_COMMANDS: Record<BandVerb, PartCommandId> = {
+  onUndo: "undo",
+  onRedo: "redo",
+  onNewSketch: "sketch",
+  onImportStep: "import-step",
+  onNewDatum: "plane",
+  onNewPlaneAlongPath: "plane-along-path",
+  onNewExtrude: "extrude",
+  onNewRevolve: "revolve",
+  onNewSweep: "sweep",
+  onNewPipe: "pipe",
+  onNewRib: "rib",
+  onNewSketch3D: "sketch-3d",
+  onNewLoft: "loft",
+  onFillet: "fillet",
+  onChamfer: "chamfer",
+  onPattern: "pattern",
+  onShell: "shell",
+  onDraft: "draft",
+  onHole: "hole",
+  onMirror: "mirror",
+  onNewBaseFlange: "base-flange",
+  onNewEdgeFlange: "edge-flange",
+  onNewHem: "hem",
+  onNewCornerRelief: "corner-relief",
+  onFlatPattern: "flat-pattern",
+  onExportFlatDxf: "flat-dxf",
+  onCombine: "combine",
+  onToggleParameters: "parameters",
+  onToggleCutList: "cut-list",
+  onOpenDrawing: "drawing",
+  onToggleMeasure: "measure",
+  onToggleSection: "section",
+  onToggleAppearance: "appearance",
+  onExport: "export-step",
+};
+
+/** The verbs that live outside the band: the tree's, and the File menu's. */
+export interface PartSearchExtras {
+  /** The feature selected in the tree or the timeline, or null. */
+  selected: FeatureResponse | null;
+  editFeature: (feature: FeatureResponse) => void;
+  renameFeature: (feature: FeatureResponse) => void;
+  suppressFeature: (feature: FeatureResponse) => void;
+  deleteFeature: (feature: FeatureResponse) => void;
   saveVersion: () => void;
-  view: (kind: ViewKind) => void;
-  toggleProjection: () => void;
-  shortcutSheet: () => void;
+  plugins?: readonly PluginManifest[] | undefined;
+  openPlugin?: ((manifest: PluginManifest) => void) | undefined;
 }
 
-/** Other words an engineer types for a verb (SolidWorks' and Onshape's names). */
-const KEYWORDS: Partial<Record<PartVerbId, readonly string[]>> = {
-  extrude: ["pad", "pocket", "boss", "cut"],
-  revolve: ["turn", "lathe"],
-  fillet: ["round"],
-  pattern: ["array", "circular", "linear"],
-  hole: ["drill", "counterbore", "countersink"],
-  shell: ["hollow"],
-  draft: ["taper"],
-  combine: ["boolean", "union", "join", "subtract"],
-  sketch: ["draw", "profile"],
-};
-
-const VIEW_LABEL: Record<ViewKind, string> = {
-  front: "Front view",
-  top: "Top view",
-  right: "Right view",
-  iso: "Isometric view",
-  fit: "Fit to the model",
-  home: "Home view",
-};
-
-export function partCommands(input: PartCommandInput): CommandEntry[] {
-  const gate: Record<string, string | null> = {
-    sketch: null,
-    extrude: input.hasSolvedSketch ? null : "needs a solved sketch",
-    revolve: input.hasSolvedSketch ? null : "needs a solved sketch",
-    sweep: input.canSweep ? null : "needs a profile and a path",
-    loft: input.canLoft ? null : "needs two profiles",
+export function partCommands(
+  strip: CreateStripProps,
+  extras: PartSearchExtras,
+): CommandEntry[] {
+  const act = (
+    run: (() => void) | undefined,
+    ready = true,
+    needs = "",
+  ): CommandAction | undefined =>
+    run === undefined
+      ? undefined
+      : {
+          run,
+          unavailable: !strip.treeReady
+            ? "loading the part"
+            : ready
+              ? null
+              : needs,
+        };
+  const body = strip.canModify === true;
+  const onFeature = (run: (feature: FeatureResponse) => void) => {
+    const { selected } = extras;
+    return act(
+      () => selected !== null && run(selected),
+      selected !== null,
+      "select a feature first",
+    );
   };
-  const verbs: CommandEntry[] = PART_CREATE_SHORTCUTS.flatMap((entry) => {
-    const open = input.openers[entry.id];
-    if (open === undefined) return [];
-    const unavailable =
-      entry.id in gate
-        ? (gate[entry.id] ?? null)
-        : input.hasBody
-          ? null
-          : "needs a body";
-    return [
-      {
-        id: entry.id,
-        label: entry.action,
-        group: "Model",
-        keys: entry.keys,
-        ...(KEYWORDS[entry.id] ? { keywords: KEYWORDS[entry.id] } : {}),
-        unavailable,
-        run: open,
-      },
-    ];
-  });
-  const combine = input.openers.combine;
-  if (combine !== undefined) {
-    verbs.push({
-      id: "combine",
-      label: "Combine",
-      group: "Model",
-      keywords: KEYWORDS.combine,
-      unavailable: input.bodyCount >= 2 ? null : "needs two bodies",
-      run: combine,
-    });
-  }
-  if (input.rib !== undefined) {
-    verbs.push({
-      id: "rib",
-      label: "Rib",
-      group: "Model",
-      keywords: ["web", "gusset", "stiffener", "thin wall"],
-      unavailable: input.rib.ready ? null : "needs a body and an open sketch",
-      run: input.rib.run,
-    });
-  }
-  const views: CommandEntry[] = Object.entries(VIEW_SHORTCUTS).map(
-    ([key, kind]) => ({
-      id: `view-${kind}`,
-      label: VIEW_LABEL[kind],
-      group: "View",
-      keys: key,
-      keywords: ["camera", "orient"],
-      unavailable: null,
-      run: () => input.view(kind),
-    }),
-  );
-  views.push({
-    id: "view-projection",
-    label: "Perspective or orthographic",
-    group: "View",
-    keys: PROJECTION_SHORTCUT,
-    keywords: ["projection", "camera"],
-    unavailable: null,
-    run: input.toggleProjection,
-  });
+  const { onImportStep } = strip;
+  const step = strip.historyHold ?? null;
+
+  const actions: Partial<Record<PartCommandId, CommandAction | undefined>> = {
+    sketch: act(strip.onNewSketch),
+    "sketch-3d": act(strip.onNewSketch3D),
+    plane: act(strip.onNewDatum),
+    "plane-along-path": act(
+      strip.onNewPlaneAlongPath,
+      strip.canPipe,
+      "needs a sketch curve or an edge",
+    ),
+    extrude: act(strip.onNewExtrude, strip.canExtrude, "needs a solved sketch"),
+    revolve: act(strip.onNewRevolve, strip.canRevolve, "needs a solved sketch"),
+    sweep: act(strip.onNewSweep, strip.canSweep, "needs a profile and a path"),
+    pipe: act(strip.onNewPipe, strip.canPipe, "needs a path sketch"),
+    loft: act(strip.onNewLoft, strip.canLoft, "needs two profiles"),
+    rib: act(strip.onNewRib, strip.canRib, "needs a body and an open sketch"),
+    hole: act(strip.onHole, body, "needs a body"),
+    fillet: act(strip.onFillet, body, "needs a body"),
+    chamfer: act(strip.onChamfer, body, "needs a body"),
+    shell: act(strip.onShell, body, "needs a body"),
+    draft: act(strip.onDraft, body, "needs a body"),
+    pattern: act(strip.onPattern, body, "needs a body"),
+    mirror: act(strip.onMirror, body, "needs a body"),
+    combine: act(strip.onCombine, strip.canCombine, "needs two bodies"),
+    parameters: act(strip.onToggleParameters),
+    "base-flange": act(
+      strip.onNewBaseFlange,
+      strip.canBaseFlange,
+      "needs a solved sketch",
+    ),
+    "edge-flange": act(
+      strip.onNewEdgeFlange,
+      strip.canEdgeFlange,
+      "needs a base flange",
+    ),
+    hem: act(strip.onNewHem, strip.canHem, "needs a base flange"),
+    "corner-relief": act(
+      strip.onNewCornerRelief,
+      strip.canCornerRelief,
+      "needs two edge flanges that meet",
+    ),
+    "flat-pattern": act(
+      strip.onFlatPattern,
+      strip.canFlatPattern === true && strip.flatteningPattern !== true,
+      strip.flatteningPattern === true ? "working…" : "needs a base flange",
+    ),
+    "flat-dxf": act(
+      strip.onExportFlatDxf,
+      strip.canFlatPattern === true && strip.exportingFlatDxf !== true,
+      strip.exportingFlatDxf === true ? "writing…" : "needs a base flange",
+    ),
+    measure: act(strip.onToggleMeasure, strip.canMeasure, "needs a body"),
+    section: act(strip.onToggleSection, strip.canMeasure, "needs a body"),
+    appearance: act(strip.onToggleAppearance, strip.canMeasure, "needs a body"),
+    "cut-list": act(strip.onToggleCutList),
+    drawing: act(
+      strip.onOpenDrawing,
+      strip.drawingBusy !== true,
+      "creating the sheet…",
+    ),
+    "import-step": act(
+      onImportStep === undefined ? undefined : () => pickStepFile(onImportStep),
+      strip.canImportStep === true && strip.importingStep !== true,
+      strip.importingStep === true
+        ? "importing…"
+        : "the part already has a body",
+    ),
+    ...(strip.onExport === undefined
+      ? {}
+      : exportActions(
+          strip.exportDisabledReason ?? null,
+          useExportRequestStore.getState().ask,
+        )),
+    "edit-feature": onFeature(extras.editFeature),
+    "rename-feature": onFeature(extras.renameFeature),
+    "suppress-feature": onFeature(extras.suppressFeature),
+    "delete-feature": onFeature(extras.deleteFeature),
+    undo: act(
+      strip.onUndo,
+      strip.canUndo === true && step === null,
+      "nothing to undo",
+    ),
+    redo: act(
+      strip.onRedo,
+      strip.canRedo === true && step === null,
+      "nothing to redo",
+    ),
+    "save-version": { run: extras.saveVersion },
+    ...viewActions(),
+    shortcuts: { run: () => useShortcutSheetStore.getState().setOpen(true) },
+  };
   return [
-    ...verbs,
-    {
-      id: "measure",
-      label: "Measure",
-      group: "Inspect",
-      keys: KEY_MEASURE.toUpperCase(),
-      keywords: ["distance", "dimension"],
-      unavailable: null,
-      run: input.measure,
-    },
-    ...(input.section === undefined
-      ? []
-      : [
-          {
-            id: "section",
-            label: "Section view",
-            group: "Inspect",
-            keywords: ["section analysis", "cut", "clip", "cross section"],
-            unavailable: input.hasBody ? null : "needs a body",
-            run: input.section,
-          },
-        ]),
-    ...(input.appearance === undefined
-      ? []
-      : [
-          {
-            id: "appearance",
-            label: "Appearance",
-            group: "Inspect",
-            keywords: ["colour", "color", "finish", "paint", "material look"],
-            unavailable: input.hasBody ? null : "needs a body",
-            run: input.appearance,
-          },
-        ]),
-    {
-      id: "parameters",
-      label: "Parameters",
-      group: "Inspect",
-      keys: KEY_PARAMETERS,
-      keywords: ["variables", "equations"],
-      unavailable: null,
-      run: input.parameters,
-    },
-    {
-      id: "save-version",
-      label: "Save a version",
-      group: "File",
-      keys: CHORD_SAVE_VERSION,
-      keywords: ["milestone", "history"],
-      unavailable: null,
-      run: input.saveVersion,
-    },
-    ...views,
-    {
-      id: "shortcuts",
-      label: "Keyboard shortcuts",
-      group: "Help",
-      keys: KEY_SHORTCUT_SHEET,
-      keywords: ["keys", "help", "bindings"],
-      unavailable: null,
-      run: input.shortcutSheet,
-    },
+    ...commandEntries(PART_COMMANDS, actions),
+    ...pluginCommands(strip.treeReady, extras),
   ];
+}
+
+/** The installed plugins, by the title and the words of their own manifest. */
+function pluginCommands(
+  treeReady: boolean,
+  { plugins, openPlugin }: PartSearchExtras,
+): CommandEntry[] {
+  if (openPlugin === undefined) return [];
+  return buildTools(plugins).map((manifest) => ({
+    id: `plugin-${manifest.id}`,
+    label: manifest.title,
+    group: "Build",
+    keywords: [manifest.description, "plugin", "custom feature"],
+    unavailable: treeReady ? null : "loading the part",
+    run: () => openPlugin(manifest),
+  }));
 }

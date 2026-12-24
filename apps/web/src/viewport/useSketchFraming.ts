@@ -22,10 +22,9 @@ import { Box3 } from "three";
 
 import { useGlobalKeys } from "../lib/modalGate";
 import { resolveSpecBasis } from "../sketch/plane";
-import { zeroStartsAValue } from "../sketch/pointEntry";
 import { useSketchStore } from "../sketch/store";
 import { sketchIsDrawn, usePartViewStore } from "./partView";
-import { VIEW_SHORTCUTS } from "./viewCommands";
+import { viewChordOf, VIEW_SHORTCUTS } from "./viewCommands";
 import {
   type SketchFitLayer,
   sketchLayersBox,
@@ -95,29 +94,21 @@ export const FIT_KEY: string | null =
   null;
 
 /**
- * `0` = Fit while drawing (F-11) — the part rail's key, armed while the rail
- * itself is not (`useViewHotkeys` stands down with `viewNav`, and the named
- * snaps it carries must: they would turn the view off the plane).
- *
- * YIELDS TO A VALUE BEING TYPED. `0` is a digit — "100", "0.5", "0 Tab 25" —
- * so whenever one may start (`zeroStartsAValue`: a draw tool armed, a size,
- * coordinate or dimension cell open or mounting) the key is the value's, read
- * LIVE from the store: FLOW-A1's draft is set inside the pointer handler, a
- * render before anything React could tell this listener.
+ * Fit while drawing (F-11) — the part rail's key, armed while the rail itself
+ * is not (`useViewHotkeys` stands down with `viewNav`, and the named snaps it
+ * carries must: they would turn the view off the plane). A chord that is part
+ * of a value being typed stays the value's (`viewChordOf`).
  */
 export function useSketchFitHotkey(onFit: (() => void) | null): void {
   useGlobalKeys(
     "sketch fit",
     onFit !== null && FIT_KEY !== null
       ? (event: KeyboardEvent) => {
-          if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
-            return;
-          if (event.key !== FIT_KEY) return;
-          // A digit being TYPED (a size, or a coordinate, G2) is not a Fit.
-          if (zeroStartsAValue(useSketchStore.getState())) return;
+          if (viewChordOf(event) !== FIT_KEY) return;
           event.preventDefault();
           onFit();
         }
       : null,
+    { whileTyping: true },
   );
 }

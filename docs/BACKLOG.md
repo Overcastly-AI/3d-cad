@@ -453,6 +453,14 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAWING-CLEVIS-COUNT: a clevis pin bore through two ears (one axis, open air between) reads as one hole, which matches one drill pass; two separately drilled coaxial holes in the ears would read the same.
 - DRAWING-CALLOUT-MISALIGNED: two walls drilled 0.005 mm out of line read "2X Ø6 THRU" (each wall is its own hole through open air), where one drill pass reads "Ø6 THRU"; more than 0.01 mm out is refused.
 - DRAWING-CALLOUT-HALF-ARC: a hole made by a plain cut (no Hole feature) and later cut back to one arc of half a turn or less is not counted; on the solid it cannot be told from a half-round notch. Hole features are known by name and refuse.
+- HOLE-POINT-NAMES: a Hole feature's points now have ids and drawings follow them, but its face names still count (`hole:<n>`), so a fillet or mate on a hole's face follows the renumbered neighbour after a point is removed.
+- HOLE-POINT-IDS-IMPORT: `.loft` import does not repair duplicate hole ids in a hand-edited file until the hole is next saved; and a script that sends no ids, drops the first hole and adds one a pitch past the end reads as the row moving.
+- SKETCH-ID-REUSE: a sketch reopened after its newest circle was deleted gives that id to the next curve drawn, so a drawing's dimension on the deleted circle moves to the new one (`nextIdIndexAfter`); never reuse an id.
+- DRAWING-ASM-DIM-UI: assembly views print dimensions that come through the API, but the web cannot pick edges on them yet.
+- DRAWING-SECTION-DIA-PLACE: a diameter picked on a sectioned bore's wall is placed at once, without the ghost to position it; it can be dragged afterwards.
+- DRAWING-SECTION-CENTRES: hole centres cannot be picked on a section view (no centre marks there); dimension to the walls instead.
+- DRAWING-SHORTENED-EDGE: a model edge the section plane shortened, or that is partly hidden, cannot be dimensioned on that view.
+- DRAWING-DXF-VALUE-LINE: in a DXF, a callout's value can still sit on its own leader line (text blanking is viewer-dependent there).
 - SECTION-LINE-BOUNDS: a cut-line section's end points have no magnitude bound on the wire, so a far-off line from a script is accepted (it is redrawn across the view, but the plane offset is unchecked).
 - DRAFTER-STACK-ORDER: stacked linears take lanes in authoring order, not shortest-inside as drafters stack them.
 - NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.
@@ -623,7 +631,6 @@ One line each. The founder triages weekly; most are closed without work.
 - APEX-BUTTONS: Extrude and Revolve enable with only an apex (point-only) sketch present; clicking does nothing.
 - APEX-SWEEP-PATH: `defaultSweepPathId` and the sweep path picker still offer apex sketches (the kernel refuses with a typed `PathEmptyError`).
 - APEX-OTHER-LISTS: the BaseFlange editor and the revolve axis map still list apex sketches (typed kernel refusal, no crash).
-- ZERO-MID-DRAG: with a draw tool armed but no typed point open (rect mid-drag), `0` is neither Fit nor a digit.
 - LOFT-IMPORT-TWIST: a crafted `.loft` can still import a NEW twisted extrude; the import skips the `extrude_twist_deprecated` check by design, so legacy files keep loading.
 - BACKFILL-GIVEUP-ACTIVE: an actively editing user can stale three backfill runs and give the part up; unnamed picks then wait for a `--part` sweep.
 - BACKFILL-JOURNAL-TRIGGER: the `gave_up` journal row stores the reason in `trigger` (elsewhere open/sweep); give it its own column.
@@ -787,7 +794,6 @@ One line each. The founder triages weekly; most are closed without work.
 - SPLIT-SKETCHSCENE (was a Next item): `SketchScene.tsx` is 2,182 lines (the draw boxes moved out); split into modules and hooks with no behaviour change when it next blocks work.
 - SPLIT-WIRE-FEATURES (was a Next item): `loft_wire/features.py` is 4,419 lines; one module per family, re-exported, `just gen-verify` zero diff.
 - Sweep self-check (`BRepAlgoAPI_Check`, SWEEP-CLOSED-PATH review): costs 0.8 s of the moto frame's 5.7 s rebuild (0.30 s + 0.51 s on its two rail sweeps); 0.5-28 ms on the other sweep goldens.
-- Sketcher: `0` is a view shortcut, so a typed coordinate cannot start with 0 (`OPENS_A_COORDINATE` is `[1-9.-]`); a centre at x = 0 must be clicked or typed as `-0`.
 - PROPOSAL-REFIT-AFTER-ORBIT (CRAFT-12 review): if the modeler orbited before the proposal appeared, a later layout change does not re-check the proposal against the narrower rect; the chrome event should set `refitDue` itself.
 - PROPOSAL-FIT-DOUBLE-MOVE: Fit while an overrunning proposal is live frames the body, then eases out to the proposal (two moves).
 - CRAFT12-NEGATIVE-SETTLE: preview-overrun.spec.ts:281's negative case still settles with waitForCameraRest; use waitForCameraStill.
@@ -817,7 +823,6 @@ One line each. The founder triages weekly; most are closed without work.
 - JOINT-RESOLVE-PROVENANCE: assembly mates don't report when a reference was re-found by a fallback tier (features do).
 - DRAWING-NOTICE-RACE (export-warning review): a drawing's server compose and `/extents` are two solves, so a part edit landing between them can leave the Partial notice and the sheet out of step.
 - DRAWBOX-W-ONLY (draw-box review): typing only W before the pointer moves makes a zero-height rectangle that is silently not placed and the box clears.
-- DRAWBOX-CLICK-DROPS: a click instead of Enter mid-drag drops the typed value; Fusion keeps it.
 - DRAWBOX-STALE-TEXT: a cancelled drag restarted at the same first point shows the old typed text.
 - JOINT-SPLIT-CROSS (strict-name re-review): a hole moved across a slot onto the other piece of a split face comes back unresolved rather than followed (loud, not a wrong pick).
 - DRAWING-TIER1-SWAP (drawings re-review): drawing anchor tier 1 has no name check, so if a dimensioned hole moves and another hole now sits exactly where it was, the dimension lands on the new hole (value at that spot is correct; Fusion would follow the original). Pre-existing.
@@ -980,7 +985,6 @@ One line each. The founder triages weekly; most are closed without work.
 - PICK-FILTER-BODIES: the selection filter offers only what the armed pick accepts, so Bodies never shows yet; a fillet that takes a whole body's edges would be its first user. Vertices have no key because V is body visibility.
 - PICK-TOOLS-SCOPE: Select Other and box select are wired for edge picks (fillet, chamfer, edge flange, hem); face picks (shell, draft, sketch plane), hole points and measure have the filter or the mark fade only.
 - SELECT-OTHER-UNIT: Select Other rows name edge lengths in mm whatever the document unit.
-- ASSEMBLY-EDGE-INK: assembly instances still draw 1 px GL edges; `EdgeInk` is ready for `InstanceMesh`.
 - PICK-DRAG-RELEASE: an orbit drag that starts and ends on the model can pick an edge on release, because r3f clicks have no travel check (Alt-drags now do it too).
 - PICK-BOX-GAPS: a box samples at most 64 points per edge span, so an edge seen only through a gap narrower than about 23 px on a 1500 px span can be missed; an edge with a vertex behind the camera is skipped entirely.
 - PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a cancelled pen press can still open Select Other.
@@ -1000,8 +1004,14 @@ One line each. The founder triages weekly; most are closed without work.
 - PREVIEW-SECTION-PICK: with a section on, a click on material a fillet preview adds passes through to what is behind it, since picks follow the body before the fillet (`ModelMesh.tsx`).
 - REQUEST-ID-500: an unhandled 500 carries the request id in its body but not in the `X-Request-ID` header (`py_kit/app.py`).
 - RIB-LINE-CONTACT-COUNT: `rib_line_contact` counts edges, so it can refuse a good rib when the body already has a line contact and the rib covers part of it; compare contact length instead (`kernel/rib.py`).
-- RIB-SHORT-ARM-TIP: a web line drawn short of another web, whose line would meet it within one thickness of that web's tip, runs on partly past the tip to the next wall (7 of 850 random layouts, undrafted too); drawn onto the web it is right.
 - RIB-V-TIP: a one-sided V whose tip is on a wall with its thickness inside shows a corner of thickness x cos(apex) past the other leg, and is refused at 90 degrees or wider.
+- RIB-LEG-ALONG-WALL: two joined web lines whose corner is on or in a thin divider, one of them within about 3 degrees of it and wider than the metal left behind it, build a strip behind the divider (7 to 105 mm^2) or are refused; drafted or not.
+- RIB-SHALLOW-LANDING: a web line that crosses another within about 5 degrees and ends just past it loses the sliver of its drawn end beyond that web (5 mm^2 in one of 163 layouts).
+- RIB-CROWDED-ENDS: where three or more web ends come within two thicknesses of one place, about 5% of random layouts keep a small hole between them (under 3 mm^2) or a thin wall beside another, and 5 to 20% are refused in words; all as before the tip rule.
+- RIB-DRAFT-ORDER: where three or four drafted web ends crowd one place, the order of drawing can still change the foot slightly (33 mm^3 of 13 478) or get the web refused (`rib_opening`), in 2 of 360 clusters; older than the tip rule, and not seen undrafted.
+- RIB-JOG-NAMES: the end faces of a jog between two webs set off sideways, and some of the floor's pieces beside a web, have no face name.
+- RIB-THIN-NECK: two webs that face each other set off sideways by about 0.97 of their thickness are joined by a very thin neck.
+- RIB-FLOOR-REPICK: a later sketch on a piece of the floor beside a web that changed shape can need picking again (`subshape_ambiguous`).
 - SHELL-OPEN-LOOP: the 120x80 enclosure's volume moves through STEP, and it starts before Shell: drafted and corner-filleted it holds, the R3 foot fillet moves it by 0.75 mm^3, and shelled it moves by 0.28 (6e-6). Shell also leaves the floor's edges overlapping by 0.00076 mm at the corners. The boolean guard allows for that (`properties.common_volumes`); the reported volume does not.
 - RIB-NARROW-BOSS: a web ending on a boss narrower than itself is refused, while one ending short of it runs round it to the wall (`kernel/web_walls.py`).
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.
@@ -1016,8 +1026,20 @@ One line each. The founder triages weekly; most are closed without work.
 - SKETCH-OVERDEFINE-LARGE: in a sketch of 50 or more entities, a conflict is named only when its dimensions sit within about 48 entities of the one added; a longer closed chain gets the general message.
 - SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric on one line, where one repeats the other, is not reported as over-defined.
 - SKETCH-LARGE-SOLVE: a 600-line fully dimensioned sketch takes about 86 s to rebuild on a busy machine, nearly all of it the solve; the gateway gives up at 90 s.
+- OVERDEFINE-CARD-GAPS: the over-defined card can miss or misfire: an inch
+  part with `W + 1` typed never gets it (a failed solve never settles); opening
+  sketch B straight from A keeps A's finding (reset on a `featureId` change, not
+  on `bind`); redo of an undone conflict shows neither card nor flags.
+- DIM-REFUSED-LABEL: a dimension formula the server refuses (an angle of 180 or
+  more, a driven dimension sharing a parameter's name) still shows the browser's
+  value beside the error; apply both rules in `sketch/liveReadouts.ts`.
 - DRAW-VIEW-HOME: a hand-placed view stopped by a smaller sheet's border does not return to its exact place on the larger sheet; notes and dimension texts do.
 - DRAW-FIT-UNASKED: the drawing page asks for Fit offers on every version of a sheet with an issue; on a large assembly, ask only when Fit is opened.
+- SEARCH-DRAWING: the `/` command search works in the part, sketch and assembly workspaces but not on the drawing page yet.
+- ASM-MANY-COPIES: an assembly of 490 copies still draws every component, ground shadow and edge set one by one; instancing them would cut the frame further (about 1,500 draws now).
+- MIRROR-GHOST: Mirror shows no ghost of the features it will reflect; `FeatureGhosts` can draw one with a reflected placement.
+- MARK-YIELD-TOUCH: a touch move skips `updateYield` (`pickMarkLayer.tsx`), so a mark that yielded to a mouse keeps yielding to a finger until the next mouse move.
+- PATTERN-GHOST-EMPTY: a pattern previews no ghost, and says nothing, when a scoped feature has no faces left on the body or the overlay request failed (`PatternPreviewLayer.tsx`).
 - SHELL-SEALED-BYTES: a Shell with no opened face is not byte-reproducible on some bodies: the same sound tree, built twice, differs in the last digits of volume and in the mesh and STEP bytes (seeds 100 and 111 of `test_failed_feature_dependents.py`; older than RESEARCH §38).
 - After a failed body feature in a part of several bodies, a cut of "all" bodies leaves the active body in doubt, so later joins, cuts and shells wait until a feature picks its body.
 - Cut-list and materials CSV files carry no `X-Loft-Incomplete`: the body measurement they come from does not report failed features.

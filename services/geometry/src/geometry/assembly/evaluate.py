@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -73,6 +73,7 @@ from loft_wire.component_patterns import (
     PatternCountsResult,
 )
 from loft_wire.features import (
+    EvaluatedFeatureInput,
     EvaluateTreeRequest,
     EvaluateTreeResult,
     FeatureError,
@@ -167,12 +168,28 @@ class _PartResult:
     evaluation: TreeEvaluation | None = None
     #: Set when the body lacks some of the part's features, which failed.
     incomplete: FeatureError | None = None
+    #: The feature tree it was evaluated from.
+    features: Sequence[EvaluatedFeatureInput] = ()
+    #: The part this is the derived opposite hand of.
+    twin_of: _PartResult | None = None
 
     def face_names(self) -> list[str | None] | None:
         """The body's history-based face names (aligned with ``body.faces()``),
         which let a mate follow a face or hole a part edit moved; ``None``
         without an evaluation."""
         return None if self.evaluation is None else self.evaluation.face_names()
+
+    def described_face_names(self) -> list[str | None]:
+        """What a drawing's reference calls each face: its name, or what it is a copy
+        of (an opposite-hand part's faces are copies of the part's). Never a mate's."""
+        source = self if self.twin_of is None else self.twin_of
+        if source.evaluation is None:
+            return []
+        return source.evaluation.described_face_names()
+
+    def tree(self) -> Sequence[EvaluatedFeatureInput]:
+        """The features its faces are named after."""
+        return self.features if self.twin_of is None else self.twin_of.features
 
 
 def _part_no_body_error(result: EvaluateTreeResult) -> FeatureError:
@@ -278,6 +295,7 @@ def _evaluate_unique_parts(
             incomplete=None
             if error is not None
             else incomplete_part(evaluation.result),
+            features=tree_request.features,
         )
     return cache
 
@@ -1001,6 +1019,7 @@ def _opposite_part(
         ),
         error=None,
         incomplete=source.incomplete,
+        twin_of=source,
     )
 
 

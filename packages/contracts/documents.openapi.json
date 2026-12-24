@@ -3057,7 +3057,7 @@
         "properties": {
           "edge": {
             "$ref": "#/components/schemas/EdgeSignature",
-            "description": "Circular model edge (curve == 'circle')"
+            "description": "Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore)"
           },
           "placement": {
             "$ref": "#/components/schemas/DimensionPlacement",
@@ -4017,6 +4017,18 @@
       "DrawingTreeResponse": {
         "description": "A drawing plus its full sheet \u2192 view/dimension/annotation tree + OCC token.\n\nThe read model a client renders (design \u00a72.2): the drawing header, its sheets\nin ``order_index`` order (each with its views/dimensions/annotations in\n``order_index`` order), and the ``doc_version`` the client echoes as its next\n``expected_version``.",
         "properties": {
+          "can_redo": {
+            "default": false,
+            "description": "True when a later history snapshot exists to restore",
+            "title": "Can Redo",
+            "type": "boolean"
+          },
+          "can_undo": {
+            "default": false,
+            "description": "True when an earlier history snapshot exists to restore",
+            "title": "Can Undo",
+            "type": "boolean"
+          },
           "doc_version": {
             "description": "Echoed OCC token (== drawing.doc_version)",
             "title": "Doc Version",
@@ -4041,6 +4053,22 @@
           "sheets"
         ],
         "title": "DrawingTreeResponse",
+        "type": "object"
+      },
+      "DrawingUndoRedoRequest": {
+        "description": "Restore the adjacent drawing history snapshot.\n\nUndo/redo ARE document edits: each bumps ``doc_version`` under the same\nguard as every other drawing write (stale \u2192 422 ``stale_drawing_version``),\nand the response is the restored tree with every id preserved verbatim. At\na boundary the op is a clean no-op: 200 with the current tree.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a72.1)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "DrawingUndoRedoRequest",
         "type": "object"
       },
       "DrawingUpdate": {
@@ -4117,6 +4145,91 @@
           "material"
         ],
         "title": "EdgeBanding",
+        "type": "object"
+      },
+      "EdgeHolder": {
+        "description": "Which face beside a drawing's edge is meant, where its name does not say.\n\nA history name says how a face was made. A hole's place in its feature's list of\npoints is a NUMBER in it, and removing or reordering a point renumbers the others,\nso this carries the points' ids beside the name; and what an unnamed copy of a cut\nis a copy of (docs/RESEARCH.md section 33). Only drawings read it: fillets and\nmates resolve by the name.",
+        "properties": {
+          "face": {
+            "description": "Which of the edge's two faces this describes: its place in `topo_name`, or in this list when the edge has none",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Face",
+            "type": "integer"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a name that holds a digest of other names: digest of every Hole feature's list of points",
+            "title": "Hidden"
+          },
+          "numbering": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For points saved without ids: digest of how their list was laid out, the same while it only moves as a whole. Null when ids say it all",
+            "title": "Numbering"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ids of the Hole points the face's name numbers, in order (`p<n>` for the n-th point of a feature saved without ids)",
+            "title": "Points"
+          },
+          "radius_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cylinder's radius; null for any other face",
+            "title": "Radius Mm"
+          },
+          "topo_name": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the face is a copy of, when the edge has no `topo_name`",
+            "title": "Topo Name"
+          }
+        },
+        "required": [
+          "face"
+        ],
+        "title": "EdgeHolder",
         "type": "object"
       },
       "EdgeLengthMeasurement": {
@@ -4234,6 +4347,22 @@
           "end_b": {
             "$ref": "#/components/schemas/Vec3",
             "description": "The other endpoint, world mm; the lexicographically LARGER. Equals end_a for a closed edge (a full circle's coincident seam)."
+          },
+          "holders": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EdgeHolder"
+                },
+                "maxItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on an edge picked in a drawing: what tells its faces apart from their siblings (empty when their names do). Null on edges picked elsewhere, and on dimensions made before distances were measured in the view plane.",
+            "title": "Holders"
           },
           "length_mm": {
             "description": "Edge arc length (mm), full precision",
@@ -7602,7 +7731,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/Vec3"
+                  "$ref": "#/components/schemas/HolePoint"
                 },
                 "maxItems": 63,
                 "type": "array"
@@ -7643,7 +7772,7 @@
             "title": "Face Y Mm"
           },
           "position": {
-            "$ref": "#/components/schemas/Vec3",
+            "$ref": "#/components/schemas/HolePoint",
             "description": "World-space placement point, projected onto the face plane to fix the drill axis (mm)"
           },
           "scope_bodies": {
@@ -7703,6 +7832,43 @@
           "depth"
         ],
         "title": "HoleParamsV1",
+        "type": "object"
+      },
+      "HolePoint": {
+        "description": "One drill point: a world point (mm) and, once saved, its own id.\n\nThe id is what a drawing's dimension follows: a point's place in the list changes\nwhen another is removed, inserted or reordered, its id never does. Omitted from a\ndump while null, so a hole saved before ids keeps its bytes; such a point answers\nto :func:`implied_point_id` until the feature is next saved.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The point's own id, kept while it is moved or the list around it changes. Omit it for a new point: saving fills it in",
+            "title": "Id"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "HolePoint",
         "type": "object"
       },
       "HoleRef": {
@@ -21252,7 +21418,7 @@
         ]
       },
       "patch": {
-        "description": "Replace a dimension's definition: its tolerance, places, text or placement.\n\nThe whole definition is replaced, so sending back the one it replaced undoes the\nedit. A dimension keeps its type; to measure something else, delete it and add\nanother.",
+        "description": "Replace a dimension's definition: its tolerance, places, text or placement.\n\nThe whole definition is replaced. It keeps its id, view and order, so a move or a\nre-anchor is one undo step; and its type: to measure something else, delete it and\nadd another.",
         "operationId": "update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch",
         "parameters": [
           {
@@ -21466,6 +21632,78 @@
         ]
       }
     },
+    "/api/v1/drawings/{drawing_id}/redo": {
+      "post": {
+        "description": "Restore the next history snapshot verbatim; a no-op at the top.",
+        "operationId": "redo_api_v1_drawings__drawing_id__redo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingUndoRedoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingTreeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Redo",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
     "/api/v1/drawings/{drawing_id}/sheets": {
       "post": {
         "description": "Add a sheet to a drawing (append at the tip).",
@@ -21479,6 +21717,18 @@
               "format": "uuid",
               "title": "Drawing Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
             }
           },
           {
@@ -21646,6 +21896,18 @@
             }
           },
           {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
             "in": "header",
             "name": "X-Loft-User",
@@ -21810,6 +22072,18 @@
             }
           },
           {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
             "in": "header",
             "name": "X-Loft-User",
@@ -21861,6 +22135,78 @@
           }
         },
         "summary": "Create View",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
+    "/api/v1/drawings/{drawing_id}/undo": {
+      "post": {
+        "description": "Restore the previous history snapshot verbatim; a no-op at the baseline.",
+        "operationId": "undo_api_v1_drawings__drawing_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingUndoRedoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingTreeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo",
         "tags": [
           "drawings"
         ]
@@ -21971,6 +22317,18 @@
               "format": "uuid",
               "title": "View Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
             }
           },
           {

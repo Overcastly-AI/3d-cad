@@ -603,11 +603,11 @@ def test_default_auto_place_ignores_position_and_auto_lays_out() -> None:
 # --- FINDINGS #15: typed view error preserved through compose + export -----------
 
 
-def test_failed_view_preserves_typed_error_through_compose_and_export() -> None:
+def test_failed_view_keeps_its_typed_error_and_prints_none_of_it() -> None:
     """FINDINGS #15: a view that fails composes with its TYPED error intact (code +
-    message), not flattened to a bare `failed: true` — and the exported SVG stamps the
-    reason (a `data-view-error-code` hook + the human message), so a print says WHY the
-    view is empty."""
+    message), not flattened to a bare `failed: true`, so the sheet on screen says WHY
+    it is empty. The exported file says nothing: the app's own words never reach a
+    print (DRAW-ERROR-PRINTS); the export warns before it leaves the view off."""
     request = _multiview_section_request({})  # section_params missing → typed error
     evaluation = evaluate_drawing_views(request)
     sheet = place_sheet(evaluation, request.dimensions, request.layout)
@@ -618,5 +618,5 @@ def test_failed_view_preserves_typed_error_through_compose_and_export() -> None:
     assert section.error.code == "section_params_missing"
     assert section.error.message
     svg = serialize_svg(sheet)
-    assert 'data-view-error-code="section_params_missing"' in svg
-    assert 'data-testid="drawing-view-error"' in svg
+    assert "section_params_missing" not in svg
+    assert section.error.message not in svg

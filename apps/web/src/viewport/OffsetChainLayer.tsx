@@ -24,12 +24,14 @@ import { Html } from "@react-three/drei";
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
 
 import { offsetChain, SketchEditError } from "../api/sketchEdit";
+import { useCommandEnter, useValueTyping } from "../lib/commandKeys";
 import { formatDimensionMm } from "../sketch/constraints";
 import { entityAnchor, entitySegmentPositions } from "../sketch/geometry";
 import {
@@ -155,6 +157,14 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
     [preview, basis],
   );
 
+  // Enter is Add offset from the canvas too, and a number typed there is the
+  // distance (`lib/commandKeys`).
+  const commitRef = useRef<(() => void) | null>(null);
+  useCommandEnter(draft === null ? null : "the sketch offset", () =>
+    commitRef.current?.(),
+  );
+  useValueTyping(draft !== null);
+
   const seed =
     draft === null ? undefined : entities.find((e) => e.id === draft.target);
   if (draft === null || seed === undefined) return null;
@@ -213,12 +223,17 @@ function OffsetPanel({ basis }: { basis: PlaneBasis }) {
   const count =
     existing?.entities.length ?? preview?.result.entities.length ?? 0;
   const ready = valid && (existing !== null || failure === null);
+  commitRef.current = ready ? commit : null;
 
   return (
     <>
       <InkSegments positions={ink} color={sketch.preview} dashed onTop />
       <Html position={planeToWorld(basis, anchor)} center zIndexRange={Z_RANGE}>
-        <Panel className="w-[13rem] p-2" data-testid="offset-editor">
+        <Panel
+          className="w-[13rem] p-2"
+          data-testid="offset-editor"
+          data-command-surface=""
+        >
           <form onSubmit={onSubmit}>
             <NumberField
               key={key ?? ""}

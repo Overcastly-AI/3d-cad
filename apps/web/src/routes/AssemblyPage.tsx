@@ -1033,6 +1033,11 @@ export function AssemblyPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [historyLockReason, triggerUndo, triggerRedo]);
 
+  const onInstance =
+    (act: (instance: InstanceResponse) => unknown) => (id: string) => {
+      const instance = instances.find((i) => i.id === id);
+      if (instance !== undefined) void act(instance);
+    };
   const editInPlace = useEditInPlace(assemblyId);
   // The component row's right-click menu (`components/instanceMenu`).
   const [instanceMenu, setInstanceMenu] = useState<{
@@ -1206,6 +1211,19 @@ export function AssemblyPage() {
               exporter={gatedExporter}
               exportDisabledReason={exportBlockedReason}
               exportGate={exportGate}
+              search={{
+                selectedId: selectedInstanceId,
+                anyHidden: hiddenCount > 0,
+                busy: busy || historyStep !== null,
+                toggleVisibility,
+                isolate,
+                showAll,
+                toggleGrounded: onInstance(handleToggleGrounded),
+                remove: onInstance(handleDeleteInstance),
+                drawing: openDrawing,
+                drawingBlocked:
+                  graph === undefined || drawingBusy ? "not ready yet" : null,
+              }}
             />
             {/* The way OUT of the assembly and onto paper. It sits on the band
                 rather than in a menu because drafting is what a solved

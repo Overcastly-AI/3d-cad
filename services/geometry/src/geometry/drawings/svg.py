@@ -21,10 +21,10 @@ from loft_wire.drawings import (
     ComposedCircleEdge,
     ComposedDimension,
     ComposedDimensionError,
-    ComposedDimLine,
     ComposedEdge,
     ComposedHatch,
     ComposedLineEdge,
+    ComposedMeasuredDimension,
     ComposedNote,
     ComposedPoint,
     ComposedSectionLine,
@@ -34,10 +34,6 @@ from loft_wire.drawings import (
     ComposedView,
 )
 
-from geometry.drawings.dim_label import text_half_extent
-from geometry.drawings.dimensioning import (
-    _DIM_ERROR_TEXT_MM,
-)
 from geometry.drawings.layout import (
     _BEND_COL_DX,
     _BEND_TABLE_CAPTION_MM,
@@ -84,13 +80,13 @@ from geometry.drawings.sheet_style import (
     _TB_FIELD_VAL_MM,
     _VISIBLE_W,
     _bend_row_cells,
-    _fit,
     _table_cells,
     _tb_fields,
     _thread_row_cells,
     has_full_title_block,
 )
 from geometry.drawings.sheet_text import plain_text
+from geometry.drawings.text_break import value_box, value_break
 
 # ---------------------------------------------------------------------------------
 # serialize_svg — deterministic, byte-stable SVG (dependency-free).
@@ -226,44 +222,45 @@ def _emit_centre_marks(marks: Sequence[ComposedCentreMark], out: list[str]) -> N
     out.append("      </g>")
 
 
-def _emit_dimension_lines(lines: Sequence[ComposedDimLine], out: list[str]) -> None:
-    for line in lines:
+def _emit_hatch_clearings(
+    dimensions: Sequence[ComposedDimension], out: list[str]
+) -> None:
+    """Paper behind each value, over the hatching and under the outlines: hatching is
+    interrupted for a figure, an object line never is."""
+    for dim in dimensions:
+        if isinstance(dim, ComposedDimensionError):
+            continue
+        w, h = value_box(dim.text)
+        x, y = dim.text.x, dim.text.y
+        out.append(
+            f'      <rect x="{_fmt(x - w / 2)}" y="{_fmt(y - h / 2)}" '
+            f'width="{_fmt(w)}" height="{_fmt(h)}" fill="{_PAPER}" '
+            f'transform="rotate({_fmt(dim.text.angle)} {_fmt(x)} {_fmt(y)})"/>'
+        )
+
+
+def _emit_dimension_lines(dim: ComposedMeasuredDimension, out: list[str]) -> None:
+    """The dimension's own lines, broken where its value sits; the frame of a basic
+    dimension stands round the value and is drawn whole."""
+    for line in dim.lines:
         weight = _EXT_W if line.role == "extension" else _DIM_W
+        dash = None if line.role == "box" else value_break(line, dim.text)
+        cap = (
+            'stroke-linecap="round"'
+            if dash is None
+            else 'stroke-linecap="butt" '
+            f'stroke-dasharray="{" ".join(_fmt(d) for d in dash)}"'
+        )
         out.append(
             f'        <line x1="{_fmt(line.x1)}" y1="{_fmt(line.y1)}" '
             f'x2="{_fmt(line.x2)}" y2="{_fmt(line.y2)}" stroke="{_DIM_INK}" '
-            f'stroke-width="{_fmt(weight)}" stroke-linecap="round"/>'
+            f'stroke-width="{_fmt(weight)}" {cap}/>'
         )
 
 
 def _emit_dimension(dim: ComposedDimension, out: list[str]) -> None:
     if isinstance(dim, ComposedDimensionError):
-        out.append(
-            f'      <g data-testid="drawing-dimension" '
-            f'data-dimension-type="{dim.dimension_type}" '
-            f'data-dimension-error="{_esc(dim.code)}">'
-        )
-        out.append(
-            f'        <circle cx="{_fmt(dim.at.x_mm)}" cy="{_fmt(dim.at.y_mm)}" '
-            f'r="2.6" fill="none" stroke="{_DIM_FLAG}" '
-            f'stroke-width="{_fmt(_DIM_W)}" stroke-dasharray="1 1"/>'
-        )
-        out.append(
-            f'        <text x="{_fmt(dim.at.x_mm)}" y="{_fmt(dim.at.y_mm)}" '
-            f'text-anchor="middle" dominant-baseline="central" fill="{_DIM_FLAG}" '
-            f'font-family="{_FONT}" font-size="3">!</text>'
-        )
-        # The words (audit N1): what broke and what to do, beside the marker.
-        if dim.message and dim.text is not None:
-            out.append(
-                f'        <text data-testid="drawing-dimension-error" '
-                f'x="{_fmt(dim.text.x_mm)}" y="{_fmt(dim.text.y_mm)}" '
-                f'fill="{_DIM_FLAG}" font-family="{_FONT}" '
-                f'font-size="{_fmt(_DIM_ERROR_TEXT_MM)}" letter-spacing="0.2">'
-                f"{_esc(dim.message)}</text>"
-            )
-        out.append("      </g>")
-        return
+        return  # the app's words about a lost reference never print
 
     fs = "true" if dim.foreshortened else "false"
     out.append(
@@ -271,27 +268,17 @@ def _emit_dimension(dim: ComposedDimension, out: list[str]) -> None:
         f'data-dimension-type="{dim.dimension_type}" '
         f'data-dimension-value="{_esc(dim.text.value)}" data-foreshortened="{fs}">'
     )
-    _emit_dimension_lines([ln for ln in dim.lines if ln.role != "box"], out)
+    _emit_dimension_lines(dim, out)
     for arrow in dim.arrows:
         out.append(
             f'        <polygon points="{_points_attr(arrow.points)}" '
             f'fill="{_DIM_INK}"/>'
         )
-    halo_w = len(dim.text.value) * _TXT * 0.62 + 1.8
-    halo_h = _TXT + 1.4
     tx = dim.text.x
     ty = dim.text.y
     fill = _DIM_FLAG if dim.foreshortened else _DIM_TEXT
-    if dim.text.runs:
-        half = text_half_extent(dim.text.value, dim.text.runs)
-        halo_w, halo_h = 2 * half.x, 2 * half.y
     out.append(
         f'        <g transform="rotate({_fmt(dim.text.angle)} {_fmt(tx)} {_fmt(ty)})">'
-    )
-    out.append(
-        f'          <rect x="{_fmt(tx - halo_w / 2)}" y="{_fmt(ty - halo_h / 2)}" '
-        f'width="{_fmt(halo_w)}" height="{_fmt(halo_h)}" fill="{_PAPER}" '
-        f'opacity="0.92"/>'
     )
     for run in dim.text.runs:
         out.append(
@@ -300,65 +287,33 @@ def _emit_dimension(dim: ComposedDimension, out: list[str]) -> None:
             f'font-family="{_FONT}" font-size="{_fmt(run.size_mm)}">'
             f"{_esc(run.text)}</text>"
         )
-    if dim.text.runs:
-        out.append("        </g>")
-        _emit_dimension_lines([ln for ln in dim.lines if ln.role == "box"], out)
-        out.append("      </g>")
-        return
-    out.append(
-        f'          <text data-testid="drawing-dimension-value" x="{_fmt(tx)}" '
-        f'y="{_fmt(ty)}" text-anchor="middle" dominant-baseline="central" '
-        f'fill="{fill}" font-family="{_FONT}" font-size="{_fmt(_TXT)}" '
-        f'letter-spacing="0.1">{_esc(dim.text.value)}</text>'
-    )
+    if not dim.text.runs:
+        out.append(
+            f'          <text data-testid="drawing-dimension-value" x="{_fmt(tx)}" '
+            f'y="{_fmt(ty)}" text-anchor="middle" dominant-baseline="central" '
+            f'fill="{fill}" font-family="{_FONT}" font-size="{_fmt(_TXT)}" '
+            f'letter-spacing="0.1">{_esc(dim.text.value)}</text>'
+        )
     out.append("        </g>")
-    _emit_dimension_lines([ln for ln in dim.lines if ln.role == "box"], out)
     out.append("      </g>")
 
 
 def _emit_view(view: ComposedView, out: list[str]) -> None:
-    err = "true" if view.failed else "false"
-    # Surface the TYPED reason on the print (FINDINGS #15): the code as a data
-    # attribute (machine-readable, e.g. a Playwright/QA hook) and the human message
-    # stamped under the placeholder, so a failed view says WHY it is empty.
-    code_attr = (
-        f' data-view-error-code="{_esc(view.error.code)}"'
-        if view.error is not None
-        else ""
-    )
+    if view.failed:
+        return  # nothing was drawn, and why is not drafting content
     out.append(
         f'    <g data-testid="drawing-view" data-view="{view.projection}" '
-        f'data-view-error="{err}"{code_attr}>'
+        f'data-view-error="false">'
     )
-    if view.failed:
-        ax = view.anchor.x_mm
-        ay = view.anchor.y_mm
-        out.append(
-            f'      <rect x="{_fmt(ax - 26)}" y="{_fmt(ay - 14)}" width="52" '
-            f'height="28" fill="none" stroke="{_EDGE_HIDDEN}" '
-            f'stroke-width="{_fmt(_HIDDEN_W)}" stroke-dasharray="{_HIDDEN_DASH}"/>'
-        )
-        out.append(
-            f'      <text x="{_fmt(ax)}" y="{_fmt(ay - 1)}" text-anchor="middle" '
-            f'fill="{_LABEL}" font-family="{_FONT}" font-size="3" '
-            f'letter-spacing="0.4">VIEW FAILED</text>'
-        )
-        if view.error is not None:
-            out.append(
-                f'      <text data-testid="drawing-view-error" x="{_fmt(ax)}" '
-                f'y="{_fmt(ay + 4)}" text-anchor="middle" fill="{_LABEL}" '
-                f'font-family="{_FONT}" font-size="2.1" letter-spacing="0.2">'
-                f"{_esc(_fit(view.error.message, 40))}</text>"
-            )
-    else:
-        if view.hatch is not None:
-            _emit_hatch(view.hatch, out)
-        for edge in view.edges:
-            _emit_edge(edge, out)
-        _emit_centre_marks(view.centre_marks, out)
-        _emit_section_lines(view.section_lines, out)
-        for dim in view.dimensions:
-            _emit_dimension(dim, out)
+    if view.hatch is not None:
+        _emit_hatch(view.hatch, out)
+        _emit_hatch_clearings(view.dimensions, out)
+    for edge in view.edges:
+        _emit_edge(edge, out)
+    _emit_centre_marks(view.centre_marks, out)
+    _emit_section_lines(view.section_lines, out)
+    for dim in view.dimensions:
+        _emit_dimension(dim, out)
     out.append(
         f'      <text data-testid="drawing-view-label" x="{_fmt(view.label_pos.x_mm)}" '
         f'y="{_fmt(view.label_pos.y_mm)}" text-anchor="middle" fill="{_LABEL}" '

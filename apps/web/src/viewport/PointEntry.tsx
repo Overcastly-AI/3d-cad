@@ -120,9 +120,9 @@ export function PointEntry({ basis }: { basis: PlaneBasis }) {
       if (state.mode !== "draw") return;
       const live = state.pointEntry;
       if (live === null) {
-        // Which keys open one: `opensACoordinate` (`0` too, to place a point).
+        // Which keys open one: `opensACoordinate`.
         const opening = pointEntryOpening(state);
-        if (opening === null || !opensACoordinate(event.key, opening)) return;
+        if (opening === null || !opensACoordinate(event.key)) return;
         event.preventDefault();
         // The typing takes the keyboard: a toolbar button left focused by a
         // click would otherwise claim the Enter that places this point.

@@ -17,8 +17,8 @@ HIDDEN lines (the small cube fully occluded). Gates:
 2. **Consistency** — a single-instance assembly composes byte-identical SVG bytes to
    the equivalent PART compose (the slice-1 invariant lifted to the sheet).
 3. **Typed degradation** — an all-bodyless assembly composes typed FAILED views
-   inside a 200 (never a 500); authored dimensions on an assembly compose are
-   ignored, never a strict-zip crash.
+   inside a 200 (never a 500); a dimension is drawn, or lost by name in the sheet
+   and the export (DRAW-SECTION-DIM).
 4. **Determinism + DE-4 cache** — same assembly request ⇒ identical bytes, second
    hit served from the content-addressed store (``assembly`` is in the hashed key).
 
@@ -41,7 +41,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from geometry.main import app
-from loft_wire.drawings import DRAWING_KIND_CAPTION, ComposedLineEdge, ComposedSheet
+from loft_wire.drawings import (
+    DRAWING_KIND_CAPTION,
+    ComposedDimensionError,
+    ComposedLineEdge,
+    ComposedSheet,
+    ProjectedViewEdge,
+)
 
 COORD_TOL_MM = 1e-7
 
@@ -313,19 +319,25 @@ def test_an_assembly_sheet_title_block_says_assembly_drawing(fmt: str) -> None:
 
 def test_all_bodyless_assembly_composes_typed_failed_views() -> None:
     """An assembly where NO instance produces a body (the whole-request typed
-    ``no_body``) still composes a 200 SVG sheet — every placed view a typed
-    VIEW-FAILED placeholder, never a 500."""
+    ``no_body``) is a typed refusal to print, never a 500; told to print anyway it
+    leaves the views off, and the sheet model carries every view's typed error."""
     payload = _assembly_compose_payload(
         [_sketch_only_instance(1), _sketch_only_instance(2)],
         ["front", "top"],
         title="Bodyless Assembly",
     )
-    response = client.post("/api/v1/drawing/compose", json=payload)
+    refused = client.post("/api/v1/drawing/compose", json=payload)
+    assert refused.status_code == 422, refused.text
+    error = refused.json()["error"]
+    assert error["code"] == "drawing_incomplete"
+    assert [g["kind"] for g in error["details"]["left_off"]] == ["view", "view"]
+
+    response = client.post(
+        "/api/v1/drawing/compose", json={**payload, "allow_incomplete": True}
+    )
     assert response.status_code == 200, response.text
-    svg = response.text
-    assert 'data-view="front" data-view-error="true"' in svg
-    assert 'data-view="top" data-view-error="true"' in svg
-    assert svg.count("VIEW FAILED") == 2
+    assert "FAILED" not in response.text
+    assert 'data-testid="drawing-view"' not in response.text
 
     sheet_resp = client.post("/api/v1/drawing/compose/sheet", json=payload)
     assert sheet_resp.status_code == 200, sheet_resp.text
@@ -334,24 +346,107 @@ def test_all_bodyless_assembly_composes_typed_failed_views() -> None:
     assert all(v.edges == [] for v in sheet.views)
 
 
-def test_assembly_compose_ignores_authored_dimensions_never_500() -> None:
-    """Assembly-view dimensioning is out of v1: a request that (incorrectly) carries
-    authored ``dimensions`` alongside ``assembly`` must compose the views and IGNORE
-    the dimensions (a 200 sheet with no placed dimension) — never trip the strict
-    input/measured pairing into a 500."""
-    golden = json.loads((_GOLDEN_DIR / "request.json").read_text(encoding="utf-8"))
-    payload = _assembly_compose_payload(
-        _two_cube_instances(), ["front"], title="Dims Ignored"
-    )
-    payload["dimensions"] = golden["dimensions"][:1]
-    assert payload["dimensions"], "fixture must carry an authored dimension"
-
+def _sheet(payload: dict[str, Any]) -> ComposedSheet:
     response = client.post("/api/v1/drawing/compose/sheet", json=payload)
     assert response.status_code == 200, response.text
-    sheet = ComposedSheet.model_validate(response.json())
-    (front,) = [v for v in sheet.views if v.projection == "front"]
-    assert front.failed is False
-    assert front.dimensions == [], "assembly views place no dimensions in v1"
+    return ComposedSheet.model_validate(response.json())
+
+
+def _front_edges(instances: list[dict[str, Any]]) -> list[ProjectedViewEdge]:
+    request = _assembly_compose_payload(instances, ["front"])
+    response = client.post(
+        "/api/v1/drawing/assembly/evaluate",
+        json={k: request[k] for k in ("assembly", "views", "scale")},
+    )
+    assert response.status_code == 200, response.text
+    edges = response.json()["views"][0]["edges"]
+    return [ProjectedViewEdge.model_validate(e) for e in edges]
+
+
+def _upright(edges: list[ProjectedViewEdge], x: float) -> dict[str, Any]:
+    """The stored reference of the vertical edge drawn at *x*."""
+    (edge,) = [
+        e for e in edges if abs(e.start.x_mm - x) < 1e-6 and abs(e.end.x_mm - x) < 1e-6
+    ]
+    assert edge.source_edge is not None
+    return edge.source_edge.model_dump(mode="json")
+
+
+def _with_dimension(
+    instances: list[dict[str, Any]], a: dict[str, Any], b: dict[str, Any]
+) -> dict[str, Any]:
+    payload = _assembly_compose_payload(instances, ["front"])
+    measurement = {"mode": "edge_to_edge", "edge_a": a, "edge_b": b}
+    payload["dimensions"] = [
+        {
+            "id": _uid(77),
+            "view": "front",
+            "dimension": {"type": "linear", "measurement": measurement},
+        }
+    ]
+    return payload
+
+
+def _twins(*places: tuple[int, float]) -> list[dict[str, Any]]:
+    """The same 10-cube part placed more than once: occurrence number and x."""
+    cube = _box_features(_uid(31), _uid(32), 10.0, 10.0, 10.0)
+    return [_instance(n, "cube@1", cube, pos=(x, 3.0 * n, 0.0)) for n, x in places]
+
+
+def test_an_assembly_dimension_reads_in_the_view_and_follows_its_own_part() -> None:
+    """Between two placed copies of one part, at different depths: the distance in the
+    view. Moving one follows it; removing another copy changes nothing; removing the
+    dimensioned one loses the dimension, never reads the copy that is left."""
+    three = _twins((1, -40.0), (2, 0.0), (3, 40.0))
+    edges = _front_edges(three)
+    left, right = _upright(edges, -5.0), _upright(edges, 35.0)
+
+    def read(instances: list[dict[str, Any]]) -> str:
+        payload = _with_dimension(instances, left, right)
+        ((dim,),) = [v.dimensions for v in _sheet(payload).views]
+        if isinstance(dim, ComposedDimensionError):
+            return dim.code
+        return dim.text.value
+
+    assert read(three) == "40.000"
+    assert read(_twins((1, -40.0), (2, 0.0), (3, 60.0))) == "60.000"
+    assert read(_twins((2, 0.0), (3, 40.0))) == "40.000"
+    assert read(_twins((1, -40.0), (2, 0.0))) == "subshape_unresolved"
+    assert read(_twins((1, 40.0), (2, 0.0))) == "subshape_unresolved"
+
+
+@pytest.mark.parametrize("fmt", ["svg", "pdf", "dxf"])
+def test_an_assembly_dimension_is_printed_or_stops_the_export(fmt: str) -> None:
+    """On every file format; one whose edge is gone refuses the export by name."""
+    edges = _front_edges(_twins((1, -40.0), (2, 0.0)))
+    a, b = _upright(edges, -45.0), _upright(edges, 5.0)
+    payload = _with_dimension(_twins((1, -40.0), (2, 0.0)), a, b)
+    bare = client.post(
+        "/api/v1/drawing/compose", json={**payload, "format": fmt, "dimensions": []}
+    )
+    drawn = client.post("/api/v1/drawing/compose", json={**payload, "format": fmt})
+    assert drawn.status_code == 200, drawn.text
+    assert len(drawn.content) > len(bare.content)
+    if fmt != "pdf":
+        assert b"50.000" in drawn.content and b"50.000" not in bare.content
+
+    lost = _with_dimension(_twins((1, -40.0)), a, b)
+    refused = client.post("/api/v1/drawing/compose", json={**lost, "format": fmt})
+    assert refused.status_code == 422, refused.text
+    (left_off,) = refused.json()["error"]["details"]["left_off"]
+    assert left_off["kind"] == "dimension" and left_off["dimension_id"] == _uid(77)
+
+
+def test_a_dimension_no_part_of_the_assembly_has_is_lost_never_a_500() -> None:
+    golden = json.loads((_GOLDEN_DIR / "request.json").read_text(encoding="utf-8"))
+    payload = _assembly_compose_payload(_two_cube_instances(), ["front"])
+    payload["dimensions"] = golden["dimensions"][:1]
+    (front,) = _sheet(payload).views
+    (dim,) = front.dimensions
+    assert isinstance(dim, ComposedDimensionError)
+    # And with no body at all, every view says so.
+    payload["assembly"]["instances"] = [_sketch_only_instance(1)]
+    assert all(v.failed for v in _sheet(payload).views)
 
 
 # --- 4. Determinism + the DE-4 content-addressed cache --------------------------

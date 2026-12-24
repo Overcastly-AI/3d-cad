@@ -55,6 +55,21 @@ export function centreGrabMm(r: number): number {
   return Math.min(drawing.centreHitMm, r * 0.6);
 }
 
+/** The radius of the smallest marked circle sharing `mark`'s centre: a boss and
+ * its bore share one, and the grab must leave the bore's rim pickable. */
+function innermostRadius(
+  mark: ComposedCentreMark,
+  marks: readonly ComposedCentreMark[],
+): number {
+  return marks.reduce(
+    (r, other) =>
+      Math.hypot(other.cx - mark.cx, other.cy - mark.cy) < 0.01
+        ? Math.min(r, other.r)
+        : r,
+    mark.r,
+  );
+}
+
 /** The drawn extents of a view's composed edges (sheet mm). */
 function edgeBox(edges: readonly ComposedEdge[]): SheetBox {
   const xs: number[] = [];
@@ -114,6 +129,7 @@ export function CentreMarks({
           <CentreMark
             key={i}
             mark={mark}
+            grab={centreGrabMm(innermostRadius(mark, marks))}
             sourceEdge={sig}
             projection={projection}
             viewId={viewId}
@@ -132,6 +148,7 @@ export function CentreMarks({
 
 function CentreMark({
   mark,
+  grab,
   sourceEdge,
   projection,
   viewId,
@@ -141,6 +158,8 @@ function CentreMark({
   onPickCentre,
 }: {
   mark: ComposedCentreMark;
+  /** The grab radius (sheet mm). */
+  grab: number;
   sourceEdge: EdgeSignature | null;
   projection: ViewProjection;
   viewId: string | null;
@@ -167,7 +186,6 @@ function CentreMark({
       ? drawing.pickSelected
       : drawing.pickHover
     : drawing.centreMark;
-  const grab = centreGrabMm(mark.r);
   const fire = (clientX: number, clientY: number) => {
     if (!pickable || sourceEdge === null || viewId === null) return;
     onPickCentre?.({

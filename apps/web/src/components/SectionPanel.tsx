@@ -87,19 +87,21 @@ export function SectionPanel({
     setError(null);
   }, [shown]);
 
-  const commit = () => {
+  /** Put the typed offset in force; false when it is not a length. */
+  const commit = (): boolean => {
     // Untouched text is a ROUNDED readout: committing it would move the cut.
     if (draft === shown) {
       setError(null);
-      return;
+      return true;
     }
     const mm = parseLength(draft, documentUnit);
     if (mm === null) {
       setError("Type a length");
-      return;
+      return false;
     }
     setError(null);
     onOffset(mm);
+    return true;
   };
 
   const originValue: DatumPlaneName | "" =
@@ -236,9 +238,14 @@ export function SectionPanel({
               error={error}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              onBlur={commit}
+              onBlur={() => void commit()}
               onKeyDown={(event) => {
-                if (event.key === "Enter") commit();
+                if (event.key !== "Enter") return;
+                // This Enter is the offset's, never an open command's OK.
+                event.preventDefault();
+                // Done typing: the keyboard goes back to the view, so the
+                // next shortcut is a shortcut (SECTION-OFFSET-FOCUS).
+                if (commit()) event.currentTarget.blur();
               }}
             />
             <Checkbox label="Flip" checked={flip} onChange={onFlip} />

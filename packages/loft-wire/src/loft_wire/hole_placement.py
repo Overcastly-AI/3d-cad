@@ -110,14 +110,14 @@ class _Face(Protocol):
     selector: _Selector
 
 
-class _Hole(Protocol):
+class _Hole[P: Vec3](Protocol):
     face: _Face
-    position: Vec3
+    position: P
     face_x_mm: float | None
     face_y_mm: float | None
 
 
-def derive_hole_position[H: _Hole](hole: H) -> H:
+def derive_hole_position[H: _Hole[Any]](hole: H) -> H:
     """``HoleParamsV1``'s after-validator: with face coordinates, ``position``
     is the world point they name; without, it stands as stored."""
     x, y = hole.face_x_mm, hole.face_y_mm
@@ -126,5 +126,6 @@ def derive_hole_position[H: _Hole](hole: H) -> H:
     if x is None or y is None:
         raise ValueError("face_x_mm and face_y_mm are set together, or neither")
     signature = hole.face.selector.signature
-    hole.position = face_point_to_world(signature.normal, signature.centroid, x, y)
+    at = face_point_to_world(signature.normal, signature.centroid, x, y)
+    hole.position = hole.position.model_copy(update=dict(at))
     return hole

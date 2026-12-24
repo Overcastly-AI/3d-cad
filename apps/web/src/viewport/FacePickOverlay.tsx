@@ -175,6 +175,7 @@ export function FacePickOverlay({
         // (`sheetYield.ts`): a face seen through a sheet takes the click.
         pickId={PLANE_PICK_BODY_ID}
         meshRef={surfaceRef}
+        accepts={(ordinal) => pickableAt(ordinal) !== null}
         onMove={onSurfaceMove}
         onOut={() => setHovered(null)}
         onClick={onSurfaceClick}

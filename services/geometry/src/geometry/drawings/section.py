@@ -157,6 +157,12 @@ class SectionCut:
     remaining: BodyShape
     view: ViewDirection
     loops: tuple[SectionLoop2D, ...]
+    #: The hatched faces of ``remaining``, and the plane they lie on: the world axis
+    #: it is square to and its place along it. What names the section's edges
+    #: (:mod:`geometry.drawings.section_refs`).
+    faces: tuple[Face, ...] = ()
+    axis: int = 0
+    offset: float = 0.0
 
 
 def resolve_section_frame(plane: Plane, flip: bool) -> tuple[ViewDirection, int, int]:
@@ -514,4 +520,12 @@ def _cut(
     # Sort loops by their canonical (already-pinned) leading vertex so the loop LIST
     # order is a pure function of geometry, not OCCT face enumeration (design §6).
     loops = tuple(sorted(loops, key=lambda lp: (lp.body, lp.outer[0].x, lp.outer[0].y)))
-    return SectionCut(remaining=remaining, view=view, loops=loops)
+    origin = (plane.origin.X, plane.origin.Y, plane.origin.Z)
+    return SectionCut(
+        remaining=remaining,
+        view=view,
+        loops=loops,
+        faces=tuple(faces),
+        axis=axis,
+        offset=origin[axis],
+    )

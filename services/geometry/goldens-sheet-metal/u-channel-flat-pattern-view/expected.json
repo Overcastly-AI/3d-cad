@@ -5,7 +5,8 @@
     "The flat pattern is a rectangle: 4 body edges (edge_role='body') plus one fold line per bend (edge_role='bend'). For the N=2 U-channel: body_edge_count = 4, bend_edge_count = 2.",
     "The bend table has two rows (bend-1, bend-2), each carrying angle_deg, inner radius_mm, direction, and bend_allowance_mm — the ordering is the unfold's deterministic fold-position order. Row values are the analytic nominals (radius 3 mm, BA 6.094689747964199 mm), asserted within the documented tolerance.",
     "content_hash is the sha256 of the flat_pattern DrawingViewResult.model_dump_json() at scale 1:1 — a DETERMINISM PIN reproducible in-process AND across a fresh interpreter restart (§9 #4). Version-pinned like the unfold golden.",
-    "content_hash was re-pinned once without a kernel bump, when DrawingViewResult gained the optional section_line and section_label (both null here): the same JSON without those two keys still hashes to the previous pin, ae79581c4273d1f6cb6b4ccad811c75866d63e7661c55edba9b2c88817c1a470, so no value in the view changed."
+    "content_hash was re-pinned once without a kernel bump, when DrawingViewResult gained the optional section_line and section_label (both null here): the same JSON without those two keys still hashes to the previous pin, ae79581c4273d1f6cb6b4ccad811c75866d63e7661c55edba9b2c88817c1a470, so no value in the view changed.",
+    "content_hash was re-pinned without a kernel bump, when ProjectedViewEdge gained hole_rim, round_wall, whole_start and whole_end (all null or false here): the same JSON without those four keys still hashes to the previous pin, cf47fff051927f22aab3eb8c99fb7ae9456e8a28a8d4651ecec7734ef85d9f9f, so no value in the view changed."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill). Measured deviation vs the analytic nominals is ~1.2e-13 (arc-fit inner radius), matching ../u-channel-edge-flange/expected.json. The 1e-9 ceiling gives ~4 orders of headroom while staying tighter than the standing kernel linear tolerance (1e-7 m).",
@@ -28,5 +29,5 @@
       "bend_allowance_mm": 6.094689747964199
     }
   ],
-  "content_hash": "cf47fff051927f22aab3eb8c99fb7ae9456e8a28a8d4651ecec7734ef85d9f9f"
+  "content_hash": "054ea7d7c71fd6160e2c539f575984211e7146a1471b3ed274a6f3796b2d6fb4"
 }

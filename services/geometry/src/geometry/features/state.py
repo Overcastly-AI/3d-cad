@@ -120,6 +120,13 @@ class RecordedToolGroup:
     #: ``(feature id, group index)`` of the feature that first applied this group;
     #: set by :meth:`EvaluationState.record_feature_tool_groups` when absent.
     origin: tuple[uuid.UUID, int] | None = None
+    #: What each tool's faces are copies of, for tools a ``body``-scope pattern
+    #: placed, whose copies are described and never named
+    #: (:attr:`~geometry.kernel.naming.BodyNames.copies`). A repeat describes its own
+    #: copies after them.
+    described: list[list[str | None] | None] = field(
+        default_factory=list[list[str | None] | None]
+    )
 
     def names_of(self, index: int) -> list[str | None] | None:
         """The face names of tool *index*, or ``None``."""

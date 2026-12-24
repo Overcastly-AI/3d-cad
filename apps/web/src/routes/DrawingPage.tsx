@@ -14,7 +14,9 @@ import { Breadcrumb } from "../components/Breadcrumb";
 import { DimensionAuthorMenu } from "../components/DimensionAuthorMenu";
 import { DrawingCommandBand } from "../components/DrawingCommandBand";
 import { DrawingSheet } from "../components/DrawingSheet";
+import { ExportConfirm } from "../components/ExportConfirm";
 import { FloatingPanel } from "../components/FloatingPanel";
+import { HistoryErrorAlert } from "../components/HistoryErrorAlert";
 import { CutListPanel } from "../components/CutListPanel";
 import { SectionAuthorPanel } from "../components/SectionAuthorPanel";
 import { SectionLineTool } from "../components/SectionLineTool";
@@ -52,6 +54,7 @@ import { ReleasePanel } from "./drawing/ReleasePanel";
 import { useDimensionAuthoring } from "./drawing/useDimensionAuthoring";
 import { useDrawingData } from "./drawing/useDrawingData";
 import { useDrawingExport } from "./drawing/useDrawingExport";
+import { useDrawingHistory } from "./drawing/useDrawingHistory";
 import { useDrawingNotes } from "./drawing/useDrawingNotes";
 import { useLayoutActions } from "./drawing/useLayoutActions";
 import { usePartsListStructure } from "./drawing/usePartsListStructure";
@@ -167,6 +170,7 @@ export function DrawingPage() {
   const {
     sheetSvgRef,
     exporting,
+    incompleteExport,
     handleExportSvg,
     handleExportPdf,
     handleExportDxf,
@@ -247,6 +251,33 @@ export function DrawingPage() {
   );
   const { partsListStructure, partsListBusy, setPartsListStructure } =
     usePartsListStructure(data, ctx);
+
+  const { history, historyError, dismissHistoryError } = useDrawingHistory(
+    data,
+    ctx,
+    {
+      writing:
+        busy ||
+        addingSheet ||
+        releaseBusy ||
+        dimBusy ||
+        sectionLineBusy ||
+        noteBusy ||
+        partsListBusy,
+      lockReason:
+        authoring.kind !== "idle"
+          ? "Finish the dimension first"
+          : sectionLineArmed
+            ? "Finish the section first"
+            : sectionOpen && !hasLayout
+              ? "Close the section panel first"
+              : null,
+      onRestored: useCallback(() => {
+        setAuthoring(IDLE);
+        setEditingDimension(null);
+      }, [setAuthoring, setEditingDimension]),
+    },
+  );
 
   // Keyboard-first: L lays out (or re-projects once laid out).
   useEffect(() => {
@@ -465,6 +496,7 @@ export function DrawingPage() {
             onExportDxf={handleExportDxf}
             exporting={exporting}
             busy={busy || projecting}
+            history={history}
           />
         ) : null}
 
@@ -480,6 +512,16 @@ export function DrawingPage() {
               onClose={() => setSectionOpen(false)}
               busy={busy}
               error={sectionError}
+            />
+          </BandOverlay>
+        ) : null}
+        {incompleteExport !== null ? (
+          <BandOverlay className="right-3">
+            <ExportConfirm
+              {...incompleteExport}
+              label="Export without them"
+              testIdPrefix="drawing-export"
+              className="w-[18rem] border border-hairline bg-anvil px-3 py-2"
             />
           </BandOverlay>
         ) : null}
@@ -709,6 +751,10 @@ export function DrawingPage() {
           </div>
         ) : null}
 
+        <HistoryErrorAlert
+          error={historyError}
+          onDismiss={dismissHistoryError}
+        />
         {actionError ? (
           <div
             role="alert"
@@ -820,6 +866,7 @@ export function DrawingPage() {
                   kind={effectiveSourceKind}
                   documentId={draftedSourceId}
                   revision={`${partTreeQuery.data?.tree_version ?? "assembly"}`}
+                  onlyWithStock
                 />
               ) : null}
             </div>

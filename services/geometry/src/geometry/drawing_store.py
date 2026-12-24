@@ -49,10 +49,14 @@ from loft_wire.drawings import ComposeDrawingRequest
 DRAWING_ARTIFACT_STORE_CAPACITY = 64
 
 
-#: Part of every address. Raise it when the same request must compose to another
-#: file: a store outlives a release. 2: a part with a failed feature draws the
-#: features that still build, and says it is not complete (RESEARCH §38).
-_FORMAT = b"drawing-artifact/2\n"
+#: Part of every key: bump it when a serializer's output changes for an unchanged
+#: request, or a shared (S3) store keeps serving sheets drawn the old way.
+#: 2: errors never print, and a value no longer blanks the outline behind it.
+#: 3: distances are measured in the view plane; no dimension is left out unsaid.
+#: 4: tolerances, title blocks and revisions; a value keeps clear of its own box.
+#: 5: a part with a failed feature draws the features that still build, and says it
+#: is not complete (RESEARCH §38).
+ARTIFACT_REVISION = 5
 
 
 def drawing_artifact_key(request: ComposeDrawingRequest) -> str:
@@ -68,7 +72,7 @@ def drawing_artifact_key(request: ComposeDrawingRequest) -> str:
     is byte-stable in-process and across an interpreter restart — the same posture
     that makes compose itself byte-deterministic (RESEARCH §9).
     """
-    payload = _FORMAT + request.model_dump_json().encode("utf-8")
+    payload = f"{ARTIFACT_REVISION}:{request.model_dump_json()}".encode()
     return f"sha256:{hashlib.sha256(payload).hexdigest()}"
 
 

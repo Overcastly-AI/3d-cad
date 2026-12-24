@@ -193,11 +193,11 @@ for (const size of SIZES) {
     // The control is ON SCREEN while drawing, names what it frames, and
     // carries the same key as the model's Fit.
     // (The accessible name is `ToolButton`'s "label — key".)
-    const fit = page.getByRole("button", { name: "Fit sketch — 0" });
+    const fit = page.getByRole("button", { name: "Fit sketch — Shift+0" });
     await expect(fit).toBeVisible();
 
-    // (1) THE KEY. `0`, from the canvas, with nothing typed.
-    await page.keyboard.press("0");
+    // (1) THE KEY. Shift+0, from the canvas, with nothing typed.
+    await page.keyboard.press("Shift+0");
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-view",
       "fit-sketch",
@@ -281,9 +281,9 @@ for (const size of SIZES) {
 
 /**
  * `0` IS A DIGIT. From the instant a shape is placed, a digit typed anywhere is
- * the shape's SIZE (FLOW-A1) — and a size can start with 0 ("0.5"). So the Fit
- * key must yield while a size is being typed, or the first keystroke of "0.5"
- * re-frames the view and is swallowed, and the plate comes out 5 mm.
+ * the shape's SIZE (FLOW-A1) — and a size can start with 0 ("0.5"). When `0`
+ * was also Fit, the first keystroke of "0.5" could re-frame the view and be
+ * swallowed, and the plate came out 5 mm.
  *
  * The existing FLOW-A1 specs cannot see this: every size they type starts with
  * a non-zero digit, and once the first character has moved focus into the cell

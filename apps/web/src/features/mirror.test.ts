@@ -7,6 +7,7 @@ import {
   defaultMirrorForm,
   formFromMirrorParams,
   mirrorPlaneChoices,
+  mirrorPlaneSeed,
   planeRefKey,
   selectedChoice,
 } from "./mirror";
@@ -140,5 +141,39 @@ describe("selectedChoice", () => {
       plane: { kind: "feature", feature_id: "deleted" },
     });
     expect(selectedChoice(choices, form)?.key).toBe("origin:XY");
+  });
+});
+
+describe("mirrorPlaneSeed", () => {
+  const row = (id: string, type: string, extra = {}) =>
+    ({ id, name: id, feature: { type, params: {} }, ...extra }) as never;
+  const boss = row("boss", "extrude");
+  const plane = row("plane", "datum");
+
+  it("takes the plane just made, and a selected plane before it", () => {
+    expect(mirrorPlaneSeed([boss, plane], null)).toBe("plane");
+    expect(mirrorPlaneSeed([boss, plane], "boss")).toBe("plane");
+    expect(mirrorPlaneSeed([row("old", "datum"), boss, plane], "old")).toBe(
+      "old",
+    );
+    expect(mirrorPlaneSeed([plane, boss], "plane")).toBe("plane");
+  });
+
+  it("leaves XY when the last feature is not a plane, or is not live", () => {
+    expect(mirrorPlaneSeed([plane, boss], null)).toBeNull();
+    expect(
+      mirrorPlaneSeed(
+        [boss, row("later", "datum", { rolled_back: true })],
+        null,
+      ),
+    ).toBeNull();
+    expect(mirrorPlaneSeed([], null)).toBeNull();
+  });
+
+  it("opens the form on that plane", () => {
+    expect(defaultMirrorForm(null, "plane").plane).toEqual({
+      kind: "feature",
+      feature_id: "plane",
+    });
   });
 });

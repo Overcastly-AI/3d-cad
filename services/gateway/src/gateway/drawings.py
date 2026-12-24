@@ -39,6 +39,7 @@ from loft_wire.drawings import (
     DrawingListResponse,
     DrawingResponse,
     DrawingTreeResponse,
+    DrawingUndoRedoRequest,
     DrawingUpdate,
     SheetContent,
     SheetCreate,
@@ -74,6 +75,14 @@ _SERVICE = "Documents"
 _GEOMETRY = "Geometry"
 
 router = APIRouter(prefix="/api/v1/drawings", tags=["drawings"])
+
+SameStep = Annotated[
+    bool,
+    Query(
+        description="Fold this write into the previous undo step: the second and "
+        "later writes of one gesture (laying out several views)."
+    ),
+]
 
 
 # --- drawing routes ---------------------------------------------------------------
@@ -220,12 +229,54 @@ async def delete_drawing(
 # --- sheet routes -----------------------------------------------------------------
 
 
+async def _history_step(
+    step: str,
+    drawing_id: uuid.UUID,
+    request: DrawingUndoRedoRequest,
+    user: CurrentUser,
+    http_request: Request,
+) -> DrawingTreeResponse:
+    upstream = await forward_documents(
+        http_request,
+        user,
+        "POST",
+        f"/api/v1/drawings/{drawing_id}/{step}",
+        request.model_dump_json(),
+    )
+    if upstream.status_code != status.HTTP_200_OK:
+        raise_upstream_error(upstream, service=_SERVICE)
+    return DrawingTreeResponse.model_validate_json(upstream.content)
+
+
+@router.post("/{drawing_id}/undo")
+async def undo_drawing(
+    drawing_id: uuid.UUID,
+    request: DrawingUndoRedoRequest,
+    user: CurrentUser,
+    http_request: Request,
+) -> DrawingTreeResponse:
+    """Undo one drawing step; a clean no-op at the first."""
+    return await _history_step("undo", drawing_id, request, user, http_request)
+
+
+@router.post("/{drawing_id}/redo")
+async def redo_drawing(
+    drawing_id: uuid.UUID,
+    request: DrawingUndoRedoRequest,
+    user: CurrentUser,
+    http_request: Request,
+) -> DrawingTreeResponse:
+    """Redo one drawing step; a clean no-op at the newest."""
+    return await _history_step("redo", drawing_id, request, user, http_request)
+
+
 @router.post("/{drawing_id}/sheets", status_code=status.HTTP_201_CREATED)
 async def create_sheet(
     drawing_id: uuid.UUID,
     request: SheetCreate,
     user: CurrentUser,
     http_request: Request,
+    same_step: SameStep = False,
 ) -> SheetMutationResponse:
     """Add a sheet to a drawing (append at the tip; 422 on a stale version)."""
     upstream = await forward_documents(
@@ -234,6 +285,7 @@ async def create_sheet(
         "POST",
         f"/api/v1/drawings/{drawing_id}/sheets",
         request.model_dump_json(),
+        params={"same_step": "true"} if same_step else None,
     )
     if upstream.status_code != status.HTTP_201_CREATED:
         raise_upstream_error(upstream, service=_SERVICE)
@@ -247,6 +299,7 @@ async def update_sheet(
     request: SheetUpdate,
     user: CurrentUser,
     http_request: Request,
+    same_step: SameStep = False,
 ) -> SheetMutationResponse:
     """Update a sheet's header (bumps ``doc_version``; 422 on empty/stale)."""
     upstream = await forward_documents(
@@ -256,6 +309,7 @@ async def update_sheet(
         f"/api/v1/drawings/{drawing_id}/sheets/{sheet_id}",
         # An explicit null clears the general tolerance; an omitted field does not.
         request.model_dump_json(exclude_unset=True),
+        params={"same_step": "true"} if same_step else None,
     )
     if upstream.status_code != status.HTTP_200_OK:
         raise_upstream_error(upstream, service=_SERVICE)
@@ -297,6 +351,7 @@ async def create_view(
     request: ViewCreate,
     user: CurrentUser,
     http_request: Request,
+    same_step: SameStep = False,
 ) -> ViewMutationResponse:
     """Add a view referencing a part / assembly (append at the tip).
 
@@ -310,6 +365,7 @@ async def create_view(
         "POST",
         f"/api/v1/drawings/{drawing_id}/sheets/{sheet_id}/views",
         request.model_dump_json(),
+        params={"same_step": "true"} if same_step else None,
     )
     if upstream.status_code != status.HTTP_201_CREATED:
         raise_upstream_error(upstream, service=_SERVICE)
@@ -323,6 +379,7 @@ async def update_view(
     request: ViewUpdate,
     user: CurrentUser,
     http_request: Request,
+    same_step: SameStep = False,
 ) -> ViewMutationResponse:
     """Re-frame / re-scale / re-place a view (bumps ``doc_version``)."""
     upstream = await forward_documents(
@@ -331,6 +388,7 @@ async def update_view(
         "PATCH",
         f"/api/v1/drawings/{drawing_id}/views/{view_id}",
         request.model_dump_json(),
+        params={"same_step": "true"} if same_step else None,
     )
     if upstream.status_code != status.HTTP_200_OK:
         raise_upstream_error(upstream, service=_SERVICE)
@@ -871,6 +929,15 @@ async def export_drawing(
             "a `sheet_not_found` 404.",
         ),
     ] = None,
+    allow_incomplete: Annotated[
+        bool,
+        Query(
+            description="Export although a dimension or view on the sheet cannot be "
+            "drawn, leaving it off. By default such an export is refused with a "
+            "`drawing_incomplete` 422 whose `details.left_off` lists what would be "
+            "missing: error text is never printed, and nothing goes missing unsaid.",
+        ),
+    ] = False,
 ) -> Response:
     """Compose the drawing into a downloadable SVG/PDF/DXF artifact (design §4.2).
 
@@ -892,13 +959,14 @@ async def export_drawing(
         drawing_id, user, http_request, format, sheet_id=sheet
     )
 
+    request = plan.request.model_copy(update={"allow_incomplete": allow_incomplete})
     composed = await forward_geometry(
         http_request,
         str(user.id),
         "POST",
         "/api/v1/drawing/compose",
         service=_GEOMETRY,
-        json_content=plan.request.model_dump_json(),
+        json_content=request.model_dump_json(),
     )
     if composed.status_code != status.HTTP_200_OK:
         raise_upstream_error(composed, service=_GEOMETRY)

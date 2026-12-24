@@ -51,6 +51,7 @@ from loft_wire.assemblies import (
 from loft_wire.body_names import solid_names
 from loft_wire.component_patterns import PatternCountsResult
 from loft_wire.cut_list import BodyExtentsResult
+from loft_wire.drawing_export import DRAWING_INCOMPLETE
 from loft_wire.drawings import (
     ARTIFACT_MEDIA_TYPES,
     Annotation,
@@ -166,6 +167,7 @@ from geometry.drawings import (
     thread_schedule_rows,
 )
 from geometry.drawings.fit import fit_sheet
+from geometry.drawings.print_gaps import gaps_sentence, print_gaps
 from geometry.edge_preview import evaluate_edge_preview
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
@@ -635,10 +637,8 @@ def compose_sheet(request: ComposeDrawingRequest) -> ComposedSheet:
     contract); an ASSEMBLY compose projects the solved compound
     (``evaluate_assembly_drawing_views``) and folds its per-view results into the
     same envelope. Either way ``place_sheet`` consumes ONE result shape — an
-    assembly view is placed exactly as a part view. Assembly-view dimensioning is
-    out of v1, so an assembly compose places NO dimensions (the evaluation carries
-    none; passing the request's authored inputs would desynchronise the strict
-    input/measured pairing and 500 — never-500 posture instead: they are ignored).
+    assembly view is placed exactly as a part view. Dimensions are measured
+    and placed on either; one that cannot be is drawn as lost, never left out.
     """
     return _place(
         request,
@@ -656,8 +656,9 @@ def _place(
     annotations: Sequence[Annotation],
     dimensions: Sequence[DrawingDimensionInput],
 ) -> ComposedSheet:
-    if request.assembly is not None or evaluation.part_error is not None:
-        dimensions = []  # nothing measured: no part, or a part with no body
+    # With no body at all every view says so, and nothing was measured.
+    if evaluation.part_error is not None:
+        dimensions = []
     # Tapped-hole callouts are DERIVED from the part's feature params on every
     # compose (BACKLOG #50) — never stored, so a re-tapped hole cannot leave a stale
     # thread on the next print. An ASSEMBLY compose has no single feature tree (its
@@ -702,6 +703,10 @@ def compose_drawing_route(request: ComposeDrawingRequest) -> Response:
     (``X-Loft-Artifact-Cache: hit``). Any edit — views/dimensions/title-block/sheet
     or the ``format`` — changes the key, misses (``miss``), and recomposes; a stale
     artifact is never served. The store is a cache, not state: a miss just composes.
+
+    A sheet with a dimension or view that cannot be drawn is refused
+    (``drawing_incomplete``) unless ``allow_incomplete`` is set, and then prints
+    without it: the app's error text never reaches the artifact.
     """
     key = drawing_artifact_key(request)
     incomplete: FeatureError | None = None
@@ -719,6 +724,13 @@ def compose_drawing_route(request: ComposeDrawingRequest) -> Response:
             request.annotations,
             request.dimensions,
         )
+        gaps = print_gaps(composed)
+        if gaps and not request.allow_incomplete:
+            raise ValidationApiError(
+                gaps_sentence(gaps),
+                code=DRAWING_INCOMPLETE,
+                details={"left_off": [g.model_dump(mode="json") for g in gaps]},
+            )
         if request.format == "pdf":
             body = serialize_pdf(composed)
         elif request.format == "dxf":

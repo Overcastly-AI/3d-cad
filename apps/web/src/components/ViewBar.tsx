@@ -17,6 +17,7 @@ import {
 
 import {
   PROJECTION_SHORTCUT,
+  viewShortcut,
   useViewCommandStore,
 } from "../viewport/viewCommands";
 
@@ -65,7 +66,7 @@ export function ViewBar() {
       <ToolButton
         icon={<ViewHomeIcon />}
         label="Home view"
-        shortcut="Home"
+        shortcut={viewShortcut("home")}
         tooltipSide="top"
         data-testid="view-home"
         onClick={() => request("home")}
@@ -73,7 +74,7 @@ export function ViewBar() {
       <ToolButton
         icon={<ViewFitIcon />}
         label="Fit model"
-        shortcut="0"
+        shortcut={viewShortcut("fit")}
         tooltipSide="top"
         data-testid="view-fit"
         onClick={() => request("fit")}
@@ -82,7 +83,7 @@ export function ViewBar() {
       <ToolButton
         icon={<ViewFrontIcon />}
         label="Front view"
-        shortcut="1"
+        shortcut={viewShortcut("front")}
         tooltipSide="top"
         data-testid="view-front"
         onClick={() => request("front")}
@@ -90,7 +91,7 @@ export function ViewBar() {
       <ToolButton
         icon={<ViewTopIcon />}
         label="Top view"
-        shortcut="2"
+        shortcut={viewShortcut("top")}
         tooltipSide="top"
         data-testid="view-top"
         onClick={() => request("top")}
@@ -98,7 +99,7 @@ export function ViewBar() {
       <ToolButton
         icon={<ViewRightIcon />}
         label="Right view"
-        shortcut="3"
+        shortcut={viewShortcut("right")}
         tooltipSide="top"
         data-testid="view-right"
         onClick={() => request("right")}
@@ -106,7 +107,7 @@ export function ViewBar() {
       <ToolButton
         icon={<ViewIsoIcon />}
         label="Isometric view"
-        shortcut="4"
+        shortcut={viewShortcut("iso")}
         tooltipSide="top"
         data-testid="view-iso"
         onClick={() => request("iso")}
