@@ -4,11 +4,11 @@ import {
   get,
   type Graph,
   heights,
+  insert,
+  pickRim,
   plate,
-  post,
   previewed,
   resize,
-  rim,
   solved,
   stackParts,
 } from "./fastenerFlow";
@@ -53,15 +53,15 @@ test("says when a screw no longer reaches through its nut", async ({
     { ref: cover, name: "Cover <1>", z: 0 },
   ]);
   const [baseId = "", coverId = ""] = ids;
-  await post(page, token, `/api/v1/assemblies/${assemblyId}/fasteners`, {
-    expected_version: 2,
-    fastener: { kind: "socket_head_cap_screw", size: "m6", length_mm: 30 },
-    stack: { head_washer: true, nut: true, nut_washer: true },
-    holes: holes.map((at) => ({
-      origin: rim(coverId, at, 8),
-      far: rim(baseId, at, -12),
-    })),
-  });
+  await page.goto(`/assemblies/${assemblyId}`);
+  await solved(page);
+  await page.getByTestId("insert-fastener").click();
+  await pickRim(page, coverId, 15, 8, 25);
+  await pickRim(page, coverId, 65, 8, 25);
+  await page.getByTestId("fastener-head-washer").selectOption("washer");
+  await page.getByTestId("fastener-far-stack").selectOption("washer_nut");
+  await previewed(page, 8);
+  await insert(page, 10);
   const graph = await get<Graph>(
     page,
     token,
@@ -71,8 +71,6 @@ test("says when a screw no longer reaches through its nut", async ({
   const short = page.locator('[data-testid^="instance-short-"]');
 
   // 20 + two washers + the nut = 28.4: a 30 reaches.
-  await page.goto(`/assemblies/${assemblyId}`);
-  await solved(page);
   await billed(page, { "ISO 4762 M6 x 30": 2 });
   await expect(page.getByTestId("bom-short")).toHaveCount(0);
   await expect(short).toHaveCount(0);
@@ -139,23 +137,16 @@ test("seats the next size flush in a countersink made wider", async ({
   const { assemblyId, ids } = await stackParts(page, token, "Next size", [
     { ref: part, name: "Plate <1>", z: 0 },
   ]);
-  const added = (await post(
-    page,
-    token,
-    `/api/v1/assemblies/${assemblyId}/fasteners`,
-    {
-      expected_version: 1,
-      fastener: { kind: "countersunk_screw", size: "m6", length_mm: 20 },
-      holes: [{ origin: rim(ids[0] ?? "", [40, 25], 12, 13.44) }],
-    },
-  )) as unknown as { instance_ids: string[] };
-  await resize(page, token, part, "hole", { diameter_mm: 9, ...csk(17.92) });
-
   await page.goto(`/assemblies/${assemblyId}`);
   await solved(page);
-  await page
-    .getByTestId(`instance-edit-fastener-${added.instance_ids[0]}`)
-    .click();
+  await page.getByTestId("insert-fastener").click();
+  await pickRim(page, ids[0] ?? "", 40, 12, 25, 6.8);
+  await previewed(page, 1);
+  await insert(page, 2);
+  await resize(page, token, part, "hole", { diameter_mm: 9, ...csk(17.92) });
+  await page.reload();
+  await solved(page);
+  await page.locator('[data-testid^="instance-edit-fastener-"]').click();
   await page.getByTestId("fastener-size").selectOption("m8");
   await page.getByTestId("fastener-length").selectOption("30");
   await previewed(page, 1);
