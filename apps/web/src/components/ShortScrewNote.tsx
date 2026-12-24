@@ -24,7 +24,8 @@ export function ShortScrewNote({
       className={`font-body text-xs text-flag ${where === "tree" ? "px-2 pb-1.5 pl-8" : "mt-0.5"}`}
     >
       <span aria-hidden>⚠ </span>
-      Too short: it ends {formatLength(missing, unit, {
+      Too short: it ends{" "}
+      {formatLength(missing, unit, {
         maxFractionDigits: 2,
       })}{" "}
       before the nut&apos;s outer face. {edit} and set Length to From the parts.
