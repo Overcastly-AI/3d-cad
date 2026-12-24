@@ -337,20 +337,9 @@
             "holders": [
               {
                 "face": 1,
-                "at": {
-                  "x": 80.0,
-                  "y": -10.0,
-                  "z": 0.0
-                },
-                "axis": {
-                  "x": 0.0,
-                  "y": -0.0,
-                  "z": 1.0
-                },
                 "radius_mm": 4.0,
-                "full_circle": false,
-                "numbered": true,
-                "numbering": "aaa724feaff071d4"
+                "points": ["p0"],
+                "numbering": "1bd6e4a017f716fb"
               }
             ]
           }
@@ -465,20 +454,9 @@
             "holders": [
               {
                 "face": 1,
-                "at": {
-                  "x": 20.0,
-                  "y": -20.0,
-                  "z": 0.0
-                },
-                "axis": {
-                  "x": 0.0,
-                  "y": -0.0,
-                  "z": 1.0
-                },
                 "radius_mm": 4.0,
-                "full_circle": false,
-                "numbered": true,
-                "numbering": "a0e96ba1da3de2dc"
+                "points": ["p0"],
+                "numbering": "1bd6e4a017f716fb"
               }
             ]
           }
@@ -522,20 +500,9 @@
             "holders": [
               {
                 "face": 1,
-                "at": {
-                  "x": 80.0,
-                  "y": -10.0,
-                  "z": 0.0
-                },
-                "axis": {
-                  "x": 0.0,
-                  "y": -0.0,
-                  "z": 1.0
-                },
                 "radius_mm": 4.0,
-                "full_circle": false,
-                "numbered": true,
-                "numbering": "aaa724feaff071d4"
+                "points": ["p0"],
+                "numbering": "1bd6e4a017f716fb"
               }
             ]
           },
@@ -564,20 +531,9 @@
             "holders": [
               {
                 "face": 1,
-                "at": {
-                  "x": 20.0,
-                  "y": -20.0,
-                  "z": 0.0
-                },
-                "axis": {
-                  "x": 0.0,
-                  "y": -0.0,
-                  "z": 1.0
-                },
                 "radius_mm": 4.0,
-                "full_circle": false,
-                "numbered": true,
-                "numbering": "a0e96ba1da3de2dc"
+                "points": ["p0"],
+                "numbering": "1bd6e4a017f716fb"
               }
             ]
           },
@@ -622,20 +578,9 @@
             "holders": [
               {
                 "face": 1,
-                "at": {
-                  "x": 80.0,
-                  "y": -10.0,
-                  "z": 0.0
-                },
-                "axis": {
-                  "x": 0.0,
-                  "y": -0.0,
-                  "z": 1.0
-                },
                 "radius_mm": 4.0,
-                "full_circle": false,
-                "numbered": true,
-                "numbering": "aaa724feaff071d4"
+                "points": ["p0"],
+                "numbering": "1bd6e4a017f716fb"
               }
             ]
           },
@@ -664,20 +609,9 @@
             "holders": [
               {
                 "face": 1,
-                "at": {
-                  "x": 20.0,
-                  "y": -20.0,
-                  "z": 0.0
-                },
-                "axis": {
-                  "x": 0.0,
-                  "y": -0.0,
-                  "z": 1.0
-                },
                 "radius_mm": 4.0,
-                "full_circle": false,
-                "numbered": true,
-                "numbering": "a0e96ba1da3de2dc"
+                "points": ["p0"],
+                "numbering": "1bd6e4a017f716fb"
               }
             ]
           },
@@ -722,20 +656,9 @@
             "holders": [
               {
                 "face": 1,
-                "at": {
-                  "x": 80.0,
-                  "y": -10.0,
-                  "z": 0.0
-                },
-                "axis": {
-                  "x": 0.0,
-                  "y": -0.0,
-                  "z": 1.0
-                },
                 "radius_mm": 4.0,
-                "full_circle": false,
-                "numbered": true,
-                "numbering": "aaa724feaff071d4"
+                "points": ["p0"],
+                "numbering": "1bd6e4a017f716fb"
               }
             ]
           },
@@ -764,20 +687,9 @@
             "holders": [
               {
                 "face": 1,
-                "at": {
-                  "x": 20.0,
-                  "y": -20.0,
-                  "z": 0.0
-                },
-                "axis": {
-                  "x": 0.0,
-                  "y": -0.0,
-                  "z": 1.0
-                },
                 "radius_mm": 4.0,
-                "full_circle": false,
-                "numbered": true,
-                "numbering": "a0e96ba1da3de2dc"
+                "points": ["p0"],
+                "numbering": "1bd6e4a017f716fb"
               }
             ]
           },

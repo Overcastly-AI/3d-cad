@@ -832,25 +832,7 @@
             "adjacent_faces": null,
             "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:c1\"]",
             "end_a_topo_name": null,
-            "holders": [
-              {
-                "face": 1,
-                "at": {
-                  "x": 10.0,
-                  "y": 10.0,
-                  "z": 0.0
-                },
-                "axis": {
-                  "x": 0.0,
-                  "y": 0.0,
-                  "z": 1.0
-                },
-                "radius_mm": 4.5,
-                "full_circle": true,
-                "numbered": false,
-                "numbering": null
-              }
-            ]
+            "holders": []
           }
         },
         "placement": {
@@ -960,25 +942,7 @@
             "adjacent_faces": null,
             "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:c1\"]",
             "end_a_topo_name": null,
-            "holders": [
-              {
-                "face": 1,
-                "at": {
-                  "x": 10.0,
-                  "y": 10.0,
-                  "z": 0.0
-                },
-                "axis": {
-                  "x": 0.0,
-                  "y": 0.0,
-                  "z": 1.0
-                },
-                "radius_mm": 4.5,
-                "full_circle": true,
-                "numbered": false,
-                "numbering": null
-              }
-            ]
+            "holders": []
           }
         },
         "placement": {
@@ -1051,25 +1015,7 @@
           "adjacent_faces": null,
           "topo_name": "[\"00000000-0000-0000-0000-0000000000a4:end\",\"00000000-0000-0000-0000-0000000000a4:side:c1\"]",
           "end_a_topo_name": null,
-          "holders": [
-            {
-              "face": 1,
-              "at": {
-                "x": 50.0,
-                "y": 30.0,
-                "z": 0.0
-              },
-              "axis": {
-                "x": 0.0,
-                "y": 0.0,
-                "z": 1.0
-              },
-              "radius_mm": 15.0,
-              "full_circle": true,
-              "numbered": false,
-              "numbering": null
-            }
-          ]
+          "holders": []
         },
         "placement": {
           "offset_mm": 0.0,
@@ -1105,25 +1051,7 @@
           "adjacent_faces": null,
           "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:c1\"]",
           "end_a_topo_name": null,
-          "holders": [
-            {
-              "face": 1,
-              "at": {
-                "x": 10.0,
-                "y": 10.0,
-                "z": 0.0
-              },
-              "axis": {
-                "x": 0.0,
-                "y": 0.0,
-                "z": 1.0
-              },
-              "radius_mm": 4.5,
-              "full_circle": true,
-              "numbered": false,
-              "numbering": null
-            }
-          ]
+          "holders": []
         },
         "placement": {
           "offset_mm": 0.0,
@@ -1162,20 +1090,9 @@
           "holders": [
             {
               "face": 1,
-              "at": {
-                "x": 30.0,
-                "y": 10.0,
-                "z": 0.0
-              },
-              "axis": {
-                "x": 0.0,
-                "y": 0.0,
-                "z": 1.0
-              },
               "radius_mm": 3.3,
-              "full_circle": false,
-              "numbered": true,
-              "numbering": "d453f2c81d9c16dc"
+              "points": ["p0"],
+              "numbering": "1bd6e4a017f716fb"
             }
           ]
         },
@@ -1216,20 +1133,9 @@
           "holders": [
             {
               "face": 1,
-              "at": {
-                "x": 50.0,
-                "y": 30.0,
-                "z": 0.0
-              },
-              "axis": {
-                "x": 0.0,
-                "y": 0.0,
-                "z": 1.0
-              },
               "radius_mm": 7.0,
-              "full_circle": false,
-              "numbered": true,
-              "numbering": "c30e668bb1b56309"
+              "points": ["p0"],
+              "numbering": "1bd6e4a017f716fb"
             }
           ]
         },
@@ -1278,20 +1184,9 @@
           "holders": [
             {
               "face": 1,
-              "at": {
-                "x": 50.0,
-                "y": 30.0,
-                "z": 0.0
-              },
-              "axis": {
-                "x": 0.0,
-                "y": 0.0,
-                "z": 1.0
-              },
               "radius_mm": 7.0,
-              "full_circle": false,
-              "numbered": true,
-              "numbering": "c30e668bb1b56309"
+              "points": ["p0"],
+              "numbering": "1bd6e4a017f716fb"
             }
           ]
         }

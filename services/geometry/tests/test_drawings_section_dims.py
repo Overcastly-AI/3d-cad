@@ -333,8 +333,7 @@ def test_the_section_reads_the_hand_values(authored: dict[str, Any]) -> None:
 
 def test_every_size_follows_a_model_edit(authored: dict[str, Any]) -> None:
     """Plate 8 -> 10, bore Ø14 -> Ø16, boss moved 5 mm: every number is the new one,
-    including the bottom edge whose length and end both moved. Only a bore that moved
-    AND changed size at once is lost: it may be another circle drawn under the id."""
+    including the bottom edge whose length and end both moved."""
     dims = list(authored.values())
     assert _read(_measure(dims, _bracket(10.0))) == [
         *(10.0, 25.0, 14.0, 30.0, 10.0, 25.0, 43.0, 43.0)
@@ -345,9 +344,10 @@ def test_every_size_follows_a_model_edit(authored: dict[str, Any]) -> None:
     assert _read(_measure(dims, _bracket(10.0, boss_x=55.0))) == [
         *(10.0, 25.0, 14.0, 30.0, 10.0, 25.0, 48.0, 48.0)
     ]
-    gone = "subshape_unresolved"
-    both = _read(_measure(dims, _bracket(10.0, bore=8.0, boss_x=55.0)))
-    assert both == [10.0, 25.0, gone, 30.0, 10.0, gone, gone, gone]
+    # Moved and resized at once, it is still the circle with that id.
+    assert _read(_measure(dims, _bracket(10.0, bore=8.0, boss_x=55.0))) == [
+        *(10.0, 25.0, 16.0, 30.0, 10.0, 25.0, 47.0, 47.0)
+    ]
 
 
 def test_a_moved_cut_reads_true_or_says_lost(authored: dict[str, Any]) -> None:
