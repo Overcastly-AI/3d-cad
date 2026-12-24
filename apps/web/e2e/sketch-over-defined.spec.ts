@@ -230,4 +230,101 @@ test.describe("over-defined sketches", () => {
     const result = await evaluateViaApi(page, token, part.id);
     expect(result).toEqual(["ok", "ok"]);
   });
+
+  test("a driven dimension still follows in a copy and a .loft import", async ({
+    page,
+  }) => {
+    const { token } = await seedSession(page);
+    const headers = { Authorization: `Bearer ${token}` };
+    const part = await createPartViaApi(page, token, "Driven shaft");
+    const params = shaftSketch();
+    const lengthOf = (id: string) =>
+      params.constraints.findIndex(
+        (c) => "value_mm" in c && "entity" in c && c.entity === id,
+      );
+    const [flange, step] = [lengthOf("e1"), lengthOf("e9")];
+    params.constraints[step] = { ...params.constraints[step], driving: false };
+    await createFeature(page, token, part.id, {
+      name: "Sketch1",
+      feature: { type: "sketch", version: 1, params },
+      expected_tree_version: 0,
+    });
+
+    const copied = await page.request.post(
+      `/api/v1/parts/${part.id}/duplicate`,
+      { headers },
+    );
+    expect(copied.status()).toBe(201);
+    const file = await page.request.get(
+      `/api/v1/parts/${part.id}/export.loft`,
+      { headers },
+    );
+    expect(file.ok()).toBe(true);
+    const imported = await page.request.post("/api/v1/parts/import", {
+      headers: { ...headers, "Content-Type": "application/octet-stream" },
+      data: await file.body(),
+    });
+    expect(imported.status(), await imported.text()).toBe(201);
+    const importedBody = (await imported.json()) as {
+      part: { id: string };
+      warnings: unknown[];
+    };
+    expect(importedBody.warnings).toEqual([]);
+
+    /** The driven length as the solver measures it. */
+    const measured = async (id: string) => {
+      const response = await page.request.post(`/api/v1/parts/${id}/evaluate`, {
+        headers,
+      });
+      const body = (await response.json()) as {
+        features: Array<{
+          data: {
+            dimensions: Array<{
+              constraint_index: number;
+              driving: boolean;
+              value_mm: number;
+            }>;
+          };
+        }>;
+      };
+      const readout = body.features[0]?.data.dimensions.find(
+        (d) => d.constraint_index === step,
+      );
+      expect(readout?.driving).toBe(false);
+      return readout?.value_mm;
+    };
+
+    const copy = (await copied.json()) as { id: string };
+    // The original last: an edit to a copy must not have reached it.
+    for (const id of [copy.id, importedBody.part.id, part.id]) {
+      expect(await measured(id)).toBeCloseTo(10, 6);
+      const listed = await page.request.get(`/api/v1/parts/${id}/features`, {
+        headers,
+      });
+      const tree = (await listed.json()) as {
+        tree_version: number;
+        features: Array<{
+          id: string;
+          feature: { params: { constraints: object[] } };
+        }>;
+      };
+      const row = tree.features[0]!;
+      const stored = row.feature.params.constraints;
+      expect(stored[step]).toMatchObject({ driving: false });
+      stored[flange] = { ...stored[flange], value_mm: 33 };
+      const edited = await page.request.patch(
+        `/api/v1/parts/${id}/features/${row.id}`,
+        {
+          headers,
+          data: {
+            feature: row.feature,
+            expected_tree_version: tree.tree_version,
+          },
+        },
+      );
+      expect(edited.ok(), await edited.text()).toBe(true);
+      // 33 - 15 - 2.5 - 2.5
+      expect(await measured(id)).toBeCloseTo(13, 6);
+    }
+  });
 });
