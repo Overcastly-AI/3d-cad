@@ -1689,7 +1689,7 @@ export function DrawingSheet({
       aria-label={`Drawing sheet — ${composed.title}, ${composedViews.length} views at ${composed.scale_label}`}
       viewBox={`0 0 ${width} ${height}`}
       preserveAspectRatio="xMidYMid meet"
-      className="h-full w-full"
+      className="h-full w-full select-none"
       // Seat the sheet on the bench — a drop-shadow follows the paper's alpha
       // (the letterbox stays transparent). Colour from the scene abyss token.
       style={{

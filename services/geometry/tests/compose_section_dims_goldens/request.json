@@ -290,10 +290,7 @@
       }
     }
   ],
-  "views": [
-    "top",
-    "section"
-  ],
+  "views": ["top", "section"],
   "scale": {
     "numerator": 1,
     "denominator": 1

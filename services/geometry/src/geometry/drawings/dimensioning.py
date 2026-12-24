@@ -428,11 +428,12 @@ def stack_dimension_errors(dims: list[ComposedDimension]) -> list[ComposedDimens
 # Annotation geometry — port of dimensions.ts.
 # ---------------------------------------------------------------------------------
 def _upright_angle(a: Vec2, b: Vec2) -> float:
-    """Keep stamped text reading left-to-right regardless of slope (dimensions.ts)."""
+    """Text reads from the bottom or the right of the sheet (ISO 129-1), so every
+    vertical value turns the same way whichever end was picked first."""
     deg = math.atan2(b.y - a.y, b.x - a.x) * 180 / math.pi
-    if deg > 90:
+    if deg > 90 - 1e-6:
         deg -= 180
-    if deg < -90:
+    if deg < -90 - 1e-6:
         deg += 180
     return deg
 

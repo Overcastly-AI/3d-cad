@@ -67,7 +67,7 @@
         <line x1="142.0190" y1="132.9330" x2="142.0190" y2="142.9330" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <polygon points="142.0190,132.9330 141.1190,136.3330 142.9190,136.3330" fill="#2A3542"/>
         <polygon points="142.0190,142.9330 142.9190,139.5330 141.1190,139.5330" fill="#2A3542"/>
-        <g transform="rotate(90.0000 139.6690 137.9330)">
+        <g transform="rotate(-90.0000 139.6690 137.9330)">
           <text data-testid="drawing-dimension-value" x="139.6690" y="137.9330" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">20.000</text>
         </g>
       </g>
@@ -87,7 +87,7 @@
         <line x1="134.0190" y1="137.9330" x2="134.0190" y2="142.9330" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
         <polygon points="134.0190,137.9330 133.1190,141.3330 134.9190,141.3330" fill="#2A3542"/>
         <polygon points="134.0190,142.9330 134.9190,139.5330 133.1190,139.5330" fill="#2A3542"/>
-        <g transform="rotate(90.0000 131.6690 140.4330)">
+        <g transform="rotate(-90.0000 131.6690 140.4330)">
           <text data-testid="drawing-dimension-value" x="131.6690" y="140.4330" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">10.000</text>
         </g>
       </g>
