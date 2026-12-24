@@ -41,7 +41,7 @@ from build123d import (
 from geometry.features.tree import reset_rebuild_cache
 from geometry.kernel import measure_shape
 from geometry.kernel.rib import RibSpec, build_rib, join_rib
-from geometry.kernel.rib_errors import MAX_RIB_LINES, RibError
+from geometry.kernel.rib_errors import MAX_RIB_LINES, MAX_STEEP_LINES, RibError
 from loft_wire.sketch import Point2D, SketchArc
 from test_rib import SLOPE, _cavity, _evaluate, _web, fid, line
 from test_rib import _bracket as _bracket_tree
@@ -240,6 +240,15 @@ def test_the_largest_drafted_lattice_is_built_in_time() -> None:
     _, added = _joined(entities, "symmetric", 1.0, 1.0)
     assert time.process_time() - start < 60
     assert added == pytest.approx(_stacked(section, 1.0), rel=1e-9)
+
+
+def test_a_dense_web_with_a_steep_draft_is_refused_at_once() -> None:
+    entities, _ = _lattice(MAX_STEEP_LINES + 1)
+    start = time.process_time()
+    with pytest.raises(RibError, match=r"26 lines.*at most 25") as refused:
+        _joined(entities, "symmetric", 12.0, 1.0)
+    assert time.process_time() - start < 2
+    assert refused.value.code == "rib_too_many_lines"
 
 
 # --- ends and corners on walls, dividers, bosses and earlier webs -----------

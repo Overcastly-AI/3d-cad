@@ -1668,6 +1668,11 @@ def build_rib(
     pieces = _pieces(plane, entities)
     if len(pieces) > MAX_RIB_LINES:
         raise RibError("rib_too_many_lines", say.TOO_MANY.format(count=len(pieces)))
+    steep = spec.direction == "normal" and spec.draft > say.STEEP_DRAFT
+    if steep and len(pieces) > say.MAX_STEEP_LINES:
+        raise RibError(
+            "rib_too_many_lines", say.TOO_MANY_STEEP.format(count=len(pieces))
+        )
     chains, degrees = _chains(pieces, plane)
     if spec.direction == "parallel":
         if any(degree > 2 for degree in degrees):

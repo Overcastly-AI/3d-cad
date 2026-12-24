@@ -41,6 +41,15 @@ TOO_MANY = (
     f"The sketch has {{count}} lines, and one rib takes at most {MAX_RIB_LINES}. "
     "Split them over two sketches and two ribs, or pattern a smaller rib."
 )
+#: Past this draft (degrees) a dense web's feet all run into each other, and 40
+#: lines take a minute; this many take about 12 s, as 40 do at 3 degrees.
+STEEP_DRAFT = 10.0
+MAX_STEEP_LINES = 25
+TOO_MANY_STEEP = (
+    f"The sketch has {{count}} lines, and a web with more than {STEEP_DRAFT:g} "
+    f"degrees of draft takes at most {MAX_STEEP_LINES}. Use a smaller draft, or "
+    "split the lines over two sketches and two webs."
+)
 OPENING = (
     "The rib would run out of the body through an opening: a hole in the floor "
     "under it, or a window in a wall it grows to. Make the opening after the "
