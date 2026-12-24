@@ -105,9 +105,11 @@ class Part:
         if kind != "point" and which == 0:
             # The first hole of a pattern has no number: it is the sketched one.
             return now.get(key), now.get(key) == was
-        for v in same_kind.values():
+        for k, v in same_kind.items():
             if math.dist(v[:2], was[:2]) <= _TOL:
-                return v, v == was
+                # The sketched hole standing where a copy was means the whole row
+                # moved: true there, but not a hole nobody touched.
+                return v, v == was and (kind == "point" or k[1] != 0)
         if kind == "point":
             others = [i for i in range(len(old.points)) if i != which]
             fits = len(old.points) == len(self.points) and all(
