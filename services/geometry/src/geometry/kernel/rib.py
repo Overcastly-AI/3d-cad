@@ -102,7 +102,8 @@ from geometry.kernel.rib_slabs import (
 )
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
-from geometry.kernel.web_joints import FlatCurve, Landing, landing, side_by_side
+from geometry.kernel.web_ends import SQUARE, Slant, Web, WebEnd, free_ends
+from geometry.kernel.web_joints import FlatCurve
 from geometry.kernel.web_walls import (
     PROBE_BACK,
     PROBE_IN,
@@ -505,22 +506,7 @@ class _Band:
     taper: Taper | None = None
 
 
-@dataclass(frozen=True)
-class _Slant:
-    """A one-sided band's ends cut back on the inside of a sharp corner: by how
-    much, at its start and its end (see :func:`_slants`)."""
-
-    start: float = 0.0
-    end: float = 0.0
-
-
-#: A band whose ends are both square.
-_SQUARE = _Slant()
-
-
-def _slants(
-    chain: Chain, spec: RibSpec, plane: Plane, probe: BodyProbe
-) -> list[_Slant]:
+def _slants(chain: Chain, spec: RibSpec, plane: Plane, probe: BodyProbe) -> list[Slant]:
     """Where a one-sided chain turns by more than a right angle toward its own
     thickness, a square end would stick out through the other line's outer
     face. Each band there ends along the other line instead, unless the corner
@@ -552,14 +538,14 @@ def _slants(
     for piece, start, end in zip(chain.pieces, starts, ends, strict=True):
         if start + end and start + end >= piece.edge.length - KERNEL_LINEAR_TOL_MM:
             raise RibError("rib_line_unsupported", say.TOO_SHORT)
-    return [_Slant(a, b) for a, b in zip(starts, ends, strict=True)]
+    return [Slant(a, b) for a, b in zip(starts, ends, strict=True)]
 
 
 def _straight(piece: Piece) -> bool:
     return piece.edge.geom_type == GeomType.LINE
 
 
-def _band(piece: Piece, spec: RibSpec, plane: Plane, slant: _Slant = _SQUARE) -> _Band:
+def _band(piece: Piece, spec: RibSpec, plane: Plane, slant: Slant = SQUARE) -> _Band:
     if piece.edge.geom_type not in (GeomType.LINE, GeomType.CIRCLE):
         raise RibError(
             "rib_line_unsupported",
@@ -583,7 +569,7 @@ def _band(piece: Piece, spec: RibSpec, plane: Plane, slant: _Slant = _SQUARE) ->
     )
 
 
-def _band_taper(piece: Piece, spec: RibSpec, plane: Plane, slant: _Slant) -> Taper:
+def _band_taper(piece: Piece, spec: RibSpec, plane: Plane, slant: Slant) -> Taper:
     """How :func:`_band` widens. Its sides, in the outline's order: 0 left,
     1 right, 2 across the start, 3 across the end."""
     edge = piece.edge
@@ -775,37 +761,6 @@ def _tapered_slab(band: _Band, taper: Taper, sweep: Vector, *, to_next: bool) ->
     return slab
 
 
-@dataclass(frozen=True)
-class _WebEnd:
-    """A free end of a web line: where, which way out, and the curve it ends.
-    ``landing`` when it lies on other webs."""
-
-    at: Vector
-    outward: Vector
-    piece: Piece
-    owner: int
-    tail: str
-    landing: Landing | None = None
-
-
-@dataclass(frozen=True)
-class _Web:
-    """One drawn curve on its way to being a web: its place in its chain."""
-
-    piece: Piece
-    slant: _Slant
-    flat: FlatCurve
-    number: int
-    free: tuple[bool, bool]
-    #: The curves that share an end with it.
-    beside: frozenset[int]
-
-    def touches(self, point: Vector) -> bool:
-        """Whether *point* is one of its ends."""
-        ends = (self.piece.edge.position_at(i) for i in (0, 1))
-        return any((end - point).length <= PROFILE_WIRE_TOLERANCE for end in ends)
-
-
 def _flat(piece: Piece, spec: RibSpec, plane: Plane) -> FlatCurve:
     def xy(point: Vector) -> np.ndarray:
         rel = point - plane.origin
@@ -825,14 +780,14 @@ def _flat(piece: Piece, spec: RibSpec, plane: Plane) -> FlatCurve:
 
 def _webs(
     chains: Sequence[Chain], spec: RibSpec, plane: Plane, probe: BodyProbe
-) -> list[_Web]:
+) -> list[Web]:
     nodes: list[Vector] = []
     ends = [
         (node_of(nodes, p.edge.position_at(0)), node_of(nodes, p.edge.position_at(1)))
         for chain in chains
         for p in chain.pieces
     ]
-    out: list[_Web] = []
+    out: list[Web] = []
     for chain in chains:
         last = len(chain.pieces) - 1
         slants = _slants(chain, spec, plane, probe)
@@ -845,71 +800,7 @@ def _webs(
             )
             free = (chain.free_start and slot == 0, chain.free_end and slot == last)
             flat = _flat(piece, spec, plane)
-            out.append(_Web(piece, slant, flat, number, free, beside))
-    return out
-
-
-def _run_ons(web: _Web, thickness: float) -> list[FlatCurve]:
-    """The straight stretches a web is carried on by from its free ends, as far
-    as another web's joint near its tip can need."""
-    out: list[FlatCurve] = []
-    for slot in (0, 1):
-        if web.free[slot]:
-            flat = web.flat if slot else web.flat.reversed()
-            tip, travel = flat.at(np.array([flat.length]))
-            far = tip[0] + travel[0] * 10 * thickness
-            out.append(FlatCurve(tip[0], far, flat.left, flat.right))
-    return out
-
-
-def _free_ends(webs: Sequence[_Web], thickness: float) -> list[_WebEnd]:
-    """The free ends, in drawing order, each with the webs it lands on."""
-
-    def on(end: Vector, web: _Web) -> bool:
-        return web.piece.edge.distance_to(Vertex(*end)) <= PROFILE_WIRE_TOLERANCE
-
-    def tips(web: _Web) -> list[Vector]:
-        return [web.piece.edge.position_at(i) for i in (0, 1) if web.free[i]]
-
-    out: list[_WebEnd] = []
-    reached: list[tuple[FlatCurve, list[tuple[int, tuple[FlatCurve, ...]]]]] = []
-    for web in webs:
-        for slot, tail in enumerate(("start", "end")):
-            if not web.free[slot]:
-                continue
-            edge = web.piece.edge
-            tip = edge.position_at(slot)
-            others = [
-                (w.number, (w.flat, *_run_ons(w, thickness)))
-                for w in webs
-                if w is not web
-                and w.number not in web.beside
-                # Drawn to end on THIS line, close to its tip: then it lands
-                # here, and this line runs on past it.
-                and (on(tip, w) or not any(on(at, web) for at in tips(w)))
-            ]
-            outward = edge.tangent_at(1) if slot else -edge.tangent_at(0)
-            arm = web.flat if slot else web.flat.reversed()
-            out.append(
-                _WebEnd(
-                    tip,
-                    outward.normalized(),
-                    web.piece,
-                    web.number,
-                    tail,
-                    landing(arm, others, thickness),
-                )
-            )
-            reached.append((arm, others))
-    settled = side_by_side(
-        [(e.owner, arm, e.landing) for e, (arm, _) in zip(out, reached, strict=True)],
-        [web.flat for web in webs],
-    )
-    for i, (arm, others) in enumerate(reached):
-        beside = {n for n in settled[i] if not on(out[i].at, webs[n])}
-        if beside:
-            others = [(n, curves) for n, curves in others if n not in beside]
-            out[i] = replace(out[i], landing=landing(arm, others, thickness))
+            out.append(Web(piece, slant, flat, number, free, beside))
     return out
 
 
@@ -922,7 +813,7 @@ def _part(edge: Edge, low: float, high: float) -> Edge:
 
 
 def _extension(
-    end: _WebEnd, spec: RibSpec, plane: Plane, reach: float, sweep: Vector
+    end: WebEnd, spec: RibSpec, plane: Plane, reach: float, sweep: Vector
 ) -> Slab:
     """The slab that carries a web straight on from ``end.at``."""
     one, other = spec.widths()
@@ -972,7 +863,7 @@ def _grown(band: _Band, seam: int, far: int, sweep: Vector, *, to_next: bool) ->
 
 
 def _land(
-    end: _WebEnd,
+    end: WebEnd,
     onto: Sequence[tuple[TopoDS_Shape, Bnd_Box]],
     web: Sequence[Solid],
     spec: RibSpec,
@@ -1021,7 +912,7 @@ def _inside_line(edge: Edge, spec: RibSpec, plane: Plane, sense: Vector) -> Edge
 
 
 def _drop_far_side(
-    end: _WebEnd,
+    end: WebEnd,
     growth: Growth,
     ray: Edge,
     web: "_Pieces",
@@ -1070,7 +961,7 @@ class _Pieces:
 
 
 def _corner_strays(
-    webs: Sequence[_Web],
+    webs: Sequence[Web],
     mitres: Sequence[_Band],
     pieces: Sequence[_Pieces],
     probe: BodyProbe,
@@ -1173,7 +1064,7 @@ def _build_normal(
     bounds = [bounds_of(slab.solid) for slab in whole]
 
     # As built: less the stretch at an end that lands on another web.
-    ends = _free_ends(webs, spec.thickness)
+    ends = free_ends(webs, spec.thickness)
     slabs = list(whole)
     for web in webs:
         cut_back = [
@@ -1243,7 +1134,7 @@ def _build_normal(
         bounds[number] = bounds_of(whole[number].solid)
 
     # The ends that run on to a wall, and what comes out behind it.
-    grown: list[tuple[_WebEnd, Slab, Growth]] = []
+    grown: list[tuple[WebEnd, Slab, Growth]] = []
     strays: list[tuple[int, int]] = []
     for end in ends:
         if end.landing is not None:
