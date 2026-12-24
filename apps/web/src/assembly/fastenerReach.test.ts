@@ -20,6 +20,7 @@ const joint = (role: "screw" | "nut", stack = "1") =>
     id: `m-${role}${stack}`,
     mate: {
       type: "joint",
+      a: { instance_id: "plate" },
       b: { instance_id: `${role}${stack}` },
       fastener: { stack_id: stack, role },
     },
@@ -56,6 +57,140 @@ function short(
   return found.byInstance.get("screw1") ?? null;
 }
 
+/** Library parts at a depth along one vertical line, each on a joint. */
+interface Item {
+  id: string;
+  z: number;
+  /** A screw's length; without one it is a nut. */
+  long?: number;
+  /** Turned over: a nut's seat faces up as DOWN, a screw's head too. */
+  turn?: typeof UP;
+  x?: number;
+  size?: "m6" | "m8";
+  stack?: string;
+  loose?: boolean;
+}
+function line(items: Item[]) {
+  const found = shortScrews(
+    items.flatMap(({ id, long, stack, loose }) =>
+      loose
+        ? []
+        : [
+            {
+              id: `m-${id}`,
+              mate: {
+                type: "joint",
+                a: { instance_id: "plate" },
+                b: { instance_id: id },
+                ...(stack === undefined
+                  ? {}
+                  : {
+                      fastener: {
+                        stack_id: stack,
+                        role: long === undefined ? "nut" : "screw",
+                      },
+                    }),
+              },
+            } as unknown as MateResponse,
+          ],
+    ),
+    items.map(({ id }) => instance(id, id)),
+    items.map(({ id, z, x = 0, long, turn }) => ({
+      instance_id: id,
+      placement: {
+        position: { x, y: 0, z },
+        orientation: turn ?? (long === undefined ? DOWN : UP),
+      },
+    })),
+    new Map(
+      items.map(({ id, long, size = "m6" }) => [
+        id,
+        {
+          fastener: {
+            spec:
+              long === undefined
+                ? { kind: "hex_nut", size }
+                : { kind: "hex_bolt", size, length_mm: long },
+          } as never,
+        },
+      ]),
+    ),
+    CATALOG,
+  );
+  return Object.fromEntries(
+    [...found.byInstance].map(([id, mm]) => [id, Math.round(mm * 1e6) / 1e6]),
+  );
+}
+
+describe("which screw a nut is on", () => {
+  const screw = { id: "screw", z: 0, long: 20 };
+
+  it("is told by position, with a stack or without", () => {
+    // 25 + 5.2 deep, 20 long.
+    for (const stack of [undefined, "1"]) {
+      const tag = stack === undefined ? {} : { stack };
+      expect(
+        line([
+          { ...screw, ...tag },
+          { id: "nut", z: -25, x: 0.2, ...tag },
+        ]),
+      ).toEqual({ screw: 10.2 });
+    }
+    expect(line([screw, { id: "nut", z: -14 }])).toEqual({});
+  });
+
+  it("is none for a nut beside it, loose, above its head or of another size", () => {
+    expect(line([screw, { id: "nut", z: -25, x: 3 }])).toEqual({});
+    expect(line([screw, { id: "nut", z: -25, loose: true }])).toEqual({});
+    expect(line([screw, { id: "nut", z: 25 }])).toEqual({});
+    expect(line([screw, { id: "nut", z: -25, size: "m8" }])).toEqual({});
+    expect(
+      line([
+        screw,
+        { id: "nut", z: -25, turn: { w: 0.8, x: 0.6, y: 0, z: 0 } },
+      ]),
+    ).toEqual({});
+  });
+
+  it("keeps two joints on one line apart", () => {
+    const upper = [screw, { id: "nut", z: -14 }];
+    // The same way round, the second below the first.
+    expect(
+      line([
+        ...upper,
+        { id: "low", z: -50, long: 20 },
+        { id: "low-nut", z: -65 },
+      ]),
+    ).toEqual({ low: 0.2 });
+    // Back to back: the second screw comes up from below.
+    const up = { id: "low", z: -70, long: 20, turn: DOWN };
+    expect(line([...upper, up, { id: "low-nut", z: -55, turn: UP }])).toEqual({
+      low: 0.2,
+    });
+    // The first screw is in a thread, and the nut is the second's: nearer the
+    // first, but it faces the second.
+    expect(line([screw, up, { id: "low-nut", z: -30, turn: UP }])).toEqual({});
+  });
+
+  it("does not take a nut its stack gives to another screw", () => {
+    expect(
+      line([
+        { ...screw, stack: "1" },
+        { id: "far", z: 40, long: 20, stack: "2" },
+        { id: "nut", z: -25, stack: "2" },
+      ]),
+    ).toEqual({});
+  });
+
+  it("measures to the outer of two nuts, but not to one farther down", () => {
+    const first = { id: "nut", z: -14 };
+    expect(line([screw, first, { id: "jam", z: -19.2 }])).toEqual({
+      screw: 4.4,
+    });
+    expect(line([screw, first, { id: "other", z: -60 }])).toEqual({});
+  });
+});
+
 describe("shortScrews", () => {
   it("measures a screw to its nut's outer face, 5.2 past its seat", () => {
     // The tip is at z = -20; the nut's outer face 5.2 below its seat.
@@ -76,9 +211,9 @@ describe("shortScrews", () => {
   });
 
   it("gives the parts list the worst of each part", () => {
-    const at = (id: string, z: number, orientation = UP) => ({
+    const at = (id: string, z: number, orientation = UP, x = 0) => ({
       instance_id: id,
-      placement: { position: { x: 0, y: 0, z }, orientation },
+      placement: { position: { x, y: 0, z }, orientation },
     });
     const found = shortScrews(
       ["1", "2"].flatMap((s) => [joint("screw", s), joint("nut", s)]),
@@ -89,8 +224,8 @@ describe("shortScrews", () => {
       [
         at("screw1", 10),
         at("nut1", -16, DOWN),
-        at("screw2", 10),
-        at("nut2", -18, DOWN),
+        at("screw2", 10, UP, 50),
+        at("nut2", -18, DOWN, 50),
       ],
       new Map(
         Object.entries({

@@ -1,7 +1,7 @@
 /**
  * Screws that no longer reach through their nut (FASTENER-LENGTH-FOLLOW). A
  * placed screw keeps its length when its plates get thicker, so after every
- * solve each stack with a nut is measured where it stands. Nothing is stored.
+ * solve each screw with a nut on it is measured where it stands. Nothing is stored.
  */
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -12,15 +12,21 @@ import type {
   InstanceResponse,
   MateResponse,
 } from "../api/assemblies";
-import { type FastenerCatalog, fetchFastenerCatalog } from "../api/fasteners";
+import {
+  type FastenerCatalog,
+  type FastenerSpec,
+  fetchFastenerCatalog,
+} from "../api/fasteners";
 import type { FeatureTreeResponse } from "../api/parts";
 import type { AssemblySolve } from "../features/assemblySolve";
-import type { StackRow } from "./fastenerStacks";
+import { mateInstanceIds } from "./mates";
 
 /** Closer than this to the nut's outer face is flush with it (mm). */
 const FLUSH_MM = 0.01;
-/** A nut farther than this off the screw's axis is not on it (mm). */
-const ON_AXIS_MM = 0.05;
+/** Positions nearer than this are the same place (mm). */
+const SAME_MM = 0.05;
+/** Axes within about a degree of each other are parallel. */
+const PARALLEL_COS = 0.9998;
 
 /** How far each short screw ends before its nut's outer face (mm). */
 export interface ShortScrews {
@@ -33,67 +39,147 @@ type Trees = ReadonlyMap<string, Pick<FeatureTreeResponse, "fastener">>;
 
 const NONE: ShortScrews = { byInstance: new Map(), byDocument: new Map() };
 
+type PlacedRow = Pick<
+  InstancePlacementResult,
+  "instance_id" | "placement" | "pattern" | "mirror"
+>;
+
+/** A library screw or nut where the solve put it (a copy counts for its seed). */
+interface Placed {
+  /** The component it is, or is a copy of. */
+  id: string;
+  documentId: string;
+  size: FastenerSpec["size"];
+  /** Nominal thread diameter (mm). */
+  thread: number;
+  /** A screw's length, or a nut's height (mm). */
+  long: number;
+  at: Vector3;
+  up: Vector3;
+}
+
+/** Where `nut` is on `screw`'s axis: how deep below the seat its two faces are
+ * (mm), or null when it is not on the shank side of that axis. */
+function onShank(screw: Placed, nut: Placed) {
+  if (Math.abs(screw.up.dot(nut.up)) < PARALLEL_COS) return null;
+  // The shank runs down the screw's own axis from its seat (a countersunk
+  // head's top), and the length is measured from there.
+  const depth = -nut.at.clone().sub(screw.at).dot(screw.up);
+  const off = nut.at.clone().sub(screw.at).addScaledVector(screw.up, depth);
+  if (off.length() >= Math.max(screw.thread, nut.thread) / 2) return null;
+  const end = depth - nut.long * nut.up.dot(screw.up);
+  const inner = Math.min(depth, end);
+  return inner < -SAME_MM ? null : { inner, outer: Math.max(depth, end) };
+}
+
+/** The one screw `nut` is on, or null when that is not clear. */
+function screwOf(nut: Placed, screws: readonly Placed[]) {
+  const on = screws
+    .flatMap((screw) => {
+      const span = onShank(screw, nut);
+      return span === null ? [] : [{ screw, ...span }];
+    })
+    .sort((a, b) => a.inner - b.inner);
+  const [first, second] = on;
+  if (first === undefined || first.screw.size !== nut.size) return null;
+  if (second === undefined) return first;
+  if (second.inner - first.inner < SAME_MM) return null;
+  if (on.slice(1).some(({ screw, outer }) => screw.long >= outer)) return null;
+  // Another joint shares the line. A nut's seat faces the head it is pulled
+  // against, so one that faces away from the nearest screw may be the other's.
+  return first.screw.up.dot(nut.up) < 0 ? first : null;
+}
+
+/**
+ * Every screw that ends before the outer face of a nut on it. Pairs them by
+ * position, since a nut may have been put on by itself: same thread, on the
+ * shank side of the same axis, and no other screw nearer. When it is not clear
+ * which screw a nut is on, nothing is said.
+ */
 export function shortScrews(
   mates: readonly Pick<MateResponse, "id" | "mate">[],
   instances: readonly InstanceResponse[],
-  placed: readonly Pick<InstancePlacementResult, "instance_id" | "placement">[],
+  placed: readonly PlacedRow[],
   trees: Trees,
   catalog: FastenerCatalog,
   /** Joints that did not solve: what they hold is not where it should be. */
   unsolved: ReadonlySet<string> = new Set(),
 ): ShortScrews {
-  const stacks = new Map<string, Partial<Record<StackRow["role"], string>>>();
+  const held = new Set(instances.flatMap((i) => (i.grounded ? [i.id] : [])));
+  const adrift = new Set<string>();
+  const stackOf = new Map<string, string>();
+  const screwIn = new Map<string, string>();
   for (const { id, mate } of mates) {
-    if (mate.type !== "joint" || mate.fastener == null) continue;
-    if (unsolved.has(id)) continue;
-    const { stack_id, role } = mate.fastener;
-    const stack = stacks.get(stack_id) ?? {};
-    stack[role] = mate.b.instance_id;
-    stacks.set(stack_id, stack);
-  }
-  const documentOf = new Map(instances.map((i) => [i.id, i.ref_document_id]));
-  const poseOf = new Map(placed.map((row) => [row.instance_id, row.placement]));
-  const read = (id: string | undefined) => {
-    const pose = poseOf.get(id ?? "");
-    const documentId = documentOf.get(id ?? "") ?? "";
-    const spec = trees.get(documentId)?.fastener?.spec;
-    if (id === undefined || pose === undefined || spec === undefined) {
-      return null;
+    for (const end of mateInstanceIds(mate)) {
+      held.add(end);
+      if (unsolved.has(id)) adrift.add(end);
     }
-    const { position: p, orientation: q } = pose;
-    const up = new Vector3(0, 0, 1).applyQuaternion(
-      new Quaternion(q.x, q.y, q.z, q.w).normalize(),
-    );
-    return { id, documentId, spec, at: new Vector3(p.x, p.y, p.z), up };
-  };
+    if (mate.type !== "joint" || mate.fastener == null) continue;
+    const { stack_id, role } = mate.fastener;
+    stackOf.set(mate.b.instance_id, stack_id);
+    if (role === "screw") screwIn.set(stack_id, mate.b.instance_id);
+  }
+
+  const documentOf = new Map(instances.map((i) => [i.id, i.ref_document_id]));
+  const screws: Placed[] = [];
+  const nuts: Placed[] = [];
+  for (const { instance_id, placement, pattern, mirror } of placed) {
+    if (mirror?.opposite_hand) continue;
+    const id =
+      pattern?.seed_instance_id ?? mirror?.seed_instance_id ?? instance_id;
+    const documentId = documentOf.get(id) ?? "";
+    const spec = trees.get(documentId)?.fastener?.spec;
+    // A loose one is not in any joint yet, wherever it was put down.
+    if (spec === undefined || !held.has(id) || adrift.has(id)) continue;
+    const thread = catalog.holes.find(
+      (row) => row.size === spec.size,
+    )?.nominal_diameter_mm;
+    const isNut = spec.kind === "hex_nut";
+    const long = isNut
+      ? catalog.types
+          .find((type) => type.kind === spec.kind)
+          ?.sizes.find((row) => row.size === spec.size)?.height_mm
+      : spec.length_mm;
+    if (thread === undefined || long == null) continue;
+    const { position: p, orientation: q } = placement;
+    (isNut ? nuts : screws).push({
+      id,
+      documentId,
+      size: spec.size,
+      thread,
+      long,
+      at: new Vector3(p.x, p.y, p.z),
+      up: new Vector3(0, 0, 1).applyQuaternion(
+        new Quaternion(q.x, q.y, q.z, q.w).normalize(),
+      ),
+    });
+  }
+
+  const onScrew = new Map<Placed, { inner: number; outer: number }[]>();
+  for (const nut of nuts) {
+    const found = screwOf(nut, screws);
+    if (found === null) continue;
+    // Its stack says it is another screw's.
+    const own = screwIn.get(stackOf.get(nut.id) ?? "");
+    if (own !== undefined && own !== found.screw.id) continue;
+    onScrew.set(found.screw, [...(onScrew.get(found.screw) ?? []), found]);
+  }
   const byInstance = new Map<string, number>();
   const byDocument = new Map<string, number>();
-  for (const stack of stacks.values()) {
-    const screw = read(stack.screw);
-    const nut = read(stack.nut);
-    const length = screw?.spec.length_mm;
-    if (screw === null || nut === null || length == null) continue;
-    const height = catalog.types
-      .find((type) => type.kind === nut.spec.kind)
-      ?.sizes.find((row) => row.size === nut.spec.size)?.height_mm;
-    if (height === undefined) continue;
-    // The shank runs down the screw's own axis from its seat (a countersunk
-    // head's top), and the length is measured from there.
-    const depth = (point: Vector3) =>
-      -point.clone().sub(screw.at).dot(screw.up);
-    const seat = depth(nut.at);
-    const off = nut.at.clone().sub(screw.at).addScaledVector(screw.up, seat);
-    if (off.length() > ON_AXIS_MM) continue;
-    const outer = Math.max(
-      seat,
-      depth(nut.at.clone().addScaledVector(nut.up, height)),
-    );
-    const missing = outer - length;
+  for (const [{ id, documentId, long, thread }, on] of onScrew) {
+    // A jam nut sits against the first nut, or a washer on it. One farther
+    // down belongs to something else.
+    let outer: number | null = null;
+    for (const nut of on.sort((a, b) => a.inner - b.inner)) {
+      if (outer !== null && nut.inner > outer + thread / 2) break;
+      outer = Math.max(outer ?? 0, nut.outer);
+    }
+    const missing = (outer ?? 0) - long;
     if (missing <= FLUSH_MM) continue;
-    byInstance.set(screw.id, missing);
+    byInstance.set(id, Math.max(missing, byInstance.get(id) ?? 0));
     byDocument.set(
-      screw.documentId,
-      Math.max(missing, byDocument.get(screw.documentId) ?? 0),
+      documentId,
+      Math.max(missing, byDocument.get(documentId) ?? 0),
     );
   }
   return byInstance.size === 0 ? NONE : { byInstance, byDocument };
@@ -109,8 +195,8 @@ export function useShortScrews(
 ): ShortScrews {
   const catalog = useQuery({
     queryKey: ["fastener-catalog"],
-    enabled: mates.some(
-      ({ mate }) => mate.type === "joint" && mate.fastener?.role === "nut",
+    enabled: [...(trees?.values() ?? [])].some(
+      (tree) => tree.fastener?.spec.kind === "hex_nut",
     ),
     queryFn: () => fetchFastenerCatalog(),
     staleTime: Infinity,
