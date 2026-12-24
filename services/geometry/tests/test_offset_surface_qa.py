@@ -236,7 +236,7 @@ REVIEWED_OVERRIDE: dict[str, float] = {
     # the same as a plain build123d prism split by the plane (expected.json).
     "extrude-to-face-datum-angle-30deg-post-r5": 1e-6,
     # A projected and offset lip on a drafted rim: -2.8e-6 mm^3 (6e-11 relative)
-    # is the default quadrature; at 1e-12 the solids agree to 1.8e-8.
+    # at every precision: one flat side shifts by OCCT's 1e-7 mm tolerance.
     "revise-width-lip-offset-drafted-rim-130x80x35": 5e-6,
     # Hex fasteners (FASTENER-LIBRARY): the STEP reader recomputes where the
     # 30 deg corner cones meet the flats; +3.0e-6 mm^3 measured (twin 2.3e-6).

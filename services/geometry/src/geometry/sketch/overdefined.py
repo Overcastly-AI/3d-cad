@@ -230,6 +230,9 @@ def _entity_ids(constraint: SketchConstraint) -> set[str]:
         value = getattr(constraint, name)
         if isinstance(value, EntityPointRef):
             ids.add(value.entity)
+            sharp = getattr(value, "sharp", None)
+            if sharp is not None:  # a corner's virtual sharp lies on both lines
+                ids.add(sharp)
         elif isinstance(value, str) and name not in _NOT_ENTITIES:
             ids.add(value)
     return ids

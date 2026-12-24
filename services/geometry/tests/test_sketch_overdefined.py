@@ -241,6 +241,36 @@ def test_a_large_sketch_names_the_group_round_the_added_dimension(
     assert found.constraints == [3, 2 + 3 * (count - 1) + 1, 2 + 3 * count]
 
 
+def test_holes_dimensioned_from_a_rounded_corners_sharp() -> None:
+    """The ring once left out the sharp's second line, so its sketch was malformed."""
+    count = 60
+    sketch = _holes(count, 10.0 * (count - 1) + 3)
+    sketch["entities"] += [
+        {
+            "kind": "line",
+            "id": name,
+            "start": {"x": x0, "y": y0},
+            "end": {"x": x1, "y": y1},
+        }
+        for name, x0, y0, x1, y1 in (("b", 5, 0, 700, 0), ("l", 0, 200, 0, 5))
+    ]
+    sharp = {"entity": "b", "point": "start", "sharp": "l"}
+    for constraint in sketch["constraints"]:
+        if constraint["kind"] == "point_distance" and constraint["a"] in (
+            {"entity": "ax", "point": "start"},
+        ):
+            constraint["a"] = sharp
+    sketch["constraints"] += [
+        {"kind": "fixed", "point": {"entity": name, "point": end}}
+        for name in ("b", "l")
+        for end in ("start", "end")
+    ]
+    found = diagnose_overdefinition(SketchDefinition.model_validate(sketch))
+    assert found is not None
+    assert found.classification == "conflicting"
+    assert found.constraints == [3, 2 + 3 * (count - 1) + 1, 2 + 3 * count]
+
+
 def test_the_work_is_capped_whatever_the_size(monkeypatch: pytest.MonkeyPatch) -> None:
     """A 450-line conflict once took eight whole solves, 80 s, to say nothing."""
     spent: list[int] = []

@@ -10,7 +10,7 @@
   "tolerance": 1e-5,
   "tolerance_rationale": "New golden, not a loosened one: the pinned values are derive.py's, and OCCT's shell of a drafted, rounded box is 4.0e-6 mm^3 off them before any code this golden locks runs (1e-10 relative; walls within Precision::Confusion). Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
   "roundtrip_tolerance": 5e-6,
-  "roundtrip_tolerance_rationale": "The solid round-trips; the default integrator does not repeat itself on it. Re-imported volume reads -2.8e-6 mm^3 (6e-11 relative) with GProp's default quadrature, whose sampling follows the faces' 2D boundary curves, which STEP does not carry and the import recomputes. At GProp eps 1e-12 the same two solids agree to 1.8e-8 mm^3 and no face moves by more than 5e-9. The reading does not depend on the spline fit (the same -2.8e-6 with a fit tolerance of 1e-8 and of 1e-9), and the arc twin of this golden, which has no such boundary, keeps the 1e-7 bound.",
+  "roundtrip_tolerance_rationale": "Re-imported volume reads -2.8e-6 mm^3 (6e-11 relative), the same at every GProp precision down to 1e-12, so it is not quadrature. It fits one flat side of the lip whose area shifts 1.7e-7 mm^2, about 1e-7 mm of length, which is OCCT's own tolerance. Both solids are valid and their edges agree within 1.5e-9 mm. The reading does not depend on the spline fit (the same -2.8e-6 with a fit tolerance of 1e-8 and of 1e-9), and the arc twin of this golden, which has no such boundary, keeps the 1e-7 bound.",
   "properties": {
     "volume": 47004.465162250475,
     "surface_area": 48423.737763883655,

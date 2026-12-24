@@ -226,8 +226,8 @@ ROUNDTRIP_TOLERANCE_OVERRIDES: frozenset[str] = frozenset(
         # same -1.56e-7 (expected.json).
         "extrude-to-face-datum-angle-30deg-post-r5",
         # A projected and offset lip on a drafted rim (SKETCH-PROJECT-EDGES): the
-        # default quadrature reads the re-imported solid -2.8e-6 mm^3; at 1e-12
-        # the two agree to 1.8e-8 and no face moves past 5e-9 (expected.json).
+        # re-imported solid reads -2.8e-6 mm^3 at every precision; one flat lip
+        # side shifts by OCCT's 1e-7 mm length tolerance (expected.json).
         "revise-width-lip-offset-drafted-rim-130x80x35",
         # A hexagon turned off at 30 deg (FASTENER-LIBRARY): the cone's
         # hyperbolas drift 3.0e-6 mm^3; a plain build123d nut drifts the same.
