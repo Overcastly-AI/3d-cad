@@ -39,6 +39,7 @@ lands on nor the growth direction depends on which way a line was drawn.
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import Literal
 
 import numpy as np
@@ -103,6 +104,7 @@ from geometry.kernel.rib_slabs import (
 )
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
+from geometry.kernel.web_bends import joined_bends
 from geometry.kernel.web_ends import SQUARE, Slant, Web, WebEnd, free_ends
 from geometry.kernel.web_joints import FlatCurve
 from geometry.kernel.web_walls import (
@@ -780,8 +782,17 @@ def _flat(piece: Piece, spec: RibSpec, plane: Plane) -> FlatCurve:
 
 
 def _webs(
-    chains: Sequence[Chain], spec: RibSpec, plane: Plane, probe: BodyProbe
+    chains: Sequence[Chain],
+    spec: RibSpec,
+    plane: Plane,
+    probe: BodyProbe,
+    closed: Sequence[Vector],
 ) -> list[Web]:
+    """The webs in drawing order. *closed*: free ends that run on no further."""
+
+    def runs_on(point: Vector) -> bool:
+        return all((point - at).length > PROFILE_WIRE_TOLERANCE for at in closed)
+
     nodes: list[Vector] = []
     ends = [
         (node_of(nodes, p.edge.position_at(0)), node_of(nodes, p.edge.position_at(1)))
@@ -799,7 +810,10 @@ def _webs(
                 for i, pair in enumerate(ends)
                 if i != number and set(pair) & set(ends[number])
             )
-            free = (chain.free_start and slot == 0, chain.free_end and slot == last)
+            free = (
+                chain.free_start and slot == 0 and runs_on(chain.start),
+                chain.free_end and slot == last and runs_on(chain.end),
+            )
             flat = _flat(piece, spec, plane)
             out.append(Web(piece, slant, flat, number, free, beside))
     return out
@@ -1029,8 +1043,46 @@ def _sense(spec: RibSpec, plane: Plane) -> Vector:
     return plane.z_dir * (1.0 if spec.flip else -1.0)
 
 
+def _way_open(probe: BodyProbe, sense: Vector) -> Callable[[Vector, Vector], bool]:
+    """Whether no wall stands between two points of the sketch (or at one)."""
+
+    def open_between(a: Vector, b: Vector) -> bool:
+        if (b - a).length <= PROFILE_WIRE_TOLERANCE:
+            return not probe.touches(a + sense * PROBE_IN)
+        path = Edge.make_line(a, b).translate(sense * PROBE_IN)
+        return not any(metal for _, _, metal in probe.spans(path))
+
+    return open_between
+
+
+def _bent(
+    pieces: Sequence[Piece],
+    chains: Sequence[Chain],
+    spec: RibSpec,
+    plane: Plane,
+    body: BodyShape,
+) -> tuple[Sequence[Chain], list[Vector]]:
+    """*chains* with the ends that face each other joined, and the ends that run
+    on no further."""
+    joined, closed = joined_bends(
+        pieces,
+        chains,
+        plane,
+        spec.thickness,
+        lambda piece: _flat(piece, spec, plane),
+        _way_open(BodyProbe(body), _sense(spec, plane)),
+    )
+    if all(a is b for a, b in zip(pieces, joined, strict=True)):
+        return chains, closed
+    return chains_of(joined, plane)[0], closed
+
+
 def _build_normal(
-    chains: Sequence[Chain], spec: RibSpec, plane: Plane, body: BodyShape
+    chains: Sequence[Chain],
+    spec: RibSpec,
+    plane: Plane,
+    body: BodyShape,
+    closed: Sequence[Vector],
 ) -> tuple[list[Solid], list[tuple[Face, str | None]]]:
     sense = _sense(spec, plane)
     box = box_of(body, [piece.edge for chain in chains for piece in chain.pieces])
@@ -1060,17 +1112,12 @@ def _build_normal(
             chain.pieces, _slants(chain, spec, plane, probe), strict=True
         )
     ]
-    webs = _webs(chains, spec, plane, probe)
+    webs = _webs(chains, spec, plane, probe, closed)
     whole = [slab_of(band) for band in [*bands, *mitres]]
     bounds = [bounds_of(slab.solid) for slab in whole]
 
     # As built: less the stretch at an end that lands on another web.
-    def open_between(a: Vector, b: Vector) -> bool:
-        if (b - a).length <= PROFILE_WIRE_TOLERANCE:
-            return not probe.touches(a + sense * PROBE_IN)
-        path = Edge.make_line(a, b).translate(sense * PROBE_IN)
-        return not any(metal for _, _, metal in probe.spans(path))
-
+    open_between = _way_open(probe, sense)
     ends = free_ends(webs, spec.thickness, plane.z_dir, open_between)
     slabs = list(whole)
     for web in webs:
@@ -1360,7 +1407,8 @@ def build_rib(
             )
         build = _build_parallel
     else:
-        build = _build_normal
+        chains, closed = _bent(pieces, chains, spec, plane, body)
+        build = partial(_build_normal, closed=closed)
     try:
         if spec.at_base and spec.draft and spec.direction == "normal":
             # A web's lines share one top, so they share one depth.

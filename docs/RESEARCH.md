@@ -4865,6 +4865,20 @@ Code: `geometry.kernel.rib`.
   in a long point, so one stops at the other instead. An arm drawn to the web's
   line but up to half a thickness past its tip used to run through; it is now an
   L too.
+  Any other three or more ends within two thicknesses of one place meet as
+  drawn, each running on to the first wall or web in its way. Resolving them as
+  chains (one stops at an end that stops elsewhere) was built and measured: it
+  left holes between the ends and refused layouts that were right. As it is, an
+  end only ever stops at one that runs on, so no order or ring has to be solved.
+- **Two ends that face each other** within 30 degrees of straight are one wall
+  with a gap or a bend (`geometry.kernel.web_bends`), decided in the sketch. Run
+  on, they passed each other as a fork. If their lines meet between them, both
+  are drawn on to that point and mitred like any corner; if they are set off
+  sideways, one is drawn on to the other's square end and neither runs on, which
+  leaves the jog that was drawn. Not joined: with another line within two
+  thicknesses, with a wall between, or when less than 0.05 mm of their widths
+  faces (two one-sided webs either side of upright, whose thicknesses lie on
+  opposite sides).
 - **Cost.** An end is cut by the body, then by the other webs nearest first,
   each only if its box reaches what is left. CPU for a lattice in a tray, before
   and after: 15 lines 23 s and 1.9 s, 25 lines 135 s and 3.5 s, 50 lines over
