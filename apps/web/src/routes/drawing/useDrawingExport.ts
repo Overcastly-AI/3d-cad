@@ -7,11 +7,13 @@ import { useCallback, useRef, useState } from "react";
 
 import {
   type DrawingExportFormat,
+  DrawingIncompleteError,
   exportDrawing,
   exportDrawingMaterialsCsv,
 } from "../../api/exportDrawing";
 import { downloadBlob } from "../../api/exportPart";
 import { exportSheetSvg } from "../../drawing/exportSvg";
+import { printGapReason } from "../../drawing/printGaps";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
 export function useDrawingExport(
@@ -19,7 +21,8 @@ export function useDrawingExport(
     tree,
     hasLayout,
     activeSheetId,
-  }: Pick<DrawingData, "tree" | "hasLayout" | "activeSheetId">,
+    composed,
+  }: Pick<DrawingData, "tree" | "hasLayout" | "activeSheetId" | "composed">,
   { drawingId, setActionError }: Omit<DrawingActionContext, "queryClient">,
 ) {
   // ---------------------------------------------------------------------
@@ -28,7 +31,7 @@ export function useDrawingExport(
   // The renderer IS the export — no second drafting engine (DRY).
   // ---------------------------------------------------------------------
   const sheetSvgRef = useRef<SVGSVGElement>(null);
-  const handleExportSvg = useCallback(() => {
+  const writeSvg = useCallback(() => {
     const svg = sheetSvgRef.current;
     if (svg === null) return;
     setActionError(null);
@@ -52,8 +55,14 @@ export function useDrawingExport(
   // stays separate because it is a synchronous client-side serialize.
   // ---------------------------------------------------------------------
   const [exporting, setExporting] = useState(false);
+  /** An export waiting for "yes, without them". */
+  const [pending, setPending] = useState<{
+    format: DrawingExportFormat;
+    sheetId: string | null;
+    reason: string;
+  } | null>(null);
   const runServerExport = useCallback(
-    (format: DrawingExportFormat) => {
+    (format: DrawingExportFormat, allowIncomplete = false) => {
       if (!hasLayout || exporting) return;
       setExporting(true);
       setActionError(null);
@@ -63,9 +72,21 @@ export function useDrawingExport(
             drawingId,
             format,
             activeSheetId,
+            undefined,
+            { allowIncomplete },
           );
           downloadBlob(blob, filename);
         } catch (error) {
+          if (error instanceof DrawingIncompleteError) {
+            // The sheet changed since it was drawn here: ask with the server's
+            // own words.
+            setPending({
+              format,
+              sheetId: activeSheetId,
+              reason: error.message,
+            });
+            return;
+          }
           setActionError(
             error instanceof Error
               ? error.message
@@ -78,13 +99,37 @@ export function useDrawingExport(
     },
     [hasLayout, exporting, drawingId, activeSheetId],
   );
+
+  // Nothing goes missing from a print unannounced (DRAW-ERROR-PRINTS): a sheet
+  // with a lost dimension or a failed view is exported only once the user has
+  // been told what it would leave off. The server holds the same line.
+  const requestExport = useCallback(
+    (format: DrawingExportFormat) => {
+      const reason = printGapReason(composed);
+      if (reason !== null) {
+        setPending({ format, sheetId: activeSheetId, reason });
+      } else if (format === "svg") writeSvg();
+      else runServerExport(format);
+    },
+    [composed, activeSheetId, writeSvg, runServerExport],
+  );
+  const confirmExport = useCallback(() => {
+    if (pending === null) return;
+    setPending(null);
+    if (pending.format === "svg") writeSvg();
+    else runServerExport(pending.format, true);
+  }, [pending, writeSvg, runServerExport]);
+  const handleExportSvg = useCallback(
+    () => requestExport("svg"),
+    [requestExport],
+  );
   const handleExportPdf = useCallback(
-    () => runServerExport("pdf"),
-    [runServerExport],
+    () => requestExport("pdf"),
+    [requestExport],
   );
   const handleExportDxf = useCallback(
-    () => runServerExport("dxf"),
-    [runServerExport],
+    () => requestExport("dxf"),
+    [requestExport],
   );
 
   // A materials sheet's yard order as CSV (HOUSE-DRAWINGS): the same lines
@@ -115,6 +160,16 @@ export function useDrawingExport(
   return {
     sheetSvgRef,
     exporting,
+    /** The question to ask before the export, for the sheet it was asked on. */
+    incompleteExport:
+      pending !== null && pending.sheetId === activeSheetId
+        ? {
+            format: pending.format,
+            reason: pending.reason,
+            onConfirm: confirmExport,
+            onCancel: () => setPending(null),
+          }
+        : null,
     handleExportSvg,
     handleExportPdf,
     handleExportDxf,

@@ -101,7 +101,7 @@ describe("applyHoleFace", () => {
     expect(repicked.face?.anchorId).toBe("fillet-2");
     expect(repicked.xInput).toBe("-23.5");
     expect(repicked.yInput).toBe("-23.5");
-    expect(repicked.position).toEqual({ x: -23.5, y: -23.5, z: 10 });
+    expect(repicked.position).toEqual({ x: -23.5, y: -23.5, z: 10, id: "p0" });
     // The whole feature payload survives: the write built from the re-picked
     // form differs from the stored one ONLY in the anchor.
     const before = buildHoleParams(authored, "mm");
@@ -129,7 +129,7 @@ describe("applyHoleFace", () => {
     );
     expect(repicked.xInput).toBe("-23.5");
     expect(repicked.yInput).toBe("-23.5");
-    expect(repicked.position).toEqual({ x: -23.5, y: -23.5, z: 14 });
+    expect(repicked.position).toEqual({ x: -23.5, y: -23.5, z: 14, id: "p0" });
   });
 
   it("still seeds to the centroid when the placement is only a seed", () => {
@@ -709,7 +709,7 @@ describe("several points in one hole (SolidWorks Hole Wizard positions)", () => 
       extra_positions: [{ x: 1, y: 1, z: 10 }],
     };
     const f = formFromHoleParams(stored, "mm");
-    expect(f.extraPositions).toEqual([{ x: 1, y: 1, z: 10 }]);
+    expect(f.extraPositions).toEqual([{ x: 1, y: 1, z: 10, id: "p1" }]);
     expect(buildHoleParams(f, "mm")?.extra_positions).toEqual([
       { x: 1, y: 1, z: 10 },
     ]);
@@ -723,6 +723,32 @@ describe("several points in one hole (SolidWorks Hole Wizard positions)", () => 
     };
     const moved = applyHoleFace(f, { signature: raised, anchorId: "x" }, "mm");
     expect(moved.extraPositions).toEqual([{ x: 2, y: 3, z: 14 }]);
+  });
+
+  it("keeps each point's id through a move, a removal, an insert and a new face", () => {
+    // Saved before points had ids: they answer to p0, p1, p2.
+    const stored: HoleParams = {
+      ...holeParamsAt({ x: 2, y: 5, z: 10 }, "extrude-1"),
+      extra_positions: [
+        { x: 4, y: 5, z: 10 },
+        { x: 6, y: 5, z: 10 },
+      ],
+    };
+    let f = formFromHoleParams(stored, "mm");
+    f = removeHolePosition(f, 0);
+    f = addHolePosition(f, { x: 8, y: 5, z: 10 });
+    // The first point, picked anew where the removed one stood, then typed.
+    f = applyHolePosition(f, { x: 4, y: 5, z: 10 }, "mm");
+    f = applyHoleCoordinate(f, "x", "3", "mm");
+    const raised = { ...TOP, centroid: { x: 5, y: 5, z: 14 } };
+    f = applyHoleFace(f, { signature: raised, anchorId: "x" }, "mm");
+    const params = buildHoleParams(f, "mm");
+    expect(params?.position).toEqual({ x: 3, y: 5, z: 14, id: "p0" });
+    expect(params?.extra_positions).toEqual([
+      { x: 6, y: 5, z: 14, id: "p2" },
+      // The new one gets its id from the save.
+      { x: 8, y: 5, z: 14 },
+    ]);
   });
 });
 

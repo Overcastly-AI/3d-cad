@@ -122,6 +122,14 @@ def _strip(value: Any) -> Any:
     return json.loads(json.dumps(value), object_hook=drop)
 
 
+def _unnumbered(params: dict[str, Any]) -> dict[str, Any]:
+    """*params* without the ids of a Hole's points."""
+    if "position" not in params:
+        return params
+    at = {k: v for k, v in params["position"].items() if k != "id"}
+    return {**params, "position": at}
+
+
 def _remap(value: Any, ids: dict[str, str]) -> Any:
     """*value* with every builder feature id replaced by the stored one (in
     references AND inside names, which embed the naming feature's id)."""
@@ -262,7 +270,10 @@ def test_opening_an_old_part_names_its_picks_and_the_edit_then_rebuilds(
             assert part["eval_state"] == "ok"  # the verdict is still current
             named = await _params(client, part_id)
             # Field for field what a fresh pick on the stored part captures.
-            assert named == [_stored(item["feature"]) for item in picked]
+            # A hole's points also got their ids when the feature was saved.
+            assert [_unnumbered(p) for p in named] == [
+                _stored(item["feature"]) for item in picked
+            ]
             assert all(sig.get("topo_name") for sig in _picks(named))
 
             # A second open changes nothing (checked, and idempotent anyway).

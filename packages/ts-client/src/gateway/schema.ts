@@ -932,6 +932,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/drawings/{drawing_id}/redo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redo Drawing
+         * @description Redo one drawing step; a clean no-op at the newest.
+         */
+        post: operations["redo_drawing_api_v1_drawings__drawing_id__redo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/drawings/{drawing_id}/sheet": {
         parameters: {
             query?: never;
@@ -1085,6 +1105,26 @@ export interface paths {
         get: operations["drawing_thumbnail_api_v1_drawings__drawing_id__thumbnail_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/{drawing_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Drawing
+         * @description Undo one drawing step; a clean no-op at the first.
+         */
+        post: operations["undo_drawing_api_v1_drawings__drawing_id__undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6296,7 +6336,7 @@ export interface components {
          *     (2·radius) is computed geometry-side.
          */
         DiameterDimensionParams: {
-            /** @description Circular model edge (curve == 'circle') */
+            /** @description Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore) */
             edge: components["schemas"]["EdgeSignature"];
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
@@ -6338,13 +6378,16 @@ export interface components {
          *     point-to-point endpoint's edge) and the secondary the second one where the
          *     dimension type has one (``edge_b``, the second endpoint's edge).
          *
-         *     They are what the composer matches against the PROJECTED edges, so an annotation
-         *     lands on the geometry that is actually there after a rebuild rather than on the
-         *     stale authored signature (which is exactly why a re-measured dimension used to
-         *     still vanish from the sheet). A client may also persist them to heal the stored
-         *     ref, and ``tier == "durable"`` is the honest signal that the reference moved.
+         *     The composer places the annotation by them. A client may store them to heal the
+         *     reference; ``changed`` says when a person should look first.
          */
         DimensionAnchor: {
+            /**
+             * Changed
+             * @description Reads differently than stored
+             * @default false
+             */
+            changed: boolean;
             /** @description Current signature of the dimension's primary edge, or null when the dimension names no edge */
             primary?: components["schemas"]["EdgeSignature"] | null;
             /** @description Current signature of the dimension's second edge (angular `edge_b` / the second point-to-point endpoint's edge); null otherwise */
@@ -7064,6 +7107,18 @@ export interface components {
          */
         DrawingTreeResponse: {
             /**
+             * Can Redo
+             * @description True when a later history snapshot exists to restore
+             * @default false
+             */
+            can_redo: boolean;
+            /**
+             * Can Undo
+             * @description True when an earlier history snapshot exists to restore
+             * @default false
+             */
+            can_undo: boolean;
+            /**
              * Doc Version
              * @description Echoed OCC token (== drawing.doc_version)
              */
@@ -7074,6 +7129,22 @@ export interface components {
              * @description The drawing's sheets in order_index order, bounded by MAX_DRAWING_SHEETS (work bound, audit H5 — every drawing read serializes the whole tree). documents refuses to persist past the ceiling (`sheet_limit_exceeded` 422), so the bound can never make a stored drawing unreadable.
              */
             sheets: components["schemas"]["SheetContent"][];
+        };
+        /**
+         * DrawingUndoRedoRequest
+         * @description Restore the adjacent drawing history snapshot.
+         *
+         *     Undo/redo ARE document edits: each bumps ``doc_version`` under the same
+         *     guard as every other drawing write (stale → 422 ``stale_drawing_version``),
+         *     and the response is the restored tree with every id preserved verbatim. At
+         *     a boundary the op is a clean no-op: 200 with the current tree.
+         */
+        DrawingUndoRedoRequest: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §2.1)
+             */
+            expected_version: number;
         };
         /**
          * DrawingUpdate
@@ -7194,6 +7265,49 @@ export interface components {
              * @enum {string}
              */
             material: "plywood" | "pvc";
+        };
+        /**
+         * EdgeHolder
+         * @description Which face beside a drawing's edge is meant, where its name does not say.
+         *
+         *     A history name says how a face was made. A hole's place in its feature's list of
+         *     points is a NUMBER in it, and removing or reordering a point renumbers the others,
+         *     so this carries the points' ids beside the name; and what an unnamed copy of a cut
+         *     is a copy of (docs/RESEARCH.md section 33). Only drawings read it: fillets and
+         *     mates resolve by the name.
+         */
+        EdgeHolder: {
+            /**
+             * Face
+             * @description Which of the edge's two faces this describes: its place in `topo_name`, or in this list when the edge has none
+             * @enum {integer}
+             */
+            face: 0 | 1;
+            /**
+             * Hidden
+             * @description For a name that holds a digest of other names: digest of every Hole feature's list of points
+             */
+            hidden?: string | null;
+            /**
+             * Numbering
+             * @description For points saved without ids: digest of how their list was laid out, the same while it only moves as a whole. Null when ids say it all
+             */
+            numbering?: string | null;
+            /**
+             * Points
+             * @description The ids of the Hole points the face's name numbers, in order (`p<n>` for the n-th point of a feature saved without ids)
+             */
+            points?: string[] | null;
+            /**
+             * Radius Mm
+             * @description A cylinder's radius; null for any other face
+             */
+            radius_mm?: number | null;
+            /**
+             * Topo Name
+             * @description What the face is a copy of, when the edge has no `topo_name`
+             */
+            topo_name?: string | null;
         };
         /**
          * EdgeLengthMeasurement
@@ -7357,6 +7471,11 @@ export interface components {
             end_a_topo_name?: string | null;
             /** @description The other endpoint, world mm; the lexicographically LARGER. Equals end_a for a closed edge (a full circle's coincident seam). */
             end_b: components["schemas"]["Vec3"];
+            /**
+             * Holders
+             * @description Set on an edge picked in a drawing: what tells its faces apart from their siblings (empty when their names do). Null on edges picked elsewhere, and on dimensions made before distances were measured in the view plane.
+             */
+            holders?: components["schemas"]["EdgeHolder"][] | null;
             /**
              * Length Mm
              * @description Edge arc length (mm), full precision
@@ -9817,7 +9936,7 @@ export interface components {
              * Extra Positions
              * @description Further drill points on the same face (SolidWorks Hole Wizard positions): world mm, each projected onto the face plane like `position`, each drilled with the same diameter, depth, type and thread. `null`/omitted is a single hole at `position`. Each point is checked on its own: a point off the body is `hole_off_body`
              */
-            extra_positions?: components["schemas"]["Vec3"][] | null;
+            extra_positions?: components["schemas"]["HolePoint"][] | null;
             /** @description Planar face of an earlier body-affecting feature to drill into (the SAME stage-1 signature reference the on_face datum uses) */
             face: components["schemas"]["SubshapeRef"];
             /**
@@ -9831,7 +9950,7 @@ export interface components {
              */
             face_y_mm?: number | null;
             /** @description World-space placement point, projected onto the face plane to fix the drill axis (mm) */
-            position: components["schemas"]["Vec3"];
+            position: components["schemas"]["HolePoint"];
             /**
              * Scope Bodies
              * @description Feature Scope (SolidWorks): further bodies a THROUGH-ALL bore also cuts, each named by its base (body-creating) feature. `null`/omitted cuts only the body that owns `face` (the Fusion 360 / SolidWorks default). The bore cuts each listed body coaxially; a counterbore / countersink recess seats in the owner only. A listed body the bore cannot reach is `hole_off_body`. A BLIND hole keeps its scope (so switching back to through-all restores it) but cuts only its owner: the scope is not read while the depth is blind
@@ -9844,6 +9963,28 @@ export interface components {
              * @description Hole type: a plain bore (`simple`, the default when omitted — slice-1 behaviour) or a bore plus a coaxial counterbore / countersink recess at the face (:data:`HoleType`)
              */
             type?: components["schemas"]["HoleSimple"] | components["schemas"]["HoleCounterbore"] | components["schemas"]["HoleCountersink"];
+        };
+        /**
+         * HolePoint
+         * @description One drill point: a world point (mm) and, once saved, its own id.
+         *
+         *     The id is what a drawing's dimension follows: a point's place in the list changes
+         *     when another is removed, inserted or reordered, its id never does. Omitted from a
+         *     dump while null, so a hole saved before ids keeps its bytes; such a point answers
+         *     to :func:`implied_point_id` until the feature is next saved.
+         */
+        HolePoint: {
+            /**
+             * Id
+             * @description The point's own id, kept while it is moved or the list around it changes. Omit it for a new point: saving fills it in
+             */
+            id?: string | null;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z */
+            z: number;
         };
         /**
          * HoleRef
@@ -14023,6 +14164,11 @@ export interface components {
             edge_role: "body" | "bend";
             /** @description Canonical second endpoint */
             end: components["schemas"]["ProjectedPoint"];
+            /**
+             * Hole Rim
+             * @description For a CIRCULAR dimensionable edge: True when it is a rim of a hole (the cylinder it bounds is hollow), False when it is the rim of a boss or shaft, which has no hole to call out. A client offers a hole callout only when this is not False. Null when there is no cylinder to read (a flat pattern, a non-circular edge).
+             */
+            hole_rim?: boolean | null;
             /** @description A point ON the edge (orientation-independent) */
             midpoint: components["schemas"]["ProjectedPoint"];
             /**
@@ -14041,6 +14187,12 @@ export interface components {
              * @description Circle/arc radius, mm x scale (null otherwise)
              */
             radius?: number | null;
+            /**
+             * Round Wall
+             * @description True for a STRAIGHT section edge where the cut runs along a cylinder's axis: the wall of a sectioned bore or boss. A diameter dimension may name it (`DiameterDimensionParams.edge`) and reads the true diameter across the cut (DRAW-SECTION-DIM).
+             * @default false
+             */
+            round_wall: boolean;
             /** @description The MODEL edge this projected edge provenance-maps to (design §3.3) — the shipped EdgeSignature a dimension names (the SAME fingerprint a `concentric` mate and a picked-edge fillet use). Null when the edge has no single clean model source: a silhouette/outline edge (§1.5), a genuinely free-form projection, or an ambiguous coincident projection. A pick on a dimensionable edge yields this ref directly (design §3.3 / §5 form 1). */
             source_edge?: components["schemas"]["EdgeSignature"] | null;
             /** @description Canonical first endpoint */
@@ -14055,6 +14207,10 @@ export interface components {
              * @description True = solid (visible); False = dashed (hidden/occluded)
              */
             visible: boolean;
+            /** @description See `whole_start`. */
+            whole_end?: components["schemas"]["ProjectedPoint"] | null;
+            /** @description Set with `whole_end` on a hidden line that is only part of its model edge (a visible line covers the rest): the ends of the WHOLE edge, which is what a dimension on it measures and spans. */
+            whole_start?: components["schemas"]["ProjectedPoint"] | null;
         };
         /**
          * Quat
@@ -19339,6 +19495,8 @@ export interface operations {
                 format?: "svg" | "pdf" | "dxf";
                 /** @description Which sheet to compose (a sheet id from the drawing tree); omit to compose the FIRST sheet (back-compat). An unknown/foreign id is a `sheet_not_found` 404. */
                 sheet?: string | null;
+                /** @description Export although a dimension or view on the sheet cannot be drawn, leaving it off. By default such an export is refused with a `drawing_incomplete` 422 whose `details.left_off` lists what would be missing: error text is never printed, and nothing goes missing unsaid. */
+                allow_incomplete?: boolean;
             };
             header?: never;
             path: {
@@ -19439,6 +19597,41 @@ export interface operations {
             };
         };
     };
+    redo_drawing_api_v1_drawings__drawing_id__redo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingUndoRedoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingTreeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     compose_drawing_sheet_api_v1_drawings__drawing_id__sheet_post: {
         parameters: {
             query?: {
@@ -19509,7 +19702,10 @@ export interface operations {
     };
     create_sheet_api_v1_drawings__drawing_id__sheets_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: never;
             path: {
                 drawing_id: string;
@@ -19579,7 +19775,10 @@ export interface operations {
     };
     update_sheet_api_v1_drawings__drawing_id__sheets__sheet_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: never;
             path: {
                 drawing_id: string;
@@ -19651,7 +19850,10 @@ export interface operations {
     };
     create_view_api_v1_drawings__drawing_id__sheets__sheet_id__views_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: never;
             path: {
                 drawing_id: string;
@@ -19723,6 +19925,41 @@ export interface operations {
             };
         };
     };
+    undo_drawing_api_v1_drawings__drawing_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingUndoRedoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingTreeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_view_api_v1_drawings__drawing_id__views__view_id__delete: {
         parameters: {
             query: {
@@ -19760,7 +19997,10 @@ export interface operations {
     };
     update_view_api_v1_drawings__drawing_id__views__view_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: never;
             path: {
                 drawing_id: string;

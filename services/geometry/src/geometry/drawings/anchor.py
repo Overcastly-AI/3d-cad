@@ -63,21 +63,32 @@ instead of choosing.
 
 from __future__ import annotations
 
+import contextlib
 import math
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 
 from build123d import Edge
+from loft_wire.drawing_section import is_section_cut_edge
 from loft_wire.drawings import DimensionAnchorTier
 from loft_wire.features import EdgeSignature
 from loft_wire.geometry import Vec3
 
+from geometry.drawings.face_identity import (
+    FaceIdentities,
+    Holes,
+    Match,
+    edge_faces,
+    is_numbered,
+    match_edge,
+    reference_pair,
+    with_holders,
+)
+from geometry.drawings.section_refs import CutEdge, Need, SectionEdges
 from geometry.kernel.edges import (
     EdgeRecord,
     annotated_edge_signatures,
     circle_axis,
-    edge_face_name_pairs,
-    edge_name_agreement,
     edge_signature_dto,
     edge_signatures_match,
     enumerate_edges,
@@ -122,12 +133,19 @@ class BodyNaming:
 
     face_names: list[str | None]
     signatures: list[EdgeSignature]
-    #: Each edge's two face names (aligned with ``body.edges()``), the
-    #: alias-preserving form the shared name guard compares.
-    face_pairs: list[tuple[str, str] | None]
+    #: The two faces beside each edge (aligned with ``body.edges()``).
+    face_pairs: list[tuple[int, int] | None]
+    #: What tells the faces apart where their names do not.
+    identities: FaceIdentities
     #: ``face_names``, plus what the copies of a mirrored or patterned cut are
-    #: copies of. Only the hole callout reads it; no reference may.
+    #: copies of. The hole callout reads it, and a drawing's reference to such a
+    #: copy (``identities``); a fillet's or a mate's never may.
     described_names: list[str | None]
+    #: The edges of the section view a dimension sits on (None on any other view):
+    #: what a reference to an edge the cutting plane made resolves against.
+    section: SectionEdges | None = None
+    #: On an assembly, the placed part an edge belongs to.
+    part_of: Callable[[Edge], BodyShape | None] | None = None
 
     def signature_at(self, index: int) -> EdgeSignature | None:
         if 0 <= index < len(self.signatures):
@@ -139,12 +157,19 @@ def body_naming(
     body: BodyShape,
     face_names: list[str | None],
     described_names: list[str | None] | None = None,
+    holes: Holes | None = None,
 ) -> BodyNaming:
-    """:class:`BodyNaming` for *body* (one face/adjacency/name pass)."""
+    """:class:`BodyNaming` for *body* (one face/adjacency/name pass). *holes* are the
+    Hole features it was made with, whose points' ids the references carry."""
+    identities = FaceIdentities(body.faces(), face_names, described_names or (), holes)
+    pairs = edge_faces(body)
     return BodyNaming(
         face_names=face_names,
-        signatures=annotated_edge_signatures(body, face_names),
-        face_pairs=edge_face_name_pairs(body, face_names),
+        signatures=with_holders(
+            annotated_edge_signatures(body, face_names), pairs, identities
+        ),
+        face_pairs=pairs,
+        identities=identities,
         described_names=face_names if described_names is None else described_names,
     )
 
@@ -160,6 +185,10 @@ class ResolvedAnchor:
     edge: Edge
     signature: EdgeSignature
     tier: DimensionAnchorTier
+    #: The section edge it resolved to, when the cutting plane made it.
+    cut: CutEdge | None = None
+    #: Whether it is the stored edge beyond doubt: where it was, or by its name.
+    proved: bool = True
 
 
 #: A plain 3-tuple world point/vector in mm — the local arithmetic type (the boundary
@@ -245,7 +274,7 @@ def _collinear_overlapping(candidate: EdgeSignature, target: EdgeSignature) -> b
     return hi - lo > ANCHOR_POINT_TOL_MM
 
 
-def _circle_centre(sig: EdgeSignature) -> _V | None:
+def circle_centre(sig: EdgeSignature) -> _V | None:
     """The centre of a circular edge, derived from its stored signature alone.
 
     A FULL circle stores its seam twice (``end_a == end_b``) with ``midpoint`` at the
@@ -285,8 +314,8 @@ def _concentric_same_station(candidate: EdgeSignature, target: EdgeSignature) ->
         candidate_closed <= ANCHOR_POINT_TOL_MM
     ):
         return False
-    t_centre = _circle_centre(target)
-    c_centre = _circle_centre(candidate)
+    t_centre = circle_centre(target)
+    c_centre = circle_centre(candidate)
     if t_centre is None or c_centre is None:
         return False
     if math.dist(t_centre, c_centre) > ANCHOR_POINT_TOL_MM:
@@ -340,8 +369,8 @@ def _translated_circle(
         candidate_closed <= ANCHOR_POINT_TOL_MM
     ):
         return False
-    t_centre = _circle_centre(target)
-    c_centre = _circle_centre(candidate)
+    t_centre = circle_centre(target)
+    c_centre = circle_centre(candidate)
     if t_centre is None or c_centre is None:
         return False
     t_radius = _length(_sub(_t(target.end_a), t_centre))
@@ -381,43 +410,81 @@ def _durable_match(candidate: EdgeSignature, target: EdgeSignature) -> bool:
     return False
 
 
-def _agreement(index: int, name: str, naming: BodyNaming) -> str:
-    """The shared name comparison for the edge at *index* (its face pair)."""
+def _verdict(
+    index: int, target: EdgeSignature, naming: BodyNaming, *, in_place: bool = False
+) -> Match | None:
+    """Whether the edge at *index* is the one *target* names, as
+    :func:`~geometry.drawings.face_identity.match_edge` decides. An edge the body
+    cannot name passes, unless the target's own name tells copies or holes apart:
+    then only a name can confirm it."""
     pair = naming.face_pairs[index] if 0 <= index < len(naming.face_pairs) else None
-    return "same" if pair is None else edge_name_agreement(pair, name)
+    if pair is None or None in (naming.identities.names[i] for i in pair):
+        return None if _told_apart(target) else "same"
+    return match_edge(naming.identities, pair, target, in_place=in_place)
+
+
+def _told_apart(target: EdgeSignature) -> bool:
+    """Whether *target* names one of several alike: a hole of a list, or a copy."""
+    names = reference_pair(target)
+    return names is not None and (
+        target.topo_name is None or any(is_numbered(n) for n in names)
+    )
 
 
 def _name_guard(
-    records: list[EdgeRecord], target: EdgeSignature, naming: BodyNaming | None
+    records: list[EdgeRecord],
+    target: EdgeSignature,
+    naming: BodyNaming | None,
+    *,
+    in_place: bool = False,
 ) -> list[EdgeRecord]:
-    """The NAME GUARD, through the kernel's ONE edge-name comparison.
+    """The NAME GUARD on geometric matches.
 
     A geometric re-anchor of a NAMED reference onto an edge the body names
     DIFFERENTLY is another edge standing where the referenced one was, not the
     referenced edge moved — Fusion fails such a reference rather than move it.
-    The comparison is :func:`geometry.kernel.edges.edge_name_agreement` on the
-    candidate's two face names (aliases honoured). A split piece's qualifier
-    hashes its neighbours, so widening a slot changes it while the edge is the
-    same: such a ``split_drift`` candidate is kept unless ANOTHER edge of the body
-    holds the stored name exactly (that one is the picked edge). An unnamed
-    reference, or an edge the body cannot name, passes as before."""
-    name = target.topo_name
-    if name is None or naming is None or not records:
+    The comparison (:func:`_verdict`) reads the two face names, and a hole's number
+    in its list by the evidence stored beside it. A split piece's qualifier hashes its
+    neighbours, so widening a slot changes it while the edge is the same: such a
+    ``drift`` candidate is kept unless ANOTHER edge of the body holds the stored name
+    exactly (that one is the picked edge). An unnamed reference, or an edge the body
+    cannot name, passes. *in_place* says the records are exact geometric matches."""
+    if reference_pair(target) is None or naming is None or not records:
         return records
-    verdicts = [_agreement(r.index, name, naming) for r in records]
+    verdicts = [_verdict(r.index, target, naming, in_place=in_place) for r in records]
     same = [r for r, v in zip(records, verdicts, strict=True) if v == "same"]
-    drift = [r for r, v in zip(records, verdicts, strict=True) if v == "split_drift"]
-    if not drift:
+    drift = [r for r, v in zip(records, verdicts, strict=True) if v == "drift"]
+    if same or not drift:
         return same
     # A holder must actually HOLD the name: an edge the body cannot name is not
     # evidence that the picked edge is elsewhere.
     held = any(
-        pair is not None and edge_name_agreement(pair, name) == "same"
+        match_edge(naming.identities, pair, target) == "same"
         for pair in naming.face_pairs
     )
-    if same or held:
-        return same
-    return drift
+    return [] if held else drift
+
+
+def _identity_resolve(
+    body: BodyShape, target: EdgeSignature, naming: BodyNaming | None
+) -> ResolvedAnchor | None:
+    """The one edge between the faces *target* names, wherever it is now. ``None``
+    when no one edge answers."""
+    if naming is None or reference_pair(target) is None:
+        return None
+    found: dict[Match, list[int]] = {"same": [], "drift": []}
+    for index, pair in enumerate(naming.face_pairs):
+        verdict = match_edge(naming.identities, pair, target)
+        if verdict is not None and naming.signatures[index].curve == target.curve:
+            found[verdict].append(index)
+    hits = found["same"] or (found["drift"] if _told_apart(target) else [])
+    if len(hits) != 1:
+        return None
+    return ResolvedAnchor(
+        edge=body.edges()[hits[0]],
+        signature=naming.signatures[hits[0]],
+        tier="durable",
+    )
 
 
 def _current_signature(record: EdgeRecord, naming: BodyNaming | None) -> EdgeSignature:
@@ -516,7 +583,7 @@ def _translated_resolve(
     )
 
 
-def _index_of(body: BodyShape, edge: Edge) -> int:
+def index_of(body: BodyShape, edge: Edge) -> int:
     """*edge*'s position in ``body.edges()`` (OCCT shape identity), or -1."""
     for index, candidate in enumerate(body.edges()):
         if candidate.is_same(edge):  # pyright: ignore[reportUnknownMemberType]
@@ -527,7 +594,7 @@ def _index_of(body: BodyShape, edge: Edge) -> int:
 def _annotated(body: BodyShape, edge: Edge, naming: BodyNaming | None) -> EdgeSignature:
     """The CURRENT signature of a kernel-resolved *edge* (see _current_signature)."""
     if naming is not None:
-        annotated = naming.signature_at(_index_of(body, edge))
+        annotated = naming.signature_at(index_of(body, edge))
         if annotated is not None:
             return annotated
     return edge_signature_dto(edge)
@@ -549,10 +616,34 @@ def _persistent_resolve(
     follows its edge exactly as a fillet or a joint does, and is lost only when
     that edge is truly gone. Exactly-one-or-honest-error, as everywhere."""
     resolved = resolve_edge_durable(body, target, face_names=naming.face_names)
+    index = index_of(body, resolved.edge)
+    if (
+        reference_pair(target) is not None
+        and (index < 0 or _verdict(index, target, naming)) is None
+    ):
+        raise SubshapeUnresolvedError(
+            "The hole or copy this dimension was placed on is no longer on the part, "
+            "or its feature changed so much that Loft cannot tell which one it is "
+            "now. Pick the edge again."
+        )
     return ResolvedAnchor(
         edge=resolved.edge,
         signature=_annotated(body, resolved.edge, naming),
         tier="durable",
+    )
+
+
+def _section_resolve(
+    target: EdgeSignature, section: SectionEdges, need: Need
+) -> ResolvedAnchor:
+    """Resolve an edge the plane made (:mod:`geometry.drawings.section_refs`)."""
+    cut = section.resolve(target, need)
+    same = edge_signatures_match(cut.signature, target)
+    return ResolvedAnchor(
+        edge=cut.edge,
+        signature=cut.signature,
+        tier="exact" if same else "durable",
+        cut=cut,
     )
 
 
@@ -561,8 +652,49 @@ def resolve_anchor_edge(
     target: EdgeSignature,
     drawn: Sequence[EdgeSignature] = (),
     naming: BodyNaming | None = None,
+    need: Need = "edge",
 ) -> ResolvedAnchor:
-    """Resolve a dimension's stored edge signature against *body* — four tiers.
+    """Resolve a dimension's stored edge signature to the edge it measures.
+
+    An edge of a SECTION view that the cutting plane made is not an edge of the part:
+    it resolves among the section's own edges, by name (``naming.section``,
+    :mod:`geometry.drawings.section_refs`). *need* is what the dimension takes from
+    it. Every other reference resolves on *body* (:func:`_body_resolve`); one stored
+    from a section before those edges had names is then looked for, by exact
+    geometry only, among the section's edges."""
+    section = None if naming is None else naming.section
+    if is_section_cut_edge(target):
+        if section is None:
+            raise SubshapeUnresolvedError(
+                "This dimension measures an edge of a section view, and that section "
+                "could not be drawn. Fix the section, or delete the dimension."
+            )
+        return _section_resolve(target, section, need)
+    try:
+        found = _body_resolve(body, target, drawn, naming)
+        if found.tier == "exact":
+            return found
+        pair = None if naming is None else naming.face_pairs[index_of(body, found.edge)]
+        # Without a name, a circle is known by its axis and size: that is all the
+        # tiers above let it be found by.
+        proved = (
+            naming is not None
+            and match_edge(naming.identities, pair, target) is not None
+        ) or (reference_pair(target) is None and target.curve == "circle")
+        return replace(found, proved=proved)
+    except SubshapeUnresolvedError:
+        if section is None or target.topo_name is not None:
+            raise
+        return _section_resolve(target, section, need)
+
+
+def _body_resolve(
+    body: BodyShape,
+    target: EdgeSignature,
+    drawn: Sequence[EdgeSignature],
+    naming: BodyNaming | None,
+) -> ResolvedAnchor:
+    """Resolve a stored signature of one of the part's edges on *body* — four tiers.
 
     Tier 1 is :func:`geometry.kernel.edges.resolve_edge` verbatim (exact signature
     match). Only a tier-1 *unresolved* falls through to the durable re-match; a tier-1
@@ -576,7 +708,10 @@ def resolve_anchor_edge(
     the caller supplied the body's *naming*: the kernel's durable resolver with the
     part's face names, which follows an edge CARRIED elsewhere by a resize. With a
     *naming*, a NAMED reference also refuses a tier-2/3 re-anchor onto an edge the
-    body names differently (:func:`_name_guard`).
+    body names differently (:func:`_name_guard`), and once tier 1 finds nothing the one
+    edge that answers to the stored identity is taken before any tier that looks at
+    where things are (:func:`_identity_resolve`,
+    :mod:`geometry.drawings.face_identity`).
 
     Returns the edge, its CURRENT signature, and which tier matched. Both re-anchoring
     tiers report ``durable``: the wire distinction that matters to a client is exact
@@ -588,20 +723,43 @@ def resolve_anchor_edge(
         SubshapeUnresolvedError: no tier found the edge.
         SubshapeAmbiguousError: some tier found more than one candidate.
     """
-    try:
+    edge: Edge | None = None
+    with contextlib.suppress(SubshapeUnresolvedError):
         edge = resolve_edge(body, target)
+    if edge is not None and (
+        naming is None or _may_be_named(body, edge, target, naming)
+    ):
+        return ResolvedAnchor(
+            edge=edge, signature=_annotated(body, edge, naming), tier="exact"
+        )
+    held = _identity_resolve(body, target, naming)
+    if held is not None:
+        return held
+    if edge is not None:
+        # The part names the edge standing there differently: another feature's edge
+        # took the place of the one that was picked (a pattern that lost a copy, a
+        # hole swapped for another). Follow the name, or say the reference is lost.
+        assert naming is not None
+        return _persistent_resolve(body, target, naming)
+    try:
+        return _durable_resolve(body, target, naming)
     except SubshapeUnresolvedError:
         try:
-            return _durable_resolve(body, target, naming)
+            if not drawn or target.curve != "circle":
+                raise
+            return _translated_resolve(body, target, drawn, naming)
         except SubshapeUnresolvedError:
-            try:
-                if not drawn or target.curve != "circle":
-                    raise
-                return _translated_resolve(body, target, drawn, naming)
-            except SubshapeUnresolvedError:
-                if naming is None:
-                    raise
-                return _persistent_resolve(body, target, naming)
-    return ResolvedAnchor(
-        edge=edge, signature=_annotated(body, edge, naming), tier="exact"
-    )
+            if naming is None:
+                raise
+            return _persistent_resolve(body, target, naming)
+
+
+def _may_be_named(
+    body: BodyShape, edge: Edge, target: EdgeSignature, naming: BodyNaming
+) -> bool:
+    """Whether the NAME GUARD lets *edge*, an exact geometric match, be *target*."""
+    index = index_of(body, edge)
+    if reference_pair(target) is None or index < 0:
+        return True
+    record = EdgeRecord(index=index, signature=target, edge=edge, name=None)
+    return bool(_name_guard([record], target, naming, in_place=True))

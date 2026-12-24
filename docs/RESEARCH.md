@@ -4820,6 +4820,93 @@ skip I, O, Q (ASME Y14.3).
   deleting a section never re-letters an issued sheet.
 - An auto-placed section avoids the title block like any view.
 
+**What an export prints (2026-12-24, DRAW-ERROR-PRINTS).** SolidWorks shows a
+dimension that lost its reference in the dangling colour and prints it with its
+last value; we never print a number we cannot measure. So a lost dimension and a
+failed view are flagged on screen (red, with the reason) and in the Dimensions
+list, and no exporter draws them or a word about them. Leaving one off quietly
+would make a print that looks complete, so the export is refused first
+(`drawing_incomplete`, 422, `details.left_off`), in the app and in the API
+alike; "Export without them" (`allow_incomplete=true`) writes the file with the
+gaps. (Rejected: printing the error, which a shop read as drawing content;
+printing the last value, which may be wrong.) A value breaks its own dimension
+line and a section's hatching, never the part's outline.
+
+**Picking on the sheet (2026-12-24, DRAW-CONCENTRIC-PICK).** The pointer picks
+the nearest curve within 1.3 mm of paper, whatever is painted last; a visible
+edge wins the same spot over a hidden one. A disc is not a target: only its rim
+(and, separately, its centre mark) is.
+
+**References to section edges (2026-12-24, DRAW-SECTION-DIM).** SolidWorks,
+Fusion and Onshape dimension a section like any other view. An edge seen whole
+behind the cut is the part's own edge and carries its reference. An edge the
+plane made is named, never located: the part's face it was cut from, which side
+of that face's axis it is on, and a digest of the faces the outline turns onto at
+each end (`section_refs.py`). So it follows a model edit and a moved line. What
+must match depends on the size: a distance or an angle needs only the line, a
+length needs both ends, a point needs its end; anything else is lost, or
+ambiguous, and says so. A face with no history name (a pattern's copy) is named
+by the surface it lies on, so it is lost, not guessed, when it moves. An edge the
+plane shortened cannot be dimensioned. A bore's or boss's Ø is picked on one wall
+and is the cylinder's own diameter, refused once the plane leaves the axis (the
+walls are then closer together than the Ø). (Rejected: signatures of the cut
+body, which any edit breaks; following by position, which can land on another
+hole.) An exact geometric match is also refused now when the part names that edge
+as another feature's.
+
+**A reference follows an identity, never a place (2026-12-24, DRAW-SECTION-DIM,
+HOLE-POINT-IDS).** Move a row of holes by one pitch and every hole stands where its
+neighbour did, so "the edge standing there now" prints a wrong number that looks
+right. A drawing reference therefore follows what a face IS: a pattern or mirror
+copy's index, a sketch circle's entity id, a part's instance in an assembly (judged in
+the part's own frame), and a Hole feature's point by its own `id`
+(`HolePoint.id`). A copy skipped or dropped, a circle redrawn and a point removed are
+lost. A face's stored name is unchanged (`hole:<n>`: fillets and mates use it); the id
+goes beside it, in the reference only (`EdgeSignature.holders`, `face_identity.py`).
+- The editor keeps a point's id through a move, reorder, insert and delete; documents
+  fills in missing ones when a hole is saved (`hole_points.py`). A copy, an undo and a
+  `.loft` file keep them. A feature nobody saves keeps its bytes.
+- A point saved before ids answers to `p<n>`, its number, which the first edit in the
+  app writes out. Between two lists without ids the number is believed only when the
+  count is the same and every hole moved by one vector. A script that sends no ids is
+  held to the same rule, or its points are new ones.
+- A copy the names cannot tell (a body-scope pattern's) is described beside them.
+- A reference stored with no evidence is believed only for the same number in the
+  same place. (Rejected twice: following the number, and following the place. Each
+  printed a neighbour's distance.)
+Hole callouts, a section line through a hole and centre distances use the same rule;
+centre marks store nothing.
+
+**A half-hidden edge (2026-12-24).** A hidden edge partly covered by a visible line is
+drawn as the piece that shows; its dimension measures and spans the whole edge
+(`ProjectedViewEdge.whole_start` / `whole_end`).
+
+**What a distance means in a view (2026-12-24, DRAW-SECTION-DIM).** On every
+standard, projected and section view a distance, a length and an angle are the
+ones the view draws, as SolidWorks, Fusion and Onshape measure them: never the
+3D distance between edges at different depths, and so never "~". What a view
+draws as a point, or two edges it draws on one line, is `dimension_not_placeable`.
+An isometric view draws nothing true: an edge there reads its own length, and a
+distance is accepted only along a model axis (as every size on an isometric
+drawing runs) and reads the model's; any other is refused.
+
+**"Changed: check it" (2026-12-24).** An edge found again after an edit is news
+only if a reader would see a difference. `DimensionAnchor.changed` compares the
+value with what the stored references measured when they were saved (by the rule
+of that time), and is also set when an edge without a name was found by position.
+So a dimension saved when a distance was 3D asks once; confirming stores the
+current references.
+
+**Assembly and flat-pattern sheets (2026-12-24).** A dimension on an assembly view
+is measured on the solved assembly, its faces named per occurrence, and printed
+like any other; a hole is called out off its own part. A flat pattern has no model
+edge to measure, so a dimension there is lost, and the export says so.
+
+**Undo in drawings (2026-12-24, DRAW-NO-UNDO).** Server-side snapshots, as
+parts and assemblies: one step per gesture (`same_step` folds the writes of
+one gesture together), 409 when a step would bring back a view whose part has
+since been deleted.
+
 ## 34. Rib and Web (RIB-WEB, benchmark 2026-12 enclosure step 8)
 
 One feature, `rib`, with two directions, as SolidWorks' Rib has them and

@@ -1,4 +1,5 @@
 {
+  "allow_incomplete": false,
   "part_id": "00000000-0000-0000-0000-0000000b7ac0",
   "tree_version": 1,
   "features": [
@@ -492,7 +493,8 @@
               }
             ],
             "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:l4\"]",
-            "end_a_topo_name": null
+            "end_a_topo_name": null,
+            "holders": []
           },
           "edge_b": {
             "subshape_type": "edge",
@@ -562,7 +564,8 @@
               }
             ],
             "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:l2\"]",
-            "end_a_topo_name": null
+            "end_a_topo_name": null,
+            "holders": []
           }
         },
         "placement": {
@@ -647,7 +650,8 @@
               }
             ],
             "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:l1\"]",
-            "end_a_topo_name": null
+            "end_a_topo_name": null,
+            "holders": []
           },
           "edge_b": {
             "subshape_type": "edge",
@@ -717,7 +721,8 @@
               }
             ],
             "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:l3\"]",
-            "end_a_topo_name": null
+            "end_a_topo_name": null,
+            "holders": []
           }
         },
         "placement": {
@@ -802,7 +807,8 @@
               }
             ],
             "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:l4\"]",
-            "end_a_topo_name": null
+            "end_a_topo_name": null,
+            "holders": []
           },
           "centre": {
             "subshape_type": "edge",
@@ -825,7 +831,8 @@
             "length_mm": 28.274333882308138,
             "adjacent_faces": null,
             "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:c1\"]",
-            "end_a_topo_name": null
+            "end_a_topo_name": null,
+            "holders": []
           }
         },
         "placement": {
@@ -910,7 +917,8 @@
               }
             ],
             "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:l1\"]",
-            "end_a_topo_name": null
+            "end_a_topo_name": null,
+            "holders": []
           },
           "centre": {
             "subshape_type": "edge",
@@ -933,7 +941,8 @@
             "length_mm": 28.274333882308138,
             "adjacent_faces": null,
             "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:c1\"]",
-            "end_a_topo_name": null
+            "end_a_topo_name": null,
+            "holders": []
           }
         },
         "placement": {
@@ -969,7 +978,8 @@
           "length_mm": 7.853981633974483,
           "adjacent_faces": null,
           "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:a2\"]",
-          "end_a_topo_name": null
+          "end_a_topo_name": null,
+          "holders": []
         },
         "placement": {
           "offset_mm": 0.0,
@@ -1004,7 +1014,8 @@
           "length_mm": 94.2477796076938,
           "adjacent_faces": null,
           "topo_name": "[\"00000000-0000-0000-0000-0000000000a4:end\",\"00000000-0000-0000-0000-0000000000a4:side:c1\"]",
-          "end_a_topo_name": null
+          "end_a_topo_name": null,
+          "holders": []
         },
         "placement": {
           "offset_mm": 0.0,
@@ -1039,7 +1050,8 @@
           "length_mm": 28.274333882308138,
           "adjacent_faces": null,
           "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000a2:side:c1\"]",
-          "end_a_topo_name": null
+          "end_a_topo_name": null,
+          "holders": []
         },
         "placement": {
           "offset_mm": 0.0,
@@ -1074,7 +1086,15 @@
           "length_mm": 20.734511513692635,
           "adjacent_faces": null,
           "topo_name": "[\"00000000-0000-0000-0000-0000000000a2:end\",\"00000000-0000-0000-0000-0000000000b1:hole:0:wall\"]",
-          "end_a_topo_name": null
+          "end_a_topo_name": null,
+          "holders": [
+            {
+              "face": 1,
+              "radius_mm": 3.3,
+              "points": ["p0"],
+              "numbering": "1bd6e4a017f716fb"
+            }
+          ]
         },
         "placement": {
           "offset_mm": 0.0,
@@ -1109,7 +1129,15 @@
           "length_mm": 43.98229715025709,
           "adjacent_faces": null,
           "topo_name": "[\"00000000-0000-0000-0000-0000000000a4:end\",\"00000000-0000-0000-0000-0000000000b3:hole:0:wall\"]",
-          "end_a_topo_name": null
+          "end_a_topo_name": null,
+          "holders": [
+            {
+              "face": 1,
+              "radius_mm": 7.0,
+              "points": ["p0"],
+              "numbering": "1bd6e4a017f716fb"
+            }
+          ]
         },
         "placement": {
           "offset_mm": 0.0,
@@ -1152,7 +1180,15 @@
           "length_mm": 43.98229715025709,
           "adjacent_faces": null,
           "topo_name": "[\"00000000-0000-0000-0000-0000000000a4:end\",\"00000000-0000-0000-0000-0000000000b3:hole:0:wall\"]",
-          "end_a_topo_name": null
+          "end_a_topo_name": null,
+          "holders": [
+            {
+              "face": 1,
+              "radius_mm": 7.0,
+              "points": ["p0"],
+              "numbering": "1bd6e4a017f716fb"
+            }
+          ]
         }
       },
       "label": "A",

@@ -2,7 +2,7 @@
  * Healing a re-anchored reference. The dangerous failure here is silent: a heal
  * that writes the WRONG edge into the stored dimension moves the annotation onto
  * geometry the user never picked, and the sheet would go on looking correct. So
- * these pin (a) that only a `durable` tier offers anything to confirm, (b) that
+ * these pin (a) that only a `changed` anchor offers anything to confirm, (b) that
  * each dimension type takes the signature the anchor's contract assigns it
  * (primary = the measured edge / circle / `edge_a` / the first endpoint's edge),
  * (c) that the authored PLACEMENT survives untouched, and (d) that a half-filled
@@ -38,7 +38,7 @@ function anchor(
   primary: EdgeSignature | null = NEW_A,
   secondary: EdgeSignature | null = NEW_B,
 ): DimensionAnchor {
-  return { tier, primary, secondary };
+  return { tier, changed: tier === "durable", primary, secondary };
 }
 
 function measured(a: DimensionAnchor | null): MeasuredDimension {
@@ -61,9 +61,18 @@ describe("reanchoredAnchor", () => {
     expect(reanchoredAnchor(undefined)).toBeNull();
   });
 
-  it("reports a durable re-anchor", () => {
+  it("reports a changed value or reference", () => {
     const a = anchor("durable");
     expect(reanchoredAnchor(measured(a))).toEqual(a);
+    // A sheet from before distances were read in the view plane: the edge is where
+    // it was, and the number is not.
+    const same = { ...anchor("exact"), changed: true };
+    expect(reanchoredAnchor(measured(same))).toEqual(same);
+  });
+
+  it("says nothing about an edge that moved and still reads the same", () => {
+    const a = { ...anchor("durable"), changed: false };
+    expect(reanchoredAnchor(measured(a))).toBeNull();
   });
 });
 

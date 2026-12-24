@@ -15,8 +15,9 @@ A section is cut one of two ways:
   with its arrows and letters, and captions the section ``SECTION A-A``.
 """
 
+import json
 import uuid
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, cast
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
@@ -29,6 +30,39 @@ SectionParentView = Literal["front", "top", "right"]
 
 #: A section's letter: "A" for SECTION A-A. One or two capitals (after Z, AA).
 SectionLabel = Annotated[str, StringConstraints(pattern=r"^[A-Z]{1,2}$")]
+
+
+#: Marks the section half of a cut edge's ``topo_name`` (DRAW-SECTION-DIM). An edge
+#: the cutting plane makes has one model face beside it and the cut on the other
+#: side, so its name pairs that face's name with a ``section:...`` token. No model
+#: face can have such a name, so it never resolves to an edge of the whole part.
+SECTION_CUT_TOKEN = "section:"
+
+
+def section_cut_name(name: str | None) -> tuple[str, str] | None:
+    """``(face name, section token)`` of a cut edge's ``topo_name``, or ``None`` for
+    the name of an edge of the part."""
+    if name is None or SECTION_CUT_TOKEN not in name:
+        return None
+    try:
+        pair = json.loads(name)
+    except ValueError:
+        return None
+    if (
+        not isinstance(pair, list)
+        or len(cast("list[object]", pair)) != 2
+        or not all(isinstance(half, str) for half in cast("list[object]", pair))
+    ):
+        return None
+    a, b = cast("list[str]", pair)
+    if b.startswith(SECTION_CUT_TOKEN):
+        return a, b
+    return (b, a) if a.startswith(SECTION_CUT_TOKEN) else None
+
+
+def is_section_cut_edge(edge: EdgeSignature) -> bool:
+    """Whether *edge* is one the cutting plane made (named by a section token)."""
+    return section_cut_name(edge.topo_name) is not None
 
 
 class SectionLinePoint(BaseModel):

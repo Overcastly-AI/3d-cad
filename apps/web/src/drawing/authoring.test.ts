@@ -89,6 +89,21 @@ describe("authoring pick model", () => {
     expect(menuAnchor(state)).toEqual({ x: 10, y: 20 });
   });
 
+  it("offers no hole callout on the rim of a boss", () => {
+    const boss = { ...edge(circleSig(), "circle"), holeRim: false };
+    expect(menuActions(pickEdge(IDLE, boss))).toEqual(["diameter", "radius"]);
+  });
+
+  it("offers a diameter across the wall of a sectioned bore, and names the wall", () => {
+    const wall = { ...edge(lineSig(), "line"), roundWall: true };
+    const state = pickEdge(IDLE, wall);
+    expect(menuActions(state)[0]).toBe("diameter");
+    expect(buildDimension(state, "diameter")?.params).toEqual({
+      type: "diameter",
+      edge: wall.sourceEdge,
+    });
+  });
+
   it("an arc pick offers radius only", () => {
     const state = pickEdge(IDLE, edge(circleSig(), "arc"));
     expect(menuActions(state)).toEqual(["radius"]);
