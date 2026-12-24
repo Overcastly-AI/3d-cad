@@ -40,7 +40,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from loft_wire.drawing_house import ComposedMaterialsTable, YardOrder
+from loft_wire.drawing_tolerance import DecimalPlaceTolerance
 from loft_wire.drawings import (
+    DEFAULT_VIEW_SCALE,
     Annotation,
     BendTableRow,
     ComposedBendTable,
@@ -64,6 +66,7 @@ from loft_wire.drawings import (
 )
 from loft_wire.units import LengthUnit
 
+from geometry.drawings.dim_label import MM_FORMAT, NumberFormat
 from geometry.drawings.dimension_leaders import ink_segments
 from geometry.drawings.dimensioning import (
     DIMENSION_NOT_PLACEABLE,
@@ -88,6 +91,7 @@ from geometry.drawings.dxf import (
 )
 from geometry.drawings.house import MATERIALS_VIEW, house_view_kind
 from geometry.drawings.house_compose import (
+    architectural,
     band_below,
     build_auto_dimensions,
     house_anchors,
@@ -118,6 +122,7 @@ from geometry.drawings.layout import (
     ToSvg,
     Vec2,
     ViewBounds,
+    ViewKey,
     _sub,
     arc_extent_points,
     bounds_aware_layout,
@@ -130,15 +135,22 @@ from geometry.drawings.layout import (
     pinned_view_offset,
     resolve_view_anchors,
     sheet_dimensions,
+    sheet_issues,
     standard_layout,
     view_bounds,
     view_caption_half_width,
     view_content_svg_rect,
     view_ink_rect,
+    view_key,
     view_transform,
 )
 from geometry.drawings.pdf import (
     serialize_pdf,
+)
+from geometry.drawings.release_blocks import (
+    revision_table,
+    title_block,
+    wants_full_block,
 )
 from geometry.drawings.section_line import compose_section_line
 from geometry.drawings.sheet_style import (
@@ -226,6 +238,7 @@ def _compose_view(
     obstacles: Sequence[SvgRect],
     pinned_at: Vec2 | None = None,
     length_unit: LengthUnit | None = None,
+    fmt: NumberFormat = MM_FORMAT,
 ) -> ComposedView:
     """Place one view (edges + dimensions + caption) — mirrors SheetView.tsx.
 
@@ -281,9 +294,12 @@ def _compose_view(
                 sheet,
                 inp.id,
                 ink,
+                fmt,
             )
             # An imperial document prints feet-inch (QA-DRAWING-DECIMALS).
-            dims.append(relabel_dimension(dim, measured, length_unit))
+            if inp.dimension.tolerance is None:
+                dim = relabel_dimension(dim, measured, length_unit)
+            dims.append(dim)
             if isinstance(dim, ComposedMeasuredDimension):
                 # Its value is an obstacle, its lines are ink: the next dimension
                 # may cross a witness line (drafters do) but never a value.
@@ -498,9 +514,29 @@ def place_sheet(
     dims = sheet_dimensions(layout.size, layout.orientation)
     sheet_w, sheet_h = dims.x, dims.y
 
-    result_by_proj: dict[ViewProjection, DrawingViewResult] = {
-        v.view: v for v in evaluation.views
+    result_by_proj: dict[ViewKey, DrawingViewResult] = {
+        view_key(v.view, v.view_id): v for v in evaluation.views
     }
+    # The scale the geometry was drawn at (see the return below).
+    drawn_scale = (
+        evaluation.views[0].scale
+        if evaluation.views
+        else (layout.views[0].scale if layout.views else DEFAULT_VIEW_SCALE)
+    )
+    scale_label = format_scale(drawn_scale)
+    # A releasable sheet's title block and revision table (release_blocks): placed
+    # first, because the views keep clear of their real size.
+    full = (
+        title_block(layout, dims, scale_label, evaluation.material, evaluation.mass_g)
+        if wants_full_block(layout)
+        else None
+    )
+    revisions = revision_table(layout.revisions, dims)
+    blocks = [b for b in (full, revisions) if b is not None]
+    fmt = NumberFormat(
+        layout.dimension_unit or "mm",
+        isinstance(layout.general_tolerance, DecimalPlaceTolerance),
+    )
 
     # Resolve every placed view's anchor once (FINDINGS #6): the standard quartet
     # bounds-aware as before, additive section/flat_pattern views into a NON-OVERLAPPING
@@ -511,9 +547,18 @@ def place_sheet(
     preplaced = (
         house_anchors(layout, result_by_proj, dims) if is_house_sheet(layout) else None
     )
-    anchors = resolve_view_anchors(layout, result_by_proj, dims, preplaced)
-    pinned_at: dict[ViewProjection, Vec2] = {
-        vp.projection: Vec2(vp.position.x_mm, vp.position.y_mm)
+    anchors = resolve_view_anchors(
+        layout,
+        result_by_proj,
+        dims,
+        preplaced,
+        *([] if full is None else [Vec2(full.width, full.height)]),
+        revision_table=None
+        if revisions is None
+        else Vec2(revisions.width, revisions.height),
+    )
+    pinned_at: dict[ViewKey, Vec2] = {
+        view_key(vp.projection, vp.view_id): Vec2(vp.position.x_mm, vp.position.y_mm)
         for vp in layout.views
         if not vp.auto_place
     }
@@ -531,7 +576,7 @@ def place_sheet(
     placed: list[ViewProjection] = [p for p in STANDARD_VIEWS if p in layout_projs]
 
     dims_by_view: dict[
-        ViewProjection, list[tuple[DrawingDimensionInput, MeasuredDimension]]
+        ViewKey, list[tuple[DrawingDimensionInput, MeasuredDimension]]
     ] = {}
     # Pair each authored input with its measured result. `evaluate_drawing_views`
     # emits results 1:1 in request order, so `strict=True` (equal length) plus the
@@ -545,7 +590,8 @@ def place_sheet(
                 "place_sheet: dimension inputs do not correspond to the evaluation "
                 f"(input id {inp.id} != measured id {mres.id})"
             )
-        dims_by_view.setdefault(inp.view, []).append((inp, mres.measured))
+        key = view_key(inp.view, inp.view_id)
+        dims_by_view.setdefault(key, []).append((inp, mres.measured))
 
     composed_views: list[ComposedView] = []
     for proj in placed:
@@ -560,6 +606,7 @@ def place_sheet(
                 dims_by_view.get(proj, []),
                 obstacles,
                 pinned_at.get(proj),
+                fmt=fmt,
             )
         )
 
@@ -606,8 +653,9 @@ def place_sheet(
     for vp in layout.views:
         if vp.projection != SECTION_PROJECTION:
             continue
-        section_center = anchors[SECTION_PROJECTION]
-        section_result = result_by_proj.get(SECTION_PROJECTION)
+        section_key = view_key(SECTION_PROJECTION, vp.view_id)
+        section_center = anchors[section_key]
+        section_result = result_by_proj.get(section_key)
         section_view = _compose_view(
             SECTION_PROJECTION,
             section_center,
@@ -616,8 +664,10 @@ def place_sheet(
             section_result,
             [],
             [],
-            pinned_at.get(SECTION_PROJECTION),
+            pinned_at.get(section_key),
+            fmt=fmt,
         )
+        section_view.view_id = vp.view_id
         if section_result is not None and section_result.error is None:
             to_svg = view_transform(section_result.edges, section_center, sheet_h)
             section_view.hatch = build_section_hatch(
@@ -687,6 +737,9 @@ def place_sheet(
             [],
             pinned_at.get(vp.projection),
             layout.length_unit,
+            # A toleranced size of an imperial house reads in decimal inches: no
+            # feet-inch fraction can carry it.
+            fmt._replace(unit="in") if architectural(layout.length_unit) else fmt,
         )
         if (
             house_result is not None
@@ -701,14 +754,18 @@ def place_sheet(
     # not choose every placement (a hand-positioned view, a part too big for its sheet),
     # so the result is measured: every placed view with drawn geometry, in composed
     # order, giving deterministic pairs and a deterministic banner.
-    ink_rects: list[tuple[ViewProjection, SvgRect]] = []
+    ink_rects: list[tuple[ViewKey, SvgRect]] = []
+    names: dict[ViewKey, str] = {}
     for view in composed_views:
-        result = result_by_proj.get(view.projection)
-        if view.failed or result is None or view.projection not in anchors:
+        key = view_key(view.projection, view.view_id)
+        result = result_by_proj.get(key)
+        if view.failed or result is None or key not in anchors:
             continue
-        ink = view_ink_rect(result.edges, anchors[view.projection], sheet_h, view.label)
+        ink = view_ink_rect(result.edges, anchors[key], sheet_h, view.label)
         if ink is not None:
-            ink_rects.append((view.projection, ink))
+            ink_rects.append((key, ink))
+            if view.view_id is not None:
+                names[key] = view.label
 
     # The sheet's scale label is the scale the GEOMETRY WAS ACTUALLY DRAWN AT
     # (`DrawingViewResult.scale`, echoed from the evaluate request), not the layout's
@@ -720,10 +777,6 @@ def place_sheet(
     # (AUDIT-PRODUCT F-1), so a label that disagreed with the geometry would ship a
     # wrong-size cut path. Falls back to the layout only when there is nothing
     # evaluated to be honest about (a part_error sheet has no views).
-    if evaluation.views:
-        scale_label = format_scale(evaluation.views[0].scale)
-    else:
-        scale_label = format_scale(layout.views[0].scale) if layout.views else "1:1"
     return ComposedSheet(
         width_mm=sheet_w,
         height_mm=sheet_h,
@@ -734,7 +787,8 @@ def place_sheet(
         title_block=_title_block(layout, dims, scale_label, kind),
         bend_table=bend_table_block,
         notes=_place_notes(annotations),
-        layout_issues=measure_sheet_issues(ink_rects, dims, SHEET_MARGIN_MM),
+        layout_issues=sheet_issues(ink_rects, dims, blocks, names),
         thread_schedule=_thread_schedule_block(threads, dims),
         materials_table=table,
+        blocks=blocks,
     )

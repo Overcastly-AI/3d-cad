@@ -236,7 +236,7 @@ def _bands(result: DrawingViewResult | None) -> tuple[float, float, float, float
 
 def house_anchors(
     layout: SheetLayout,
-    result_by_proj: Mapping[ViewProjection, DrawingViewResult],
+    result_by_proj: Mapping[str, DrawingViewResult],
     dims: Vec2,
 ) -> dict[ViewProjection, Vec2]:
     """The auto-placed house views' centres (y-up sheet mm)."""

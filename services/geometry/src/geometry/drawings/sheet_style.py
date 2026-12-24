@@ -19,6 +19,7 @@ from typing import NamedTuple
 from loft_wire.drawing_house import ComposedMaterialsTable
 from loft_wire.drawings import (
     BendTableRow,
+    ComposedSheet,
     ComposedTitleBlock,
     ThreadCalloutRow,
 )
@@ -213,3 +214,8 @@ def _table_cells(
         else:
             out.append((cell, left + _TABLE_CELL_PAD, "start"))
     return out
+
+
+def has_full_title_block(composed: ComposedSheet) -> bool:
+    """True when the full title block is drawn, so the short one is not."""
+    return any(b.kind == "title_block" for b in composed.blocks)

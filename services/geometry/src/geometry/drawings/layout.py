@@ -8,9 +8,11 @@ port-parity and determinism contract this module shares.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
-from typing import NamedTuple
+import uuid
+from collections.abc import Callable, Mapping, Sequence
+from typing import NamedTuple, cast
 
+from loft_wire.drawing_release import ComposedSheetBlock
 from loft_wire.drawings import (
     ComposedLayoutIssue,
     ComposedPoint,
@@ -126,6 +128,23 @@ FLAT_PATTERN_PROJECTION: ViewProjection = "flat_pattern"
 #: takes the branch.
 SECTION_PROJECTION: ViewProjection = "section"
 
+#: What the composer's maps are keyed by: a projection, or ``section:<view id>`` for
+#: one of several sections on the sheet.
+ViewKey = str
+
+
+def view_key(projection: ViewProjection, view_id: uuid.UUID | None) -> ViewKey:
+    """The key of one view: a sheet holds one view per projection, but any number of
+    sections, which their ids tell apart."""
+    if projection != SECTION_PROJECTION or view_id is None:
+        return projection
+    return f"{projection}:{view_id}"
+
+
+def key_projection(key: ViewKey) -> ViewProjection:
+    return cast(ViewProjection, key.partition(":")[0])
+
+
 # --- crosshatch (drawings-section.md §5) — the ANSI 45° section fill --------------
 #: Hatch line angle (ANSI 45°) and spacing (sheet mm). Fixed (not ad-hoc) so the
 #: even-odd scanline clip is byte-deterministic (§6); spacing is a SHEET concern (it
@@ -237,6 +256,9 @@ def _unit(a: Vec2) -> Vec2:
 def _p2(p: ProjectedPoint) -> Vec2:
     return Vec2(p.x_mm, p.y_mm)
 
+
+#: The short title block's size, which most sheets have.
+_SHORT_BLOCK = Vec2(_TITLE_BLOCK_W, _TITLE_BLOCK_H)
 
 ToSvg = Callable[[Vec2], Vec2]
 
@@ -457,6 +479,7 @@ def bounds_aware_layout(
     dims: Vec2,
     projection: SheetProjectionConvention = "third_angle",
     clear_title_block: bool = False,
+    title_block: Vec2 = _SHORT_BLOCK,
 ) -> dict[ViewProjection, Vec2]:
     """Bounds-aware orthographic placement (layout.ts boundsAwareLayout).
 
@@ -583,6 +606,7 @@ def bounds_aware_layout(
             for x, y, h, _ in ink
         ],
         dims,
+        title_block,
     )
     dx += shift.x
     dy += shift.y
@@ -590,7 +614,9 @@ def bounds_aware_layout(
 
 
 def _title_block_shift(
-    rects: Sequence[tuple[float, float, float, float]], dims: Vec2
+    rects: Sequence[tuple[float, float, float, float]],
+    dims: Vec2,
+    title_block: Vec2 = _SHORT_BLOCK,
 ) -> Vec2:
     """How far to move the arrangement so no view's ink (y-up ``(min_x, min_y,
     max_x, max_y)``, captions included) comes within :data:`MIN_VIEW_CLEARANCE_MM`
@@ -603,8 +629,8 @@ def _title_block_shift(
     sheet with room composes byte-identically, or when neither move fits (the sheet
     is too small for the scale, which the fit on the client avoids).
     """
-    block_left = dims.x - SHEET_MARGIN_MM - _TITLE_BLOCK_W - MIN_VIEW_CLEARANCE_MM
-    block_top = SHEET_MARGIN_MM + _TITLE_BLOCK_H + MIN_VIEW_CLEARANCE_MM
+    block_left = dims.x - SHEET_MARGIN_MM - title_block.x - MIN_VIEW_CLEARANCE_MM
+    block_top = SHEET_MARGIN_MM + title_block.y + MIN_VIEW_CLEARANCE_MM
     near = [r for r in rects if r[2] > block_left and r[1] < block_top]
     if not near:
         return Vec2(0.0, 0.0)
@@ -671,7 +697,57 @@ def _rects_overlap(a: _YUpRect, b: _YUpRect) -> bool:
     )
 
 
-def _free_slot_anchor(half: Vec2, occupied: Sequence[_YUpRect], dims: Vec2) -> Vec2:
+#: Step (mm) of the free-slot scan of a crowded sheet.
+_SCAN_STEP_MM = 4.0
+
+
+def _scan_slot(
+    half: Vec2, occupied: Sequence[_YUpRect], blocks: Sequence[_YUpRect], dims: Vec2
+) -> Vec2 | None:
+    """The clear spot nearest the views already placed, captions included."""
+    room = _YUpRect(
+        SHEET_MARGIN_MM + half.x + MIN_VIEW_CLEARANCE_MM,
+        SHEET_MARGIN_MM + half.y + _VIEW_CAPTION_BAND_MM,
+        dims.x - SHEET_MARGIN_MM - half.x - MIN_VIEW_CLEARANCE_MM,
+        dims.y - SHEET_MARGIN_MM - half.y - MIN_VIEW_CLEARANCE_MM,
+    )
+    cx = (min(r.min_x for r in occupied) + max(r.max_x for r in occupied)) / 2
+    cy = (min(r.min_y for r in occupied) + max(r.max_y for r in occupied)) / 2
+    for gap in (VIEW_GUTTER_MM / 2, MIN_VIEW_CLEARANCE_MM):
+        best: tuple[float, Vec2] | None = None
+        for i in range(int(max(-1.0, (room.max_x - room.min_x) // _SCAN_STEP_MM)) + 1):
+            for j in range(
+                int(max(-1.0, (room.max_y - room.min_y) // _SCAN_STEP_MM)) + 1
+            ):
+                c = Vec2(room.min_x + i * _SCAN_STEP_MM, room.min_y + j * _SCAN_STEP_MM)
+                rect = _yup_rect(c, half)
+                inked = rect._replace(min_y=rect.min_y - _VIEW_CAPTION_BAND_MM)
+                grown = _YUpRect(
+                    inked.min_x - gap,
+                    inked.min_y - gap,
+                    inked.max_x + gap,
+                    inked.max_y + gap + _VIEW_CAPTION_BAND_MM,
+                )
+                if any(_rects_overlap(grown, o) for o in occupied) or any(
+                    _rects_overlap(inked, b) for b in blocks
+                ):
+                    continue
+                far = math.hypot(c.x - cx, c.y - cy)
+                if best is None or far < best[0] - 1e-9:
+                    best = (far, c)
+        if best is not None:
+            return best[1]
+    return None
+
+
+def _free_slot_anchor(
+    half: Vec2,
+    occupied: Sequence[_YUpRect],
+    dims: Vec2,
+    title_block: Vec2 = _SHORT_BLOCK,
+    revision_table: Vec2 | None = None,
+    scan: bool = False,
+) -> Vec2:
     """A non-overlapping y-up CENTRE for an additive view (section / flat_pattern).
 
     The standard-4 auto-layout and any honored views are already placed; an additive
@@ -682,6 +758,10 @@ def _free_slot_anchor(half: Vec2, occupied: Sequence[_YUpRect], dims: Vec2) -> V
     bounding box (a gutter clear), taking the first that both fits inside the margins
     and overlaps nothing; if none fits it falls back to the right of the block (clamped
     vertically), still clear of the block horizontally.
+
+    ``scan`` (a sheet with several sections, the full title block or a revision
+    table) looks over the whole sheet before that fallback, keeping clear of the
+    title block's real size and of the revision table.
     """
     if not occupied:
         return Vec2(dims.x / 2, dims.y / 2)
@@ -704,12 +784,23 @@ def _free_slot_anchor(half: Vec2, occupied: Sequence[_YUpRect], dims: Vec2) -> V
     )
     # The title block is a keep-out like any view (benchmark 2026-12: SECTION A-A
     # was dropped onto it), with the same clearance the standard views keep.
-    block = _YUpRect(
-        dims.x - m - _TITLE_BLOCK_W - MIN_VIEW_CLEARANCE_MM,
-        m,
-        dims.x - m,
-        m + _TITLE_BLOCK_H + MIN_VIEW_CLEARANCE_MM,
-    )
+    blocks = [
+        _YUpRect(
+            dims.x - m - title_block.x - MIN_VIEW_CLEARANCE_MM,
+            m,
+            dims.x - m,
+            m + title_block.y + MIN_VIEW_CLEARANCE_MM,
+        )
+    ]
+    if revision_table is not None:
+        blocks.append(
+            _YUpRect(
+                dims.x - m - revision_table.x - MIN_VIEW_CLEARANCE_MM,
+                dims.y - m - revision_table.y - MIN_VIEW_CLEARANCE_MM,
+                dims.x - m,
+                dims.y - m,
+            )
+        )
     for c in candidates:
         rect = _yup_rect(c, half)
         fits = (
@@ -720,19 +811,22 @@ def _free_slot_anchor(half: Vec2, occupied: Sequence[_YUpRect], dims: Vec2) -> V
         )
         if (
             fits
-            and not _rects_overlap(rect, block)
+            and not any(_rects_overlap(rect, b) for b in blocks)
             and not any(_rects_overlap(rect, o) for o in occupied)
         ):
             return c
-    return Vec2(ux1 + g + half.x, ucy)
+    found = _scan_slot(half, occupied, blocks, dims) if scan else None
+    return found or Vec2(ux1 + g + half.x, ucy)
 
 
 def resolve_view_anchors(
     layout: SheetLayout,
-    result_by_proj: dict[ViewProjection, DrawingViewResult],
+    result_by_proj: Mapping[ViewKey, DrawingViewResult],
     dims: Vec2,
-    preplaced: dict[ViewProjection, Vec2] | None = None,
-) -> dict[ViewProjection, Vec2]:
+    preplaced: Mapping[ViewProjection, Vec2] | None = None,
+    title_block: Vec2 = _SHORT_BLOCK,
+    revision_table: Vec2 | None = None,
+) -> dict[ViewKey, Vec2]:
     """Resolve every placed view's y-up CENTRE anchor (FINDINGS #6).
 
     Three deterministic passes so an additive/honored view sees the block it must
@@ -743,37 +837,17 @@ def resolve_view_anchors(
     (3) the additive ``auto_place`` views (section / flat_pattern) — each dropped
     into a non-overlapping :func:`_free_slot_anchor`.
 
-    KEYED BY PROJECTION, and that is an assumption this service does not own.
-    Every map here — ``result_by_proj``, ``anchors``, the caller's
-    ``svg_rect_by_proj`` — is keyed on :class:`ViewProjection`, so two views
-    sharing a projection would collide and the LAST one would win SILENTLY: a
-    view simply absent from the print, with no error anywhere. Nothing in this
-    module prevents that. What prevents it today is a unique constraint in
-    ANOTHER SERVICE — ``uq_views_sheet_projection`` on ``documents`` (migration
-    0011) — which geometry never sees and cannot enforce.
-
-    That cross-service invariant is exactly what multi-section sheets relax
-    (BACKLOG #31), so the guard below states the dependency and makes it LOUD.
-    Without it, relaxing that constraint would surface as a view missing from a
-    drawing rather than as a failure pointing here. Same reasoning as the
-    dimension-pairing guard in :func:`place_sheet`: a placement must never
-    silently attach to — or detach from — the wrong thing.
+    Every map is keyed by :func:`view_key`: a sheet holds one view per projection
+    and any number of sections. A repeated key would drop a view from the print
+    without an error, so it raises instead.
     """
-    counts: dict[ViewProjection, int] = {}
-    for vp in layout.views:
-        counts[vp.projection] = counts.get(vp.projection, 0) + 1
-    repeated = sorted(p for p, n in counts.items() if n > 1)
+    keys = [view_key(vp.projection, vp.view_id) for vp in layout.views]
+    repeated = sorted({k for k in keys if keys.count(k) > 1})
     if repeated:
         raise ValueError(
             "resolve_view_anchors: the sheet layout repeats a projection "
-            f"({', '.join(repeated)}), but every anchor map in this composer is "
-            "keyed by projection, so one of those views would be dropped from the "
-            "sheet without an error. Composing several views of one projection "
-            "requires re-keying this pipeline on each view's own identity "
-            "(BACKLOG #31); until then documents' uq_views_sheet_projection is "
-            "what makes this unreachable."
+            f"({', '.join(repeated)}); one of them would be missing from the print."
         )
-
     # Only the views this pass auto-places feed the auto-layout (DRAWSHEET-
     # AUTOPLACE-1). The evaluation can carry projections the layout pins with
     # `auto_place=False` (drawn at their own point below) or does not place at all;
@@ -795,12 +869,14 @@ def resolve_view_anchors(
         for vp in layout.views
         if vp.auto_place and vp.projection in STANDARD_VIEWS
     )
-    auto = bounds_aware_layout(bounds_by_proj, dims, layout.projection, clear)
+    auto = bounds_aware_layout(
+        bounds_by_proj, dims, layout.projection, clear, title_block
+    )
 
-    anchors: dict[ViewProjection, Vec2] = {}
+    anchors: dict[ViewKey, Vec2] = {}
     occupied: list[_YUpRect] = []
 
-    def place(proj: ViewProjection, center: Vec2) -> None:
+    def place(proj: ViewKey, center: Vec2) -> None:
         anchors[proj] = center
         occupied.append(_yup_rect(center, _view_half(result_by_proj.get(proj))))
 
@@ -812,26 +888,38 @@ def resolve_view_anchors(
             # The stored position is measured from `pinned_position_center`; move it
             # to the true-bounds centre every other step uses, so the geometry is
             # drawn exactly where it was placed.
+            key = view_key(vp.projection, vp.view_id)
             place(
-                vp.projection,
+                key,
                 _add(
                     Vec2(vp.position.x_mm, vp.position.y_mm),
-                    pinned_view_offset(result_by_proj.get(vp.projection)),
+                    pinned_view_offset(result_by_proj.get(key)),
                 ),
             )
     # The house views' own arrangement (HOUSE-DRAWINGS), laid out by the caller.
     for proj, center in (preplaced or {}).items():
         place(proj, center)
+    scan = (
+        sum(vp.projection == SECTION_PROJECTION for vp in layout.views) > 1
+        or title_block != _SHORT_BLOCK
+        or revision_table is not None
+    )
     for vp in layout.views:
         if (
             vp.auto_place
             and vp.projection not in STANDARD_VIEWS
             and vp.projection not in (preplaced or {})
         ):
+            key = view_key(vp.projection, vp.view_id)
             place(
-                vp.projection,
+                key,
                 _free_slot_anchor(
-                    _view_half(result_by_proj.get(vp.projection)), occupied, dims
+                    _view_half(result_by_proj.get(key)),
+                    occupied,
+                    dims,
+                    title_block,
+                    revision_table,
+                    scan,
                 ),
             )
     return anchors
@@ -915,16 +1003,20 @@ def view_ink_rect(
     )
 
 
+def _view_name(key: ViewKey, names: Mapping[ViewKey, str]) -> str:
+    return names.get(key) or VIEW_LABEL[key_projection(key)].upper()
+
+
 def _issue_message(
-    a: ViewProjection,
-    b: ViewProjection,
+    a: str,
+    b: str,
     overlap_x: float,
     overlap_y: float,
     clearance: float,
     overlapping: bool,
 ) -> str:
     """The plain-language sheet caption for one measured view-pair problem."""
-    names = f"{VIEW_LABEL[a].upper()} / {VIEW_LABEL[b].upper()}"
+    names = f"{a} / {b}"
     if overlapping:
         return (
             f"{names} VIEWS OVERLAP BY {overlap_x:.2f} X {overlap_y:.2f} MM "
@@ -947,7 +1039,9 @@ def _banner_at(margin_mm: float, index: int) -> ComposedPoint:
 
 
 def measure_layout_issues(
-    rects: Sequence[tuple[ViewProjection, SvgRect]], margin_mm: float
+    rects: Sequence[tuple[ViewKey, SvgRect]],
+    margin_mm: float,
+    names: Mapping[ViewKey, str] = {},
 ) -> list[ComposedLayoutIssue]:
     """Measure every pair of placed views for collision / crowding (audit N2).
 
@@ -986,12 +1080,17 @@ def measure_layout_issues(
                 ComposedLayoutIssue(
                     code="views_overlap" if overlapping else "views_crowded",
                     severity="error" if overlapping else "warning",
-                    views=[name_a, name_b],
+                    views=[key_projection(name_a), key_projection(name_b)],
                     overlap_x_mm=overlap_x,
                     overlap_y_mm=overlap_y,
                     clearance_mm=clearance,
                     message=_issue_message(
-                        name_a, name_b, overlap_x, overlap_y, clearance, overlapping
+                        _view_name(name_a, names),
+                        _view_name(name_b, names),
+                        overlap_x,
+                        overlap_y,
+                        clearance,
+                        overlapping,
                     ),
                     at=_banner_at(margin_mm, len(issues)),
                 )
@@ -1014,14 +1113,14 @@ class SheetOverflow(NamedTuple):
     border.
     """
 
-    view: ViewProjection
+    view: ViewKey
     side: str
     margin_mm: float
     sheet_mm: float
 
 
 def measure_sheet_overflow(
-    rects: Sequence[tuple[ViewProjection, SvgRect]],
+    rects: Sequence[tuple[ViewKey, SvgRect]],
     dims: Vec2,
     margin_mm: float,
 ) -> list[SheetOverflow]:
@@ -1053,9 +1152,9 @@ def measure_sheet_overflow(
     return out
 
 
-def _off_sheet_message(overflow: SheetOverflow) -> str:
+def _off_sheet_message(overflow: SheetOverflow, names: Mapping[ViewKey, str]) -> str:
     """The plain-language sheet caption for one view that leaves the border."""
-    name = VIEW_LABEL[overflow.view].upper()
+    name = _view_name(overflow.view, names)
     past_paper = (
         f" AND {overflow.sheet_mm:.2f} MM PAST THE PAPER EDGE"
         if overflow.sheet_mm > 0.0
@@ -1069,9 +1168,10 @@ def _off_sheet_message(overflow: SheetOverflow) -> str:
 
 
 def measure_sheet_issues(
-    rects: Sequence[tuple[ViewProjection, SvgRect]],
+    rects: Sequence[tuple[ViewKey, SvgRect]],
     dims: Vec2,
     margin_mm: float,
+    names: Mapping[ViewKey, str] = {},
 ) -> list[ComposedLayoutIssue]:
     """Every measured problem with the placed sheet, as the DTOs it carries.
 
@@ -1084,7 +1184,7 @@ def measure_sheet_issues(
     the top/bottom overruns. Empty for a clean sheet, so a clean sheet composes
     byte-identically.
     """
-    issues = measure_layout_issues(rects, margin_mm)
+    issues = measure_layout_issues(rects, margin_mm, names)
     for view, rect in rects:
         for overflow in measure_sheet_overflow([(view, rect)], dims, margin_mm):
             over_x = max(margin_mm - rect.min_x, rect.max_x - (dims.x - margin_mm))
@@ -1093,12 +1193,48 @@ def measure_sheet_issues(
                 ComposedLayoutIssue(
                     code="off_sheet",
                     severity="error",
-                    views=[view],
+                    views=[key_projection(view)],
                     overlap_x_mm=over_x,
                     overlap_y_mm=over_y,
                     clearance_mm=0.0,
-                    message=_off_sheet_message(overflow),
+                    message=_off_sheet_message(overflow, names),
                     at=_banner_at(margin_mm, len(issues)),
+                )
+            )
+    return issues
+
+
+#: What a view may run into besides another view, as the issue names it.
+_BLOCK_NAME = {"title_block": "TITLE BLOCK", "revision_table": "REVISION TABLE"}
+
+
+def sheet_issues(
+    rects: Sequence[tuple[ViewKey, SvgRect]],
+    dims: Vec2,
+    blocks: Sequence[ComposedSheetBlock],
+    names: Mapping[ViewKey, str],
+) -> list[ComposedLayoutIssue]:
+    """:func:`measure_sheet_issues`, plus every view that runs into the full title
+    block or the revision table (either can grow under a view already placed)."""
+    issues = measure_sheet_issues(rects, dims, SHEET_MARGIN_MM, names)
+    for key, rect in rects:
+        for block in blocks:
+            over_x = min(rect.max_x, block.x + block.width) - max(rect.min_x, block.x)
+            over_y = min(rect.max_y, block.y + block.height) - max(rect.min_y, block.y)
+            if over_x <= 0.0 or over_y <= 0.0:
+                continue
+            issues.append(
+                ComposedLayoutIssue(
+                    code="views_overlap",
+                    severity="error",
+                    views=[key_projection(key)],
+                    overlap_x_mm=over_x,
+                    overlap_y_mm=over_y,
+                    clearance_mm=0.0,
+                    message=f"{_view_name(key, names)} VIEW RUNS INTO THE "
+                    f"{_BLOCK_NAME[block.kind]} - REPOSITION OR USE A LARGER SHEET "
+                    "BEFORE RELEASE",
+                    at=_banner_at(SHEET_MARGIN_MM, len(issues)),
                 )
             )
     return issues

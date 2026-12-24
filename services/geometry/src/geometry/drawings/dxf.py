@@ -20,6 +20,7 @@ Split out of :mod:`geometry.drawings.compose` (SPLIT-COMPOSE).
 from __future__ import annotations
 
 import io
+import math
 from collections.abc import Sequence
 from typing import NamedTuple
 
@@ -29,6 +30,7 @@ from ezdxf.document import Drawing
 from ezdxf.enums import TextEntityAlignment
 from ezdxf.layouts import Modelspace
 from loft_wire.drawing_house import ComposedMaterialsTable
+from loft_wire.drawing_release import ComposedSheetBlock
 from loft_wire.drawings import (
     DRAWING_KIND_CAPTION,
     ComposedBendTable,
@@ -80,6 +82,7 @@ from geometry.drawings.sheet_style import (
     _table_cells,
     _tb_fields,
     _thread_row_cells,
+    has_full_title_block,
 )
 
 # ---------------------------------------------------------------------------------
@@ -218,6 +221,14 @@ _LYR_CENTRE = "CENTER"
 #: Mono text style — the consuming CAD supplies the Courier face (no embed).
 _DXF_STYLE = "LOFT_MONO"
 
+#: A DXF text height is the height of a capital, not the em the SVG and PDF sizes
+#: are, so Courier comes out 1.05 heights wide per character. These width factors
+#: bring laid-out text back to the 0.62 the layout measured, so it stays in its cell
+#: and stacked tolerances stay beside their size.
+_DXF_RUN_WIDTH = 0.58
+_DXF_BLOCK_WIDTH = 0.72
+_DXF_BLOCK_HEIGHT = 0.8
+
 #: The view kinds whose DXF MODEL SPACE is a MANUFACTURING artifact rather than a
 #: picture of a drawing, and is therefore emitted 1:1 whatever scale the sheet draws
 #: them at (AUDIT-PRODUCT F-1). A ``flat_pattern`` is a CUT PATH: the file's purpose is
@@ -347,6 +358,7 @@ def _dxf_text_entity(
     layer: str,
     *,
     centred: bool,
+    width: float | None = None,
 ) -> None:
     """A TEXT entity at the sheet point (x, y) — ``centred`` uses MIDDLE_CENTER (SVG
     middle/central), else LEFT (baseline-left, the title-block default).
@@ -364,6 +376,8 @@ def _dxf_text_entity(
             "rotation": rotation,
         },
     )
+    if width is not None:
+        entity.dxf.width = width
     align = TextEntityAlignment.MIDDLE_CENTER if centred else TextEntityAlignment.LEFT
     entity.set_placement(frame.xy(x, y), align=align)
 
@@ -428,6 +442,22 @@ def _dxf_dimension(msp: Modelspace, dim: ComposedDimension, frame: _DxfFrame) ->
         # points already trace the perimeter tip→wingA→wingB, no bowtie).
         pts = [frame.xy(p.x_mm, p.y_mm) for p in arrow.points]
         msp.add_solid(pts, dxfattribs={"layer": _LYR_DIMENSION})
+    if dim.text.runs:
+        turn = math.radians(dim.text.angle)
+        for run in dim.text.runs:
+            _dxf_text_entity(
+                msp,
+                frame,
+                run.text,
+                dim.text.x + run.dx * math.cos(turn) - run.dy * math.sin(turn),
+                dim.text.y + run.dx * math.sin(turn) + run.dy * math.cos(turn),
+                run.size_mm,
+                -dim.text.angle,
+                _LYR_DIMENSION,
+                centred=True,
+                width=_DXF_RUN_WIDTH,
+            )
+        return
     # The SVG text angle is clockwise in y-down; the y-flip negates it in model space.
     _dxf_text_entity(
         msp,
@@ -578,6 +608,29 @@ def _dxf_title_block(msp: Modelspace, tb: ComposedTitleBlock, frame: _DxfFrame) 
     for row in _tb_fields(tb):
         field(x + _TB_FIELD_CAP_DX, y + row.dy, row.caption, _TB_FIELD_CAP_MM)
         field(x + _TB_FIELD_VAL_DX, y + row.dy, row.value, _TB_FIELD_VAL_MM)
+
+
+def _dxf_block(msp: Modelspace, block: ComposedSheetBlock, frame: _DxfFrame) -> None:
+    """Draw a full title block or a revision table as it was laid out."""
+    for ln in block.lines:
+        _dxf_line(msp, frame, ln.x1, ln.y1, ln.x2, ln.y2, _LYR_TITLE)
+    for ring in block.circles:
+        msp.add_circle(
+            frame.xy(ring.cx, ring.cy), ring.r, dxfattribs={"layer": _LYR_TITLE}
+        )
+    for t in block.texts:
+        _dxf_text_entity(
+            msp,
+            frame,
+            t.text,
+            t.x,
+            t.y,
+            t.size_mm * _DXF_BLOCK_HEIGHT,
+            0.0,
+            _LYR_TITLE,
+            centred=False,
+            width=_DXF_BLOCK_WIDTH,
+        )
 
 
 def _dxf_bend_table(msp: Modelspace, bt: ComposedBendTable, frame: _DxfFrame) -> None:
@@ -900,7 +953,10 @@ def serialize_dxf(composed: ComposedSheet) -> bytes:
 
         for view in composed.views:
             _dxf_view(msp, view, _dxf_view_frame(sheet, view, drawn))
-        _dxf_title_block(msp, composed.title_block, sheet)
+        if not has_full_title_block(composed):
+            _dxf_title_block(msp, composed.title_block, sheet)
+        for block in composed.blocks:
+            _dxf_block(msp, block, sheet)
         if composed.bend_table is not None:
             _dxf_bend_table(msp, composed.bend_table, sheet)
         if composed.thread_schedule is not None:

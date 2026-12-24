@@ -53,6 +53,9 @@ from loft_wire.drawing_centres import ComposedCentreLine as ComposedCentreLine
 from loft_wire.drawing_centres import ComposedCentreMark as ComposedCentreMark
 from loft_wire.drawing_centres import EdgeToCentreMeasurement as EdgeToCentreMeasurement
 from loft_wire.drawing_centres import LinearOrientation as LinearOrientation
+from loft_wire.drawing_dims import ComposedDimLine as ComposedDimLine
+from loft_wire.drawing_dims import ComposedDimText as ComposedDimText
+from loft_wire.drawing_dims import ComposedTextRun as ComposedTextRun
 from loft_wire.drawing_dims import DimensionPlacement as DimensionPlacement
 from loft_wire.drawing_dims import DimensionStyle as DimensionStyle
 from loft_wire.drawing_dims import HoleCallout as HoleCallout
@@ -60,9 +63,23 @@ from loft_wire.drawing_dims import (
     HoleCalloutDimensionParams as HoleCalloutDimensionParams,
 )
 from loft_wire.drawing_dims import SheetPoint as SheetPoint
+from loft_wire.drawing_dims import ThreadCalloutRow as ThreadCalloutRow
+from loft_wire.drawing_release import (
+    PartMassInput,
+    PartMassResult,
+    SheetBlocks,
+    SheetReleaseFields,
+    SheetReleaseLayout,
+    SheetReleaseUpdate,
+)
 from loft_wire.drawing_section import ComposedSectionLine as ComposedSectionLine
 from loft_wire.drawing_section import SectionCutLine as SectionCutLine
-from loft_wire.drawing_section import SectionLabelField, SectionLineField
+from loft_wire.drawing_section import (
+    SectionLabelField,
+    SectionLineField,
+    ViewIdField,
+    ViewIdsField,
+)
 from loft_wire.drawing_section import SectionLineResult as SectionLineResult
 from loft_wire.drawing_section import SectionViewParams as SectionViewParams
 from loft_wire.drawing_title_block import DRAWING_KIND_CAPTION as DRAWING_KIND_CAPTION
@@ -571,7 +588,7 @@ class DrawingListResponse(BaseModel):
     drawings: list[DrawingResponse]
 
 
-class SheetCreate(BaseModel):
+class SheetCreate(SheetReleaseFields):
     """Add a sheet to a drawing (append at the tip; design §2.2)."""
 
     expected_version: int = Field(
@@ -591,7 +608,7 @@ class SheetCreate(BaseModel):
     )
 
 
-class SheetUpdate(SheetPartsListUpdate):
+class SheetUpdate(SheetPartsListUpdate, SheetReleaseUpdate):
     """Update a sheet's header (design §2.2). At least one field must be provided."""
 
     expected_version: int = Field(
@@ -608,7 +625,7 @@ class SheetUpdate(SheetPartsListUpdate):
     )
 
 
-class SheetResponse(SheetPartsList):
+class SheetResponse(SheetPartsList, SheetReleaseFields):
     """A sheet as stored (design §2.2)."""
 
     model_config = ConfigDict(from_attributes=True)
@@ -834,6 +851,16 @@ class ViewMutationResponse(BaseModel):
     doc_version: int
 
 
+class DimensionUpdate(BaseModel):
+    """Replace a dimension's definition: the whole of it, so that sending back the
+    one it replaced undoes the edit. Its type and view stay as they are."""
+
+    expected_version: int = Field(
+        ge=0, description="Optimistic-concurrency guard (design §2.1)"
+    )
+    dimension: Dimension = Field(description="The dimension (discriminated on `type`)")
+
+
 class DimensionMutationResponse(BaseModel):
     """Result of a single-dimension mutation: the dimension + the new version."""
 
@@ -1030,6 +1057,7 @@ class DrawingViewResult(house.HouseViewResult):
     """
 
     view: ViewProjection = Field(description="The projection direction of this view")
+    view_id: ViewIdField = None
     scale: ViewScale = Field(description="The scale applied (echoes the request)")
     edges: list[ProjectedViewEdge] = Field(
         default_factory=list["ProjectedViewEdge"],
@@ -1082,6 +1110,7 @@ class DrawingDimensionInput(BaseModel):
         description="Which requested view's frame measures it — supplies the §3.2 "
         "foreshortening reference only; the value is model-true regardless (§3.1)"
     )
+    view_id: ViewIdField = None
     dimension: Dimension = Field(
         description="The dimension to measure (discriminated on `type`)"
     )
@@ -1112,7 +1141,7 @@ class MeasuredDimensionResult(BaseModel):
     )
 
 
-class EvaluateDrawingViewsRequest(house.HouseEvaluateInput):
+class EvaluateDrawingViewsRequest(house.HouseEvaluateInput, PartMassInput):
     """Project a part into its requested standard drawing views (design §1.2/§4).
 
     documents sends INTENT — the referenced part's ordered, rollback-applied
@@ -1138,6 +1167,7 @@ class EvaluateDrawingViewsRequest(house.HouseEvaluateInput):
         description="The views to project, in request order; bounded by "
         "MAX_DRAWING_VIEWS (work bound, audit G2 — HLR runs per view).",
     )
+    view_ids: ViewIdsField = Field(default_factory=list[uuid.UUID])
     scale: ViewScale = Field(
         default=DEFAULT_VIEW_SCALE,
         description="Drawing scale (rational; 1:1 default) applied to every view",
@@ -1165,7 +1195,7 @@ class EvaluateDrawingViewsRequest(house.HouseEvaluateInput):
     )
 
 
-class EvaluateDrawingViewsResult(BaseModel):
+class EvaluateDrawingViewsResult(PartMassResult):
     """Per-view projected geometry for a part, with an honest whole-part failure
     channel (design §1.5/§4).
 
@@ -1268,6 +1298,7 @@ class SheetViewPlacement(BaseModel):
     """
 
     projection: ViewProjection = Field(description="Projection direction of the view")
+    view_id: ViewIdField = None
     position: SheetPoint = Field(description="Authored sheet position (mm)")
     scale: ViewScale = Field(
         default=DEFAULT_VIEW_SCALE, description="View scale (rational; 1:1 default)"
@@ -1288,7 +1319,7 @@ class SheetViewPlacement(BaseModel):
     )
 
 
-class SheetLayout(house.HouseLayout):
+class SheetLayout(house.HouseLayout, SheetReleaseLayout):
     """A sheet's layout for composition — size, orientation, title block, views.
 
     The sheet-side half of a :class:`ComposeDrawingRequest` (drawing-export.md
@@ -1510,31 +1541,10 @@ class ComposedHatch(BaseModel):
     )
 
 
-class ComposedDimLine(BaseModel):
-    """One straight rule of a placed dimension (extension or dimension line)."""
-
-    x1: float
-    y1: float
-    x2: float
-    y2: float
-    role: Literal["extension", "dimension"] = Field(
-        description="`extension` = thin witness line; `dimension` = arrowed measure"
-    )
-
-
 class ComposedArrow(BaseModel):
     """A filled arrowhead triangle — tip + two barb wings, in order (SVG space)."""
 
     points: list[ComposedPoint] = Field(description="The three triangle vertices")
-
-
-class ComposedDimText(BaseModel):
-    """A placed dimension's stamped value — position, upright angle, label string."""
-
-    x: float
-    y: float
-    angle: float = Field(description="Upright text angle (degrees)")
-    value: str = Field(description="Stamped label ('Ø10.000' / '~40.000' / '90.0°')")
 
 
 class ComposedMeasuredDimension(BaseModel):
@@ -1614,6 +1624,7 @@ class ComposedView(BaseModel):
     """
 
     projection: ViewProjection = Field(description="Projection direction")
+    view_id: ViewIdField = None
     failed: bool = Field(description="True when the view has no projected geometry")
     error: FeatureError | None = Field(
         default=None,
@@ -1803,23 +1814,6 @@ class ComposedLayoutIssue(BaseModel):
 #   carries the callout, which is exactly how the incumbents ship cosmetic threads.
 
 
-class ThreadCalloutRow(BaseModel):
-    """One line of the thread schedule — a designation, its count, its tap drill."""
-
-    designation: str = Field(
-        description='Drawing designation, ASCII ("M6x1") — the kernel\'s '
-        "`format_designation`, never re-derived here"
-    )
-    quantity: int = Field(
-        ge=1, description="How many holes in the part carry this designation"
-    )
-    tap_drill_mm: float = Field(
-        gt=0,
-        description="ISO recommended tap drill (nominal - pitch, mm) — the "
-        "diameter the kernel actually bored, and what the shop sets up",
-    )
-
-
 class ComposedThreadSchedule(BaseModel):
     """The placed thread-schedule block — anchor rect + rows (BACKLOG #50).
 
@@ -1838,7 +1832,7 @@ class ComposedThreadSchedule(BaseModel):
     )
 
 
-class ComposedSheet(house.HouseComposedSheet):
+class ComposedSheet(house.HouseComposedSheet, SheetBlocks):
     """A fully placed drawing sheet — the model the three serializers render (§4.2).
 
     Every coordinate is sheet-mm in final SVG space (y-down, top-left origin). The

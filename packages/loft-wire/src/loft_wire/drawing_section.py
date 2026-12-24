@@ -15,10 +15,12 @@ A section is cut one of two ways:
   with its arrows and letters, and captions the section ``SECTION A-A``.
 """
 
+import uuid
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from loft_wire.drawing_house import ADDITIVE
 from loft_wire.features import EdgeSignature, GeomRef
 
 #: The views a cutting line can be drawn on: the orthographic standard views
@@ -181,4 +183,25 @@ SectionLineField = Annotated[
 SectionLabelField = Annotated[
     SectionLabel | None,
     Field(description="A section view's letter (SECTION A-A); null for other views"),
+]
+
+#: Which stored view this is, so that a sheet can hold several sections. Null on a
+#: request without ids: then the projection alone names the view.
+ViewIdField = Annotated[
+    uuid.UUID | None,
+    Field(
+        **ADDITIVE,
+        description="The stored view's id; several sections share one projection, "
+        "and this tells them apart. Null: the projection alone names the view.",
+    ),
+]
+#: ``EvaluateDrawingViewsRequest.view_ids``.
+ViewIdsField = Annotated[
+    list[uuid.UUID],
+    Field(
+        max_length=32,
+        **ADDITIVE,
+        description="The stored ids of `views`, in the same order; each result echoes "
+        "its own as `view_id`. Empty: the projection alone names a view.",
+    ),
 ]

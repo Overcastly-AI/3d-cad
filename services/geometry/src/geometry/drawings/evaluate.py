@@ -49,6 +49,11 @@ from loft_wire.features import (
     FeatureError,
     GeomRef,
 )
+from loft_wire.materials import (
+    MATERIALS_BY_KEY,
+    MaterialAssignment,
+    resolve_body_material,
+)
 
 from geometry.drawings.anchor import BodyNaming, body_naming
 from geometry.drawings.flat_pattern import FLAT_PATTERN_VIEW, flat_pattern_view_result
@@ -61,6 +66,7 @@ from geometry.drawings.house import (
     plan_view_result,
     standard_direction,
 )
+from geometry.drawings.layout import ViewKey, view_key
 from geometry.drawings.measure import measure_dimension_dto
 from geometry.drawings.measure_holes import hole_features
 from geometry.drawings.project import (
@@ -145,7 +151,7 @@ def projected_edge_dto(edge: ProjectedEdge) -> ProjectedViewEdge:
 
 def _drawn_edges_by_view(
     views: list[DrawingViewResult],
-) -> dict[ViewProjection, list[EdgeSignature]]:
+) -> dict[ViewKey, list[EdgeSignature]]:
     """The MODEL edges each projected view actually draws, keyed by projection.
 
     Provenance the projector already computed (``ProjectedViewEdge.source_edge``,
@@ -157,11 +163,11 @@ def _drawn_edges_by_view(
     the edge the viewer sees. Silhouette / un-tied edges carry no signature and simply
     do not appear here.
     """
-    drawn: dict[ViewProjection, list[EdgeSignature]] = {}
+    drawn: dict[ViewKey, list[EdgeSignature]] = {}
     for result in views:
         if result.error is not None:
             continue
-        drawn[result.view] = [
+        drawn[view_key(result.view, result.view_id)] = [
             edge.source_edge for edge in result.edges if edge.source_edge is not None
         ]
     return drawn
@@ -170,9 +176,9 @@ def _drawn_edges_by_view(
 def _measure_dimensions(
     body: BodyShape,
     request: EvaluateDrawingViewsRequest,
-    drawn_by_view: dict[ViewProjection, list[EdgeSignature]],
+    drawn_by_view: dict[ViewKey, list[EdgeSignature]],
     naming: BodyNaming | None = None,
-    frames: dict[ViewProjection, ViewDirection] | None = None,
+    frames: dict[ViewKey, ViewDirection] | None = None,
 ) -> list[MeasuredDimensionResult]:
     """Measure every requested dimension off the SAME exact body (design §3/§5).
 
@@ -201,9 +207,9 @@ def _measure_dimensions(
                 body,
                 item.dimension,
                 item.view,
-                drawn_by_view.get(item.view, ()),
+                drawn_by_view.get(view_key(item.view, item.view_id), ()),
                 naming,
-                (frames or {}).get(item.view),
+                (frames or {}).get(view_key(item.view, item.view_id)),
                 holes,
             ),
         )
@@ -255,7 +261,7 @@ def section_view_result(
     scale: ViewScale,
     scale_value: float,
     naming: BodyNaming | None = None,
-    frames: dict[ViewProjection, ViewDirection] | None = None,
+    frames: dict[ViewKey, ViewDirection] | None = None,
 ) -> DrawingViewResult:
     """Build the ``section`` :class:`DrawingViewResult` for an evaluated part (§2).
 
@@ -362,6 +368,22 @@ def section_view_result(
     )
 
 
+def _part_mass(
+    evaluation: TreeEvaluation, materials: MaterialAssignment | None
+) -> tuple[str | None, float | None]:
+    """The part's material name(s) and measured mass; None where unknown."""
+    if materials is None:
+        return None, None
+    names: list[str] = []
+    for body in evaluation.bodies:
+        key = resolve_body_material(materials, body)
+        name = None if key is None else MATERIALS_BY_KEY[key].name
+        if name is not None and name not in names:
+            names.append(name)
+    properties = evaluation.result.properties
+    return " / ".join(names) or None, None if properties is None else properties.mass_g
+
+
 def _house_view(
     view: ViewProjection,
     house: str,
@@ -424,6 +446,7 @@ def evaluate_drawing_views(
             part_id=request.part_id,
             tree_version=request.tree_version,
             features=request.features,
+            materials=request.part_materials,
         )
     )
     if evaluation.body is None:
@@ -443,7 +466,7 @@ def evaluate_drawing_views(
         body, evaluation.face_names(), evaluation.described_face_names()
     )
     views: list[DrawingViewResult] = []
-    frames: dict[ViewProjection, ViewDirection] = {}
+    frames: dict[ViewKey, ViewDirection] = {}
     # The house views (HOUSE-DRAWINGS) read the bodies by their plugin roles,
     # once per request, and only when the sheet has one.
     facts: HouseFacts | None = None
@@ -472,16 +495,21 @@ def evaluate_drawing_views(
             # (keyed by this view's index into `views`, §1) — the level-correct wire
             # that binds params to a specific view; a section view with no entry is a
             # typed `section_params_missing` inside `section_view_result`.
-            views.append(
-                section_view_result(
-                    evaluation,
-                    request.section_params.get(index),
-                    request.scale,
-                    scale_value,
-                    naming,
-                    frames,
-                )
+            cut_frame: dict[ViewKey, ViewDirection] = {}
+            section = section_view_result(
+                evaluation,
+                request.section_params.get(index),
+                request.scale,
+                scale_value,
+                naming,
+                cut_frame,
             )
+            if index < len(request.view_ids):
+                section.view_id = request.view_ids[index]
+            if SECTION_VIEW in cut_frame:
+                key = view_key(SECTION_VIEW, section.view_id)
+                frames[key] = cut_frame[SECTION_VIEW]
+            views.append(section)
             continue
         try:
             projection = project_view(
@@ -508,9 +536,12 @@ def evaluate_drawing_views(
                 error=None,
             )
         )
+    material, mass_g = _part_mass(evaluation, request.part_materials)
     return EvaluateDrawingViewsResult(
         part_id=request.part_id,
         tree_version=request.tree_version,
+        material=material,
+        mass_g=mass_g,
         views=views,
         dimensions=_measure_dimensions(
             body, request, _drawn_edges_by_view(views), naming, frames
