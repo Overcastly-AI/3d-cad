@@ -25,6 +25,8 @@ import {
   edgeAxisPick,
   type PickedAxis,
 } from "../../features/patternGrid";
+import { scopeRemoves } from "../../features/patternScope";
+import type { GhostFaces } from "../../viewport/FeatureGhosts";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 import type { PickOverlays } from "./usePickOverlays";
@@ -96,6 +98,36 @@ export function usePatternPicking({
     const n = points.length;
     return { x: sum.x / n, y: sum.y / n, z: sum.z / n };
   }, [faces, scopedFeatureIds]);
+
+  /**
+   * The scoped features' faces on the DRAWN body, split into what they add and
+   * what they remove, for the ghosts (PATTERN-GHOST); null for a whole-body
+   * pattern, whose ghost is the body. While editing, `faces` above is the body
+   * before the pattern, so the drawn body's own overlay is read instead.
+   */
+  const drawnOverlay = useQuery({
+    queryKey: ["overlay", partId, treeVersion, meshGlbId],
+    queryFn: () => fetchPartOverlay(partId),
+    enabled: open && scopedFeatureIds !== null && meshGlbId !== null,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const drawnFaces = drawnOverlay.data?.faces;
+  const features = tree.data?.features;
+  const ghostFaces = useMemo<
+    (GhostFaces & { faceCount: number }) | null
+  >(() => {
+    if (!open || scopedFeatureIds === null || scopedFeatureIds.length === 0)
+      return null;
+    const added = new Set<number>();
+    const removed = new Set<number>();
+    for (const face of drawnFaces ?? []) {
+      const owner = face.feature_id;
+      if (owner == null || !scopedFeatureIds.includes(owner)) continue;
+      (scopeRemoves(owner, features ?? []) ? removed : added).add(face.index);
+    }
+    return { added, removed, faceCount: drawnFaces?.length ?? 0 };
+  }, [open, scopedFeatureIds, drawnFaces, features]);
 
   const [axisArmed, setAxisArmed] = useState(false);
   const [axisPicked, setAxisPicked] = useState<{ pick: PickedAxis } | null>(
@@ -194,6 +226,7 @@ export function usePatternPicking({
 
   return {
     seedCentre,
+    ghostFaces,
     axisArmed,
     toggleAxisPick,
     axisPicked,

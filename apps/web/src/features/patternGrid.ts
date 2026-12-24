@@ -19,6 +19,13 @@ import type {
   Vec3,
 } from "../api/parts";
 
+/**
+ * The most instances one pattern may place, the seed and both directions
+ * included: the server's own bound (`MAX_PATTERN_COUNT` in loft-wire), so a
+ * longer list is refused here before anything is drawn for it.
+ */
+export const MAX_PATTERN_COUNT = 500;
+
 /** How a direction's distance reads: step between neighbours, or seed to last. */
 export type DistanceType = "spacing" | "extent";
 

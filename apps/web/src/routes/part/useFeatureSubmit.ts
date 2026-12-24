@@ -3,7 +3,7 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
 import {
   type BooleanParams,
@@ -155,6 +155,9 @@ export function useFeatureSubmit({
   // The shared save path for either body-affecting feature: read the freshest
   // tree_version, retry once on a stale-version race, then invalidate the tree
   // + evaluate + mesh so the body updates through the #2 render path.
+  // One write at a time: two commits in one breath (a double Enter, OK and
+  // Enter together) must not create the feature twice.
+  const inFlight = useRef(false);
   const runFeatureSave = useCallback(
     (
       createEnvelope: (version: number) => FeatureCreate,
@@ -165,6 +168,8 @@ export function useFeatureSubmit({
       /** Runs once the server has accepted the write, before the refresh. */
       onSaved?: () => void,
     ) => {
+      if (inFlight.current) return;
+      inFlight.current = true;
       setEditorSaving(true);
       setEditorError(null);
       // The editor's formulas ride on the envelope (PART-PARAMETERS step 8).
@@ -241,6 +246,7 @@ export function useFeatureSubmit({
             );
           }
         } finally {
+          inFlight.current = false;
           setEditorSaving(false);
           endTreeWrite();
         }

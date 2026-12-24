@@ -2,11 +2,12 @@
  * WHO OWNS A KEYSTROKE (benchmark 2026-12: top-15 item 10, shaft note 6,
  * enclosure note 6).
  *
- *  · A view key pressed while a command is open goes to the VIEW, not into the
- *    on-canvas value tag: `4` for the isometric view used to set a Revolve's
- *    tag to 4 while the form still said 360. The tag takes digits only once
- *    the user has addressed it (grabbed or focused its grip).
- *  · A digit typed into a focused field stays in the field: no view change.
+ *  · A view key (Shift+digit) turns the VIEW, also while a command is open and
+ *    its field has the keyboard: no number changes.
+ *  · A digit is always a value. In a focused field it stays there; with focus
+ *    on the canvas it goes to the open command's field, and to the on-canvas
+ *    value tag only once the user has addressed it (grabbed or focused its
+ *    grip).
  *  · A single click on a tree row SELECTS it; it does not open the editor with
  *    a field focused, so the next shortcut letter is not typed into a form.
  *    A double-click edits, as in Fusion.
@@ -52,15 +53,22 @@ test("a view key goes to the view, a field's digit to the field, and the tag onl
   await expect(field).toHaveValue("15");
   await expect(viewport).not.toHaveAttribute("data-view", "top");
 
-  // Focus leaves the form (the canvas has it): 2 is the Top view, and the tag
-  // does not take it.
-  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
-  await page.keyboard.press("2");
+  // Shift+2 is the Top view, from the field too, and the number stands. (`@` is
+  // what a US keyboard's Shift+2 types; Playwright's "Shift+2" sends a `2`.)
+  await page.keyboard.press("Shift+@");
   await expect(viewport).toHaveAttribute("data-view", "top", {
     timeout: 20_000,
   });
-  await expect(tagCell).toHaveCount(0);
   await expect(field).toHaveValue("15");
+
+  // Focus leaves the form (the canvas has it): a number typed there is the
+  // form's, not the view's and not the tag's.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.keyboard.type("18");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("18");
+  await expect(tagCell).toHaveCount(0);
+  await expect(viewport).toHaveAttribute("data-view", "top");
 
   // Address the gauge (its grip has the keyboard): now a digit is the tag's.
   await page.getByRole("slider", { name: "Extrude depth" }).focus();

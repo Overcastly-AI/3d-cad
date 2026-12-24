@@ -20,12 +20,20 @@
  * Extracted from `FacePickOverlay` by SEL-4, which had to make the same
  * conversion five more times. One implementation, not six.
  */
-import { useCallback, useMemo, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type RefObject,
+} from "react";
 import { DoubleSide, FrontSide } from "three";
 import type { BufferGeometry, Intersection, Mesh, Raycaster } from "three";
-import type { ThreeEvent } from "@react-three/fiber";
+import { useStore, type ThreeEvent } from "@react-three/fiber";
 
 import { faceOrdinalOfTriangle } from "./glbGeometry";
+import { pickAimsOf, type AimSurface } from "./pickAim";
 import { NO_HIDDEN_FACES, usePartViewStore } from "./partView";
 import {
   drawnSurfaceRaycast,
@@ -135,6 +143,12 @@ export interface PickSurfaceProps {
    * surface already knows.
    */
   pickId?: string;
+  /**
+   * Which faces a click here picks. A mark lying over one of them gives the
+   * click to the face (`pickAim.ts`); left out, the surface only hides marks
+   * that sit behind it.
+   */
+  accepts?: (ordinal: number | null) => boolean;
   /** Pointer moved over the surface — the resolved B-rep face ordinal. */
   onMove: (ordinal: number | null, event: ThreeEvent<PointerEvent>) => void;
   /** Pointer left the surface entirely. */
@@ -154,6 +168,7 @@ export function PickSurface({
   meshRef,
   column = false,
   pickId,
+  accepts,
   onMove,
   onOut,
   onClick,
@@ -201,6 +216,32 @@ export function PickSurface({
     [ordinalOf, onDoubleClick],
   );
 
+  const ownRef = useRef<Mesh | null>(null);
+  const setMesh = useCallback(
+    (mesh: Mesh | null) => {
+      ownRef.current = mesh;
+      if (meshRef !== undefined) meshRef.current = mesh;
+    },
+    [meshRef],
+  );
+  const store = useStore();
+  const latest = useRef({ accepts, ordinalAt });
+  useLayoutEffect(() => {
+    latest.current = { accepts, ordinalAt };
+  });
+  useEffect(() => {
+    const { surfaces } = pickAimsOf(store);
+    const surface: AimSurface = {
+      mesh: () => ownRef.current,
+      accepts: (triangle) => {
+        const { accepts, ordinalAt } = latest.current;
+        return accepts?.(ordinalAt(triangle)) === true;
+      },
+    };
+    surfaces.add(surface);
+    return () => void surfaces.delete(surface);
+  }, [store]);
+
   if (target === null) return null;
 
   return (
@@ -227,7 +268,7 @@ export function PickSurface({
       here and not in the handler — see {@link usePickSurfaceTarget}.
     */
     <mesh
-      ref={meshRef}
+      ref={setMesh}
       geometry={target}
       raycast={raycast}
       userData={userData}

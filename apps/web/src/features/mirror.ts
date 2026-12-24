@@ -49,12 +49,34 @@ export interface MirrorForm {
 }
 
 /**
+ * The plane a new mirror starts on: the datum plane selected in the tree or the
+ * viewport, else the one just made (the newest live feature). Null leaves XY.
+ */
+export function mirrorPlaneSeed(
+  features: readonly FeatureResponse[],
+  selectedFeatureId: string | null,
+): string | null {
+  const live = features.filter(
+    (f) => !f.rolled_back && !(f.feature.suppressed ?? false),
+  );
+  const isPlane = (f: FeatureResponse | undefined): boolean =>
+    f?.feature.type === "datum";
+  const selected = live.find((f) => f.id === selectedFeatureId);
+  if (isPlane(selected)) return selectedFeatureId;
+  const newest = live[live.length - 1];
+  return isPlane(newest) ? (newest?.id ?? null) : null;
+}
+
+/**
  * The default new-mirror form: no plane chosen yet (defaults to XY in the UI),
  * scoped to whatever the tree proposes (a selected row, else the tip).
  */
-export function defaultMirrorForm(seed: ScopeSeed | null = null): MirrorForm {
+export function defaultMirrorForm(
+  seed: ScopeSeed | null = null,
+  planeId: string | null = null,
+): MirrorForm {
   return {
-    plane: null,
+    plane: planeId === null ? null : { kind: "feature", feature_id: planeId },
     scope: defaultScopeMode(seed),
     scopeFeatures: seed === null ? [] : [seed],
   };

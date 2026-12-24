@@ -5,7 +5,12 @@
  */
 
 import { BuildToolGroup } from "../../components/BuildToolGroup";
-import { CreateStrip } from "../../components/CreateStrip";
+import { CommandSearchHost } from "../../components/CommandSearch";
+import {
+  CreateStrip,
+  type CreateStripProps,
+} from "../../components/CreateStrip";
+import { SketchCommandSearch } from "../../components/SketchCommandSearch";
 import type { PluginManifest } from "../../api/plugins";
 import { useCommandActionStore } from "../../features/commandActions";
 import { SketchStrip } from "../../components/SketchStrip";
@@ -28,6 +33,7 @@ import type { EditorRepick } from "./useEditorRepick";
 import type { SketchPersistence } from "./useSketchPersistence";
 import type { PickState } from "./usePickState";
 import type { PartParameters } from "./usePartParameters";
+import { partCommands, type PartSearchExtras } from "./partCommands";
 import type { CutListToggle } from "./useCutListToggle";
 import type { SectionView } from "./useSectionView";
 import type { Appearances } from "./useAppearances";
@@ -58,6 +64,7 @@ export function PartCommandBand({
   pluginCatalog,
   openCreatePlugin,
   partDrawing,
+  search,
 }: {
   partDocument: Pick<PartDocument, "mode" | "tree">;
   timelineHistory: Pick<
@@ -147,6 +154,8 @@ export function PartCommandBand({
   openCreatePlugin?: (manifest: PluginManifest) => void;
   /** Draft this part on a new drawing (QA-PART-DRAWING-CMD). */
   partDrawing?: { drawingBusy: boolean; openDrawing: () => void };
+  /** The tree's verbs for the `/` search; absent while a command is open. */
+  search?: PartSearchExtras | undefined;
 }) {
   const { mode, tree } = partDocument;
   const { canUndo, canRedo, historyStep, triggerUndo, triggerRedo } =
@@ -201,118 +210,125 @@ export function PartCommandBand({
   const { closeEditor } = editorRepick;
   const { finishSketch, syncPending, syncError } = sketchPersistence;
   const { facePicking, facePlaneBusy, facePlaneError } = pickState;
+  const strip: CreateStripProps = {
+    treeReady: tree.data !== undefined,
+    canUndo: canUndo,
+    canRedo: canRedo,
+    historyHold: historyStep ?? (rollbackBusy ? ("rollback" as const) : null),
+    onUndo: triggerUndo,
+    onRedo: triggerRedo,
+    onNewSketch: startSketch,
+    canImportStep: bodyFeatureId === null,
+    importingStep: importing,
+    onImportStep: handleImportStep,
+    onNewDatum: openCreateDatum,
+    onNewPlaneAlongPath: openCreatePlaneAlongPath,
+    canExtrude: hasSolvedSketch,
+    onNewExtrude: openCreateExtrude,
+    canRevolve: hasSolvedSketch,
+    onNewRevolve: openCreateRevolve,
+    canSweep: canSweep,
+    onNewSweep: openCreateSweep,
+    canPipe: hasSolvedSketch || hasSolvedSketch3D || hasBody,
+    onNewPipe: openCreatePipe,
+    canRib: hasBody && hasOpenSketch,
+    onNewRib: openCreateRib,
+    onNewSketch3D: openCreateSketch3D,
+    canLoft: canLoft,
+    onNewLoft: openCreateLoft,
+    canModify: hasBody,
+    onFillet: openCreateFillet,
+    onChamfer: openCreateChamfer,
+    onPattern: openCreatePattern,
+    scopeSubject: scopeSubject,
+    onClearScope: () => setSelectedFeatureId(null),
+    onShell: openCreateShell,
+    onDraft: openCreateDraft,
+    onHole: openCreateHole,
+    onMirror: openCreateMirror,
+    canBaseFlange: hasSolvedSketch,
+    onNewBaseFlange: openCreateBaseFlange,
+    canEdgeFlange: isSheetMetal,
+    onNewEdgeFlange: openCreateEdgeFlange,
+    canHem: isSheetMetal,
+    onNewHem: openCreateHem,
+    canCornerRelief: canCornerRelief,
+    onNewCornerRelief: openCreateCornerRelief,
+    canFlatPattern: isSheetMetal,
+    flatteningPattern: flatPatternBusy,
+    onFlatPattern: openFlatPattern,
+    exportingFlatDxf: flatDxfBusy,
+    onExportFlatDxf: exportFlatDxf,
+    canCombine: bodies.length >= 2,
+    onCombine: openCreateCombine,
+    parametersOpen: partParameters.panelOpen,
+    onToggleParameters: partParameters.togglePanel,
+    cutListOpen: cutList.open,
+    onToggleCutList: cutList.toggle,
+    canMeasure: hasBody,
+    measuring: measureActive,
+    onToggleMeasure: toggleMeasure,
+    sectionActive: sectionView?.active,
+    onToggleSection: sectionView?.toggle,
+    appearanceOpen: appearances?.open,
+    onToggleAppearance: appearances?.toggle,
+    onOpenDrawing: partDrawing?.openDrawing,
+    drawingBusy: partDrawing?.drawingBusy,
+    activeCommand: activeCommand,
+    onCommandOk: () => useCommandActionStore.getState().requestSubmit(),
+    onCommandCancel: closeEditor,
+    onExport: partExport.exporter,
+    exportDisabledReason: partExport.gate.blockedReason,
+    exportPartial: partExport.gate.partial,
+    exportPartialQualifier: partExport.gate.qualifier ?? undefined,
+    exportState: partExport.gate.state,
+    nextStep: nextStep,
+    buildGroup:
+      openCreatePlugin !== undefined ? (
+        <BuildToolGroup
+          catalog={pluginCatalog}
+          treeReady={tree.data !== undefined}
+          activeCommand={activeCommand ?? null}
+          onOpen={openCreatePlugin}
+        />
+      ) : null,
+  };
+
   return (
     <>
       {mode === "off" ? (
-        <CreateStrip
-          treeReady={tree.data !== undefined}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          historyHold={
-            historyStep ?? (rollbackBusy ? ("rollback" as const) : null)
-          }
-          onUndo={triggerUndo}
-          onRedo={triggerRedo}
-          onNewSketch={startSketch}
-          canImportStep={bodyFeatureId === null}
-          importingStep={importing}
-          onImportStep={handleImportStep}
-          onNewDatum={openCreateDatum}
-          onNewPlaneAlongPath={openCreatePlaneAlongPath}
-          canExtrude={hasSolvedSketch}
-          onNewExtrude={openCreateExtrude}
-          canRevolve={hasSolvedSketch}
-          onNewRevolve={openCreateRevolve}
-          canSweep={canSweep}
-          onNewSweep={openCreateSweep}
-          canPipe={hasSolvedSketch || hasSolvedSketch3D || hasBody}
-          onNewPipe={openCreatePipe}
-          canRib={hasBody && hasOpenSketch}
-          onNewRib={openCreateRib}
-          onNewSketch3D={openCreateSketch3D}
-          canLoft={canLoft}
-          onNewLoft={openCreateLoft}
-          canModify={hasBody}
-          onFillet={openCreateFillet}
-          onChamfer={openCreateChamfer}
-          onPattern={openCreatePattern}
-          scopeSubject={scopeSubject}
-          onClearScope={() => setSelectedFeatureId(null)}
-          onShell={openCreateShell}
-          onDraft={openCreateDraft}
-          onHole={openCreateHole}
-          onMirror={openCreateMirror}
-          canBaseFlange={hasSolvedSketch}
-          onNewBaseFlange={openCreateBaseFlange}
-          canEdgeFlange={isSheetMetal}
-          onNewEdgeFlange={openCreateEdgeFlange}
-          canHem={isSheetMetal}
-          onNewHem={openCreateHem}
-          canCornerRelief={canCornerRelief}
-          onNewCornerRelief={openCreateCornerRelief}
-          canFlatPattern={isSheetMetal}
-          flatteningPattern={flatPatternBusy}
-          onFlatPattern={openFlatPattern}
-          exportingFlatDxf={flatDxfBusy}
-          onExportFlatDxf={exportFlatDxf}
-          canCombine={bodies.length >= 2}
-          onCombine={openCreateCombine}
-          parametersOpen={partParameters.panelOpen}
-          onToggleParameters={partParameters.togglePanel}
-          cutListOpen={cutList.open}
-          onToggleCutList={cutList.toggle}
-          canMeasure={hasBody}
-          measuring={measureActive}
-          onToggleMeasure={toggleMeasure}
-          sectionActive={sectionView?.active}
-          onToggleSection={sectionView?.toggle}
-          appearanceOpen={appearances?.open}
-          onToggleAppearance={appearances?.toggle}
-          onOpenDrawing={partDrawing?.openDrawing}
-          drawingBusy={partDrawing?.drawingBusy}
-          activeCommand={activeCommand}
-          onCommandOk={() => useCommandActionStore.getState().requestSubmit()}
-          onCommandCancel={closeEditor}
-          onExport={partExport.exporter}
-          exportDisabledReason={partExport.gate.blockedReason}
-          exportPartial={partExport.gate.partial}
-          exportPartialQualifier={partExport.gate.qualifier ?? undefined}
-          exportState={partExport.gate.state}
-          nextStep={nextStep}
-          buildGroup={
-            openCreatePlugin !== undefined ? (
-              <BuildToolGroup
-                catalog={pluginCatalog}
-                treeReady={tree.data !== undefined}
-                activeCommand={activeCommand ?? null}
-                onOpen={openCreatePlugin}
-              />
-            ) : null
-          }
-        />
+        <>
+          <CommandSearchHost
+            commands={search === undefined ? null : partCommands(strip, search)}
+          />
+          <CreateStrip {...strip} />
+        </>
       ) : (
-        <SketchStrip
-          onSave={finishSketch}
-          saving={syncPending}
-          saveError={syncError}
-          datumPlanes={datumPlaneOptions}
-          onChoosePlaneSpec={(spec) =>
-            useSketchStore.getState().choosePlaneSpec(spec)
-          }
-          onAuthorOffsetPlane={authorOffsetPlane}
-          authoringOffset={offsetPlaneBusy}
-          offsetPlaneError={offsetPlaneError}
-          onTogglePickFace={togglePickFace}
-          canPickFace={hasBody}
-          facePicking={facePicking}
-          authoringFace={facePlaneBusy}
-          facePickError={facePlaneError}
-          // PICK-2: the prompt is mounted BY `facePicking`, so if the tip
-          // stops building while the pick is armed it goes on saying "click
-          // a highlighted planar face" at a scene that has none. This is the
-          // reason it says instead.
-          facePickBlocked={facePicking ? facePickRefusal : null}
-        />
+        <>
+          <SketchCommandSearch onFinish={finishSketch} />
+          <SketchStrip
+            onSave={finishSketch}
+            saving={syncPending}
+            saveError={syncError}
+            datumPlanes={datumPlaneOptions}
+            onChoosePlaneSpec={(spec) =>
+              useSketchStore.getState().choosePlaneSpec(spec)
+            }
+            onAuthorOffsetPlane={authorOffsetPlane}
+            authoringOffset={offsetPlaneBusy}
+            offsetPlaneError={offsetPlaneError}
+            onTogglePickFace={togglePickFace}
+            canPickFace={hasBody}
+            facePicking={facePicking}
+            authoringFace={facePlaneBusy}
+            facePickError={facePlaneError}
+            // PICK-2: the prompt is mounted BY `facePicking`, so if the tip
+            // stops building while the pick is armed it goes on saying "click
+            // a highlighted planar face" at a scene that has none. This is the
+            // reason it says instead.
+            facePickBlocked={facePicking ? facePickRefusal : null}
+          />
+        </>
       )}
     </>
   );

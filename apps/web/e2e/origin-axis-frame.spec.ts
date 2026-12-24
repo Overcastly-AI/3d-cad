@@ -149,7 +149,7 @@ async function labelAt(page: Page, axis: "X" | "Y" | "Z"): Promise<Point> {
 
 /** Snap to a named view and let the camera tween land. */
 async function view(page: Page, key: "1" | "2"): Promise<void> {
-  await page.keyboard.press(key);
+  await page.keyboard.press(`Shift+${key}`);
   await page.waitForTimeout(1500);
 }
 

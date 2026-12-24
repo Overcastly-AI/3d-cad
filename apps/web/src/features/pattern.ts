@@ -40,6 +40,7 @@ import { fieldBlocker } from "./submitBlocker";
 import {
   directionIndices,
   type DistanceType,
+  MAX_PATTERN_COUNT,
   type PickedAxis,
   storedAxisPick,
   wireSkip,
@@ -250,19 +251,43 @@ export function formFromPatternParams(
 /**
  * Parse the count field. `count` includes the seed, so a value below 2 repeats
  * nothing — we treat non-integers and anything under 2 as not-yet-valid so the
- * form does not submit a no-op.
+ * form does not submit a no-op. Above the server's limit is not valid either.
  */
 export function parseCount(input: string): number | null {
   const trimmed = input.trim();
   if (trimmed === "") return null;
   const value = Number(trimmed);
   if (!Number.isInteger(value) || value < 2) return null;
-  return value;
+  return value > MAX_PATTERN_COUNT ? null : value;
+}
+
+/** The Save cell's half; the field gives the numbers. */
+const TOO_MANY = `Use ${MAX_PATTERN_COUNT} instances or fewer.`;
+const LIMIT = `A pattern can have at most ${MAX_PATTERN_COUNT} instances.`;
+
+/**
+ * Why a row or grid of valid counts is still too many, or null: two directions
+ * multiply, and a symmetric one counts both sides. Counted, never listed, so a
+ * mistyped 500 x 500 costs nothing.
+ */
+export function totalCountError(form: PatternForm): string | null {
+  if (form.kind !== "linear") return null;
+  const along = (input: string, symmetric: boolean) => {
+    const count = parseCount(input);
+    if (count === null) return null;
+    return symmetric ? 2 * count - 1 : count;
+  };
+  const first = along(form.countInput, form.symmetric);
+  const second = form.secondOn ? along(form.count2Input, form.symmetric2) : 1;
+  if (first === null || second === null) return null;
+  const total = first * second;
+  return total > MAX_PATTERN_COUNT ? `${LIMIT} This one has ${total}.` : null;
 }
 
 /** Field-level count message, or null when valid (empty is pending). */
 export function countError(input: string): string | null {
   if (input.trim() === "") return null;
+  if (Number(input) > MAX_PATTERN_COUNT) return LIMIT;
   return parseCount(input) === null
     ? "Count includes the seed — enter a whole number of 2 or more."
     : null;
@@ -335,7 +360,7 @@ export function buildPatternParams(
   unit: LengthUnit,
 ): PatternParams | null {
   const count = parseCount(form.countInput);
-  if (count === null) return null;
+  if (count === null || totalCountError(form) !== null) return null;
   // ALWAYS sent, never omitted (pattern-scope §7.1): an absent `scope` key means
   // "the whole body" forever, so a dialog that leaves it out is authoring the
   // very ambiguity this row exists to remove. Note the key is `scope` and NOT
@@ -468,13 +493,15 @@ export function patternSubmitBlocker(
       parseSpacingMm(form.spacingInput, unit),
       distanceLabel(form.distanceType).toLowerCase(),
     );
-    if (first !== null || !form.secondOn) return first;
+    if (first !== null) return first;
+    if (!form.secondOn) return totalCountError(form) === null ? null : TOO_MANY;
     const count2 = fieldBlocker(
       form.count2Input,
       parseCount(form.count2Input),
       "direction 2 count",
     );
     if (count2 !== null) return count2;
+    if (totalCountError(form) !== null) return TOO_MANY;
     if (
       form.direction2 === form.direction ||
       form.direction2 === opposite(form.direction)

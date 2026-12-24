@@ -31,9 +31,14 @@ import type { ReactNode } from "react";
 
 import type { ExportedFile, ExportFormat } from "../api/exportPart";
 import type { AssemblyExportGate } from "../features/assemblyExport";
+import {
+  assemblyCommands,
+  type AssemblySearchExtras,
+} from "../assembly/assemblyCommandSearch";
 import type { MateTool } from "../assembly/mateStore";
 import { CHORD_COPY_INSTANCE } from "../shortcuts/registry";
 import type { HistoryStep } from "../lib/undoRedoShortcut";
+import { CommandSearchHost } from "./CommandSearch";
 import { ExportToolGroup } from "./ExportToolGroup";
 import { HistoryGroup } from "./HistoryGroup";
 
@@ -100,6 +105,8 @@ export interface AssemblyCommandBandProps {
    * would be partial and a click asks once before writing.
    */
   exportGate?: AssemblyExportGate;
+  /** The tree's verbs, which make the `/` search complete; absent = no search. */
+  search?: AssemblySearchExtras;
 }
 
 /** The relation mates under More, in their band order and with their keys. */
@@ -131,38 +138,48 @@ const LEGACY_MATES: readonly {
   { tool: "lock", label: "Lock", shortcut: "K", icon: <FixedIcon /> },
 ];
 
-export function AssemblyCommandBand({
-  historyReady,
-  canUndo,
-  canRedo,
-  historyHold,
-  historyHoldReason = null,
-  historyLockReason,
-  onUndo,
-  onRedo,
-  canAddPart,
-  onAddPart,
-  fastener,
-  moveActive,
-  moveBlocker,
-  onMove,
-  copyBlocker,
-  onCopy,
-  pattern,
-  mirror,
-  canMate,
-  activeTool,
-  onToggleTool,
-  canCheckInterference,
-  interferenceBusy,
-  onCheckInterference,
-  exporter,
-  exportDisabledReason,
-  exportGate,
-}: AssemblyCommandBandProps) {
+export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
+  const {
+    historyReady,
+    canUndo,
+    canRedo,
+    historyHold,
+    historyHoldReason = null,
+    historyLockReason,
+    onUndo,
+    onRedo,
+    canAddPart,
+    onAddPart,
+    fastener,
+    moveActive,
+    moveBlocker,
+    onMove,
+    copyBlocker,
+    onCopy,
+    pattern,
+    mirror,
+    canMate,
+    activeTool,
+    onToggleTool,
+    canCheckInterference,
+    interferenceBusy,
+    onCheckInterference,
+    exporter,
+    exportDisabledReason,
+    exportGate,
+    search,
+  } = props;
   const mateReason = canMate ? undefined : "Add two parts first";
   return (
     <div className="flex items-stretch divide-x divide-hairline">
+      {/* Locked with the history tools, while a command is open. */}
+      <CommandSearchHost
+        commands={
+          search === undefined || historyLockReason !== undefined
+            ? null
+            : assemblyCommands(props, search)
+        }
+      />
       <HistoryGroup
         ready={historyReady}
         canUndo={canUndo}

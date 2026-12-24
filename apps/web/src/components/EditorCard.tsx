@@ -37,9 +37,11 @@
  * that holds them does not scroll, by construction.
  */
 import { cx, ScrollRegion } from "@loft/design";
-import type { HTMLAttributes, ReactNode } from "react";
+import type { HTMLAttributes, KeyboardEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { isTickBox } from "../lib/commandKeys";
+import { activationKeyOwner } from "../lib/modalGate";
 import { useRailSlot } from "./ChromeRail";
 
 export interface EditorCardProps extends HTMLAttributes<HTMLDivElement> {
@@ -79,8 +81,20 @@ export function EditorCard({
   footer,
   className,
   children,
+  onKeyDown,
   ...rest
 }: EditorCardProps) {
+  // Enter on a button of the card is that button's: Cancel cancels, Flip
+  // flips. One rule here, so no editor's own Enter-is-OK can take it. A button
+  // the MOUSE left focus on still gives Enter to OK (`lib/commandKeys`), and a
+  // tick box has no Enter of its own.
+  const onCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Enter") {
+      const owner = activationKeyOwner(event.nativeEvent);
+      if (owner !== null && !isTickBox(owner)) return;
+    }
+    onKeyDown?.(event);
+  };
   const rail = useRailSlot(seat);
   const card = (
     <div
@@ -113,6 +127,7 @@ export function EditorCard({
         className,
       )}
       {...rest}
+      onKeyDown={onCardKeyDown}
     >
       {header !== undefined ? <div className="shrink-0">{header}</div> : null}
       {/* Same primitive, same reason as `FloatingPanel` (T-18): a clamped body

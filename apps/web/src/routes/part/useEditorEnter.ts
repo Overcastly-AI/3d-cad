@@ -1,34 +1,32 @@
 /**
- * ENTER IS OK, WHEREVER FOCUS IS (benchmark 2026-12, item 13).
+ * ENTER IS OK, WHEREVER THE MOUSE LEFT FOCUS (benchmark 2026-12, item 13), and
+ * a number typed with no field focused goes to the editor's field.
  *
  * Every feature editor puts "Enter applies" on its own card, and that only
- * fires while focus is inside the card. A viewport pick takes focus out of it
- * (a click on the canvas leaves `document.body` focused), so after picking a
- * face for a Hole or edges for a Fillet, Enter did nothing and the user had to
- * click Create. Fusion 360 and SolidWorks both take Enter as OK after any pick.
+ * fires while focus is inside the card and not on one of its buttons. A
+ * viewport pick takes focus out of the card, and clicking an option (Hole >
+ * Counterbore, a Mirror plane) leaves it on that option's button, so Enter did
+ * nothing or pressed the option again. Fusion 360 and SolidWorks both take
+ * Enter as OK after any pick.
  *
- * This is the window-level twin of the card's handler, and it commits through
- * the same bridge the command band's OK uses (`requestSubmit`), so it is
- * gated by exactly the editor's own `canSubmit`. `useGlobalKeys` already
- * stands it down for a key the card handled (`defaultPrevented`), for a key
- * typed into another text field (a parameter, a tree rename) and for Enter on
- * a focused button, which keeps that button's own activation.
+ * It commits through the same bridge the command band's OK uses
+ * (`requestSubmit`), so it is gated by exactly the editor's own `canSubmit`.
+ * A key the card handled (`defaultPrevented`), a key typed into a field
+ * outside the card and Enter on a button reached with the KEYBOARD are left
+ * alone (`lib/commandKeys`).
  *
  * Escape is already global: `PartPage`'s editor cancel handler.
  */
 import { useCallback } from "react";
 
 import { useCommandActionStore } from "../../features/commandActions";
-import { isPlainEnter, useGlobalKeys } from "../../lib/modalGate";
+import { useCommandEnter, useValueTyping } from "../../lib/commandKeys";
 
 export function useEditorEnter(active: boolean): void {
-  const onKeyDown = useCallback((event: KeyboardEvent) => {
-    if (!isPlainEnter(event)) return;
+  const ok = useCallback(() => {
     const store = useCommandActionStore.getState();
-    // Claimed either way: an Enter on an invalid form must not fall through
-    // to a workspace shortcut behind the open command.
-    event.preventDefault();
     if (store.okReady) store.requestSubmit();
   }, []);
-  useGlobalKeys("the open feature editor's Enter", active ? onKeyDown : null);
+  useCommandEnter(active ? "the open feature editor" : null, ok);
+  useValueTyping(active);
 }

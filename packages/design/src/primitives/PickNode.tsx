@@ -91,6 +91,7 @@ export function PickNode({
     <button
       type={type ?? "button"}
       aria-pressed={selected}
+      data-pick-shape={shape}
       // THE MARK'S CLICK IS THE MARK'S (PICK-CLICK-LEAK). The mark lives in a
       // DOM layer inside the r3f event source, so its click bubbles on to r3f,
       // which raycasts at `offsetX/Y` — measured against THIS 24px button, so

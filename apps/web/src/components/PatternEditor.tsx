@@ -37,6 +37,7 @@ import {
   patternSubmitBlocker,
   coordError,
   countError,
+  totalCountError,
   presetVec,
   type PatternForm,
   type PatternKind,
@@ -97,7 +98,8 @@ function patternPreviewState(
   unit: LengthUnit,
 ): PatternPreviewState | null {
   const count = parseCount(form.countInput);
-  if (count === null) return null;
+  // Past the limit nothing is listed, so nothing is drawn; the field says why.
+  if (count === null || totalCountError(form) !== null) return null;
   if (form.kind === "circular") {
     const angleDeg = parseAngleDeg(form.angleInput);
     if (angleDeg === null) return null;
@@ -385,7 +387,10 @@ export function PatternEditor({
               data-testid="pattern-count"
               autoFocus
               value={form.countInput}
-              error={countError(form.countInput)}
+              error={
+                countError(form.countInput) ??
+                (form.secondOn ? null : totalCountError(form))
+              }
               onValueChange={(value) => set("countInput", value)}
               onFocus={(e) => e.currentTarget.select()}
             />
@@ -429,7 +434,9 @@ export function PatternEditor({
                       pointer="/pattern/direction_2/count"
                       data-testid="pattern-d2-count"
                       value={form.count2Input}
-                      error={countError(form.count2Input)}
+                      error={
+                        countError(form.count2Input) ?? totalCountError(form)
+                      }
                       onValueChange={(value) => set("count2Input", value)}
                       onFocus={(e) => e.currentTarget.select()}
                     />

@@ -158,6 +158,7 @@ export function ShellFaceOverlay({
     <group userData={ANNOTATION_LAYER}>
       <PickSurface
         meshRef={surfaceRef}
+        accepts={(ordinal) => pickableAt(ordinal) !== null}
         onMove={onSurfaceMove}
         onOut={() => setHoverFace(null)}
         onClick={onSurfaceClick}

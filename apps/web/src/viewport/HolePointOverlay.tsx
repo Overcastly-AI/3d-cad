@@ -392,6 +392,9 @@ export function HolePointOverlay({
         <>
           {/* FREE PLACEMENT: the placement face itself is the target. */}
           <PickSurface
+            accepts={(ordinal) =>
+              ordinal !== null && ordinal === placementOrdinal
+            }
             onMove={onSurfaceMove}
             onOut={() => setHoverPoint(null)}
             onClick={onSurfaceClick}
