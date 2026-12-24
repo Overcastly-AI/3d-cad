@@ -5070,3 +5070,77 @@ geometry (`assembly/hole_seats.py`), but only to correct that one mistake.
   Partial there.
 - **Preview.** The dialog evaluates the assembly with its unsaved pattern on
   every change (debounced), so the copies drawn are the server's own.
+
+## 38. A failed feature stops only what needs it (FAIL-STOPS-ALL)
+
+Until now the first failed feature stopped every later one. SolidWorks and
+Fusion 360 mark the failed feature, build the rest, and fail only what depends
+on it. So does Loft now. This section is the rule; `features/failures.py` is
+the code.
+
+**The body after a failure is the body with the failed feature suppressed**,
+byte for byte (mesh and STEP). A failed OCCT operation may have rewritten its
+input in place (§14), so the evaluator does not carry on from the state it
+failed in: it goes back to the last ladder rung (§15), or to the start, and
+replays without the failed feature. That costs at most one rung spacing of
+features per failure. A tree with a failure is then an ordinary cached prefix,
+keyed as before, unless the failure may not repeat (a time limit, or an
+unexpected exception): then nothing from there on is cached. A tree with no
+failure runs exactly the calls it ran before.
+
+**What depends on a failed feature** (or on one that is waiting):
+
+1. *It names it*: its sketch, plane, path, section, body, bend, or a feature
+   listed by a pattern, mirror or edge rule.
+2. *Its picked face or edge was made by it*: the stored history name (§14)
+   contains the failed feature's id.
+3. *Its picked face or edge cannot be found for certain without it.* While an
+   earlier body feature is failed, a pick resolves on the exact signature
+   (which must agree with the name) or on the name, and on nothing looser. The
+   `durable` and `adjacent` tiers are best guesses, and the failed feature is
+   just what could make them guess wrong. A projected sketch edge that is lost
+   counts too: the sketch waits rather than keep its old coordinates.
+4. *It works on "the body", and the failed one would have decided which body
+   that is*: a New Body, import or first body that failed, a Combine, or in a
+   part of several bodies a feature that would have changed the active one.
+   Later features that join, cut or fillet "the active body" wait until one
+   starts a body or names its own.
+5. *It finds its geometry by searching the body*: a pattern or mirror of the
+   whole body, or an edge rule ("all edges", "parallel to Z", between features).
+   Without the failed feature the search lands somewhere else: a rule would
+   round the very edge a failed fillet was to round. To Next and Rib / Web
+   search for a wall, so they wait for everything but a failed fillet, chamfer
+   or draft, which make no wall.
+
+A pick's `feature_id` is **not** a dependency. It is the last body feature at
+the time of the pick, whatever the picked face belongs to, so counting it would
+fail nearly every later feature again. Rules 2 and 3 ask the real question.
+Suppression used to count it (`references_suppressed`). It now follows the same
+rule: a pick made after a suppressed feature still builds if rules 2 and 3 find
+it. Trees with a suppressed feature that built before are unchanged.
+
+**What is reported.** The failed feature is `error`. A feature that depends on
+it is `skipped`, with the error `waiting_for_feature` and
+`upstream_feature_id` set to the feature that FAILED, however long the chain,
+because that is the one to fix. A later body feature that was tried and failed
+for its own reason (a cut that now misses, say) keeps its code and message,
+and also names the failed feature, which may be why. A feature whose own
+sketch is at fault does not.
+
+**Never complete.** `EvaluateTreeResult` keeps an `error` whenever anything is
+missing, so the part's recorded status, the thumbnail refusal, the `.loft`
+import warning and the script API behave as before. `last_good_feature_id` is
+the last feature that built, no longer where the body stops, so the app says
+what is LEFT OUT and never "built to". A drawing of a part with a failed
+feature used to look complete; its result now carries `part_incomplete`, which
+the sheet check shows. An assembly says so on the instance (`incomplete`).
+
+**Through All, Shell and Draft build** on the body as it is, as in SolidWorks:
+they do not select anything by searching. The naming backfill (§14) still stops
+at the first failure: a name read off an incomplete body is not evidence.
+
+**Proof.** `tests/test_failed_feature_dependents.py` breaks one feature at a
+time in the goldens and in random trees. Every later feature must build
+exactly as with the broken one suppressed, or name it as the cause; and every
+pick that still resolves must land on the same named face or edge, on the same
+surface, as in the unbroken tree.
