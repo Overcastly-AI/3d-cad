@@ -212,7 +212,7 @@ class EvaluationState:
     #: :data:`~loft_wire.overlay.MAX_PROVENANCE_FACES`.
     provenance: FaceProvenanceRecorder = field(default_factory=FaceProvenanceRecorder)
     #: The bodies and tools of the last cut that removed nothing, for its message
-    #: (:mod:`geometry.features.whats_wrong`).
+    #: (:mod:`geometry.features.whats_wrong`, which clears it).
     missed_cut: tuple[Sequence[BodyShape], Sequence[BodyShape]] = ((), ())
     #: The part's sheet-metal defaults (gauge/K/bend-radius) keyed by the
     #: base-flange feature id that created the sheet body (docs/design/

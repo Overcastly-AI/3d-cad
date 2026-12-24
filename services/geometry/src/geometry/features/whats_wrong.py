@@ -31,6 +31,7 @@ from geometry.features.nouns import feature_noun
 from geometry.features.state import EvaluationState
 from geometry.kernel.curve_crossing import crossing_point
 from geometry.kernel.removal import walls_enter
+from geometry.kernel.types import BodyShape
 
 #: Codes that say "the kernel could not build this", whatever the cause. A code
 #: that already names its cause (``profile_not_closed``, ``join_off_body``, ...)
@@ -59,6 +60,7 @@ def explain(
     item: EvaluatedFeatureInput, error: FeatureError, state: EvaluationState
 ) -> FeatureError:
     """*error*, with its cause in the message when a cheap check finds it."""
+    missed, state.missed_cut = state.missed_cut, ((), ())  # hold no shapes past here
     if error.code not in _UNEXPLAINED:
         return error
     try:
@@ -66,7 +68,7 @@ def explain(
         if (
             found is not None
             and error.code == "cut_removed_nothing"
-            and not _over_the_part(state)
+            and not _over_the_part(*missed)
         ):
             return error  # the cut misses the part, whatever its profile
     except Exception:  # a diagnosis must never replace the failure it explains
@@ -79,9 +81,8 @@ def explain(
     )
 
 
-def _over_the_part(state: EvaluationState) -> bool:
+def _over_the_part(bodies: Sequence[BodyShape], tools: Sequence[BodyShape]) -> bool:
     """Does the cut that removed nothing pass through a body it was to cut?"""
-    bodies, tools = state.missed_cut
     return any(walls_enter(body, tool) for body in bodies for tool in tools)
 
 
