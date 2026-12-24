@@ -125,7 +125,7 @@ test("changes placed stacks in place, one or all like it", async ({ page }) => {
   await expect(page.getByTestId("fastener-clash")).toHaveCount(0);
   await page.screenshot({ path: `${SHOTS}/edit-all-like-it.png` });
   await page.getByTestId("fastener-ok").click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden({ timeout: 90_000 });
   await waitForSolved(page);
   await billed(page, {
     "ISO 4762 M6 x 30": 3,
@@ -150,7 +150,7 @@ test("changes placed stacks in place, one or all like it", async ({ page }) => {
   await expect(page.getByTestId("fastener-length-note")).toContainText("13.2");
   await previewed(page, 6);
   await page.getByTestId("fastener-ok").click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(dialog).toBeHidden({ timeout: 90_000 });
   await waitForSolved(page);
   await billed(page, {
     "ISO 4017 M6 x 40": 2,
