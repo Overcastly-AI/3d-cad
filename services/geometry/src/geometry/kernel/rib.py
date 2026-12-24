@@ -71,6 +71,14 @@ from geometry.kernel.lumps import lump_sort_key
 from geometry.kernel.naming import interior_points
 from geometry.kernel.path_chain import reversed_edge
 from geometry.kernel.properties import volume_properties
+from geometry.kernel.rib_draft import (
+    THINNEST,
+    ArcSection,
+    Taper,
+    tapered,
+    wedge,
+    within,
+)
 from geometry.kernel.rib_errors import MAX_RIB_LINES, RibError
 from geometry.kernel.rib_slabs import (
     Prism,
@@ -118,13 +126,21 @@ _JOIN_RIB_TOL = 1e-3
 
 @dataclass(frozen=True)
 class RibSpec:
-    """What to build: ``depth`` ``None`` is To Next."""
+    """What to build: ``depth`` ``None`` is To Next. ``draft`` (degrees) leans
+    each flank out toward the foot; ``at_base``: the thickness is given there."""
 
     direction: RibDirection
     thickness: float
     side: RibSide
     depth: float | None
     flip: bool
+    draft: float = 0.0
+    at_base: bool = False
+
+    @property
+    def rate(self) -> float:
+        """How far each flank moves out per unit of depth."""
+        return math.tan(math.radians(self.draft))
 
     def widths(self) -> tuple[float, float]:
         """How far the thickness reaches on (one side, the other side)."""
@@ -277,6 +293,8 @@ def _kept(
     """
     if not keep:
         return []
+    if keep & cut.owned(slab.vanishing):
+        raise RibError("rib_draft_too_steep", say.DRAFT_THINS_OUT)
     open_ends = bool(keep & cut.owned(slab.far_ends))
     open_floor = bool(keep & cut.owned(slab.far_floor))
     if open_ends or open_floor:
@@ -315,6 +333,12 @@ def _check_lean(chain: _Chain, along: Vector, *, strict: bool) -> None:
                 )
 
 
+def _growth(chain: _Chain, spec: RibSpec, plane: Plane) -> Vector:
+    """The way a rib grows: square to its chain's chord."""
+    along = (chain.end - chain.start).normalized()
+    return along.cross(plane.z_dir) * (-1.0 if spec.flip else 1.0)
+
+
 def _rib_slab(chain: _Chain, spec: RibSpec, plane: Plane, body: BodyShape) -> Slab:
     """One chain's slab: its ends run on along their tangents, and the region
     under them (to past the body, or ``depth``) is thick across the plane."""
@@ -323,7 +347,7 @@ def _rib_slab(chain: _Chain, spec: RibSpec, plane: Plane, body: BodyShape) -> Sl
         raise RibError("rib_line_closed", say.CLOSED)
     along = chord.normalized()
     _check_lean(chain, along, strict=spec.depth is not None)
-    grow = along.cross(plane.z_dir) * (-1.0 if spec.flip else 1.0)
+    grow = _growth(chain, spec, plane)
     edges = [piece.edge for piece in chain.pieces]
     box = box_of(body, edges)
     reach = 2.0 * diagonal_of(box) + 1.0
@@ -344,17 +368,28 @@ def _rib_slab(chain: _Chain, spec: RibSpec, plane: Plane, body: BodyShape) -> Sl
     sides = [Edge.make_line(last, low_last), Edge.make_line(low_first, first)]
 
     one, other = spec.widths()
-    slide = plane.z_dir * -other
+    ridge = _ridge(edges, grow) if spec.draft else 0.0
+    wider = 0.0  # what the draft adds to a side by the deepest level
+    if spec.draft:
+        lows = [p.dot(grow) for p in (first, last, low_first, low_last)]
+        lows.append(_reach_along(edges, grow) + (spec.depth or 0.0))
+        wider = (max(lows) - ridge + 1.0) * spec.rate
+    slide = plane.z_dir * -(other + wider)
     outline = [e.translate(slide) for e in [*top, *sides, *floor]]
-    prism = Prism(outline, plane.z_dir * (one + other))
+    prism = Prism(outline, plane.z_dir * (one + other + 2 * wider))
     faces = [prism.side(e) for e in outline]
     n = len(edges)
     slab = Slab(prism.solid)
     slab.drawn = faces[1 : n + 1]
-    across = plane.z_dir * (one + other)
+
+    def brink(tip: Vector) -> Edge:
+        """The line across the rib's top at *tip*."""
+        more = (tip.dot(grow) - ridge) * spec.rate if spec.draft else 0.0
+        back = tip + plane.z_dir * -(other + more)
+        return Edge.make_line(back, back + plane.z_dir * (one + other + 2 * more))
+
     slab.extended = [
-        (faces[i], Edge.make_line(tip + slide, tip + slide + across))
-        for i, tip in ((0, chain.start), (n + 1, chain.end))
+        (faces[i], brink(tip)) for i, tip in ((0, chain.start), (n + 1, chain.end))
     ]
     slab.far_ends = faces[n + 2 : n + 4]
     if spec.depth is None:
@@ -372,8 +407,78 @@ def _rib_slab(chain: _Chain, spec: RibSpec, plane: Plane, body: BodyShape) -> Sl
         slab.names += [
             (faces[n + 4 + i], f"bottom:{eid}") for i, eid in enumerate(tops)
         ]
+    if spec.draft:
+        return _tilted(slab, chain, spec, plane, grow, ridge, key)
     slab.names += [(prism.first, f"back:{key}"), (prism.last, f"front:{key}")]
     return slab
+
+
+def _reach_along(shapes: Sequence[Edge] | Sequence[Solid], way: Vector) -> float:
+    """How far *shapes* reach along the unit vector *way*."""
+    box = Bnd_Box()
+    for shape in shapes:
+        BRepBndLib.Add_s(shape.wrapped, box, False)
+    corners = corners_of(box)
+    middle = sum(corners, Vector()) * (1.0 / len(corners))
+    size = diagonal_of(box) + 1.0
+    sheet = Plane(middle + way * size, z_dir=way)
+    screen = Face.make_rect(4 * size, 4 * size, sheet)
+    return sheet.origin.dot(way) - min(s.distance_to(screen) for s in shapes)
+
+
+def _ridge(edges: Sequence[Edge], grow: Vector) -> float:
+    """The level, along *grow*, of the line's highest point."""
+    return -_reach_along(edges, -grow)
+
+
+def _tilted(
+    slab: Slab,
+    chain: _Chain,
+    spec: RibSpec,
+    plane: Plane,
+    grow: Vector,
+    ridge: float,
+    key: str,
+) -> Slab:
+    """*slab* with both flanks leaning out as it grows: as thick as asked at the
+    level of the line's highest point, square to the chain's chord."""
+    along = (chain.end - chain.start).normalized()
+    origin = chain.start + grow * (ridge - chain.start.dot(grow))
+    rel = [Vector(*v) - origin for v in Solid(slab.solid).vertices()]
+    spans = [v.dot(along) for v in rel]
+    downs = [v.dot(grow) for v in rel]
+    size = max(spans) - min(spans) + max(downs) - min(downs)
+    limits = wedge(
+        origin,
+        (along, plane.z_dir, grow),
+        (min(spans) - size, max(spans) + size),
+        # Under its lowest corners a fixed depth can still bulge.
+        (min(0.0, *downs) - 1.0, max(downs) + size),
+        spec.widths(),
+        spec.rate,
+    )
+    return within(slab, limits, (f"back:{key}", f"front:{key}"))
+
+
+def _at_top(spec: RibSpec, depth: float) -> RibSpec:
+    """*spec*, given at the base of a rib *depth* deep, as given at its top.
+
+    Raises:
+        RibError: the draft leaves no thickness there.
+    """
+    top = spec.thickness - 2 * depth * spec.rate
+    if top < THINNEST:
+        most = math.degrees(math.atan(spec.thickness / (2 * depth)))
+        raise RibError(
+            "rib_draft_too_steep",
+            say.DRAFT_VANISHES.format(
+                depth=depth,
+                base=spec.thickness,
+                most=most,
+                least=2 * depth * spec.rate,
+            ),
+        )
+    return replace(spec, thickness=top, at_base=False)
 
 
 def _rib_leak(
@@ -438,7 +543,14 @@ def _build_parallel(
 ) -> tuple[list[Solid], list[tuple[Face, str | None]]]:
     solids: list[Solid] = []
     names: list[tuple[Face, str | None]] = []
+    given = spec
     for chain in chains:
+        if given.at_base and given.draft:
+            straight = replace(given, draft=0.0, at_base=False)
+            whole, _ = _build_parallel([chain], straight, plane, body)
+            grow = _growth(chain, spec, plane)
+            ridge = _ridge([p.edge for p in chain.pieces], grow)
+            spec = _at_top(given, _reach_along(whole, grow) - ridge)
         slab = _rib_slab(chain, spec, plane, body)
         cut = cut_slab(slab.solid, [body.wrapped])
         keep = cut.owned(slab.drawn)
@@ -495,6 +607,9 @@ class _Band:
     labels: list[str | None]
     #: A mitre's corner point.
     corner: Vector = field(default_factory=Vector)
+    #: With draft, how the band widens with depth. ``outline`` is its top, empty
+    #: when that is only a point.
+    taper: Taper | None = None
 
 
 @dataclass(frozen=True)
@@ -571,7 +686,62 @@ def _band(piece: _Piece, spec: RibSpec, plane: Plane, slant: _Slant = _SQUARE) -
     return _Band(
         [left, right, _between(left, right, 0), _between(left, right, 1)],
         [f"left:{piece.entity}", f"right:{piece.entity}", None, None],
+        taper=_band_taper(piece, spec, plane, slant) if spec.draft else None,
     )
+
+
+def _band_taper(piece: _Piece, spec: RibSpec, plane: Plane, slant: _Slant) -> Taper:
+    """How :func:`_band` widens. Its sides, in the outline's order: 0 left,
+    1 right, 2 across the start, 3 across the end."""
+    edge = piece.edge
+    one, other = spec.widths()
+    a, b = edge.position_at(0), edge.position_at(1)
+    left = _left(edge.tangent_at(0), plane)
+    if not _straight(piece):
+        centre = edge.arc_center
+        spoke = a - centre
+        out = spoke.normalized()
+        sense = left.dot(out)  # +1: the left is the outside, the arc clockwise
+        rim = spoke.length
+        axis = out.cross(edge.tangent_at(0)).normalized()
+
+        def radii(extra: float) -> tuple[float, float]:
+            return rim + sense * (one + extra), rim - sense * (other + extra)
+
+        section = ArcSection(centre, axis, out, edge.length / rim, radii)
+        inside = rim - (other if sense > 0 else one)
+        return Taper(spec.rate, section, [], inside - THINNEST)
+    along = edge.tangent_at(0).normalized()
+    width = max(one, other)
+    # A slanted end runs along the other line, so it is cut back in proportion.
+    starts, ends = slant.start / width, slant.end / width
+    on_left = one > 0
+
+    def corners(extra: float) -> list[Vector]:
+        wide = width + extra
+        back, ahead = along * (starts * wide), along * -(ends * wide)
+        up, down = left * (one + extra), left * -(other + extra)
+        none = Vector()
+        return [
+            a + up + (back if on_left else none),
+            b + up + (ahead if on_left else none),
+            b,
+            b + down + (none if on_left else ahead),
+            a + down + (none if on_left else back),
+            a,
+        ]
+
+    def square(extra: float) -> list[Vector]:
+        at = corners(extra)
+        return [at[0], at[1], at[3], at[4]]
+
+    if not (starts or ends):
+        return Taper(spec.rate, square, [0, 3, 1, 2])
+    room = (edge.length - THINNEST) / (starts + ends) - width
+    # An end that is square after all has its middle corner on a straight side.
+    keep = [0, 1, *([2] if ends else []), 3, 4, *([5] if starts else [])]
+    sides = [0, *([3, 3] if ends else [3]), 1, *([2, 2] if starts else [2])]
+    return Taper(spec.rate, lambda e: [corners(e)[i] for i in keep], sides, room)
 
 
 def _between(left: Edge, right: Edge, end: int) -> Edge:
@@ -599,12 +769,17 @@ def _mitre(
     one, other = spec.widths()
     left = turn < 0  # turning right leaves the gap on the left
     width = one if left else other
-    if abs(turn) <= _SMOOTH_RAD or width <= 0:
+    if abs(turn) <= _SMOOTH_RAD or (width <= 0 and not spec.draft):
         return None
     sign = 1.0 if left else -1.0
     na, nb = _left(a, plane) * sign, _left(b, plane) * sign
-    tip = at + (na + nb) * (width / (1.0 + na.dot(nb)))
-    points = [at, at + na * width, tip, at + nb * width]
+
+    def corners(extra: float) -> list[Vector]:
+        wide = width + extra
+        tip = at + (na + nb) * (wide / (1.0 + na.dot(nb)))
+        return [at, at + na * wide, tip, at + nb * wide]
+
+    points = corners(0.0)
     name = "left" if left else "right"
 
     def label(piece: _Piece) -> str | None:
@@ -612,9 +787,12 @@ def _mitre(
         return f"{name}:{piece.entity}" if straight else None
 
     return _Band(
-        [Edge.make_line(points[i], points[(i + 1) % 4]) for i in range(4)],
+        [Edge.make_line(points[i], points[(i + 1) % 4]) for i in range(4)]
+        if width > 0
+        else [],
         [None, label(into[1]), label(out[1]), None],
         at,
+        Taper(spec.rate, corners, [0, 1, 2, 3]) if spec.draft else None,
     )
 
 
@@ -663,6 +841,8 @@ def _mitres(chains: Sequence[_Chain], spec: RibSpec, plane: Plane) -> list[_Band
 
 
 def _web_slab(band: _Band, sweep: Vector, *, to_next: bool) -> Slab:
+    if band.taper is not None:
+        return _tapered_slab(band, band.taper, sweep, to_next=to_next)
     prism = Prism(band.outline, sweep)
     slab = Slab(prism.solid, drawn=[prism.first])
     slab.far_floor = [prism.last] if to_next else []
@@ -673,6 +853,31 @@ def _web_slab(band: _Band, sweep: Vector, *, to_next: bool) -> Slab:
         (prism.side(edge), label)
         for edge, label in zip(band.outline, band.labels, strict=True)
         if label is not None
+    ]
+    return slab
+
+
+def _tapered_slab(band: _Band, taper: Taper, sweep: Vector, *, to_next: bool) -> Slab:
+    """A drafted band's slab. One that would fold over itself short of *sweep*
+    stops there, at a face no kept piece may own."""
+    folds = sweep.length * taper.rate > taper.room
+    if folds:
+        if taper.room <= 0 or not to_next:
+            raise RibError("rib_draft_too_steep", say.DRAFT_FOLDS)
+        sweep = sweep * (taper.room / taper.rate / sweep.length)
+    made = tapered(taper, sweep)
+    slab = Slab(made.solid, drawn=[] if made.top is None else [made.top])
+    slab.far_floor = [made.foot] if to_next else []
+    slab.folded = [made.foot] if folds else []
+    slab.by_side = made.sides
+    slab.names = [] if made.top is None else [(made.top, "top")]
+    if not to_next:
+        slab.names.append((made.foot, "bottom"))
+    slab.names += [
+        (face, label)
+        for index, label in enumerate(band.labels)
+        if label is not None
+        for face in made.sides.get(index, [])
     ]
     return slab
 
@@ -701,6 +906,11 @@ class _Web:
     free: tuple[bool, bool]
     #: The curves that share an end with it.
     beside: frozenset[int]
+
+    def touches(self, point: Vector) -> bool:
+        """Whether *point* is one of its ends."""
+        ends = (self.piece.edge.position_at(i) for i in (0, 1))
+        return any((end - point).length <= PROFILE_WIRE_TOLERANCE for end in ends)
 
 
 def _flat(piece: _Piece, spec: RibSpec, plane: Plane) -> FlatCurve:
@@ -815,14 +1025,15 @@ def _extension(
     if end.tail == "start":  # travelling out of the start is travelling backward
         one, other = other, one
     left = _left(end.outward, plane)
-    near = (end.at + left * one, end.at - left * other)
-    far = tuple(p + end.outward * reach for p in near)
-    outline = [
-        Edge.make_line(near[0], far[0]),
-        Edge.make_line(far[0], far[1]),
-        Edge.make_line(far[1], near[1]),
-        Edge.make_line(near[1], near[0]),
-    ]
+
+    def corners(extra: float) -> list[Vector]:
+        near = (end.at + left * (one + extra), end.at - left * (other + extra))
+        far = tuple(p + end.outward * reach for p in near)
+        return [near[0], far[0], far[1], near[1]]
+
+    points = corners(0.0)
+    outline = [Edge.make_line(points[i], points[(i + 1) % 4]) for i in range(4)]
+    taper = Taper(spec.rate, corners, [0, 1, 2, 3]) if spec.draft else None
     sides = ("left", "right") if end.tail == "end" else ("right", "left")
     tail = "" if _straight(end.piece) else f":{end.tail}"
     labels = [
@@ -831,13 +1042,19 @@ def _extension(
         f"{sides[1]}:{end.piece.entity}{tail}",
         None,
     ]
-    return _grown(_Band(outline, labels), 3, 1, sweep, to_next=spec.depth is None)
+    band = _Band(outline, labels, taper=taper)
+    return _grown(band, 3, 1, sweep, to_next=spec.depth is None)
 
 
 def _grown(band: _Band, seam: int, far: int, sweep: Vector, *, to_next: bool) -> Slab:
     """A slab that carries a web on across the outline edge *seam*, and must be
     closed off before the edge *far*."""
     slab = _web_slab(band, sweep, to_next=to_next)
+    if band.taper is not None:
+        slab.seam = slab.by_side[seam]
+        slab.far_ends = slab.by_side[far]
+        slab.extended = [(slab.drawn[0], band.outline[seam])]
+        return slab
     faces = [Face(TopoDS.Face_s(f.wrapped)) for f in Solid(slab.solid).faces()]
 
     def swept(edge: Edge) -> Face:
@@ -957,6 +1174,16 @@ class _Growth:
             for far in self._roles["far_ends"]
         )
 
+    def passes_at_top(self, point: Vector) -> bool:
+        """Whether the top itself runs from the web to *point* (just under it)."""
+        here = Vertex(*point)
+        return any(
+            part.distance_to(seam) <= KERNEL_LINEAR_TOL_MM
+            and part.distance_to(here) <= 2 * PROBE_IN
+            for _, seam in self._slab.extended
+            for part in self._roles["top"]
+        )
+
     def closed(self, open_end: str | None = None) -> list[Solid]:
         """What is left, once none of it leaks. *open_end*: what it means here
         when the far end is reached, if not an opening in the body."""
@@ -1036,14 +1263,21 @@ def _inside_line(edge: Edge, spec: RibSpec, plane: Plane, sense: Vector) -> Edge
 
 
 def _drop_far_side(
-    end: _WebEnd, growth: _Growth, ray: Edge, web: "_Pieces", probe: BodyProbe
+    end: _WebEnd,
+    growth: _Growth,
+    ray: Edge,
+    web: "_Pieces",
+    probe: BodyProbe,
+    *,
+    drafted: bool,
 ) -> set[int]:
     """A web stops at the first wall its line meets. What the run-on makes on
     the far side of it is dropped, unless it went round the wall, and the
     corners of the web it grew from are returned.
 
     Raises:
-        RibError: the line was drawn to end on something the rib goes round.
+        RibError: the line was drawn to end on something the rib goes round, or
+            it goes round only lower down, where its draft makes it wider.
     """
     far = far_side(ray, probe)
     index = None if far is None else growth.holding(far.point)
@@ -1051,6 +1285,8 @@ def _drop_far_side(
         return set()
     carried = growth.carried_by(index, web.kept())
     if carried & web.held:
+        if drafted and not growth.passes_at_top(far.point):
+            raise RibError("rib_ends_open", say.DRAFT_ROUND)
         if far.lands and not growth.leaks():
             raise RibError("rib_ends_open", say.NARROW)
         return set()
@@ -1138,10 +1374,15 @@ def _web_leak(
     return RibError("rib_misses_body", say.MISSES)
 
 
+def _sense(spec: RibSpec, plane: Plane) -> Vector:
+    """The way a web grows."""
+    return plane.z_dir * (1.0 if spec.flip else -1.0)
+
+
 def _build_normal(
     chains: Sequence[_Chain], spec: RibSpec, plane: Plane, body: BodyShape
 ) -> tuple[list[Solid], list[tuple[Face, str | None]]]:
-    sense = plane.z_dir * (1.0 if spec.flip else -1.0)
+    sense = _sense(spec, plane)
     box = box_of(body, [piece.edge for chain in chains for piece in chain.pieces])
     if spec.depth is None:
         ahead = max((c - plane.origin).dot(sense) for c in corners_of(box))
@@ -1197,7 +1438,16 @@ def _build_normal(
     pieces: list[_Pieces] = []
     for slab in slabs:
         cut = cut_slab(slab.solid, [body.wrapped])
-        pieces.append(_Pieces(slab, cut, cut.owned(slab.drawn)))
+        keep = cut.owned(slab.drawn)
+        if not slab.drawn:  # a corner that comes to a point at the line
+            beside = [
+                pieces[web.number]
+                for web in webs
+                if web.touches(mitres[len(pieces) - len(webs)].corner)
+            ]
+            legs = [solid for leg in beside for solid in leg.kept().values()]
+            keep = _carried_on(cut, slab.by_side[0] + slab.by_side[3], legs)
+        pieces.append(_Pieces(slab, cut, keep))
     if not any(part.keep for part in pieces):
         raise RibError("rib_no_room", say.INSIDE)
     for web in webs:
@@ -1237,7 +1487,8 @@ def _build_normal(
         if end.tail == "start":
             ray = Edge.make_line(ray.position_at(1), ray.position_at(0))
         web = pieces[end.owner]
-        strays += [(end.owner, i) for i in _drop_far_side(end, growth, ray, web, probe)]
+        dropped = _drop_far_side(end, growth, ray, web, probe, drafted=spec.draft > 0)
+        strays += [(end.owner, i) for i in dropped]
         grown.append((end, slab, growth))
     strays += _corner_strays(webs, mitres, pieces, probe, spec, plane.z_dir, sense)
     for number in sorted({n for n, _ in strays}):
@@ -1267,6 +1518,8 @@ def _build_normal(
                 raise RibError("rib_misses_body", say.MISSES)
             raise RibError("rib_ends_open", say.PAST)
     for number, part in enumerate(pieces):
+        if part.keep & part.cut.owned(part.slab.folded):
+            raise RibError("rib_draft_too_steep", say.DRAFT_FOLDS)
         for index in sorted(part.keep & part.cut.owned(part.slab.far_floor)):
             piece = webs[number].piece if number < len(webs) else None
             raise _web_leak(piece, part.tops(index), spec, plane, sense, probe)
@@ -1410,10 +1663,34 @@ def build_rib(
                 "follows one line; to build crossing ribs, sketch them from above "
                 "and grow them normal to the sketch.",
             )
-        solids, names = _build_parallel(chains, spec, plane, body)
+        build = _build_parallel
     else:
-        solids, names = _build_normal(chains, spec, plane, body)
+        build = _build_normal
+    try:
+        if spec.at_base and spec.draft and spec.direction == "normal":
+            # A web's lines share one top, so they share one depth.
+            straight = replace(spec, draft=0.0, at_base=False)
+            whole, _ = build(chains, straight, plane, body)
+            sense = _sense(spec, plane)
+            depth = _reach_along(whole, sense) - plane.origin.dot(sense)
+            spec = _at_top(spec, depth)
+        solids, names = build(chains, spec, plane, body)
+    except RibError as exc:
+        if not spec.draft:
+            raise
+        raise _about_draft(exc) from exc
     return RibTool(_united(solids), names)
+
+
+def _about_draft(exc: RibError) -> RibError:
+    """A refusal, saying what the draft may have to do with it."""
+    if exc.code == "rib_opening":
+        return RibError(exc.code, say.DRAFT_OPENING)
+    if exc.code in ("rib_misses_body", "rib_ends_open") and str(exc) != (
+        say.DRAFT_ROUND
+    ):
+        return RibError(exc.code, str(exc) + say.DRAFT_WIDER)
+    return exc
 
 
 def join_rib(

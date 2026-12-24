@@ -11,6 +11,7 @@ RibErrorCode = Literal[
     "rib_opening",
     "rib_too_many_lines",
     "rib_line_contact",
+    "rib_draft_too_steep",
 ]
 
 
@@ -81,4 +82,33 @@ TOO_SHORT = (
 CLOSED = (
     "A rib is grown from open lines, and this sketch has a closed one. Delete a "
     "side of it, or extrude the closed profile instead."
+)
+DRAFT_VANISHES = (
+    "With this draft the rib has no thickness left at its line: it is "
+    "{depth:.4g} mm deep and {base:.4g} mm thick at its base. Use a draft under "
+    "{most:.3g} degrees, a base thicker than {least:.4g} mm, or measure the "
+    "thickness at the top."
+)
+DRAFT_THINS_OUT = (
+    "With this draft the rib thins out to nothing where its line runs on to a "
+    "wall, above the line's highest point. Draw the line all the way to the "
+    "wall, or use a smaller draft or a thicker rib."
+)
+DRAFT_FOLDS = (
+    "With this draft the web's foot is wider than an arc or a short line in its "
+    "sketch has room for, so its inside would fold over itself. Use a smaller "
+    "draft, a thinner web, a larger radius or a longer line."
+)
+DRAFT_OPENING = (
+    "The rib would run out of the body: through a hole or a window, or past the "
+    "edge of what it lands on, since its draft makes it wider toward its foot. "
+    "Use a smaller draft, make the rib thinner, or move the line."
+)
+DRAFT_ROUND = (
+    "A line ends on something the rib's foot is wider than, because of the "
+    "draft, so the rib would run on past it lower down. Use a smaller draft, or "
+    "draw the line past it."
+)
+DRAFT_WIDER = (
+    " The draft makes the rib wider toward its foot, so a smaller draft may help."
 )
