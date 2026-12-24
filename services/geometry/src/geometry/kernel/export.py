@@ -170,7 +170,7 @@ import re
 import tempfile
 import uuid
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -189,7 +189,6 @@ from OCP.gp import gp_Quaternion, gp_Trsf, gp_Vec
 from OCP.IFSelect import IFSelect_ReturnStatus
 from OCP.Interface import Interface_Static
 from OCP.Message import Message, Message_Gravity
-from OCP.Quantity import Quantity_Color, Quantity_TypeOfColor
 from OCP.STEPCAFControl import STEPCAFControl_Controller, STEPCAFControl_Writer
 from OCP.STEPControl import STEPControl_Controller, STEPControl_StepModelType
 from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
@@ -200,13 +199,21 @@ from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS_Compound, TopoDS_Shape
 from OCP.XCAFApp import XCAFApp_Application
 from OCP.XCAFDoc import (
-    XCAFDoc_ColorTool,
-    XCAFDoc_ColorType,
     XCAFDoc_DocumentTool,
     XCAFDoc_ShapeTool,
 )
 from OCP.XSControl import XSControl_WorkSession
 
+from geometry.kernel.colours import (
+    BodyColours,
+    canonical_styles,
+    colour_3mf,
+    colour_glb,
+    colour_part_label,
+    colour_product,
+    separable,
+)
+from geometry.kernel.provenance import explore_faces
 from geometry.kernel.tessellate import ANGULAR_DEFLECTION, tessellate_glb
 from geometry.kernel.twist import check_3mf_twist_budget, mesh_helicoidal_faces
 from geometry.kernel.types import BodyShape
@@ -265,7 +272,7 @@ def export_step_bytes(
     *,
     name: str | None = None,
     solid_names: Sequence[str | None] | None = None,
-    solid_colors: Sequence[str | None] | None = None,
+    colours: BodyColours | None = None,
 ) -> bytes:
     """Export *shape* as a STEP AP214 part 21 file (exact B-rep, mm units).
 
@@ -297,11 +304,10 @@ def export_step_bytes(
     stays ONE ``PRODUCT``. The structure is unchanged, and with no names the
     bytes are too (:func:`_name_solids`).
 
-    *solid_colors* (APPEARANCE) colours each solid the same way, ``#rrggbb``
-    or ``None`` for no colour: the colour lands as a surface
-    ``STYLED_ITEM`` on the solid, which Fusion, SolidWorks and FreeCAD read as
-    the body's appearance (:func:`_colour_solids`). ``None`` colours none, and
-    the bytes are unchanged.
+    *colours* (APPEARANCE) colours each solid and each face that has a colour of
+    its own, as a surface ``STYLED_ITEM`` on it
+    (:func:`~geometry.kernel.colours.colour_part_label`). ``None`` colours none,
+    and the bytes are unchanged.
 
     A welcome consequence: the caller's shape is no longer MUTATED. The old path
     had to borrow ``shape.label`` (build123d reads the name off it) and restore
@@ -313,7 +319,7 @@ def export_step_bytes(
     # (``export_step`` read the name off the shape), kept so this path is inert
     # for every existing caller.
     header_name = (name if name is not None else shape.label) or None
-    doc = _single_body_xde_document(shape, header_name, solid_names, solid_colors)
+    doc = _single_body_xde_document(shape, header_name, solid_names, colours)
     data = _write_step_document(doc, header_name)
     if not data.startswith(STEP_MAGIC):
         raise RuntimeError("STEP export produced a non-part-21 payload")
@@ -527,6 +533,7 @@ def export_3mf_bytes(
     angular_deflection: float,
     *,
     name: str | None = None,
+    colours: BodyColours | None = None,
 ) -> bytes:
     """Export *shape* as a 3MF package (faceted, units DECLARED as millimetres).
 
@@ -540,7 +547,8 @@ def export_3mf_bytes(
     Meshing is ``BRepMesh_IncrementalMesh`` with the same relative-linear /
     angular settings the STL and GLB paths use, so a given deflection pair means
     the same facets in all three files. *name* names the 3MF objects (the label a
-    slicer shows in its object list); ``None`` leaves them unnamed.
+    slicer shows in its object list); ``None`` leaves them unnamed. *colours*
+    become 3MF base materials (:func:`~geometry.kernel.colours.colour_3mf`).
 
     Raises:
         ValueError: if a deflection is not strictly positive (the API layer
@@ -554,6 +562,8 @@ def export_3mf_bytes(
     mesher = Mesher(unit=Unit.MM)
     _add_shape_or_refuse(mesher, shape, linear_deflection, angular_deflection)
     _name_new_meshes(mesher, 0, name)
+    if colours is not None:
+        colour_3mf(mesher, 0, shape, colours, linear_deflection, angular_deflection)
     return _write_3mf(mesher)
 
 
@@ -601,6 +611,8 @@ class AssemblyComponent:
     translation: tuple[float, float, float]
     quaternion: tuple[float, float, float, float]
     twisted: bool = False
+    #: The part's colours (APPEARANCE), the same for every occurrence of it.
+    colours: BodyColours | None = None
 
 
 @dataclass(frozen=True)
@@ -910,7 +922,7 @@ def _single_body_xde_document(
     shape: BodyShape,
     name: str | None,
     solid_names: Sequence[str | None] | None = None,
-    solid_colors: Sequence[str | None] | None = None,
+    colours: BodyColours | None = None,
 ) -> TDocStd_Document:
     """The XDE document a SINGLE-BODY export transfers — ONE shape, no assembly.
 
@@ -932,14 +944,16 @@ def _single_body_xde_document(
     part name reached the file double-encoded (STEPNAME-2). ``None`` sets no name
     at all, leaving OCCT's auto-naming to write ``PRODUCT('SOLID')`` as before.
     """
+    if colours is not None:
+        shape = separable(shape, colours)
     doc, shape_tool = _xde_document(auto_naming=True)
     label = shape_tool.AddShape(shape.wrapped, False)
     if name is not None:
         TDataStd_Name.Set_s(label, _xcaf_name(name))
     if solid_names is not None:
         _name_solids(shape_tool, label, shape, solid_names)
-    if solid_colors is not None:
-        _colour_solids(doc, shape_tool, label, shape, solid_colors)
+    if colours is not None:
+        colour_part_label(doc, shape_tool, label, shape, colours)
     shape_tool.UpdateAssemblies()
     return doc
 
@@ -982,44 +996,6 @@ def _name_solids(
             TDataStd_Name.Set_s(sub, _xcaf_name(_solid_name_text(solid_name)))
 
 
-def _step_colour(color: str) -> Quantity_Color:
-    """``#rrggbb`` (sRGB) as an OCCT colour. OCCT holds colours LINEAR and
-    the STEP writer writes them back as the sRGB values the file convention
-    expects, so the sRGB constructor is the one that round-trips the hex."""
-    value = color.lstrip("#")
-    red, green, blue = (int(value[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
-    return Quantity_Color(red, green, blue, Quantity_TypeOfColor.Quantity_TOC_sRGB)
-
-
-def _colour_solids(
-    doc: TDocStd_Document,
-    shape_tool: XCAFDoc_ShapeTool,
-    label: TDF_Label,
-    shape: BodyShape,
-    colors: Sequence[str | None],
-) -> None:
-    """Colour *shape*'s solids, in ``solids()`` order (APPEARANCE), as a
-    surface colour on each solid's sub-shape label. A lone solid IS the shape,
-    so its colour goes on the shape's own label. A colour list that does not
-    match the solids colours none, never a wrong solid (as
-    :func:`_name_solids`)."""
-    solids = shape.solids()
-    if len(colors) != len(solids):
-        return
-    color_tool: XCAFDoc_ColorTool = XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
-    surface = XCAFDoc_ColorType.XCAFDoc_ColorSurf
-    if len(solids) == 1:
-        if colors[0] is not None:
-            color_tool.SetColor(label, _step_colour(colors[0]), surface)
-        return
-    for solid, color in zip(solids, colors, strict=True):
-        if color is None:
-            continue
-        sub = shape_tool.AddSubShape(label, solid.wrapped)
-        if not sub.IsNull():
-            color_tool.SetColor(sub, _step_colour(color), surface)
-
-
 def _compose(
     items: Sequence[StepAssemblyItem], shared: dict[str, TopoDS_Compound]
 ) -> TopoDS_Compound:
@@ -1048,7 +1024,10 @@ def _compose(
 
 
 def _name_level(
-    label: TDF_Label, items: Sequence[StepAssemblyItem], named: list[TDF_Label]
+    label: TDF_Label,
+    items: Sequence[StepAssemblyItem],
+    named: list[TDF_Label],
+    colour: Callable[[TDF_Label, AssemblyComponent], None],
 ) -> None:
     """Name *label*'s occurrences after *items*, and each product once.
 
@@ -1056,7 +1035,8 @@ def _name_level(
     :func:`_product_name` of its FIRST occurrence (the PRODUCT). A sub-assembly
     product is named and then walked the same way, once: a later occurrence of
     it refers to the label already named. A part is never walked into, so a
-    multi-body part's own level keeps OCCT's labels (STEPDET-1).
+    multi-body part's own level keeps OCCT's labels (STEPDET-1). *colour* is
+    called once per part product, to colour it.
     """
     occurrences = TDF_LabelSequence()
     XCAFDoc_ShapeTool.GetComponents_s(label, occurrences)
@@ -1079,7 +1059,9 @@ def _name_level(
         named.append(product)
         TDataStd_Name.Set_s(product, _xcaf_name(_product_name(item.name)))
         if isinstance(item, SubAssemblyComponent):
-            _name_level(product, item.children, named)
+            _name_level(product, item.children, named, colour)
+        else:
+            colour(product, item)
 
 
 def _assembly_xde_document(
@@ -1102,7 +1084,12 @@ def _assembly_xde_document(
     doc, shape_tool = _xde_document(auto_naming=False)
     root = shape_tool.AddShape(_compose(components, {}), True)
     TDataStd_Name.Set_s(root, _xcaf_name(assembly_name))
-    _name_level(root, components, [])
+
+    def colour(product: TDF_Label, part: AssemblyComponent) -> None:
+        if part.colours is not None:
+            colour_product(doc, shape_tool, product, part.body, part.colours)
+
+    _name_level(root, components, [], colour)
     shape_tool.UpdateAssemblies()
     return doc
 
@@ -1159,7 +1146,7 @@ def _write_step_document(doc: TDocStd_Document, header_name: str | None) -> byte
     buffer = io.BytesIO()
     if writer.WriteStream(buffer) != IFSelect_ReturnStatus.IFSelect_RetDone:
         raise RuntimeError("assembly STEP export failed")
-    return buffer.getvalue()
+    return canonical_styles(buffer.getvalue())
 
 
 def export_step_assembly_bytes(
@@ -1266,6 +1253,15 @@ def export_3mf_assembly_bytes(
             check_3mf_twist_budget(placed, angular_deflection)
         _add_shape_or_refuse(mesher, placed, linear_deflection, angular_deflection)
         _name_new_meshes(mesher, first, component.name)
+        if component.colours is not None:
+            colour_3mf(
+                mesher,
+                first,
+                placed,
+                component.colours,
+                linear_deflection,
+                angular_deflection,
+            )
     return _write_3mf(mesher)
 
 
@@ -1294,4 +1290,14 @@ def export_glb_assembly_bytes(
             for component in components
         ]
     )
-    return export_glb_bytes(compound, linear_deflection)
+    glb = export_glb_bytes(compound, linear_deflection)
+    if all(component.colours is None for component in components):
+        return glb
+    colors: list[str | None] = []
+    for component in components:
+        colours = component.colours
+        if colours is None or not colours.matches(component.body):
+            colors.extend([None] * len(explore_faces(component.body)))
+        else:
+            colors.extend(colours.shown(component.body))
+    return colour_glb(glb, colors)

@@ -421,7 +421,7 @@ def test_an_unnamed_export_takes_the_stored_assembly_name(db_url: str) -> None:
         )
 
     assert response.status_code == 200, response.text
-    [lookup] = documents
+    [lookup] = [r for r in documents if "/assemblies/" in r.url.path]
     assert (lookup.method, lookup.url.path) == ("GET", f"/api/v1/assemblies/{ASSEMBLY}")
     assert PRINCIPAL_HEADER in lookup.headers  # owner-scoped read
     [upstream] = geometry
@@ -448,7 +448,7 @@ def test_a_named_export_does_not_read_the_assembly(db_url: str) -> None:
         )
 
     assert response.status_code == 200, response.text
-    assert documents == []
+    assert [r for r in documents if "/assemblies/" in r.url.path] == []
     assert ExportAssemblyRequest.model_validate_json(geometry[0].content) == request
 
 
@@ -471,3 +471,66 @@ def test_an_unparseable_stored_assembly_keeps_the_id_fallback(db_url: str) -> No
     assert response.status_code == 200, response.text
     [upstream] = geometry
     assert ExportAssemblyRequest.model_validate_json(upstream.content).name is None
+
+
+def _part_row(part_id: str, **colours: Any) -> dict[str, Any]:
+    now = "2026-12-01T00:00:00Z"
+    return {
+        "id": part_id,
+        "owner_id": str(uuid.uuid4()),
+        "name": "Housing",
+        "length_unit": "mm",
+        "materials": None,
+        "tree_version": 3,
+        "eval_state": "never",
+        "last_eval_status": None,
+        "last_eval_at": None,
+        "last_eval_tree_version": None,
+        "created_at": now,
+        "updated_at": now,
+        **colours,
+    }
+
+
+@pytest.mark.parametrize("fmt", ["step", "stl"])
+def test_an_export_carries_the_stored_colours_of_its_parts(
+    db_url: str, fmt: str
+) -> None:
+    """Read once per part, for the caller's own parts; STL holds none, so it
+    reads nothing."""
+    request = _request(fmt).model_copy(update={"name": "Bike"})
+    coloured, foreign = (i.part_key for i in request.instances)
+    face = {
+        "topo_name": f"{uuid.uuid4()}:end",
+        "spot": "0" * 32,
+        "finish": "custom",
+        "color": "#c0392b",
+    }
+    geometry: list[httpx.Request] = []
+    documents: list[httpx.Request] = []
+
+    def stored(request: httpx.Request) -> httpx.Response:
+        documents.append(request)
+        part_id = request.url.path.rsplit("/", 1)[-1]
+        if part_id != coloured.partition("@")[0]:
+            return _no_stored_assembly(request)
+        return httpx.Response(200, json=_part_row(part_id, face_appearances=[face]))
+
+    with make_client(db_url, _passthrough(geometry), documents_handler=stored) as c:
+        bearer = _register(c)
+        body = request.model_dump(mode="json")
+        body["instances"].append({**body["instances"][0], "instance_id": str(ASSEMBLY)})
+        response = c.post("/api/v1/geometry/assembly/export", json=body, headers=bearer)
+
+    assert response.status_code == 200, response.text
+    sent = ExportAssemblyRequest.model_validate_json(geometry[0].content)
+    if fmt == "stl":
+        assert documents == [] and sent.part_appearances == []
+        return
+    assert sorted(r.url.path.rsplit("/", 1)[-1] for r in documents) == sorted(
+        key.partition("@")[0] for key in (coloured, foreign)
+    )
+    assert all(PRINCIPAL_HEADER in r.headers for r in documents)
+    [entry] = sent.part_appearances
+    assert entry.part_key == coloured
+    assert [f.model_dump(mode="json") for f in entry.face_appearances] == [face]

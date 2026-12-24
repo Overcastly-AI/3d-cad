@@ -238,6 +238,36 @@
         "title": "AngularDimensionParams",
         "type": "object"
       },
+      "AppearanceFace": {
+        "description": "Which face an appearance is for.",
+        "properties": {
+          "spot": {
+            "description": "Digest of the face's shape and place when it was coloured, read only when topo_name is null",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Spot",
+            "type": "string"
+          },
+          "topo_name": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The face's persistent name, as geometry reports it; null when it has none that can be used",
+            "title": "Topo Name"
+          }
+        },
+        "required": [
+          "spot"
+        ],
+        "title": "AppearanceFace",
+        "type": "object"
+      },
       "AssemblySolveDiagnosis": {
         "description": "Structured diagnosis, mirroring ``SketchConstraintDiagnosis`` (design \u00a72.4).\n\nRead by field, never a parsed message. ``remaining_dof`` is first-class for\nthe under-constrained case; ``conflicting_mates`` / ``redundant_mates`` name\noffending mates by id for the over/conflict cases.",
         "properties": {
@@ -6597,6 +6627,15 @@
             "description": "The assembly's human-readable document name. Names the exported STEP's ROOT PRODUCT and the download filename; omitted / null falls back to the assembly id. Export-only (see DocumentName): a name must never be an input to the solve.",
             "title": "Name"
           },
+          "part_appearances": {
+            "description": "The colours of the parts (APPEARANCE-ASSEMBLY-MIXED), one entry per part_key, at any depth. Parts left out carry no colour. The gateway fills it in from the stored parts when it is omitted.",
+            "items": {
+              "$ref": "#/components/schemas/PartAppearances"
+            },
+            "maxItems": 500,
+            "title": "Part Appearances",
+            "type": "array"
+          },
           "patterns": {
             "description": "Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.",
             "items": {
@@ -6690,7 +6729,7 @@
             "type": "number"
           },
           "appearances": {
-            "description": "The part's body appearances (APPEARANCE): each colours the STEP solids of the body its id created. A body left out carries no colour. EXPORT-only, like `body_names`: a colour is never an input to geometry.",
+            "description": "The part's body appearances (APPEARANCE): each colours the body its id created. EXPORT-only: a colour is never an input to geometry.",
             "items": {
               "$ref": "#/components/schemas/BodyAppearance"
             },
@@ -6705,6 +6744,15 @@
             },
             "maxItems": 1500,
             "title": "Body Names",
+            "type": "array"
+          },
+          "face_appearances": {
+            "description": "The part's face appearances (APPEARANCE-PER-FACE): each overrides the colour of the body it is on. Never an input to geometry.",
+            "items": {
+              "$ref": "#/components/schemas/FaceAppearance"
+            },
+            "maxItems": 2000,
+            "title": "Face Appearances",
             "type": "array"
           },
           "features": {
@@ -6964,6 +7012,56 @@
           "operation"
         ],
         "title": "ExtrudeParamsV1",
+        "type": "object"
+      },
+      "FaceAppearance": {
+        "description": "One face's appearance. It overrides its body's.",
+        "properties": {
+          "color": {
+            "description": "The face's sRGB colour, '#rrggbb'",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "finish": {
+            "description": "The named finish (how the face is shaded), or 'custom'",
+            "enum": [
+              "plastic",
+              "aluminium",
+              "steel",
+              "rubber",
+              "custom"
+            ],
+            "title": "Finish",
+            "type": "string"
+          },
+          "spot": {
+            "description": "Digest of the face's shape and place when it was coloured, read only when topo_name is null",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Spot",
+            "type": "string"
+          },
+          "topo_name": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The face's persistent name, as geometry reports it; null when it has none that can be used",
+            "title": "Topo Name"
+          }
+        },
+        "required": [
+          "spot",
+          "finish",
+          "color"
+        ],
+        "title": "FaceAppearance",
         "type": "object"
       },
       "FaceSelector": {
@@ -10916,6 +11014,39 @@
         "title": "ParallelConstraint",
         "type": "object"
       },
+      "PartAppearances": {
+        "additionalProperties": false,
+        "description": "One part's colours in an assembly export, for every occurrence of it.",
+        "properties": {
+          "appearances": {
+            "items": {
+              "$ref": "#/components/schemas/BodyAppearance"
+            },
+            "maxItems": 1500,
+            "title": "Appearances",
+            "type": "array"
+          },
+          "face_appearances": {
+            "items": {
+              "$ref": "#/components/schemas/FaceAppearance"
+            },
+            "maxItems": 2000,
+            "title": "Face Appearances",
+            "type": "array"
+          },
+          "part_key": {
+            "description": "The ``part_key`` of the occurrences it colours",
+            "minLength": 1,
+            "title": "Part Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part_key"
+        ],
+        "title": "PartAppearances",
+        "type": "object"
+      },
       "PathSketchCurve": {
         "description": "``kind: \"sketch_curve\"``: one curve entity of an EARLIER sketch.\n\n``sketch`` may also name a 3D sketch (:mod:`loft_wire.sketch_3d`), whose\nlines are already in model space; ``entity`` is then a line id.\n\n``sketch`` materialises into ``feature_dependencies`` like an extrude's\nprofile; ``entity`` is the sketch-local id of a line, arc, circle or spline\n(a construction curve counts: it is what a skeleton is drawn in). The curve\nis read from the SOLVED sketch on every rebuild, so re-dimensioning the\nskeleton moves every pipe on it.",
         "properties": {
@@ -12374,6 +12505,134 @@
           }
         },
         "title": "ReferenceTolerance",
+        "type": "object"
+      },
+      "ResolveAppearancesRequest": {
+        "description": "A feature tree, and the appearances to place on the body it makes.",
+        "properties": {
+          "appearances": {
+            "items": {
+              "$ref": "#/components/schemas/BodyAppearance"
+            },
+            "maxItems": 1500,
+            "title": "Appearances",
+            "type": "array"
+          },
+          "face_appearances": {
+            "items": {
+              "$ref": "#/components/schemas/FaceAppearance"
+            },
+            "maxItems": 2000,
+            "title": "Face Appearances",
+            "type": "array"
+          },
+          "tree": {
+            "$ref": "#/components/schemas/EvaluateTreeRequest"
+          },
+          "with_faces": {
+            "default": false,
+            "description": "Also return the reference to store for each face (the Appearance panel asks for it, to colour a picked face)",
+            "title": "With Faces",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tree"
+        ],
+        "title": "ResolveAppearancesRequest",
+        "type": "object"
+      },
+      "ResolvedAppearances": {
+        "description": "The colour of every face of a part, for one mesh of it.",
+        "properties": {
+          "entries": {
+            "description": "One per ``face_appearances`` entry sent, in order",
+            "items": {
+              "$ref": "#/components/schemas/ResolvedFaceAppearance"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "face_colors": {
+            "description": "Per face, its colour as an index into ``palette`` (null: the default grey). Empty when nothing is coloured",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Face Colors",
+            "type": "array"
+          },
+          "faces": {
+            "description": "Per face, the reference to store for it (only when ``with_faces`` was sent)",
+            "items": {
+              "$ref": "#/components/schemas/AppearanceFace"
+            },
+            "title": "Faces",
+            "type": "array"
+          },
+          "mesh_glb_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mesh these face ordinals belong to; draw them on no other",
+            "title": "Mesh Glb Id"
+          },
+          "palette": {
+            "description": "The colours in use",
+            "items": {
+              "pattern": "^#[0-9a-fA-F]{6}$",
+              "type": "string"
+            },
+            "title": "Palette",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mesh_glb_id",
+          "palette",
+          "face_colors",
+          "entries"
+        ],
+        "title": "ResolvedAppearances",
+        "type": "object"
+      },
+      "ResolvedFaceAppearance": {
+        "description": "What one stored face appearance colours now.",
+        "properties": {
+          "faces": {
+            "description": "The faces it stands for, by the mesh's face ordinal",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Faces",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "shown",
+              "gone",
+              "merged",
+              "ambiguous"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "ResolvedFaceAppearance",
         "type": "object"
       },
       "Revision": {
@@ -17416,6 +17675,49 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/appearance": {
+      "post": {
+        "description": "The colour of every face of an evaluated feature tree's mesh.\n\nStateless: places the stored body and face appearances on the body\n``request.tree`` makes, by the persistent names faces are stored under, and\nsays for each face entry whether it still colours a face. A colour is no\ninput to the tree, so this re-evaluates nothing an ``/evaluate`` of the same\ntree has built. A tree that makes no body is a 422 ``tree_appearance_failed``.",
+        "operationId": "appearance_api_v1_appearance_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveAppearancesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedAppearances"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Appearance",
+        "tags": [
+          "geometry",
+          "geometry"
+        ]
+      }
+    },
     "/api/v1/assembly/evaluate": {
       "post": {
         "description": "Evaluate an assembly to solved placements + shared meshes (design \u00a74).\n\nStateless (CLAUDE.md): documents sends the assembly graph \u2014 each instance's\npart feature list + authored placement + the ordered mates \u2014 and geometry is\nthe sole evaluator. Each UNIQUE part is evaluated + tessellated ONCE\n(content-addressed; two instances of a part share one mesh), the mate solver\nproduces a solved world :class:`Placement` per instance, and the response\ncarries per-instance ``{shared mesh id, solved placement}`` + an analytic\ncombined mass-property roll-up. The SOLVED transform is applied at RENDER\ntime (per-instance transform over the shared mesh), never baked into the GLB.\n\nA bad part / mate / solve is a **200 with a typed per-entry error or a\nnon-``well_constrained`` status** (mirroring ``/evaluate``'s strict-prefix\nposture, \u00a74.3); the py-kit envelope stays reserved for transport/validation\nfailures of this call itself.",

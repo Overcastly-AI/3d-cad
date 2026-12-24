@@ -1,6 +1,32 @@
 // GENERATED — do not edit; run `just gen`.
 // Types for the geometry service (source contract: packages/contracts/geometry.openapi.json).
 export interface paths {
+    "/api/v1/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appearance
+         * @description The colour of every face of an evaluated feature tree's mesh.
+         *
+         *     Stateless: places the stored body and face appearances on the body
+         *     ``request.tree`` makes, by the persistent names faces are stored under, and
+         *     says for each face entry whether it still colours a face. A colour is no
+         *     input to the tree, so this re-evaluates nothing an ``/evaluate`` of the same
+         *     tree has built. A tree that makes no body is a 422 ``tree_appearance_failed``.
+         */
+        post: operations["appearance_api_v1_appearance_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assembly/evaluate": {
         parameters: {
             query?: never;
@@ -1282,6 +1308,22 @@ export interface components {
              * @enum {string}
              */
             type: "angular";
+        };
+        /**
+         * AppearanceFace
+         * @description Which face an appearance is for.
+         */
+        AppearanceFace: {
+            /**
+             * Spot
+             * @description Digest of the face's shape and place when it was coloured, read only when topo_name is null
+             */
+            spot: string;
+            /**
+             * Topo Name
+             * @description The face's persistent name, as geometry reports it; null when it has none that can be used
+             */
+            topo_name?: string | null;
         };
         /**
          * AssemblySolveDiagnosis
@@ -5435,6 +5477,11 @@ export interface components {
              */
             name?: string | null;
             /**
+             * Part Appearances
+             * @description The colours of the parts (APPEARANCE-ASSEMBLY-MIXED), one entry per part_key, at any depth. Parts left out carry no colour. The gateway fills it in from the stored parts when it is omitted.
+             */
+            part_appearances?: components["schemas"]["PartAppearances"][];
+            /**
              * Patterns
              * @description Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.
              */
@@ -5516,7 +5563,7 @@ export interface components {
             angular_deflection: number;
             /**
              * Appearances
-             * @description The part's body appearances (APPEARANCE): each colours the STEP solids of the body its id created. A body left out carries no colour. EXPORT-only, like `body_names`: a colour is never an input to geometry.
+             * @description The part's body appearances (APPEARANCE): each colours the body its id created. EXPORT-only: a colour is never an input to geometry.
              */
             appearances?: components["schemas"]["BodyAppearance"][];
             /**
@@ -5524,6 +5571,11 @@ export interface components {
              * @description The part's named bodies (BODY-NAMES): each names the STEP solids of the body its id created. A body left out keeps no name of its own. EXPORT-only, like `name`: a name is never an input to geometry.
              */
             body_names?: components["schemas"]["BodyName"][];
+            /**
+             * Face Appearances
+             * @description The part's face appearances (APPEARANCE-PER-FACE): each overrides the colour of the body it is on. Never an input to geometry.
+             */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
             /**
              * Features
              * @description Ordered prefix (rollback already applied), bounded by MAX_TREE_FEATURES (work bound, audit G2)
@@ -5657,6 +5709,33 @@ export interface components {
             twist_angle_deg?: number | null;
             /** @description DEPRECATED with `twist_angle_deg` (read-only legacy). Where the twist axis pierces the sketch plane, in the profile sketch's own (x, y) mm; the axis runs parallel to the extrusion direction. None is the sketch origin; dropped when there is no twist. */
             twist_center?: components["schemas"]["Point2D"] | null;
+        };
+        /**
+         * FaceAppearance
+         * @description One face's appearance. It overrides its body's.
+         */
+        FaceAppearance: {
+            /**
+             * Color
+             * @description The face's sRGB colour, '#rrggbb'
+             */
+            color: string;
+            /**
+             * Finish
+             * @description The named finish (how the face is shaded), or 'custom'
+             * @enum {string}
+             */
+            finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Spot
+             * @description Digest of the face's shape and place when it was coloured, read only when topo_name is null
+             */
+            spot: string;
+            /**
+             * Topo Name
+             * @description The face's persistent name, as geometry reports it; null when it has none that can be used
+             */
+            topo_name?: string | null;
         };
         /**
          * FaceSelector
@@ -8269,6 +8348,21 @@ export interface components {
             kind: "parallel";
         };
         /**
+         * PartAppearances
+         * @description One part's colours in an assembly export, for every occurrence of it.
+         */
+        PartAppearances: {
+            /** Appearances */
+            appearances?: components["schemas"]["BodyAppearance"][];
+            /** Face Appearances */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
+            /**
+             * Part Key
+             * @description The ``part_key`` of the occurrences it colours
+             */
+            part_key: string;
+        };
+        /**
          * PathSketchCurve
          * @description ``kind: "sketch_curve"``: one curve entity of an EARLIER sketch.
          *
@@ -9196,6 +9290,70 @@ export interface components {
              * @enum {string}
              */
             type: "reference";
+        };
+        /**
+         * ResolveAppearancesRequest
+         * @description A feature tree, and the appearances to place on the body it makes.
+         */
+        ResolveAppearancesRequest: {
+            /** Appearances */
+            appearances?: components["schemas"]["BodyAppearance"][];
+            /** Face Appearances */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
+            tree: components["schemas"]["EvaluateTreeRequest"];
+            /**
+             * With Faces
+             * @description Also return the reference to store for each face (the Appearance panel asks for it, to colour a picked face)
+             * @default false
+             */
+            with_faces: boolean;
+        };
+        /**
+         * ResolvedAppearances
+         * @description The colour of every face of a part, for one mesh of it.
+         */
+        ResolvedAppearances: {
+            /**
+             * Entries
+             * @description One per ``face_appearances`` entry sent, in order
+             */
+            entries: components["schemas"]["ResolvedFaceAppearance"][];
+            /**
+             * Face Colors
+             * @description Per face, its colour as an index into ``palette`` (null: the default grey). Empty when nothing is coloured
+             */
+            face_colors: (number | null)[];
+            /**
+             * Faces
+             * @description Per face, the reference to store for it (only when ``with_faces`` was sent)
+             */
+            faces?: components["schemas"]["AppearanceFace"][];
+            /**
+             * Mesh Glb Id
+             * @description The mesh these face ordinals belong to; draw them on no other
+             */
+            mesh_glb_id: string | null;
+            /**
+             * Palette
+             * @description The colours in use
+             */
+            palette: string[];
+        };
+        /**
+         * ResolvedFaceAppearance
+         * @description What one stored face appearance colours now.
+         */
+        ResolvedFaceAppearance: {
+            /**
+             * Faces
+             * @description The faces it stands for, by the mesh's face ordinal
+             */
+            faces?: number[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "shown" | "gone" | "merged" | "ambiguous";
         };
         /**
          * Revision
@@ -12341,6 +12499,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    appearance_api_v1_appearance_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveAppearancesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolvedAppearances"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     evaluate_assembly_route_api_v1_assembly_evaluate_post: {
         parameters: {
             query?: never;

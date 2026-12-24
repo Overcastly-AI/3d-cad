@@ -697,6 +697,16 @@ POST_FOLDERS_FOLDER_ID_MOVE: Final = Operation(
     required_query=(),
 )
 
+POST_GEOMETRY_APPEARANCE: Final = Operation(
+    operation_id="appearance_api_v1_geometry_appearance_post",
+    method="POST",
+    path="/api/v1/geometry/appearance",
+    request_model="ResolveAppearancesRequest",
+    response_model="ResolvedAppearances",
+    path_params=(),
+    required_query=(),
+)
+
 POST_GEOMETRY_ASSEMBLY_EVALUATE: Final = Operation(
     operation_id="assembly_evaluate_api_v1_geometry_assembly_evaluate_post",
     method="POST",
@@ -1380,6 +1390,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "delete_folder_api_v1_folders__folder_id__delete": DELETE_FOLDERS_FOLDER_ID,
         "rename_folder_api_v1_folders__folder_id__patch": PATCH_FOLDERS_FOLDER_ID,
         "move_folder_api_v1_folders__folder_id__move_post": POST_FOLDERS_FOLDER_ID_MOVE,
+        "appearance_api_v1_geometry_appearance_post": POST_GEOMETRY_APPEARANCE,
         "assembly_evaluate_api_v1_geometry_assembly_evaluate_post": POST_GEOMETRY_ASSEMBLY_EVALUATE,
         "assembly_export_api_v1_geometry_assembly_export_post": POST_GEOMETRY_ASSEMBLY_EXPORT,
         "assembly_interference_api_v1_geometry_assembly_interference_post": POST_GEOMETRY_ASSEMBLY_INTERFERENCE,

@@ -5367,6 +5367,56 @@
         "title": "ExtrudeParamsV1",
         "type": "object"
       },
+      "FaceAppearance": {
+        "description": "One face's appearance. It overrides its body's.",
+        "properties": {
+          "color": {
+            "description": "The face's sRGB colour, '#rrggbb'",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Color",
+            "type": "string"
+          },
+          "finish": {
+            "description": "The named finish (how the face is shaded), or 'custom'",
+            "enum": [
+              "plastic",
+              "aluminium",
+              "steel",
+              "rubber",
+              "custom"
+            ],
+            "title": "Finish",
+            "type": "string"
+          },
+          "spot": {
+            "description": "Digest of the face's shape and place when it was coloured, read only when topo_name is null",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Spot",
+            "type": "string"
+          },
+          "topo_name": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The face's persistent name, as geometry reports it; null when it has none that can be used",
+            "title": "Topo Name"
+          }
+        },
+        "required": [
+          "spot",
+          "finish",
+          "color"
+        ],
+        "title": "FaceAppearance",
+        "type": "object"
+      },
       "FaceSelector": {
         "description": "The faces to REMOVE (leave open) in a shell, named by stage-1 signatures.\n\nEach ref is a :class:`SubshapeRef` \u2014 the SAME planar-face signature the\n``on_face`` datum uses (topo-naming \u00a74), resolved against the current body\nnearest-within-tolerance, exactly one or an honest error. The face\nsignatures the geometry service resolves are the ones a pick UI echoes\nstraight from ``/overlay`` (the sketch-on-face pick set).\n\nDESIGN DECISION (v1, docs/GEOMETRY-QA.md 2026-07-13): an EMPTY ``refs`` list\nis a valid, meaningful selection \u2014 a **fully-enclosed hollow** (the standard\n\"hollow but sealed\" case: a closed shell with a uniform-thickness cavity and\nNO opening). A non-empty list opens exactly those faces. So \u2014 unlike the\npicked-EDGE selector, whose empty list is a request-validation 422 (an empty\nfillet is a silent no-op) \u2014 an empty picked-FACE list is a real operation and\ncarries no ``min_length``. Duplicate refs that resolve to the same face\ncollapse to one (idempotent) at resolution.",
         "properties": {
@@ -9892,6 +9942,15 @@
             "title": "Body Names",
             "type": "array"
           },
+          "face_appearances": {
+            "description": "The part's face appearances (APPEARANCE-PER-FACE): each overrides the colour of the body it is on. Never an input to geometry.",
+            "items": {
+              "$ref": "#/components/schemas/FaceAppearance"
+            },
+            "maxItems": 2000,
+            "title": "Face Appearances",
+            "type": "array"
+          },
           "features": {
             "items": {
               "$ref": "#/components/schemas/LoftTreeFeature"
@@ -11996,6 +12055,14 @@
             "title": "Eval State",
             "type": "string"
           },
+          "face_appearances": {
+            "description": "The coloured faces (APPEARANCE-PER-FACE), each overriding its body's appearance. Empty when no face has its own. An entry whose face is gone colours nothing and stays stored.",
+            "items": {
+              "$ref": "#/components/schemas/FaceAppearance"
+            },
+            "title": "Face Appearances",
+            "type": "array"
+          },
           "folder_id": {
             "anyOf": [
               {
@@ -12150,6 +12217,22 @@
             "minimum": 0.0,
             "title": "Expected Tree Version",
             "type": "integer"
+          },
+          "face_appearances": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FaceAppearance"
+                },
+                "maxItems": 2000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replace the part's WHOLE set of face appearances (APPEARANCE-PER-FACE): one finish and colour per face, which overrides its body's. Omitted/null leaves them untouched; an empty list clears them. Display metadata only, like `appearances`.",
+            "title": "Face Appearances"
           },
           "length_unit": {
             "anyOf": [

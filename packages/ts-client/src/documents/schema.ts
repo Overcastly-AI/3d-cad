@@ -5266,6 +5266,33 @@ export interface components {
             twist_center?: components["schemas"]["Point2D"] | null;
         };
         /**
+         * FaceAppearance
+         * @description One face's appearance. It overrides its body's.
+         */
+        FaceAppearance: {
+            /**
+             * Color
+             * @description The face's sRGB colour, '#rrggbb'
+             */
+            color: string;
+            /**
+             * Finish
+             * @description The named finish (how the face is shaded), or 'custom'
+             * @enum {string}
+             */
+            finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Spot
+             * @description Digest of the face's shape and place when it was coloured, read only when topo_name is null
+             */
+            spot: string;
+            /**
+             * Topo Name
+             * @description The face's persistent name, as geometry reports it; null when it has none that can be used
+             */
+            topo_name?: string | null;
+        };
+        /**
          * FaceSelector
          * @description The faces to REMOVE (leave open) in a shell, named by stage-1 signatures.
          *
@@ -7848,6 +7875,11 @@ export interface components {
             appearances?: components["schemas"]["BodyAppearance"][];
             /** Body Names */
             body_names?: components["schemas"]["BodyName"][];
+            /**
+             * Face Appearances
+             * @description The part's face appearances (APPEARANCE-PER-FACE): each overrides the colour of the body it is on. Never an input to geometry.
+             */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
             /** Features */
             features: components["schemas"]["LoftTreeFeature"][];
             /**
@@ -9083,6 +9115,11 @@ export interface components {
              */
             eval_state: "never" | "ok" | "failed" | "stale";
             /**
+             * Face Appearances
+             * @description The coloured faces (APPEARANCE-PER-FACE), each overriding its body's appearance. Empty when no face has its own. An entry whose face is gone colours nothing and stays stored.
+             */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
+            /**
              * Folder Id
              * @description The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value — see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.
              */
@@ -9162,6 +9199,11 @@ export interface components {
              * @description Optimistic-concurrency guard: the tree_version the client last saw; a stale value is rejected 422 (feature-tree.md §1.2)
              */
             expected_tree_version: number;
+            /**
+             * Face Appearances
+             * @description Replace the part's WHOLE set of face appearances (APPEARANCE-PER-FACE): one finish and colour per face, which overrides its body's. Omitted/null leaves them untouched; an empty list clears them. Display metadata only, like `appearances`.
+             */
+            face_appearances?: components["schemas"]["FaceAppearance"][] | null;
             /**
              * Length Unit
              * @description New document display unit (metadata only)

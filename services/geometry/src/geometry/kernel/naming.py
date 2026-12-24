@@ -84,6 +84,7 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.clean_history import MergedFaces
+from geometry.kernel.face_lineage import face_spot
 from geometry.kernel.provenance import SurfaceKey, explore_faces, surface_key
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
@@ -168,6 +169,10 @@ class _Entry:
     #: The OTHER names this face answers to: the faces a ``clean`` merged into
     #: it (:func:`_merge_entries`). Empty whenever ``name`` is ``None``.
     aliases: frozenset[str] = frozenset()
+    #: Every name the face, or the face it was cut from, has held so far
+    #: (:mod:`geometry.kernel.face_lineage`). Never read by a name rule: a
+    #: reference resolves by ``name`` and ``aliases`` alone.
+    past: frozenset[str] = frozenset()
 
 
 class FaceName(str):
@@ -213,6 +218,7 @@ def _entry(
         _geom_of(face) if key is None else None,
         (name if base is None else base) if name is not None else None,
         aliases if name is not None else frozenset(),
+        frozenset() if name is None else frozenset((name,)),
     )
 
 
@@ -275,6 +281,11 @@ class BodyNames:
         entry = self._lookup(face.wrapped)
         return None if entry is None else _held(entry)
 
+    def lineage_of(self, face: TopoDS_Shape) -> tuple[str | None, frozenset[str]]:
+        """The name of *face* (aliases included) and its :attr:`_Entry.past`."""
+        entry = self._lookup(face)
+        return (None, frozenset()) if entry is None else (_held(entry), entry.past)
+
     def face_names(self, body: BodyShape) -> list[str | None]:
         """Names aligned with ``body.faces()`` (the enumeration every resolver
         and the selection overlay walk); a merged face's is a
@@ -312,9 +323,7 @@ class BodyNames:
             entry = self._lookup(face)
             if entry is not None:
                 geom = None if entry.key is not None else _geom_of(twin)
-                entries.append(
-                    _Entry(twin, entry.name, entry.key, geom, entry.base, entry.aliases)
-                )
+                entries.append(replace(entry, face=twin, geom=geom))
         copies = None if self.copies is None else self.copies.fork(original, copy)
         return BodyNames(entries, copies)
 
@@ -372,7 +381,7 @@ def carry_names(
     into :attr:`BodyNames.copies`, carried by the same rules and never consulted
     here, so the names above are exactly what they are without it.
     """
-    names = _carry(body, sources, BodyNames.of_pairs(generated), merged)
+    names = _carry(body, sources, BodyNames.of_pairs(generated), merged, lineage=True)
     copies = [source.copies for source in sources if source.copies is not None]
     if copies or copied:
         names.copies = _carry(body, copies, BodyNames.of_pairs(copied), merged)
@@ -384,8 +393,11 @@ def _carry(
     sources: Sequence[BodyNames],
     hook: BodyNames,
     merged: Sequence[MergedFaces] = (),
+    *,
+    lineage: bool = False,
 ) -> BodyNames:
-    """The rules of :func:`carry_names`, for one set of names."""
+    """The rules of :func:`carry_names`, for one set of names. With *lineage*,
+    each face's past is brought up to date too (:func:`_note_past`)."""
     olds = [*sources, *_merge_entries(merged, sources, hook)]
     holders = (*olds, hook)
     entries: list[_Entry] = []
@@ -394,11 +406,60 @@ def _carry(
         hits = [entry for src in holders if (entry := src._lookup(face)) is not None]  # pyright: ignore[reportPrivateUsage]
         if hits:
             name, base, aliases = _settle(hits)
-            entries.append(_Entry(face, name, hits[0].key, hits[0].geom, base, aliases))
+            past = frozenset[str]().union(*(entry.past for entry in hits))
+            entries.append(
+                _Entry(face, name, hits[0].key, hits[0].geom, base, aliases, past)
+            )
         else:
             entries.append(_by_surface(face, olds, hook)[0])
         certain.append(bool(hits))
-    return BodyNames(_qualify_splits(body, entries, certain))
+    named = _qualify_splits(body, entries, certain)
+    return BodyNames(_note_past(entries, named) if lineage else named)
+
+
+def _note_past(before: list[_Entry], named: list[_Entry]) -> list[_Entry]:
+    """*named* with each face's past including the names it has now: its base
+    (*before* the splits were qualified, so a piece left unnamed still knows the
+    face it was cut from) and its own. A face none of whose past is its own gets
+    its spot (:func:`~geometry.kernel.face_lineage.face_spot`) as one."""
+    out: list[_Entry] = []
+    for old, entry in zip(before, named, strict=True):
+        now = {name for name in (old.base, entry.name) if name is not None}
+        if not now <= entry.past:
+            entry = replace(entry, past=entry.past | now)
+        out.append(entry)
+    held = Counter(name for entry in out for name in entry.past)
+    spots = {
+        index: f"~{face_spot(entry.face)}"
+        for index, entry in enumerate(out)
+        if entry.name is None and not any(held[name] == 1 for name in entry.past)
+    }
+    twins = Counter(spots.values())
+    for index, spot in spots.items():
+        if twins[spot] == 1 and spot not in held:
+            out[index] = replace(out[index], past=out[index].past | {spot})
+    return out
+
+
+def _unnamed_past(face: TopoDS_Shape, claimants: Sequence[_Entry]) -> frozenset[str]:
+    """The past of an unnamed *face* on the surface of the *claimants*: that of
+    the one it was cut from, else what the ones it touches all share. Nothing
+    when it lies clear of them (new material)."""
+    if not any(entry.past for entry in claimants):
+        return frozenset()
+    near = [entry for entry in claimants if _near_any(face, [entry.face])]
+    if len({entry.past for entry in near}) > 1:
+        # Told apart by position in the list: they may have no names.
+        told = [replace(entry, name=str(i)) for i, entry in enumerate(near)]
+        inside = _containing(face, told)
+        if inside is not None:
+            return inside.past
+    return _shared_past(near)
+
+
+def _shared_past(entries: Sequence[_Entry]) -> frozenset[str]:
+    pasts = [entry.past for entry in entries]
+    return frozenset.intersection(*pasts) if pasts else frozenset()
 
 
 def _by_surface(
@@ -414,6 +475,7 @@ def _by_surface(
     name, base, aliases = _settle(ours or theirs)
     from_source = bool(ours)
     claimants = [*ours, *theirs]
+    region: _Entry | None = None
     if len({entry.name for entry in claimants}) > 1:
         region = _containing(face, claimants)
         if region is not None:
@@ -427,7 +489,12 @@ def _by_surface(
         name = base = None
     if name is None:
         aliases = frozenset[str]()
-    return _Entry(face, name, key, geom, base, aliases), from_source
+        past = _unnamed_past(face, claimants)
+    elif region is not None:
+        past = region.past
+    else:
+        past = _shared_past([e for e in claimants if e.base == base])
+    return _Entry(face, name, key, geom, base, aliases, past), from_source
 
 
 def _merge_entries(
@@ -450,8 +517,10 @@ def _merge_entries(
         olds: set[str] = set()
         news: set[str] = set()
         every: set[str] = set()
+        parts: list[_Entry] = []
         for member in members:
             entry, from_source = _by_surface(member.wrapped, [*sources, *out], hook)
+            parts.append(entry)
             if entry.name is None or entry.base is None:
                 continue
             (olds if from_source else news).add(entry.base)
@@ -459,7 +528,10 @@ def _merge_entries(
         pool = olds or news
         name = next(iter(pool)) if len(pool) == 1 else None
         aliases = frozenset(every - {name}) if name is not None else frozenset[str]()
-        out.append(BodyNames([_entry(face.wrapped, name, aliases=aliases)]))
+        made = _entry(face.wrapped, name, aliases=aliases)
+        # The past of the face that gave the name; unnamed, what all share.
+        same = [e for e in parts if name is None or e.base == name]
+        out.append(BodyNames([replace(made, past=_shared_past(same))]))
     return out
 
 

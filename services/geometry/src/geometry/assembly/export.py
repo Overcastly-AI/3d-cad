@@ -41,6 +41,7 @@ zero-solid file or a 500 — mirroring the tree-export no-body posture (§4.3).
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass, field
 
 from loft_wire.assemblies import (
     EvaluateAssemblyRequest,
@@ -52,6 +53,7 @@ from loft_wire.omitted_occurrences import (
     OmittedOccurrences,
 )
 
+from geometry.appearance import place
 from geometry.assembly.evaluate import (
     Occurrence,
     PlacedInstance,
@@ -71,6 +73,8 @@ from geometry.kernel import (
     export_step_assembly_bytes,
     export_stl_assembly_bytes,
 )
+from geometry.kernel.colours import BodyColours, separable
+from geometry.kernel.types import BodyShape
 
 
 class AssemblyExportError(Exception):
@@ -84,6 +88,26 @@ class AssemblyExportError(Exception):
     def __init__(self, message: str, *, code: str = "assembly_export_no_body") -> None:
         super().__init__(message)
         self.code = code
+
+
+@dataclass
+class _Parts:
+    """What the writers need to know per part, by its (source) ``part_key``."""
+
+    twisted: set[str]
+    colours: dict[str, BodyColours]
+    _separate: dict[str, BodyShape] = field(default_factory=dict[str, BodyShape])
+
+    def body(self, part_key: str, body: BodyShape) -> BodyShape:
+        """*body*, or where its colours need one a copy whose solids are apart
+        (:func:`~geometry.kernel.colours.separable`): ONE per part, so every
+        occurrence still shares a product."""
+        colours = self.colours.get(source_part_key(part_key))
+        if colours is None:
+            return body
+        if part_key not in self._separate:
+            self._separate[part_key] = separable(body, colours)
+        return self._separate[part_key]
 
 
 def _pose_fields(
@@ -108,7 +132,7 @@ def _sub_assembly_item(
     members: list[Occurrence],
     solved: SolvedAssembly,
     request: EvaluateAssemblyRequest,
-    twisted_parts: set[str],
+    parts: _Parts,
 ) -> SubAssemblyComponent | None:
     """One sub-assembly occurrence of *request* (an instance, or a pattern copy
     or mirror twin of one), with its own level rebuilt from that
@@ -139,7 +163,7 @@ def _sub_assembly_item(
         frame = Pose.from_placement(first.placement).compose(first.offset.inverse())
         placement = frame.to_placement()
     assert inst.sub_assembly is not None
-    children = _step_items(solved.subs[inst.part_key], inst.sub_assembly, twisted_parts)
+    children = _step_items(solved.subs[inst.part_key], inst.sub_assembly, parts)
     if not children:
         return None
     translation, quaternion = _pose_fields(placement)
@@ -155,7 +179,7 @@ def _sub_assembly_item(
 def _step_items(
     solved: SolvedAssembly,
     request: EvaluateAssemblyRequest,
-    twisted_parts: set[str],
+    parts: _Parts,
 ) -> list[StepAssemblyItem]:
     """*request*'s level of the STEP product tree, in occurrence order
     (BIKE2-STEP-FLAT).
@@ -174,7 +198,7 @@ def _step_items(
     for group_id, members in groups.items():
         first = members[0]
         if first.path:
-            sub = _sub_assembly_item(group_id, members, solved, request, twisted_parts)
+            sub = _sub_assembly_item(group_id, members, solved, request, parts)
             if sub is not None:
                 items.append(sub)
             continue
@@ -184,16 +208,17 @@ def _step_items(
         items.append(
             AssemblyComponent(
                 name=first.name if first.name is not None else str(group_id),
-                body=first.body,
+                body=parts.body(first.part_key, first.body),
                 translation=translation,
                 quaternion=quaternion,
-                twisted=source_part_key(first.part_key) in twisted_parts,
+                twisted=source_part_key(first.part_key) in parts.twisted,
+                colours=parts.colours.get(source_part_key(first.part_key)),
             )
         )
     return items
 
 
-def _component(placed: PlacedInstance, twisted_parts: set[str]) -> AssemblyComponent:
+def _component(placed: PlacedInstance, parts: _Parts) -> AssemblyComponent:
     """A solved instance as a kernel :class:`AssemblyComponent` (name + world pose).
 
     The instance's HUMAN-READABLE name (``PlacedInstance.name``) names the STEP
@@ -216,7 +241,8 @@ def _component(placed: PlacedInstance, twisted_parts: set[str]) -> AssemblyCompo
             float(pose.q[2]),
             float(pose.q[3]),
         ),
-        twisted=source_part_key(placed.part_key) in twisted_parts,
+        twisted=source_part_key(placed.part_key) in parts.twisted,
+        colours=parts.colours.get(source_part_key(placed.part_key)),
     )
 
 
@@ -258,19 +284,42 @@ def export_assembly_reporting(
         for instance in iter_part_instances(request.instances)
         if features_have_twist(instance.features)
     }
-    return _write(request, solved, twisted_parts), solved.omitted()
+    parts = _Parts(twisted=twisted_parts, colours=_part_colours(request, solved))
+    return _write(request, solved, parts), solved.omitted()
+
+
+def _part_colours(
+    request: ExportAssemblyRequest, solved: SolvedAssembly
+) -> dict[str, BodyColours]:
+    """The colours of each part *request* carries appearances for, at any depth
+    (APPEARANCE-ASSEMBLY-MIXED), placed once per part however often it is used."""
+    out: dict[str, BodyColours] = {}
+    levels = [solved, *solved.subs.values()]
+    for entry in request.part_appearances:
+        part = next(
+            (lv.parts[entry.part_key] for lv in levels if entry.part_key in lv.parts),
+            None,
+        )
+        if part is None or part.evaluation is None or part.evaluation.body is None:
+            continue
+        colours = place(
+            part.evaluation, entry.appearances, entry.face_appearances
+        ).colours()
+        if colours is not None:
+            out[entry.part_key] = colours
+    return out
 
 
 def _write(
-    request: ExportAssemblyRequest, solved: SolvedAssembly, twisted_parts: set[str]
+    request: ExportAssemblyRequest, solved: SolvedAssembly, parts: _Parts
 ) -> bytes:
     """The file in *request*'s format, from the solved bodies."""
     if request.format == "step":
         return export_step_assembly_bytes(
             assembly_export_root_name(request),
-            _step_items(solved, request, twisted_parts),
+            _step_items(solved, request, parts),
         )
-    components = [_component(placed, twisted_parts) for placed in solved.placed]
+    components = [_component(placed, parts) for placed in solved.placed]
     match request.format:
         case "stl":
             return export_stl_assembly_bytes(

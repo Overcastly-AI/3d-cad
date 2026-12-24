@@ -1295,6 +1295,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/geometry/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appearance
+         * @description The colour of every face of a part's mesh, from its stored appearances.
+         *
+         *     Auth-protected and identity-free upstream, as the overlay proxy is. A tree
+         *     that makes no body is geometry's 422 ``tree_appearance_failed``, re-surfaced
+         *     verbatim.
+         */
+        post: operations["appearance_api_v1_geometry_appearance_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/geometry/assembly/evaluate": {
         parameters: {
             query?: never;
@@ -1351,7 +1375,8 @@ export interface paths {
          *     a 422 ``assembly_export_no_body`` envelope, re-surfaced verbatim; a file that
          *     leaves out bodiless occurrences carries geometry's
          *     ``X-Loft-Omitted-Occurrences`` through. A request
-         *     without a ``name`` takes the stored assembly's (:func:`_named_export`).
+         *     without a ``name`` takes the stored assembly's (:func:`_named_export`), and one
+         *     without ``part_appearances`` the stored colours of its parts.
          */
         post: operations["assembly_export_api_v1_geometry_assembly_export_post"];
         delete?: never;
@@ -2963,6 +2988,22 @@ export interface components {
              * Format: uuid
              */
             sheet_id: string;
+        };
+        /**
+         * AppearanceFace
+         * @description Which face an appearance is for.
+         */
+        AppearanceFace: {
+            /**
+             * Spot
+             * @description Digest of the face's shape and place when it was coloured, read only when topo_name is null
+             */
+            spot: string;
+            /**
+             * Topo Name
+             * @description The face's persistent name, as geometry reports it; null when it has none that can be used
+             */
+            topo_name?: string | null;
         };
         /**
          * AssemblyBomResponse
@@ -8325,6 +8366,11 @@ export interface components {
              */
             name?: string | null;
             /**
+             * Part Appearances
+             * @description The colours of the parts (APPEARANCE-ASSEMBLY-MIXED), one entry per part_key, at any depth. Parts left out carry no colour. The gateway fills it in from the stored parts when it is omitted.
+             */
+            part_appearances?: components["schemas"]["PartAppearances"][];
+            /**
              * Patterns
              * @description Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.
              */
@@ -8475,6 +8521,33 @@ export interface components {
             twist_angle_deg?: number | null;
             /** @description DEPRECATED with `twist_angle_deg` (read-only legacy). Where the twist axis pierces the sketch plane, in the profile sketch's own (x, y) mm; the axis runs parallel to the extrusion direction. None is the sketch origin; dropped when there is no twist. */
             twist_center?: components["schemas"]["Point2D"] | null;
+        };
+        /**
+         * FaceAppearance
+         * @description One face's appearance. It overrides its body's.
+         */
+        FaceAppearance: {
+            /**
+             * Color
+             * @description The face's sRGB colour, '#rrggbb'
+             */
+            color: string;
+            /**
+             * Finish
+             * @description The named finish (how the face is shaded), or 'custom'
+             * @enum {string}
+             */
+            finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Spot
+             * @description Digest of the face's shape and place when it was coloured, read only when topo_name is null
+             */
+            spot: string;
+            /**
+             * Topo Name
+             * @description The face's persistent name, as geometry reports it; null when it has none that can be used
+             */
+            topo_name?: string | null;
         };
         /**
          * FaceSelector
@@ -12668,6 +12741,21 @@ export interface components {
             kind: "parallel";
         };
         /**
+         * PartAppearances
+         * @description One part's colours in an assembly export, for every occurrence of it.
+         */
+        PartAppearances: {
+            /** Appearances */
+            appearances?: components["schemas"]["BodyAppearance"][];
+            /** Face Appearances */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
+            /**
+             * Part Key
+             * @description The ``part_key`` of the occurrences it colours
+             */
+            part_key: string;
+        };
+        /**
          * PartCreate
          * @description Create a part owned by the calling user.
          */
@@ -12835,6 +12923,11 @@ export interface components {
              */
             eval_state: "never" | "ok" | "failed" | "stale";
             /**
+             * Face Appearances
+             * @description The coloured faces (APPEARANCE-PER-FACE), each overriding its body's appearance. Empty when no face has its own. An entry whose face is gone colours nothing and stays stored.
+             */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
+            /**
              * Folder Id
              * @description The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value — see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.
              */
@@ -12914,6 +13007,11 @@ export interface components {
              * @description Optimistic-concurrency guard: the tree_version the client last saw; a stale value is rejected 422 (feature-tree.md §1.2)
              */
             expected_tree_version: number;
+            /**
+             * Face Appearances
+             * @description Replace the part's WHOLE set of face appearances (APPEARANCE-PER-FACE): one finish and colour per face, which overrides its body's. Omitted/null leaves them untouched; an empty list clears them. Display metadata only, like `appearances`.
+             */
+            face_appearances?: components["schemas"]["FaceAppearance"][] | null;
             /**
              * Length Unit
              * @description New document display unit (metadata only)
@@ -14367,6 +14465,70 @@ export interface components {
              * @description Plaintext password, 8-256 characters (never stored; argon2id-hashed)
              */
             password: string;
+        };
+        /**
+         * ResolveAppearancesRequest
+         * @description A feature tree, and the appearances to place on the body it makes.
+         */
+        ResolveAppearancesRequest: {
+            /** Appearances */
+            appearances?: components["schemas"]["BodyAppearance"][];
+            /** Face Appearances */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
+            tree: components["schemas"]["EvaluateTreeRequest"];
+            /**
+             * With Faces
+             * @description Also return the reference to store for each face (the Appearance panel asks for it, to colour a picked face)
+             * @default false
+             */
+            with_faces: boolean;
+        };
+        /**
+         * ResolvedAppearances
+         * @description The colour of every face of a part, for one mesh of it.
+         */
+        ResolvedAppearances: {
+            /**
+             * Entries
+             * @description One per ``face_appearances`` entry sent, in order
+             */
+            entries: components["schemas"]["ResolvedFaceAppearance"][];
+            /**
+             * Face Colors
+             * @description Per face, its colour as an index into ``palette`` (null: the default grey). Empty when nothing is coloured
+             */
+            face_colors: (number | null)[];
+            /**
+             * Faces
+             * @description Per face, the reference to store for it (only when ``with_faces`` was sent)
+             */
+            faces?: components["schemas"]["AppearanceFace"][];
+            /**
+             * Mesh Glb Id
+             * @description The mesh these face ordinals belong to; draw them on no other
+             */
+            mesh_glb_id: string | null;
+            /**
+             * Palette
+             * @description The colours in use
+             */
+            palette: string[];
+        };
+        /**
+         * ResolvedFaceAppearance
+         * @description What one stored face appearance colours now.
+         */
+        ResolvedFaceAppearance: {
+            /**
+             * Faces
+             * @description The faces it stands for, by the mesh's face ordinal
+             */
+            faces?: number[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "shown" | "gone" | "merged" | "ambiguous";
         };
         /**
          * Revision
@@ -20283,6 +20445,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FolderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    appearance_api_v1_geometry_appearance_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveAppearancesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolvedAppearances"];
                 };
             };
             /** @description Validation Error */
