@@ -111,12 +111,15 @@ export async function exportBox(
  * body up to the travel stop, and the file outlives the screen that said so
  * (AUDIT-ENGINEERING J2 — the export cell must not hand over an artifact the
  * user believes is their whole model). The suffix goes before the extension so
- * the file still opens as STEP/STL by association.
+ * the file still opens as STEP/STL by association. The server already marks a
+ * part with failed features, so a marked name is left alone.
  */
 export function markFilenamePartial(filename: string): string {
   const dot = filename.lastIndexOf(".");
   if (dot <= 0) return `${filename}-partial`;
-  return `${filename.slice(0, dot)}-partial${filename.slice(dot)}`;
+  const stem = filename.slice(0, dot);
+  if (stem.endsWith("-partial")) return filename;
+  return `${stem}-partial${filename.slice(dot)}`;
 }
 
 /**

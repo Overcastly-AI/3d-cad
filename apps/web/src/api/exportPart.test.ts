@@ -16,6 +16,10 @@ describe("markFilenamePartial", () => {
       "part-4f2c-partial.step",
     );
     expect(markFilenamePartial("bracket.stl")).toBe("bracket-partial.stl");
+    // The server already marks a part with failed features.
+    expect(markFilenamePartial("bracket-partial.stl")).toBe(
+      "bracket-partial.stl",
+    );
   });
 
   it("handles a dotted stem and an extensionless name", () => {

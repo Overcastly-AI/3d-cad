@@ -276,7 +276,7 @@ def test_conflicting_sketch_is_feature_error_not_exception() -> None:
     assert diag.classification == "conflicting"
     assert diag.removable is False
     assert diag.conflicting_constraints  # the offending ids, named typed
-    assert result.last_good_feature_id is None
+    assert result.last_good_feature_id == TAIL_ID  # it needs nothing that failed
 
 
 def test_overconstrained_sketch_is_ok_with_redundant_diagnosis() -> None:

@@ -161,6 +161,7 @@ from geometry.edge_preview import evaluate_edge_preview
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
 from geometry.features.evaluate import tree_has_twist
+from geometry.features.failures import incomplete_part
 from geometry.features.ref_backfill import ref_names_report
 from geometry.kernel import (
     ImportNoSolidError,
@@ -261,8 +262,9 @@ def evaluate(request: EvaluateTreeRequest) -> EvaluateTreeResult:
 
     Stateless: documents sends the full ordered, validated, current-version
     feature list (rollback bar already applied); the response is per-feature
-    statuses plus object-storage artifact references, under the strict-prefix
-    rule (§4.3 — first failure ``error``, the rest ``skipped``). A feature
+    statuses plus object-storage artifact references. A feature that fails is
+    ``error``; a later one that needs it is ``skipped`` with
+    ``waiting_for_feature``, and the rest still build (RESEARCH §38). A feature
     failure is a **200 with per-feature errors**; the py-kit error envelope
     stays reserved for transport/validation failures of this call itself.
     """
@@ -1283,9 +1285,10 @@ def export_tree(request: ExportTreeRequest) -> Response:
     ordered dispatch + strict-prefix rule as ``POST /api/v1/evaluate``, no
     duplicated logic), then exports the resulting kernel body through the
     SAME format dispatch parametric shapes use (``export_solid``). A tree that
-    produces no body — a strict-prefix failure or a body-less tree — is a
-    clean 422 ``tree_export_failed`` envelope (never a 500, never a partial
-    file); the failing ``FeatureError`` rides in the envelope details.
+    produces no body is a clean 422 ``tree_export_failed`` envelope (never a
+    500); the failing ``FeatureError``, if any, rides in the envelope details.
+    A body that lacks a failed feature, or one waiting for it, is exported with
+    ``-partial`` in its filename.
     Deterministic: the STEP timestamp is pinned exactly as on the shape path.
     """
     evaluation = evaluate_tree(request)
@@ -1321,12 +1324,13 @@ def export_tree(request: ExportTreeRequest) -> Response:
         )
     except (MeshExportNotManifoldError, MeshExportTooDenseError) as exc:
         raise ValidationApiError(str(exc), code=exc.code) from exc
+    filename = export_tree_filename(request)
+    if incomplete_part(evaluation.result) is not None:
+        # The file outlives the screen that explained it, and a script has none.
+        filename = f"{filename.removesuffix(f'.{request.format}')}-partial"
+        filename = f"{filename}.{request.format}"
     return Response(
         content=data,
         media_type=EXPORT_MEDIA_TYPES[request.format],
-        headers={
-            "Content-Disposition": (
-                f'attachment; filename="{export_tree_filename(request)}"'
-            )
-        },
+        headers={"Content-Disposition": (f'attachment; filename="{filename}"')},
     )

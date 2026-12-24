@@ -509,31 +509,43 @@ def test_tree_export_no_body_feature_returns_envelope(
     assert body["error"]["details"] == {"reason": "no_body"}
 
 
-def test_tree_export_strict_prefix_failure_surfaces_feature_error() -> None:
-    """A strict-prefix failure → 422 carrying the failing ``FeatureError``.
+def _with_a_lost_profile(model: Path) -> dict[str, Any]:
+    """The STEP export request of *model*, its first extrude's profile missing."""
+    payload = json.loads(model.read_text(encoding="utf-8"))
+    extrude = next(
+        entry["feature"]
+        for entry in payload["features"]
+        if entry["feature"]["type"] == "extrude"
+    )
+    extrude["params"]["profile"]["feature_id"] = "00000000-0000-0000-0000-0000deadbeef"
+    return {**payload, "format": "step"}
 
-    Point the extrude at a non-existent profile: evaluation fails on that
-    feature (``reference_unresolved``), so there is no body to export and the
-    envelope details carry the per-feature error code — the §4.3 semantics
-    reused, not a 500.
-    """
-    tree_path = TREE_MODEL_FILES[0]
-    payload = json.loads(tree_path.read_text(encoding="utf-8"))
-    # Find an extrude feature and break its profile reference.
-    for entry in payload["features"]:
-        params = entry["feature"]["params"]
-        if entry["feature"]["type"] == "extrude":
-            params["profile"]["feature_id"] = "00000000-0000-0000-0000-0000deadbeef"
-            break
-    else:
-        pytest.skip("no extrude feature in the first tree golden to break")
 
-    response = client.post("/api/v1/export/tree", json={**payload, "format": "step"})
+def test_tree_export_without_a_body_surfaces_the_feature_error() -> None:
+    """The only body feature failed: a 422 carrying its ``FeatureError``."""
+    model = GOLDENS_DIR / "failed-boss-slot-builds-rounds-wait-80x60x10" / "model.json"
+    request = _with_a_lost_profile(model)
+    request["features"] = request["features"][:2]  # the plate alone
+    response = client.post("/api/v1/export/tree", json=request)
 
     assert response.status_code == 422, response.text
     error = response.json()["error"]
     assert error["code"] == "tree_export_failed"
     assert error["details"]["feature_error"]["code"] == "reference_unresolved"
+
+
+def test_an_export_without_a_failed_feature_is_named_partial() -> None:
+    """Later features build without the failed one (RESEARCH §38), so there is a
+    body to export; the server's own filename says it is not the whole part."""
+    model = GOLDENS_DIR / "failed-boss-slot-builds-rounds-wait-80x60x10" / "model.json"
+    request = _tree_export_request(model, "step").model_copy(update={"name": "Bracket"})
+    response = _post_tree_export(request)
+
+    assert response.status_code == 200, response.text
+    assert (
+        response.headers["content-disposition"]
+        == 'attachment; filename="bracket-partial.step"'
+    )
 
 
 # --- audit N4: the deliverable file says what it is ------------------------------

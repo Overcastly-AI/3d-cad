@@ -499,8 +499,9 @@ export interface paths {
          *
          *     Stateless: documents sends the full ordered, validated, current-version
          *     feature list (rollback bar already applied); the response is per-feature
-         *     statuses plus object-storage artifact references, under the strict-prefix
-         *     rule (§4.3 — first failure ``error``, the rest ``skipped``). A feature
+         *     statuses plus object-storage artifact references. A feature that fails is
+         *     ``error``; a later one that needs it is ``skipped`` with
+         *     ``waiting_for_feature``, and the rest still build (RESEARCH §38). A feature
          *     failure is a **200 with per-feature errors**; the py-kit error envelope
          *     stays reserved for transport/validation failures of this call itself.
          */
@@ -548,9 +549,10 @@ export interface paths {
          *     ordered dispatch + strict-prefix rule as ``POST /api/v1/evaluate``, no
          *     duplicated logic), then exports the resulting kernel body through the
          *     SAME format dispatch parametric shapes use (``export_solid``). A tree that
-         *     produces no body — a strict-prefix failure or a body-less tree — is a
-         *     clean 422 ``tree_export_failed`` envelope (never a 500, never a partial
-         *     file); the failing ``FeatureError`` rides in the envelope details.
+         *     produces no body is a clean 422 ``tree_export_failed`` envelope (never a
+         *     500); the failing ``FeatureError``, if any, rides in the envelope details.
+         *     A body that lacks a failed feature, or one waiting for it, is exported with
+         *     ``-partial`` in its filename.
          *     Deterministic: the STEP timestamp is pinned exactly as on the shape path.
          */
         post: operations["export_tree_api_v1_export_tree_post"];

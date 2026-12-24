@@ -17895,7 +17895,7 @@
     },
     "/api/v1/evaluate": {
       "post": {
-        "description": "Evaluate an ordered feature-tree prefix (feature-tree design \u00a74).\n\nStateless: documents sends the full ordered, validated, current-version\nfeature list (rollback bar already applied); the response is per-feature\nstatuses plus object-storage artifact references, under the strict-prefix\nrule (\u00a74.3 \u2014 first failure ``error``, the rest ``skipped``). A feature\nfailure is a **200 with per-feature errors**; the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
+        "description": "Evaluate an ordered feature-tree prefix (feature-tree design \u00a74).\n\nStateless: documents sends the full ordered, validated, current-version\nfeature list (rollback bar already applied); the response is per-feature\nstatuses plus object-storage artifact references. A feature that fails is\n``error``; a later one that needs it is ``skipped`` with\n``waiting_for_feature``, and the rest still build (RESEARCH \u00a738). A feature\nfailure is a **200 with per-feature errors**; the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
         "operationId": "evaluate_api_v1_evaluate_post",
         "requestBody": {
           "content": {
@@ -18006,7 +18006,7 @@
     },
     "/api/v1/export/tree": {
       "post": {
-        "description": "Evaluate a feature tree and export its LAST-GOOD body as a CAD file.\n\nReuses the evaluate-tree machinery verbatim (``evaluate_tree`` \u2014 the same\nordered dispatch + strict-prefix rule as ``POST /api/v1/evaluate``, no\nduplicated logic), then exports the resulting kernel body through the\nSAME format dispatch parametric shapes use (``export_solid``). A tree that\nproduces no body \u2014 a strict-prefix failure or a body-less tree \u2014 is a\nclean 422 ``tree_export_failed`` envelope (never a 500, never a partial\nfile); the failing ``FeatureError`` rides in the envelope details.\nDeterministic: the STEP timestamp is pinned exactly as on the shape path.",
+        "description": "Evaluate a feature tree and export its LAST-GOOD body as a CAD file.\n\nReuses the evaluate-tree machinery verbatim (``evaluate_tree`` \u2014 the same\nordered dispatch + strict-prefix rule as ``POST /api/v1/evaluate``, no\nduplicated logic), then exports the resulting kernel body through the\nSAME format dispatch parametric shapes use (``export_solid``). A tree that\nproduces no body is a clean 422 ``tree_export_failed`` envelope (never a\n500); the failing ``FeatureError``, if any, rides in the envelope details.\nA body that lacks a failed feature, or one waiting for it, is exported with\n``-partial`` in its filename.\nDeterministic: the STEP timestamp is pinned exactly as on the shape path.",
         "operationId": "export_tree_api_v1_export_tree_post",
         "requestBody": {
           "content": {
