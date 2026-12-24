@@ -22,7 +22,11 @@ export function useDrawingExport(
     hasLayout,
     activeSheetId,
     composed,
-  }: Pick<DrawingData, "tree" | "hasLayout" | "activeSheetId" | "composed">,
+    sheetBehind,
+  }: Pick<
+    DrawingData,
+    "tree" | "hasLayout" | "activeSheetId" | "composed" | "sheetBehind"
+  >,
   { drawingId, setActionError }: Omit<DrawingActionContext, "queryClient">,
 ) {
   // ---------------------------------------------------------------------
@@ -33,7 +37,8 @@ export function useDrawingExport(
   const sheetSvgRef = useRef<SVGSVGElement>(null);
   const writeSvg = useCallback(() => {
     const svg = sheetSvgRef.current;
-    if (svg === null) return;
+    // A sheet that is being drawn again is not the drawing any more.
+    if (svg === null || sheetBehind) return;
     setActionError(null);
     try {
       exportSheetSvg(
@@ -48,7 +53,7 @@ export function useDrawingExport(
           : "The drawing could not be exported.",
       );
     }
-  }, [tree, composed]);
+  }, [tree, composed, sheetBehind]);
 
   // ---------------------------------------------------------------------
   // Server-composed export (DE-2 PDF, DE-3 DXF): the shop deliverables. Unlike
@@ -109,13 +114,13 @@ export function useDrawingExport(
   // been told what it would leave off. The server holds the same line.
   const requestExport = useCallback(
     (format: DrawingExportFormat) => {
-      const reason = printGapReason(composed);
+      const reason = printGapReason(sheetBehind ? undefined : composed);
       if (reason !== null) {
         setPending({ format, sheetId: activeSheetId, reason });
       } else if (format === "svg") writeSvg();
       else runServerExport(format);
     },
-    [composed, activeSheetId, writeSvg, runServerExport],
+    [composed, sheetBehind, activeSheetId, writeSvg, runServerExport],
   );
   const confirmExport = useCallback(() => {
     if (pending === null) return;

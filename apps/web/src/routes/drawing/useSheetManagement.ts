@@ -23,7 +23,6 @@ export function useSheetManagement(
     | "sheetCount"
     | "setActiveSheetIndex"
     | "sheet"
-    | "docVersion"
     | "sizeValue"
     | "scaleValue"
     | "setScaleValue"
@@ -32,7 +31,7 @@ export function useSheetManagement(
     | "setOrientationOverride"
     | "effectivePartId"
   >,
-  { drawingId, queryClient, setActionError }: DrawingActionContext,
+  { drawingId, queryClient, write }: DrawingActionContext,
   onHeading: (
     change: { projection: SheetProjection } | { orientation: SheetOrientation },
   ) => void,
@@ -42,7 +41,6 @@ export function useSheetManagement(
     sheetCount,
     setActiveSheetIndex,
     sheet,
-    docVersion,
     sizeValue,
     scaleValue,
     setScaleValue,
@@ -70,44 +68,33 @@ export function useSheetManagement(
   const handleAddSheet = useCallback(() => {
     if (addingSheet || sheetCount === 0) return;
     setAddingSheet(true);
-    setActionError(null);
-    void (async () => {
-      try {
-        // The SAME derivation Sheet 1 is born from (`sheetHeaderForNewSheet`) —
-        // this used to be the one smart call site while the four Sheet-1 paths
-        // wrote literals, which is exactly the defect REACH-3-FLOW names.
-        const header = sheetHeaderForNewSheet({
-          name: nextSheetName,
-          size: sizeValue,
-          layout: "standard",
-          fit: orientationFit,
-          inherit: sheet,
-        });
-        await createSheet(drawingId, {
-          name: header.name,
-          size: header.size,
-          orientation: header.orientation,
-          projection: header.projection,
-          expected_version: docVersion,
-        });
-        // Auto stays Auto: the next layout fits the new paper itself.
-        if (header.scaleValue !== null && scaleValue !== AUTO_SCALE) {
-          setScaleValue(header.scaleValue);
-        }
-        await queryClient.invalidateQueries({
-          queryKey: ["drawing", drawingId],
-        });
-        setActiveSheetIndex(sheetCount);
-      } catch (error) {
-        setActionError(
-          error instanceof Error
-            ? error.message
-            : "The sheet could not be added.",
-        );
-      } finally {
-        setAddingSheet(false);
+    void write(async ({ version }) => {
+      // The SAME derivation Sheet 1 is born from (`sheetHeaderForNewSheet`) —
+      // this used to be the one smart call site while the four Sheet-1 paths
+      // wrote literals, which is exactly the defect REACH-3-FLOW names.
+      const header = sheetHeaderForNewSheet({
+        name: nextSheetName,
+        size: sizeValue,
+        layout: "standard",
+        fit: orientationFit,
+        inherit: sheet,
+      });
+      const saved = await createSheet(drawingId, {
+        name: header.name,
+        size: header.size,
+        orientation: header.orientation,
+        projection: header.projection,
+        expected_version: version,
+      });
+      // Auto stays Auto: the next layout fits the new paper itself.
+      if (header.scaleValue !== null && scaleValue !== AUTO_SCALE) {
+        setScaleValue(header.scaleValue);
       }
-    })();
+      return saved;
+    }, "The sheet could not be added.").then((version) => {
+      if (version !== null) setActiveSheetIndex(sheetCount);
+      setAddingSheet(false);
+    });
   }, [
     addingSheet,
     sheetCount,
@@ -115,8 +102,7 @@ export function useSheetManagement(
     drawingId,
     sizeValue,
     scaleValue,
-    docVersion,
-    queryClient,
+    write,
     orientationFit,
     sheet,
   ]);

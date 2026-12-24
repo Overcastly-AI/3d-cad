@@ -3,10 +3,9 @@
  * the revision table, the general tolerance and the sheet's unit.
  *
  * Every write is one plain request that replaces a whole value, so sending the
- * previous one back undoes it. Writes queue: typing into one cell and tabbing on to
- * the next must not send the second against the version the first is still making.
+ * previous one back undoes it.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import {
   type DimensionParams,
@@ -17,68 +16,52 @@ import {
 import {
   cellEdit,
   emptyTitleBlock,
+  type Revision,
   type SheetEdit,
 } from "../../drawing/release";
 import { SHORT_BLOCK_CELL, TOLERANCE_CELL } from "../../components/SheetBlocks";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
-export function useSheetRelease(
-  { docVersion, sheet }: Pick<DrawingData, "docVersion" | "sheet">,
-  { drawingId, queryClient, setActionError }: DrawingActionContext,
-) {
-  const [releaseBusy, setBusy] = useState(false);
-  // The newest state known: the drawing as read, or the answer to our last write
-  // while that read is still on its way.
-  const latest = useRef({ version: docVersion, sheet });
-  if (
-    docVersion >= latest.current.version ||
-    sheet?.id !== latest.current.sheet?.id
-  ) {
-    latest.current = { version: docVersion, sheet };
-  }
-  const queue = useRef<Promise<void>>(Promise.resolve());
+/** Text typed into a cell that the sheet on screen does not print yet. */
+interface KeptText {
+  sheetId: string;
+  text: string;
+  /** The version that prints it; Infinity while it is being saved. */
+  version: number;
+}
 
-  const write = useCallback(
-    (send: () => Promise<number | null>, failure: string) => {
-      queue.current = queue.current.then(async () => {
-        setBusy(true);
-        setActionError(null);
-        try {
-          const version = await send();
-          if (version === null) return;
-          latest.current = { ...latest.current, version };
-          await queryClient.invalidateQueries({
-            queryKey: ["drawing", drawingId],
-          });
-          void queryClient.invalidateQueries({ queryKey: ["drawing-sheet"] });
-        } catch (error) {
-          setActionError(error instanceof Error ? error.message : failure);
-        } finally {
-          setBusy(false);
-        }
-      });
-      return queue.current;
+export function useSheetRelease(
+  {
+    sheet,
+    shownSheet,
+    shownVersion,
+  }: Pick<DrawingData, "sheet" | "shownSheet" | "shownVersion">,
+  { drawingId, write }: DrawingActionContext,
+) {
+  const [saving, setSaving] = useState(0);
+  const save = useCallback(
+    async (...edit: Parameters<typeof write>) => {
+      setSaving((n) => n + 1);
+      const version = await write(...edit);
+      setSaving((n) => n - 1);
+      return version;
     },
-    [drawingId, queryClient, setActionError],
+    [write],
   );
 
   /** Edit the sheet from its newest state; null means nothing to change. */
   const editSheet = useCallback(
     (sheetId: string, edit: (now: SheetResponse) => SheetEdit | null) =>
-      write(async () => {
-        const now = latest.current.sheet;
-        // The user has gone to another sheet: its cells are not these.
-        if (now === null || now.id !== sheetId) return null;
-        const change = edit(now);
+      save(async (now) => {
+        const state = now.sheet(sheetId);
+        const change = state === null ? null : edit(state);
         if (change === null) return null;
-        const saved = await updateSheet(drawingId, sheetId, {
+        return updateSheet(drawingId, sheetId, {
           ...change,
-          expected_version: latest.current.version,
+          expected_version: now.version,
         });
-        latest.current = { version: saved.doc_version, sheet: saved.sheet };
-        return saved.doc_version;
       }, "The sheet could not be changed."),
-    [drawingId, write],
+    [drawingId, save],
   );
 
   const handleSheetEdit = useCallback(
@@ -89,7 +72,27 @@ export function useSheetRelease(
   );
 
   // --- editing a cell in place ---------------------------------------------------
-  const [editingCell, setEditingCell] = useState<string | null>(null);
+  // A revision cell is named by its row, so an open one remembers the rows it was
+  // opened on: the table may have changed by the time its text is kept.
+  const [editing, setEditing] = useState<{
+    key: string;
+    rows: readonly Revision[];
+  } | null>(null);
+  const setEditingCell = useCallback(
+    (key: string | null) =>
+      setEditing(
+        key === null ? null : { key, rows: shownSheet?.revisions ?? [] },
+      ),
+    [shownSheet],
+  );
+  const [kept, setKept] = useState<Readonly<Record<string, KeptText>>>({});
+  /** What a cell holds now, when the sheet on screen still prints older text. */
+  const keptText = (key: string): string | undefined => {
+    const own = kept[key];
+    return own?.sheetId === sheet?.id && own && own.version > shownVersion
+      ? own.text
+      : undefined;
+  };
   const handleEditCell = useCallback(
     (key: string) => {
       if (key === TOLERANCE_CELL) {
@@ -108,38 +111,50 @@ export function useSheetRelease(
       }));
       setEditingCell("title");
     },
-    [sheet, editSheet],
+    [sheet, editSheet, setEditingCell],
   );
   const handleCommitCell = useCallback(
     (key: string, text: string) => {
-      if (sheet !== null) {
-        void editSheet(sheet.id, (now) => cellEdit(now, key, text));
-      }
+      if (sheet === null) return;
+      const own: KeptText = { sheetId: sheet.id, text, version: Infinity };
+      setKept((all) => ({ ...all, [key]: own }));
+      void editSheet(sheet.id, (now) =>
+        cellEdit(now, key, text, editing?.rows),
+      ).then((version) =>
+        setKept((all) =>
+          // Typed over again meanwhile: the later text speaks for itself.
+          all[key] === own
+            ? { ...all, [key]: { ...own, version: version ?? 0 } }
+            : all,
+        ),
+      );
     },
-    [sheet, editSheet],
+    [sheet, editSheet, editing],
   );
 
   // --- a dimension's properties ---------------------------------------------------
   const [editingDimension, setEditingDimension] = useState<string | null>(null);
   const handleSaveDimension = useCallback(
     (dimensionId: string, dimension: DimensionParams) => {
-      void write(async () => {
-        const saved = await updateDimension(drawingId, dimensionId, {
-          dimension,
-          expected_version: latest.current.version,
-        });
-        return saved.doc_version;
-      }, "The dimension could not be changed.");
+      void save(
+        ({ version }) =>
+          updateDimension(drawingId, dimensionId, {
+            dimension,
+            expected_version: version,
+          }),
+        "The dimension could not be changed.",
+      );
       setEditingDimension(null);
     },
-    [drawingId, write],
+    [drawingId, save],
   );
 
   return {
-    releaseBusy,
+    releaseBusy: saving > 0,
     handleSheetEdit,
-    editingCell,
+    editingCell: editing?.key ?? null,
     setEditingCell,
+    keptText,
     handleEditCell,
     handleCommitCell,
     editingDimension,

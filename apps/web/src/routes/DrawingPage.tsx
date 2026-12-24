@@ -36,7 +36,7 @@ import {
 } from "../drawing/authoring";
 import { AUTO_SCALE, sheetSizeOptions } from "../drawing/layout";
 import { parseScale, scaleChoices, sheetScale } from "../drawing/setup";
-import { viewRowsByKey } from "../drawing/views";
+import { viewRowsByKey, withoutDimensions } from "../drawing/views";
 import { drawingSourceName } from "../drawing/source";
 import { capitalise, PARTIAL_POSE_CLAUSE } from "../features/assemblyExport";
 import { isTypingTarget } from "../lib/isTypingTarget";
@@ -56,6 +56,7 @@ import { useDrawingData } from "./drawing/useDrawingData";
 import { useDrawingExport } from "./drawing/useDrawingExport";
 import { useDrawingHistory } from "./drawing/useDrawingHistory";
 import { useDrawingNotes } from "./drawing/useDrawingNotes";
+import { useDrawingWrites } from "./drawing/useDrawingWrites";
 import { useLayoutActions } from "./drawing/useLayoutActions";
 import { usePartsListStructure } from "./drawing/usePartsListStructure";
 import { useSectionLine } from "./drawing/useSectionLine";
@@ -81,7 +82,8 @@ export function DrawingPage() {
   // when this was one function, so every effect still runs in that order.
   // The single error banner every write reports into stays here.
   const [actionError, setActionError] = useState<string | null>(null);
-  const ctx = { drawingId, queryClient, setActionError };
+  const write = useDrawingWrites(drawingId, queryClient, setActionError);
+  const ctx = { drawingId, queryClient, setActionError, write };
   const data = useDrawingData(drawingId);
   const {
     drawingQuery,
@@ -120,6 +122,8 @@ export function DrawingPage() {
     measuredById,
     sheetQuery,
     composed,
+    shownViews,
+    sheetRearranged,
     composedByProjection,
     printedById,
     bomQuery,
@@ -182,6 +186,7 @@ export function DrawingPage() {
     handleSheetEdit,
     editingCell,
     setEditingCell,
+    keptText,
     handleEditCell,
     handleCommitCell,
     editingDimension,
@@ -215,6 +220,8 @@ export function DrawingPage() {
     anchor,
     hint,
     placingGhost,
+    placedGhosts,
+    movedIds,
     placingOffsetMm,
     handlePickEdge,
     handlePickEndpoint,
@@ -412,6 +419,12 @@ export function DrawingPage() {
   // words. The strip below is the only place they show: nothing is printed on
   // the drawing or its exports (BIKE2-DRAWING-SCALE).
   const layoutIssues = composed?.layout_issues ?? [];
+  const moved = movedIds.join();
+  const paper = useMemo(
+    () =>
+      composed && withoutDimensions(composed, moved ? moved.split(",") : []),
+    [composed, moved],
+  );
   // Which views carry a hand-dragged placement: those are the only ones a
   // "return to auto-layout" fix can act on (the composer honours an
   // `auto_place: false` position verbatim, which is how a collision gets made).
@@ -635,15 +648,16 @@ export function DrawingPage() {
             <div className="relative min-h-0 w-full grow">
               <DrawingSheet
                 svgRef={sheetSvgRef}
-                composed={composed}
-                views={views}
+                composed={paper ?? composed}
+                views={shownViews}
                 resultByProjection={resultByProjection}
                 selectedEdgeKey={selectedEdgeKey}
                 armedEdgeKeys={armedEdgeKeys}
                 selectedVertexKeys={selectedVertexKeys}
                 endpointPickActive={endpointPickActive}
-                placementBusy={releaseBusy}
+                placementBusy={releaseBusy || sheetRearranged}
                 dimensionGhost={placingGhost}
+                placedGhosts={placedGhosts}
                 movingDimensionId={placementReplaces(authoring)}
                 onPickEdge={handlePickEdge}
                 onPickEndpoint={handlePickEndpoint}
@@ -691,6 +705,7 @@ export function DrawingPage() {
                   svgRef={sheetSvgRef}
                   composed={composed}
                   cellKey={editingCell}
+                  kept={keptText(editingCell)}
                   onCommit={handleCommitCell}
                   onMove={setEditingCell}
                   onClose={() => setEditingCell(null)}

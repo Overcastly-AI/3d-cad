@@ -41,6 +41,7 @@ export function SheetCellEditor({
   svgRef,
   composed,
   cellKey,
+  kept,
   onCommit,
   onMove,
   onClose,
@@ -48,6 +49,8 @@ export function SheetCellEditor({
   svgRef: RefObject<SVGSVGElement | null>;
   composed: ComposedSheet;
   cellKey: string;
+  /** Newer text than the sheet prints: it was typed here a moment ago. */
+  kept?: string;
   onCommit: (key: string, text: string) => void;
   /** Go on to another cell (Tab). */
   onMove: (key: string) => void;
@@ -61,6 +64,9 @@ export function SheetCellEditor({
   // Enter, Tab and Escape each unmount the field, which also blurs it: the first
   // of them decides, and the blur that follows does nothing.
   const settled = useRef(false);
+  // The text it opened with. A new sheet under the open field changes neither that
+  // nor what has been typed.
+  const offered = useRef<string | null>(null);
 
   useLayoutEffect(() => {
     const place = () => setBox(cellBox(svgRef.current, cellKey));
@@ -78,10 +84,15 @@ export function SheetCellEditor({
 
   if (cell === undefined || target === null || box === null) return null;
 
+  // A value read off the part is offered as what blank would print.
+  offered.current ??= kept ?? (cell.derived ? "" : cell.value);
+  const initial = offered.current;
+
   const settle = (keep: boolean) => {
     if (settled.current) return;
     settled.current = true;
-    if (keep) onCommit(cellKey, field.current?.value ?? "");
+    const text = field.current?.value ?? "";
+    if (keep && text !== initial) onCommit(cellKey, text);
   };
 
   return (
@@ -89,8 +100,7 @@ export function SheetCellEditor({
       ref={field}
       data-testid="sheet-cell-editor"
       aria-label={target.label}
-      // A value read off the part is offered as what blank would print.
-      defaultValue={cell.derived ? "" : cell.value}
+      defaultValue={initial}
       placeholder={cell.derived ? cell.value : undefined}
       maxLength={target.max}
       rows={1}
