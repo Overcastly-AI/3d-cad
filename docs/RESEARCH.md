@@ -4604,10 +4604,12 @@ refused them as `profile_unsupported`. The decisions:
   key a body by a feature id, cannot name it yet ("all" still cuts it); a
   features-scope mirror of a New Body multi-region extrude reflects nothing.
 - **Revolve** takes several regions by the same rules (REVOLVE-MULTI-PROFILE:
-  the same Join, New Body and Cut code, ids and refusals), with each region
-  tested against the axis on its own. Several half-profiles may be closed by
-  one centreline. Golden `revolve-cut-two-grooves-shaft-d30x100`; its volume,
-  area and centroid are derived from the rectangles alone.
+  the same Join, New Body and Cut code, ids and refusals). The regions are tested
+  against the axis together: all must lie on one side of it, and regions on
+  opposite sides are refused, as one region crossing it is. Several
+  half-profiles may be closed by one centreline. Golden
+  `revolve-cut-two-grooves-shaft-d30x100`; its volume, area and centroid are
+  derived from the rectangles alone.
 
 ## 31. Extrude end conditions (EXTRUDE-EXTENTS)
 
@@ -4751,6 +4753,7 @@ contains the line and the line of sight, so any offset is allowed; letters
 skip I, O, Q (ASME Y14.3).
 
 **Rules.**
+
 - Number text: `precision: "auto"` (stamped by documents on every new
   dimension) is 2 places (angles 1), half-up, trailing zeros dropped; an
   explicit `precision` keeps its zeros; null (stored before precision
@@ -4959,6 +4962,7 @@ clearance hole from a tapped one.
 circle centre against the fastener's seat circle. One write, one undo step.
 The owner's oldest part with the same specification is reused, so three holes
 are one line of quantity 3.
+
 - Size: the Hole feature's thread if the hole was tapped; else the ISO 273
   range the diameter is in; else the tapping bore range (ISO 965-2). A
   counterbore's mouth stands for the hole at its floor.
