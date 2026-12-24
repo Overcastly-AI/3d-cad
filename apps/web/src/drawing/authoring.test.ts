@@ -82,10 +82,10 @@ const endpoint = (
 });
 
 describe("authoring pick model", () => {
-  it("a circle pick offers diameter + radius", () => {
+  it("a circle pick offers diameter, radius and a hole callout", () => {
     const state = pickEdge(IDLE, edge(circleSig(), "circle"));
     expect(state.kind).toBe("single-edge");
-    expect(menuActions(state)).toEqual(["diameter", "radius"]);
+    expect(menuActions(state)).toEqual(["diameter", "radius", "hole_callout"]);
     expect(menuAnchor(state)).toEqual({ x: 10, y: 20 });
   });
 

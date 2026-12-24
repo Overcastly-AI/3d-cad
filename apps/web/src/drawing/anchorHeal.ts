@@ -58,6 +58,7 @@ export function healDimensionParams(
   switch (params.type) {
     case "diameter":
     case "radius":
+    case "hole_callout":
       return { ...params, edge: primary };
     case "angular":
       if (secondary === null) return null;

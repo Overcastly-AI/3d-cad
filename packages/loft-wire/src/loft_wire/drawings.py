@@ -53,6 +53,17 @@ from loft_wire.drawing_centres import ComposedCentreLine as ComposedCentreLine
 from loft_wire.drawing_centres import ComposedCentreMark as ComposedCentreMark
 from loft_wire.drawing_centres import EdgeToCentreMeasurement as EdgeToCentreMeasurement
 from loft_wire.drawing_centres import LinearOrientation as LinearOrientation
+from loft_wire.drawing_dims import DimensionPlacement as DimensionPlacement
+from loft_wire.drawing_dims import DimensionStyle as DimensionStyle
+from loft_wire.drawing_dims import HoleCallout as HoleCallout
+from loft_wire.drawing_dims import (
+    HoleCalloutDimensionParams as HoleCalloutDimensionParams,
+)
+from loft_wire.drawing_dims import SheetPoint as SheetPoint
+from loft_wire.drawing_section import ComposedSectionLine as ComposedSectionLine
+from loft_wire.drawing_section import SectionCutLine as SectionCutLine
+from loft_wire.drawing_section import SectionLabelField, SectionLineField
+from loft_wire.drawing_section import SectionLineResult as SectionLineResult
 from loft_wire.drawing_section import SectionViewParams as SectionViewParams
 from loft_wire.drawing_title_block import DRAWING_KIND_CAPTION as DRAWING_KIND_CAPTION
 from loft_wire.drawing_title_block import (
@@ -170,7 +181,7 @@ BendDirection = Literal["up", "down"]
 
 
 #: The v1 dimension set (design §3.1).
-DimensionType = Literal["linear", "diameter", "radius", "angular"]
+DimensionType = Literal["linear", "diameter", "radius", "angular", "hole_callout"]
 
 #: One of an edge signature's two canonically-ordered endpoints (design §3.3):
 #: a point-to-point linear dimension names an edge + one of its ends, sidestepping
@@ -179,23 +190,6 @@ DimensionEndpoint = Literal["end_a", "end_b"]
 
 
 # --- sheet-space geometry -------------------------------------------------------
-
-
-class SheetPoint(BaseModel):
-    """A 2D point in SHEET space (mm), origin at the title-block corner (§9 q4).
-
-    Sheet space is millimetres at 1:1; a view's scale maps model-mm → sheet-mm
-    (design §9 open-q 4). Used for view placement, dimension text, and note
-    positions. Full precision; a non-finite coordinate is a request-validation
-    422 (``allow_inf_nan=False``), never a silently-defaulted position.
-    """
-
-    x_mm: float = Field(
-        allow_inf_nan=False, description="X on the sheet, mm from the origin corner"
-    )
-    y_mm: float = Field(
-        allow_inf_nan=False, description="Y on the sheet, mm from the origin corner"
-    )
 
 
 class ViewScale(BaseModel):
@@ -241,27 +235,6 @@ class DimensionEndpointRef(BaseModel):
     )
 
 
-class DimensionPlacement(BaseModel):
-    """Authored 2D placement of a dimension on the sheet (design §3.1).
-
-    Placement is AUTHORED data (which side of the geometry the dimension line +
-    witness lines sit, and the text position); the measured VALUE is always taken
-    from the model, never typed (a v1 drawing dimension is driven-by-geometry,
-    never driving — design §3.1). ``offset_mm`` is the signed distance of the
-    dimension line from the geometry in the view plane; ``text_pos`` optionally
-    overrides the text placement.
-    """
-
-    offset_mm: float = Field(
-        default=0.0,
-        allow_inf_nan=False,
-        description="Signed offset of the dimension line from the geometry (mm)",
-    )
-    text_pos: SheetPoint | None = Field(
-        default=None, description="Optional text-position override (sheet mm)"
-    )
-
-
 # --- the v1 dimension set (design §3.1) -----------------------------------------
 
 
@@ -278,6 +251,9 @@ class PointToPointMeasurement(BaseModel):
     mode: Literal["point_to_point"] = "point_to_point"
     a: DimensionEndpointRef = Field(description="First endpoint")
     b: DimensionEndpointRef = Field(description="Second endpoint")
+    orientation: LinearOrientation = Field(
+        default="aligned", description="aligned, or along the view's x / y axis"
+    )
 
 
 class EdgeToEdgeMeasurement(BaseModel):
@@ -330,7 +306,7 @@ LinearMeasurement = Annotated[
 ]
 
 
-class LinearDimensionParams(BaseModel):
+class LinearDimensionParams(DimensionStyle):
     """A linear dimension — an edge length, a point-to-point or an edge-to-edge
     perpendicular distance (§3.1)."""
 
@@ -344,7 +320,7 @@ class LinearDimensionParams(BaseModel):
     )
 
 
-class DiameterDimensionParams(BaseModel):
+class DiameterDimensionParams(DimensionStyle):
     """A diameter dimension on a circular model edge (design §3.1).
 
     ``edge`` must resolve to a CIRCULAR edge (``curve == "circle"``) — the
@@ -360,7 +336,7 @@ class DiameterDimensionParams(BaseModel):
     )
 
 
-class RadiusDimensionParams(BaseModel):
+class RadiusDimensionParams(DimensionStyle):
     """A radius dimension on a circular / arc model edge (design §3.1)."""
 
     type: Literal["radius"] = "radius"
@@ -370,7 +346,7 @@ class RadiusDimensionParams(BaseModel):
     )
 
 
-class AngularDimensionParams(BaseModel):
+class AngularDimensionParams(DimensionStyle):
     """An angular dimension between two straight model edges (design §3.1)."""
 
     type: Literal["angular"] = "angular"
@@ -387,7 +363,8 @@ Dimension = Annotated[
     LinearDimensionParams
     | DiameterDimensionParams
     | RadiusDimensionParams
-    | AngularDimensionParams,
+    | AngularDimensionParams
+    | HoleCalloutDimensionParams,
     Field(discriminator="type"),
 ]
 
@@ -397,6 +374,7 @@ DimensionParams = (
     | DiameterDimensionParams
     | RadiusDimensionParams
     | AngularDimensionParams
+    | HoleCalloutDimensionParams
 )
 
 
@@ -505,6 +483,9 @@ class MeasuredDimension(BaseModel):
         "was `exact` or `durable`. Null when the dimension could not be resolved at "
         "all (`error` set) or for a caller-synthesised value. Additive: a consumer "
         "that ignores it reads the same value it always did.",
+    )
+    hole: HoleCallout | None = Field(
+        default=None, description="A hole callout's measured facts; null otherwise"
     )
 
 
@@ -920,6 +901,9 @@ class SectionFaceLoop(BaseModel):
         default_factory=list["list[ProjectedPoint]"],
         description="Interior (bore) boundaries, each a closed projected polyline",
     )
+    body: int = Field(
+        default=0, ge=0, description="Which body of the part (hatch varies per body)"
+    )
 
 
 class ProjectedViewEdge(BaseModel):
@@ -1063,6 +1047,8 @@ class DrawingViewResult(house.HouseViewResult):
         "standard HLR / flat_pattern view and on error (additive, existing views "
         "unaffected — the `bend_table` pattern).",
     )
+    section_line: SectionLineField = None
+    section_label: SectionLabelField = None
     error: FeatureError | None = Field(
         default=None,
         description="Typed per-view failure (`view_projection_failed` for HLR, "
@@ -1655,6 +1641,10 @@ class ComposedView(BaseModel):
         default_factory=list["ComposedCentreMark"],
         description="Automatic centre marks, one per circle centre seen end-on "
         "(QA-DRAWING-CENTRE-MARKS); empty for a view with no circles.",
+    )
+    section_lines: list[ComposedSectionLine] = Field(
+        default_factory=list["ComposedSectionLine"],
+        description="Cutting lines of the sheet's sections drawn on this view",
     )
 
 

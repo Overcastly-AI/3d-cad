@@ -1932,6 +1932,11 @@ export interface components {
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
             /**
+             * Precision
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
+             */
+            precision?: number | "auto" | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -3632,6 +3637,11 @@ export interface components {
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
             /**
+             * Precision
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
+             */
+            precision?: number | "auto" | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -3651,7 +3661,7 @@ export interface components {
              * Dimension
              * @description The dimension (discriminated on `type`)
              */
-            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"];
+            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"] | components["schemas"]["HoleCalloutDimensionParams"];
             /**
              * Expected Version
              * @description Optimistic-concurrency guard (design §2.1)
@@ -3694,7 +3704,8 @@ export interface components {
          *     from the model, never typed (a v1 drawing dimension is driven-by-geometry,
          *     never driving — design §3.1). ``offset_mm`` is the signed distance of the
          *     dimension line from the geometry in the view plane; ``text_pos`` optionally
-         *     overrides the text placement.
+         *     overrides the text placement (for a diameter, radius or hole callout it is
+         *     where the leader's text sits).
          */
         DimensionPlacement: {
             /**
@@ -3742,7 +3753,7 @@ export interface components {
          */
         DimensionResponse: {
             /** Dimension */
-            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"];
+            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"] | components["schemas"]["HoleCalloutDimensionParams"];
             /**
              * Id
              * Format: uuid
@@ -4636,7 +4647,7 @@ export interface components {
          */
         EvaluatedFeatureInput: {
             /** Feature */
-            feature: components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"];
+            feature: components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["RibFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"];
             /**
              * Id
              * Format: uuid
@@ -4777,7 +4788,7 @@ export interface components {
          */
         ExpandedMember: {
             /** Feature */
-            feature: components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"];
+            feature: components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["RibFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"];
             /**
              * Id
              * Format: uuid
@@ -4943,7 +4954,7 @@ export interface components {
              */
             expected_tree_version: number;
             /** Feature */
-            feature: components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"] | components["schemas"]["CustomFeature"];
+            feature: components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["RibFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"] | components["schemas"]["CustomFeature"];
             /**
              * Name
              * @description User-facing name ("Sketch1")
@@ -5221,7 +5232,7 @@ export interface components {
              */
             created_at: string;
             /** Feature */
-            feature: components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"] | components["schemas"]["CustomFeature"];
+            feature: components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["RibFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"] | components["schemas"]["CustomFeature"];
             /**
              * Formula Warnings
              * @description Stored formulas whose bare numbers read as mm in this non-mm part (`expression_bare_mm`), each with its fix. Omitted when there are none.
@@ -5327,7 +5338,7 @@ export interface components {
             /** Expected Tree Version */
             expected_tree_version: number;
             /** Feature */
-            feature?: (components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"] | components["schemas"]["CustomFeature"]) | null;
+            feature?: (components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["RibFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"] | components["schemas"]["CustomFeature"]) | null;
             /** Name */
             name?: string | null;
         };
@@ -5675,6 +5686,31 @@ export interface components {
              * @enum {string}
              */
             kind: "blind";
+        };
+        /**
+         * HoleCalloutDimensionParams
+         * @description A hole callout on one rim of a hole: ``4X Ø9 THRU`` / ``Ø6.6 ↧ 10``.
+         *
+         *     ``edge`` is the circular rim the user picked (any rim of the hole; the
+         *     callout is a property of the cylindrical bore it bounds). Geometry measures
+         *     the diameter, the depth or THRU, and the count of identical holes in the
+         *     part (same diameter, same axis direction, same depth) off the current body.
+         */
+        HoleCalloutDimensionParams: {
+            /** @description A circular rim of the hole */
+            edge: components["schemas"]["EdgeSignature"];
+            /** @description Authored 2D placement */
+            placement?: components["schemas"]["DimensionPlacement"];
+            /**
+             * Precision
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
+             */
+            precision?: number | "auto" | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "hole_callout";
         };
         /**
          * HoleComponentPattern
@@ -6771,6 +6807,11 @@ export interface components {
             measurement: components["schemas"]["EdgeLengthMeasurement"] | components["schemas"]["PointToPointMeasurement"] | components["schemas"]["EdgeToEdgeMeasurement"] | components["schemas"]["EdgeToCentreMeasurement"] | components["schemas"]["CentreToCentreMeasurement"];
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
+            /**
+             * Precision
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
+             */
+            precision?: number | "auto" | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -9280,6 +9321,13 @@ export interface components {
              * @enum {string}
              */
             mode: "point_to_point";
+            /**
+             * Orientation
+             * @description aligned, or along the view's x / y axis
+             * @default aligned
+             * @enum {string}
+             */
+            orientation: "aligned" | "horizontal" | "vertical";
         };
         /**
          * PriceBookEntry
@@ -9478,6 +9526,11 @@ export interface components {
             edge: components["schemas"]["EdgeSignature"];
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
+            /**
+             * Precision
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
+             */
+            precision?: number | "auto" | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -9811,6 +9864,81 @@ export interface components {
             profile: components["schemas"]["FeatureRef"];
         };
         /**
+         * RibFeature
+         * @description ``{"type": "rib", "version": 1, "params": {...}}`` envelope.
+         */
+        RibFeature: {
+            /**
+             * Expressions
+             * @description Formulas driving numbers in `params`: a JSON pointer into `params` (e.g. `/distance_mm`) to an expression over the part's parameters (e.g. `D/2 + 1`). The pointer must name an int or float field. Documents stores the resolved number at each pointer on every write, and clears this before evaluation, so geometry receives numbers only. Null (omitted) when every field is a plain number.
+             */
+            expressions?: {
+                [key: string]: string;
+            } | null;
+            params: components["schemas"]["RibParamsV1"];
+            /**
+             * Suppressed
+             * @description Feature suppress flag: when True a tree rebuild SKIPS this feature and downstream features rebuild off the last non-suppressed body (BACKLOG feature suppress). Additive-optional — absent reads False, no param_version bump.
+             */
+            suppressed?: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "rib";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /**
+         * RibParamsV1
+         * @description A rib or web on the open lines of an earlier sketch (module docstring).
+         */
+        RibParamsV1: {
+            /**
+             * Direction
+             * @description `parallel`: the line is the rib's top edge seen from the side and the rib grows in the sketch plane (Fusion's Rib). `normal`: the lines are seen from above and grow against the sketch normal, and may cross (Fusion's Web).
+             * @default parallel
+             * @enum {string}
+             */
+            direction: "parallel" | "normal";
+            /**
+             * Distance Mm
+             * @description Depth from the line (mm) with extent `distance`; kept but unused with `to_next`, so switching back restores it.
+             * @default 10
+             */
+            distance_mm: number;
+            /**
+             * Extent
+             * @description `to_next` fills down to the body; `distance` stops `distance_mm` from the line (or at the body, when that is nearer).
+             * @default to_next
+             * @enum {string}
+             */
+            extent: "to_next" | "distance";
+            /**
+             * Flip
+             * @description Grow the rib the opposite way from the line.
+             * @default false
+             */
+            flip: boolean;
+            /** @description The EARLIER sketch whose open lines and arcs the rib grows from. */
+            profile: components["schemas"]["FeatureRef"];
+            /**
+             * Side
+             * @description Where the thickness lies about the line: half each side; or all on one side: the sketch normal's side for `parallel`; the left of a line taken left to right (its +y side) for `normal`. `other_side` is the opposite one.
+             * @default symmetric
+             * @enum {string}
+             */
+            side: "symmetric" | "one_side" | "other_side";
+            /**
+             * Thickness Mm
+             * @description Whole thickness of the rib (mm).
+             */
+            thickness_mm: number;
+        };
+        /**
          * RollbackBarMove
          * @description Move the rollback bar (§3): the id of the last included feature, or
          *     null for the tip. Bumps ``tree_version`` (it changes what an evaluation
@@ -9919,32 +10047,90 @@ export interface components {
             waste_percent: number;
         };
         /**
+         * SectionCutLine
+         * @description A cutting line drawn on a parent view (benchmark 2026-12 item 9).
+         *
+         *     ``a`` and ``b`` are the line's two ends in the parent's plane. The cutting
+         *     plane contains the line and the parent's line of sight. v1 sections are
+         *     horizontal or vertical in the parent (the default of every CAD section tool),
+         *     so the plane is a principal plane at any offset; a slanted line is the typed
+         *     ``section_plane_not_principal`` error.
+         *
+         *     ``through`` is the circular rim of a hole the line was snapped through. It is
+         *     re-resolved on every rebuild, so the section follows the hole when a model
+         *     edit moves it (the line keeps its direction and passes through the hole's
+         *     current centre). Null for a line placed freely.
+         */
+        SectionCutLine: {
+            /** @description First end of the cutting line */
+            a: components["schemas"]["SectionLinePoint"];
+            /** @description Second end of the cutting line */
+            b: components["schemas"]["SectionLinePoint"];
+            /**
+             * Parent
+             * @description The view the line is drawn on
+             * @enum {string}
+             */
+            parent: "front" | "top" | "right";
+            /** @description A hole rim the line passes through the centre of; the line follows that hole after a model edit. Null for a free line. */
+            through?: components["schemas"]["EdgeSignature"] | null;
+        };
+        /**
+         * SectionLinePoint
+         * @description A point in a parent view's plane, in MODEL millimetres (scale 1:1).
+         *
+         *     The parent view's own frame (x right, y up, the frame its projected edges use
+         *     divided by the view scale), so a cutting line stays put when the sheet's
+         *     scale changes.
+         */
+        SectionLinePoint: {
+            /**
+             * X Mm
+             * @description X in the parent view (mm)
+             */
+            x_mm: number;
+            /**
+             * Y Mm
+             * @description Y in the parent view (mm)
+             */
+            y_mm: number;
+        };
+        /**
          * SectionViewParams
          * @description The cutting plane + half selection of a section view (drawings-section.md §1).
          *
-         *     v1 specifies the section's cutting plane by DATUM REFERENCE, not a drawn cutting
-         *     line (§1): ``plane`` is the shipped :data:`~loft_wire.features.GeomRef`
-         *     (``DatumPlaneRef`` for one of the XY/XZ/YZ origin planes, or a ``FeatureRef`` to
-         *     an axis-aligned offset / midplane datum FEATURE in the referenced part) — the
-         *     EXACT union a sketch's plane reference uses, so no parallel plane taxonomy is
-         *     introduced (DRY). The geometry service resolves it, checks the v1 axis-aligned
-         *     precondition (a non-principal normal is a typed ``section_plane_not_principal``,
-         *     §7), cuts, and hatches. ``flip`` chooses which half is removed (§4): ``false``
-         *     (default) removes the eye-side material (the standard "cut away what is between
-         *     you and the plane"), ``true`` the far side.
+         *     Exactly one of ``plane`` and ``cut_line`` is set. ``plane`` is the shipped
+         *     :data:`~loft_wire.features.GeomRef` (``DatumPlaneRef`` for one of the XY/XZ/YZ
+         *     origin planes, or a ``FeatureRef`` to an axis-aligned offset / midplane datum
+         *     FEATURE in the referenced part) — the EXACT union a sketch's plane reference
+         *     uses. ``cut_line`` is a line drawn on a parent view (:class:`SectionCutLine`).
+         *
+         *     ``flip`` chooses which half is removed (§4). For a datum section, ``false``
+         *     (default) removes the eye-side material, ``true`` the far side. For a cutting
+         *     line it reverses the arrows: by default a horizontal line looks up the parent
+         *     sheet and a vertical one looks left (the section placed below / right of its
+         *     parent in third angle), and the material between the viewer and the line is
+         *     removed.
          */
         SectionViewParams: {
+            /** @description A cutting line drawn on a parent view; null for a datum section */
+            cut_line?: components["schemas"]["SectionCutLine"] | null;
             /**
              * Flip
-             * @description Which half is removed (§4): false (default) removes the eye-side material; true the far side.
+             * @description Which half is removed (§4): false (default) removes the eye-side material; true the far side. For a cutting line, it reverses the arrows.
              * @default false
              */
             flip: boolean;
             /**
-             * Plane
-             * @description The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. A non-principal-axis normal is out of v1 (typed error, §7).
+             * Label
+             * @description The section letter: 'A' captions SECTION A-A. Null (a section stored before labels) is given the next free letter in sheet order when the drawing is read (A, B, C ..., skipping I, O and Q).
              */
-            plane: components["schemas"]["DatumPlaneRef"] | components["schemas"]["FeatureRef"];
+            label?: string | null;
+            /**
+             * Plane
+             * @description The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. Null when the section is cut by `cut_line`.
+             */
+            plane?: (components["schemas"]["DatumPlaneRef"] | components["schemas"]["FeatureRef"]) | null;
         };
         /**
          * SegmentsInput

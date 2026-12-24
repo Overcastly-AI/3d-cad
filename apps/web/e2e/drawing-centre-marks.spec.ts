@@ -211,7 +211,7 @@ test("pick hole centre marks and dimension the holes' positions", async ({
   await expect(page.getByTestId("dimension-type-edge_to_centre")).toBeVisible();
   await page.getByTestId("dimension-type-edge_to_centre").click();
   await page.keyboard.press("Enter");
-  await expect(value(page, "80.000")).toHaveCount(1, { timeout: 30_000 });
+  await expect(value(page, "80")).toHaveCount(1, { timeout: 30_000 });
   await expect(
     page.locator(
       '[data-testid="dimension-row"][data-dimension-mode="edge_to_centre"]',
@@ -230,7 +230,7 @@ test("pick hole centre marks and dimension the holes' positions", async ({
   const top = Math.min(a2!.box.y, b2!.box.y);
   await page.mouse.move(midX, top - 60, { steps: 4 });
   await page.mouse.click(midX, top - 60);
-  await expect(value(page, "60.000")).toHaveCount(1, { timeout: 30_000 });
+  await expect(value(page, "60")).toHaveCount(1, { timeout: 30_000 });
   await expect(
     page.locator(
       '[data-testid="dimension-row"][data-dimension-mode="centre_to_centre"]',
@@ -246,9 +246,9 @@ test("pick hole centre marks and dimension the holes' positions", async ({
   //    dimensions follow it.
   await resizePlate(page, account.token, part, 80);
   await page.getByTestId("drawing-reproject").click();
-  await expect(value(page, "60.000")).toHaveCount(1, { timeout: 30_000 });
-  await expect(value(page, "40.000")).toHaveCount(1, { timeout: 30_000 });
-  await expect(value(page, "80.000")).toHaveCount(0);
+  await expect(value(page, "60")).toHaveCount(1, { timeout: 30_000 });
+  await expect(value(page, "40")).toHaveCount(1, { timeout: 30_000 });
+  await expect(value(page, "80")).toHaveCount(0);
   await expect(
     page.locator('[data-testid="drawing-dimension"][data-dimension-error]'),
   ).toHaveCount(0);

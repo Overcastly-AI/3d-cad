@@ -85,6 +85,9 @@ _HATCH_W = 0.25  # section crosshatch stroke weight (drawings-section.md §5)
 #: `drawing.centreMarkWeightMm` (packages/design/src/tokens.ts) — keep them in step.
 _CENTRE_INK = "#2A3542"
 _CENTRE_W = 0.25
+#: A section's cutting line (ISO 128-40): thick end strokes and the letter height.
+_SECTION_THICK_W = 0.7
+_SECTION_LETTER_MM = 5.0
 
 #: Monospace stack (font.data) — the drafting vernacular. Emitted with escaped
 #: quotes so the attribute stays valid standalone XML.

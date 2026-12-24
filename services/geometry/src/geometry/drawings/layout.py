@@ -187,7 +187,7 @@ _GAP = 1.4  # dimensionGapMm
 _OVER = 1.6  # extensionOverrunMm
 _AL = 3.4  # arrowLengthMm
 _AW = 0.9  # arrowHalfWidthMm
-_TXT = 3.2  # dimensionTextMm
+_TXT = 3.5  # dimensionTextMm (ISO 3098 h = 3.5 mm, ASME Y14.2 3-3.5 mm)
 _ARC_R = 13.0  # dimensionArcRadiusMm
 
 _TAU = math.pi * 2
@@ -698,6 +698,17 @@ def _free_slot_anchor(half: Vec2, occupied: Sequence[_YUpRect], dims: Vec2) -> V
         Vec2(ucx, uy0 - g - half.y),  # below
         Vec2(ux0 - g - half.x, ucy),  # left
         Vec2(ucx, uy1 + g + half.y),  # above
+        # DRAWINGS-DRAFTER: below, flush with the block's left edge — where a
+        # drafter puts a section when the centred slot runs into the title block.
+        Vec2(ux0 + half.x, uy0 - g - half.y),
+    )
+    # The title block is a keep-out like any view (benchmark 2026-12: SECTION A-A
+    # was dropped onto it), with the same clearance the standard views keep.
+    block = _YUpRect(
+        dims.x - m - _TITLE_BLOCK_W - MIN_VIEW_CLEARANCE_MM,
+        m,
+        dims.x - m,
+        m + _TITLE_BLOCK_H + MIN_VIEW_CLEARANCE_MM,
     )
     for c in candidates:
         rect = _yup_rect(c, half)
@@ -707,7 +718,11 @@ def _free_slot_anchor(half: Vec2, occupied: Sequence[_YUpRect], dims: Vec2) -> V
             and rect.min_y >= m
             and rect.max_y <= dims.y - m
         )
-        if fits and not any(_rects_overlap(rect, o) for o in occupied):
+        if (
+            fits
+            and not _rects_overlap(rect, block)
+            and not any(_rects_overlap(rect, o) for o in occupied)
+        ):
             return c
     return Vec2(ux1 + g + half.x, ucy)
 

@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 from documents import db
+from documents.drawings import _lettered  # pyright: ignore[reportPrivateUsage]
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
 from loft_wire.parts import PRINCIPAL_HEADER
@@ -374,6 +375,76 @@ def test_diameter_dimension_requires_circular_edge(client: TestClient) -> None:
     )
     assert response.status_code == 422
     assert _error(response.json())["code"] == "dimension_requires_circular_edge"
+
+
+def test_hole_callout_stores_on_a_circle_and_refuses_a_line(client: TestClient) -> None:
+    """DRAWINGS-DRAFTER: a hole callout names its hole by a circular rim; a line
+    is the typed 422, never a 500 (the e2e caught an untyped AttributeError)."""
+    part = _create_part(client, "p")
+    drawing_id = _create_drawing(client, "dim")
+    sheet_id = _add_sheet(client, drawing_id, 0).json()["sheet"]["id"]
+    view_id = _add_view(client, drawing_id, sheet_id, part, 1).json()["view"]["id"]
+    url = f"/api/v1/drawings/{drawing_id}/views/{view_id}/dimensions"
+
+    refused = client.post(
+        url,
+        json={
+            "expected_version": 2,
+            "dimension": {"type": "hole_callout", "edge": _edge_sig("line")},
+        },
+        headers=_headers(),
+    )
+    assert refused.status_code == 422
+    assert _error(refused.json())["code"] == "dimension_requires_circular_edge"
+
+    stored = client.post(
+        url,
+        json={
+            "expected_version": 2,
+            "dimension": {"type": "hole_callout", "edge": _edge_sig("circle")},
+        },
+        headers=_headers(),
+    )
+    assert stored.status_code == 201, stored.text
+    assert stored.json()["dimension"]["dimension"]["type"] == "hole_callout"
+
+
+def test_a_new_dimension_gets_the_drafting_default_precision(
+    client: TestClient,
+) -> None:
+    """DRAWINGS-DRAFTER: a dimension created without a precision is stored as
+    "auto" (ISO 129-1, '100' not '100.000'); one stored before precision existed
+    (null) keeps its old three places, so only NEW dimensions change; an explicit
+    precision is kept as authored."""
+    part = _create_part(client, "p")
+    drawing_id = _create_drawing(client, "dim")
+    sheet_id = _add_sheet(client, drawing_id, 0).json()["sheet"]["id"]
+    view_id = _add_view(client, drawing_id, sheet_id, part, 1).json()["view"]["id"]
+    url = f"/api/v1/drawings/{drawing_id}/views/{view_id}/dimensions"
+    auto = client.post(
+        url,
+        json={
+            "expected_version": 2,
+            "dimension": {"type": "diameter", "edge": _edge_sig("circle")},
+        },
+        headers=_headers(),
+    )
+    assert auto.status_code == 201, auto.text
+    assert auto.json()["dimension"]["dimension"]["precision"] == "auto"
+    explicit = client.post(
+        url,
+        json={
+            "expected_version": 3,
+            "dimension": {
+                "type": "diameter",
+                "edge": _edge_sig("circle"),
+                "precision": 3,
+            },
+        },
+        headers=_headers(),
+    )
+    assert explicit.status_code == 201, explicit.text
+    assert explicit.json()["dimension"]["dimension"]["precision"] == 3
 
 
 def test_angular_dimension_requires_straight_edges(client: TestClient) -> None:
@@ -926,6 +997,131 @@ def test_duplicate_projection_on_one_sheet_is_422(client: TestClient) -> None:
 
     tree = client.get(f"/api/v1/drawings/{drawing_id}", headers=_headers()).json()
     assert len(tree["sheets"][0]["views"]) == 1
+
+
+def _unlabel(url: str, view_id: str) -> None:
+    """Drop a stored section's letter, as rows saved before labels existed are."""
+
+    async def run() -> None:
+        engine = create_async_engine(async_dsn(url))
+        try:
+            async with engine.begin() as connection:
+                key = uuid.UUID(view_id)
+                stored = (
+                    await connection.execute(
+                        sa.select(db.View.section_params).where(db.View.id == key)
+                    )
+                ).scalar_one()
+                assert stored is not None
+                params = {k: v for k, v in stored.items() if k != "label"}
+                await connection.execute(
+                    sa.update(db.View)
+                    .where(db.View.id == key)
+                    .values(section_params=params)
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
+
+
+def _section_letters(client: TestClient, drawing_id: str) -> list[str | None]:
+    tree = client.get(f"/api/v1/drawings/{drawing_id}", headers=_headers()).json()
+    return [
+        view["section_params"]["label"]
+        for sheet in tree["sheets"]
+        for view in sheet["views"]
+        if view["section_params"] is not None
+    ]
+
+
+def test_section_letters_go_on_past_z_like_the_web_picks_them() -> None:
+    letters = _lettered([None] * 50)
+    assert len(set(letters)) == 50
+    assert letters[21:27] == ["Y", "Z", "AA", "AB", "AC", "AD"]
+    assert letters[46] == "BA"
+
+
+def test_a_new_section_stores_the_next_free_letter(client: TestClient) -> None:
+    """DRAWINGS-DRAFTER: a section created without a letter (a datum section
+    from the set-up panel, or the API) stores the next free one."""
+    part = _create_part(client, "sectioned")
+    drawing_id = _create_drawing(client, "stored")
+    sheets = [
+        _add_sheet(client, drawing_id, i, name=f"Sheet {i + 1}").json()["sheet"]["id"]
+        for i in range(2)
+    ]
+    stored: list[str] = []
+    for i, sheet_id in enumerate(sheets):
+        added = _add_view(
+            client,
+            drawing_id,
+            sheet_id,
+            part,
+            2 + i,
+            projection="section",
+            section_params={"plane": {"kind": "datum_plane", "plane": "XY"}},
+        )
+        assert added.status_code == 201, added.text
+        stored.append(added.json()["view"]["section_params"]["label"])
+    assert stored == ["A", "B"]
+    # A letter already in use is refused rather than captioned twice.
+    third = _add_sheet(client, drawing_id, 4, name="Sheet 3").json()["sheet"]["id"]
+    taken = _add_view(
+        client,
+        drawing_id,
+        third,
+        part,
+        5,
+        projection="section",
+        section_params={"plane": {"kind": "datum_plane", "plane": "XY"}, "label": "B"},
+    )
+    assert taken.status_code == 409, taken.text
+    assert _error(taken.json())["code"] == "section_label_taken"
+
+
+def test_unlabelled_sections_read_with_unique_letters(
+    client: TestClient, any_db_url: str
+) -> None:
+    """DRAWINGS-DRAFTER: sections stored without a letter all read as "A" before,
+    so two sheets each captioned SECTION A-A. They now take the next free letter
+    in sheet order, skipping one a section was given explicitly, and the next
+    save stores those letters: deleting a section never re-letters the rest."""
+    part = _create_part(client, "sectioned")
+    drawing_id = _create_drawing(client, "lettered")
+    sheets = [
+        _add_sheet(client, drawing_id, i, name=f"Sheet {i + 1}").json()["sheet"]["id"]
+        for i in range(3)
+    ]
+    labels: list[str | None] = [None, "A", None]
+    views: dict[int, str] = {}
+    # The authored "A" first: a later explicit "A" would be refused.
+    for n, i in enumerate([1, 0, 2]):
+        params: dict[str, Any] = {"plane": {"kind": "datum_plane", "plane": "XY"}}
+        if labels[i] is not None:
+            params["label"] = labels[i]
+        added = _add_view(
+            client,
+            drawing_id,
+            sheets[i],
+            part,
+            3 + n,
+            projection="section",
+            section_params=params,
+        )
+        assert added.status_code == 201, added.text
+        views[i] = added.json()["view"]["id"]
+    for i, label in enumerate(labels):
+        if label is None:
+            _unlabel(any_db_url, views[i])  # stored before letters existed
+    assert _section_letters(client, drawing_id) == ["B", "A", "C"]
+    deleted = client.delete(
+        f"/api/v1/drawings/{drawing_id}/views/{views[0]}",
+        params={"expected_version": 6},
+        headers=_headers(),
+    )
+    assert deleted.status_code == 200, deleted.text
+    assert _section_letters(client, drawing_id) == ["A", "C"]
 
 
 def test_duplicate_projection_on_another_sheet_is_allowed(client: TestClient) -> None:

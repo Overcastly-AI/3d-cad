@@ -430,6 +430,18 @@ export const SweepIcon = (p: IconProps) => (
 );
 
 /**
+ * Rib = the gusset in a bracket's corner: a wall and a base in section, and the
+ * drawn slope between them, hatched as the thin web it becomes.
+ */
+export const RibIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 3 H8 V16 H21 V20 H4 Z" />
+    <path d="M8 5 L19 16" />
+    <path d="M8 10.5 L13.5 16" strokeDasharray="2.4 2" />
+  </Icon>
+);
+
+/**
  * Loft = a solid skinned THROUGH stacked cross-sections. Two parallel section
  * ellipses (a wide base, a narrower top) joined by ruling lines into a frustum
  * silhouette, with a punch-mark node on each section — the "blend spine"

@@ -106,7 +106,7 @@ def test_a_forked_state_carries_the_same_names_onto_its_copies() -> None:
     state = EvaluationState(linear_deflection=0.1)
     body = evaluation.body
     state.start_body(EXTRUDE_ID, body)
-    state.topo_names[EXTRUDE_ID] = evaluation.topo_names[0]
+    (state.topo_names[EXTRUDE_ID],) = evaluation.topo_names.values()
     twin, _bytes = state.fork()
     twin_body = twin.bodies[EXTRUDE_ID]
     assert twin_body is not body

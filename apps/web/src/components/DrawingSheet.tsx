@@ -33,7 +33,6 @@ import type {
   ComposedBendTable,
   ComposedDimension,
   ComposedEdge,
-  ComposedHatch,
   ComposedMeasuredDimension,
   ComposedNote,
   ComposedPoint,
@@ -67,6 +66,7 @@ import { KIND_CAPTION, titleBlockFields } from "../drawing/titleBlock";
 import { viewRowsByProjection } from "../drawing/views";
 import { CentreMarks, type CentrePickEvent } from "./CentreMarks";
 import { MaterialsTable } from "./MaterialsTable";
+import { SectionHatch, SectionLines } from "./SectionMarks";
 import { PlacementFrame } from "./PlacementFrame";
 
 /** A pick on a dimensionable projected edge — the seed of an authored dimension. */
@@ -1111,34 +1111,6 @@ function FailedView({
   );
 }
 
-/**
- * A section view's crosshatch — the ANSI 45° cut-face fill (drawings-section.md
- * §5), drawn VERBATIM from the composed model (coordinates already in final
- * sheet-mm SVG space). Rendered UNDER the projected edges so the cut outline and
- * any dimensions read on top of the fill. The `drawing.hatch` ink + weight are
- * the same the server serializer emits (`_HATCH_INK` / `_HATCH_W`) and the same
- * `drawing-hatch` test hook, so the on-screen section and the exported SVG/PDF/
- * DXF are one fill — QA drives a single target set (E1b, closing section views
- * to fully end-to-end: kernel + wire + web authoring + on-screen fill). */
-function SectionHatch({ hatch }: { hatch: ComposedHatch }) {
-  if (hatch.lines.length === 0) return null;
-  return (
-    <g
-      data-testid="drawing-hatch"
-      aria-hidden="true"
-      stroke={drawing.hatch}
-      strokeWidth={drawing.hatchWeightMm}
-      // `round` matches the server serializer's hatch stroke (compose.py
-      // `_emit_hatch`) so the on-screen fill == the exported SVG/PDF/DXF.
-      strokeLinecap="round"
-    >
-      {hatch.lines.map((line, i) => (
-        <line key={i} x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} />
-      ))}
-    </g>
-  );
-}
-
 /** A view's geometry extents in final SVG space (mm) — the box the placement
  * frame wraps. A failed/empty view (no edges) falls back to a box around its
  * anchor so it stays grabbable. */
@@ -1603,6 +1575,10 @@ function SheetView({
             viewAnchor={viewAnchorPoint}
             selectedKeys={centres?.selectedKeys ?? []}
             onPickCentre={centres?.onPick}
+          />
+          <SectionLines
+            lines={composedView.section_lines ?? []}
+            projection={projection}
           />
           {composedDims.map((dim, i) =>
             // The one being moved is drawn as the GHOST instead — a sheet that

@@ -65,7 +65,12 @@ from loft_wire.drawings import (
     artifact_filename,
     flat_pattern_filename,
 )
-from loft_wire.edge_preview import EdgePreviewRequest, EdgePreviewResult
+from loft_wire.edge_preview import (
+    BlendPreviewRequest,
+    BlendPreviewResult,
+    EdgePreviewRequest,
+    EdgePreviewResult,
+)
 from loft_wire.features import (
     EvaluateTreeRequest,
     EvaluateTreeResult,
@@ -91,6 +96,7 @@ from loft_wire.omitted_occurrences import (
 )
 from loft_wire.overlay import OverlayRequest, OverlayResult
 from loft_wire.ref_names import RefNamesReport
+from loft_wire.rib_preview import RibPreviewRequest, RibPreviewResult
 from loft_wire.sketch import (
     Point2D,
     SketchEditRequest,
@@ -125,6 +131,7 @@ from geometry.assembly import (
     export_assembly_reporting,
     import_step_assembly,
 )
+from geometry.blend_preview import evaluate_blend_preview
 from geometry.body_extents import evaluate_body_extents
 from geometry.drawing_store import (
     drawing_artifact_key,
@@ -163,6 +170,7 @@ from geometry.kernel import (
 from geometry.measure import evaluate_measure
 from geometry.mesh_store import fetch_mesh_glb
 from geometry.overlay import evaluate_overlay
+from geometry.rib_preview import evaluate_rib_preview
 from geometry.schemas import ExportRequest, TessellateRequest, TessellationMetadata
 from geometry.sketch import (
     SketchEditError,
@@ -932,6 +940,41 @@ def edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
     :mod:`loft_wire.edge_preview`.
     """
     return evaluate_edge_preview(request)
+
+
+@router.post(
+    "/rib-preview",
+    tags=["geometry"],
+    dependencies=[ADMISSION_CONTROL],
+)
+def rib_preview(request: RibPreviewRequest) -> RibPreviewResult:
+    """The material a Rib or Web would add, before Create.
+
+    **Stateless**: recomputes ``request.tree`` and builds ``request.params`` on
+    its last-good body with the rib feature's own evaluator. A rib the feature
+    would refuse is a 200 with that typed ``error``. See
+    :mod:`loft_wire.rib_preview`.
+    """
+    return evaluate_rib_preview(request)
+
+
+@router.post(
+    "/blend-preview",
+    tags=["geometry"],
+    dependencies=[ADMISSION_CONTROL],
+)
+def blend_preview(request: BlendPreviewRequest) -> BlendPreviewResult:
+    """The part with a draft fillet/chamfer built, before Apply.
+
+    **Stateless**: recomputes ``request.tree``, resolves ``request.edges`` as
+    ``/edge-preview`` does and runs the feature's own blend at ``size_mm`` on
+    its last-good body, returning the result's mesh by content address
+    (``GET /meshes/{id}``) and which of its faces the blend created. Nothing is
+    stored in the tree. A blend that cannot be built is a 200 with ``error``
+    and, when the kernel can tell, the edges that fail. See
+    :mod:`loft_wire.edge_preview`.
+    """
+    return evaluate_blend_preview(request)
 
 
 _SketchEdit = Callable[[list[SketchEntity], str, Point2D], list[SketchEntity]]

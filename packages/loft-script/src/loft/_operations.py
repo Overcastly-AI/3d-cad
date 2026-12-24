@@ -657,6 +657,16 @@ POST_GEOMETRY_ASSEMBLY_INTERFERENCE: Final = Operation(
     required_query=(),
 )
 
+POST_GEOMETRY_BLEND_PREVIEW: Final = Operation(
+    operation_id="blend_preview_api_v1_geometry_blend_preview_post",
+    method="POST",
+    path="/api/v1/geometry/blend-preview",
+    request_model="BlendPreviewRequest",
+    response_model="BlendPreviewResult",
+    path_params=(),
+    required_query=(),
+)
+
 POST_GEOMETRY_DRAWING_EVALUATE: Final = Operation(
     operation_id="drawing_evaluate_api_v1_geometry_drawing_evaluate_post",
     method="POST",
@@ -733,6 +743,16 @@ POST_GEOMETRY_PREFETCH_CANCEL: Final = Operation(
     path="/api/v1/geometry/prefetch/cancel",
     request_model="WarmCancelRequest",
     response_model="WarmTreeResult",
+    path_params=(),
+    required_query=(),
+)
+
+POST_GEOMETRY_RIB_PREVIEW: Final = Operation(
+    operation_id="rib_preview_api_v1_geometry_rib_preview_post",
+    method="POST",
+    path="/api/v1/geometry/rib-preview",
+    request_model="RibPreviewRequest",
+    response_model="RibPreviewResult",
     path_params=(),
     required_query=(),
 )
@@ -1276,6 +1296,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "assembly_evaluate_api_v1_geometry_assembly_evaluate_post": POST_GEOMETRY_ASSEMBLY_EVALUATE,
         "assembly_export_api_v1_geometry_assembly_export_post": POST_GEOMETRY_ASSEMBLY_EXPORT,
         "assembly_interference_api_v1_geometry_assembly_interference_post": POST_GEOMETRY_ASSEMBLY_INTERFERENCE,
+        "blend_preview_api_v1_geometry_blend_preview_post": POST_GEOMETRY_BLEND_PREVIEW,
         "drawing_evaluate_api_v1_geometry_drawing_evaluate_post": POST_GEOMETRY_DRAWING_EVALUATE,
         "edge_preview_api_v1_geometry_edge_preview_post": POST_GEOMETRY_EDGE_PREVIEW,
         "export_api_v1_geometry_export_post": POST_GEOMETRY_EXPORT,
@@ -1284,6 +1305,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "overlay_api_v1_geometry_overlay_post": POST_GEOMETRY_OVERLAY,
         "prefetch_api_v1_geometry_prefetch_post": POST_GEOMETRY_PREFETCH,
         "prefetch_cancel_api_v1_geometry_prefetch_cancel_post": POST_GEOMETRY_PREFETCH_CANCEL,
+        "rib_preview_api_v1_geometry_rib_preview_post": POST_GEOMETRY_RIB_PREVIEW,
         "sketch_chamfer_api_v1_geometry_sketch_chamfer_post": POST_GEOMETRY_SKETCH_CHAMFER,
         "sketch_extend_api_v1_geometry_sketch_extend_post": POST_GEOMETRY_SKETCH_EXTEND,
         "sketch_fillet_api_v1_geometry_sketch_fillet_post": POST_GEOMETRY_SKETCH_FILLET,

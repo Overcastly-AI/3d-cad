@@ -32,7 +32,11 @@ from loft_wire.geometry import Vec3
 from geometry.features.datum_sketch import (
     resolve_sketch_plane,
 )
-from geometry.features.naming_hooks import body_copy_names, placed_names
+from geometry.features.naming_hooks import (
+    body_copy_names,
+    body_scope_descriptions,
+    placed_names,
+)
 from geometry.features.owner import edge_owner_body_id
 from geometry.features.state import (
     EvaluationState,
@@ -336,6 +340,7 @@ def _apply_pattern(
     copies: list[BodyShape] | None = None,
     chain: ChainVolume | None = None,
     placement: Placement | None = None,
+    placed_tools: list[BodyShape] | None = None,
 ) -> BodyShape:
     """Dispatch one ``body``-scope pattern to its kernel op (union or cut).
 
@@ -350,7 +355,9 @@ def _apply_pattern(
         return body
     where = placement if placement is not None else _placement(geometry)
     if tools is not None:
-        return pattern_cut(body, tools, where, chain=chain)
+        return pattern_cut(
+            body, tools, where, copies=copies, placed_tools=placed_tools, chain=chain
+        )
     return pattern_union(body, where, copies=copies, chain=chain)
 
 
@@ -672,11 +679,14 @@ def _evaluate_pattern(
             state.record_feature_tool_groups(item.id, applied)
             return None
         copies: list[BodyShape] = []
+        placed_tools: list[BodyShape] = []
         chain = _active_chain(state)
         check_pattern_count(geometry.count)
         if _total_count(geometry) > 1:
             placement = _placement(geometry, axis)
-        patterned = _apply_pattern(active, geometry, tools, copies, chain, placement)
+        patterned = _apply_pattern(
+            active, geometry, tools, copies, chain, placement, placed_tools
+        )
     except PatternCountError as exc:
         return FeatureError(code="pattern_bad_count", message=str(exc))
     except PatternSpacingError as exc:
@@ -696,20 +706,24 @@ def _evaluate_pattern(
     # records its tools from the pre-cut body (FINDINGS #1/#3). Opt-in, so an
     # unreferenced pattern pays neither the placement rebuild nor the retention.
     labels: tuple[tuple[int, int], ...] = () if placement is None else placement.labels
-    generated = body_copy_names(
-        item.id,
-        [instance_label(label) for label in labels[: len(copies)]],
-        state,
-        active,
-        copies,
+    names = [instance_label(label) for label in labels]
+    # A repeated CUT leaves the names references resolve by alone: its copies are
+    # only described (BodyNames.copies). A repeated body names its instances.
+    generated = (
+        body_copy_names(item.id, names[: len(copies)], state, active, copies)
+        if tools is None
+        else ()
+    )
+    copied = body_scope_descriptions(
+        item.id, names, state, active, copies, placed_tools
     )
     if item.id in state.tool_scope_ids:
         contribution = _pattern_contribution(active, geometry, tools, placement)
         seed = _body_pattern_seed(state, active, contribution, tools, item.id)
-        state.set_active_body(patterned, generated, volume=chain.volume)
+        state.set_active_body(patterned, generated, copied=copied, volume=chain.volume)
         state.record_feature_tool_groups(item.id, [seed, contribution])
         return None
-    state.set_active_body(patterned, generated, volume=chain.volume)
+    state.set_active_body(patterned, generated, copied=copied, volume=chain.volume)
     return None
 
 
@@ -734,6 +748,7 @@ _MIRROR_REFLECTABLE_TYPES: frozenset[str] = frozenset(
         "sweep",
         "pipe",
         "loft",
+        "rib",
         "hole",
         "pattern",
         "mirror",
@@ -984,13 +999,20 @@ def _evaluate_mirror(
     chain = _active_chain(state)
     try:
         if tools is not None:
-            mirrored = mirror_cut(active, tools, plane, chain=chain)
-            state.set_active_body(mirrored, volume=chain.volume)
+            whole: list[BodyShape] = []
+            placed: list[BodyShape] = []
+            mirrored = mirror_cut(
+                active, tools, plane, images=whole, placed=placed, chain=chain
+            )
+            # The names references resolve by are left alone: the copies are
+            # only described (BodyNames.copies).
+            generated: NameHook = ()
         else:
-            images: list[BodyShape] = []
-            mirrored = mirror_union(active, plane, images=images, chain=chain)
-            generated = body_copy_names(item.id, ["m"], state, active, images)
-            state.set_active_body(mirrored, generated, volume=chain.volume)
+            whole, placed = [], []
+            mirrored = mirror_union(active, plane, images=whole, chain=chain)
+            generated = body_copy_names(item.id, ["m"], state, active, whole)
+        copied = body_scope_descriptions(item.id, ["m"], state, active, whole, placed)
+        state.set_active_body(mirrored, generated, copied=copied, volume=chain.volume)
     except MirrorError as exc:
         return FeatureError(code="mirror_failed", message=str(exc))
     return None

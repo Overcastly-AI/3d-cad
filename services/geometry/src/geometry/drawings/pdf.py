@@ -35,6 +35,7 @@ from loft_wire.drawings import (
     ComposedLineEdge,
     ComposedNote,
     ComposedPoint,
+    ComposedSectionLine,
     ComposedSheet,
     ComposedThreadSchedule,
     ComposedTitleBlock,
@@ -83,6 +84,8 @@ from geometry.drawings.sheet_style import (
     _PAPER,
     _PAPER_EDGE,
     _PAPER_EDGE_W,
+    _SECTION_LETTER_MM,
+    _SECTION_THICK_W,
     _TB_FIELD_CAP_DX,
     _TB_FIELD_CAP_MM,
     _TB_FIELD_VAL_DX,
@@ -274,6 +277,42 @@ def _pdf_centre_marks(c: Canvas, marks: Sequence[ComposedCentreMark]) -> None:
     c.restoreState()
 
 
+def _pdf_section_lines(c: Canvas, lines: Sequence[ComposedSectionLine]) -> None:
+    """Draw the sections' cutting lines on their parent view (ISO 128-40)."""
+    if not lines:
+        return
+    c.saveState()
+    c.setStrokeColor(_hex(_EDGE_VISIBLE))
+    c.setFillColor(_hex(_EDGE_VISIBLE))
+    c.setDash([])
+    c.setLineCap(0)
+    for line in lines:
+        for strokes, width in (
+            (line.chain, _CENTRE_W),
+            (line.shafts, _DIM_W),
+            (line.thick, _SECTION_THICK_W),
+        ):
+            c.setLineWidth(width * _MM)
+            for st in strokes:
+                c.line(st.x1 * _MM, st.y1 * _MM, st.x2 * _MM, st.y2 * _MM)
+        for arrow in line.arrows:
+            _pdf_polyline(
+                c, [ComposedPoint(x_mm=p.x, y_mm=p.y) for p in arrow], fill=True
+            )
+        for at in line.letters:
+            _pdf_text(
+                c,
+                at.x,
+                at.y,
+                line.label,
+                _SECTION_LETTER_MM,
+                _DIM_TEXT,
+                centred=True,
+                central=True,
+            )
+    c.restoreState()
+
+
 def _pdf_view(c: Canvas, view: ComposedView) -> None:
     if view.failed:
         ax = view.anchor.x_mm
@@ -310,6 +349,7 @@ def _pdf_view(c: Canvas, view: ComposedView) -> None:
         for edge in view.edges:
             _pdf_edge(c, edge)
         _pdf_centre_marks(c, view.centre_marks)
+        _pdf_section_lines(c, view.section_lines)
         for dim in view.dimensions:
             _pdf_dimension(c, dim)
     _pdf_text(

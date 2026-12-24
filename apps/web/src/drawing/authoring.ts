@@ -159,6 +159,7 @@ export type DimensionAction =
   | "linear"
   | "diameter"
   | "radius"
+  | "hole_callout"
   | "start_angular"
   | "start_edge_to_edge"
   | "start_edge_to_centre"
@@ -305,7 +306,7 @@ export function menuActions(state: AuthoringState): DimensionAction[] {
     case "single-edge":
       switch (state.target.primitive) {
         case "circle":
-          return ["diameter", "radius"];
+          return ["diameter", "radius", "hole_callout"];
         case "arc":
           return ["radius"];
         case "line":
@@ -466,6 +467,9 @@ export function buildDimension(
     if (action === "radius") {
       return { viewId, params: { type: "radius", edge: sourceEdge } };
     }
+    if (action === "hole_callout") {
+      return { viewId, params: { type: "hole_callout", edge: sourceEdge } };
+    }
     return null; // a start_* action arms the next pick; it does not author
   }
   if (state.kind === "pair-ready" && action === "angular") {
@@ -533,6 +537,11 @@ export function buildDimension(
           mode: "point_to_point",
           a: { signature: state.a.sourceEdge, endpoint: state.a.endpoint },
           b: { signature: state.b.sourceEdge, endpoint: state.b.endpoint },
+          // Like centre-to-centre: the PLACE stage's pointer settles it.
+          orientation:
+            state.a.at !== undefined && state.b.at !== undefined
+              ? initialOrientation(state.a.at, state.b.at)
+              : "aligned",
         },
       },
     };
@@ -575,7 +584,12 @@ export function placementTarget(
         offsetMm: TEXT_SEAT_MM,
       };
     }
-    if ((action === "diameter" || action === "radius") && geom.circle) {
+    if (
+      (action === "diameter" ||
+        action === "radius" ||
+        action === "hole_callout") &&
+      geom.circle
+    ) {
       const { center, radius } = geom.circle;
       return {
         mode: "text",
@@ -654,12 +668,9 @@ export function placementTarget(
     if (a === undefined || b === undefined || viewAnchor === undefined) {
       return null;
     }
-    return {
-      mode: "offset",
-      span: { a, b },
-      viewAnchor,
-      offsetMm: TEXT_SEAT_MM,
-    };
+    // Two points dimension the way two centres do (SolidWorks/Fusion smart
+    // dimension): the pointer picks horizontal, vertical or aligned.
+    return centrePairTarget(a, b, viewAnchor);
   }
   return null;
 }
@@ -900,7 +911,8 @@ export function withPlacement(
 }
 
 /**
- * A centre-to-centre dimension carries the orientation its placement ended in
+ * A centre-to-centre or point-to-point dimension carries the orientation its
+ * placement ended in
  * (the pointer decides it, as in Fusion); every other dimension is unchanged.
  */
 function withOrientation(
@@ -910,7 +922,8 @@ function withOrientation(
   if (
     target.centres === undefined ||
     base.type !== "linear" ||
-    base.measurement.mode !== "centre_to_centre"
+    (base.measurement.mode !== "centre_to_centre" &&
+      base.measurement.mode !== "point_to_point")
   ) {
     return base;
   }

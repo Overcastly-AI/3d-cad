@@ -1,0 +1,45 @@
+{
+  "description": "WEB GOLDEN (RIB-WEB, benchmark 2026-12 part 3): To Next against drafted walls AND a rounded floor. A tray 100 wide at the base, 60 deep, 30 high, its left and right walls opening 3 deg (drawn in the XZ profile), shelled 2 mm open at the top, then an R4 fillet along the inside foot of both drafted walls. ONE Web, 1.5 mm symmetric, To Next, from three lines in one sketch on XY+20: A along y = 0 from x = -48 to 30 (its left end just short of the drafted wall, its right end 19 mm short), B along x = 20 crossing A, C along x = -46 crossing A and standing on the left ROUND, not on the flat floor. Every end must run on to its wall (a drafted one for A), every foot must follow the floor, round and draft, and the three must fuse into one web.",
+  "derivation": [
+    "HAND-DERIVED, then compared with the harness (geometry-gates skill). th = 3 deg, phi = 90 deg - th the turn of each round, T = tan th. S(q) = q^2 (tan(phi/2) - phi/2) the spandrel of a round of radius q. Outside: half width a + zT, a = 50. The shell offsets inwards by 2, so the cavity's half width is b + (z - 2) T with b = a + 2T - 2/cos th and its floor is z = 2; the round, r = 4, is centred on cx = b - r tan(phi/2), cz = 6.",
+    "Sections across y: outside Ao = 2aH + H^2 T, H = 30; cavity to height z Ac(z) = 2b (z - 2) + (z - 2)^2 T - 2 S(4). A's section is Ac(20). C stands on x1 = 45.25 .. x2 = 46.75 from the middle, inside the round (cx = 44.31 .. cx + r cos th = 48.30), whose height is zf(x) = 6 - sqrt(16 - (x - cx)^2); its end section is I = integral of 20 - zf over x1..x2.",
+    "volume = 60 Ao - 56 Ac(30) + 1.5 Ac(20) + 56 (1.5 * 18 + I) - 1.5 (1.5 * 18 + I), the last term the two crossings = 35544.5373975897115 mm^3. Harness 35544.5373975897.",
+    "surface_area = tray + tops + flanks - contact = 37239.0948730720719 mm^2. Tray: outside path * 60 + 2 Ao + rim + cavity path to z = 30 * 56 + 2 Ac(30). Tops: 1.5 * (A's length at z = 20) + 2 * 56 * 1.5 - 2 * 1.5^2. Contact: 1.5 * (cavity path to z = 20) + 56 * 1.5 + 56 * (C's arc) - the two crossing patches + the end sections of B and C. Flanks: 2 Ac(20) + 2 * 54.5 * 18 + 54.5 (h1 + h2), less what the crossings hide. Harness 37239.09487307208.",
+    "centroid: y = 0 by the mirror plane; x from B and C alone, everything else being symmetric; z by integrating the same widths (mpmath quadrature at 30 digits). (-1.03296829316573286, 0, 10.0618986346750886). Harness differs by at most 8e-14 mm.",
+    "bounding_box: half width 50 + 30 tan 3 deg = 51.5722333784912361 at the rim, y -30..30, z 0..30.",
+    "topology: 35 faces = outside 6 (base, 2 walls, rim, 2 ends) + cavity 14 (flat floor in 4 by A and B, left round in 4 by A and C, right round in 2 by A, 2 drafted walls, 2 end walls) + web 15 (one top; flanks A 3 per side, B and C 2 per side). 96 edges = outside 12, rim inside 4, the 4 tangent lines in 2 pieces each 8, feet of the end walls 7 * 2, A's feet 7 per side 14, B and C each 4 feet + 4 end verticals 16, crossing verticals 8, top outline 6 + 2 of A and 4 + 2 of B and of C 20. 1 shell. The harness's counts are the same.",
+    "mesh counts are the harness's at linear 0.1 mm. GLB byte size is deliberately not pinned."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Planes and right cylinders, integrated exactly: the worst observed error is 7e-12 (mm^2, area). 1e-9 is the bound the fillet goldens use. Loosening it requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
+  "properties": {
+    "volume": 35544.53739758971,
+    "surface_area": 37239.09487307207,
+    "centroid": {
+      "x": -1.032968293165733,
+      "y": 0.0,
+      "z": 10.061898634675089
+    },
+    "bounding_box": {
+      "min": {
+        "x": -51.572233378491234,
+        "y": -30.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 51.572233378491234,
+        "y": 30.0,
+        "z": 30.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 35,
+    "edges": 96,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 600,
+    "triangles": 532
+  }
+}

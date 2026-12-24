@@ -296,7 +296,7 @@ test("drag a linear dimension onto the side of the paper you want", async ({
   await page.keyboard.press("Enter");
   await expect(
     page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-value="40.000"]',
+      '[data-testid="drawing-dimension"][data-dimension-value="40"]',
     ),
   ).toHaveCount(1, { timeout: 30_000 });
   await expect(page.getByTestId("dimension-ghost")).toHaveCount(0);
@@ -354,7 +354,7 @@ test("place a linear dimension from the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(
     page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-value="40.000"]',
+      '[data-testid="drawing-dimension"][data-dimension-value="40"]',
     ),
   ).toHaveCount(1, { timeout: 30_000 });
 
@@ -416,7 +416,7 @@ test("land on an exact round offset — by nudging, and by typing", async ({
 
   await expect(
     page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-value="40.000"]',
+      '[data-testid="drawing-dimension"][data-dimension-value="40"]',
     ),
   ).toHaveCount(1, { timeout: 30_000 });
 
@@ -470,7 +470,7 @@ test("move a dimension that is already on the paper", async ({ page }) => {
   const grab = page.getByTestId("dimension-grab");
   await expect(grab).toHaveAttribute(
     "aria-label",
-    /Move the 40\.000 linear dimension in the Top view/,
+    /Move the 40 linear dimension in the Top view/,
   );
   await expect(grab).toHaveAttribute("tabindex", "0");
 

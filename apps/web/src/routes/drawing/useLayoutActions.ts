@@ -30,6 +30,10 @@ import {
   sheetHeaderForNewSheet,
   standardLayout,
 } from "../../drawing/layout";
+import {
+  nextSectionLabel,
+  takenSectionLabels,
+} from "../../drawing/sectionLine";
 import { resolveDatumPlaneOptions } from "../../sketch/plane";
 import { scaleFromValue, sourceExtentsQueryOptions } from "./sheetHeader";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
@@ -48,6 +52,7 @@ export function useLayoutActions(
     | "sizeFixed"
     | "partTree"
     | "orientationOverride"
+    | "tree"
   >,
   { drawingId, queryClient, setActionError }: DrawingActionContext,
 ) {
@@ -63,6 +68,7 @@ export function useLayoutActions(
     sizeFixed,
     partTree,
     orientationOverride,
+    tree,
   } = data;
 
   // ---------------------------------------------------------------------
@@ -381,7 +387,12 @@ export function useLayoutActions(
             ref_document_kind: "part",
             scale: scaleFromValue(scaleValue),
             position: { x_mm: dims.width / 2, y_mm: dims.height / 2 },
-            section_params: { plane, flip },
+            // Its letter is stored now, so a later delete never re-letters it.
+            section_params: {
+              plane,
+              flip,
+              label: nextSectionLabel(takenSectionLabels(tree)),
+            },
             auto_place: true,
             clear_title_block: false,
             expected_version: version,
@@ -408,6 +419,7 @@ export function useLayoutActions(
       busy,
       docVersion,
       sheet,
+      tree,
       drawingId,
       scaleValue,
       sizeValue,

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  busyBackoffMs,
   GeometryBusyError,
   geometryBusy,
   geometryRetry,
   geometryRetryDelay,
   MAX_BUSY_RETRIES,
+  previewBusy,
 } from "./geometryBusy";
 
 function response(status: number, retryAfter?: string): Response {
@@ -41,5 +43,41 @@ describe("geometry's backpressure (CONC-2)", () => {
     expect([0, 1, 2].map((n) => geometryRetryDelay(n, other))).toEqual([
       1_000, 2_000, 4_000,
     ]);
+  });
+});
+
+describe("a busy preview", () => {
+  it("takes a rate limit or a timeout for busy, not for an answer", () => {
+    for (const status of [429, 502, 503, 504]) {
+      expect(previewBusy(response(status), "x")).toBeInstanceOf(
+        GeometryBusyError,
+      );
+    }
+    expect(previewBusy(response(422), "x")).toBeNull();
+  });
+
+  it("tells a question that ran out of time from one that was refused", () => {
+    expect(previewBusy(response(429), "x")?.noAnswer).toBe(false);
+    expect(previewBusy(response(503), "x")?.message).toBe("x");
+    const late = previewBusy(response(504), "x");
+    expect(late?.noAnswer).toBe(true);
+    expect(late?.message).toBe(
+      "This preview takes too long. Create still works.",
+    );
+    const gone = previewBusy(response(502), "x");
+    expect(gone?.noAnswer).toBe(true);
+    expect(gone?.message).toBe(
+      "The preview got no answer. Try again in a moment.",
+    );
+  });
+
+  it("backs off, never sooner than asked and never past a minute", () => {
+    const at = (retryAfterMs: number) =>
+      new GeometryBusyError("x", retryAfterMs);
+    expect([0, 1, 2].map((n) => busyBackoffMs(n, at(0)))).toEqual([
+      1_000, 2_000, 4_000,
+    ]);
+    expect(busyBackoffMs(0, at(20_000))).toBe(20_000);
+    expect(busyBackoffMs(12, at(0))).toBe(60_000);
   });
 });

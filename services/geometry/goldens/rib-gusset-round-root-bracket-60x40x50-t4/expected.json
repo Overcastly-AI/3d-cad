@@ -1,0 +1,44 @@
+{
+  "description": "RIB GOLDEN (RIB-WEB, benchmark 2026-12 part 3). A 60 x 40 x 50 L bracket, base and wall 8 thick, whose inside corner has an R5 round (drawn in the profile), and ONE Rib: direction 'parallel', 4 mm symmetric, To Next. Its single line is drawn on the bracket's mid plane from (15, 36) to (35, 16), at 45 deg and short of the wall and the base at both ends. The rib must run on to the wall at z = 43 and to the base at x = 43, fill down to both, and follow the round at the root (it would be 21.5 mm^3 heavier if it filled the corner square, i.e. overlapped the body, and would fail if it were a plain triangle set on the walls).",
+  "derivation": [
+    "HAND-DERIVED closed forms, then compared with the harness (geometry-gates skill). r = 5 the round, t = 4 the rib, leg = 35: the line x + z = 51 meets the wall face x = 8 at z = 43 and the base face z = 8 at x = 43. S = (1 - pi/4) r^2 the concave spandrel, m = (5/6 - pi/4) r^3 its first moment about either leg.",
+    "volume = 40 (60*8 + 8*42 + S) + t (leg^2/2 - S) = 35283.1416529422965 mm^3. Harness 35283.1416529423.",
+    "surface_area = perimeter * 40 + 2 Al + 2 (leg^2/2 - S) + t leg sqrt 2 - contact, with Al = 816 + S, perimeter = 60 + 8 + 47 + pi r / 2 + 37 + 8 + 50 and contact = t (2 (leg - r) + pi r / 2) the strip the rib covers. = 11497.7332375553147 mm^2. Harness 11497.733237555314.",
+    "centroid: y = 0 by the mirror plane. Moments about x = 0: 40 (480*30 + 336*4 + 8 S + m) + t ((leg^2/2)(8 + leg/3) - (8 S + m)); about z = 0 the same with 480*4 + 336*29. x = 19.2642758830094705, z = 14.6388374340954241. Harness within 1e-14.",
+    "bounding_box: x 0..60, y -20..20, z 0..50, the bracket (the rib is inside it).",
+    "topology: 13 faces = 7 swept sides + 2 ends + 1 (the round is cut in two by the rib; the base and wall faces are only notched) + 3 (rib top and two flanks). 33 edges = 7 * 3 of the bracket + 2 (the round's two tangent lines are each cut in two) + 4 round the rib's top + 2 * 3 where each flank meets wall, round and base. 1 shell.",
+    "mesh counts are the harness's at linear 0.1 mm. GLB byte size is deliberately not pinned."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Planes and right cylinders, integrated exactly: the worst observed error is 7e-12 (mm^2, area). 1e-9 is the bound the fillet goldens use. Loosening it requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
+  "properties": {
+    "volume": 35283.14165294229,
+    "surface_area": 11497.733237555314,
+    "centroid": {
+      "x": 19.26427588300947,
+      "y": 0.0,
+      "z": 14.638837434095423
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": -20.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 60.0,
+        "y": 20.0,
+        "z": 50.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 13,
+    "edges": 33,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 314,
+    "triangles": 288
+  }
+}

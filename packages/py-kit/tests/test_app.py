@@ -325,8 +325,8 @@ def test_compressed_response_keeps_content_length_and_request_id() -> None:
     """Compression must not cost the length header or the request id.
 
     ``Content-Length`` survives only because gzip is registered INSIDE the
-    request-id ``BaseHTTPMiddleware`` — outside it, gzip sees a stream and
-    falls back to chunked, and the browser loses download progress on a
+    request-id middleware and nothing re-streams the body on the way out; a
+    stream falls back to chunked, and the browser loses download progress on a
     multi-megabyte mesh. Measured both orders; this pins the working one.
     """
     response = _build_app().get("/api/v1/big-blob", headers={"accept-encoding": "gzip"})

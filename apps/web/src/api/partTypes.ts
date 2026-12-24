@@ -102,6 +102,9 @@ export type SweepParams = components["schemas"]["SweepParamsV1"];
 /** Fusion's Pipe: a circle or ring along picked curves (PIPE-ALONG-PATH). */
 export type PipeFeature = components["schemas"]["PipeFeature"];
 export type PipeParams = components["schemas"]["PipeParamsV1"];
+/** Fusion's Rib and Web, SolidWorks' Rib (RIB-WEB). */
+export type RibFeature = components["schemas"]["RibFeature"];
+export type RibParams = components["schemas"]["RibParamsV1"];
 /** One picked curve of a pipe or along-path datum: a sketch curve or an edge. */
 export type PathSegment = PipeParams["path"][number];
 /** A plane normal to a curve at a point along it (Plane Along Path). */

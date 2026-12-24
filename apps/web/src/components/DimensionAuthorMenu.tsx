@@ -43,6 +43,11 @@ const CHOICES: Record<DimensionAction, Choice> = {
     hint: "R",
     icon: <RadiusIcon size={14} />,
   },
+  hole_callout: {
+    label: "Hole callout",
+    hint: "4X Ø THRU",
+    icon: <CircleIcon size={14} />,
+  },
   linear: {
     label: "Linear",
     hint: "↔",

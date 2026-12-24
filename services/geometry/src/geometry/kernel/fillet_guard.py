@@ -113,11 +113,21 @@ def tangent_chain(
     faces) is kept as it is. If OCCT cannot build the contours, the picks
     are returned alone: the guard then measures from fewer edges, which can
     only refuse more, never accept more."""
-    try:
-        contours = _contours(body, edges, chamfer)
-    except Exception:  # OCCT failure modes are not a stable taxonomy
-        return list(edges)
+    contours = tangent_contours(body, edges, chamfer=chamfer)
     return [edge for contour in contours for edge in contour]
+
+
+def tangent_contours(
+    body: BodyShape, edges: Sequence[Edge], *, chamfer: bool = False
+) -> list[list[Edge]]:
+    """:func:`tangent_chain`, one list per pick that opens a contour: that pick
+    first, then the edges its chain runs on to. A pick already in an earlier
+    pick's contour is a member there and opens none. Each edge alone when OCCT
+    cannot build the contours."""
+    try:
+        return _contours(body, edges, chamfer)
+    except Exception:  # OCCT failure modes are not a stable taxonomy
+        return [[edge] for edge in edges]
 
 
 def chain_turns(

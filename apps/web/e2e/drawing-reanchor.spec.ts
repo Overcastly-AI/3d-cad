@@ -219,7 +219,7 @@ test.describe("drawings — a resized part, said on screen", () => {
     await page.keyboard.press("Enter");
     await expect(
       page.locator(
-        '[data-testid="drawing-dimension"][data-dimension-value="100.000"]',
+        '[data-testid="drawing-dimension"][data-dimension-value="100"]',
       ),
     ).toHaveCount(1, { timeout: 30_000 });
 
@@ -246,10 +246,10 @@ test.describe("drawings — a resized part, said on screen", () => {
     // panel — not a bare `!` marker, and not the stale authored number.
     await expect(
       page.locator(
-        '[data-testid="drawing-dimension"][data-dimension-value="120.000"]',
+        '[data-testid="drawing-dimension"][data-dimension-value="120"]',
       ),
     ).toHaveCount(1, { timeout: 30_000 });
-    await expect(row.getByTestId("dimension-row-value")).toHaveText("120.000");
+    await expect(row.getByTestId("dimension-row-value")).toHaveText("120");
 
     // ...and the app SAYS the reference moved, which it never used to.
     await expect(row).toHaveAttribute("data-anchor-tier", "durable", {
@@ -282,15 +282,13 @@ test.describe("drawings — a resized part, said on screen", () => {
     await expect(healed).toHaveAttribute("data-anchor-tier", "exact", {
       timeout: 30_000,
     });
-    await expect(healed.getByTestId("dimension-row-value")).toHaveText(
-      "120.000",
-    );
+    await expect(healed.getByTestId("dimension-row-value")).toHaveText("120");
     await expect(page.getByTestId("dimension-reanchored")).toHaveCount(0);
     // Exactly one dimension survives the append-then-delete heal.
     await expect(page.getByTestId("dimension-row")).toHaveCount(1);
     await expect(
       page.locator(
-        '[data-testid="drawing-dimension"][data-dimension-value="120.000"]',
+        '[data-testid="drawing-dimension"][data-dimension-value="120"]',
       ),
     ).toHaveCount(1);
   });
@@ -332,7 +330,7 @@ test.describe("drawings — a dimension follows an edge the edit MOVED", () => {
     await page.getByTestId("dimension-type-linear").click();
     await page.keyboard.press("Enter");
     const sixty = page.locator(
-      '[data-testid="drawing-dimension"][data-dimension-value="60.000"]',
+      '[data-testid="drawing-dimension"][data-dimension-value="60"]',
     );
     await expect(sixty).toHaveCount(1, { timeout: 30_000 });
 
@@ -346,7 +344,7 @@ test.describe("drawings — a dimension follows an edge the edit MOVED", () => {
     await expect(row).toHaveAttribute("data-anchor-tier", "durable", {
       timeout: 30_000,
     });
-    await expect(row.getByTestId("dimension-row-value")).toHaveText("60.000");
+    await expect(row.getByTestId("dimension-row-value")).toHaveText("60");
     await expect(sixty).toHaveCount(1);
     await expect(page.getByTestId("drawing-dimension-error")).toHaveCount(0);
   });

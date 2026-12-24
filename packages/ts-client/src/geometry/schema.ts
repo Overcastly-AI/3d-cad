@@ -194,6 +194,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/blend-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Blend Preview
+         * @description The part with a draft fillet/chamfer built, before Apply.
+         *
+         *     **Stateless**: recomputes ``request.tree``, resolves ``request.edges`` as
+         *     ``/edge-preview`` does and runs the feature's own blend at ``size_mm`` on
+         *     its last-good body, returning the result's mesh by content address
+         *     (``GET /meshes/{id}``) and which of its faces the blend created. Nothing is
+         *     stored in the tree. A blend that cannot be built is a 200 with ``error``
+         *     and, when the kernel can tell, the edges that fail. See
+         *     :mod:`loft_wire.edge_preview`.
+         */
+        post: operations["blend_preview_api_v1_blend_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bodies/extents": {
         parameters: {
             query?: never;
@@ -625,6 +653,31 @@ export interface paths {
          *     documents decides whether to write, under its part-row lock.
          */
         post: operations["ref_names_api_v1_ref_names_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rib-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rib Preview
+         * @description The material a Rib or Web would add, before Create.
+         *
+         *     **Stateless**: recomputes ``request.tree`` and builds ``request.params`` on
+         *     its last-good body with the rib feature's own evaluator. A rib the feature
+         *     would refuse is a 200 with that typed ``error``. See
+         *     :mod:`loft_wire.rib_preview`.
+         */
+        post: operations["rib_preview_api_v1_rib_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1153,6 +1206,11 @@ export interface components {
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
             /**
+             * Precision
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
+             */
+            precision?: number | "auto" | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -1321,6 +1379,86 @@ export interface components {
              * @enum {string}
              */
             kind: "between";
+        };
+        /**
+         * BlendPreviewFace
+         * @description One face of the previewed body the blend created.
+         */
+        BlendPreviewFace: {
+            /**
+             * Corner
+             * @description The corner it blends: ``concave`` added material, ``convex`` removed it
+             * @enum {string}
+             */
+            corner: "concave" | "convex" | "mixed" | "other";
+            /**
+             * Index
+             * @description Face ordinal in the previewed mesh
+             */
+            index: number;
+        };
+        /**
+         * BlendPreviewRequest
+         * @description Build the draft fillet/chamfer *edges* + *size_mm* on *tree*'s body.
+         */
+        BlendPreviewRequest: {
+            /**
+             * Chamfer
+             * @description Read tangent chains with the chamfer builder (a chamfer dialog) rather than the fillet builder
+             * @default false
+             */
+            chamfer: boolean;
+            /**
+             * Edges
+             * @description The selector to preview
+             */
+            edges: components["schemas"]["AllEdgesSelector"] | components["schemas"]["AxisParallelEdgesSelector"] | components["schemas"]["PickedEdgesSelector"] | components["schemas"]["FeatureEdgesSelector"] | components["schemas"]["BetweenEdgesSelector"];
+            /**
+             * Size Mm
+             * @description The fillet radius, or the chamfer distance when ``chamfer``
+             */
+            size_mm: number;
+            /** @description The feature tree whose last-good body the selector resolves against (the tree before the fillet/chamfer) */
+            tree: components["schemas"]["EvaluateTreeRequest"];
+        };
+        /**
+         * BlendPreviewResult
+         * @description The part with the draft blend applied, or why it cannot be built.
+         */
+        BlendPreviewResult: {
+            /**
+             * Error
+             * @description Why the blend cannot be built: the message the feature's error (or a rule's no-edge warning) would carry
+             */
+            error?: string | null;
+            /**
+             * Faces
+             * @description The faces the blend created, by ordinal
+             */
+            faces?: components["schemas"]["BlendPreviewFace"][];
+            /**
+             * Fail Together
+             * @description Each of ``failed_edges`` builds alone at ``size_mm``; they fail as a set
+             * @default false
+             */
+            fail_together: boolean;
+            /**
+             * Failed Edges
+             * @description When the kernel can tell: the edges that fail, as ``PreviewEdge.index`` of the same tree and selector
+             */
+            failed_edges?: number[];
+            /**
+             * Mesh Glb Id
+             * @description Content address of the previewed part's mesh (every body), fetched like any body mesh; null when the blend was not built
+             */
+            mesh_glb_id?: string | null;
+            /**
+             * Size Fit
+             * @description Whether ``size_mm`` is why the blend fails: ``too_large`` (the same edges build at a small size), ``unsure`` (the kernel gave no reason), or ``unrelated`` (``error`` says another one)
+             * @default unrelated
+             * @enum {string}
+             */
+            size_fit: "too_large" | "unsure" | "unrelated";
         };
         /**
          * BodyAppearance
@@ -2259,7 +2397,7 @@ export interface components {
              * @description linear/diameter/radius/angular
              * @enum {string}
              */
-            dimension_type: "linear" | "diameter" | "radius" | "angular";
+            dimension_type: "linear" | "diameter" | "radius" | "angular" | "hole_callout";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -2472,7 +2610,7 @@ export interface components {
              * @description linear/diameter/radius/angular
              * @enum {string}
              */
-            dimension_type: "linear" | "diameter" | "radius" | "angular";
+            dimension_type: "linear" | "diameter" | "radius" | "angular" | "hole_callout";
             /**
              * Foreshortened
              * @description True: model-true value, foreshortened drawn length (§3.2)
@@ -2566,6 +2704,45 @@ export interface components {
              * @description True = solid; False = hidden (dashed)
              */
             visible: boolean;
+        };
+        /**
+         * ComposedSectionLine
+         * @description A cutting line placed on its parent view (ISO 128-40 / ASME Y14.3).
+         *
+         *     ``chain`` is the thin chain line along the cut (long dash, short dash);
+         *     ``thick`` the two thick end strokes; ``arrows`` the two filled arrowheads at
+         *     the ends, pointing in the direction of sight, each on a thin shaft in
+         *     ``shafts``; ``letters`` where the section letter is stamped beside each arrow.
+         *     Everything is in final sheet-SVG space (mm, y down).
+         */
+        ComposedSectionLine: {
+            /**
+             * Arrows
+             * @description Filled arrowhead triangles (three points each)
+             */
+            arrows: components["schemas"]["SectionSheetPoint"][][];
+            /**
+             * Chain
+             * @description Thin chain-line dashes
+             */
+            chain: components["schemas"]["SectionStroke"][];
+            /** Label */
+            label: string;
+            /**
+             * Letters
+             * @description Where the section letter is stamped (text centre)
+             */
+            letters: components["schemas"]["SectionSheetPoint"][];
+            /**
+             * Shafts
+             * @description Thin arrow shafts
+             */
+            shafts: components["schemas"]["SectionStroke"][];
+            /**
+             * Thick
+             * @description Thick strokes at the ends
+             */
+            thick: components["schemas"]["SectionStroke"][];
         };
         /**
          * ComposedSheet
@@ -2835,6 +3012,11 @@ export interface components {
              * @enum {string}
              */
             projection: "front" | "top" | "right" | "iso" | "flat_pattern" | "section" | "plan" | "elevation_front" | "elevation_back" | "elevation_left" | "elevation_right" | "materials";
+            /**
+             * Section Lines
+             * @description Cutting lines of the sheet's sections drawn on this view
+             */
+            section_lines?: components["schemas"]["ComposedSectionLine"][];
         };
         /**
          * ConcentricConstraint
@@ -3410,6 +3592,11 @@ export interface components {
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
             /**
+             * Precision
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
+             */
+            precision?: number | "auto" | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -3472,7 +3659,8 @@ export interface components {
          *     from the model, never typed (a v1 drawing dimension is driven-by-geometry,
          *     never driving — design §3.1). ``offset_mm`` is the signed distance of the
          *     dimension line from the geometry in the view plane; ``text_pos`` optionally
-         *     overrides the text placement.
+         *     overrides the text placement (for a diameter, radius or hole callout it is
+         *     where the leader's text sits).
          */
         DimensionPlacement: {
             /**
@@ -3735,7 +3923,7 @@ export interface components {
              * Dimension
              * @description The dimension to measure (discriminated on `type`)
              */
-            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"];
+            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"] | components["schemas"]["HoleCalloutDimensionParams"];
             /**
              * Id
              * @description Optional correlation id echoed on the result (the stored dimension id); null for a transient/library measurement
@@ -3822,6 +4010,13 @@ export interface components {
              * @description Cross-section boundary loops for a `section` view (drawings-section.md §5) — the region the compose layer hatches; empty for every standard HLR / flat_pattern view and on error (additive, existing views unaffected — the `bend_table` pattern).
              */
             section_faces?: components["schemas"]["SectionFaceLoop"][];
+            /**
+             * Section Label
+             * @description A section view's letter (SECTION A-A); null for other views
+             */
+            section_label?: string | null;
+            /** @description A cut-line section's line, for its parent view to draw */
+            section_line?: components["schemas"]["SectionLineResult"] | null;
             /**
              * View
              * @description The projection direction of this view
@@ -4578,7 +4773,7 @@ export interface components {
          */
         EvaluatedFeatureInput: {
             /** Feature */
-            feature: components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"];
+            feature: components["schemas"]["DatumFeature"] | components["schemas"]["SketchFeature"] | components["schemas"]["Sketch3DFeature"] | components["schemas"]["ExtrudeFeature"] | components["schemas"]["RevolveFeature"] | components["schemas"]["SweepFeature"] | components["schemas"]["PipeFeature"] | components["schemas"]["RibFeature"] | components["schemas"]["LoftFeature"] | components["schemas"]["FilletFeature"] | components["schemas"]["ChamferFeature"] | components["schemas"]["ShellFeature"] | components["schemas"]["DraftFeature"] | components["schemas"]["HoleFeature"] | components["schemas"]["PatternFeature"] | components["schemas"]["MirrorFeature"] | components["schemas"]["ImportFeature"] | components["schemas"]["SheetMetalBaseFlangeFeature"] | components["schemas"]["SheetMetalEdgeFlangeFeature"] | components["schemas"]["SheetMetalHemFeature"] | components["schemas"]["SheetMetalCornerReliefFeature"] | components["schemas"]["BooleanFeature"];
             /**
              * Id
              * Format: uuid
@@ -5289,6 +5484,84 @@ export interface components {
              * @enum {string}
              */
             kind: "blind";
+        };
+        /**
+         * HoleCallout
+         * @description What a hole callout measured off the body (the stamped text's facts).
+         *
+         *     ``count`` is how many holes in the part share this hole's diameter, axis
+         *     direction and depth (the ``4X``); ``thru`` is true when the bore runs out of
+         *     the material at both ends, and ``depth_mm`` (null when ``thru``) is the
+         *     bore's length along its axis otherwise (a Hole feature's depth from its
+         *     face). A Hole feature's counterbore or countersink rides along, so the
+         *     callout reads as the Hole Wizard's does.
+         */
+        HoleCallout: {
+            /**
+             * Cbore Depth Mm
+             * @description Counterbore depth from the face (mm), or null
+             */
+            cbore_depth_mm?: number | null;
+            /**
+             * Cbore Diameter Mm
+             * @description Counterbore diameter (mm) of a Hole feature's counterbore; null when the hole has none
+             */
+            cbore_diameter_mm?: number | null;
+            /**
+             * Count
+             * @description Identical holes in the part (the 'NX')
+             */
+            count: number;
+            /**
+             * Csink Angle Deg
+             * @description Countersink included angle (degrees), or null
+             */
+            csink_angle_deg?: number | null;
+            /**
+             * Csink Diameter Mm
+             * @description Countersink mouth diameter (mm) of a Hole feature's countersink; null when the hole has none
+             */
+            csink_diameter_mm?: number | null;
+            /**
+             * Depth Mm
+             * @description Bore depth along its axis (mm); null when THRU
+             */
+            depth_mm?: number | null;
+            /**
+             * Diameter Mm
+             * @description Bore diameter (mm)
+             */
+            diameter_mm: number;
+            /**
+             * Thru
+             * @description True when the bore runs through the material
+             */
+            thru: boolean;
+        };
+        /**
+         * HoleCalloutDimensionParams
+         * @description A hole callout on one rim of a hole: ``4X Ø9 THRU`` / ``Ø6.6 ↧ 10``.
+         *
+         *     ``edge`` is the circular rim the user picked (any rim of the hole; the
+         *     callout is a property of the cylindrical bore it bounds). Geometry measures
+         *     the diameter, the depth or THRU, and the count of identical holes in the
+         *     part (same diameter, same axis direction, same depth) off the current body.
+         */
+        HoleCalloutDimensionParams: {
+            /** @description A circular rim of the hole */
+            edge: components["schemas"]["EdgeSignature"];
+            /** @description Authored 2D placement */
+            placement?: components["schemas"]["DimensionPlacement"];
+            /**
+             * Precision
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
+             */
+            precision?: number | "auto" | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "hole_callout";
         };
         /**
          * HoleComponentPattern
@@ -6205,6 +6478,11 @@ export interface components {
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
             /**
+             * Precision
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
+             */
+            precision?: number | "auto" | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -6605,6 +6883,8 @@ export interface components {
              * @default false
              */
             foreshortened: boolean;
+            /** @description A hole callout's measured facts; null otherwise */
+            hole?: components["schemas"]["HoleCallout"] | null;
             /**
              * Unit
              * @description 'mm' or 'deg'; null when `error` is set
@@ -7897,6 +8177,13 @@ export interface components {
              * @enum {string}
              */
             mode: "point_to_point";
+            /**
+             * Orientation
+             * @description aligned, or along the view's x / y axis
+             * @default aligned
+             * @enum {string}
+             */
+            orientation: "aligned" | "horizontal" | "vertical";
         };
         /**
          * PreviewEdge
@@ -7909,10 +8196,32 @@ export interface components {
              */
             chained: boolean;
             /**
+             * Corner
+             * @description The corner this edge's faces make
+             * @enum {string}
+             */
+            corner: "concave" | "convex" | "mixed" | "other";
+            /**
              * Index
              * @description Transient body.edges() index (this tree)
              */
             index: number;
+            /**
+             * Is Pick
+             * @description This edge IS the pick ``pick`` names, not one its tangent chain reached
+             * @default false
+             */
+            is_pick: boolean;
+            /**
+             * Length Mm
+             * @description The edge's length
+             */
+            length_mm: number;
+            /**
+             * Pick
+             * @description For PICKED edges: the position in ``edges.refs`` of the pick that takes this edge (the pick itself, or the one whose tangent chain reaches it); null for a predicate or rule
+             */
+            pick?: number | null;
             /**
              * Polyline
              * @description World-mm polyline at the tree's linear_deflection
@@ -8084,6 +8393,11 @@ export interface components {
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
             /**
+             * Precision
+             * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
+             */
+            precision?: number | "auto" | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -8241,6 +8555,143 @@ export interface components {
             profile: components["schemas"]["FeatureRef"];
         };
         /**
+         * RibFeature
+         * @description ``{"type": "rib", "version": 1, "params": {...}}`` envelope.
+         */
+        RibFeature: {
+            /**
+             * Expressions
+             * @description Formulas driving numbers in `params`: a JSON pointer into `params` (e.g. `/distance_mm`) to an expression over the part's parameters (e.g. `D/2 + 1`). The pointer must name an int or float field. Documents stores the resolved number at each pointer on every write, and clears this before evaluation, so geometry receives numbers only. Null (omitted) when every field is a plain number.
+             */
+            expressions?: {
+                [key: string]: string;
+            } | null;
+            params: components["schemas"]["RibParamsV1"];
+            /**
+             * Suppressed
+             * @description Feature suppress flag: when True a tree rebuild SKIPS this feature and downstream features rebuild off the last non-suppressed body (BACKLOG feature suppress). Additive-optional — absent reads False, no param_version bump.
+             */
+            suppressed?: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "rib";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /**
+         * RibParamsV1
+         * @description A rib or web on the open lines of an earlier sketch (module docstring).
+         */
+        RibParamsV1: {
+            /**
+             * Direction
+             * @description `parallel`: the line is the rib's top edge seen from the side and the rib grows in the sketch plane (Fusion's Rib). `normal`: the lines are seen from above and grow against the sketch normal, and may cross (Fusion's Web).
+             * @default parallel
+             * @enum {string}
+             */
+            direction: "parallel" | "normal";
+            /**
+             * Distance Mm
+             * @description Depth from the line (mm) with extent `distance`; kept but unused with `to_next`, so switching back restores it.
+             * @default 10
+             */
+            distance_mm: number;
+            /**
+             * Extent
+             * @description `to_next` fills down to the body; `distance` stops `distance_mm` from the line (or at the body, when that is nearer).
+             * @default to_next
+             * @enum {string}
+             */
+            extent: "to_next" | "distance";
+            /**
+             * Flip
+             * @description Grow the rib the opposite way from the line.
+             * @default false
+             */
+            flip: boolean;
+            /** @description The EARLIER sketch whose open lines and arcs the rib grows from. */
+            profile: components["schemas"]["FeatureRef"];
+            /**
+             * Side
+             * @description Where the thickness lies about the line: half each side; or all on one side: the sketch normal's side for `parallel`; the left of a line taken left to right (its +y side) for `normal`. `other_side` is the opposite one.
+             * @default symmetric
+             * @enum {string}
+             */
+            side: "symmetric" | "one_side" | "other_side";
+            /**
+             * Thickness Mm
+             * @description Whole thickness of the rib (mm).
+             */
+            thickness_mm: number;
+        };
+        /**
+         * RibPreviewRequest
+         * @description Build the rib *params* describes on the last-good body of *tree*.
+         */
+        RibPreviewRequest: {
+            /** @description The rib to preview */
+            params: components["schemas"]["RibParamsV1"];
+            /** @description The feature tree before the rib: its sketch and its walls */
+            tree: components["schemas"]["EvaluateTreeRequest"];
+        };
+        /**
+         * RibPreviewResult
+         * @description The material the rib adds, drawable, or why it cannot be built.
+         */
+        RibPreviewResult: {
+            /**
+             * Edges
+             * @description World-mm polyline of each edge of the added material
+             */
+            edges: components["schemas"]["Vec3"][][];
+            /** @description The refusal the feature would carry; the rest is empty */
+            error?: components["schemas"]["FeatureError"] | null;
+            /**
+             * Triangles
+             * @description World-mm triangle soup of the added material: nine numbers (three x, y, z corners) per triangle, outward-facing
+             */
+            triangles: number[];
+            /**
+             * Volume Mm3
+             * @description Volume the rib adds, mm^3
+             */
+            volume_mm3: number;
+        };
+        /**
+         * SectionCutLine
+         * @description A cutting line drawn on a parent view (benchmark 2026-12 item 9).
+         *
+         *     ``a`` and ``b`` are the line's two ends in the parent's plane. The cutting
+         *     plane contains the line and the parent's line of sight. v1 sections are
+         *     horizontal or vertical in the parent (the default of every CAD section tool),
+         *     so the plane is a principal plane at any offset; a slanted line is the typed
+         *     ``section_plane_not_principal`` error.
+         *
+         *     ``through`` is the circular rim of a hole the line was snapped through. It is
+         *     re-resolved on every rebuild, so the section follows the hole when a model
+         *     edit moves it (the line keeps its direction and passes through the hole's
+         *     current centre). Null for a line placed freely.
+         */
+        SectionCutLine: {
+            /** @description First end of the cutting line */
+            a: components["schemas"]["SectionLinePoint"];
+            /** @description Second end of the cutting line */
+            b: components["schemas"]["SectionLinePoint"];
+            /**
+             * Parent
+             * @description The view the line is drawn on
+             * @enum {string}
+             */
+            parent: "front" | "top" | "right";
+            /** @description A hole rim the line passes through the centre of; the line follows that hole after a model edit. Null for a free line. */
+            through?: components["schemas"]["EdgeSignature"] | null;
+        };
+        /**
          * SectionFaceLoop
          * @description One section cross-section face as canonical projected boundary loops (§5/§6).
          *
@@ -8256,6 +8707,12 @@ export interface components {
          */
         SectionFaceLoop: {
             /**
+             * Body
+             * @description Which body of the part (hatch varies per body)
+             * @default 0
+             */
+            body: number;
+            /**
              * Holes
              * @description Interior (bore) boundaries, each a closed projected polyline
              */
@@ -8267,32 +8724,115 @@ export interface components {
             outer: components["schemas"]["ProjectedPoint"][];
         };
         /**
+         * SectionLinePoint
+         * @description A point in a parent view's plane, in MODEL millimetres (scale 1:1).
+         *
+         *     The parent view's own frame (x right, y up, the frame its projected edges use
+         *     divided by the view scale), so a cutting line stays put when the sheet's
+         *     scale changes.
+         */
+        SectionLinePoint: {
+            /**
+             * X Mm
+             * @description X in the parent view (mm)
+             */
+            x_mm: number;
+            /**
+             * Y Mm
+             * @description Y in the parent view (mm)
+             */
+            y_mm: number;
+        };
+        /**
+         * SectionLineResult
+         * @description The cutting line a section view echoes for its parent view to draw.
+         *
+         *     In the parent's PROJECTED frame (model mm x view scale, the frame of its
+         *     :class:`~loft_wire.drawings.ProjectedViewEdge` coordinates), after the
+         *     ``through`` hole was re-resolved. ``sight_x``/``sight_y`` is the unit
+         *     direction the arrows point (the direction of sight) in that frame.
+         */
+        SectionLineResult: {
+            /** Ax */
+            ax: number;
+            /** Ay */
+            ay: number;
+            /** Bx */
+            bx: number;
+            /** By */
+            by: number;
+            /** Label */
+            label: string;
+            /**
+             * Parent
+             * @enum {string}
+             */
+            parent: "front" | "top" | "right";
+            /** Sight X */
+            sight_x: number;
+            /** Sight Y */
+            sight_y: number;
+        };
+        /**
+         * SectionSheetPoint
+         * @description A point of a placed cutting line (sheet-SVG mm).
+         */
+        SectionSheetPoint: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * SectionStroke
+         * @description One straight stroke of a placed cutting line (sheet-SVG mm).
+         */
+        SectionStroke: {
+            /** X1 */
+            x1: number;
+            /** X2 */
+            x2: number;
+            /** Y1 */
+            y1: number;
+            /** Y2 */
+            y2: number;
+        };
+        /**
          * SectionViewParams
          * @description The cutting plane + half selection of a section view (drawings-section.md §1).
          *
-         *     v1 specifies the section's cutting plane by DATUM REFERENCE, not a drawn cutting
-         *     line (§1): ``plane`` is the shipped :data:`~loft_wire.features.GeomRef`
-         *     (``DatumPlaneRef`` for one of the XY/XZ/YZ origin planes, or a ``FeatureRef`` to
-         *     an axis-aligned offset / midplane datum FEATURE in the referenced part) — the
-         *     EXACT union a sketch's plane reference uses, so no parallel plane taxonomy is
-         *     introduced (DRY). The geometry service resolves it, checks the v1 axis-aligned
-         *     precondition (a non-principal normal is a typed ``section_plane_not_principal``,
-         *     §7), cuts, and hatches. ``flip`` chooses which half is removed (§4): ``false``
-         *     (default) removes the eye-side material (the standard "cut away what is between
-         *     you and the plane"), ``true`` the far side.
+         *     Exactly one of ``plane`` and ``cut_line`` is set. ``plane`` is the shipped
+         *     :data:`~loft_wire.features.GeomRef` (``DatumPlaneRef`` for one of the XY/XZ/YZ
+         *     origin planes, or a ``FeatureRef`` to an axis-aligned offset / midplane datum
+         *     FEATURE in the referenced part) — the EXACT union a sketch's plane reference
+         *     uses. ``cut_line`` is a line drawn on a parent view (:class:`SectionCutLine`).
+         *
+         *     ``flip`` chooses which half is removed (§4). For a datum section, ``false``
+         *     (default) removes the eye-side material, ``true`` the far side. For a cutting
+         *     line it reverses the arrows: by default a horizontal line looks up the parent
+         *     sheet and a vertical one looks left (the section placed below / right of its
+         *     parent in third angle), and the material between the viewer and the line is
+         *     removed.
          */
         SectionViewParams: {
+            /** @description A cutting line drawn on a parent view; null for a datum section */
+            cut_line?: components["schemas"]["SectionCutLine"] | null;
             /**
              * Flip
-             * @description Which half is removed (§4): false (default) removes the eye-side material; true the far side.
+             * @description Which half is removed (§4): false (default) removes the eye-side material; true the far side. For a cutting line, it reverses the arrows.
              * @default false
              */
             flip: boolean;
             /**
-             * Plane
-             * @description The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. A non-principal-axis normal is out of v1 (typed error, §7).
+             * Label
+             * @description The section letter: 'A' captions SECTION A-A. Null (a section stored before labels) is given the next free letter in sheet order when the drawing is read (A, B, C ..., skipping I, O and Q).
              */
-            plane: components["schemas"]["DatumPlaneRef"] | components["schemas"]["FeatureRef"];
+            label?: string | null;
+            /**
+             * Plane
+             * @description The cutting plane, as a datum reference (reused GeomRef): a DatumPlaneRef (XY/XZ/YZ) or a FeatureRef to an axis-aligned offset/midplane datum. Null when the section is cut by `cut_line`.
+             */
+            plane?: (components["schemas"]["DatumPlaneRef"] | components["schemas"]["FeatureRef"]) | null;
         };
         /**
          * SelectorV1
@@ -10973,6 +11513,39 @@ export interface operations {
             };
         };
     };
+    blend_preview_api_v1_blend_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlendPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlendPreviewResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bodies_extents_api_v1_bodies_extents_post: {
         parameters: {
             query?: never;
@@ -11430,6 +12003,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefNamesReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rib_preview_api_v1_rib_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RibPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RibPreviewResult"];
                 };
             };
             /** @description Validation Error */

@@ -10,6 +10,7 @@ import { measure } from "@loft/design/tokens";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 
+import { useBlendPreviewStore } from "../features/blendPreviewStore";
 import { useEdgePreviewStore } from "../features/edgePreviewStore";
 import { polylineSegments } from "../measure/geometry";
 import { ANNOTATION_LAYER } from "./instruments";
@@ -18,9 +19,12 @@ import { useViewportPickStamp } from "./pickStamp";
 
 export function EdgePreviewLayer() {
   const result = useEdgePreviewStore((s) => s.result);
+  const failure = useBlendPreviewStore((s) => s.failure);
   const invalidate = useThree((s) => s.invalidate);
-  const [named, chained] = useMemo(() => {
-    const edges = result?.edges ?? [];
+  const [named, chained, failing] = useMemo(() => {
+    const failed = new Set(failure?.edges);
+    const all = result?.edges ?? [];
+    const edges = all.filter((e) => !failed.has(e.index));
     return [
       concatPositions(
         edges
@@ -30,13 +34,20 @@ export function EdgePreviewLayer() {
       concatPositions(
         edges.filter((e) => e.chained).map((e) => polylineSegments(e.polyline)),
       ),
+      concatPositions(
+        all
+          .filter((e) => failed.has(e.index))
+          .map((e) => polylineSegments(e.polyline)),
+      ),
     ];
-  }, [result]);
+  }, [result, failure]);
   /** QA hook: how many edges the preview draws. */
   useViewportPickStamp("edgePreviewCount", result?.edges.length ?? null);
+  /** QA hook: how many of them the shaded preview says fail. */
+  useViewportPickStamp("edgePreviewFailed", failure?.edges.length || null);
   useEffect(() => {
     invalidate();
-  }, [named, chained, invalidate]);
+  }, [named, chained, failing, invalidate]);
   if (result === null) return null;
   return (
     <group userData={ANNOTATION_LAYER}>
@@ -54,6 +65,16 @@ export function EdgePreviewLayer() {
         widthPx={measure.edgeWidthPx}
         xrayOpacity={measure.edgeXrayOpacity}
         renderOrder={2}
+        raycastable={false}
+      />
+      {/* The edges the blend cannot be built on, in the alarm colour. They are
+          usually picked too, so they draw over the pick highlight. */}
+      <HighlightLines
+        positions={failing}
+        color={measure.edgeFailed}
+        widthPx={measure.edgeWidthPx}
+        xrayOpacity={1}
+        renderOrder={8}
         raycastable={false}
       />
     </group>

@@ -125,6 +125,9 @@ class BodyNaming:
     #: Each edge's two face names (aligned with ``body.edges()``), the
     #: alias-preserving form the shared name guard compares.
     face_pairs: list[tuple[str, str] | None]
+    #: ``face_names``, plus what the copies of a mirrored or patterned cut are
+    #: copies of. Only the hole callout reads it; no reference may.
+    described_names: list[str | None]
 
     def signature_at(self, index: int) -> EdgeSignature | None:
         if 0 <= index < len(self.signatures):
@@ -132,12 +135,17 @@ class BodyNaming:
         return None
 
 
-def body_naming(body: BodyShape, face_names: list[str | None]) -> BodyNaming:
+def body_naming(
+    body: BodyShape,
+    face_names: list[str | None],
+    described_names: list[str | None] | None = None,
+) -> BodyNaming:
     """:class:`BodyNaming` for *body* (one face/adjacency/name pass)."""
     return BodyNaming(
         face_names=face_names,
         signatures=annotated_edge_signatures(body, face_names),
         face_pairs=edge_face_name_pairs(body, face_names),
+        described_names=face_names if described_names is None else described_names,
     )
 
 

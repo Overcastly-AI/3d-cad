@@ -53,11 +53,12 @@ describe("editPreviewStop", () => {
     expect(editPreviewStop(features, "nope")).toBeUndefined();
   });
 
-  it("covers the four pick-on-the-input-body editors", () => {
+  it("covers the editors that work on the input body", () => {
     expect([...PREVIEW_BEFORE_KINDS].sort()).toEqual([
       "chamfer",
       "draft",
       "fillet",
+      "rib",
       "shell",
     ]);
   });

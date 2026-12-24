@@ -46,7 +46,6 @@ from geometry.drawings.compose import (
     ViewBounds,
     bounds_aware_layout,
     build_dimension_annotation,
-    format_dimension_label,
     measure_sheet_issues,
     measure_sheet_overflow,
     pinned_position_center,
@@ -212,9 +211,12 @@ def _build(
 
 
 # --- port parity: dimensions.test.ts -------------------------------------------
-def test_parity_diameter_across_circle() -> None:
-    """A diameter draws across the circle with two arrowheads + an Ø label, the
-    value stamped CLEAR of the arc (dimensions.test.ts)."""
+def test_diameter_is_a_leader_aimed_at_the_centre() -> None:
+    """A diameter is a LEADER (ISO 129-1 §9.3, DRAWINGS-DRAFTER): one arrow whose
+    tip sits ON the circle pointing at the centre, a leader out to a horizontal
+    shoulder, and the Ø value past the shoulder, clear of the circle. The old
+    across-the-circle line left its text floating when moved; this one is not a
+    dimensions.ts parity case any more."""
     a = _build(
         DiameterDimensionParams(edge=_circle_sig()),
         _ok(10, "mm"),
@@ -222,12 +224,18 @@ def test_parity_diameter_across_circle() -> None:
     )
     assert isinstance(a, ComposedMeasuredDimension)
     assert a.text.value == "Ø10.000"
-    assert len(a.arrows) == 2
-    assert len(a.lines) == 1
-    assert a.lines[0].x1 == pytest.approx(15, abs=_TOL)
-    assert a.lines[0].x2 == pytest.approx(25, abs=_TOL)
-    # Stamped clear of the circle (|x - cx| > radius) — halo never masks the arc.
-    assert abs(a.text.x - 20) > 5
+    assert len(a.arrows) == 1
+    assert len(a.lines) == 2
+    tip = a.arrows[0].points[0]
+    assert ((tip.x_mm - 20) ** 2 + (tip.y_mm - 12.5) ** 2) ** 0.5 == pytest.approx(
+        5.0, abs=_ARC_TOL
+    )
+    leader, shoulder = a.lines
+    assert (leader.x1, leader.y1) == pytest.approx((tip.x_mm, tip.y_mm), abs=_TOL)
+    assert shoulder.y1 == pytest.approx(shoulder.y2, abs=_TOL)  # horizontal
+    assert (shoulder.x1, shoulder.y1) == pytest.approx((leader.x2, leader.y2))
+    # The value stands clear of the circle (halo never masks the arc).
+    assert ((a.text.x - 20) ** 2 + (a.text.y - 12.5) ** 2) ** 0.5 > 5 + 3
 
 
 def test_parity_linear_edge_length() -> None:
@@ -491,42 +499,25 @@ def test_parity_point_to_point_missing_edge_is_a_stamped_marker() -> None:
     assert a.message == "LINEAR DIM: CANNOT BE PLACED IN THIS VIEW - RE-PICK IT"
 
 
-@pytest.mark.parametrize(
-    ("dim_type", "value", "unit", "expected"),
-    [
-        # Dyadic ties: JS `toFixed` rounds half-UP, Python default rounds
-        # half-to-even — the port must match the screen (dimensions.ts numberText).
-        ("linear", 0.0625, "mm", "0.063"),  # even→odd (half-even would give 0.062)
-        ("diameter", 2.0625, "mm", "Ø2.063"),
-        ("radius", 12.0625, "mm", "R12.063"),
-        ("angular", 22.25, "deg", "22.3°"),  # 1-dp tie
-    ],
-)
-def test_parity_number_text_rounds_half_up_like_tofixed(
-    dim_type: str, value: float, unit: str, expected: str
-) -> None:
-    """`format_dimension_label` matches JS `toFixed` on rounding ties — the
-    on-screen value stays identical through the DE-1c cutover."""
-    assert format_dimension_label(dim_type, value, unit) == expected
-
-
-def test_parity_radius_leader() -> None:
-    """A radius: a 45° leader from centre to the arc + the value clear of the arc
-    (dimensions.ts:577). Oracle: c=(20,12.5), r5 → edgePt=(23.5355,16.0355), the
-    value stamped past the arc along the leader."""
+def test_radius_runs_out_from_the_centre_to_a_shoulder() -> None:
+    """A radius (ISO 129-1 §9.3): the dimension line runs out from the centre, its
+    one arrow touches the arc from inside, and the R value sits past a horizontal
+    shoulder outside the arc (DRAWINGS-DRAFTER)."""
     a = _build(
         RadiusDimensionParams(edge=_circle_sig()), _ok(5, "mm"), [_projected_circle()]
     )
     assert isinstance(a, ComposedMeasuredDimension)
     assert a.text.value == "R5.000"
-    assert len(a.lines) == 1
+    assert len(a.lines) == 2
     assert len(a.arrows) == 1
     leader = a.lines[0]
     assert leader.role == "dimension"
     assert (leader.x1, leader.y1) == pytest.approx((20.0, 12.5), abs=_ARC_TOL)
-    assert (leader.x2, leader.y2) == pytest.approx((23.535534, 16.035534), abs=_ARC_TOL)
-    # Value stamped past the arc along the 45° leader (not on the circle).
-    assert (a.text.x, a.text.y) == pytest.approx((30.077686, 22.577686), abs=_ARC_TOL)
+    tip = a.arrows[0].points[0]
+    assert ((tip.x_mm - 20) ** 2 + (tip.y_mm - 12.5) ** 2) ** 0.5 == pytest.approx(
+        5.0, abs=_ARC_TOL
+    )
+    assert ((a.text.x - 20) ** 2 + (a.text.y - 12.5) ** 2) ** 0.5 > 5 + 3
 
 
 # --- angular: sweep direction + tangent + bearing, not just radius --------------
@@ -580,7 +571,8 @@ def test_parity_angular_obtuse_sweep_tangent_and_bearing() -> None:
         (-9.192388, 9.192388), abs=_ARC_TOL
     )
     # Value bearing (mid-sweep, 67.5°) — pins the text anchor, not just its radius.
-    assert (a.text.x, a.text.y) == pytest.approx((6.520926, 15.742907), abs=_ARC_TOL)
+    # Radius 13 + 0.7 * 3.5 (ISO text height) + 1.8 = 17.25 at 67.5 degrees.
+    assert (a.text.x, a.text.y) == pytest.approx((6.601289, 15.936922), abs=_ARC_TOL)
 
 
 def test_parity_angular_reversed_edge_order() -> None:
@@ -599,7 +591,8 @@ def test_parity_angular_reversed_edge_order() -> None:
     )
     assert (dims[-1].x2, dims[-1].y2) == pytest.approx((13.0, 0.0), abs=_ARC_TOL)
     # …but the value bearing is identical to the forward order.
-    assert (a.text.x, a.text.y) == pytest.approx((6.520926, 15.742907), abs=_ARC_TOL)
+    # Radius 13 + 0.7 * 3.5 (ISO text height) + 1.8 = 17.25 at 67.5 degrees.
+    assert (a.text.x, a.text.y) == pytest.approx((6.601289, 15.936922), abs=_ARC_TOL)
 
 
 # --- port parity: layout.test.ts -----------------------------------------------

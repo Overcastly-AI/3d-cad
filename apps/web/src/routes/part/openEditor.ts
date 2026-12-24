@@ -14,6 +14,7 @@ import { type RevolveForm } from "../../features/revolve";
 import { type PatternForm } from "../../features/pattern";
 import { type SweepForm } from "../../features/sweep";
 import { type PipeForm } from "../../features/pipe";
+import { type RibForm } from "../../features/rib";
 import { type Sketch3DForm } from "../../features/sketch3d";
 import { type LoftForm } from "../../features/loft";
 import {
@@ -56,6 +57,12 @@ export type OpenEditor =
       kind: "sweep";
       mode: "create" | "edit";
       initial: SweepForm;
+      featureId?: string;
+    }
+  | {
+      kind: "rib";
+      mode: "create" | "edit";
+      initial: RibForm;
       featureId?: string;
     }
   | {
@@ -179,6 +186,7 @@ export const COMMAND_LABEL: Record<OpenEditor["kind"], string> = {
   revolve: "Revolve",
   sweep: "Sweep",
   pipe: "Pipe",
+  rib: "Rib",
   sketch3d: "3D sketch",
   loft: "Loft",
   pattern: "Pattern",
