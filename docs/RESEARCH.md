@@ -4854,13 +4854,51 @@ Code: `geometry.kernel.rib`.
   web) is the same case with no curve to consult: the run-on fills the short
   side, and a corner of the square end that comes out behind the first metal
   the line meets is dropped with what would grow from it
-  (`geometry.kernel.web_walls`). An end on something narrower than the web is
+  (`geometry.kernel.web_walls`).
+  Such a wall also hides what is behind it: an arm on the far side of a divider
+  whose square end reaches through (it is thinner than the web, or the arms are
+  drawn to its centre line) is no web to land on, so each arm lands on its own
+  face of the divider. Nor does a drafted foot that comes out behind the wall
+  stop anything there, since it is not built.
+  An end on something narrower than the web is
   refused. A corner drawn on a wall keeps square ends, which join it to the
   wall.
   What cannot close (an end on the corner of another web, a line shorter than
   its joint, two webs meeting along an edge) is refused: the JOINED body
   must have no more edges with other than two faces than the body had, or it is
   `rib_line_contact` (a corner tip on a wall, a web tangent to a boss).
+- **An end headed for another web's tip** (`geometry.kernel.web_tips`). Part of
+  its width used to miss the tip and run on as a wall across the next
+  compartment. The arm's LINE decides, in the sketch plane:
+  - all of the arm's width lands on the other web, or its line meets that web's
+    drawn metal: a tee. The arm stops there, and the other web runs on from its
+    own tip, exactly as if the arm had been drawn onto it.
+  - its line grazes the tip (level with it, for a square symmetric arm) or
+    passes it, while part of its width still catches; or each end catches the
+    other: an L corner. Each goes as far as the other's far side, trimmed to
+    a mitre, and neither runs on.
+  - nothing catches: both run on, and cross.
+  An L needs two ends: with arms on both sides of one tip they stop at the web,
+  which runs on. Two lines within 30 degrees of the same direction would close
+  in a long point, so one stops at the other instead. An arm drawn to the web's
+  line but up to half a thickness past its tip used to run through; it is now an
+  L too.
+  Any other three or more ends within two thicknesses of one place meet as
+  drawn, each running on to the first wall or web in its way. Resolving them as
+  chains (one stops at an end that stops elsewhere) was built and measured: it
+  left holes between the ends and refused layouts that were right. As it is, an
+  end only ever stops at one that runs on, so no order or ring has to be solved.
+  Ends are settled by where they are, never by which line was drawn first or
+  from which end: a saved part must not change with the sketch's history.
+- **Two ends that face each other** within 30 degrees of straight are one wall
+  with a gap or a bend (`geometry.kernel.web_bends`), decided in the sketch. Run
+  on, they passed each other as a fork. If their lines meet between them, both
+  are drawn on to that point and mitred like any corner; if they are set off
+  sideways, one is drawn on to the other's square end and neither runs on, which
+  leaves the jog that was drawn. Not joined: with another line within two
+  thicknesses, with a wall between, or when less than 0.05 mm of their widths
+  faces (two one-sided webs either side of upright, whose thicknesses lie on
+  opposite sides).
 - **Cost.** An end is cut by the body, then by the other webs nearest first,
   each only if its box reaches what is left. CPU for a lattice in a tray, before
   and after: 15 lines 23 s and 1.9 s, 25 lines 135 s and 3.5 s, 50 lines over
