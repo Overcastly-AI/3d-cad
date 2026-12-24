@@ -75,6 +75,9 @@ def _next(
         and piece.edge.geom_type.name == "LINE"
         and not any(_same(piece.edge.position_at(slot), at) for at in done)
     ]
+    # By where they are, not by which was drawn first: the shape is the same
+    # whatever the order.
+    ends.sort(key=lambda end: _place(end[2], end[3], plane))
     for n, (number, chain, a, i) in enumerate(ends):
         for other, chain_b, b, j in ends[n + 1 :]:
             if number == other:
@@ -103,10 +106,20 @@ def _next(
                 even = math.isclose(arm.left, arm.right)
                 if even or _keeps_side(trial, chain, chain_b, plane, a, b):
                     return trial, []
-            way = (tips[0] - a.edge.position_at(1 - i)).normalized()
-            end = tips[0] + way * reach
-            return _redrawn(pieces, [(a, tips[0], end)]), [end, tips[1]]
+            # The one drawn on is the one that meets more of the other's end.
+            on, tip, far, other_tip = a, tips[0], a.edge.position_at(1 - i), tips[1]
+            if _facing(stem, arm) > _facing(arm, stem) + 1e-6:
+                on, tip, far, other_tip = b, tips[1], b.edge.position_at(1 - j), tips[0]
+                reach = _reach(stem, arm)
+            end = tip + (tip - far).normalized() * reach
+            return _redrawn(pieces, [(on, tip, end)]), [end, other_tip]
     return None
+
+
+def _place(piece: Piece, slot: int, plane: Plane) -> tuple[float, ...]:
+    """An end's place in the sketch, then that of its line's other end."""
+    points = [piece.edge.position_at(k) - plane.origin for k in (slot, 1 - slot)]
+    return tuple(round(p.dot(d), 6) for p in points for d in (plane.x_dir, plane.y_dir))
 
 
 def _same(a: Vector, b: Vector) -> bool:
@@ -128,12 +141,11 @@ def _meeting(arm: FlatCurve, stem: FlatCurve) -> tuple[np.ndarray | None, float]
         return None
     if max(abs(float((p - arm.end) @ left)) for p in (stem.start, stem.end)) < 1e-4:
         return None  # in line: each closes on the other as it is
-    sides = [float((gap + _left(back) * v) @ left) for v in (stem.left, -stem.right)]
-    facing = min(max(sides), arm.left) - max(min(sides), -arm.right)
-    if facing < _FACING_WIDTH or not (catches(arm, stem) or catches(stem, arm)):
+    if max(_facing(arm, stem), _facing(stem, arm)) < _FACING_WIDTH:
         return None
-    corners = [stem.end + _left(back) * v for v in (stem.left, -stem.right)]
-    reach = max(0.0, *(float((c - arm.end) @ way) for c in corners))
+    if not (catches(arm, stem) or catches(stem, arm)):
+        return None
+    reach = _reach(arm, stem)
     sine = float(way[0] * back[1] - way[1] * back[0])
     if abs(sine) > 1e-6:
         ahead = float(gap[0] * back[1] - gap[1] * back[0]) / sine
@@ -141,6 +153,24 @@ def _meeting(arm: FlatCurve, stem: FlatCurve) -> tuple[np.ndarray | None, float]
         if min(ahead, beyond) >= -PROFILE_WIRE_TOLERANCE:
             return arm.end + way * ahead, reach
     return None, reach
+
+
+def _reach(arm: FlatCurve, stem: FlatCurve) -> float:
+    """How far on *arm* covers all of *stem*'s square end."""
+    way, back = ((w.end - w.start) / w.length for w in (arm, stem))
+    corners = [stem.end + _left(back) * v for v in (stem.left, -stem.right)]
+    return max(0.0, *(float((c - arm.end) @ way) for c in corners))
+
+
+def _facing(arm: FlatCurve, stem: FlatCurve) -> float:
+    """How much of *arm*'s width *stem*'s square end takes up. At a slant it is
+    not the same seen from the other one."""
+    way, back = ((w.end - w.start) / w.length for w in (arm, stem))
+    sides = [
+        float((stem.end + _left(back) * v - arm.end) @ _left(way))
+        for v in (stem.left, -stem.right)
+    ]
+    return min(max(sides), arm.left) - max(min(sides), -arm.right)
 
 
 def _left(way: np.ndarray) -> np.ndarray:

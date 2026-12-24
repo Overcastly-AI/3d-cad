@@ -93,9 +93,14 @@ def tip_joints(
     *related* ends are of one web, or of lines that already share a point;
     *owners* are the ends' webs and *lands* the webs each already ends on;
     *clear* tells whether an end's line is open as far as another's, so far."""
+    # By where they are, not by which was drawn first: the shape is the same
+    # whatever the order.
+    order = sorted(range(len(arms)), key=lambda i: _place(arms[i]))
+    rank = {i: n for n, i in enumerate(order)}
     meets: dict[tuple[int, int], TipMeeting] = {}
     first: dict[int, int] = {}
-    for i, arm in enumerate(arms):
+    for i in order:
+        arm = arms[i]
         found: list[tuple[float, bool, int]] = []
         for j, stem in enumerate(arms):
             if i == j or related(i, j):
@@ -103,9 +108,10 @@ def tip_joints(
             meeting = at_tip(arm, stem)
             if meeting is not None:
                 meets[i, j] = meeting
-                found.append((round(meeting.ahead, 6), meeting.kind == "all", j))
+                found.append((round(meeting.ahead, 6), meeting.kind == "all", rank[j]))
         if found:
-            _, whole, j = min(found)
+            _, whole, place = min(found)
+            j = order[place]
             if not whole and clear(i, j, meets[i, j].ahead):
                 first[i] = j
 
@@ -173,6 +179,11 @@ def _fits(arm: FlatCurve, back: float) -> bool:
     """Whether an end can be pulled back so far, and carried straight on. (Its
     other end may need the other half.)"""
     return back == 0 or (arm.centre is None and back < arm.length / 2)
+
+
+def _place(web: FlatCurve) -> tuple[float, ...]:
+    """Where a web's end is, then where it comes from."""
+    return tuple(round(float(v), 6) for v in (*web.end, *web.start))
 
 
 def _tip(web: FlatCurve) -> tuple[Points, Points, Points]:

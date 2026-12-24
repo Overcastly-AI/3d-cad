@@ -8,6 +8,7 @@ The areas are worked by hand in a tray whose inside is x 2..98, y 2..58.
 # pyright: reportUnknownArgumentType=false, reportUnknownVariableType=false
 # pyright: reportPrivateUsage=false
 
+import itertools
 import math
 import random
 import sys
@@ -107,6 +108,96 @@ def test_lines_that_face_across_a_web_both_stop_at_it() -> None:
     assert joined.volume - _tray().volume == pytest.approx(
         HEIGHT * (56 * 2 + 47 * 2 + right), rel=1e-7
     )
+
+
+def _ways_to_draw(lines: list[Line]) -> list[list[Line]]:
+    """The same lines in every order, each drawn from either end."""
+    return [
+        [
+            lines[k] if keep else (lines[k][1], lines[k][0])
+            for k, keep in zip(p, f, strict=True)
+        ]
+        for p in itertools.permutations(range(len(lines)))
+        for f in itertools.product((True, False), repeat=len(lines))
+    ]
+
+
+#: 1.6 mm apart sideways at 15 degrees, 2 mm thick: only one of the two lines
+#: sees the other's square end within its own width.
+SET_OFF: list[Line] = [((32, 30), (50, 30)), ((53, 31.6), (70, 27))]
+
+
+@pytest.mark.parametrize(
+    ("lines", "side", "t", "draft"),
+    [
+        (SET_OFF, "symmetric", 2.0, 0.0),
+        (SET_OFF, "one_side", 3.0, 0.0),
+        (SLIGHT_BEND, "symmetric", 3.0, 0.0),
+        ([((20, 30), (48, 30)), ((51, 31.5), (80, 31.5))], "symmetric", 2.0, 0.0),
+        ([((35.9, 42.7), (50, 30)), ((52.2, 29), (67.7, 22.2))], "symmetric", 2.0, 0.0),
+        (
+            [((61.2, 43.1), (50.1, 30.2)), ((35.9, 16.9), (50, 29.6))],
+            "one_side",
+            1.0,
+            3.0,
+        ),
+        (
+            [((50.2, 9.8), (49.3, 28.8)), ((50.3, 31.1), (55, 47.5))],
+            "other_side",
+            2.0,
+            0.0,
+        ),
+    ],
+)
+def test_the_order_of_drawing_does_not_change_a_pair(
+    lines: list[Line], side: str, t: float, draft: float
+) -> None:
+    """A part must not change shape because its sketch was drawn the other way."""
+    whole = [
+        landings._web(_tray(), drawn, side, t, draft)[1]
+        for drawn in _ways_to_draw(lines)
+    ]
+    assert whole == pytest.approx([whole[0]] * 8, rel=1e-7)
+
+
+def test_lines_set_off_sideways_are_one_wall_either_way() -> None:
+    """Each line's length to its wall, and the 3 mm or so between them: nothing
+    runs on beside the other (a fork is 305 mm^2)."""
+    for drawn in (SET_OFF, SET_OFF[::-1]):
+        _, added = landings._web(_tray(), drawn, "symmetric", 2.0)
+        assert added / HEIGHT == pytest.approx(195.55, abs=0.05)
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_the_order_of_drawing_does_not_change_random_pairs(seed: int) -> None:
+    rng = random.Random(f"order{seed}")
+    t, side = rng.choice([1.0, 2.0, 3.0]), rng.choice(SIDES)
+    turn, bend = rng.uniform(0, 360), rng.uniform(-20, 20)
+    aside, gap = rng.uniform(-0.9, 0.9) * t, rng.uniform(0, 1.2) * t
+    start = landings._go(landings._go((50, 30), turn, gap), turn + 90, aside)
+    lines: list[Line] = [
+        ((50, 30), landings._go((50, 30), turn + 180, 18)),
+        (start, landings._go(start, turn + bend, 18)),
+    ]
+    whole = [
+        landings._web(_tray(), drawn, side, t)[1] for drawn in _ways_to_draw(lines)
+    ]
+    assert whole == pytest.approx([whole[0]] * 8, rel=1e-7)
+
+
+@pytest.mark.parametrize("order", itertools.permutations(range(3)))
+def test_the_order_of_drawing_does_not_change_three_ends(
+    order: tuple[int, ...],
+) -> None:
+    """The middle arm stopped at one of the others or ran on, by which came first."""
+    lines: list[Line] = [
+        ((46.8, 31.7), (32.1, 39.1)),
+        ((52.4, 33.5), (60.2, 48.1)),
+        ((69.1, 33.1), (50.4, 30.4)),
+    ]
+    first = landings._web(_tray(), lines, "other_side", 3.0)[1]
+    again = landings._web(_tray(), [lines[k] for k in order], "other_side", 3.0)[1]
+    assert again == pytest.approx(first, rel=1e-7)
 
 
 def _cluster(seed: int, count: int) -> tuple[list[Line], str, float, float]:

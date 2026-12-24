@@ -4870,6 +4870,8 @@ Code: `geometry.kernel.rib`.
   chains (one stops at an end that stops elsewhere) was built and measured: it
   left holes between the ends and refused layouts that were right. As it is, an
   end only ever stops at one that runs on, so no order or ring has to be solved.
+  Ends are settled by where they are, never by which line was drawn first or
+  from which end: a saved part must not change with the sketch's history.
 - **Two ends that face each other** within 30 degrees of straight are one wall
   with a gap or a bend (`geometry.kernel.web_bends`), decided in the sketch. Run
   on, they passed each other as a fork. If their lines meet between them, both
