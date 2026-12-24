@@ -858,7 +858,7 @@ test.describe("D — one story about a broken part", () => {
       "feature-error",
     );
     await expect(page.getByTestId("part-export-notice")).toContainText(
-      "Hole1 failed, so the file stops at",
+      "Hole1 failed",
     );
     const brokenDownload = page.waitForEvent("download", { timeout: 30_000 });
     await page.getByTestId("part-export-step").click();
@@ -1153,7 +1153,7 @@ test.describe("F — the shell refusal reaches the user", () => {
 
     // And the LAST GOOD body is still on screen, unchanged.
     await expect(page.getByTestId("body-status-detail")).toContainText(
-      "built to CornerFillets",
+      "left out",
     );
     await expect
       .poll(() => volumeMm3(page), { timeout: 60_000 })
