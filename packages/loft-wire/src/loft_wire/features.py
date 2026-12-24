@@ -3089,10 +3089,11 @@ class SubshapeResolutionSummary(BaseModel):
 
 
 class FeatureResult(BaseModel):
-    """Per-feature evaluation status. Strict-prefix rule (§4.3): the first build
-    failure is ``error``, every later feature ``skipped``; a feature sent with an
-    ``input_error`` is ``error`` and the later ones still build. ``suppressed``
-    (§4.3a) is a deliberate skip, distinct from a downstream ``skipped``, so the
+    """Per-feature evaluation status. A feature that failed is ``error`` and
+    stops only what depends on it (RESEARCH §38): a dependent is ``skipped``, with
+    the error ``waiting_for_feature`` whose ``upstream_feature_id`` is the feature
+    that FAILED, and every other later feature still builds. ``suppressed``
+    (§4.3a) is a deliberate skip, distinct from a dependent's ``skipped``, so the
     tree UI can show it dimmed rather than red."""
 
     feature_id: uuid.UUID
@@ -3203,5 +3204,6 @@ class EvaluateTreeResult(BaseModel):
         description="Mass properties of the last-good body"
     )
     last_good_feature_id: uuid.UUID | None = Field(
-        description="Which feature the artifact reflects"
+        description="The last feature that built. Earlier ones may have failed: "
+        "read `features` for what the artifact leaves out"
     )

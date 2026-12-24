@@ -5118,7 +5118,8 @@ the time of the pick, whatever the picked face belongs to, so counting it would
 fail nearly every later feature again. Rules 2 and 3 ask the real question.
 Suppression used to count it (`references_suppressed`). It now follows the same
 rule: a pick made after a suppressed feature still builds if rules 2 and 3 find
-it. Trees with a suppressed feature that built before are unchanged.
+it. A pick whose own `feature_id` is not suppressed resolves as it always has,
+so trees with a suppressed feature that built before are unchanged.
 
 **What is reported.** The failed feature is `error`. A feature that depends on
 it is `skipped`, with the error `waiting_for_feature` and
@@ -5134,7 +5135,8 @@ import warning and the script API behave as before. `last_good_feature_id` is
 the last feature that built, no longer where the body stops, so the app says
 what is LEFT OUT and never "built to". A drawing of a part with a failed
 feature used to look complete; its result now carries `part_incomplete`, which
-the sheet check shows. An assembly says so on the instance (`incomplete`).
+the sheet check shows. An assembly says so on the instance (`incomplete`) and,
+folded by part, on its result, which a drawing of the assembly reads.
 
 **Through All, Shell and Draft build** on the body as it is, as in SolidWorks:
 they do not select anything by searching. The naming backfill (§14) still stops

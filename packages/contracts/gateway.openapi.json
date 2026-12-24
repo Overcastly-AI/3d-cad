@@ -589,6 +589,17 @@
             "title": "Conflicting Mates",
             "type": "array"
           },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmittedOccurrences"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parts drawn without some of their features, as on EvaluateAssemblyResult. Omitted when every drawn part is whole."
+          },
           "mate_errors": {
             "description": "Mates the solve could not resolve and dropped, as on EvaluateAssemblyResult. Omitted while empty, so a solve that honoured every mate dumps exactly as before either field existed.",
             "items": {
@@ -7773,6 +7784,17 @@
             "title": "In Context",
             "type": "array"
           },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmittedOccurrences"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parts that are placed WITHOUT some of their features, which failed, by part, with how many occurrences each. Omitted when every placed part is whole."
+          },
           "instances": {
             "description": "One row per placed part, in request order; a sub-assembly contributes a row per part inside it (with a `path`), depth first",
             "items": {
@@ -7997,7 +8019,7 @@
         "type": "object"
       },
       "EvaluateDrawingViewsResult": {
-        "description": "Per-view projected geometry for a part, with an honest whole-part failure\nchannel (design \u00a71.5/\u00a74).\n\n``views`` carries one :class:`DrawingViewResult` per requested view, in request\norder \u2014 each either its canonically-ordered 2D edges or a typed per-view\nprojection error. ``part_error`` is set ONLY when the part tree produced no\nbody (a strict-prefix feature failure or a body-less tree): there is nothing to\nproject, so ``views`` is empty and the failing feature's error rides here (the\nsingle-part analogue of the assembly per-instance ``no_body``). A feature/HLR\nfailure is a 200 with a typed error, never a 500 \u2014 the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
+        "description": "Per-view projected geometry for a part, with an honest whole-part failure\nchannel (design \u00a71.5/\u00a74).\n\n``views`` carries one :class:`DrawingViewResult` per requested view, in request\norder \u2014 each either its canonically-ordered 2D edges or a typed per-view\nprojection error. ``part_error`` is set ONLY when the part tree produced no\nbody (its first body feature failed, or a body-less tree): there is nothing to\nproject, so ``views`` is empty and the failing feature's error rides here (the\nsingle-part analogue of the assembly per-instance ``no_body``). A feature/HLR\nfailure is a 200 with a typed error, never a 500 \u2014 the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
         "properties": {
           "dimensions": {
             "description": "One measured result per requested dimension, in request order (design \u00a73/\u00a75). Empty when no dimensions were requested or when `part_error` is set (no body to measure against).",
@@ -8046,6 +8068,17 @@
             "format": "uuid",
             "title": "Part Id",
             "type": "string"
+          },
+          "part_incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the part HAS a body but some of its features failed or wait for one that did: the views and dimensions show the part without them. Omitted for a whole part."
           },
           "tree_version": {
             "title": "Tree Version",
@@ -8146,7 +8179,7 @@
                 "type": "null"
               }
             ],
-            "description": "Which feature the artifact reflects",
+            "description": "The last feature that built. Earlier ones may have failed: read `features` for what the artifact leaves out",
             "title": "Last Good Feature Id"
           },
           "mesh_glb_id": {
@@ -10390,7 +10423,7 @@
         "type": "object"
       },
       "FeatureResult": {
-        "description": "Per-feature evaluation status. Strict-prefix rule (\u00a74.3): the first build\nfailure is ``error``, every later feature ``skipped``; a feature sent with an\n``input_error`` is ``error`` and the later ones still build. ``suppressed``\n(\u00a74.3a) is a deliberate skip, distinct from a downstream ``skipped``, so the\ntree UI can show it dimmed rather than red.",
+        "description": "Per-feature evaluation status. A feature that failed is ``error`` and\nstops only what depends on it (RESEARCH \u00a738): a dependent is ``skipped``, with\nthe error ``waiting_for_feature`` whose ``upstream_feature_id`` is the feature\nthat FAILED, and every other later feature still builds. ``suppressed``\n(\u00a74.3a) is a deliberate skip, distinct from a dependent's ``skipped``, so the\ntree UI can show it dimmed rather than red.",
         "properties": {
           "cut_bodies": {
             "anyOf": [
@@ -12620,6 +12653,17 @@
               }
             ],
             "description": "Typed per-instance failure inside a 200 (the part's failing feature error / no_body), never a transport 4xx (design \u00a74)"
+          },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the part HAS a body but some of its features failed or wait for one that did (`part_incomplete`): the mesh, the properties and any file show the part without them. Omitted for a whole part."
           },
           "instance_id": {
             "format": "uuid",

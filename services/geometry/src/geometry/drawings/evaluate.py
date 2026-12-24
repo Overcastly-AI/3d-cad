@@ -85,6 +85,7 @@ from geometry.drawings.section import (
 )
 from geometry.drawings.section_line import line_section
 from geometry.features import TreeEvaluation, evaluate_tree
+from geometry.features.failures import incomplete_part
 from geometry.kernel.datum import DATUM_PLANES
 from geometry.kernel.types import BodyShape
 
@@ -96,7 +97,7 @@ SECTION_VIEW = "section"
 def _part_no_body_error(evaluation: TreeEvaluation) -> FeatureError:
     """The whole-request error for a part that evaluated to no body (design §4).
 
-    Surfaces the strict-prefix failing feature's own error when present (e.g.
+    Surfaces the first failed feature's own error when present (e.g.
     ``profile_not_closed``), else the honest ``no_body`` — a sketch-only / empty
     tree. Mirrors ``geometry.assembly.evaluate._part_no_body_error`` for the
     single part a drawing view references.
@@ -552,4 +553,5 @@ def evaluate_drawing_views(
             body, request, _drawn_edges_by_view(views), naming, frames
         ),
         part_error=None,
+        part_incomplete=incomplete_part(evaluation.result),
     )

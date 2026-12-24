@@ -16,7 +16,7 @@ or curve) it resolves to in the unbroken tree.
 
 # reportPrivateUsage: the breakage is injected at the evaluator's own dispatch
 # seam, and the picks are watched at the resolvers' one matcher each.
-# pyright: reportPrivateUsage=false
+# pyright: reportPrivateUsage=false, reportPrivateImportUsage=false
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ import copy
 import json
 import random
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -84,7 +84,7 @@ def _step(evaluation: TreeEvaluation) -> bytes | None:
 
 
 @contextmanager
-def _broken(broken: uuid.UUID, tries: list[uuid.UUID] | None = None) -> Iterator[None]:
+def _broken(broken: uuid.UUID, tries: list[uuid.UUID] | None = None) -> Generator[None]:
     """Make *broken* fail after its kernel work, leaving wrecked bodies."""
     dispatch = tree_module._dispatch
 
@@ -123,7 +123,7 @@ def _rounded(*values: float) -> tuple[str, ...]:
 
 
 @contextmanager
-def _watched(picks: Picks) -> Iterator[None]:
+def _watched(picks: Picks) -> Generator[None]:
     """Record what every certain match of a feature's own refs landed on."""
     dispatch = tree_module._dispatch
     match_faces = faces_module._match_planar_faces
@@ -403,8 +403,10 @@ class _Random:
         size = rng.uniform(5, 14)
         xy: Payload = {"kind": "datum_plane", "plane": "XY"}
         match rng.choice(
-            "boss boss pocket pocket hole hole fillet fillet chamfer rule island "
-            "through shell pattern onto".split()
+            [
+                *("boss", "pocket", "hole", "fillet") * 2,
+                *("chamfer", "rule", "island", "through", "shell", "pattern", "onto"),
+            ]
         ):
             case "boss" | "pocket" as kind:
                 face = self.flat_top()

@@ -28,6 +28,7 @@ from loft_wire.features import (
     DraftFeature,
     EdgeSubshapeRef,
     EvaluatedFeatureInput,
+    EvaluateTreeResult,
     ExtrudeFeature,
     FeatureEnvelope,
     FeatureError,
@@ -179,12 +180,16 @@ def suppressed_reference(
     feature: FeatureEnvelope, suppressed: Set[uuid.UUID]
 ) -> uuid.UUID | None:
     """The suppressed feature *feature* cannot build without: one it names
-    outright, or one that made its picked face or edge."""
+    outright, or one that made a face or edge picked after a suppressed feature.
+    A pick made after a feature that is NOT suppressed resolves as it always
+    has, even where its name mentions a suppressed one: such parts build today."""
     if not suppressed:
         return None
     for feature_id in named_features(feature):
         if feature_id in suppressed:
             return feature_id
+    if suppressed_anchor(feature, suppressed) is None:
+        return None
     return _made_by(feature, suppressed)
 
 
@@ -371,6 +376,22 @@ def blocked_by(feature: FeatureEnvelope, state: EvaluationState) -> FeatureError
 def pick_was_lost(error: FeatureError) -> bool:
     """Whether *error* says a picked face or edge, or its body, is not there."""
     return error.code in _PICK_NOT_FOUND | {"no_prior_body", "no_target_body"}
+
+
+def incomplete_part(result: EvaluateTreeResult) -> FeatureError | None:
+    """Why the body of *result* is not the whole part, or ``None`` when it is:
+    what an assembly or a drawing of the part must say about it."""
+    failed = next((f for f in result.features if f.status == "error"), None)
+    if failed is None:
+        return None
+    missing = sum(f.status in ("error", "skipped") for f in result.features)
+    count = "1 feature was" if missing == 1 else f"{missing} features were"
+    why = "" if failed.error is None else f" The first problem: {failed.error.message}"
+    return FeatureError(
+        code="part_incomplete",
+        message=f"{count} not built, so the part is not complete.{why}",
+        upstream_feature_id=failed.feature_id,
+    )
 
 
 def explain_failure(

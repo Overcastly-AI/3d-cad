@@ -3045,6 +3045,8 @@ export interface components {
              * @description Ids of mutually-unsatisfiable mates (the solve's `diagnosis.conflicting_mates`). Omitted while empty. A drawing of this assembly reads it, with `mate_errors`, to say its parts are not where the mates put them.
              */
             conflicting_mates?: string[];
+            /** @description The parts drawn without some of their features, as on EvaluateAssemblyResult. Omitted when every drawn part is whole. */
+            incomplete?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Mate Errors
              * @description Mates the solve could not resolve and dropped, as on EvaluateAssemblyResult. Omitted while empty, so a solve that honoured every mate dumps exactly as before either field existed.
@@ -7664,6 +7666,8 @@ export interface components {
              * @description Each in-context link whose context is this assembly (ASM-A3-IN-CONTEXT): resolved, or why not. The meshes above already use the resolved values. Omitted while empty.
              */
             in_context?: components["schemas"]["InContextStatus"][];
+            /** @description The parts that are placed WITHOUT some of their features, which failed, by part, with how many occurrences each. Omitted when every placed part is whole. */
+            incomplete?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Instances
              * @description One row per placed part, in request order; a sub-assembly contributes a row per part inside it (with a `path`), depth first
@@ -7796,7 +7800,7 @@ export interface components {
          *     ``views`` carries one :class:`DrawingViewResult` per requested view, in request
          *     order — each either its canonically-ordered 2D edges or a typed per-view
          *     projection error. ``part_error`` is set ONLY when the part tree produced no
-         *     body (a strict-prefix feature failure or a body-less tree): there is nothing to
+         *     body (its first body feature failed, or a body-less tree): there is nothing to
          *     project, so ``views`` is empty and the failing feature's error rides here (the
          *     single-part analogue of the assembly per-instance ``no_body``). A feature/HLR
          *     failure is a 200 with a typed error, never a 500 — the py-kit error envelope
@@ -7825,6 +7829,8 @@ export interface components {
              * Format: uuid
              */
             part_id: string;
+            /** @description Set when the part HAS a body but some of its features failed or wait for one that did: the views and dimensions show the part without them. Omitted for a whole part. */
+            part_incomplete?: components["schemas"]["FeatureError"] | null;
             /** Tree Version */
             tree_version: number;
             /**
@@ -7884,7 +7890,7 @@ export interface components {
             features: components["schemas"]["FeatureResult"][];
             /**
              * Last Good Feature Id
-             * @description Which feature the artifact reflects
+             * @description The last feature that built. Earlier ones may have failed: read `features` for what the artifact leaves out
              */
             last_good_feature_id: string | null;
             /**
@@ -8974,10 +8980,11 @@ export interface components {
         };
         /**
          * FeatureResult
-         * @description Per-feature evaluation status. Strict-prefix rule (§4.3): the first build
-         *     failure is ``error``, every later feature ``skipped``; a feature sent with an
-         *     ``input_error`` is ``error`` and the later ones still build. ``suppressed``
-         *     (§4.3a) is a deliberate skip, distinct from a downstream ``skipped``, so the
+         * @description Per-feature evaluation status. A feature that failed is ``error`` and
+         *     stops only what depends on it (RESEARCH §38): a dependent is ``skipped``, with
+         *     the error ``waiting_for_feature`` whose ``upstream_feature_id`` is the feature
+         *     that FAILED, and every other later feature still builds. ``suppressed``
+         *     (§4.3a) is a deliberate skip, distinct from a dependent's ``skipped``, so the
          *     tree UI can show it dimmed rather than red.
          */
         FeatureResult: {
@@ -10300,6 +10307,8 @@ export interface components {
         InstancePlacementResult: {
             /** @description Typed per-instance failure inside a 200 (the part's failing feature error / no_body), never a transport 4xx (design §4) */
             error?: components["schemas"]["FeatureError"] | null;
+            /** @description Set when the part HAS a body but some of its features failed or wait for one that did (`part_incomplete`): the mesh, the properties and any file show the part without them. Omitted for a whole part. */
+            incomplete?: components["schemas"]["FeatureError"] | null;
             /**
              * Instance Id
              * Format: uuid

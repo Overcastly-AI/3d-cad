@@ -1162,7 +1162,7 @@ class EvaluateDrawingViewsResult(PartMassResult):
     ``views`` carries one :class:`DrawingViewResult` per requested view, in request
     order — each either its canonically-ordered 2D edges or a typed per-view
     projection error. ``part_error`` is set ONLY when the part tree produced no
-    body (a strict-prefix feature failure or a body-less tree): there is nothing to
+    body (its first body feature failed, or a body-less tree): there is nothing to
     project, so ``views`` is empty and the failing feature's error rides here (the
     single-part analogue of the assembly per-instance ``no_body``). A feature/HLR
     failure is a 200 with a typed error, never a 500 — the py-kit error envelope
@@ -1186,6 +1186,13 @@ class EvaluateDrawingViewsResult(PartMassResult):
         default=None,
         description="Set when the part evaluated to no body (nothing to project or "
         "measure); `views` and `dimensions` are then empty (design §4)",
+    )
+    part_incomplete: FeatureError | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Set when the part HAS a body but some of its features failed "
+        "or wait for one that did: the views and dimensions show the part without "
+        "them. Omitted for a whole part.",
     )
 
 

@@ -153,9 +153,8 @@ class Evaluation:
     def raise_for_features(self) -> Evaluation:
         """Raise :class:`~loft.errors.FeatureFailed` for the first errored feature.
 
-        The strict-prefix rule means there is only ever one genuine failure: the
-        first error, with every later feature ``skipped``. So raising on the
-        first one names the cause rather than a consequence.
+        A feature that needs a failed one is ``skipped``, never errored, so the
+        first error is a cause and not a consequence of another.
         """
         for entry in self.result.features:
             if entry.status == "error":
@@ -163,12 +162,16 @@ class Evaluation:
         return self
 
     def raise_for_feature(self, feature_id: uuid.UUID) -> None:
-        """Raise if ONE named feature errored (or was skipped because an
-        earlier one did)."""
+        """Raise if ONE named feature errored, or was skipped because one it
+        needs did: then the error is that one's, which is the one to fix."""
         entry = self.feature(feature_id)
         if entry is not None and entry.status == "error":
             raise _feature_error(entry)
         if entry is not None and entry.status == "skipped":
+            upstream = entry.error.upstream_feature_id if entry.error else None
+            cause = None if upstream is None else self.feature(upstream)
+            if cause is not None and cause.status == "error":
+                raise _feature_error(cause)
             self.raise_for_features()
 
 
