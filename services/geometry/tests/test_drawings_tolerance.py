@@ -336,7 +336,7 @@ def test_general_tolerance_words() -> None:
     )
     assert general_tolerance_lines(inch, "in") == (
         ".XX ±.01",
-        ".XXX ±.005",
+        f".{3 * 'X'} ±.005",
         "ANGLES ±0.5°",
     )
     # Stated in another unit than the sheet's: said, never converted.

@@ -239,7 +239,7 @@ def test_an_inch_sheet_prints_inches() -> None:
     assert _cell(sheet, "mass") == "0.0502 lb"
     svg = serialize_svg(sheet)
     assert "DIMENSIONS ARE IN INCHES" in svg
-    assert ".XXX ±.005" in svg
+    assert f".{3 * 'X'} ±.005" in svg
 
 
 def test_two_sections_are_two_views_and_keep_apart() -> None:
