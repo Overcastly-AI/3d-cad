@@ -134,6 +134,29 @@ def test_a_post_is_forwarded_and_its_refusal_resurfaced(
     assert (sent.get("fastener") or sent)["kind"] == "hex_nut"
 
 
+@pytest.mark.parametrize("method", ["PATCH", "POST"])
+def test_an_edit_and_its_preview_are_forwarded(
+    db_url: str, seen: list[httpx.Request], method: str
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return _refusal("fastener_edit_not_seated")(request)
+
+    path = INSERT if method == "PATCH" else f"{INSERT}/edit-preview"
+    body = {
+        "expected_version": 1,
+        "fastener": NUT,
+        "targets": [{"instance_id": str(PLATE)}],
+    }
+    with make_client(db_url, handler) as client:
+        _, bearer = _register(client)
+        response = client.request(method, path, json=body, headers=bearer)
+    assert response.json()["error"]["code"] == "fastener_edit_not_seated"
+    [upstream] = seen
+    assert (upstream.method, upstream.url.path) == (method, path)
+    assert json.loads(upstream.content)["targets"][0]["instance_id"] == str(PLATE)
+
+
 def test_an_unlisted_length_never_reaches_documents(
     db_url: str, seen: list[httpx.Request]
 ) -> None:

@@ -9203,6 +9203,130 @@
         "title": "FastenerCatalog",
         "type": "object"
       },
+      "FastenerEdit": {
+        "description": "``PATCH /api/v1/assemblies/{id}/fasteners``: what every target becomes.\n\n``POST .../fasteners/edit-preview`` takes the same body and stores nothing.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard on the assembly's doc_version",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "fastener": {
+            "$ref": "#/components/schemas/FastenerSpec"
+          },
+          "stack": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FastenerStack"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The washers and nut each target has after the edit. Null leaves the fastener alone in its hole."
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/FastenerEditTarget"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_version",
+          "fastener",
+          "targets"
+        ],
+        "title": "FastenerEdit",
+        "type": "object"
+      },
+      "FastenerEditPreview": {
+        "description": "The assembly as the edit would leave it, ready to evaluate. Not stored.",
+        "properties": {
+          "instance_ids": {
+            "description": "Every changed or added instance, target by target. Added ones have ids of this preview only.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Instance Ids",
+            "type": "array"
+          },
+          "request": {
+            "$ref": "#/components/schemas/EvaluateAssemblyRequest-Output"
+          }
+        },
+        "required": [
+          "request",
+          "instance_ids"
+        ],
+        "title": "FastenerEditPreview",
+        "type": "object"
+      },
+      "FastenerEditResponse": {
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/AssemblyGraphResponse"
+          },
+          "instance_ids": {
+            "description": "Every changed or added instance, target by target",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Instance Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "instance_ids",
+          "graph"
+        ],
+        "title": "FastenerEditResponse",
+        "type": "object"
+      },
+      "FastenerEditTarget": {
+        "description": "One placed fastener to change.",
+        "properties": {
+          "far": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JointOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rim (`circle_centre`) where the hole comes out: needed when the edit gives a nut to a stack that has none."
+          },
+          "instance_id": {
+            "description": "The screw of the stack, or the fastener on its own",
+            "format": "uuid",
+            "title": "Instance Id",
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JointOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seat the head side on this rim instead of the one it is on."
+          }
+        },
+        "required": [
+          "instance_id"
+        ],
+        "title": "FastenerEditTarget",
+        "type": "object"
+      },
       "FastenerHole": {
         "description": "One hole to put a fastener in.",
         "properties": {
@@ -26205,6 +26329,63 @@
       }
     },
     "/api/v1/assemblies/{assembly_id}/fasteners": {
+      "patch": {
+        "description": "Change placed fasteners in place: size, length, type, washers, nut.",
+        "operationId": "edit_fasteners_api_v1_assemblies__assembly_id__fasteners_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FastenerEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FastenerEditResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Edit Fasteners",
+        "tags": [
+          "fasteners"
+        ]
+      },
       "post": {
         "description": "Put a fastener or a stack in each picked hole, seated and jointed (201).",
         "operationId": "insert_fasteners_api_v1_assemblies__assembly_id__fasteners_post",
@@ -26258,6 +26439,65 @@
           }
         ],
         "summary": "Insert Fasteners",
+        "tags": [
+          "fasteners"
+        ]
+      }
+    },
+    "/api/v1/assemblies/{assembly_id}/fasteners/edit-preview": {
+      "post": {
+        "description": "The assembly as the edit would leave it, to evaluate; nothing is stored.",
+        "operationId": "preview_fastener_edit_api_v1_assemblies__assembly_id__fasteners_edit_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FastenerEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FastenerEditPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Fastener Edit",
         "tags": [
           "fasteners"
         ]

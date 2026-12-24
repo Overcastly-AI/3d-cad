@@ -869,29 +869,11 @@ async def _reorder_instance(
         )
 
 
-@router.delete("/{assembly_id}/instances/{instance_id}")
-async def delete_instance(
-    assembly_id: uuid.UUID,
-    instance_id: uuid.UUID,
-    expected_version: Annotated[
-        int,
-        Query(ge=0, description="Optimistic-concurrency guard (design §1.2)"),
-    ],
-    owner_id: Principal,
-    session: SessionDep,
-) -> AssemblyGraphResponse:
-    """Remove an instance; also removes mates that reference it (bumps version).
-
-    A mate is a constraint EDGE, meaningless without both endpoints — so
-    deleting an instance cascades to the mates naming it (documents-side, since
-    the mate's instance refs live in JSONB, not a DB FK). Both instances and
-    mates are renumbered dense. Returns the updated graph (the client's new
-    ``doc_version``)."""
-    assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
-    ensure_fresh(assembly, expected_version)
-    instance = await get_instance(session, assembly, instance_id)
-    pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
-
+async def remove_instance(
+    session: AsyncSession, owner_id: uuid.UUID, instance: db.Instance
+) -> None:
+    """Delete *instance* and what cannot stand without it, renumbering dense."""
+    assembly_id, instance_id = instance.assembly_id, instance.id
     # Cascade-remove mates that reference this instance, or a part inside it
     # when it is a sub-assembly (§1.2 graph integrity).
     mates = await ordered_mates(session, assembly_id)
@@ -927,6 +909,32 @@ async def delete_instance(
     await session.delete(instance)
     await session.flush()
     await _shift_down(session, db.Instance, assembly_id, deleted_index + 1)
+
+
+@router.delete("/{assembly_id}/instances/{instance_id}")
+async def delete_instance(
+    assembly_id: uuid.UUID,
+    instance_id: uuid.UUID,
+    expected_version: Annotated[
+        int,
+        Query(ge=0, description="Optimistic-concurrency guard (design §1.2)"),
+    ],
+    owner_id: Principal,
+    session: SessionDep,
+) -> AssemblyGraphResponse:
+    """Remove an instance; also removes mates that reference it (bumps version).
+
+    A mate is a constraint EDGE, meaningless without both endpoints — so
+    deleting an instance cascades to the mates naming it (documents-side, since
+    the mate's instance refs live in JSONB, not a DB FK). Both instances and
+    mates are renumbered dense. Returns the updated graph (the client's new
+    ``doc_version``)."""
+    assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
+    ensure_fresh(assembly, expected_version)
+    instance = await get_instance(session, assembly, instance_id)
+    pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
+
+    await remove_instance(session, owner_id, instance)
     assembly.doc_version += 1
     await ASSEMBLY_HISTORY.record(session, assembly, pre_op)
     await session.commit()

@@ -511,3 +511,261 @@ def test_the_catalogue(client: TestClient) -> None:
     ]
     m6 = next(h for h in catalog["holes"] if h["size"] == "m6")
     assert (m6["clearance_medium_mm"], m6["tapped_min_mm"]) == (6.6, 4.917)
+
+
+# --- change in place (FASTENER-RESIZE) ------------------------------------------------
+
+M8 = {"kind": "socket_head_cap_screw", "size": "m8", "length_mm": 40.0}
+
+
+def _edit(
+    client: TestClient,
+    assembly: str,
+    targets: list[dict[str, Any]],
+    fastener: dict[str, Any],
+    stack: dict[str, bool] | None = None,
+    *,
+    status: int = 200,
+    preview: bool = False,
+) -> Any:
+    path = f"/api/v1/assemblies/{assembly}/fasteners"
+    body = {
+        "expected_version": _get(client, f"/assemblies/{assembly}")["doc_version"],
+        "fastener": fastener,
+        "stack": stack,
+        "targets": targets,
+    }
+    send = client.post if preview else client.patch
+    return _json(
+        send(
+            f"{path}/edit-preview" if preview else path, json=body, headers=_headers()
+        ),
+        status,
+    )
+
+
+def _patterned_stack(client: TestClient) -> tuple[str, str, Any]:
+    assembly, plate = _plate(client)
+    hole = {"origin": _rim(plate, 0.0), "far": _rim(plate, 50.0), "every_hole": True}
+    body = _insert_stack(client, assembly, [hole], WHOLE, driven_counts=[6])
+    return assembly, plate, body
+
+
+def _bom(client: TestClient, assembly: str, pattern: str) -> dict[str, int]:
+    query = f"?pattern_count={pattern}:6"
+    lines = _get(client, f"/assemblies/{assembly}/bom{query}")["lines"]
+    return {line["name"]: line["quantity"] for line in lines}
+
+
+def test_a_resized_stack_keeps_its_instances_pattern_and_joints(
+    client: TestClient,
+) -> None:
+    assembly, plate, inserted = _patterned_stack(client)
+    ids = inserted["instance_ids"]
+    before = inserted["graph"]
+    body = _edit(client, assembly, [{"instance_id": ids[0]}], M8, WHOLE)
+    graph = body["graph"]
+
+    assert body["instance_ids"] == ids
+    assert [row["id"] for row in graph["instances"]] == [plate, *ids]
+    assert [row["name"] for row in graph["instances"][1:]] == [
+        "ISO 4762 M8 x 40 <1>",
+        "ISO 7089 M8 <1>",
+        "ISO 7089 M8 <2>",
+        "ISO 4032 M8 <1>",
+    ]
+    assert graph["patterns"] == before["patterns"]
+    for old, new in zip(before["mates"], graph["mates"], strict=True):
+        assert new["id"] == old["id"]
+        assert new["mate"]["a"] == old["mate"]["a"]
+        assert new["mate"]["fastener"] == old["mate"]["fastener"]
+        assert new["mate"]["offset_mm"] == old["mate"]["offset_mm"]  # both 1.6
+    # The seat circles are the new sizes' (shank, bore, bore, minor diameter).
+    assert [m["mate"]["b"]["signature"]["end_a"]["x"] for m in graph["mates"]] == [
+        4.0,
+        4.2,
+        4.2,
+        pytest.approx(3.3235),
+    ]
+    assert _bom(client, assembly, graph["patterns"][0]["id"]) == {
+        "Plate": 1,
+        "ISO 4762 M8 x 40": 6,
+        "ISO 7089 M8": 12,
+        "ISO 4032 M8": 6,
+    }
+
+    undone = _post(
+        client,
+        f"/assemblies/{assembly}/undo",
+        {"expected_version": graph["doc_version"]},
+        200,
+    )
+    for part in ("instances", "mates", "patterns"):
+        assert undone[part] == before[part]
+
+
+def test_what_else_is_picked_on_a_fastener_follows_it(client: TestClient) -> None:
+    """A mate on another face of the screw names the feature that made it: the
+    same feature of the new part. A pick on its seat circle is the new circle."""
+    assembly, plate = _plate(client)
+    inserted = _insert(client, assembly, [_rim(plate, 0.0)])
+    (screw,) = inserted["instance_ids"]
+    old = _get(client, f"/parts/{inserted['part_id']}/features")["features"][0]
+    socket = next(
+        m for m in old["feature"]["params"]["expansion"] if m["role"] == "socket"
+    )
+    top = {
+        "instance_id": screw,
+        "signature": {
+            "subshape_type": "face",
+            "surface": "plane",
+            "normal": {"x": 0.0, "y": 0.0, "z": 1.0},
+            "centroid": {"x": 0.0, "y": 0.0, "z": 3.0},
+            "area_mm2": 21.65,
+            "topo_name": f"{socket['id']}:cap_end",
+        },
+    }
+    face = {**top, "instance_id": plate}
+    face["signature"] = {**top["signature"], "topo_name": None}
+    seat = inserted["graph"]["mates"][0]["mate"]["b"]
+    axis = {"instance_id": screw, "signature": seat["signature"]}
+    hole = {"instance_id": plate, "signature": _rim(plate, 20.0)["signature"]}
+    for mate in (
+        {"type": "distance", "a": top, "b": face, "distance_mm": 5.0},
+        {"type": "concentric", "a": axis, "b": hole},
+    ):
+        version = _get(client, f"/assemblies/{assembly}")["doc_version"]
+        _post(
+            client,
+            f"/assemblies/{assembly}/mates",
+            {"expected_version": version, "mate": mate},
+            201,
+        )
+    graph = _edit(client, assembly, [{"instance_id": screw}], M8)["graph"]
+    part_id = graph["instances"][1]["ref_document_id"]
+    new = _get(client, f"/parts/{part_id}/features")["features"][0]
+    renamed = next(
+        m for m in new["feature"]["params"]["expansion"] if m["role"] == "socket"
+    )
+    assert renamed["id"] != socket["id"]
+    _, distance, concentric = [row["mate"] for row in graph["mates"]]
+    assert distance["a"]["signature"]["topo_name"] == f"{renamed['id']}:cap_end"
+    assert distance["b"]["instance_id"] == plate
+    assert concentric["a"]["signature"]["end_a"]["x"] == 4.0
+    assert concentric["b"]["signature"]["end_a"]["x"] == 23.3
+
+
+def test_washers_and_a_nut_can_be_added_and_taken_away(client: TestClient) -> None:
+    assembly, plate = _plate(client)
+    hole = {"origin": _rim(plate, 0.0), "every_hole": True}
+    inserted = _insert_stack(client, assembly, [hole], {}, driven_counts=[6])
+    (screw,) = inserted["instance_ids"]
+    target = {"instance_id": screw}
+
+    refused = _edit(client, assembly, [target], CAP_SCREW, WHOLE, status=422)
+    assert refused["error"]["code"] == "fastener_edit_no_far_side"
+
+    full = _edit(
+        client,
+        assembly,
+        [{**target, "far": _rim(plate, 50.0)}],
+        CAP_SCREW,
+        WHOLE,
+    )
+    graph = full["graph"]
+    assert full["instance_ids"][0] == screw
+    seeds = graph["patterns"][0]["pattern"]["seed_instance_ids"]
+    assert seeds == full["instance_ids"]
+    assert [
+        (m["mate"]["fastener"]["role"], m["mate"]["offset_mm"]) for m in graph["mates"]
+    ] == [("screw", 1.6), ("head_washer", 0.0), ("nut_washer", 0.0), ("nut", 1.6)]
+
+    # The nut keeps its side; only the washers go.
+    graph = _edit(client, assembly, [target], CAP_SCREW, {"nut": True})["graph"]
+    assert [row["name"] for row in graph["instances"]] == [
+        "Plate <1>",
+        "ISO 4762 M6 x 20 <1>",
+        "ISO 4032 M6 <1>",
+    ]
+    assert [
+        (m["mate"]["fastener"]["role"], m["mate"]["offset_mm"]) for m in graph["mates"]
+    ] == [("screw", 0.0), ("nut", 0.0)]
+    assert len(graph["patterns"][0]["pattern"]["seed_instance_ids"]) == 2
+
+    alone = _edit(client, assembly, [target], CAP_SCREW)["graph"]
+    assert alone["patterns"][0]["pattern"]["seed_instance_ids"] == [screw]
+    assert "fastener" not in alone["mates"][0]["mate"]
+
+
+def test_the_edit_keeps_what_the_user_set(client: TestClient) -> None:
+    """A name of their own, and a gap added on the joint."""
+    assembly, plate = _plate(client)
+    inserted = _insert(client, assembly, [_rim(plate, 0.0), _rim(plate, 20.0)])
+    first, second = inserted["instance_ids"]
+    _json(
+        client.patch(
+            f"/api/v1/assemblies/{assembly}/instances/{first}",
+            json={"expected_version": 2, "name": "Clamp screw"},
+            headers=_headers(),
+        ),
+        200,
+    )
+    _json(
+        client.patch(
+            f"/api/v1/assemblies/{assembly}/mates/{inserted['graph']['mates'][0]['id']}",
+            json={"expected_version": 3, "offset_mm": 0.5},
+            headers=_headers(),
+        ),
+        200,
+    )
+    targets = [{"instance_id": first}, {"instance_id": second}]
+    graph = _edit(client, assembly, targets, M8, {"head_washer": True})["graph"]
+    assert [row["name"] for row in graph["instances"][1:]] == [
+        "Clamp screw",
+        "ISO 4762 M8 x 40 <1>",
+        "ISO 7089 M8 <1>",
+        "ISO 7089 M8 <2>",
+    ]
+    assert [m["mate"]["offset_mm"] for m in graph["mates"]] == [2.1, 1.6, 0.0, 0.0]
+
+
+def test_an_edit_preview_stores_nothing(client: TestClient) -> None:
+    assembly, _, inserted = _patterned_stack(client)
+    screw = inserted["instance_ids"][0]
+    parts = _get(client, "/parts")
+    graph = _get(client, f"/assemblies/{assembly}")
+    preview = _edit(
+        client, assembly, [{"instance_id": screw}], M8, {"nut": True}, preview=True
+    )
+    assert _get(client, "/parts") == parts
+    assert _get(client, f"/assemblies/{assembly}") == graph
+    # What the edit then writes is what the preview evaluated.
+    _edit(client, assembly, [{"instance_id": screw}], M8, {"nut": True})
+    written = _get(client, f"/assemblies/{assembly}/evaluation-request")
+
+    def shape(request: Any) -> Any:
+        return (
+            [
+                (i["instance_id"], i["name"], i["fastener"]["designation"])
+                for i in request["instances"]
+                if "fastener" in i
+            ],
+            request["mates"],
+            request["patterns"],
+        )
+
+    assert shape(preview["request"]) == shape(written)
+    assert preview["instance_ids"] == [inserted["instance_ids"][i] for i in (0, 3)]
+
+
+def test_only_a_fastener_is_edited(client: TestClient) -> None:
+    assembly, plate, inserted = _patterned_stack(client)
+    washer = inserted["instance_ids"][1]
+    for instance, code in (
+        (plate, "fastener_edit_not_a_fastener"),
+        (washer, "fastener_edit_not_the_screw"),
+    ):
+        body = _edit(client, assembly, [{"instance_id": instance}], M8, status=422)
+        assert body["error"]["code"] == code
+    missing = _edit(client, assembly, [{"instance_id": OWNER}], M8, status=404)
+    assert missing["error"]["code"] == "instance_not_found"

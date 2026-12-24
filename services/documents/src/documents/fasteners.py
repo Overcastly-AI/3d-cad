@@ -152,7 +152,7 @@ async def preview_fastener(
     )
 
 
-async def _library_part(
+async def _existing_part(
     session: AsyncSession, owner_id: uuid.UUID, fastener: FastenerSpec
 ) -> db.Part | None:
     """The owner's oldest part that is exactly this fastener, and will stay so:
@@ -230,7 +230,18 @@ async def _make_part(
     return part
 
 
-def _reject_over_limit(
+async def library_part(
+    session: AsyncSession, owner_id: uuid.UUID, fastener: FastenerSpec
+) -> tuple[db.Part, bool]:
+    """The owner's part that is *fastener*, and whether it was made just now.
+    Call it under :func:`serialize_owner_writes`: it is read-then-write."""
+    found = await _existing_part(session, owner_id, fastener)
+    if found is not None:
+        return found, False
+    return await _make_part(session, owner_id, fastener), True
+
+
+def reject_over_limit(
     instances: Sequence[db.Instance], mates: Sequence[db.Mate], adding: int
 ) -> None:
     """The per-request work bounds an instance or mate insert keeps."""
@@ -313,16 +324,14 @@ async def insert_fasteners(
         if request.stack is None
         else list(stack_members(request.fastener, request.stack))
     )
-    _reject_over_limit(instances, mates, len(request.holes) * len(members))
+    reject_over_limit(instances, mates, len(request.holes) * len(members))
 
     try:
         parts: dict[FastenerRole, db.Part] = {}
         created = False
         for member in members:
-            part = await _library_part(session, owner_id, member.fastener)
-            if part is None:
-                part = await _make_part(session, owner_id, member.fastener)
-                created = created or member.role == "screw"
+            part, made = await library_part(session, owner_id, member.fastener)
+            created = created or (made and member.role == "screw")
             parts[member.role] = part
 
         names = {row.name for row in instances}

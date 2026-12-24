@@ -147,6 +147,26 @@ POST_ASSEMBLIES_ASSEMBLY_ID_FASTENERS: Final = Operation(
     required_query=(),
 )
 
+PATCH_ASSEMBLIES_ASSEMBLY_ID_FASTENERS: Final = Operation(
+    operation_id="edit_fasteners_api_v1_assemblies__assembly_id__fasteners_patch",
+    method="PATCH",
+    path="/api/v1/assemblies/{assembly_id}/fasteners",
+    request_model="FastenerEdit",
+    response_model="FastenerEditResponse",
+    path_params=("assembly_id",),
+    required_query=(),
+)
+
+POST_ASSEMBLIES_ASSEMBLY_ID_FASTENERS_EDIT_PREVIEW: Final = Operation(
+    operation_id="preview_fastener_edit_api_v1_assemblies__assembly_id__fasteners_edit_preview_post",
+    method="POST",
+    path="/api/v1/assemblies/{assembly_id}/fasteners/edit-preview",
+    request_model="FastenerEdit",
+    response_model="FastenerEditPreview",
+    path_params=("assembly_id",),
+    required_query=(),
+)
+
 POST_ASSEMBLIES_ASSEMBLY_ID_INSTANCES: Final = Operation(
     operation_id="create_instance_api_v1_assemblies__assembly_id__instances_post",
     method="POST",
@@ -1305,6 +1325,8 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "get_assembly_evaluation_request_api_v1_assemblies__assembly_id__evaluation_request_get": GET_ASSEMBLIES_ASSEMBLY_ID_EVALUATION_REQUEST,
         "get_assembly_extents_api_v1_assemblies__assembly_id__extents_get": GET_ASSEMBLIES_ASSEMBLY_ID_EXTENTS,
         "insert_fasteners_api_v1_assemblies__assembly_id__fasteners_post": POST_ASSEMBLIES_ASSEMBLY_ID_FASTENERS,
+        "edit_fasteners_api_v1_assemblies__assembly_id__fasteners_patch": PATCH_ASSEMBLIES_ASSEMBLY_ID_FASTENERS,
+        "preview_fastener_edit_api_v1_assemblies__assembly_id__fasteners_edit_preview_post": POST_ASSEMBLIES_ASSEMBLY_ID_FASTENERS_EDIT_PREVIEW,
         "create_instance_api_v1_assemblies__assembly_id__instances_post": POST_ASSEMBLIES_ASSEMBLY_ID_INSTANCES,
         "delete_instance_api_v1_assemblies__assembly_id__instances__instance_id__delete": DELETE_ASSEMBLIES_ASSEMBLY_ID_INSTANCES_INSTANCE_ID,
         "update_instance_api_v1_assemblies__assembly_id__instances__instance_id__patch": PATCH_ASSEMBLIES_ASSEMBLY_ID_INSTANCES_INSTANCE_ID,

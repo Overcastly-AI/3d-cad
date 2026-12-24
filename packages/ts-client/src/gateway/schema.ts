@@ -279,6 +279,30 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Edit Fasteners
+         * @description Change placed fasteners in place: size, length, type, washers, nut.
+         */
+        patch: operations["edit_fasteners_api_v1_assemblies__assembly_id__fasteners_patch"];
+        trace?: never;
+    };
+    "/api/v1/assemblies/{assembly_id}/fasteners/edit-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Fastener Edit
+         * @description The assembly as the edit would leave it, to evaluate; nothing is stored.
+         */
+        post: operations["preview_fastener_edit_api_v1_assemblies__assembly_id__fasteners_edit_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -8398,6 +8422,61 @@ export interface components {
             holes: components["schemas"]["FastenerHoleSizes"][];
             /** Types */
             types: components["schemas"]["FastenerTypeInfo"][];
+        };
+        /**
+         * FastenerEdit
+         * @description ``PATCH /api/v1/assemblies/{id}/fasteners``: what every target becomes.
+         *
+         *     ``POST .../fasteners/edit-preview`` takes the same body and stores nothing.
+         */
+        FastenerEdit: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard on the assembly's doc_version
+             */
+            expected_version: number;
+            fastener: components["schemas"]["FastenerSpec"];
+            /** @description The washers and nut each target has after the edit. Null leaves the fastener alone in its hole. */
+            stack?: components["schemas"]["FastenerStack"] | null;
+            /** Targets */
+            targets: components["schemas"]["FastenerEditTarget"][];
+        };
+        /**
+         * FastenerEditPreview
+         * @description The assembly as the edit would leave it, ready to evaluate. Not stored.
+         */
+        FastenerEditPreview: {
+            /**
+             * Instance Ids
+             * @description Every changed or added instance, target by target. Added ones have ids of this preview only.
+             */
+            instance_ids: string[];
+            request: components["schemas"]["EvaluateAssemblyRequest-Output"];
+        };
+        /** FastenerEditResponse */
+        FastenerEditResponse: {
+            graph: components["schemas"]["AssemblyGraphResponse"];
+            /**
+             * Instance Ids
+             * @description Every changed or added instance, target by target
+             */
+            instance_ids: string[];
+        };
+        /**
+         * FastenerEditTarget
+         * @description One placed fastener to change.
+         */
+        FastenerEditTarget: {
+            /** @description The rim (`circle_centre`) where the hole comes out: needed when the edit gives a nut to a stack that has none. */
+            far?: components["schemas"]["JointOrigin"] | null;
+            /**
+             * Instance Id
+             * Format: uuid
+             * @description The screw of the stack, or the fastener on its own
+             */
+            instance_id: string;
+            /** @description Seat the head side on this rim instead of the one it is on. */
+            origin?: components["schemas"]["JointOrigin"] | null;
         };
         /**
          * FastenerHole
@@ -18314,6 +18393,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FastenerInsertResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_fasteners_api_v1_assemblies__assembly_id__fasteners_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FastenerEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FastenerEditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_fastener_edit_api_v1_assemblies__assembly_id__fasteners_edit_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FastenerEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FastenerEditPreview"];
                 };
             };
             /** @description Validation Error */

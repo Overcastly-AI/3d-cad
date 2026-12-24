@@ -10,6 +10,11 @@ knows, so the gateway counts the holes first, as it does for any such pattern.
 import uuid
 
 from fastapi import APIRouter, Request, status
+from loft_wire.fastener_edit import (
+    FastenerEdit,
+    FastenerEditPreview,
+    FastenerEditResponse,
+)
 from loft_wire.fastener_insert import (
     FastenerInsert,
     FastenerInsertResponse,
@@ -77,3 +82,43 @@ async def insert_fasteners(
     if upstream.status_code != status.HTTP_201_CREATED:
         raise_upstream_error(upstream, service=_SERVICE)
     return FastenerInsertResponse.model_validate_json(upstream.content)
+
+
+@router.patch("/assemblies/{assembly_id}/fasteners")
+async def edit_fasteners(
+    assembly_id: uuid.UUID,
+    request: FastenerEdit,
+    user: CurrentUser,
+    http_request: Request,
+) -> FastenerEditResponse:
+    """Change placed fasteners in place: size, length, type, washers, nut."""
+    upstream = await forward_documents(
+        http_request,
+        user,
+        "PATCH",
+        f"/api/v1/assemblies/{assembly_id}/fasteners",
+        request.model_dump_json(),
+    )
+    if upstream.status_code != status.HTTP_200_OK:
+        raise_upstream_error(upstream, service=_SERVICE)
+    return FastenerEditResponse.model_validate_json(upstream.content)
+
+
+@router.post("/assemblies/{assembly_id}/fasteners/edit-preview")
+async def preview_fastener_edit(
+    assembly_id: uuid.UUID,
+    request: FastenerEdit,
+    user: CurrentUser,
+    http_request: Request,
+) -> FastenerEditPreview:
+    """The assembly as the edit would leave it, to evaluate; nothing is stored."""
+    upstream = await forward_documents(
+        http_request,
+        user,
+        "POST",
+        f"/api/v1/assemblies/{assembly_id}/fasteners/edit-preview",
+        request.model_dump_json(),
+    )
+    if upstream.status_code != status.HTTP_200_OK:
+        raise_upstream_error(upstream, service=_SERVICE)
+    return FastenerEditPreview.model_validate_json(upstream.content)
