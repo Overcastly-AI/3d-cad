@@ -30,6 +30,7 @@ part of the design:
 """
 
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Response
@@ -58,6 +59,7 @@ from loft_wire.drawings import (
     EvaluateDrawingViewsRequest,
     EvaluateDrawingViewsResult,
     FlatPatternDxfRequest,
+    SheetFitResult,
     SheetLayout,
     SheetPoint,
     SheetViewPlacement,
@@ -150,6 +152,7 @@ from geometry.drawings import (
     serialize_svg,
     thread_schedule_rows,
 )
+from geometry.drawings.fit import fit_sheet
 from geometry.edge_preview import evaluate_edge_preview
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
@@ -614,7 +617,14 @@ def compose_sheet(request: ComposeDrawingRequest) -> ComposedSheet:
     none; passing the request's authored inputs would desynchronise the strict
     input/measured pairing and 500 — never-500 posture instead: they are ignored).
     """
-    evaluation = compose_drawing_evaluation(request)
+    return _place(request, compose_drawing_evaluation(request), request.layout)
+
+
+def _place(
+    request: ComposeDrawingRequest,
+    evaluation: EvaluateDrawingViewsResult,
+    layout: SheetLayout,
+) -> ComposedSheet:
     dimensions = request.dimensions if request.assembly is None else []
     # Tapped-hole callouts are DERIVED from the part's feature params on every
     # compose (BACKLOG #50) — never stored, so a re-tapped hole cannot leave a stale
@@ -625,7 +635,7 @@ def compose_sheet(request: ComposeDrawingRequest) -> ComposedSheet:
     return place_sheet(
         evaluation,
         dimensions,
-        request.layout,
+        layout,
         request.annotations,
         threads=threads,
         kind="part" if request.assembly is None else "assembly",
@@ -800,6 +810,18 @@ def compose_sheet_route(request: ComposeDrawingRequest) -> ComposedSheet:
     gateway owns auth. Deterministic (RESEARCH §9): same request ⇒ identical sheet.
     """
     return compose_sheet(request)
+
+
+@router.post("/drawing/compose/fit", dependencies=[ADMISSION_CONTROL])
+def fit_sheet_route(request: ComposeDrawingRequest) -> SheetFitResult:
+    """The sheet size, and the standard scale, at which this drawing's views fit.
+
+    Same request as ``/drawing/compose/sheet`` (``format`` is inert). Changes nothing:
+    the answer is an offer for the user to take or leave.
+    """
+    return fit_sheet(
+        request, compose_drawing_evaluation(request), partial(_place, request)
+    )
 
 
 _MESH_RESPONSES: dict[int | str, dict[str, Any]] = {

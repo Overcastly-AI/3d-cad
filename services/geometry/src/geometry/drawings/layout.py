@@ -13,6 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import NamedTuple, cast
 
 from loft_wire.drawing_release import ComposedSheetBlock
+from loft_wire.drawing_setup import sheet_size_mm
 from loft_wire.drawings import (
     ComposedLayoutIssue,
     ComposedPoint,
@@ -55,19 +56,6 @@ VIEW_LABEL: dict[ViewProjection, str] = {
     "elevation_left": "Left Elevation",
     "elevation_right": "Right Elevation",
     "materials": "Materials List",
-}
-
-#: ISO / ANSI sheet dimensions in mm, given LANDSCAPE (w >= h) — layout.ts.
-_SHEET_MM_LANDSCAPE: dict[SheetSize, tuple[float, float]] = {
-    "A4": (297.0, 210.0),
-    "A3": (420.0, 297.0),
-    "A2": (594.0, 420.0),
-    "A1": (841.0, 594.0),
-    "A0": (1189.0, 841.0),
-    "ANSI_A": (279.4, 215.9),
-    "ANSI_B": (431.8, 279.4),
-    "ANSI_C": (558.8, 431.8),
-    "ANSI_D": (863.6, 558.8),
 }
 
 #: Border inset (mm) from the sheet edge (layout.ts SHEET_MARGIN_MM).
@@ -274,10 +262,7 @@ class ViewBounds(NamedTuple):
 
 def sheet_dimensions(size: SheetSize, orientation: SheetOrientation) -> Vec2:
     """Sheet mm dimensions (width, height) for a size + orientation (layout.ts)."""
-    long, short = _SHEET_MM_LANDSCAPE[size]
-    if orientation == "portrait":
-        return Vec2(short, long)
-    return Vec2(long, short)
+    return Vec2(*sheet_size_mm(size, orientation))
 
 
 def format_scale(scale: ViewScale) -> str:

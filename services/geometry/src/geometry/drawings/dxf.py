@@ -330,6 +330,8 @@ def _dxf_view_frame(
     """
     if view.failed or view.projection not in _DXF_MODEL_TRUE_VIEWS:
         return sheet
+    if view.scale_label is not None:  # the view has its own scale
+        drawn = parse_scale_label(view.scale_label)
     correction = drawn.denominator / drawn.numerator
     if correction == 1.0:
         return sheet

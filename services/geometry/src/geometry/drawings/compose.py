@@ -40,6 +40,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from loft_wire.drawing_house import ComposedMaterialsTable, YardOrder
+from loft_wire.drawing_release import ComposedSheetBlock
 from loft_wire.drawing_tolerance import DecimalPlaceTolerance
 from loft_wire.drawings import (
     DEFAULT_VIEW_SCALE,
@@ -104,6 +105,7 @@ from geometry.drawings.layout import (
     _BEND_TABLE_HEADER_H,
     _BEND_TABLE_ROW_H,
     _BEND_TABLE_W,
+    _SHORT_BLOCK,
     _THREAD_TABLE_HEADER_H,
     _THREAD_TABLE_ROW_H,
     _THREAD_TABLE_W,
@@ -153,8 +155,17 @@ from geometry.drawings.release_blocks import (
     title_block,
     wants_full_block,
 )
+from geometry.drawings.section_compose import (
+    SectionSheet,
+    beside_placed_front,
+    hold_aligned,
+    lines_at_parent_scale,
+    table_rects,
+)
 from geometry.drawings.section_line import compose_section_line
+from geometry.drawings.section_place import Paper
 from geometry.drawings.sheet_style import (
+    _NOTE_TEXT_MM,
     TitleBlockFieldRow,
     _fit,
 )
@@ -355,6 +366,17 @@ def _compose_view(
     )
 
 
+def own_scale_caption(
+    label: str, result: DrawingViewResult | None, sheet_scale: str
+) -> str:
+    """The caption with the view's scale beside it when it is not the sheet's (ISO
+    5455: "TOP (1:2)")."""
+    if result is None or result.view == MATERIALS_VIEW:
+        return label
+    own = format_scale(result.scale)
+    return label if own == sheet_scale else f"{label} ({own})"
+
+
 #: Char budget for the truncated free-text fields (author/date/notes) — sized to the
 #: left-cell value column (x+18 → split_x) at `_TB_FIELD_VAL_MM`. Mirrors the `title`
 #: truncation posture (a too-long value is elided with "…" rather than overflowing the
@@ -409,6 +431,27 @@ def _title_block(
         date=_tb_field(tb.date) if tb is not None else None,
         notes=_tb_field(tb.notes) if tb is not None else None,
     )
+
+
+def short_block_area(
+    short: ComposedTitleBlock, full: ComposedSheetBlock | None
+) -> list[ComposedSheetBlock]:
+    """The short title block as an area no view may run into, when it is the one
+    drawn."""
+    if full is not None:
+        return []
+    return [
+        ComposedSheetBlock(
+            kind="title_block",
+            x=short.x,
+            y=short.y,
+            width=short.width,
+            height=short.height,
+            lines=[],
+            texts=[],
+            cells=[],
+        )
+    ]
 
 
 def _bend_table_block(
@@ -521,8 +564,9 @@ def place_sheet(
     result_by_proj: dict[ViewKey, DrawingViewResult] = {
         view_key(v.view, v.view_id): v for v in evaluation.views
     }
+    lines_at_parent_scale(result_by_proj)
     # The scale the geometry was drawn at (see the return below).
-    drawn_scale = (
+    drawn_scale = layout.scale or (
         evaluation.views[0].scale
         if evaluation.views
         else (layout.views[0].scale if layout.views else DEFAULT_VIEW_SCALE)
@@ -575,20 +619,22 @@ def place_sheet(
     preplaced = (
         house_anchors(layout, result_by_proj, dims) if is_house_sheet(layout) else None
     )
-    anchors = resolve_view_anchors(
-        layout,
-        result_by_proj,
-        dims,
-        preplaced,
-        *([] if full is None else [Vec2(full.width, full.height)]),
-        revision_table=None
-        if revisions is None
-        else Vec2(revisions.width, revisions.height),
+    block_size = _SHORT_BLOCK if full is None else Vec2(full.width, full.height)
+    revisions_size = (
+        None if revisions is None else Vec2(revisions.width, revisions.height)
     )
+    anchors = resolve_view_anchors(
+        layout, result_by_proj, dims, preplaced, block_size, revisions_size
+    )
+    beside_placed_front(
+        layout, result_by_proj, anchors, dims, block_size, revisions_size
+    )
+    hold_aligned(layout, result_by_proj, anchors)
+    # A view held in line reports where it is drawn, not the stored position.
     pinned_at: dict[ViewKey, Vec2] = {
         view_key(vp.projection, vp.view_id): Vec2(vp.position.x_mm, vp.position.y_mm)
         for vp in layout.views
-        if not vp.auto_place
+        if not vp.auto_place and not vp.aligned
     }
 
     svg_rect_by_proj: dict[ViewProjection, SvgRect] = {}
@@ -660,12 +706,49 @@ def place_sheet(
     # generated from the projected cross-section faces and clipped in the SAME `to_svg`
     # frame so it lands on the drawn cut face. Standard sheets (no `section` in the
     # layout) skip this and compose byte-identically.
+    short_block = _title_block(layout, dims, scale_label, kind)
+    notes = _place_notes(annotations)
+    schedule = _thread_schedule_block(threads, dims)
+    section_sheet = SectionSheet(
+        layout,
+        result_by_proj,
+        anchors,
+        composed_views,
+        Paper(
+            sheet_w,
+            sheet_h,
+            table_rects(
+                [full or short_block, revisions, schedule, bend_table_block],
+                notes,
+                _NOTE_TEXT_MM,
+            ),
+        ),
+    )
     for vp in layout.views:
         if vp.projection != SECTION_PROJECTION:
             continue
         section_key = view_key(SECTION_PROJECTION, vp.view_id)
-        section_center = anchors[section_key]
         section_result = result_by_proj.get(section_key)
+        letter = section_result.section_label if section_result is not None else None
+        line = section_result.section_line if section_result is not None else None
+        parent = (
+            None
+            if line is None
+            else next((v for v in composed_views if v.projection == line.parent), None)
+        )
+        if vp.aligned is not None:
+            if section_result is not None and parent is not None and not parent.failed:
+                marks = section_sheet.cutting_line(section_result, parent)
+                if marks is not None:
+                    parent.section_lines.append(marks)
+            section_sheet.place(
+                vp,
+                section_result,
+                own_scale_caption(
+                    f"SECTION {letter}-{letter}", section_result, scale_label
+                ),
+            )
+        section_center = anchors[section_key]
         section_view = _compose_view(
             SECTION_PROJECTION,
             section_center,
@@ -683,18 +766,13 @@ def place_sheet(
             section_view.hatch = build_section_hatch(
                 section_result.section_faces, to_svg
             )
-        letter = section_result.section_label if section_result is not None else None
         if letter is not None:
             # SECTION B-B under the view: each section its own letter, datum or
             # cut-line (DRAWINGS-DRAFTER).
             section_view.label = f"SECTION {letter}-{letter}"
-        line = section_result.section_line if section_result is not None else None
-        if line is not None:
+        if line is not None and vp.aligned is None:
             # The cutting line with its arrows and letters on the parent view when
             # the parent is on this sheet (DRAWINGS-DRAFTER, benchmark item 9).
-            parent = next(
-                (v for v in composed_views if v.projection == line.parent), None
-            )
             parent_result = result_by_proj.get(line.parent)
             if parent is not None and parent_result is not None and not parent.failed:
                 parent.section_lines.append(
@@ -760,6 +838,16 @@ def place_sheet(
             house_view.hatch = build_section_hatch(house_result.section_faces, to_svg)
         composed_views.append(house_view)
 
+    # A view's own scale and what it is held in line with, for the caption and the drag.
+    placement_of = {view_key(vp.projection, vp.view_id): vp for vp in layout.views}
+    for view in composed_views:
+        key = view_key(view.projection, view.view_id)
+        result = result_by_proj.get(key)
+        own = own_scale_caption(view.label, result, scale_label)
+        if own != view.label and result is not None:
+            view.label, view.scale_label = own, format_scale(result.scale)
+        view.aligned_axis = section_sheet.aligned_axis(placement_of[key])
+
     # Verify the PLACED sheet (audit N2). Composition derives clear anchors, but it does
     # not choose every placement (a hand-positioned view, a part too big for its sheet),
     # so the result is measured: every placed view with drawn geometry, in composed
@@ -777,16 +865,13 @@ def place_sheet(
             if view.view_id is not None:
                 names[key] = view.label
 
-    # The sheet's scale label is the scale the GEOMETRY WAS ACTUALLY DRAWN AT
-    # (`DrawingViewResult.scale`, echoed from the evaluate request), not the layout's
-    # authored intent. The two agree on every real request — the gateway refuses a
-    # sheet whose views disagree on scale and composes at view 0's (audit H2) — and
-    # where they cannot, the drawn geometry is the truth: a title block stamping the
-    # intent would mislabel the print. Load-bearing beyond the caption:
-    # `serialize_dxf` DIVIDES this label back out of a flat pattern's model space
-    # (AUDIT-PRODUCT F-1), so a label that disagreed with the geometry would ship a
-    # wrong-size cut path. Falls back to the layout only when there is nothing
-    # evaluated to be honest about (a part_error sheet has no views).
+    # The sheet's scale label is the sheet's own scale, and every view whose geometry
+    # WAS DRAWN AT another one (`DrawingViewResult.scale`, echoed from the evaluate
+    # request) says so in its caption, so no view is mislabelled. A sheet without a
+    # scale of its own prints the first view's. Load-bearing beyond the caption:
+    # `serialize_dxf` DIVIDES the view's label (else the sheet's) back out of a flat
+    # pattern's model space (AUDIT-PRODUCT F-1), so a label that disagreed with the
+    # geometry would ship a wrong-size cut path.
     return ComposedSheet(
         width_mm=sheet_w,
         height_mm=sheet_h,
@@ -794,11 +879,13 @@ def place_sheet(
         title=layout.title,
         scale_label=scale_label,
         views=composed_views,
-        title_block=_title_block(layout, dims, scale_label, kind),
+        title_block=short_block,
         bend_table=bend_table_block,
-        notes=_place_notes(annotations),
-        layout_issues=sheet_issues(ink_rects, dims, blocks, names),
-        thread_schedule=_thread_schedule_block(threads, dims),
+        notes=notes,
+        layout_issues=sheet_issues(
+            ink_rects, dims, [*blocks, *short_block_area(short_block, full)], names
+        ),
+        thread_schedule=schedule,
         materials_table=table,
         blocks=blocks,
     )

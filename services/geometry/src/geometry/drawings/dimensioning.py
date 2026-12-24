@@ -81,6 +81,7 @@ from geometry.drawings.layout import (
     _unit,
     view_bounds,
 )
+from geometry.drawings.text_place import anchored, authored_text, move_text
 
 
 # ---------------------------------------------------------------------------------
@@ -803,7 +804,7 @@ def _place_angular(
             _mul(mid_dir, _ARC_R + _TXT * 0.7 + 1.8 + label.lift - _TXT * 0.5 - 0.6),
         )
     )
-    return _measured(
+    placed = _measured(
         "angular",
         dim_id,
         lines,
@@ -811,6 +812,7 @@ def _place_angular(
         label.at(anchor.x, anchor.y, 0.0),
         foreshortened,
     )
+    return anchored(placed, to_svg(apex))
 
 
 def _build_dimension_annotation_auto(
@@ -1093,14 +1095,17 @@ def _build_dimension_annotation_auto(
     if edge.primitive == "arc":
         # Aim at the arc itself, never at the part of the circle that is not there.
         arc_dir = _unit(_sub(_p2(edge.midpoint), c))
-    authored = dimension.placement.text_pos
+    text_at = authored_text(dimension.placement, to_svg(c))
 
     def build(
         lines: list[ComposedDimLine],
         arrows: list[ComposedArrow],
         text: ComposedDimText,
     ) -> ComposedMeasuredDimension:
-        return _measured(dim_type, dim_id, lines, arrows, text, measured.foreshortened)
+        placed = _measured(
+            dim_type, dim_id, lines, arrows, text, measured.foreshortened
+        )
+        return anchored(placed, to_svg(c))
 
     return place_leader(
         centre=c,
@@ -1113,7 +1118,7 @@ def _build_dimension_annotation_auto(
         ink=ink,
         obstacles=obstacles,
         sheet=sheet,
-        text_pos=None if authored is None else Vec2(authored.x_mm, authored.y_mm),
+        text_pos=text_at,
         build=build,
     )
 
@@ -1138,7 +1143,8 @@ def build_dimension_annotation(
 
     Wraps the auto-placement core (:func:`_build_dimension_annotation_auto`, which
     also honors an authored ``offset_mm`` for linear dims) and applies the authored
-    :class:`DimensionPlacement.text_pos` (design §3.1): when present it OVERRIDES the
+    :class:`DimensionPlacement.text_offset` / ``text_pos`` (design §3.1,
+    :mod:`~geometry.drawings.text_place`): when present it OVERRIDES the
     auto-computed text anchor of a placed dimension of ANY type, verbatim in FINAL
     sheet-SVG space (mm, y-DOWN, top-left origin — the same space a note anchor uses,
     so no view transform / y-flip is re-applied; a point off the sheet is placed
@@ -1161,23 +1167,12 @@ def build_dimension_annotation(
         ink,
         fmt,
     )
-    text_pos = dimension.placement.text_pos
     leader = isinstance(
         dimension,
         DiameterDimensionParams | RadiusDimensionParams | HoleCalloutDimensionParams,
     )
-    if (
-        text_pos is not None
-        and not leader
-        and isinstance(anno, ComposedMeasuredDimension)
-    ):
-        anno = anno.model_copy(
-            update={
-                "text": anno.text.model_copy(
-                    update={"x": text_pos.x_mm, "y": text_pos.y_mm}
-                )
-            }
-        )
+    if not leader and isinstance(anno, ComposedMeasuredDimension):
+        anno = move_text(anno, dimension.placement)
     tolerance = dimension.tolerance
     if isinstance(anno, ComposedMeasuredDimension) and (
         tolerance is not None and tolerance.type == "basic"

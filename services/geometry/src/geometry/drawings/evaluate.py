@@ -396,16 +396,16 @@ def _house_view(
     evaluation: TreeEvaluation,
     facts: HouseFacts | None,
     naming: BodyNaming,
-    request: EvaluateDrawingViewsRequest,
+    scale: ViewScale,
 ) -> DrawingViewResult:
     """A house view (HOUSE-DRAWINGS): the plan's cut, an elevation's visible
     lines (a builder's elevation draws no hidden lines), each with its automatic
     dimensions; a ``materials`` schedule view has no geometry at all."""
-    scale_value = request.scale.numerator / request.scale.denominator
+    scale_value = scale.numerator / scale.denominator
     if house == "materials" or facts is None:
-        return DrawingViewResult(view=view, scale=request.scale)
+        return DrawingViewResult(view=view, scale=scale)
     if house == "plan":
-        return plan_view_result(evaluation.bodies, facts, request.scale, scale_value)
+        return plan_view_result(evaluation.bodies, facts, scale, scale_value)
     try:
         projection = project_view(
             body,
@@ -416,12 +416,12 @@ def _house_view(
     except ViewProjectionError as exc:
         return DrawingViewResult(
             view=view,
-            scale=request.scale,
+            scale=scale,
             error=FeatureError(code="view_projection_failed", message=str(exc)),
         )
     return DrawingViewResult(
         view=view,
-        scale=request.scale,
+        scale=scale,
         edges=[projected_edge_dto(e) for e in projection.visible_edges],
         auto_dimensions=elevation_dimensions(facts, view, scale_value),
     )
@@ -443,9 +443,6 @@ def evaluate_drawing_views(
     Deterministic (RESEARCH §9): byte-identical projected edges + measured values
     for the same request, in-process and across an interpreter restart.
     """
-    # An exact rational scale (ViewScale numerator/denominator, both >= 1) → the
-    # strictly-positive float project_view multiplies every coordinate by.
-    scale_value = request.scale.numerator / request.scale.denominator
     evaluation = evaluate_tree(
         EvaluateTreeRequest(
             part_id=request.part_id,
@@ -476,12 +473,16 @@ def evaluate_drawing_views(
     # once per request, and only when the sheet has one.
     facts: HouseFacts | None = None
     for index, view in enumerate(request.views):
+        # An exact rational scale (both terms >= 1): the strictly-positive float
+        # project_view multiplies every coordinate by. A view may have its own.
+        scale = request.view_scales.get(index, request.scale)
+        scale_value = scale.numerator / scale.denominator
         house = house_view_kind(view)
         if house is not None:
             if facts is None and house != "materials":
                 facts = house_facts(evaluation.bodies, request.members)
             views.append(
-                _house_view(view, house, body, evaluation, facts, naming, request)
+                _house_view(view, house, body, evaluation, facts, naming, scale)
             )
             continue
         if view == FLAT_PATTERN_VIEW:
@@ -489,7 +490,7 @@ def evaluate_drawing_views(
             # sheet-metal body and feeds the edge_role-tagged outline + bend table
             # straight into the SAME DrawingViewResult shape. Non-sheet-metal /
             # unresolvable-bend cases are that view's typed error (handled inside).
-            views.append(flat_pattern_view_result(evaluation, request.scale))
+            views.append(flat_pattern_view_result(evaluation, scale))
             continue
         if view == SECTION_VIEW:
             # A section view (drawings-section.md §2) resolves its cutting plane, cuts
@@ -504,7 +505,7 @@ def evaluate_drawing_views(
             section = section_view_result(
                 evaluation,
                 request.section_params.get(index),
-                request.scale,
+                scale,
                 scale_value,
                 naming,
                 cut_frame,
@@ -527,7 +528,7 @@ def evaluate_drawing_views(
             views.append(
                 DrawingViewResult(
                     view=view,
-                    scale=request.scale,
+                    scale=scale,
                     edges=[],
                     error=FeatureError(code="view_projection_failed", message=str(exc)),
                 )
@@ -536,7 +537,7 @@ def evaluate_drawing_views(
         views.append(
             DrawingViewResult(
                 view=view,
-                scale=request.scale,
+                scale=scale,
                 edges=[projected_edge_dto(e) for e in projection.edges],
                 error=None,
             )

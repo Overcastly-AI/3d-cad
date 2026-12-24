@@ -2162,9 +2162,10 @@ def test_a_view_off_the_sheet_is_reported_in_layout_issues() -> None:
     """By hand: centred on x = 297, the geometry spans -3 .. 597 on a 594 mm sheet,
     so it crosses each side border by 300 - 287 = 13.00 mm and the paper by 3.00 mm.
     In y it cannot fit, so it stays centred (-5 .. 425) and its caption band takes
-    the ink to 434.7: 24.70 mm past the bottom border, the worse of the two."""
+    the ink to 434.7: 24.70 mm past the bottom border, the worse of the two.
+    It covers the title block too."""
     sheet = _oversize_sheet()
-    assert [i.code for i in sheet.layout_issues] == ["off_sheet"]
+    assert [i.code for i in sheet.layout_issues] == ["off_sheet", "views_overlap"]
     issue = sheet.layout_issues[0]
     assert issue.views == ["right"]
     assert issue.severity == "error"
@@ -2178,13 +2179,12 @@ def test_a_view_off_the_sheet_is_reported_in_layout_issues() -> None:
 
 
 def test_the_off_sheet_issue_reports_the_measured_millimetres() -> None:
-    """The issue reports `measure_sheet_overflow` over the composed sheet's own
-    emitted ink, not a second derivation."""
+    """`measure_sheet_overflow` over the sheet's own ink, not a second derivation."""
     sheet = _oversize_sheet()
     (overflow,) = measure_sheet_overflow(
         _sheet_ink_rects(sheet), Vec2(sheet.width_mm, sheet.height_mm), sheet.margin_mm
     )
-    (issue,) = sheet.layout_issues
+    issue = sheet.layout_issues[0]
     assert f"{overflow.margin_mm:.2f} MM PAST THE {overflow.side.upper()}" in (
         issue.message
     )
@@ -2195,10 +2195,10 @@ def test_the_off_sheet_issue_is_never_printed_on_an_export() -> None:
     """Error text is not ink on the drawing (BIKE2-DRAWING-SCALE): the issue rides
     the composed sheet for the app to show, and no export prints it."""
     sheet = _oversize_sheet()
-    (issue,) = sheet.layout_issues
-    assert issue.message not in serialize_svg(sheet)
-    assert issue.message.encode() not in serialize_pdf(sheet)
-    assert issue.message not in serialize_dxf(sheet).decode("utf-8", "replace")
+    for issue in sheet.layout_issues:
+        assert issue.message not in serialize_svg(sheet)
+        assert issue.message.encode() not in serialize_pdf(sheet)
+        assert issue.message not in serialize_dxf(sheet).decode("utf-8", "replace")
 
 
 def test_off_sheet_lines_stack_below_the_pair_lines() -> None:
