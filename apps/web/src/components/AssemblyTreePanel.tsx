@@ -365,20 +365,25 @@ export function AssemblyTreePanel({
                           Edit
                         </button>
                       ) : null}
-                      <button
-                        type="button"
-                        onClick={() => onToggleGrounded(instance)}
-                        disabled={busy}
-                        aria-pressed={instance.grounded}
-                        data-testid={`instance-ground-${instance.id}`}
-                        className={`shrink-0 rounded-sm px-1 font-display text-2xs uppercase tracking-[0.14em] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-50 ${
-                          instance.grounded
-                            ? "text-brass"
-                            : "text-gauge hover:text-mist"
-                        }`}
-                      >
-                        {instance.grounded ? "Grounded" : "Ground"}
-                      </button>
+                      {/* A seated fastener's size needs the room; Ground is on
+                          its right-click menu. */}
+                      {fastenerEditable?.(instance) &&
+                      !instance.grounded ? null : (
+                        <button
+                          type="button"
+                          onClick={() => onToggleGrounded(instance)}
+                          disabled={busy}
+                          aria-pressed={instance.grounded}
+                          data-testid={`instance-ground-${instance.id}`}
+                          className={`shrink-0 rounded-sm px-1 font-display text-2xs uppercase tracking-[0.14em] outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-50 ${
+                            instance.grounded
+                              ? "text-brass"
+                              : "text-gauge hover:text-mist"
+                          }`}
+                        >
+                          {instance.grounded ? "Grounded" : "Ground"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => onDeleteInstance(instance)}
