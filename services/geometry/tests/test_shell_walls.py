@@ -310,7 +310,7 @@ def test_the_offset_plate_is_refused_where_its_pocket_is_missing() -> None:
     named, and so is the cause."""
     raw = _offset_plate().hollow([], -2.0).solids()
     assert volume_properties(raw[0]).volume == pytest.approx(5449.66, abs=1e-2)
-    with pytest.raises(ShellError, match="missing the cavity at") as refusal:
+    with pytest.raises(ShellError, match="the cavity is missing at") as refusal:
         shell_body(_offset_plate(), [], 2.0)
     assert "splits into separate pockets" in str(refusal.value)
 
@@ -394,10 +394,10 @@ def test_a_nurbs_body_the_offset_fails_on_is_a_shell_error(
     make: Callable[[], Solid],
 ) -> None:
     """OCCT raises StdFail_NotDone on both, at any thickness. That is a typed
-    ShellError that blames the B-spline faces, not the thickness."""
-    with pytest.raises(ShellError, match="B-spline") as refusal:
+    ShellError that names the freeform faces, not the thickness."""
+    with pytest.raises(ShellError, match="freeform faces") as refusal:
         shell_body(_nurbs(make()), [], 1.0)
-    assert "StdFail_NotDone" in str(refusal.value)
+    assert "StdFail_NotDone" not in str(refusal.value)
     assert "too large" not in str(refusal.value)
 
 
@@ -540,7 +540,7 @@ def test_a_sphere_boss_the_kernel_cannot_hollow_is_not_blamed_on_pockets() -> No
     """A sphere half sunk in a plate: OCCT raises at every thickness, and
     nothing splits. The message must not say it does."""
     boss = (Box(40, 40, 10) + Sphere(8).moved(Location((0, 0, 5)))).solids()[0]
-    with pytest.raises(ShellError, match="could not build this cavity") as refusal:
+    with pytest.raises(ShellError, match="inside walls could not be made") as refusal:
         shell_body(boss, [], 1.0)
     assert "pocket" not in str(refusal.value)
 
@@ -748,5 +748,5 @@ def test_a_turned_part_with_a_thin_band_is_refused(name: str) -> None:
     assert built is not None
     body = built.solids()[0]
     opened = [face for face in body.faces() if abs(face.center().Z - height) < 1e-6]
-    with pytest.raises(ShellError, match="mm wall at"):
+    with pytest.raises(ShellError, match=r"a wall came out .* mm thick at"):
         shell_body(body, opened, wall)
