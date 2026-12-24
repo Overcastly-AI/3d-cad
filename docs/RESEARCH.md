@@ -4836,19 +4836,32 @@ body, which any edit breaks; following by position, which can land on another
 hole.) An exact geometric match is also refused now when the part names that edge
 as another feature's.
 
-**A number in a name is not an identity (2026-12-24, DRAW-SECTION-DIM).** A Hole
-feature's points and a pattern's copies are named by their place in a list, so
-removing or reordering one renumbers the rest. A drawing reference therefore
-stores, beside the name, where the hole stood and a digest of how its siblings
-were numbered (`EdgeSignature.holders`, `face_identity.py`). A hole standing where
-it stood keeps its dimension whatever its number is. One that moved is followed
-only while everything else about the numbering is as it was (every other point in
-place, the same copies); otherwise the dimension is lost. A sketched circle whose place and size
-both changed is another circle drawn under a reused id. References stored without
-the evidence are found in place or lost. Hole callouts, a section line through a
-hole and centre distances use the same rule; centre marks store nothing. Stored
-face names are unchanged: fillets and mates use them. (Rejected: following the
-number, which printed the neighbour's distance.)
+**A reference follows an identity, never a place (2026-12-24, DRAW-SECTION-DIM,
+HOLE-POINT-IDS).** Move a row of holes by one pitch and every hole stands where its
+neighbour did, so "the edge standing there now" prints a wrong number that looks
+right. A drawing reference therefore follows what a face IS: a pattern or mirror
+copy's index, a sketch circle's entity id, a part's instance in an assembly (judged in
+the part's own frame), and a Hole feature's point by its own `id`
+(`HolePoint.id`). A copy skipped or dropped, a circle redrawn and a point removed are
+lost. A face's stored name is unchanged (`hole:<n>`: fillets and mates use it); the id
+goes beside it, in the reference only (`EdgeSignature.holders`, `face_identity.py`).
+- The editor keeps a point's id through a move, reorder, insert and delete; documents
+  fills in missing ones when a hole is saved (`hole_points.py`). A copy, an undo and a
+  `.loft` file keep them. A feature nobody saves keeps its bytes.
+- A point saved before ids answers to `p<n>`, its number, which the first edit in the
+  app writes out. Between two lists without ids the number is believed only when the
+  count is the same and every hole moved by one vector. A script that sends no ids is
+  held to the same rule, or its points are new ones.
+- A copy the names cannot tell (a body-scope pattern's) is described beside them.
+- A reference stored with no evidence is believed only for the same number in the
+  same place. (Rejected twice: following the number, and following the place. Each
+  printed a neighbour's distance.)
+Hole callouts, a section line through a hole and centre distances use the same rule;
+centre marks store nothing.
+
+**A half-hidden edge (2026-12-24).** A hidden edge partly covered by a visible line is
+drawn as the piece that shows; its dimension measures and spans the whole edge
+(`ProjectedViewEdge.whole_start` / `whole_end`).
 
 **What a distance means in a view (2026-12-24, DRAW-SECTION-DIM).** On every
 standard, projected and section view a distance, a length and an angle are the

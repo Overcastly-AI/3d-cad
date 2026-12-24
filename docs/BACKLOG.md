@@ -440,7 +440,8 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAWING-CLEVIS-COUNT: a clevis pin bore through two ears (one axis, open air between) reads as one hole, which matches one drill pass; two separately drilled coaxial holes in the ears would read the same.
 - DRAWING-CALLOUT-MISALIGNED: two walls drilled 0.005 mm out of line read "2X Ø6 THRU" (each wall is its own hole through open air), where one drill pass reads "Ø6 THRU"; more than 0.01 mm out is refused.
 - DRAWING-CALLOUT-HALF-ARC: a hole made by a plain cut (no Hole feature) and later cut back to one arc of half a turn or less is not counted; on the solid it cannot be told from a half-round notch. Hole features are known by name and refuse.
-- HOLE-POINT-IDS: a Hole feature's points and a pattern's copies are named by position; a stable id per hole point would let a dimension follow a hole that moved while others were removed (it is lost today), and would stop a fillet or mate on a hole's face from following the renumbered neighbour.
+- HOLE-POINT-NAMES: a Hole feature's points now have ids and drawings follow them, but its face names still count (`hole:<n>`), so a fillet or mate on a hole's face follows the renumbered neighbour after a point is removed.
+- SKETCH-ID-REUSE: a sketch reopened after its newest circle was deleted gives that id to the next curve drawn, so a drawing's dimension on the deleted circle moves to the new one (`nextIdIndexAfter`); never reuse an id.
 - DRAWING-ASM-DIM-UI: assembly views print dimensions that come through the API, but the web cannot pick edges on them yet.
 - DRAWING-SECTION-DIA-PLACE: a diameter picked on a sectioned bore's wall is placed at once, without the ghost to position it; it can be dragged afterwards.
 - DRAWING-SECTION-CENTRES: hole centres cannot be picked on a section view (no centre marks there); dimension to the walls instead.
