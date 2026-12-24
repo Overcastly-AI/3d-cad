@@ -31,7 +31,11 @@ already paid for, but which read a lofted B-spline solid ~10 % off (the
 freeform fixture of tests/test_rebuild_cache.py: 2984.4 against 2635.1). So a
 bound that fails there is CONFIRMED on the volumes the product reports
 (:func:`~geometry.kernel.properties.volume_properties`) before anything acts on
-it; only that rare path pays for the adaptive integration.
+it; only that rare path pays for the adaptive integration. Those volumes in
+turn read a face whose edges do not quite meet (a drafted, rounded, shelled
+box's floor) differently once the boolean has cut it in two, 0.2 mm^3 on 44 000
+(WEB-FALSE-GUARD), so a bound that fails there too is asked a last time of
+:func:`~geometry.kernel.properties.common_volumes`, at the same slack.
 
 A violation is first REPAIRED by re-running the same boolean with a fuzzy value
 (:data:`FUZZY_RETRY_MM`), accepted only if the retry passes the same guard;
@@ -78,7 +82,7 @@ from geometry.kernel.healing import (
     measured_shape,
     shape_volume,
 )
-from geometry.kernel.properties import volume_properties
+from geometry.kernel.properties import common_volumes, volume_properties
 from geometry.kernel.types import BodyShape
 
 GuardedOperation = Literal["union", "subtract", "intersect"]
@@ -312,7 +316,15 @@ def guarded_boolean(
         if not reported:
             reported.extend(volume_properties(operand).volume for operand in operands)
         volume = volume_properties(shape).volume
-        return volume_violation(operation, reported[0], reported[1:], volume)
+        found = volume_violation(operation, reported[0], reported[1:], volume)
+        if found is None:
+            return None
+        # Those in turn read a face whose edges do not quite meet differently
+        # once it is cut in two: ask a last time, measured from one point.
+        common = common_volumes([shape, *operands])
+        if common is None:
+            return found
+        return volume_violation(operation, common[1], common[2:], common[0])
 
     shape, reading = attempt(None)
     violation = violation_of(shape, reading)

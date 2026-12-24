@@ -22,11 +22,14 @@ import { useCommandBridge } from "../features/commandActions";
 import { friendlyFeatureError } from "../features/featureErrors";
 import {
   buildRibParams,
+  ribDraft,
+  ribDraftError,
   type RibDirection,
   type RibExtent,
   type RibForm,
   type RibSide,
   type RibSketchOption,
+  type RibThicknessAt,
   ribSubmitBlocker,
 } from "../features/rib";
 import { useRibPreviewStore } from "../features/ribPreviewStore";
@@ -93,6 +96,21 @@ const EXTENTS: ReadonlyArray<SegmentOption<RibExtent>> = [
     label: "Depth",
     "data-testid": "rib-extent-depth",
     "aria-label": "Extent: Depth",
+  },
+];
+
+const THICKNESS_AT: ReadonlyArray<SegmentOption<RibThicknessAt>> = [
+  {
+    value: "top",
+    label: "Top",
+    "data-testid": "rib-thickness-at-top",
+    "aria-label": "Thickness measured at the top, on the sketch line",
+  },
+  {
+    value: "base",
+    label: "Base",
+    "data-testid": "rib-thickness-at-base",
+    "aria-label": "Thickness measured at the base, where the rib lands",
   },
 ];
 
@@ -275,6 +293,35 @@ export function RibEditor({
                 onValueChange={(depthInput) => patch({ depthInput })}
                 onFocus={(e) => e.currentTarget.select()}
               />
+            ) : null}
+            <ValueField
+              label="Draft angle"
+              unit="°"
+              kind="angle"
+              pointer="/draft_angle_deg"
+              data-testid="rib-draft"
+              value={form.draftInput}
+              error={ribDraftError(form)}
+              onValueChange={(draftInput) => patch({ draftInput })}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            {(ribDraft(form) ?? 0) > 0 ? (
+              <>
+                <SegmentedControl
+                  label="Thickness at"
+                  value={form.thicknessAt}
+                  options={THICKNESS_AT}
+                  onChange={(thicknessAt) => patch({ thicknessAt })}
+                />
+                <p
+                  className="-mt-1 font-body text-xs text-gauge"
+                  data-testid="rib-draft-note"
+                >
+                  {form.thicknessAt === "top"
+                    ? "Both sides widen from the line toward the base."
+                    : "Both sides narrow from the base up to the line."}
+                </p>
+              </>
             ) : null}
             <Checkbox
               label="Flip direction"

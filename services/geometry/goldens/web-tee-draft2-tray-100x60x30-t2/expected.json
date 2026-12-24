@@ -1,0 +1,44 @@
+{
+  "description": "WEB DRAFT GOLDEN (RIB-DRAFT, for moulded parts). A 100 x 60 x 30 tray with 2 mm walls and floor, open at the top, and ONE Web, 2 mm symmetric, To Next, draft 2 deg, thickness at the top, from two lines in a sketch at z = 20: A along y = 30, B from A down to y = 15 at x = 40, both short of the walls. Both flanks of both lines must lean out by 2 deg down to the floor, 18 below, the tee must close against A's leaning flank, and the ends must run on to the walls.",
+  "derivation": [
+    "HAND-DERIVED (mpmath, 30 digits), then compared with the harness (geometry-gates skill). k = tan 2 deg, h the depth below z = 20, H = 18. The webs' width is w = 2 + 2kh. A is 96 long. B runs from the front wall y = 2 to A's near flank y = 29 - kh: b = 27 - kh. Section S = 96 w + w b, W = integral of w over 0..H.",
+    "volume = tray 100*60*30 - 96*56*28 + integral of S = 35275.6069154381135 mm^3.",
+    "surface_area = tray (6000 + 9600 + 624 + 8512 + 5376) - floor contact S(H) - wall contact 3 W + top S(0) + flanks (2 * 96 H - W + 2 * integral of b) / cos 2 deg, the W being where B meets A's near flank = 34189.5098693781281 mm^2.",
+    "centroid: A's sections stand about (50, 30), B's about (40, (31 - kh) / 2), at z = 20 - h; the tray's box about (50, 30, 15) less its cavity about (50, 30, 16).",
+    "bounding_box: the tray's.",
+    "topology: 19 faces = tray outside 6 (rim included) + cavity walls 4 + floor in 3 pieces + web 6 (one top; A's far flank, its near flank in 2, B's 2). 48 edges = box 12 + rim inside 4 + cavity corners 4 + top outline 8 + 6 where flanks meet walls + 2 where B meets A + floor pieces 3 * 4. 1 shell.",
+    "mesh counts are the harness's at linear 0.1 mm. GLB byte size is deliberately not pinned."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Every face is a plane, so volume, area and centroid integrate exactly: the worst observed error is below 1e-10. 1e-9 is the bound the other rib goldens use. Loosening it requires a reviewed kernel-level justification recorded here.",
+  "properties": {
+    "volume": 35275.60691543811,
+    "surface_area": 34189.509869378126,
+    "centroid": {
+      "x": 49.642406917564685,
+      "y": 29.47544442925729,
+      "z": 9.957928379718984
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 100.0,
+        "y": 60.0,
+        "z": 30.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 19,
+    "edges": 48,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 96,
+    "triangles": 60
+  }
+}

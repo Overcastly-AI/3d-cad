@@ -1,0 +1,44 @@
+{
+  "description": "RIB DRAFT GOLDEN (RIB-DRAFT, for moulded parts). A 40 x 20 x 40 L bracket, base and wall 5 thick, about the XZ plane, and ONE Rib: direction 'parallel', To Next, draft 1.5 deg, 3 mm thick AT THE BASE, all on one side (the sketch normal's, -y). Its line is drawn at 45 deg, short of wall and base. The base is the bracket's inside corner, the deepest point, 25 / sqrt 2 below the line; the top must come out thinner than 3 by twice what the draft takes, and stand on its own side of the line, while both flanks lean out.",
+  "derivation": [
+    "HAND-DERIVED (mpmath, 30 digits), then compared with the harness (geometry-gates skill). k = tan 1.5 deg, L = 25 the legs the line cuts off, D = L / sqrt 2 the depth of the corner, t = 3 - 2kD the thickness at the line. At a depth d the rib spans y = -(t + kd) .. kd.",
+    "volume = 40*20*5 + 5*20*35 + (L^2/2)(t + 2kD/3), the last the thickness at the triangle's centroid = 8244.62247173759212 mm^3.",
+    "surface_area = bracket (160 * 20 + 2 * 375) + flanks 2 (L^2/2) / cos 1.5 deg + top L sqrt 2 * t - contact 2 L (t + kD) = 4521.69316391477986 mm^2.",
+    "centroid: moments of the triangle about its legs, t L^3/6 + 2k/sqrt 2 * L^4/24 beyond x = 5 and z = 5; y = -t/2 at every depth.",
+    "bounding_box: the bracket's.",
+    "topology: 11 faces = bracket 8 + rib 3. 27 edges = bracket 18 + 1 (the inside corner is cut in two) + the rib's top 4 + 2 * 2 where the flanks meet wall and base. 1 shell.",
+    "mesh counts are the harness's at linear 0.1 mm. GLB byte size is deliberately not pinned."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Every face is a plane, so volume, area and centroid integrate exactly: the worst observed error is below 1e-10. 1e-9 is the bound the other rib goldens use. Loosening it requires a reviewed kernel-level justification recorded here.",
+  "properties": {
+    "volume": 8244.622471737592,
+    "surface_area": 4521.69316391478,
+    "centroid": {
+      "x": 11.944438434725965,
+      "y": -0.0936663200581815,
+      "z": 11.944438434725965
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": -10.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 40.0,
+        "y": 10.0,
+        "z": 40.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 11,
+    "edges": 27,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 54,
+    "triangles": 32
+  }
+}
