@@ -1005,7 +1005,8 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.
 - WRONG-CAUSE-SPLIT: a cut that leaves the body in pieces is blamed on its profile when a corner of it also touches its own edge off the body (whats_wrong.py `boolean_failed`); keep the "in N pieces" message there.
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
-- FASTENER-LENGTH-FOLLOW: a placed screw's length stays when its plates get thicker; Edit fastener, Length, From the parts sets it again. A recessed hole made wider leaves a countersunk head at its old height until it is edited too.
+- FASTENER-LENGTH-FOLLOW: a placed screw's length stays when its plates get thicker; one that no longer reaches through its nut is flagged in the component list and parts list, but a screw in a tapped hole that loses engagement or bottoms out is not, nor is a stack inside a sub-assembly. A recessed hole made wider leaves a countersunk head at its old height until it is edited.
+- FASTENER-EDIT-UNEVEN: "Every hole like it" warns of holes whose parts differ when inserting; editing a stack that a pattern repeats does not check the copies' holes.
 - FASTENER-EDIT-MATES: changing a fastener's type can break a mate the user made to its head; the preview shows the fastener but names the broken mate only after OK.
 - FASTENER-EDIT-LINKS: a part sketched in context from a fastener's edges is not re-linked when that fastener changes size.
 - FASTENER-CSK-WIDE: a 90 degree head in a wider-angled countersink (120) is seated by the outer rim, so it overlaps the plate; the dialog says the angles differ and Clash lists it.

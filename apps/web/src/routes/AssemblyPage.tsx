@@ -63,6 +63,7 @@ import {
   type MateTool,
   useMateAuthoringStore,
 } from "../assembly/mateStore";
+import { useShortScrews } from "../assembly/fastenerReach";
 import { useFastenerPickStore } from "../assembly/fastenerStore";
 import { usePatternPickStore } from "../assembly/patternStore";
 import {
@@ -1107,6 +1108,13 @@ export function AssemblyPage() {
     drawing,
     evaluation,
   });
+  const short = useShortScrews(
+    mates,
+    instances,
+    evaluation?.instances,
+    partTrees,
+    solve,
+  );
   useReleaseWhenSolved(move, docVersion, !solve.stale);
   // A solve that dropped or could not satisfy a mate still places every part
   // it can, so the file is writable but misplaced: "Partial", named, `-partial`
@@ -1410,6 +1418,7 @@ export function AssemblyPage() {
               onToggleGrounded={handleToggleGrounded}
               fastenerEditable={fasteners.editable}
               onEditFastener={fasteners.openEdit}
+              shortScrews={short.byInstance}
               onDeleteInstance={handleDeleteInstance}
               onDeleteMate={handleDeleteMate}
               onEditJoint={jointDialog.openEdit}
@@ -1450,6 +1459,7 @@ export function AssemblyPage() {
               exportGate={exportGate}
               nested={nested}
               failedDocumentIds={failedDocumentIds(failed)}
+              shortDocumentIds={short.byDocument}
               assemblyId={assemblyId}
               cutListRevision={
                 graph === undefined

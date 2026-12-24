@@ -72,6 +72,7 @@ import {
 } from "../viewport/instanceVisibility";
 import type { SubFaultNote } from "../assembly/subFaults";
 import { FailedPartNotes } from "./FailedPartNote";
+import { ShortScrewNote } from "./ShortScrewNote";
 import { SubFaultNotes } from "./SubFaultNote";
 
 export interface AssemblyTreePanelProps {
@@ -121,6 +122,8 @@ export interface AssemblyTreePanelProps {
   /** Library fasteners offer Edit: their size, length, type and washers. */
   fastenerEditable?: (instance: InstanceResponse) => boolean;
   onEditFastener?: (instance: InstanceResponse) => void;
+  /** Screws that end inside or before their nut, and by how much (mm). */
+  shortScrews?: ReadonlyMap<string, number>;
   onDeleteInstance: (instance: InstanceResponse) => void;
   onDeleteMate: (mate: MateResponse) => void;
   /** Re-open a joint's dialog (double-click or Enter on its row). */
@@ -197,6 +200,7 @@ export function AssemblyTreePanel({
   onToggleGrounded,
   fastenerEditable,
   onEditFastener,
+  shortScrews,
   onDeleteInstance,
   onDeleteMate,
   onEditJoint,
@@ -395,6 +399,11 @@ export function AssemblyTreePanel({
                         Remove
                       </button>
                     </div>
+                    <ShortScrewNote
+                      missing={shortScrews?.get(instance.id)}
+                      where="tree"
+                      testId={`instance-short-${instance.id}`}
+                    />
                     <FailedPartNotes
                       componentId={instance.id}
                       failures={failedByComponent?.get(instance.id)}
