@@ -227,8 +227,8 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 
 ### Assemblies (ranked by what stops A1, then A2, then A3 in `docs/reference-parts/assemblies.md`)
 
-- [ ] **ASM-CYL-FACE-ORIGIN** (A2): an axis comes only from a circular
-      edge. Fusion and Onshape snap a joint origin to a cylindrical face's
+- [x] **ASM-CYL-FACE-ORIGIN** (A2, RESEARCH §35): an axis came only from a
+      circular edge. Fusion and Onshape snap a joint origin to a cylindrical face's
       axis. _Accept:_ the A2 lead screw's joint is placed by clicking its face
       and the tapped hole's face, and it survives a diameter edit.
 - [x] **FASTENER-LIBRARY**: Insert fastener, ISO 4762, 4017, 4032 and 7089,
@@ -365,6 +365,12 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- ASM-CONE-FACE-ORIGIN: a conical face (countersink, taper) offers no axis yet; its rims do.
+- ASM-PATTERN-CYL-AXIS: a component pattern's direction and axis still need an edge, not a cylindrical face.
+- ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy has no history name, so a spacing change breaks it (clearly) instead of following the copy.
+- JOINT-ROW-STALE-ORIGIN: a joint row's origin readout (`useJointDrive`) comes from the stored pick, so an edit that moves the origin leaves it behind; the solve is right.
+- JOINT-THREAD-FLIP-HINT: the joint preview says "B passes through A" for a thread in its tap drill (see ASM-FASTENER-CLASH).
+- UNDO-REDO-E2E-60S: `assembly-undo-redo.spec.ts` runs out its default 60 s on a loaded box (load 11), with or without this change.
 - APPEARANCE-RESTORE-UNDO: undoing a version restore brings back the old tree but keeps the restored colours (appearances are outside the history ring), and entries for bodies the old tree lacks stay listed (`versions.py:330`).
 - APPEARANCE-PRE-COLOUR-VERSION: restoring a version saved before appearances existed resets every body to grey; say so in the restore confirm.
 - FLAT-DXF-E2E: no e2e spec clicks Flat DXF (`export-flat-dxf`, now in Sheet metal ▾).
@@ -977,6 +983,9 @@ One line each. The founder triages weekly; most are closed without work.
 - RIB-LINE-CONTACT-COUNT: `rib_line_contact` counts edges, so it can refuse a good rib when the body already has a line contact and the rib covers part of it; compare contact length instead (`kernel/rib.py`).
 - RIB-V-TIP: a one-sided V whose tip is on a wall with its thickness inside shows a corner of thickness x cos(apex) past the other leg, and is refused at 90 degrees or wider.
 - RIB-NARROW-BOSS: a web ending on a boss narrower than itself is refused, while one ending short of it runs round it to the wall (`kernel/web_walls.py`).
+- PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.
+- ASM-SUB-MATE-ERRORS: a broken mate inside a sub-assembly is not listed in the parent's `mate_errors`, and the parent reads well constrained (see ASM-SUB-CHILD-ERRORS).
+- EDGE-REF-NAN: an edge reference with a NaN is accepted on create; only cylinder references are checked for finite numbers.
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
 - FASTENER-RESIZE: a placed fastener's size or length changes only by deleting it and inserting another; Toolbox edits it in place.
 - FASTENER-STACKS: a screw, washer and nut are three inserts; Smart Fasteners adds the washer and nut in one.

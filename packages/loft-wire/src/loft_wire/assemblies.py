@@ -20,10 +20,14 @@ as :mod:`loft_wire.geometry` does.
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from loft_wire.assembly_bom import AssemblyBomResponse as AssemblyBomResponse
+from loft_wire.assembly_bom import BomLine as BomLine
+from loft_wire.assembly_bom import IndentedBomLine as IndentedBomLine
+from loft_wire.assembly_bom import RefDocumentKind as RefDocumentKind
 from loft_wire.component_mirrors import (
     MAX_ASSEMBLY_MIRRORS,
     EvaluatedMirror,
@@ -40,6 +44,7 @@ from loft_wire.component_patterns import (
     explicit_copies,
 )
 from loft_wire.fasteners import FastenerInfo, fastener_field
+from loft_wire.feature_envelope import drop_schema_default as _drop_schema_default
 from loft_wire.features import (
     MAX_TREE_FEATURES,
     DocumentName,
@@ -67,6 +72,7 @@ from loft_wire.joints import JointMate, JointState
 from loft_wire.materials import MaterialAssignment
 from loft_wire.names import REFUSE_UNSAFE_NAME_CHARS
 from loft_wire.omitted_occurrences import OmittedOccurrences
+from loft_wire.signatures import CylindricalFaceSignature
 from loft_wire.units import DEFAULT_LENGTH_UNIT, LengthUnit
 
 
@@ -78,17 +84,6 @@ def _is_empty(value: object) -> bool:
 def _is_none(value: object) -> bool:
     """``exclude_if`` predicate: an absent optional is not serialized."""
     return value is None
-
-
-def _is_false(value: object) -> bool:
-    """``exclude_if`` predicate: a false flag is not serialized."""
-    return value is False
-
-
-def _drop_schema_default(schema: dict[str, Any]) -> None:
-    """Keep a defaulted field OPTIONAL in the generated ts-client (see
-    :func:`loft_wire.features._drop_schema_default`)."""
-    schema.pop("default", None)
 
 
 #: Upper bound for a user-facing assembly name ("Gearbox", "Bracket Stack").
@@ -144,12 +139,6 @@ InstanceName = Annotated[
         strip_whitespace=True, min_length=1, max_length=INSTANCE_NAME_MAX_LENGTH
     ),
 ]
-
-#: The document kinds an instance may reference (design §1.2): a part, or a
-#: sub-assembly (rigid nesting, §1.4). ``sub-assembly`` is deliberately kept
-#: distinct so the acyclicity walk (documents-side) knows which references to
-#: recurse into.
-RefDocumentKind = Literal["part", "assembly"]
 
 
 # --- occurrences: a part placed inside a sub-assembly ------------------------------
@@ -258,26 +247,25 @@ class MateFaceRef(BaseModel):
 
 
 class MateAxisRef(BaseModel):
-    """An axis derived from a CIRCULAR edge of an instance's part body (§2.1).
+    """An axis of an instance's part body: a circular edge's or a cylinder's.
 
-    v1 derives an axis from a circular edge (``curve == "circle"``) — reusing
-    :class:`~loft_wire.features.EdgeSignature`, whose seam-point centre and
-    plane give the axis (design §2.1). This deliberately avoids needing a
-    cylindrical-face signature (a clean additive future member): a hole rim and
-    a shaft rim are both circular edges, enough for the canonical bolt joint.
+    ``signature`` is either a circular edge (``curve == "circle"``, a hole or
+    shaft rim), whose centre and plane give the axis, or a cylindrical face (a
+    bore or a shaft; ASM-CYL-FACE-ORIGIN), whose own axis it is. The two shapes
+    share no required field, so rows stored with an edge load unchanged.
     """
 
     kind: Literal["axis"] = "axis"
     instance_id: uuid.UUID = Field(
-        description="The instance whose part body carries this axis edge"
+        description="The instance whose part body carries this axis"
     )
-    signature: EdgeSignature = Field(
-        description="Stage-1 edge signature (curve == 'circle'; reused from "
-        "features) whose centre + plane define the axis"
+    signature: EdgeSignature | CylindricalFaceSignature = Field(
+        description="Stage-1 signature of a circular edge (curve == 'circle') "
+        "or of a cylindrical face; its axis is the mate's"
     )
 
 
-#: Discriminated mate-geometry reference: a planar face OR a circular-edge axis.
+#: Discriminated mate-geometry reference: a planar face OR an axis.
 MateGeometryRef = Annotated[MateFaceRef | MateAxisRef, Field(discriminator="kind")]
 
 
@@ -311,7 +299,7 @@ class CoincidentMate(BaseModel):
 
 
 class ConcentricMate(BaseModel):
-    """Two axes (from circular edges) made collinear (design §2.1/§2.3).
+    """Two axes (circular edges or cylindrical faces, mixed freely) made collinear.
 
     The bolt/pin half of the canonical joint: hole and shaft axes aligned. The
     residual makes the two directions parallel and the two lines coincident
@@ -581,6 +569,19 @@ class MateCreate(BaseModel):
     )
     mate: Mate = Field(description="The mate (discriminated on `type`)")
 
+    @model_validator(mode="after")
+    def _cylinders_have_an_axis(self) -> Self:
+        """Refused here, not in the reference itself, so that a row stored any
+        other way still loads, evaluates to a typed error and can be deleted."""
+        if isinstance(self.mate, LockMate):
+            return self
+        for ref in (self.mate.a, self.mate.b):
+            if isinstance(ref.signature, CylindricalFaceSignature):
+                problem = ref.signature.extent_problem()
+                if problem is not None:
+                    raise ValueError(problem)
+        return self
+
 
 class MateResponse(BaseModel):
     """A mate as stored, with its params envelope reassembled (design §1.2)."""
@@ -678,125 +679,6 @@ class AssemblyUndoRedoRequest(BaseModel):
 
     expected_version: int = Field(
         ge=0, description="Optimistic-concurrency guard (design §1.2)"
-    )
-
-
-class BomLine(BaseModel):
-    """One line of an assembly's bill of materials.
-
-    A BOM line GROUPS instances by the document they reference: ``quantity`` is
-    the count of instances sharing this ``ref_document_id`` (within the line's
-    parent for an indented line, across every level for a parts-only line),
-    ``name`` is the referenced document's CURRENT name, and
-    ``ref_document_kind`` is ``part`` or ``assembly``. In the top-level list a
-    sub-assembly is one ``kind: "assembly"`` line; the indented and parts-only
-    lists open it up (SolidWorks' three BOM types).
-
-    A referenced document that was DELETED while still instanced surfaces
-    honestly, not silently: the line stays (its instances still exist and still
-    count), with ``name`` null and ``missing`` true, so a client can flag the
-    dangling reference rather than the read 500-ing or the quantity vanishing.
-    """
-
-    ref_document_id: uuid.UUID = Field(
-        description="The referenced part / sub-assembly document (the group key)"
-    )
-    ref_document_kind: RefDocumentKind = Field(
-        description="'part' or 'assembly' (a rigid sub-assembly)"
-    )
-    name: str | None = Field(
-        description="The referenced document's CURRENT name, or null when it has "
-        "been deleted while still instanced (see `missing`)"
-    )
-    missing: bool = Field(
-        default=False,
-        description="True when the referenced document no longer exists (deleted "
-        "while still instanced) — the line and its quantity are still reported so "
-        "the dangling reference is visible, never silently dropped",
-    )
-    quantity: int = Field(
-        ge=1,
-        description="Count of instances referencing this document: direct "
-        "instances on a top-level line, instances inside the parent on an "
-        "indented line, every placed occurrence on a parts-only line",
-    )
-    opposite_hand: bool = Field(
-        default=False,
-        exclude_if=_is_false,
-        json_schema_extra=_drop_schema_default,
-        description="True on the line of a part's OPPOSITE-HAND versions "
-        "(placed by component mirrors): a separate item from the part itself, "
-        "named after it. Omitted when false.",
-    )
-
-
-class IndentedBomLine(BomLine):
-    """One row of the INDENTED bill of materials (SolidWorks' indented BOM).
-
-    Rows come depth first: a sub-assembly row is followed by the rows of its own
-    contents, one level deeper. ``quantity`` counts within the parent
-    (a wheel has 1 rim); ``total_quantity`` counts across the whole assembly
-    (a bike with 2 wheels has 2 rims), which is the number to order.
-    """
-
-    item: str = Field(
-        description="Outline item number: '2' at the top level, '2.1' for the "
-        "first line inside item 2"
-    )
-    level: int = Field(ge=0, description="Nesting depth; 0 = a top-level line")
-    total_quantity: int = Field(
-        ge=1,
-        description="How many of this line the whole assembly holds: quantity "
-        "multiplied by every parent line's quantity",
-    )
-
-
-class AssemblyBomResponse(BaseModel):
-    """An assembly's bill of materials, in SolidWorks' three views.
-
-    A pure documents-side READ MODEL — no writes, no migration — resolving each
-    document's current name from the ``parts`` / ``assemblies`` tables:
-
-    - ``lines`` (TOP LEVEL): one :class:`BomLine` per document the assembly
-      instances directly, a sub-assembly as a single line;
-      ``total_instances`` sums them.
-    - ``indented``: the top-level lines with each sub-assembly's contents
-      listed under it, to any depth.
-    - ``parts_only``: every PART at every level, each counted once per placed
-      occurrence; ``total_parts`` sums them (what a shop builds).
-
-    Each list is deterministically ordered (resolved name, then
-    ``ref_document_id``; missing documents last), so reads are stable. An empty
-    assembly is ``{lines: [], indented: [], parts_only: [], total_instances: 0,
-    total_parts: 0}``.
-    """
-
-    assembly_id: uuid.UUID
-    lines: list[BomLine] = Field(
-        description="Top level: one line per directly-referenced document, "
-        "deterministically ordered"
-    )
-    total_instances: int = Field(
-        ge=0, description="Sum of all top-level line quantities (direct instances)"
-    )
-    indented: list[IndentedBomLine] = Field(
-        description="Top-level lines with every sub-assembly opened beneath "
-        "itself, depth first"
-    )
-    parts_only: list[BomLine] = Field(
-        description="Every part at every level, one line per part document, "
-        "quantity = placed occurrences"
-    )
-    total_parts: int = Field(
-        ge=0, description="Sum of the parts-only quantities (every placed part)"
-    )
-    unresolved_patterns: list[uuid.UUID] = Field(
-        default_factory=list["uuid.UUID"],
-        exclude_if=_is_empty,
-        json_schema_extra=_drop_schema_default,
-        description="Hole-driven patterns whose count could not be resolved "
-        "(their driving part did not evaluate): only their seeds are counted. "
-        "Omitted while empty.",
     )
 
 

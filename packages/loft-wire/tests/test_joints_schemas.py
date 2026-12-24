@@ -12,8 +12,10 @@ from typing import Any
 
 import pytest
 from loft_wire.assemblies import (
+    ConcentricMate,
     EvaluateAssemblyResult,
     Mate,
+    MateCreate,
     mate_instance_ids,
 )
 from loft_wire.geometry import Vec3
@@ -24,6 +26,11 @@ from loft_wire.joints import (
     JointValue,
     MateUpdate,
     joint_limit_violation,
+)
+from loft_wire.signatures import (
+    CylindricalFaceSignature,
+    EdgeSignature,
+    PlanarFaceSignature,
 )
 from pydantic import TypeAdapter, ValidationError
 
@@ -50,6 +57,16 @@ LINE_SIG: dict[str, Any] = {
     "end_b": {"x": 10.0, "y": 0.0, "z": 0.0},
     "midpoint": {"x": 5.0, "y": 0.0, "z": 0.0},
     "length_mm": 10.0,
+}
+
+CYLINDER_SIG: dict[str, Any] = {
+    "axis_origin": {"x": 5.0, "y": 5.0, "z": -3.0},
+    "axis_dir": {"x": 0.0, "y": 0.0, "z": 1.0},
+    "radius_mm": 2.5,
+    "centroid": {"x": 5.0, "y": 5.0, "z": 5.0},
+    "axis_start": {"x": 5.0, "y": 5.0, "z": 0.0},
+    "axis_end": {"x": 5.0, "y": 5.0, "z": 10.0},
+    "concave": True,
 }
 
 
@@ -131,6 +148,12 @@ def test_edge_point_origin_needs_at() -> None:
             "quarter_turns",
         ),
         ({"kind": "vertex", "signature": FACE_SIG}, "kind"),
+        (
+            {"kind": "cylinder_axis", "signature": CIRCLE_SIG, "at": "mid"},
+            "cylindrical-face",
+        ),
+        ({"kind": "cylinder_axis", "signature": CYLINDER_SIG}, "needs `at`"),
+        ({"kind": "circle_centre", "signature": CYLINDER_SIG}, "edge signature"),
     ],
 )
 def test_malformed_origin_is_rejected(origin: dict[str, Any], message: str) -> None:
@@ -348,3 +371,67 @@ def test_result_with_joints_dumps_joint_states() -> None:
         }
     ]
     assert EvaluateAssemblyResult.model_validate(dumped) == result
+
+
+def test_a_cylindrical_face_is_an_origin_and_a_concentric_axis() -> None:
+    """The third signature shape is told from the other two by its fields alone,
+    on a joint and on a mate mixed with a circular edge."""
+    face = {"instance_id": INST_B, "signature": CYLINDER_SIG}
+    joint = _MATE.validate_python(
+        _joint("revolute", b={**face, "kind": "cylinder_axis", "at": "end"})
+    )
+    assert isinstance(joint, JointMate)
+    assert isinstance(joint.a.signature, PlanarFaceSignature)
+    assert isinstance(joint.b.signature, CylindricalFaceSignature)
+    mate = _MATE.validate_python(
+        {
+            "type": "concentric",
+            "a": {**_LEGACY_AXIS, "instance_id": INST_A},
+            "b": {**face, "kind": "axis"},
+        }
+    )
+    assert isinstance(mate, ConcentricMate)
+    assert isinstance(mate.a.signature, EdgeSignature)
+    assert isinstance(mate.b.signature, CylindricalFaceSignature)
+    for stored in (joint, mate):
+        assert _MATE.validate_json(stored.model_dump_json()) == stored
+
+
+@pytest.mark.parametrize(
+    ("damage", "message"),
+    [
+        ({"axis_end": None}, "axis_end"),
+        ({"concave": None}, "concave"),
+        ({"axis_end": CYLINDER_SIG["axis_start"]}, "extent is zero"),
+        ({"axis_end": {"x": 5.0, "y": 5.0, "z": float("inf")}}, "finite"),
+        ({"axis_start": {"x": float("nan"), "y": 5.0, "z": 0.0}}, "finite"),
+        ({"centroid": {"x": float("nan"), "y": 5.0, "z": 0.0}}, "finite"),
+        ({"radius_mm": float("inf")}, "finite"),
+    ],
+)
+@pytest.mark.parametrize("side", ["a", "b"])
+@pytest.mark.parametrize("kind", ["joint", "concentric"])
+def test_a_cylinder_without_an_axis_is_refused_on_create_not_on_read(
+    kind: str, side: str, damage: dict[str, Any], message: str
+) -> None:
+    """The reference itself still parses: a bad stored row has to load to be
+    seen and deleted."""
+    good = {"signature": CYLINDER_SIG}
+    mate: dict[str, Any] = (
+        _joint(
+            "rigid",
+            a={**good, "instance_id": INST_A, "kind": "cylinder_axis", "at": "end"},
+            b={**good, "instance_id": INST_B, "kind": "cylinder_axis", "at": "end"},
+        )
+        if kind == "joint"
+        else {
+            "type": "concentric",
+            "a": {**good, "instance_id": INST_A, "kind": "axis"},
+            "b": {**good, "instance_id": INST_B, "kind": "axis"},
+        }
+    )
+    MateCreate.model_validate({"expected_version": 0, "mate": mate})
+    mate[side] = {**mate[side], "signature": {**CYLINDER_SIG, **damage}}
+    _MATE.validate_python(mate)
+    with pytest.raises(ValidationError, match=message):
+        MateCreate.model_validate({"expected_version": 0, "mate": mate})

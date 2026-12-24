@@ -9,8 +9,9 @@
  *
  * Coincident wants PLANAR faces (each carries a `PlanarFaceSignature`) and is
  * hit-tested by raycasting the instance's own surface; concentric wants
- * CIRCULAR edges (each a circle `EdgeSignature` → an axis) and is hit-tested by
- * a screen-space band along those circles. `PickNode` stays as the keyboard,
+ * CIRCULAR edges (each a circle `EdgeSignature` → an axis), hit-tested by a
+ * screen-space band along those circles, and CYLINDRICAL faces, hit-tested by
+ * the surface clear of that band. `PickNode` stays as the keyboard,
  * screen-reader and touch target (SEL-4).
  *
  * THE RAYCAST TARGET IS THE INSTANCE'S OWN MESH, not the part scene's — this
@@ -42,10 +43,18 @@ import { useCallback, useEffect, useMemo } from "react";
 import type { BufferGeometry } from "three";
 
 import type { EdgeSignature, PlanarFaceSignature } from "../api/parts";
+import {
+  type AxisCylinder,
+  axisCylinder,
+  cylinderName,
+  cylinderPoint,
+  wrapsHalfway,
+} from "../assembly/cylinderFaces";
 import type { OverlayResult } from "../api/measure";
 import { occtPointToScene, type SceneTransform } from "../assembly/placement";
 import { isPickableFace, faceLabel } from "../features/face";
 import { polylineMidpoint, polylineSegments } from "../measure/geometry";
+import { CylinderHighlight } from "./CylinderHighlight";
 import { EdgeBandLayer } from "./EdgeBandLayer";
 import type { EdgeBandInput } from "./edgeBand";
 import { FaceTrace } from "./faceTrace";
@@ -83,6 +92,16 @@ export interface InstanceMateOverlayProps {
   onPickAxis: (index: number, signature: EdgeSignature) => void;
   /** Offer straight edges as well as circles (a pattern's direction pick). */
   straightEdges?: boolean;
+  /**
+   * Offer cylindrical faces too (the Concentric mate). Absent for the picks
+   * that need an edge: a pattern's direction, an in-context projection.
+   */
+  cylinders?: {
+    hovered: number | null;
+    selected: number | null;
+    onHover: (faceIndex: number | null) => void;
+    onPick: (faceIndex: number, signature: AxisCylinder) => void;
+  };
 }
 
 export function InstanceMateOverlay({
@@ -97,12 +116,21 @@ export function InstanceMateOverlay({
   onPickFace,
   onPickAxis,
   straightEdges = false,
+  cylinders,
 }: InstanceMateOverlayProps) {
   const invalidate = useThree((s) => s.invalidate);
 
   useEffect(() => {
     invalidate();
-  }, [overlay, selected, tool, hovered, invalidate]);
+  }, [
+    overlay,
+    selected,
+    tool,
+    hovered,
+    cylinders?.hovered,
+    cylinders?.selected,
+    invalidate,
+  ]);
 
   /** Leave an entity only if the pointer is still ON it (out/blur races). */
   const clearHover = useCallback(
@@ -149,6 +177,33 @@ export function InstanceMateOverlay({
     }
     return out;
   }, [circles, selected]);
+
+  /** The cylindrical faces on offer, by overlay face index. */
+  const offersCylinders = cylinders !== undefined;
+  const cylinderFaces = useMemo(() => {
+    const map = new Map<number, AxisCylinder>();
+    if (!offersCylinders || overlay === null) return map;
+    for (const face of overlay.faces) {
+      const cylinder = axisCylinder(face);
+      if (cylinder !== null) map.set(face.index, cylinder);
+    }
+    return map;
+  }, [offersCylinders, overlay]);
+  const litCylinders = [
+    { index: cylinders?.selected ?? null, selected: true },
+    {
+      index:
+        cylinders?.hovered === cylinders?.selected
+          ? null
+          : (cylinders?.hovered ?? null),
+      selected: false,
+    },
+  ].flatMap(({ index, selected }) => {
+    const cylinder = index === null ? undefined : cylinderFaces.get(index);
+    return index === null || cylinder === undefined
+      ? []
+      : [{ index, selected, cylinder }];
+  });
 
   const onBandPick = useCallback(
     (index: number) => {
@@ -233,7 +288,30 @@ export function InstanceMateOverlay({
             geometry={geometry}
             onHover={onHover}
             onPick={onBandPick}
+            {...(cylinders === undefined
+              ? {}
+              : {
+                  exclusive: true,
+                  onFaceHover: (face: number | null) =>
+                    cylinders.onHover(
+                      face !== null && cylinderFaces.has(face) ? face : null,
+                    ),
+                  onFacePick: (face: number) => {
+                    const cylinder = cylinderFaces.get(face);
+                    if (cylinder !== undefined)
+                      cylinders.onPick(face, cylinder);
+                  },
+                })}
           />
+          {litCylinders.map(({ index, selected, cylinder }) => (
+            <CylinderHighlight
+              key={`c${index}`}
+              geometry={geometry}
+              faceIndex={index}
+              cylinder={cylinder}
+              selected={selected}
+            />
+          ))}
           <Segments
             positions={hoveredCirclePositions}
             color={measure.edgeHover}
@@ -269,6 +347,30 @@ export function InstanceMateOverlay({
               />
             </PickMark>
           ))}
+          {cylinders === undefined
+            ? null
+            : [...cylinderFaces]
+                .filter(([, cylinder]) => wrapsHalfway(cylinder))
+                .map(([index, cylinder]) => (
+                  <PickMark
+                    key={`cm${index}`}
+                    position={occtPointToScene(cylinderPoint(cylinder, "mid"))}
+                    zIndexRange={[30, 10]}
+                  >
+                    <PickNode
+                      shape="center"
+                      recede
+                      selected={cylinders.selected === index}
+                      data-testid={`mate-cylinder-${instanceId}-${index}`}
+                      aria-label={`${cylinderName(cylinder)}, face ${index + 1} — axis`}
+                      onClick={() => cylinders.onPick(index, cylinder)}
+                      onPointerOver={() => cylinders.onHover(index)}
+                      onPointerOut={() => cylinders.onHover(null)}
+                      onFocus={() => cylinders.onHover(index)}
+                      onBlur={() => cylinders.onHover(null)}
+                    />
+                  </PickMark>
+                ))}
         </>
       )}
     </group>

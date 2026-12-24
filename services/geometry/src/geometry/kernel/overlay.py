@@ -182,7 +182,10 @@ def selection_overlay(
                 cylinder=(
                     None
                     if signature is not None
-                    else cylinder_face_signature(faces_list[index])
+                    else cylinder_face_signature(
+                        faces_list[index],
+                        None if face_names is None else face_names[index],
+                    )
                 ),
                 feature_id=feature_id,
             )

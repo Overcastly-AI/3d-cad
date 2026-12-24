@@ -23,6 +23,7 @@ import { Box3, Matrix4, Quaternion, Vector3 } from "three";
 
 import type { OverlayResult } from "../api/measure";
 import type { PlanarFaceSignature } from "../api/parts";
+import type { AxisCylinder } from "../assembly/cylinderFaces";
 import type { SceneTransform } from "../assembly/placement";
 import { poseKey } from "../assembly/posePublication";
 import {
@@ -30,7 +31,7 @@ import {
   useMateColumnStore,
   type MateColumnEntry,
 } from "../assembly/mateColumn";
-import { useMateAuthoringStore } from "../assembly/mateStore";
+import { type MatePick, useMateAuthoringStore } from "../assembly/mateStore";
 import { useFastenerPickStore } from "../assembly/fastenerStore";
 import { usePatternPickStore } from "../assembly/patternStore";
 import { faceLabel, isPickableFace } from "../features/face";
@@ -374,6 +375,9 @@ function Balloon({
 }
 
 const NONE_SELECTED: ReadonlySet<number> = new Set();
+/** A Concentric side picked by its round face, not by a rim. */
+const isCylinderPick = (pick: Extract<MatePick, { kind: "axis" }>) =>
+  pick.signature.subshape_type === "face";
 
 export function AssemblyScene({
   instances,
@@ -432,7 +436,33 @@ export function AssemblyScene({
   const [mateHover, setMateHover] = useState<{
     instanceId: string;
     index: number;
+    /** `index` is a cylindrical face, not an edge (Concentric). */
+    cylinder?: boolean;
   } | null>(null);
+  /**
+   * An entity of one instance was addressed, or left (null). Leaving is scoped
+   * to that instance and kind: crossing from one to the next fires the old
+   * one's "left" after the new one's "entered", and an unguarded clear would
+   * drop the live hover the pointer just reached.
+   */
+  const hoverMate = (
+    instanceId: string,
+    index: number | null,
+    cylinder = false,
+  ) =>
+    setMateHover((current) =>
+      index !== null
+        ? { instanceId, index, cylinder }
+        : current?.instanceId === instanceId &&
+            (current.cylinder ?? false) === cylinder
+          ? null
+          : current,
+    );
+  const hoveredIndex = (instanceId: string, cylinder: boolean) =>
+    mateHover?.instanceId === instanceId &&
+    (mateHover.cylinder ?? false) === cylinder
+      ? mateHover.index
+      : null;
 
   // Drop a stale hover when the offered set changes out from under it.
   useEffect(() => {
@@ -444,7 +474,7 @@ export function AssemblyScene({
     "matePickHover",
     overlayTool === null || mateHover === null
       ? null
-      : `${mateHover.instanceId}:${mateHover.index}`,
+      : `${mateHover.instanceId}:${mateHover.cylinder ? "face-" : ""}${mateHover.index}`,
   );
 
   // ——— MATE-1: THE COLUMN UNDER THE CURSOR ————————————————————————————————
@@ -619,11 +649,18 @@ export function AssemblyScene({
     };
     for (const pick of picks) {
       if (pick.kind === "face") add(pick.instanceId, pick.faceIndex);
-      else if (pick.kind === "axis") add(pick.instanceId, pick.edgeIndex);
+      else if (pick.kind === "axis" && !isCylinderPick(pick))
+        add(pick.instanceId, pick.index);
     }
     for (const hole of fastenerHoles) add(hole.instanceId, hole.index);
     return byInstance;
   }, [picks, fastenerHoles]);
+  /** The cylindrical face picked on an instance: a face index, kept apart from
+   * the edges'. */
+  const selectedCylinder = (instanceId: string): number | null => {
+    const pick = picks.find((p) => p.instanceId === instanceId);
+    return pick?.kind === "axis" && isCylinderPick(pick) ? pick.index : null;
+  };
 
   return (
     <group>
@@ -735,22 +772,8 @@ export function AssemblyScene({
                 tool={overlayTool}
                 overlay={overlay}
                 selected={selectedPicks.get(inst.id) ?? NONE_SELECTED}
-                hovered={
-                  mateHover?.instanceId === inst.id ? mateHover.index : null
-                }
-                // The null case is scoped to THIS instance: crossing from one
-                // instance to the next fires the old one's "left" after the new
-                // one's "entered", and an unguarded clear would drop the live
-                // hover on the instance the pointer just reached.
-                onHover={(index) =>
-                  setMateHover((current) =>
-                    index === null
-                      ? current?.instanceId === inst.id
-                        ? null
-                        : current
-                      : { instanceId: inst.id, index },
-                  )
-                }
+                hovered={hoveredIndex(inst.id, false)}
+                onHover={(index) => hoverMate(inst.id, index)}
                 onPickFace={(index, signature) =>
                   pickFace(inst.id, index, signature)
                 }
@@ -762,6 +785,20 @@ export function AssemblyScene({
                       : pickAxis(inst.id, index, signature)
                 }
                 straightEdges={patternPick === "axis"}
+                // Only Concentric takes a round face; picking holes for fasteners
+                // and pattern edges is about the rims.
+                {...(patternPick === null && !fastening && tool === "concentric"
+                  ? {
+                      cylinders: {
+                        hovered: hoveredIndex(inst.id, true),
+                        selected: selectedCylinder(inst.id),
+                        onHover: (index: number | null) =>
+                          hoverMate(inst.id, index, true),
+                        onPick: (index: number, signature: AxisCylinder) =>
+                          pickAxis(inst.id, index, signature),
+                      },
+                    }
+                  : {})}
               />
             );
           })

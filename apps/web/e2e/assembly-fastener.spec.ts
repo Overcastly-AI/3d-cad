@@ -2,6 +2,7 @@ import { expect, type Page, test } from "./fixtures";
 
 import { pickDispatch, waitForSolved } from "./assemblyFlow";
 import { installSceneProbe } from "./invariants";
+import { gap, hoverUntil, readJoint } from "./jointFlow";
 import { rectangleSketch } from "./partSeed";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 import { screenOfOcct } from "./worldScreen";
@@ -322,5 +323,117 @@ test.describe("Assemblies — insert fastener", () => {
       washer.name,
       { timeout: 30_000 },
     );
+  });
+
+  test("picks rims for a screw, then its round shank for a joint", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    await installSceneProbe(page);
+    const { token } = await seedSession(page);
+    const ref = await plate(page, token, "Plate");
+    const { id: assemblyId } = (await post(page, token, "/api/v1/assemblies", {
+      name: "Stud",
+    })) as unknown as { id: string };
+    const ids: string[] = [];
+    for (const [index, x] of [0, 90].entries()) {
+      const added = (await post(
+        page,
+        token,
+        `/api/v1/assemblies/${assemblyId}/instances`,
+        {
+          expected_version: index,
+          ref_document_id: ref,
+          ref_document_kind: "part",
+          name: `Plate <${index + 1}>`,
+          grounded: index === 0,
+          placement: {
+            position: { x, y: 0, z: 0 },
+            orientation: { w: 1, x: 0, y: 0, z: 0 },
+          },
+        },
+      )) as unknown as { instance: { id: string } };
+      ids.push(added.instance.id);
+    }
+    const [fixedId, looseId] = ids as [string, string];
+    await page.goto(`/assemblies/${assemblyId}`);
+    await waitForSolved(page);
+    const viewport = page.getByTestId("viewport");
+
+    // ——— Fastener armed: a bore offers its rims, never its axis ————————
+    await page.getByTestId("insert-fastener").click();
+    await expect(
+      page.locator(`[data-testid^="mate-axis-${fixedId}-"]`).first(),
+    ).toBeAttached({ timeout: 20_000 });
+    await expect(page.locator('[data-testid^="mate-cylinder-"]')).toHaveCount(
+      0,
+    );
+    const seen: string[] = [];
+    // Down the bore's far wall, from its rim to its floor.
+    for (const z of [10, 8, 6, 4, 2]) {
+      const at = await screenOfOcct(page, [HOLES[0] as number, 18.3, z]);
+      await page.mouse.move(at.x, at.y);
+      await page.waitForTimeout(150);
+      seen.push((await viewport.getAttribute("data-mate-pick-hover")) ?? "");
+    }
+    expect(seen[0]).toMatch(new RegExp(`^${fixedId}:\\d+$`));
+    expect(seen.join(" ")).not.toContain("face-");
+
+    // From underneath, so the shank stands 10 mm out of the top.
+    await pickRim(page, fixedId, HOLES[0] as number, 0);
+    await previewed(page, 1);
+    await expect(page.getByTestId("fastener-designation")).toHaveText(
+      "ISO 4762 M6 x 20",
+    );
+    await insert(page, 3);
+    const response = await page.request.get(
+      `/api/v1/assemblies/${assemblyId}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    const { instances } = (await response.json()) as {
+      instances: { id: string }[];
+    };
+    const screw = instances.find((row) => !ids.includes(row.id));
+    if (screw === undefined) throw new Error("no screw was inserted");
+
+    // ——— Concentric armed: the library screw's shank is a pick —————————
+    await page.keyboard.press("n");
+    await hoverUntil(
+      page,
+      `[data-testid^="mate-cylinder-${screw.id}-"][aria-label^="Shaft Ø6"]`,
+      "data-mate-pick-hover",
+      new RegExp(`^${screw.id}:face-\\d+$`),
+    );
+    await page.keyboard.press("Escape");
+
+    // ——— Joint armed: the shank's tip end, by its wall ——————————————————
+    await page.keyboard.press("j");
+    await expect(page.getByTestId("mate-hud")).toContainText("bore or shaft");
+    const shank = await hoverUntil(
+      page,
+      `[data-testid^="joint-origin-${screw.id}-cylinder-"][aria-label^="Shaft Ø6"]`,
+      "data-joint-pick-hover",
+      new RegExp(`^${screw.id}:cylinder-\\d+-(start|end)$`),
+    );
+    await page.mouse.click(shank.x, shank.y);
+    await expect(page.getByTestId("mate-hud")).toContainText("origin B");
+    await pickDispatch(
+      page,
+      `[data-testid^="joint-origin-${looseId}-circle-"][aria-label$="at 12, 15, 0 millimetres"]`,
+    );
+    await expect(page.getByTestId("joint-dialog")).toBeVisible();
+    await expect(page.getByTestId("joint-origin-A")).toContainText(
+      "Cylinder axis",
+    );
+    await page.getByTestId("joint-motion-revolute").click();
+    await page.getByTestId("joint-ok").click();
+    await expect(page.getByTestId("joint-dialog")).toBeHidden({
+      timeout: 30_000,
+    });
+    await expect(page.getByTestId("mate-row")).toHaveCount(2);
+    const joint = await readJoint(page, 1);
+    expect(gap(joint.originA, [12, 15, 20])).toBeLessThan(1e-6);
+    expect(gap(joint.originB, joint.originA)).toBeLessThan(1e-6);
+    await expect(page.getByTestId("assembly-dof")).toHaveText(/1$/);
   });
 });

@@ -1792,6 +1792,7 @@ you can drag it.
   to end. Start is the endpoint with the smaller `(x, y, z)` (the signature's
   canonical `end_a` order, with a 1e-6 mm tie band), so OCCT's edge
   orientation never matters.
+  `cylinder_axis`: an end or the middle of a cylindrical face's axis (§35).
 - **Resolution: origins follow the part.** In Fusion 360 a joint moves with
   its hole when the part is edited. Every joint origin and every legacy mate
   reference (`MateFaceRef`, `MateAxisRef`) resolves through the feature
@@ -4871,6 +4872,47 @@ Code: `geometry.kernel.rib`.
   matched `cavity & strip`, which never asks where a wall is. Goldens:
   `rib-gusset-round-root-bracket-60x40x50-t4`,
   `web-3-lines-drafted-round-floor-tray-100x60x30-t1.5` (closed forms).
+
+## 35. Cylindrical faces as assembly axes (ASM-CYL-FACE-ORIGIN)
+
+**Problem.** A joint or a Concentric mate took its axis from a circular edge
+only. Fusion 360 and Onshape snap a joint origin to the axis of the bore or
+shaft under the cursor; a SolidWorks Concentric mate takes the face.
+
+**Decisions** (`kernel/cylinder_axis.py`, `assembly/joint_origins.py`).
+
+- **Stored.** `CylindricalFaceSignature` gains optional `axis_start`,
+  `axis_end`, `concave` and `topo_name`. A joint origin of kind
+  `cylinder_axis` (with `at`: start, mid or end) and either side of a
+  Concentric mate take it; both require the extent. No migration: stored rows
+  read and resolve as before.
+- **Extent** comes from the face's boundary curves, not its UV box, which was
+  7 microns out on a hole across a round bar. Lines, circles and ellipses (a
+  mitred end) are solved exactly; other curves are searched, across the seam
+  too. Start is the end with the smaller `(x, y, z)` when picked; on a rebuild
+  the stored start-to-end sense decides, so an edit cannot swap the ends.
+- **Damaged rows.** A zero, missing or non-finite extent is refused when a mate
+  is created, not when one is read: a stored one loads, costs only its own mate
+  (`subshape_unresolved`) and can be deleted.
+- **Z** at an end is what picking its rim gives: the outward normal of the
+  face that closes it there, a cone included (a blind hole's floor looks up
+  the hole), else away from the middle. At the middle it runs start to end.
+- **Resolution,** first tier to answer wins: the exact face; the exact history
+  name (or, for a face picked whole, the pieces it was split into); then the
+  same axis and side with the same extent, or with the same radius where the
+  picked point is still in place. So a named face survives diameter and length
+  edits together; an unnamed one a diameter edit, or a length edit at the end
+  that stayed. A face the body names differently is never taken, nor an unnamed
+  one while the named face stands elsewhere (a pattern's copy where its seed
+  was).
+- **A joint never moves to another point unsaid.** A piece of a slotted bore
+  whose slot is deleted keeps its outer end and is refused at the cut end, and a
+  bore picked whole and then slotted keeps its ends and loses its middle. A
+  Concentric mate needs only the axis, so any piece of the same cylinder serves.
+  A half round gives its own axis.
+- **Picking.** A hovered cylinder offers three points, nearest the cursor.
+  With Concentric armed the nearest part takes the pointer, so a face or rim
+  behind another part no longer lights through it.
 
 ## 36. Fastener library (FASTENER-LIBRARY, ASM-FASTENER-CLASH)
 

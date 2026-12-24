@@ -118,7 +118,9 @@ _TOPO_HASHED = re.compile(r"^[0-9a-f-]{36}:#")
 def _remap_face_name(name: str, mapping: dict[str, str]) -> str | None:
     """One face name through *mapping*; ``None`` when it cannot be carried over."""
     if _TOPO_HASHED.match(name):
-        return None  # digested labels are not rewritten, matching the .loft import
+        # A digested label is not rewritten, matching the .loft import; one from
+        # a document that is not being copied (a mate's part) needs no rewrite.
+        return None if name[:36] in mapping else name
     match = _TOPO_PLAIN.match(name)
     if match is None:
         return None
@@ -132,8 +134,8 @@ def remap_topo_name(name: str, mapping: dict[str, str]) -> str | None:
     A face name is ``"{feature_uuid}:label"``; an edge name is the JSON array of
     its two face names, sorted. The uuid prefix goes through *mapping* so the
     copy's picks keep the named resolution tier. A hashed name
-    (``"{uuid}:#digest"``), or an edge name holding one, becomes ``None`` (the
-    geometric tiers take over) rather than a guess.
+    (``"{uuid}:#digest"``) of a copied feature, or an edge name holding one,
+    becomes ``None`` (the geometric tiers take over) rather than a guess.
     """
     if name.startswith("["):
         try:

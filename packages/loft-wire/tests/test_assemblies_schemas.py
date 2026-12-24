@@ -37,6 +37,7 @@ from loft_wire.omitted_occurrences import (
     decode_omitted_header,
     encode_omitted_header,
 )
+from loft_wire.signatures import EdgeSignature
 from pydantic import TypeAdapter, ValidationError
 
 INST_A = uuid.UUID("6f3f6b64-0000-4000-8000-0000000000a1")
@@ -97,6 +98,7 @@ def test_face_ref_carries_planar_signature() -> None:
 def test_axis_ref_carries_edge_signature() -> None:
     ref = _REF_ADAPTER.validate_python(_axis_ref())
     assert isinstance(ref, MateAxisRef)
+    assert isinstance(ref.signature, EdgeSignature)
     assert ref.signature.curve == "circle"
 
 

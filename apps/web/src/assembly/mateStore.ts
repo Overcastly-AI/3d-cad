@@ -5,7 +5,7 @@
  *
  * A mate is authored by choosing a tool, then picking the mating geometry on
  * TWO DIFFERENT instances: a planar face on each → Coincident, a circular edge
- * on each → Concentric, or the two instances themselves → Lock. The store owns
+ * or a cylindrical face on each → Concentric, or the two instances themselves → Lock. The store owns
  * the tool + the (≤ 2) collected picks; the parent watches for a complete pair,
  * POSTs the mate, re-evaluates (the snap), and calls `resetPicks` to chain.
  *
@@ -16,7 +16,11 @@
  */
 import { create } from "zustand";
 
-import type { EdgeSignature, PlanarFaceSignature } from "../api/parts";
+import type {
+  CylindricalFaceSignature,
+  EdgeSignature,
+  PlanarFaceSignature,
+} from "../api/parts";
 import type { JointOriginPick } from "./joints";
 
 export type MateTool =
@@ -54,9 +58,12 @@ export type MatePick =
   | {
       kind: "axis";
       instanceId: string;
-      /** Transient overlay edge index — for the selected-highlight cue only. */
-      edgeIndex: number;
-      signature: EdgeSignature;
+      /**
+       * Transient overlay index, of an edge or (a cylinder signature) a face —
+       * for the selected-highlight cue only.
+       */
+      index: number;
+      signature: EdgeSignature | CylindricalFaceSignature;
     }
   | { kind: "instance"; instanceId: string }
   /** A joint origin: a snap point (face centre, hole centre, edge point). */
@@ -88,8 +95,8 @@ export interface MateAuthoringState {
   ) => void;
   pickAxis: (
     instanceId: string,
-    edgeIndex: number,
-    signature: EdgeSignature,
+    index: number,
+    signature: EdgeSignature | CylindricalFaceSignature,
   ) => void;
   pickInstance: (instanceId: string) => void;
   /** A joint origin; the pair opens the joint dialog. */
@@ -149,16 +156,13 @@ export const useMateAuthoringStore = create<MateAuthoringState>((set) => ({
       return { picks, value, error: null };
     }),
 
-  pickAxis: (instanceId, edgeIndex, signature) =>
+  pickAxis: (instanceId, index, signature) =>
     set((state) => {
       if (state.tool !== "concentric") return state;
       const { ok, error } = acceptSecond(state.picks, instanceId);
       if (!ok) return { ...state, error };
       return {
-        picks: [
-          ...state.picks,
-          { kind: "axis", instanceId, edgeIndex, signature },
-        ],
+        picks: [...state.picks, { kind: "axis", instanceId, index, signature }],
         error: null,
       };
     }),

@@ -49,6 +49,7 @@ const ORIGIN_WORD = {
   face_centre: "Face centre",
   circle_centre: "Hole centre",
   edge_point: "Edge point",
+  cylinder_axis: "Cylinder axis",
 } as const;
 
 export function JointDialog({

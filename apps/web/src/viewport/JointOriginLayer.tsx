@@ -1,8 +1,9 @@
 /**
  * Picking a joint origin, Fusion 360's way: hover a face of a component and
  * its snap points appear — the face's centre, the centres of the holes in it,
- * the start, middle and end of its edges — with the one nearest the cursor
- * lit; a click takes that one. The face and hole centres also stand as quiet
+ * the start, middle and end of its edges; on a bore or a shaft, both ends and
+ * the middle of its axis — with the one nearest the cursor lit; a click takes
+ * that one. The face, hole and axis centres also stand as quiet
  * marks on every component, so the keyboard, a screen reader and touch reach
  * an origin without hovering (the SEL-4 rule every pick overlay keeps).
  *
@@ -15,7 +16,9 @@ import { type ThreeEvent, useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { OverlayResult } from "../api/measure";
+import { axisCylinder } from "../assembly/cylinderFaces";
 import {
+  cylinderPoints,
   facePoints,
   nearestPoint,
   type OriginCandidate,
@@ -23,8 +26,13 @@ import {
   toOriginPick,
 } from "../assembly/jointOrigins";
 import type { JointOriginPick } from "../assembly/joints";
-import { occtPointToScene, scenePointToOcct } from "../assembly/placement";
+import {
+  occtPointToScene,
+  scenePointToOcct,
+  type Vec3,
+} from "../assembly/placement";
 import type { SceneInstance } from "./AssemblyScene";
+import { CylinderHighlight } from "./CylinderHighlight";
 import { PickMark } from "./PickMark";
 import { useViewportPickStamp } from "./pickStamp";
 import { PickSurface } from "./pickSurface";
@@ -50,7 +58,11 @@ const SHAPE: Record<OriginCandidate["kind"], "face" | "center" | "vertex"> = {
   face_centre: "face",
   circle_centre: "center",
   edge_point: "vertex",
+  cylinder_axis: "center",
 };
+
+const samePoint = (a: Vec3, b: Vec3) =>
+  Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-4;
 
 export function JointOriginLayer({
   instances,
@@ -90,8 +102,12 @@ export function JointOriginLayer({
     ): Hover | null => {
       const candidates = candidatesById.get(instanceId);
       if (candidates === undefined) return null;
-      const onFace = ordinal === null ? [] : facePoints(candidates, ordinal);
-      // A curved face (a bore) has no centre of its own: offer the hole rims.
+      const planar = ordinal === null ? [] : facePoints(candidates, ordinal);
+      const onFace =
+        ordinal === null || planar.length > 0
+          ? planar
+          : cylinderPoints(candidates, ordinal);
+      // Any other curved face has no point of its own: offer the hole rims.
       const revealed =
         onFace.length > 0
           ? onFace
@@ -112,13 +128,32 @@ export function JointOriginLayer({
         const candidates = candidatesById.get(inst.id);
         if (inst.geometry === null || candidates === undefined) return null;
         const hovered = hover?.instanceId === inst.id ? hover : null;
+        // The face whose axis is on offer, lit while it is hovered.
+        const round =
+          hovered?.nearest?.kind === "cylinder_axis" ? hovered.nearest : null;
+        const cylinder =
+          round === null
+            ? null
+            : axisCylinder(
+                overlaysByInstance
+                  .get(inst.id)
+                  ?.faces.find((f) => f.index === round.index),
+              );
         const pickedKey = picked.find((p) => p.instanceId === inst.id)?.key;
         // Quiet standing marks (face + hole centres) plus whatever the hovered
         // face reveals; one node per key.
         const shown = new Map<string, OriginCandidate>();
         for (const c of candidates) {
-          if (c.kind !== "edge_point" || c.key === pickedKey)
-            shown.set(c.key, c);
+          if (c.standing || c.key === pickedKey) shown.set(c.key, c);
+        }
+        // A cylinder's end sits on its rim's centre: draw the one on offer, or
+        // the two stacked marks read as lit whether they are or not.
+        for (const end of hovered?.revealed ?? []) {
+          if (end.kind !== "cylinder_axis") continue;
+          for (const [key, c] of shown) {
+            if (c.key !== pickedKey && samePoint(c.point, end.point))
+              shown.delete(key);
+          }
         }
         for (const c of hovered?.revealed ?? []) shown.set(c.key, c);
         return (
@@ -151,6 +186,13 @@ export function JointOriginLayer({
                 if (target != null) onPick(toOriginPick(inst.id, target));
               }}
             />
+            {round !== null && cylinder !== null ? (
+              <CylinderHighlight
+                geometry={inst.geometry.surface}
+                faceIndex={round.index}
+                cylinder={cylinder}
+              />
+            ) : null}
             {[...shown.values()].map((c) => {
               const lit = hovered?.nearest?.key === c.key;
               return (
