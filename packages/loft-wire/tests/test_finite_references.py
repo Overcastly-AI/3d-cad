@@ -7,7 +7,8 @@ from typing import Any
 import pytest
 from loft_wire.assemblies import Mate, MateCreate
 from loft_wire.drawings import Dimension, DimensionCreate
-from loft_wire.features import AuthoredFeature, FeatureCreate, FeatureUpdate
+from loft_wire.features import AuthoredFeature, FeatureCreate
+from loft_wire.signatures import STORED_REFERENCES, reference_problem
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 ID_A = "00000000-0000-4000-8000-00000000000a"
@@ -89,7 +90,7 @@ def _damaged(signature: dict[str, Any], path: list[Any], bad: float) -> dict[str
     return out
 
 
-_BAD = [float("nan"), float("inf"), float("-inf"), 1e300]
+_NOT_FINITE = [float("nan"), float("inf"), float("-inf")]
 
 
 def _requests(kind: str, signature: dict[str, Any]) -> list[tuple[Any, Any, Any]]:
@@ -97,10 +98,7 @@ def _requests(kind: str, signature: dict[str, Any]) -> list[tuple[Any, Any, Any]
 
     def feature(value: dict[str, Any]) -> list[tuple[Any, Any, Any]]:
         guard = {"expected_tree_version": 0, "name": "Feature1", "feature": value}
-        return [
-            (AuthoredFeature, value, (model, guard))
-            for model in (FeatureCreate, FeatureUpdate)
-        ]
+        return [(AuthoredFeature, value, (FeatureCreate, guard))]
 
     if kind == "edge":
         dimension = _dimension(signature)
@@ -119,7 +117,7 @@ def _write(request: tuple[type[BaseModel], dict[str, Any]]) -> None:
     model.model_validate(body)
 
 
-@pytest.mark.parametrize("bad", _BAD)
+@pytest.mark.parametrize("bad", _NOT_FINITE)
 @pytest.mark.parametrize(
     ("kind", "path"),
     [
@@ -150,3 +148,63 @@ def test_an_infinite_size_is_refused_when_written(kind: str, field: str) -> None
     for _, _, request in _requests(kind, {**good, field: float("inf")}):
         with pytest.raises(ValidationError, match="must be finite"):
             _write(request)
+
+
+@pytest.mark.parametrize(
+    ("kind", "path"),
+    [
+        ("edge", ["end_a", "x"]),
+        ("edge", ["length_mm"]),
+        ("edge", ["adjacent_faces", 1, "centroid", "y"]),
+        ("face", ["centroid", "z"]),
+    ],
+)
+def test_a_reference_too_far_away_says_so(kind: str, path: list[Any]) -> None:
+    good = EDGE if kind == "edge" else FACE
+    for _, _, request in _requests(kind, _damaged(good, path, 1e300)):
+        with pytest.raises(ValidationError, match=f"picked {kind}.*within 1,000 km"):
+            _write(request)
+
+
+def _big(size: float) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A *size* mm square face, with its outer boundary, and one edge of it."""
+    half = size / 2
+    face = {
+        **FACE,
+        "centroid": _v(half, half, 300),
+        "area_mm2": size * size,
+        "outer_area_mm2": size * size,
+        "outer_centroid": _v(half, half, 300),
+        "outer_perimeter_mm": 4 * size,
+    }
+    edge = {
+        **EDGE,
+        "end_a": _v(0, 0, 300),
+        "end_b": _v(size, 0, 300),
+        "midpoint": _v(half, 0, 300),
+        "length_mm": size,
+        "adjacent_faces": [face, {**FACE, "normal": _v(0, -1, 0)}],
+    }
+    return face, edge
+
+
+@pytest.mark.parametrize("size", [40_000.0, 1_000_000.0])
+def test_the_limit_on_lengths_is_not_applied_to_areas(size: float) -> None:
+    face, edge = _big(size)
+    for kind, signature in (("face", face), ("edge", edge)):
+        for _, _, request in _requests(kind, signature):
+            _write(request)
+
+
+@pytest.mark.parametrize("bad", [*_NOT_FINITE, 1e300])
+def test_a_reference_already_stored_is_not_refused_again(bad: float) -> None:
+    feature: TypeAdapter[Any] = TypeAdapter(AuthoredFeature)
+    damaged = _shell(_damaged(FACE, ["centroid", "z"], bad))
+    stored = feature.validate_python(damaged)
+    damaged["params"]["thickness_mm"] = 3.0
+    edited = feature.validate_python(damaged)
+    assert reference_problem(edited) is not None
+    assert reference_problem(edited, stored) is None
+    assert reference_problem(edited, feature.validate_python(_shell(FACE))) is not None
+    body = {"expected_tree_version": 0, "name": "Shell1", "feature": damaged}
+    FeatureCreate.model_validate(body, context=STORED_REFERENCES)

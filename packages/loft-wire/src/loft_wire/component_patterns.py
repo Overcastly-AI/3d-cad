@@ -303,7 +303,7 @@ class PatternCreate(WritesReferences):
     pattern: ComponentPattern = Field(description="The pattern (on `type`)")
 
 
-class PatternUpdate(WritesReferences):
+class PatternUpdate(BaseModel):
     """Replace a pattern's definition (its id and position stay)."""
 
     expected_version: int = Field(

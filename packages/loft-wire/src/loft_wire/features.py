@@ -2524,7 +2524,7 @@ class FeatureCreate(WritesReferences):
     )
 
 
-class FeatureUpdate(WritesReferences):
+class FeatureUpdate(BaseModel):
     """Rename and/or replace a feature's param envelope (both bump
     ``tree_version`` — any mutation bumps, design §1.2). The feature ``type``
     is immutable — replace the feature to change its kind."""

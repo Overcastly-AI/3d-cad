@@ -163,7 +163,7 @@ class MirrorCreate(WritesReferences):
     mirror: ComponentMirror = Field(description="The mirror")
 
 
-class MirrorUpdate(WritesReferences):
+class MirrorUpdate(BaseModel):
     """Replace a mirror's definition (its id and position stay)."""
 
     expected_version: int = Field(

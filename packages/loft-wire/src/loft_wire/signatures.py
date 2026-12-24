@@ -14,7 +14,7 @@ import uuid
 from collections.abc import Iterator
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationInfo, model_validator
 
 from loft_wire.geometry import Vec3
 
@@ -271,6 +271,7 @@ class EdgeSubshapeRef(BaseModel):
 #: and a coordinate past the maximum (1000 km; NaN and infinity too) is garbage.
 _MIN_EXTENT_MM = 1e-4
 _MAX_COORDINATE_MM = 1e9
+_MAX_COORDINATE_TEXT = "1,000 km"
 
 
 class CylindricalFaceSignature(BaseModel):
@@ -361,8 +362,13 @@ class CylindricalFaceSignature(BaseModel):
         numbers = [self.radius_mm]
         for v in (self.axis_origin, self.axis_dir, self.centroid, start, end):
             numbers += [v.x, v.y, v.z]
-        if not all(abs(n) <= _MAX_COORDINATE_MM for n in numbers):
+        if not all(math.isfinite(n) for n in numbers):
             return "a cylindrical face's axis, ends and radius must be finite"
+        if not all(abs(n) <= _MAX_COORDINATE_MM for n in numbers):
+            return (
+                "a cylindrical face's axis, ends and radius must be within "
+                f"{_MAX_COORDINATE_TEXT}"
+            )
         length = math.dist((start.x, start.y, start.z), (end.x, end.y, end.z))
         if length <= _MIN_EXTENT_MM:
             return (
@@ -372,16 +378,18 @@ class CylindricalFaceSignature(BaseModel):
         return None
 
 
-def _numbers(value: Any) -> Iterator[float]:
-    """Every number of a signature (its own fields, vectors, adjacent faces)."""
+def _numbers(value: Any, is_length: bool = True) -> Iterator[tuple[float, bool]]:
+    """Every number of a signature (its own fields, vectors, adjacent faces), and
+    whether it is a coordinate or a length; an area or a unit normal is not."""
     if isinstance(value, float):
-        yield value
+        yield value, is_length
     elif isinstance(value, BaseModel):
         for name in type(value).model_fields:
-            yield from _numbers(getattr(value, name))
+            length = is_length and name != "normal" and not name.endswith("_mm2")
+            yield from _numbers(getattr(value, name), length)
     elif isinstance(value, list | tuple):
         for item in value:  # pyright: ignore[reportUnknownVariableType]
-            yield from _numbers(item)
+            yield from _numbers(item, is_length)
 
 
 def _flat_signatures(value: Any) -> Iterator[EdgeSignature | PlanarFaceSignature]:
@@ -399,18 +407,58 @@ def _flat_signatures(value: Any) -> Iterator[EdgeSignature | PlanarFaceSignature
             yield from _flat_signatures(item)
 
 
+def _identity(signature: EdgeSignature | PlanarFaceSignature) -> str:
+    """The signature's numbers as text (NaN equals NaN; names are left out: a
+    stored one may have gained a history name the client has not read)."""
+    return repr((signature.subshape_type, list(_numbers(signature))))
+
+
+def reference_problem(value: Any, stored: Any = None) -> str | None:
+    """Why a picked edge or planar face in the model tree *value* cannot be
+    written, or ``None``.
+
+    A reference that *stored* (the value being replaced) already holds is not
+    asked again: an edit of another field never fails over it."""
+    bad: list[tuple[EdgeSignature | PlanarFaceSignature, str]] = []
+    for signature in _flat_signatures(value):
+        what = "edge" if isinstance(signature, EdgeSignature) else "face"
+        numbers = list(_numbers(signature))
+        if not all(math.isfinite(n) for n, _ in numbers):
+            bad.append(
+                (signature, f"a picked {what}'s position and size must be finite")
+            )
+        elif any(abs(n) > _MAX_COORDINATE_MM for n, is_length in numbers if is_length):
+            bad.append(
+                (
+                    signature,
+                    f"a picked {what}'s position and length must be within "
+                    f"{_MAX_COORDINATE_TEXT}",
+                )
+            )
+    if not bad:
+        return None
+    kept = {_identity(signature) for signature in _flat_signatures(stored)}
+    return next((why for sig, why in bad if _identity(sig) not in kept), None)
+
+
+#: Validation context for a value that was stored before (a ``.loft`` import):
+#: :class:`WritesReferences` accepts its references as they are.
+STORED_REFERENCES = {"stored_references": True}
+
+
 class WritesReferences(BaseModel):
-    """Base of the requests that store picked edges and faces.
+    """Base of the requests that CREATE something holding picked edges and faces.
 
     A reference with a NaN or infinite number can never match anything. It is
-    refused here, when it is written, and not in the signature itself, so that a
+    refused here, when it is new, and not in the signature itself, so that a
     row stored any other way still loads and can be deleted (as
-    :meth:`CylindricalFaceSignature.extent_problem`)."""
+    :meth:`CylindricalFaceSignature.extent_problem`). An update is checked by
+    documents against the row it replaces (:func:`reference_problem`)."""
 
     @model_validator(mode="after")
-    def _references_are_finite(self) -> Self:
-        for signature in _flat_signatures(self):
-            if not all(abs(n) <= _MAX_COORDINATE_MM for n in _numbers(signature)):
-                what = "edge" if isinstance(signature, EdgeSignature) else "face"
-                raise ValueError(f"a picked {what}'s position and size must be finite")
+    def _references_are_finite(self, info: ValidationInfo) -> Self:
+        if info.context == STORED_REFERENCES:
+            return self
+        if problem := reference_problem(self):
+            raise ValueError(problem)
         return self
