@@ -349,28 +349,47 @@ describe("resolveSnap: a line near an axis (LINE-AXIS-SNAP)", () => {
   const aim = (point: { x: number; y: number }, over = {}) =>
     resolveSnap(input({ point, from, axisSnap: true, ...over }));
 
-  it("pulls an end a degree off onto the axis, off the grid if need be", () => {
-    const level = aim({ x: 60.2, y: 4.1 });
-    expect(level.at).toEqual({ x: 60, y: 3.3 });
+  it("off the grid, pulls an end a degree off onto the axis", () => {
+    const level = aim({ x: 60.2, y: 4.1 }, { gridStepMm: 0 });
+    expect(level.at).toEqual({ x: 60.2, y: 3.3 });
     expect(level.candidate?.kind).toBe("axis-h");
-    const plumb = aim({ x: 2.4, y: -50 });
+    const plumb = aim({ x: 2.4, y: -50 }, { gridStepMm: 0 });
     expect(plumb.at).toEqual({ x: 2, y: -50 });
     expect(plumb.candidate?.kind).toBe("axis-v");
   });
 
+  it("never moves a grid point, and marks one that is exactly level", () => {
+    const origin = { x: 0, y: 0 };
+    const sloped = aim({ x: 200.3, y: 5.2 }, { from: origin });
+    expect(sloped).toEqual({ at: { x: 200, y: 5 }, candidate: null });
+    const level = aim({ x: 200.3, y: 0.3 }, { from: origin });
+    expect(level.at).toEqual({ x: 200, y: 0 });
+    expect(level.candidate?.kind).toBe("axis-h");
+  });
+
+  it("never moves an existing point", () => {
+    const corner = aim(
+      { x: 200.1, y: 5.1 },
+      { from: { x: 0, y: 0 }, entities: [line("e1", 200, 5, 220, 40)] },
+    );
+    expect(corner.at).toEqual({ x: 200, y: 5 });
+    expect(corner.candidate?.kind).toBe("endpoint");
+  });
+
   it("leaves a real slope, freehand, and every other tool alone", () => {
-    expect(aim({ x: 32, y: 5 }).at).toEqual({ x: 32, y: 5 });
-    expect(aim({ x: 60.2, y: 4.1 }, { suppressed: true }).at.y).toBe(4.1);
-    expect(aim({ x: 60.2, y: 4.1 }, { axisSnap: false }).at.y).toBe(4);
+    const off = { gridStepMm: 0 };
+    expect(aim({ x: 32, y: 5 }, off).at).toEqual({ x: 32, y: 5 });
+    expect(aim({ x: 60, y: 4.1 }, { ...off, suppressed: true }).at.y).toBe(4.1);
+    expect(aim({ x: 60, y: 4.1 }, { ...off, axisSnap: false }).at.y).toBe(4.1);
   });
 
   it("keeps a horizontal line horizontal where it meets the Y axis", () => {
-    const met = aim(
-      { x: 0.1, y: 3.4 },
-      { from: { x: 40, y: 3.3 }, originSnap: { label: "Origin" } },
-    );
+    const over = { from: { x: 40, y: 3.3 }, originSnap: { label: "Origin" } };
+    const met = aim({ x: 0.1, y: 3.4 }, { ...over, gridStepMm: 0 });
     expect(met.at).toEqual({ x: 0, y: 3.3 });
     expect(met.candidate?.kind).toBe("y-axis");
+    // The grid has the height, and keeps it.
+    expect(aim({ x: 0.1, y: 3.4 }, over).at).toEqual({ x: 0, y: 3 });
   });
 });
 
@@ -830,6 +849,15 @@ describe("inferredAxisConstraints — line-by-line drawing states its axes (SNAP
     // 45 deg, and a shallow-but-deliberate 10 deg — neither is a near miss.
     expect(inferredAxisConstraints([sloped(30, 30)], GRID)).toEqual([]);
     expect(inferredAxisConstraints([sloped(30, 5.3)], GRID)).toEqual([]);
+    // One step off is a decision, however its rounding falls.
+    const step = 0.254;
+    expect(17 * step - 16 * step).toBeLessThan(step);
+    expect(
+      inferredAxisConstraints([line("e1", 0, 16 * step, 60, 17 * step)], {
+        ...GRID,
+        gridStepMm: step,
+      }),
+    ).toEqual([]);
   });
 
   it("leaves ONE grid step of rise alone — that is a slope somebody chose", () => {

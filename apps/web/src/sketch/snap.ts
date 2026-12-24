@@ -587,8 +587,9 @@ export interface SnapInput {
    */
   originSnap: { label: string } | null;
   /**
-   * The Line tool: an aim within {@link AXIS_SNAP_MAX_DEG} of horizontal or
-   * vertical from `from` lands exactly on it (LINE-AXIS-SNAP).
+   * The Line tool: an aim no grid or drawn point has claimed, within
+   * {@link AXIS_SNAP_MAX_DEG} of horizontal or vertical from `from`, lands
+   * exactly on it (LINE-AXIS-SNAP). A grid point is never moved.
    */
   axisSnap?: boolean;
 }
@@ -660,8 +661,14 @@ export function resolveSnap(input: SnapInput): SnapResolution {
       ? null
       : { label: input.originSnap.label, gridStepMm },
   )[0];
-  const straight = (at: Point2D) =>
-    input.axisSnap === true && from !== null ? ontoAxis(from, at) : null;
+  // The grid's point is kept: with the grid on, an aim is level only where the
+  // grid point itself is. (200, 5) from the origin is a slope of 5, not H.
+  const straight = (at: Point2D) => {
+    if (input.axisSnap !== true || from === null) return null;
+    const level = ontoAxis(from, at);
+    const moved = level && (level.at.x !== at.x || level.at.y !== at.y);
+    return gridStepMm > 0 && moved ? null : level;
+  };
   if (best !== undefined) {
     // A sheet axis fixes one coordinate; the other may still hold the line
     // straight (a horizontal line ended on the Y axis).
@@ -877,7 +884,8 @@ export function inferredAxisConstraints(
 ): SketchConstraint[] {
   if (input.suppressed) return [];
   const limit = Math.max(
-    input.gridStepMm > 0 ? input.gridStepMm : input.toleranceMm,
+    // (A whole step less rounding: 17 x 0.254 - 16 x 0.254 is a step, not less.)
+    input.gridStepMm > 0 ? input.gridStepMm - AXIS_EXACT_MM : input.toleranceMm,
     AXIS_EXACT_MM,
   );
   const out: SketchConstraint[] = [];
