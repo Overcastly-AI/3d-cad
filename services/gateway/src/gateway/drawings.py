@@ -920,6 +920,15 @@ async def export_drawing(
             "a `sheet_not_found` 404.",
         ),
     ] = None,
+    allow_incomplete: Annotated[
+        bool,
+        Query(
+            description="Export although a dimension or view on the sheet cannot be "
+            "drawn, leaving it off. By default such an export is refused with a "
+            "`drawing_incomplete` 422 whose `details.left_off` lists what would be "
+            "missing: error text is never printed, and nothing goes missing unsaid.",
+        ),
+    ] = False,
 ) -> Response:
     """Compose the drawing into a downloadable SVG/PDF/DXF artifact (design §4.2).
 
@@ -941,13 +950,14 @@ async def export_drawing(
         drawing_id, user, http_request, format, sheet_id=sheet
     )
 
+    request = plan.request.model_copy(update={"allow_incomplete": allow_incomplete})
     composed = await forward_geometry(
         http_request,
         str(user.id),
         "POST",
         "/api/v1/drawing/compose",
         service=_GEOMETRY,
-        json_content=plan.request.model_dump_json(),
+        json_content=request.model_dump_json(),
     )
     if composed.status_code != status.HTTP_200_OK:
         raise_upstream_error(composed, service=_GEOMETRY)

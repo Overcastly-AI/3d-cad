@@ -4802,6 +4802,28 @@ skip I, O, Q (ASME Y14.3).
   deleting a section never re-letters an issued sheet.
 - An auto-placed section avoids the title block like any view.
 
+**What an export prints (2026-12-24, DRAW-ERROR-PRINTS).** SolidWorks shows a
+dimension that lost its reference in the dangling colour and prints it with its
+last value; we never print a number we cannot measure. So a lost dimension and a
+failed view are flagged on screen (red, with the reason) and in the Dimensions
+list, and no exporter draws them or a word about them. Leaving one off quietly
+would make a print that looks complete, so the export is refused first
+(`drawing_incomplete`, 422, `details.left_off`), in the app and in the API
+alike; "Export without them" (`allow_incomplete=true`) writes the file with the
+gaps. (Rejected: printing the error, which a shop read as drawing content;
+printing the last value, which may be wrong.) A value breaks its own dimension
+line and a section's hatching, never the part's outline.
+
+**Picking on the sheet (2026-12-24, DRAW-CONCENTRIC-PICK).** The pointer picks
+the nearest curve within 1.3 mm of paper, whatever is painted last; a visible
+edge wins the same spot over a hidden one. A disc is not a target: only its rim
+(and, separately, its centre mark) is.
+
+**Undo in drawings (2026-12-24, DRAW-NO-UNDO).** Server-side snapshots, as
+parts and assemblies: one step per gesture (`same_step` folds the writes of
+one gesture together), 409 when a step would bring back a view whose part has
+since been deleted.
+
 ## 34. Rib and Web (RIB-WEB, benchmark 2026-12 enclosure step 8)
 
 One feature, `rib`, with two directions, as SolidWorks' Rib has them and

@@ -10,6 +10,7 @@ import { Breadcrumb } from "../components/Breadcrumb";
 import { DimensionAuthorMenu } from "../components/DimensionAuthorMenu";
 import { DrawingCommandBand } from "../components/DrawingCommandBand";
 import { DrawingSheet } from "../components/DrawingSheet";
+import { ExportConfirm } from "../components/ExportConfirm";
 import { FloatingPanel } from "../components/FloatingPanel";
 import { HistoryErrorAlert } from "../components/HistoryErrorAlert";
 import { CutListPanel } from "../components/CutListPanel";
@@ -172,6 +173,7 @@ export function DrawingPage() {
   const {
     sheetSvgRef,
     exporting,
+    incompleteExport,
     handleExportSvg,
     handleExportPdf,
     handleExportDxf,
@@ -461,6 +463,16 @@ export function DrawingPage() {
             />
           </BandOverlay>
         ) : null}
+        {incompleteExport !== null ? (
+          <BandOverlay className="right-3">
+            <ExportConfirm
+              {...incompleteExport}
+              label="Export without them"
+              testIdPrefix="drawing-export"
+              className="w-[18rem] border border-hairline bg-anvil px-3 py-2"
+            />
+          </BandOverlay>
+        ) : null}
       </TopToolbar>
 
       <main className="relative min-h-0 grow overflow-hidden bg-carbide">
@@ -724,6 +736,7 @@ export function DrawingPage() {
                   kind={effectiveSourceKind}
                   documentId={draftedSourceId}
                   revision={`${partTreeQuery.data?.tree_version ?? "assembly"}`}
+                  onlyWithStock
                 />
               ) : null}
             </div>

@@ -65,6 +65,7 @@ from loft_wire.drawing_edges import ProjectedEdgePrimitive as ProjectedEdgePrimi
 from loft_wire.drawing_edges import ProjectedPoint as ProjectedPoint
 from loft_wire.drawing_edges import ProjectedViewEdge as ProjectedViewEdge
 from loft_wire.drawing_edges import SectionFaceLoop as SectionFaceLoop
+from loft_wire.drawing_export import PrintPolicy
 from loft_wire.drawing_history import DrawingHistoryState as DrawingHistoryState
 from loft_wire.drawing_history import DrawingUndoRedoRequest as DrawingUndoRedoRequest
 from loft_wire.drawing_section import ComposedSectionLine as ComposedSectionLine
@@ -1207,7 +1208,9 @@ class SheetLayout(house.HouseLayout):
     )
 
 
-class ComposeDrawingRequest(EvaluateDrawingViewsRequest, house.HouseComposeInput):
+class ComposeDrawingRequest(
+    EvaluateDrawingViewsRequest, house.HouseComposeInput, PrintPolicy
+):
     """Compose a drawing into a placed sheet + serialized artifact (design §4.2).
 
     Extends :class:`EvaluateDrawingViewsRequest` (the evaluate INPUTS — ``part_id``
@@ -1223,13 +1226,10 @@ class ComposeDrawingRequest(EvaluateDrawingViewsRequest, house.HouseComposeInput
     reused :class:`~loft_wire.assemblies.EvaluateAssemblyRequest` (instances +
     mates + version) documents resolves for the referenced assembly document. When
     ``assembly`` is set the geometry service projects the SOLVED assembly compound
-    (``evaluate_assembly_drawing_views`` — the ``/drawing/assembly/evaluate``
-    machinery) INSTEAD of a single part body, then folds the resulting per-view HLR
-    edges into the sheet exactly as a part view (the SAME ``place_sheet``); the
-    inherited part fields (``part_id`` / ``tree_version`` / ``features``) then carry
-    the assembly's echoed id/version + an empty feature list and are not evaluated.
-    ``None`` (the default) is a PART compose, byte-identical to the pre-assembly
-    contract — the additive posture the ``section_params`` / notes fields carry.
+    INSTEAD of a single part body and places it exactly as a part view; the inherited
+    part fields (``part_id`` / ``tree_version`` / ``features``) then carry the
+    assembly's echoed id/version + an empty feature list and are not evaluated.
+    ``None`` (the default) is a PART compose.
     """
 
     layout: SheetLayout = Field(description="Sheet layout (size + title block + views)")

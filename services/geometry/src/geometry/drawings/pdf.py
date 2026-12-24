@@ -46,9 +46,6 @@ from reportlab.lib.units import mm as _MM
 from reportlab.pdfbase.pdfmetrics import getAscent, getDescent
 from reportlab.pdfgen.canvas import Canvas
 
-from geometry.drawings.dimensioning import (
-    _DIM_ERROR_TEXT_MM,
-)
 from geometry.drawings.layout import (
     _BEND_COL_DX,
     _BEND_TABLE_CAPTION_MM,
@@ -92,11 +89,11 @@ from geometry.drawings.sheet_style import (
     _TB_FIELD_VAL_MM,
     _VISIBLE_W,
     _bend_row_cells,
-    _fit,
     _table_cells,
     _tb_fields,
     _thread_row_cells,
 )
+from geometry.drawings.text_break import value_box, value_break
 
 # ---------------------------------------------------------------------------------
 # serialize_pdf — reportlab PDF, deterministic + byte-stable (drawing-export.md DE-2).
@@ -193,58 +190,28 @@ def _pdf_edge(c: Canvas, edge: ComposedEdge) -> None:
 
 def _pdf_dimension(c: Canvas, dim: ComposedDimension) -> None:
     if isinstance(dim, ComposedDimensionError):
-        c.setStrokeColor(_hex(_DIM_FLAG))
-        c.setLineWidth(_DIM_W * _MM)
-        c.setDash([1.0 * _MM, 1.0 * _MM])
-        c.circle(dim.at.x_mm * _MM, dim.at.y_mm * _MM, 2.6 * _MM, stroke=1, fill=0)
-        _pdf_text(
-            c,
-            dim.at.x_mm,
-            dim.at.y_mm,
-            "!",
-            3.0,
-            _DIM_FLAG,
-            centred=True,
-            central=True,
-        )
-        # The words (audit N1) — the same caption the SVG/DXF stamp.
-        if dim.message and dim.text is not None:
-            c.setDash([])
-            _pdf_text(
-                c,
-                dim.text.x_mm,
-                dim.text.y_mm,
-                dim.message,
-                _DIM_ERROR_TEXT_MM,
-                _DIM_FLAG,
-                centred=False,
-                central=False,
-            )
-        return
+        return  # the app's words about a lost reference never print
 
     c.setDash([])
     for line in dim.lines:
         c.setStrokeColor(_hex(_DIM_INK))
         c.setLineWidth((_EXT_W if line.role == "extension" else _DIM_W) * _MM)
+        dash = value_break(line, dim.text)
+        c.setDash([] if dash is None else [d * _MM for d in dash])
+        c.setLineCap(1 if dash is None else 0)
         c.line(line.x1 * _MM, line.y1 * _MM, line.x2 * _MM, line.y2 * _MM)
+    c.setDash([])
+    c.setLineCap(1)
     c.setFillColor(_hex(_DIM_INK))
     for arrow in dim.arrows:
         _pdf_polyline(c, arrow.points, fill=True)
 
-    # A paper halo behind the value (matches the SVG opacity-0.92 rect), rotated
-    # with the text so lines never cross the digits.
     label = dim.text.value
-    halo_w = (len(label) * _TXT * 0.62 + 1.8) * _MM
-    halo_h = (_TXT + 1.4) * _MM
     fill = _DIM_FLAG if dim.foreshortened else _DIM_TEXT
     c.saveState()
     c.translate(dim.text.x * _MM, dim.text.y * _MM)
     if dim.text.angle:
         c.rotate(dim.text.angle)
-    c.setFillColor(_hex(_PAPER))
-    c.setFillAlpha(0.92)
-    c.rect(-halo_w / 2, -halo_h / 2, halo_w, halo_h, stroke=0, fill=1)
-    c.setFillAlpha(1.0)
     size_pt = _TXT * _MM
     c.setFont(_PDF_FONT, size_pt)
     c.setFillColor(_hex(fill))
@@ -259,6 +226,21 @@ def _pdf_hatch(c: Canvas, hatch: ComposedHatch) -> None:
     c.setDash([])
     for line in hatch.lines:
         c.line(line.x1 * _MM, line.y1 * _MM, line.x2 * _MM, line.y2 * _MM)
+
+
+def _pdf_hatch_clearings(c: Canvas, dimensions: Sequence[ComposedDimension]) -> None:
+    """Paper behind each value, over the hatching and under the outlines."""
+    for dim in dimensions:
+        if isinstance(dim, ComposedDimensionError):
+            continue
+        w, h = value_box(dim.text.value)
+        c.saveState()
+        c.translate(dim.text.x * _MM, dim.text.y * _MM)
+        if dim.text.angle:
+            c.rotate(dim.text.angle)
+        c.setFillColor(_hex(_PAPER))
+        c.rect(-w / 2 * _MM, -h / 2 * _MM, w * _MM, h * _MM, stroke=0, fill=1)
+        c.restoreState()
 
 
 def _pdf_centre_marks(c: Canvas, marks: Sequence[ComposedCentreMark]) -> None:
@@ -315,43 +297,16 @@ def _pdf_section_lines(c: Canvas, lines: Sequence[ComposedSectionLine]) -> None:
 
 def _pdf_view(c: Canvas, view: ComposedView) -> None:
     if view.failed:
-        ax = view.anchor.x_mm
-        ay = view.anchor.y_mm
-        c.setStrokeColor(_hex(_EDGE_HIDDEN))
-        c.setLineWidth(_HIDDEN_W * _MM)
-        c.setDash([2.0 * _MM, 1.4 * _MM])
-        c.rect((ax - 26) * _MM, (ay - 14) * _MM, 52 * _MM, 28 * _MM, stroke=1, fill=0)
-        _pdf_text(
-            c,
-            ax,
-            ay - 1,
-            "VIEW FAILED",
-            3.0,
-            _LABEL,
-            centred=True,
-            central=False,
-        )
-        # The typed reason on the print (FINDINGS #15).
-        if view.error is not None:
-            _pdf_text(
-                c,
-                ax,
-                ay + 4,
-                _fit(view.error.message, 40),
-                2.1,
-                _LABEL,
-                centred=True,
-                central=False,
-            )
-    else:
-        if view.hatch is not None:
-            _pdf_hatch(c, view.hatch)
-        for edge in view.edges:
-            _pdf_edge(c, edge)
-        _pdf_centre_marks(c, view.centre_marks)
-        _pdf_section_lines(c, view.section_lines)
-        for dim in view.dimensions:
-            _pdf_dimension(c, dim)
+        return  # nothing was drawn, and why is not drafting content
+    if view.hatch is not None:
+        _pdf_hatch(c, view.hatch)
+        _pdf_hatch_clearings(c, view.dimensions)
+    for edge in view.edges:
+        _pdf_edge(c, edge)
+    _pdf_centre_marks(c, view.centre_marks)
+    _pdf_section_lines(c, view.section_lines)
+    for dim in view.dimensions:
+        _pdf_dimension(c, dim)
     _pdf_text(
         c,
         view.label_pos.x_mm,

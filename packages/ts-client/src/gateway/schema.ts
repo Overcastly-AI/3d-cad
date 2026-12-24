@@ -18532,6 +18532,8 @@ export interface operations {
                 format?: "svg" | "pdf" | "dxf";
                 /** @description Which sheet to compose (a sheet id from the drawing tree); omit to compose the FIRST sheet (back-compat). An unknown/foreign id is a `sheet_not_found` 404. */
                 sheet?: string | null;
+                /** @description Export although a dimension or view on the sheet cannot be drawn, leaving it off. By default such an export is refused with a `drawing_incomplete` 422 whose `details.left_off` lists what would be missing: error text is never printed, and nothing goes missing unsaid. */
+                allow_incomplete?: boolean;
             };
             header?: never;
             path: {

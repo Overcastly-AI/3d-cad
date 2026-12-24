@@ -313,19 +313,25 @@ def test_an_assembly_sheet_title_block_says_assembly_drawing(fmt: str) -> None:
 
 def test_all_bodyless_assembly_composes_typed_failed_views() -> None:
     """An assembly where NO instance produces a body (the whole-request typed
-    ``no_body``) still composes a 200 SVG sheet — every placed view a typed
-    VIEW-FAILED placeholder, never a 500."""
+    ``no_body``) is a typed refusal to print, never a 500; told to print anyway it
+    leaves the views off, and the sheet model carries every view's typed error."""
     payload = _assembly_compose_payload(
         [_sketch_only_instance(1), _sketch_only_instance(2)],
         ["front", "top"],
         title="Bodyless Assembly",
     )
-    response = client.post("/api/v1/drawing/compose", json=payload)
+    refused = client.post("/api/v1/drawing/compose", json=payload)
+    assert refused.status_code == 422, refused.text
+    error = refused.json()["error"]
+    assert error["code"] == "drawing_incomplete"
+    assert [g["kind"] for g in error["details"]["left_off"]] == ["view", "view"]
+
+    response = client.post(
+        "/api/v1/drawing/compose", json={**payload, "allow_incomplete": True}
+    )
     assert response.status_code == 200, response.text
-    svg = response.text
-    assert 'data-view="front" data-view-error="true"' in svg
-    assert 'data-view="top" data-view-error="true"' in svg
-    assert svg.count("VIEW FAILED") == 2
+    assert "FAILED" not in response.text
+    assert 'data-testid="drawing-view"' not in response.text
 
     sheet_resp = client.post("/api/v1/drawing/compose/sheet", json=payload)
     assert sheet_resp.status_code == 200, sheet_resp.text

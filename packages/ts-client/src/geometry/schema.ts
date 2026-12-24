@@ -318,6 +318,10 @@ export interface paths {
          *     (``X-Loft-Artifact-Cache: hit``). Any edit — views/dimensions/title-block/sheet
          *     or the ``format`` — changes the key, misses (``miss``), and recomposes; a stale
          *     artifact is never served. The store is a cache, not state: a miss just composes.
+         *
+         *     A sheet with a dimension or view that cannot be drawn is refused
+         *     (``drawing_incomplete``) unless ``allow_incomplete`` is set, and then prints
+         *     without it: the app's error text never reaches the artifact.
          */
         post: operations["compose_drawing_route_api_v1_drawing_compose_post"];
         delete?: never;
@@ -2121,6 +2125,12 @@ export interface components {
          *     contract — the additive posture the ``section_params`` / notes fields carry.
          */
         ComposeDrawingRequest: {
+            /**
+             * Allow Incomplete
+             * @description Export even though a dimension or view on the sheet cannot be drawn: it is left off. False (default) refuses with `drawing_incomplete`, so nothing goes missing from a print unannounced.
+             * @default false
+             */
+            allow_incomplete: boolean;
             /**
              * Annotations
              * @description Sheet annotations (v1: free-text notes) placed at their authored sheet positions; empty by default, bounded by MAX_DRAWING_ANNOTATIONS (work bound, audit G2). Composed onto the sheet + serialized in all three formats. Part of the content-addressed artifact cache key (DE-4), so a note edit misses the cache and recomposes.

@@ -49,6 +49,7 @@ from loft_wire.assemblies import (
 from loft_wire.body_names import solid_names
 from loft_wire.component_patterns import PatternCountsResult
 from loft_wire.cut_list import BodyExtentsResult
+from loft_wire.drawing_export import DRAWING_INCOMPLETE
 from loft_wire.drawings import (
     ARTIFACT_MEDIA_TYPES,
     ComposeDrawingRequest,
@@ -150,6 +151,7 @@ from geometry.drawings import (
     serialize_svg,
     thread_schedule_rows,
 )
+from geometry.drawings.print_gaps import gaps_sentence, print_gaps
 from geometry.edge_preview import evaluate_edge_preview
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
@@ -660,6 +662,10 @@ def compose_drawing_route(request: ComposeDrawingRequest) -> Response:
     (``X-Loft-Artifact-Cache: hit``). Any edit — views/dimensions/title-block/sheet
     or the ``format`` — changes the key, misses (``miss``), and recomposes; a stale
     artifact is never served. The store is a cache, not state: a miss just composes.
+
+    A sheet with a dimension or view that cannot be drawn is refused
+    (``drawing_incomplete``) unless ``allow_incomplete`` is set, and then prints
+    without it: the app's error text never reaches the artifact.
     """
     key = drawing_artifact_key(request)
     cached = fetch_drawing_artifact(key)
@@ -668,6 +674,13 @@ def compose_drawing_route(request: ComposeDrawingRequest) -> Response:
         cache_status = "hit"
     else:
         composed = compose_sheet(request)
+        gaps = print_gaps(composed)
+        if gaps and not request.allow_incomplete:
+            raise ValidationApiError(
+                gaps_sentence(gaps),
+                code=DRAWING_INCOMPLETE,
+                details={"left_off": [g.model_dump(mode="json") for g in gaps]},
+            )
         if request.format == "pdf":
             body = serialize_pdf(composed)
         elif request.format == "dxf":
