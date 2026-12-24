@@ -20,13 +20,11 @@ import {
   exportAssembly,
   fetchAssemblyGraph,
   type InstanceResponse,
-  type LengthUnit,
   type Mate,
   type MateResponse,
   redoAssembly,
   StaleAssemblyVersionError,
   undoAssembly,
-  updateAssemblyUnit,
   updateInstance,
 } from "../api/assemblies";
 import type { ExportFormat } from "../api/exportPart";
@@ -95,6 +93,7 @@ import {
   useReleaseWhenSolved,
 } from "../assembly/useMoveSession";
 import { copyBlocker, useCopyComponent } from "../assembly/useCopyComponent";
+import { useAssemblyUnit } from "../assembly/useAssemblyUnit";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
 import { useFastenerInsert } from "../assembly/useFastenerInsert";
 import { useInterference } from "../assembly/useInterference";
@@ -130,18 +129,8 @@ import {
   AssemblyScene,
   type SceneInstance,
 } from "../viewport/AssemblyScene";
-import {
-  EMPTY_VISIBILITY,
-  hiddenInstanceCount,
-  isolateInstance,
-  isolatedInstanceId,
-  showAllInstances,
-  toggleInstanceHidden,
-  visibilityModeOf,
-  withVisibilityMode,
-  type VisibilityMode,
-  type VisibilityState,
-} from "../viewport/instanceVisibility";
+import { visibilityModeOf } from "../viewport/instanceVisibility";
+import { useInstanceVisibility } from "../viewport/useInstanceVisibility";
 import { useInstanceGeometries } from "../viewport/useInstanceGeometries";
 import { MoveTriad } from "../viewport/MoveTriad";
 import { Viewport } from "../viewport/Viewport";
@@ -337,34 +326,15 @@ export function AssemblyPage() {
   // (`SceneInstance.visibility`), the tree writes it, and the ISOLATED stamp
   // derives its claim from it.
   // ---------------------------------------------------------------------
-  const [visibility, setVisibility] =
-    useState<VisibilityState>(EMPTY_VISIBILITY);
-  const instanceIds = useMemo(() => instances.map((i) => i.id), [instances]);
-  const hiddenCount = hiddenInstanceCount(visibility, instanceIds);
-  const isolatedId = isolatedInstanceId(visibility, instanceIds);
-  const isolatedName =
-    isolatedId === null
-      ? null
-      : (instances.find((i) => i.id === isolatedId)?.name ?? null);
-
-  const toggleVisibility = useCallback((instanceId: string) => {
-    setVisibility((state) => toggleInstanceHidden(state, instanceId));
-  }, []);
-  const setVisibilityMode = useCallback(
-    (instanceId: string, mode: VisibilityMode) => {
-      setVisibility((state) => withVisibilityMode(state, instanceId, mode));
-    },
-    [],
-  );
-  const isolate = useCallback(
-    (instanceId: string) => {
-      setVisibility((state) => isolateInstance(state, instanceIds, instanceId));
-    },
-    [instanceIds],
-  );
-  const showAll = useCallback(() => {
-    setVisibility((state) => showAllInstances(state, instanceIds));
-  }, [instanceIds]);
+  const {
+    visibility,
+    hiddenCount,
+    isolatedName,
+    toggleVisibility,
+    setVisibilityMode,
+    isolate,
+    showAll,
+  } = useInstanceVisibility(instances);
 
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -559,27 +529,11 @@ export function AssemblyPage() {
     setActionError,
   );
 
-  // Document-unit change (docs/design/units.md §U2): a pure re-label under the
-  // doc_version OCC. No stored mm value changes, so the assembly never
-  // re-solves — every dimension echo simply re-formats on the next render.
-  const [unitBusy, setUnitBusy] = useState(false);
-  const changeUnit = useCallback(
-    (next: LengthUnit) => {
-      if (next === lengthUnit || unitBusy) return;
-      setUnitBusy(true);
-      void (async () => {
-        try {
-          await updateAssemblyUnit(assemblyId, next, docVersion);
-          await refreshGraph();
-        } catch {
-          // A stale-version race (422) or transient failure leaves the unit as
-          // it was; nothing stored changed and the user can retry.
-        } finally {
-          setUnitBusy(false);
-        }
-      })();
-    },
-    [lengthUnit, unitBusy, assemblyId, docVersion, refreshGraph],
+  const { unitBusy, changeUnit } = useAssemblyUnit(
+    assemblyId,
+    lengthUnit,
+    docVersion,
+    refreshGraph,
   );
 
   // Add part: seed the Nth instance APART along +X so a later mate visibly
