@@ -5126,9 +5126,8 @@ export interface components {
          *     ``views`` carries one :class:`DrawingViewResult` per requested view, in request
          *     order — each either its canonically-ordered 2D edges or a typed per-view
          *     projection error. ``part_error`` is set ONLY when the part tree produced no
-         *     body (its first body feature failed, or a body-less tree): there is nothing to
-         *     project, so ``views`` is empty and the failing feature's error rides here (the
-         *     single-part analogue of the assembly per-instance ``no_body``). A feature/HLR
+         *     body: nothing to project, so ``views`` is empty and the failing feature's error
+         *     rides here (the analogue of the assembly per-instance ``no_body``). A feature/HLR
          *     failure is a 200 with a typed error, never a 500 — the py-kit error envelope
          *     stays reserved for transport/validation failures of this call itself.
          */
@@ -5833,12 +5832,10 @@ export interface components {
         };
         /**
          * FeatureResult
-         * @description Per-feature evaluation status. A feature that failed is ``error`` and
-         *     stops only what depends on it (RESEARCH §38): a dependent is ``skipped``, with
-         *     the error ``waiting_for_feature`` whose ``upstream_feature_id`` is the feature
-         *     that FAILED, and every other later feature still builds. ``suppressed``
-         *     (§4.3a) is a deliberate skip, distinct from a dependent's ``skipped``, so the
-         *     tree UI can show it dimmed rather than red.
+         * @description Per-feature evaluation status. A failed feature is ``error`` and stops only
+         *     what depends on it (RESEARCH §38): a dependent is ``skipped``, with the error
+         *     ``waiting_for_feature`` whose ``upstream_feature_id`` is the feature that FAILED.
+         *     ``suppressed`` (§4.3a) is a deliberate skip, which the tree UI shows dimmed.
          */
         FeatureResult: {
             /**

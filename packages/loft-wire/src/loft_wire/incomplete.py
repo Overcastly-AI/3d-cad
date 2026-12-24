@@ -10,6 +10,8 @@ prints a line on the sheet. Pure pydantic.
 import uuid
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 from loft_wire.features import EvaluateTreeResult, FeatureError
 from loft_wire.omitted_occurrences import (
     MAX_OMITTED_HEADER_BYTES,
@@ -24,6 +26,29 @@ from loft_wire.omitted_occurrences import (
 INCOMPLETE_HEADER = "X-Loft-Incomplete"
 
 PART_INCOMPLETE = "part_incomplete"
+
+
+class DrawnPart(BaseModel):
+    """What a drawing of one part says about features that were not built."""
+
+    part_incomplete: FeatureError | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Set when the part HAS a body but some of its features failed "
+        "or wait for one that did: the views and dimensions show the part without "
+        "them. Omitted for a whole part.",
+    )
+
+
+class DrawnAssemblyParts(BaseModel):
+    """The same for a drawing of an assembly, by part."""
+
+    incomplete: OmittedOccurrences | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="The parts drawn without some of their features, which failed or "
+        "wait for one that did. Omitted when every part is whole.",
+    )
 
 
 def incomplete_part(result: EvaluateTreeResult) -> FeatureError | None:

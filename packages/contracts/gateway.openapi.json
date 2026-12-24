@@ -8154,7 +8154,7 @@
         "type": "object"
       },
       "EvaluateDrawingViewsResult": {
-        "description": "Per-view projected geometry for a part, with an honest whole-part failure\nchannel (design \u00a71.5/\u00a74).\n\n``views`` carries one :class:`DrawingViewResult` per requested view, in request\norder \u2014 each either its canonically-ordered 2D edges or a typed per-view\nprojection error. ``part_error`` is set ONLY when the part tree produced no\nbody (its first body feature failed, or a body-less tree): there is nothing to\nproject, so ``views`` is empty and the failing feature's error rides here (the\nsingle-part analogue of the assembly per-instance ``no_body``). A feature/HLR\nfailure is a 200 with a typed error, never a 500 \u2014 the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
+        "description": "Per-view projected geometry for a part, with an honest whole-part failure\nchannel (design \u00a71.5/\u00a74).\n\n``views`` carries one :class:`DrawingViewResult` per requested view, in request\norder \u2014 each either its canonically-ordered 2D edges or a typed per-view\nprojection error. ``part_error`` is set ONLY when the part tree produced no\nbody: nothing to project, so ``views`` is empty and the failing feature's error\nrides here (the analogue of the assembly per-instance ``no_body``). A feature/HLR\nfailure is a 200 with a typed error, never a 500 \u2014 the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
         "properties": {
           "dimensions": {
             "description": "One measured result per requested dimension, in request order (design \u00a73/\u00a75). Empty when no dimensions were requested or when `part_error` is set (no body to measure against).",
@@ -10558,7 +10558,7 @@
         "type": "object"
       },
       "FeatureResult": {
-        "description": "Per-feature evaluation status. A feature that failed is ``error`` and\nstops only what depends on it (RESEARCH \u00a738): a dependent is ``skipped``, with\nthe error ``waiting_for_feature`` whose ``upstream_feature_id`` is the feature\nthat FAILED, and every other later feature still builds. ``suppressed``\n(\u00a74.3a) is a deliberate skip, distinct from a dependent's ``skipped``, so the\ntree UI can show it dimmed rather than red.",
+        "description": "Per-feature evaluation status. A failed feature is ``error`` and stops only\nwhat depends on it (RESEARCH \u00a738): a dependent is ``skipped``, with the error\n``waiting_for_feature`` whose ``upstream_feature_id`` is the feature that FAILED.\n``suppressed`` (\u00a74.3a) is a deliberate skip, which the tree UI shows dimmed.",
         "properties": {
           "cut_bodies": {
             "anyOf": [

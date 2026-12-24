@@ -324,10 +324,7 @@ def test_a_resumed_prefix_carries_the_complete_history() -> None:
 
 
 def test_a_failed_tree_answers_the_same_from_the_cache() -> None:
-    """A feature that fails may have left OCCT's boolean rewriting its ARGUMENT
-    in place (CM-6b), so the pass steps over it from a clean state (RESEARCH §38)
-    and THAT state is the resume point. The failure must reproduce identically on
-    the next call — asserted by comparing to cold."""
+    """A failed feature is stepped over from a clean state (RESEARCH §38)."""
     payload = _payload()
     index = _last_extrude_index(payload)
     payload["features"][index]["feature"]["params"]["profile"] = {

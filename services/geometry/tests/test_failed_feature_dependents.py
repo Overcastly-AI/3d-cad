@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from geometry.features import modify
 from geometry.features import tree as tree_module
 from geometry.features.ref_backfill import ref_names_report
 from geometry.features.state import EvaluationState
@@ -44,8 +45,10 @@ from geometry.features.tree import (
 )
 from geometry.kernel import edges as edges_module
 from geometry.kernel import faces as faces_module
+from geometry.kernel.draft import DraftTimeoutError
 from geometry.kernel.export import export_step_bytes
 from geometry.kernel.faces import base_face_name
+from geometry.kernel.shell import ShellTimeout
 from geometry.overlay import evaluate_overlay
 from geometry.rebuild_cache import RUNG_SPACING
 from loft_wire.features import (
@@ -848,4 +851,46 @@ def test_a_failure_that_may_not_repeat_is_not_cached() -> None:
     assert seen.count(broken) == 2
     healed = evaluate_tree(_request(payload)).result
     assert {f.status for f in healed.features} == {"ok"}
+    reset_rebuild_cache()
+
+
+@pytest.mark.parametrize(
+    ("operation", "kernel_call", "error"),
+    [
+        ("shell", "shell_body", ShellTimeout),
+        ("draft", "draft_body", DraftTimeoutError),
+    ],
+)
+def test_a_shell_or_draft_that_ran_out_of_time_is_tried_again(
+    operation: str,
+    kernel_call: str,
+    error: type[Exception],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The kernel's own time limits, not a stand-in for them."""
+    tree = _Random(0)
+    if operation == "shell":
+        opened = {"kind": "faces", "refs": [tree.pick(tree.flat_top(), "face")]}
+        tree.add("shell", {"thickness_mm": 1.0, "faces": opened})
+    else:
+        side = next(
+            f.signature
+            for f in tree.overlay().faces
+            if f.signature.surface == "plane" and abs(f.signature.normal.x) > 0.9
+        )
+        walls = {"kind": "faces", "refs": [tree.pick(side, "face")]}
+        base = {"kind": "datum", "base": "XY", "offset_mm": 0.0, "flip": False}
+        tree.add("draft", {"angle_deg": 3.0, "neutral_plane": base, "faces": walls})
+    payload = tree.payload()
+    assert payload["features"][-1]["feature"]["type"] == operation
+
+    def too_slow(*_args: object, **_kwargs: object) -> object:
+        raise error("It took too long.")
+
+    reset_rebuild_cache()
+    with monkeypatch.context() as patched:
+        patched.setattr(modify, kernel_call, too_slow)
+        late = evaluate_tree(_request(payload)).result
+    assert late.features[-1].status == "error"
+    assert evaluate_tree(_request(payload)).result.features[-1].status == "ok"
     reset_rebuild_cache()

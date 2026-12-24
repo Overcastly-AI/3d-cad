@@ -126,9 +126,9 @@ from loft_wire.features import (
     document_slug,
 )
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
+from loft_wire.incomplete import DrawnAssemblyParts, DrawnPart
 from loft_wire.names import DRAWING_NAME_MAX_LENGTH as DRAWING_NAME_MAX_LENGTH
 from loft_wire.names import DrawingName as DrawingName
-from loft_wire.omitted_occurrences import OmittedOccurrences
 from loft_wire.signatures import WritesReferences
 
 # --- Per-request work bounds (engineering audit 2026-07-24 G2) -------------------
@@ -1042,16 +1042,15 @@ class EvaluateDrawingViewsRequest(house.HouseEvaluateInput, PartMassInput):
     )
 
 
-class EvaluateDrawingViewsResult(PartMassResult):
+class EvaluateDrawingViewsResult(PartMassResult, DrawnPart):
     """Per-view projected geometry for a part, with an honest whole-part failure
     channel (design §1.5/§4).
 
     ``views`` carries one :class:`DrawingViewResult` per requested view, in request
     order — each either its canonically-ordered 2D edges or a typed per-view
     projection error. ``part_error`` is set ONLY when the part tree produced no
-    body (its first body feature failed, or a body-less tree): there is nothing to
-    project, so ``views`` is empty and the failing feature's error rides here (the
-    single-part analogue of the assembly per-instance ``no_body``). A feature/HLR
+    body: nothing to project, so ``views`` is empty and the failing feature's error
+    rides here (the analogue of the assembly per-instance ``no_body``). A feature/HLR
     failure is a 200 with a typed error, never a 500 — the py-kit error envelope
     stays reserved for transport/validation failures of this call itself.
     """
@@ -1073,13 +1072,6 @@ class EvaluateDrawingViewsResult(PartMassResult):
         default=None,
         description="Set when the part evaluated to no body (nothing to project or "
         "measure); `views` and `dimensions` are then empty (design §4)",
-    )
-    part_incomplete: FeatureError | None = Field(
-        default=None,
-        exclude_if=lambda value: value is None,
-        description="Set when the part HAS a body but some of its features failed "
-        "or wait for one that did: the views and dimensions show the part without "
-        "them. Omitted for a whole part.",
     )
 
 
@@ -1792,7 +1784,7 @@ class EvaluateAssemblyDrawingViewsRequest(BaseModel):
     view_scales: ViewScalesField = Field(default_factory=dict[int, ViewScale])
 
 
-class EvaluateAssemblyDrawingViewsResult(BaseModel):
+class EvaluateAssemblyDrawingViewsResult(DrawnAssemblyParts):
     """Per-view projected geometry for an assembly, plus the solve context (§7).
 
     ``views`` carries one :class:`DrawingViewResult` per requested view, in request
@@ -1834,10 +1826,4 @@ class EvaluateAssemblyDrawingViewsResult(BaseModel):
         default=None,
         description="Set when NO instance produced a body (nothing to project); "
         "`views` is then empty (the assembly analogue of the part `part_error`)",
-    )
-    incomplete: OmittedOccurrences | None = Field(
-        default=None,
-        exclude_if=lambda value: value is None,
-        description="The parts drawn without some of their features, which failed or "
-        "wait for one that did. Omitted when every part is whole.",
     )

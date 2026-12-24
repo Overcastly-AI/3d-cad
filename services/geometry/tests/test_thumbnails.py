@@ -13,6 +13,8 @@ What is pinned:
 """
 
 import asyncio
+import copy
+import json
 import uuid
 from collections.abc import Iterator
 from io import BytesIO
@@ -202,6 +204,24 @@ def test_an_assembly_renders() -> None:
     )
     assert response.status_code == 200, response.text
     assert (_png(response.content)[..., 3] > 200).mean() > 0.05
+
+
+def test_an_assembly_with_an_incomplete_part_has_no_picture() -> None:
+    """The part still has a body, but not all of it: never shown as the assembly."""
+    assembly = json.loads(_ASSEMBLY.read_text(encoding="utf-8"))
+    features = assembly["instances"][0]["features"]
+    lost = copy.deepcopy(
+        next(f for f in features if "profile" in f["feature"]["params"])
+    )
+    lost["id"] = str(uuid.UUID(int=0xF1))
+    lost["feature"]["params"]["profile"]["feature_id"] = str(uuid.UUID(int=0xDEAD))
+    key = assembly["instances"][0]["part_key"]
+    for instance in assembly["instances"]:
+        if instance["part_key"] == key:
+            instance["features"] = [*features, lost]
+    response = client.post("/api/v1/thumbnail/assembly", json=assembly)
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == THUMBNAIL_FAILED
 
 
 def test_a_drawing_sheet_renders_paper_and_ink() -> None:
