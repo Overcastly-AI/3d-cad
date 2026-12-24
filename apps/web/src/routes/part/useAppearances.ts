@@ -31,6 +31,7 @@ import {
   togglePicked,
   withFaceAppearance,
 } from "../../features/faceAppearances";
+import { useGlobalKeys } from "../../lib/modalGate";
 import { useBodyTintStore } from "../../viewport/bodyTints";
 import type { PartBody } from "./usePartBody";
 import type { PartDocument } from "./usePartDocument";
@@ -259,16 +260,16 @@ export function useAppearances({
   );
   const clearPicked = useCallback(() => setPicked(NO_FACES), [setPicked]);
   // Escape lets go of the picked faces, as it does of any selection.
-  useEffect(() => {
-    if (!picking || picked.length === 0) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      clearPicked();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [picking, picked, clearPicked]);
+  useGlobalKeys(
+    "appearance-faces",
+    picking && picked.length > 0
+      ? (event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          clearPicked();
+        }
+      : null,
+  );
 
   const hidden = useMemo(
     () => (settled ? hiddenFaceColours(entries) : []),

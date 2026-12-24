@@ -13,7 +13,11 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from build123d import Align, Box, export_step
+from build123d import (
+    Align,
+    Box,
+    export_step,  # pyright: ignore[reportUnknownVariableType]
+)
 from fastapi.testclient import TestClient
 from geometry.appearance import place, resolve_appearances
 from geometry.features import TreeEvaluation
@@ -188,7 +192,7 @@ def _imported() -> list[dict[str, Any]]:
 
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "box.step"
-        export_step(Box(40, 30, 10, align=(Align.MIN,) * 3), path)
+        export_step(Box(40, 30, 10, align=(Align.MIN, Align.MIN, Align.MIN)), path)
         data = path.read_text()
     return [
         {

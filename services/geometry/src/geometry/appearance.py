@@ -17,6 +17,8 @@ A face entry colours a face only when it certainly is the stored one:
 Anything else colours nothing and says why: the face is gone, it was joined to
 a larger face, or it is one of several pieces that cannot be told apart.
 """
+# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false
+# pyright: reportUnknownArgumentType=false
 
 import re
 import uuid

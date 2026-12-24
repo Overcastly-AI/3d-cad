@@ -9,6 +9,7 @@ without it.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 # pyright: reportAttributeAccessIssue=false, reportPrivateUsage=false
+# pyright: reportUnknownParameterType=false
 
 import copy
 import math
@@ -18,7 +19,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import numpy as np
-from build123d import Compound, Mesher, Shape, Solid
+from build123d import Compound, Mesher, Solid
 from build123d.geometry import TOLERANCE as _MESH_TOLERANCE
 from lib3mf import Lib3MF
 from OCP.BRep import BRep_Tool
@@ -332,7 +333,7 @@ def _triangle_faces(
     """The face each triangle of *solid*'s 3MF mesh lies on, in the mesh's order:
     build123d's own meshing (deterministic) run again, face by face, dropping
     the same collapsed triangles."""
-    meshed: Shape = copy.deepcopy(solid)
+    meshed: Solid = copy.deepcopy(solid)
     points, triangles = Mesher._mesh_shape(
         meshed, linear_deflection, angular_deflection
     )

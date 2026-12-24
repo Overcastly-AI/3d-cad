@@ -331,7 +331,7 @@ def test_two_bodies_that_share_a_shape_keep_their_own_colours() -> None:
     )
 
     box = Solid.make_box(10, 10, 10)
-    pair = Compound([box, Solid(box.wrapped.Moved(Location(Vector(30, 0, 0)).wrapped))])
+    pair = Compound([box, box.moved(Location(Vector(30, 0, 0)))])
     colours = BodyColours(solids=(RED, BLUE), faces=())
     solids, _faces = B.step_colours(export_step_bytes(pair, colours=colours))
     assert solids == [RED, BLUE]
