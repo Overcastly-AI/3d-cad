@@ -2116,13 +2116,10 @@ export interface components {
          *     reused :class:`~loft_wire.assemblies.EvaluateAssemblyRequest` (instances +
          *     mates + version) documents resolves for the referenced assembly document. When
          *     ``assembly`` is set the geometry service projects the SOLVED assembly compound
-         *     (``evaluate_assembly_drawing_views`` — the ``/drawing/assembly/evaluate``
-         *     machinery) INSTEAD of a single part body, then folds the resulting per-view HLR
-         *     edges into the sheet exactly as a part view (the SAME ``place_sheet``); the
-         *     inherited part fields (``part_id`` / ``tree_version`` / ``features``) then carry
-         *     the assembly's echoed id/version + an empty feature list and are not evaluated.
-         *     ``None`` (the default) is a PART compose, byte-identical to the pre-assembly
-         *     contract — the additive posture the ``section_params`` / notes fields carry.
+         *     INSTEAD of a single part body and places it exactly as a part view; the inherited
+         *     part fields (``part_id`` / ``tree_version`` / ``features``) then carry the
+         *     assembly's echoed id/version + an empty feature list and are not evaluated.
+         *     ``None`` (the default) is a PART compose.
          */
         ComposeDrawingRequest: {
             /**

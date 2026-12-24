@@ -15,7 +15,8 @@ A section is cut one of two ways:
   with its arrows and letters, and captions the section ``SECTION A-A``.
 """
 
-from typing import Annotated, Literal, Self
+import json
+from typing import Annotated, Literal, Self, cast
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
@@ -36,9 +37,30 @@ SectionLabel = Annotated[str, StringConstraints(pattern=r"^[A-Z]{1,2}$")]
 SECTION_CUT_TOKEN = "section:"
 
 
+def section_cut_name(name: str | None) -> tuple[str, str] | None:
+    """``(face name, section token)`` of a cut edge's ``topo_name``, or ``None`` for
+    the name of an edge of the part."""
+    if name is None or SECTION_CUT_TOKEN not in name:
+        return None
+    try:
+        pair = json.loads(name)
+    except ValueError:
+        return None
+    if (
+        not isinstance(pair, list)
+        or len(cast("list[object]", pair)) != 2
+        or not all(isinstance(half, str) for half in cast("list[object]", pair))
+    ):
+        return None
+    a, b = cast("list[str]", pair)
+    if b.startswith(SECTION_CUT_TOKEN):
+        return a, b
+    return (b, a) if a.startswith(SECTION_CUT_TOKEN) else None
+
+
 def is_section_cut_edge(edge: EdgeSignature) -> bool:
     """Whether *edge* is one the cutting plane made (named by a section token)."""
-    return SECTION_CUT_TOKEN in (edge.topo_name or "")
+    return section_cut_name(edge.topo_name) is not None
 
 
 class SectionLinePoint(BaseModel):

@@ -95,6 +95,7 @@ from geometry.drawings.measure_holes import (
     measure_hole,
 )
 from geometry.drawings.project import ViewDirection, view_frame_axes, view_normal
+from geometry.drawings.section_refs import source_rim
 from geometry.kernel.edges import circle_axis
 from geometry.kernel.faces import SubshapeAmbiguousError, SubshapeUnresolvedError
 from geometry.kernel.types import BodyShape
@@ -273,7 +274,7 @@ def _endpoint(
     the edge (two-tier, §11), then select its canonical ``end_a``/``end_b`` from the
     CURRENT signature, so the endpoint is the same canonical end of the same edge the
     signature was authored against even when that edge has since moved/grown."""
-    anchor = resolve_anchor_edge(body, ref.signature, naming=naming)
+    anchor = resolve_anchor_edge(body, ref.signature, naming=naming, need=ref.endpoint)
     sig = anchor.signature
     return (sig.end_a if ref.endpoint == "end_a" else sig.end_b), anchor
 
@@ -307,7 +308,8 @@ def _measure_linear(
             anchor=_anchor_dto(resolved),
         )
     if isinstance(source, EdgeToEdgeMeasurement):
-        return _measure_edge_to_edge(source, body, normal, naming)
+        in_plane = frame if view == "section" else None
+        return _measure_edge_to_edge(source, body, normal, naming, in_plane)
     if isinstance(source, EdgeToCentreMeasurement | CentreToCentreMeasurement):
         return _measure_centre(source, body, view, drawn, naming, frame)
     assert isinstance(source, PointToPointMeasurement)
@@ -324,6 +326,12 @@ def _measure_linear(
             "on; that view could not be built. Fix the section, or re-pick it in "
             "a standard view."
         )
+    if source.orientation == "aligned" and view == "section" and frame is not None:
+        # A section shows edges at different depths side by side (the cut, and what
+        # is behind it), so its distances are the ones drawn: in the view plane.
+        a2, b2 = _flat(_t3(a), frame), _flat(_t3(b), frame)
+        foreshortened = False
+        distance = math.dist(a2, b2)
     if source.orientation != "aligned":
         # Horizontal / vertical: the component along the view's own x / y axis
         # (the SolidWorks / Fusion linear-dimension orientations). The view axes of
@@ -346,8 +354,13 @@ def _measure_edge_to_edge(
     body: BodyShape,
     normal: tuple[float, float, float],
     naming: BodyNaming | None = None,
+    in_plane: ViewDirection | None = None,
 ) -> DimensionValue:
     """The PERPENDICULAR distance between two parallel straight edges (FB-10).
+
+    *in_plane* (a section view's frame) measures it as that view draws it: a section
+    shows the cut and the edges behind it side by side, and the depth between them is
+    no part of the size the reader sees.
 
     The wall-thickness measurement. Both refs resolve through the two-tier anchor
     like every other dimension, then:
@@ -368,8 +381,8 @@ def _measure_edge_to_edge(
     ``point_to_point`` judges it on ``b - a``: the thickness reads true-size when the
     across-the-wall direction lies in the view plane.
     """
-    resolved_a = resolve_anchor_edge(body, source.edge_a, naming=naming)
-    resolved_b = resolve_anchor_edge(body, source.edge_b, naming=naming)
+    resolved_a = resolve_anchor_edge(body, source.edge_a, naming=naming, need="line")
+    resolved_b = resolve_anchor_edge(body, source.edge_b, naming=naming, need="line")
     _require_line(resolved_a.edge, "the first edge", "An edge-to-edge")
     _require_line(resolved_b.edge, "the second edge", "An edge-to-edge")
     sig_a = resolved_a.signature
@@ -402,6 +415,18 @@ def _measure_edge_to_edge(
         offset[1] - along * da[1],
         offset[2] - along * da[2],
     )
+    if in_plane is not None:
+        if _linear_foreshortened(da, normal):
+            raise DimensionNotPlaceableError(
+                "These edges lean out of the section's plane, so it does not show the "
+                "distance between them. Dimension them in a view that does."
+            )
+        depth = _dot(perpendicular, normal)
+        perpendicular = (
+            perpendicular[0] - depth * normal[0],
+            perpendicular[1] - depth * normal[1],
+            perpendicular[2] - depth * normal[2],
+        )
     distance = _norm(perpendicular)
     foreshortened = distance > 0.0 and _linear_foreshortened(perpendicular, normal)
     return DimensionValue(
@@ -419,14 +444,51 @@ def _measure_diameter(
     drawn: Sequence[EdgeSignature],
     naming: BodyNaming | None = None,
 ) -> DimensionValue:
-    resolved = resolve_anchor_edge(body, params.edge, drawn, naming)
+    resolved = resolve_anchor_edge(body, params.edge, drawn, naming, "line")
     edge = resolved.edge
+    if resolved.cut is not None and edge.geom_type == GeomType.LINE:
+        return _diameter_across(resolved, naming)
     _require_circle(edge, "diameter")
     return DimensionValue(
         value=2.0 * float(edge.radius),
         unit="mm",
         foreshortened=_circle_foreshortened(edge, normal),
         anchor=_anchor_dto(resolved),
+    )
+
+
+def _diameter_across(wall: ResolvedAnchor, naming: BodyNaming | None) -> DimensionValue:
+    """The diameter of a sectioned bore or boss, taken across the cut from one wall.
+
+    The value is the cylinder's own diameter, and only when the plane still holds its
+    axis: anywhere else the two walls are drawn closer together than the diameter."""
+    assert wall.cut is not None
+    section = None if naming is None else naming.section
+    if wall.cut.cylinder is None:
+        raise DimensionTypeError(
+            "A diameter dimension on a section needs the wall of a round hole or "
+            "boss, but this edge is on a flat face. Use a distance instead."
+        )
+    opposite = None if section is None else section.across(wall.cut)
+    if opposite is None:
+        raise DimensionNotPlaceableError(
+            "The section no longer cuts this hole or boss through its axis, so its "
+            "diameter is not on this view. Move the cutting line back onto the axis, "
+            "or dimension the diameter where it is seen as a circle."
+        )
+    return DimensionValue(
+        value=2.0 * wall.cut.cylinder[2],
+        unit="mm",
+        foreshortened=False,
+        anchor=_anchor_dto(
+            wall,
+            ResolvedAnchor(
+                edge=opposite.edge,
+                signature=opposite.signature,
+                tier=wall.tier,
+                cut=opposite,
+            ),
+        ),
     )
 
 
@@ -437,7 +499,7 @@ def _measure_radius(
     drawn: Sequence[EdgeSignature],
     naming: BodyNaming | None = None,
 ) -> DimensionValue:
-    resolved = resolve_anchor_edge(body, params.edge, drawn, naming)
+    resolved = resolve_anchor_edge(body, params.edge, drawn, naming, "line")
     edge = resolved.edge
     _require_circle(edge, "radius")
     return DimensionValue(
@@ -454,8 +516,8 @@ def _measure_angular(
     normal: tuple[float, float, float],
     naming: BodyNaming | None = None,
 ) -> DimensionValue:
-    resolved_a = resolve_anchor_edge(body, params.edge_a, naming=naming)
-    resolved_b = resolve_anchor_edge(body, params.edge_b, naming=naming)
+    resolved_a = resolve_anchor_edge(body, params.edge_a, naming=naming, need="line")
+    resolved_b = resolve_anchor_edge(body, params.edge_b, naming=naming, need="line")
     edge_a = resolved_a.edge
     edge_b = resolved_b.edge
     _require_line(edge_a, "the first edge")
@@ -464,9 +526,15 @@ def _measure_angular(
     sig_b = resolved_b.signature
 
     # If the two edges share a vertex, orient each AWAY from it so the measured
-    # angle is the unambiguous vee angle (0,180). Otherwise fall back to the
-    # undirected angle between the two lines in [0,90] (design §3.1).
+    # angle is the unambiguous vee angle (0,180). Two edges that meet only when
+    # extended (a rounded or sectioned corner) read the angle the sheet draws: from
+    # their crossing point towards each edge. Otherwise fall back to the undirected
+    # angle between the two lines in [0,90] (design §3.1).
     shared, da, db = _oriented_directions(sig_a, sig_b)
+    if not shared:
+        drawn_from = _from_crossing(sig_a, sig_b, normal)
+        if drawn_from is not None:
+            shared, (da, db) = True, drawn_from
     cos_theta = _dot(da, db)
     if not shared:
         cos_theta = abs(cos_theta)
@@ -497,7 +565,7 @@ def _hole_centre(
     resolves its circle — all four anchor tiers and the name guard — so the centre
     follows the hole through an edit that moves or resizes it. The point is the
     exact B-rep circle's centre, never a value derived from the stored signature."""
-    resolved = resolve_anchor_edge(body, sig, drawn, naming)
+    resolved = resolve_anchor_edge(body, sig, drawn, naming, "line")
     if resolved.edge.geom_type != GeomType.CIRCLE:
         raise DimensionTypeError(
             "A hole-centre dimension needs a circular edge, but the referenced edge "
@@ -537,13 +605,9 @@ def _measure_centre(
             "the centre in a standard view."
         )
     direction_of_view = frame or _as_direction(view)
-    _, x_dir, y_dir = view_frame_axes(direction_of_view)
 
     def flat(p: tuple[float, float, float]) -> tuple[float, float]:
-        return (
-            p[0] * x_dir[0] + p[1] * x_dir[1] + p[2] * x_dir[2],
-            p[0] * y_dir[0] + p[1] * y_dir[1] + p[2] * y_dir[2],
-        )
+        return _flat(p, direction_of_view)
 
     foreshortened = view == "iso"
     if isinstance(source, CentreToCentreMeasurement):
@@ -563,7 +627,7 @@ def _measure_centre(
             anchor=_anchor_dto(anchor_a, anchor_b),
         )
 
-    line = resolve_anchor_edge(body, source.edge, naming=naming)
+    line = resolve_anchor_edge(body, source.edge, naming=naming, need="line")
     if line.edge.geom_type != GeomType.LINE:
         raise DimensionTypeError(
             "An edge-to-centre dimension measures from a straight edge, but the "
@@ -596,6 +660,37 @@ def _measure_centre(
 
 def _t3(p: Vec3) -> tuple[float, float, float]:
     return (p.x, p.y, p.z)
+
+
+def _flat(p: tuple[float, float, float], frame: ViewDirection) -> tuple[float, float]:
+    """A model point in the plane *frame* draws (mm, unscaled)."""
+    _, x_dir, y_dir = view_frame_axes(frame)
+    return _dot(p, x_dir), _dot(p, y_dir)
+
+
+def _from_crossing(
+    sig_a: EdgeSignature, sig_b: EdgeSignature, normal: tuple[float, float, float]
+) -> tuple[tuple[float, float, float], tuple[float, float, float]] | None:
+    """Two edges' directions from where their lines cross, as the view square to
+    *normal* draws them, each towards the middle of its own edge. ``None`` when an edge
+    leans out of the view, the two are parallel, or one is centred on the crossing."""
+    da, db = _line_direction(sig_a), _line_direction(sig_b)
+    if _linear_foreshortened(da, normal) or _linear_foreshortened(db, normal):
+        return None
+    turn = _dot(_cross(da, db), normal)
+    if abs(turn) <= _PARALLEL_SIN_TOL:
+        return None
+    offset = _sub(sig_b.end_a, sig_a.end_a)
+    ta = _dot(_cross(offset, db), normal) / turn
+    tb = _dot(_cross(offset, da), normal) / turn
+    out: list[tuple[float, float, float]] = []
+    for sig, direction, crossing in ((sig_a, da, ta), (sig_b, db, tb)):
+        length = _dist(sig.end_a, sig.end_b)
+        if abs(crossing - length / 2.0) <= _VERTEX_TOL_MM:
+            return None
+        sense = 1.0 if crossing < length / 2.0 else -1.0
+        out.append((sense * direction[0], sense * direction[1], sense * direction[2]))
+    return out[0], out[1]
 
 
 def _oriented_directions(
@@ -670,12 +765,22 @@ def measure_dimension(
     if isinstance(dimension, RadiusDimensionParams):
         return _measure_radius(dimension, body, normal, drawn, naming)
     if isinstance(dimension, HoleCalloutDimensionParams):
-        resolved = resolve_anchor_edge(body, dimension.edge, drawn, naming)
+        resolved = resolve_anchor_edge(body, dimension.edge, drawn, naming, "line")
         _require_circle(resolved.edge, "hole callout")
+        rim = resolved.edge
+        if resolved.cut is not None:
+            # A hole seen as a cut circle is read off the whole part's own rim.
+            whole = source_rim(body, resolved.cut)
+            if whole is None:
+                raise DimensionTypeError(
+                    "This section circle is not on a straight hole, so there is no "
+                    "hole to call out. Use a diameter dimension."
+                )
+            rim = whole
         try:
             hole = measure_hole(
                 body,
-                resolved.edge,
+                rim,
                 None if naming is None else naming.described_names,
                 holes,
             )

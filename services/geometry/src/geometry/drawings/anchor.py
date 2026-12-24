@@ -68,10 +68,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from build123d import Edge
+from loft_wire.drawing_section import is_section_cut_edge
 from loft_wire.drawings import DimensionAnchorTier
 from loft_wire.features import EdgeSignature
 from loft_wire.geometry import Vec3
 
+from geometry.drawings.section_refs import CutEdge, Need, SectionEdges
 from geometry.kernel.edges import (
     EdgeRecord,
     annotated_edge_signatures,
@@ -128,6 +130,9 @@ class BodyNaming:
     #: ``face_names``, plus what the copies of a mirrored or patterned cut are
     #: copies of. Only the hole callout reads it; no reference may.
     described_names: list[str | None]
+    #: The edges of the section view a dimension sits on (None on any other view):
+    #: what a reference to an edge the cutting plane made resolves against.
+    section: SectionEdges | None = None
 
     def signature_at(self, index: int) -> EdgeSignature | None:
         if 0 <= index < len(self.signatures):
@@ -160,6 +165,8 @@ class ResolvedAnchor:
     edge: Edge
     signature: EdgeSignature
     tier: DimensionAnchorTier
+    #: The section edge it resolved to, when the cutting plane made it.
+    cut: CutEdge | None = None
 
 
 #: A plain 3-tuple world point/vector in mm — the local arithmetic type (the boundary
@@ -570,13 +577,58 @@ def _persistent_resolve(
     )
 
 
+def _section_resolve(
+    target: EdgeSignature, section: SectionEdges, need: Need
+) -> ResolvedAnchor:
+    """Resolve an edge the plane made (:mod:`geometry.drawings.section_refs`)."""
+    cut = section.resolve(target, need)
+    same = edge_signatures_match(cut.signature, target)
+    return ResolvedAnchor(
+        edge=cut.edge,
+        signature=cut.signature,
+        tier="exact" if same else "durable",
+        cut=cut,
+    )
+
+
 def resolve_anchor_edge(
     body: BodyShape,
     target: EdgeSignature,
     drawn: Sequence[EdgeSignature] = (),
     naming: BodyNaming | None = None,
+    need: Need = "edge",
 ) -> ResolvedAnchor:
-    """Resolve a dimension's stored edge signature against *body* — four tiers.
+    """Resolve a dimension's stored edge signature to the edge it measures.
+
+    An edge of a SECTION view that the cutting plane made is not an edge of the part:
+    it resolves among the section's own edges, by name (``naming.section``,
+    :mod:`geometry.drawings.section_refs`). *need* is what the dimension takes from
+    it. Every other reference resolves on *body* (:func:`_body_resolve`); one stored
+    from a section before those edges had names is then looked for, by exact
+    geometry only, among the section's edges."""
+    section = None if naming is None else naming.section
+    if is_section_cut_edge(target):
+        if section is None:
+            raise SubshapeUnresolvedError(
+                "This dimension measures an edge of a section view, and that section "
+                "could not be drawn. Fix the section, or delete the dimension."
+            )
+        return _section_resolve(target, section, need)
+    try:
+        return _body_resolve(body, target, drawn, naming)
+    except SubshapeUnresolvedError:
+        if section is None or target.topo_name is not None:
+            raise
+        return _section_resolve(target, section, need)
+
+
+def _body_resolve(
+    body: BodyShape,
+    target: EdgeSignature,
+    drawn: Sequence[EdgeSignature],
+    naming: BodyNaming | None,
+) -> ResolvedAnchor:
+    """Resolve a stored signature of one of the part's edges on *body* — four tiers.
 
     Tier 1 is :func:`geometry.kernel.edges.resolve_edge` verbatim (exact signature
     match). Only a tier-1 *unresolved* falls through to the durable re-match; a tier-1
@@ -616,6 +668,22 @@ def resolve_anchor_edge(
                 if naming is None:
                     raise
                 return _persistent_resolve(body, target, naming)
+    if naming is not None and not _may_be_named(body, edge, target, naming):
+        # The part names the edge standing there differently: another feature's edge
+        # took the place of the one that was picked (a pattern that lost a copy, a
+        # hole swapped for another). Follow the name, or say the reference is lost.
+        return _persistent_resolve(body, target, naming)
     return ResolvedAnchor(
         edge=edge, signature=_annotated(body, edge, naming), tier="exact"
     )
+
+
+def _may_be_named(
+    body: BodyShape, edge: Edge, target: EdgeSignature, naming: BodyNaming
+) -> bool:
+    """Whether the NAME GUARD lets *edge*, an exact geometric match, be *target*."""
+    index = _index_of(body, edge)
+    if target.topo_name is None or index < 0:
+        return True
+    record = EdgeRecord(index=index, signature=target, edge=edge, name=None)
+    return bool(_name_guard([record], target, naming))

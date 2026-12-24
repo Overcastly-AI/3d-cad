@@ -4819,6 +4819,24 @@ the nearest curve within 1.3 mm of paper, whatever is painted last; a visible
 edge wins the same spot over a hidden one. A disc is not a target: only its rim
 (and, separately, its centre mark) is.
 
+**References to section edges (2026-12-24, DRAW-SECTION-DIM).** SolidWorks,
+Fusion and Onshape dimension a section like any other view. An edge seen whole
+behind the cut is the part's own edge and carries its reference. An edge the
+plane made is named, never located: the part's face it was cut from, which side
+of that face's axis it is on, and a digest of the faces the outline turns onto at
+each end (`section_refs.py`). So it follows a model edit and a moved line. What
+must match depends on the size: a distance or an angle needs only the line, a
+length needs both ends, a point needs its end; anything else is lost, or
+ambiguous, and says so. A face with no history name (a pattern's copy) is named
+by the surface it lies on, so it is lost, not guessed, when it moves. An edge the
+plane shortened cannot be dimensioned. A bore's or boss's Ø is picked on one wall
+and is the cylinder's own diameter, refused once the plane leaves the axis (the
+walls are then closer together than the Ø). Distances on a section are in its
+plane, whatever the depth between the edges. (Rejected: signatures of the cut
+body, which any edit breaks; following by position, which can land on another
+hole.) An exact geometric match is also refused now when the part names that edge
+as another feature's.
+
 **Undo in drawings (2026-12-24, DRAW-NO-UNDO).** Server-side snapshots, as
 parts and assemblies: one step per gesture (`same_step` folds the writes of
 one gesture together), 409 when a step would bring back a view whose part has

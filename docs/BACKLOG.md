@@ -439,6 +439,11 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAWING-CLEVIS-COUNT: a clevis pin bore through two ears (one axis, open air between) reads as one hole, which matches one drill pass; two separately drilled coaxial holes in the ears would read the same.
 - DRAWING-CALLOUT-MISALIGNED: two walls drilled 0.005 mm out of line read "2X Ø6 THRU" (each wall is its own hole through open air), where one drill pass reads "Ø6 THRU"; more than 0.01 mm out is refused.
 - DRAWING-CALLOUT-HALF-ARC: a hole made by a plain cut (no Hole feature) and later cut back to one arc of half a turn or less is not counted; on the solid it cannot be told from a half-round notch. Hole features are known by name and refuse.
+- DRAWING-VIEW-DEPTH: on a standard view, a distance between two edges at different depths is the 3D distance, marked "~"; SolidWorks and Onshape give the in-view distance (a section does now).
+- DRAWING-SECTION-DIA-PLACE: a diameter picked on a sectioned bore's wall is placed at once, without the ghost to position it; it can be dragged afterwards.
+- DRAWING-SECTION-CENTRES: hole centres cannot be picked on a section view (no centre marks there); dimension to the walls instead.
+- DRAWING-SHORTENED-EDGE: a model edge the section plane shortened, or that is partly hidden, cannot be dimensioned on that view.
+- DRAWING-DXF-VALUE-LINE: in a DXF, a callout's value can still sit on its own leader line (text blanking is viewer-dependent there).
 - SECTION-LINE-BOUNDS: a cut-line section's end points have no magnitude bound on the wire, so a far-off line from a script is accepted (it is redrawn across the view, but the plane offset is unchecked).
 - DRAFTER-STACK-ORDER: stacked linears take lanes in authoring order, not shortest-inside as drafters stack them.
 - NAMES-ECHO-422: a client holding a name read before the names rule (a control, bidi or line-separator character) and echoing it in a FeatureUpdate/PartUpdate gets a 422; reads now return the cleaned name, so only a stale cache hits it.

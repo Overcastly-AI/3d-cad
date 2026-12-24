@@ -923,6 +923,46 @@ def _build_dimension_annotation_auto(
         )
     label = ("~" if measured.foreshortened else "") + text
 
+    def across(
+        edge_a: ProjectedViewEdge, edge_b: ProjectedViewEdge
+    ) -> ComposedMeasuredDimension | None:
+        """The dimension line drawn square across two parallel straight edges."""
+        if edge_a.primitive != "line" or edge_b.primitive != "line":
+            return None
+        p = _p2(edge_a.midpoint)
+        q = _perpendicular_foot(p, _p2(edge_b.start), _p2(edge_b.end))
+        if q is None or _hyp(_sub(q, p)) < 1e-9:
+            return None
+        # DRAWINGS-DRAFTER: drawn the way a drafter dimensions an overall
+        # size, OUTSIDE the part: the dimension line runs across the two edges
+        # beyond the view, witnessed from the end of each edge nearest that
+        # side, so the 100 of a plate never runs through its holes.
+        ends_a = (_p2(edge_a.start), _p2(edge_a.end))
+        ends_b = (_p2(edge_b.start), _p2(edge_b.end))
+
+        def outer_ends(n: Vec2) -> tuple[Vec2, Vec2]:
+            return (
+                max(ends_a, key=lambda e: _dot(e, n)),
+                max(ends_b, key=lambda e: _dot(e, n)),
+            )
+
+        return _place_linear_along(
+            p,
+            q,
+            _unit(_sub(q, p)),
+            label,
+            measured.foreshortened,
+            view_center,
+            to_svg,
+            obstacles,
+            sheet,
+            dim_id,
+            authored_offset,
+            view_bounds(edges),
+            ink=ink,
+            ends=outer_ends,
+        )
+
     if isinstance(dimension, LinearDimensionParams):
         measurement = dimension.measurement
         if isinstance(measurement, EdgeToEdgeMeasurement):
@@ -935,44 +975,7 @@ def _build_dimension_annotation_auto(
             edge_b = find_matching_edge(edges, sig_b) if sig_b else None
             if edge_a is None or edge_b is None:
                 return unplaceable()
-            if edge_a.primitive != "line" or edge_b.primitive != "line":
-                return unplaceable()
-            p = _p2(edge_a.midpoint)
-            q = _perpendicular_foot(p, _p2(edge_b.start), _p2(edge_b.end))
-            if q is None or _hyp(_sub(q, p)) < 1e-9:
-                return unplaceable()
-            # DRAWINGS-DRAFTER: drawn the way a drafter dimensions an overall
-            # size, OUTSIDE the part: the dimension line runs across the two edges
-            # beyond the view, witnessed from the end of each edge nearest that
-            # side, so the 100 of a plate never runs through its holes.
-            ends_a = (_p2(edge_a.start), _p2(edge_a.end))
-            ends_b = (_p2(edge_b.start), _p2(edge_b.end))
-
-            def outer_ends(n: Vec2) -> tuple[Vec2, Vec2]:
-                return (
-                    max(ends_a, key=lambda e: _dot(e, n)),
-                    max(ends_b, key=lambda e: _dot(e, n)),
-                )
-
-            return (
-                _place_linear_along(
-                    p,
-                    q,
-                    _unit(_sub(q, p)),
-                    label,
-                    measured.foreshortened,
-                    view_center,
-                    to_svg,
-                    obstacles,
-                    sheet,
-                    dim_id,
-                    authored_offset,
-                    view_bounds(edges),
-                    ink=ink,
-                    ends=outer_ends,
-                )
-                or unplaceable()
-            )
+            return across(edge_a, edge_b) or unplaceable()
         if isinstance(measurement, EdgeToCentreMeasurement):
             # Square from the edge's drawn line to the hole centre: the witness lines
             # run parallel to the edge, the dimension line across — the hole-position
@@ -1138,6 +1141,18 @@ def _build_dimension_annotation_auto(
 
     # Diameter | Radius | hole callout: a leader on the circle (ISO 129-1 §9.3).
     edge = primary_edge
+    if (
+        isinstance(dimension, DiameterDimensionParams)
+        and edge is not None
+        and edge.primitive == "line"
+    ):
+        # The diameter of a sectioned bore or boss: across its two walls.
+        wall = measured.anchor.secondary if measured.anchor is not None else None
+        opposite = find_matching_edge(edges, wall) if wall is not None else None
+        placed = across(edge, opposite) if opposite is not None else None
+        if placed is None:
+            return unplaceable()
+        return placed.model_copy(update={"dimension_type": dim_type})
     if edge is None or edge.center is None or edge.radius is None:
         return unplaceable()
     c = _p2(edge.center)
@@ -1205,9 +1220,16 @@ def build_dimension_annotation(
         dimension, measured, edges, view_center, to_svg, obstacles, sheet, dim_id, ink
     )
     text_pos = dimension.placement.text_pos
-    leader = isinstance(
-        dimension,
-        DiameterDimensionParams | RadiusDimensionParams | HoleCalloutDimensionParams,
+    # A circle dimension's leader follows its authored text already; a diameter drawn
+    # across a sectioned bore has a dimension line instead, like a linear one.
+    leader = (
+        isinstance(
+            dimension,
+            DiameterDimensionParams
+            | RadiusDimensionParams
+            | HoleCalloutDimensionParams,
+        )
+        and dimension.edge.curve == "circle"
     )
     if (
         text_pos is not None

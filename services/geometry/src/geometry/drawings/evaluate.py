@@ -28,6 +28,9 @@ in shape and error posture (a single part rather than an instance graph).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import replace
+
 from build123d import Plane
 from loft_wire.drawings import (
     DrawingViewResult,
@@ -78,6 +81,7 @@ from geometry.drawings.section import (
     section_cut,
 )
 from geometry.drawings.section_line import line_section
+from geometry.drawings.section_refs import SectionEdges, hole_rims, section_edges
 from geometry.features import TreeEvaluation, evaluate_tree
 from geometry.kernel.datum import DATUM_PLANES
 from geometry.kernel.types import BodyShape
@@ -119,8 +123,16 @@ def _to_point(point: Point2D) -> ProjectedPoint:
     return ProjectedPoint(x_mm=point.x, y_mm=point.y)
 
 
-def projected_edge_dto(edge: ProjectedEdge) -> ProjectedViewEdge:
-    """Map one internal projected-edge dataclass → the neutral boundary DTO."""
+def projected_edge_dto(
+    edge: ProjectedEdge,
+    rims: Sequence[bool | None] = (),
+    walls: Sequence[bool] = (),
+) -> ProjectedViewEdge:
+    """Map one internal projected-edge dataclass → the neutral boundary DTO.
+
+    *rims* / *walls* say, for each edge of the projected shape, whether it is a hole's
+    rim and whether it is the wall of a sectioned bore or boss."""
+    source = edge.source_index
     return ProjectedViewEdge(
         primitive=edge.primitive,
         visible=edge.visible,
@@ -140,6 +152,8 @@ def projected_edge_dto(edge: ProjectedEdge) -> ProjectedViewEdge:
         # `start`/`end` were canonicalised — lets a picked projected end name the
         # correct model `end_a`/`end_b` without the caller re-projecting.
         start_is_end_a=edge.start_is_end_a,
+        hole_rim=rims[source] if source is not None and source < len(rims) else None,
+        round_wall=source is not None and source < len(walls) and walls[source],
     )
 
 
@@ -173,6 +187,7 @@ def _measure_dimensions(
     drawn_by_view: dict[ViewProjection, list[EdgeSignature]],
     naming: BodyNaming | None = None,
     frames: dict[ViewProjection, ViewDirection] | None = None,
+    sections: dict[ViewProjection, SectionEdges] | None = None,
 ) -> list[MeasuredDimensionResult]:
     """Measure every requested dimension off the SAME exact body (design §3/§5).
 
@@ -191,8 +206,15 @@ def _measure_dimensions(
     (:func:`_drawn_edges_by_view`) — used only by the tier-3 circle re-anchor, and
     never by a measured value. ``naming`` (the part's persistent names) lets a
     reference follow an edge a resize carried elsewhere (QA-DRAWING-DIMS-DURABLE).
+    ``sections`` holds the edges each section view's plane made, for the dimensions on
+    that view.
     """
     holes = hole_features(request.features)
+
+    def naming_in(view: ViewProjection) -> BodyNaming | None:
+        section = (sections or {}).get(view)
+        return naming if naming is None else replace(naming, section=section)
+
     return [
         MeasuredDimensionResult(
             id=item.id,
@@ -202,7 +224,7 @@ def _measure_dimensions(
                 item.dimension,
                 item.view,
                 drawn_by_view.get(item.view, ()),
-                naming,
+                naming_in(item.view),
                 (frames or {}).get(item.view),
                 holes,
             ),
@@ -256,12 +278,15 @@ def section_view_result(
     scale_value: float,
     naming: BodyNaming | None = None,
     frames: dict[ViewProjection, ViewDirection] | None = None,
+    sections: dict[ViewProjection, SectionEdges] | None = None,
 ) -> DrawingViewResult:
     """Build the ``section`` :class:`DrawingViewResult` for an evaluated part (§2).
 
     ``frames``, when given, receives the frame the cut is drawn in (a cut-line
     section looks along its own sight, not down the top view), so a dimension
     on the section measures horizontal / vertical in the frame the user sees.
+    ``sections``, when given, receives the references of its edges
+    (:mod:`geometry.drawings.section_refs`), so a dimension on the section resolves.
 
     Resolves the cutting plane (§1), cuts the eye-side half through the shipped
     disjoint-tolerant boolean (:func:`geometry.drawings.section.section_cut`), projects
@@ -337,8 +362,24 @@ def section_view_result(
             error=FeatureError(code="section_empty", message=str(exc)),
         )
 
+    if naming is None:
+        naming = body_naming(evaluation.body, evaluation.face_names())
+    refs = section_edges(
+        evaluation.body,
+        cut.remaining,
+        cut.faces,
+        cut.axis,
+        cut.offset,
+        naming.face_names,
+        naming.signatures,
+    )
     try:
-        projection = project_view(cut.remaining, cut.view, scale=scale_value)
+        projection = project_view(
+            cut.remaining,
+            cut.view,
+            scale=scale_value,
+            edge_signatures=refs.signatures,
+        )
     except ViewProjectionError as exc:
         return DrawingViewResult(
             view=SECTION_VIEW,
@@ -347,12 +388,17 @@ def section_view_result(
         )
     if frames is not None:
         frames[SECTION_VIEW] = cut.view
+    if sections is not None:
+        sections[SECTION_VIEW] = refs
     # A section view conventionally OMITS hidden lines (design §3) — the interior is
     # now exposed, so dashed occluded edges only add noise. Keep visible edges only.
     return DrawingViewResult(
         view=SECTION_VIEW,
         scale=scale,
-        edges=[projected_edge_dto(e) for e in projection.visible_edges],
+        edges=[
+            projected_edge_dto(e, refs.hole_rims, refs.round_walls)
+            for e in projection.visible_edges
+        ],
         section_faces=[_to_section_loop(lp) for lp in cut.loops],
         section_line=line,
         # Documents resolves an unlabelled section's letter on read; a bare
@@ -444,6 +490,8 @@ def evaluate_drawing_views(
     )
     views: list[DrawingViewResult] = []
     frames: dict[ViewProjection, ViewDirection] = {}
+    sections: dict[ViewProjection, SectionEdges] = {}
+    rims = hole_rims(body)
     # The house views (HOUSE-DRAWINGS) read the bodies by their plugin roles,
     # once per request, and only when the sheet has one.
     facts: HouseFacts | None = None
@@ -480,6 +528,7 @@ def evaluate_drawing_views(
                     scale_value,
                     naming,
                     frames,
+                    sections,
                 )
             )
             continue
@@ -504,7 +553,7 @@ def evaluate_drawing_views(
             DrawingViewResult(
                 view=view,
                 scale=request.scale,
-                edges=[projected_edge_dto(e) for e in projection.edges],
+                edges=[projected_edge_dto(e, rims) for e in projection.edges],
                 error=None,
             )
         )
@@ -513,7 +562,7 @@ def evaluate_drawing_views(
         tree_version=request.tree_version,
         views=views,
         dimensions=_measure_dimensions(
-            body, request, _drawn_edges_by_view(views), naming, frames
+            body, request, _drawn_edges_by_view(views), naming, frames, sections
         ),
         part_error=None,
     )

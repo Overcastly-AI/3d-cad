@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420.0000 297.0000" width="420.0000mm" height="297.0000mm" preserveAspectRatio="xMidYMid meet">
+  <rect x="0" y="0" width="420.0000" height="297.0000" fill="#FFFFFF" stroke="#C9CFD7" stroke-width="0.6000"/>
+  <rect data-testid="drawing-border" x="10.0000" y="10.0000" width="400.0000" height="277.0000" fill="none" stroke="#1B222B" stroke-width="0.7000"/>
+    <g data-testid="drawing-view" data-view="top" data-view-error="false">
+      <line x1="160.0000" y1="178.5000" x2="160.0000" y2="118.5000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="160.0000" y1="178.5000" x2="260.0000" y2="178.5000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="160.0000" y1="118.5000" x2="260.0000" y2="118.5000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="260.0000" y1="178.5000" x2="260.0000" y2="118.5000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="170.0000" cy="168.5000" r="4.5000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="170.0000" cy="128.5000" r="4.5000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="210.0000" cy="148.5000" r="7.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="210.0000" cy="148.5000" r="15.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="250.0000" cy="168.5000" r="4.5000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="250.0000" cy="128.5000" r="4.5000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <g data-testid="drawing-centre-marks">
+        <g data-testid="drawing-centre-mark" cx="170.0000" cy="168.5000">
+          <line x1="162.5000" y1="168.5000" x2="167.5000" y2="168.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="168.5000" y1="168.5000" x2="171.5000" y2="168.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="172.5000" y1="168.5000" x2="177.5000" y2="168.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="170.0000" y1="161.0000" x2="170.0000" y2="166.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="170.0000" y1="167.0000" x2="170.0000" y2="170.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="170.0000" y1="171.0000" x2="170.0000" y2="176.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+        </g>
+        <g data-testid="drawing-centre-mark" cx="170.0000" cy="128.5000">
+          <line x1="162.5000" y1="128.5000" x2="167.5000" y2="128.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="168.5000" y1="128.5000" x2="171.5000" y2="128.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="172.5000" y1="128.5000" x2="177.5000" y2="128.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="170.0000" y1="121.0000" x2="170.0000" y2="126.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="170.0000" y1="127.0000" x2="170.0000" y2="130.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="170.0000" y1="131.0000" x2="170.0000" y2="136.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+        </g>
+        <g data-testid="drawing-centre-mark" cx="210.0000" cy="148.5000">
+          <line x1="192.0000" y1="148.5000" x2="207.5000" y2="148.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="208.5000" y1="148.5000" x2="211.5000" y2="148.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="212.5000" y1="148.5000" x2="228.0000" y2="148.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="210.0000" y1="130.5000" x2="210.0000" y2="146.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="210.0000" y1="147.0000" x2="210.0000" y2="150.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="210.0000" y1="151.0000" x2="210.0000" y2="166.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+        </g>
+        <g data-testid="drawing-centre-mark" cx="250.0000" cy="168.5000">
+          <line x1="242.5000" y1="168.5000" x2="247.5000" y2="168.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="248.5000" y1="168.5000" x2="251.5000" y2="168.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="252.5000" y1="168.5000" x2="257.5000" y2="168.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="250.0000" y1="161.0000" x2="250.0000" y2="166.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="250.0000" y1="167.0000" x2="250.0000" y2="170.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="250.0000" y1="171.0000" x2="250.0000" y2="176.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+        </g>
+        <g data-testid="drawing-centre-mark" cx="250.0000" cy="128.5000">
+          <line x1="242.5000" y1="128.5000" x2="247.5000" y2="128.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="248.5000" y1="128.5000" x2="251.5000" y2="128.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="252.5000" y1="128.5000" x2="257.5000" y2="128.5000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="250.0000" y1="121.0000" x2="250.0000" y2="126.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="250.0000" y1="127.0000" x2="250.0000" y2="130.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+          <line x1="250.0000" y1="131.0000" x2="250.0000" y2="136.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="butt"/>
+        </g>
+      </g>
+      <g data-testid="drawing-section-line" data-label="A">
+        <line x1="163.5000" y1="148.5000" x2="172.5000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="174.0000" y1="148.5000" x2="174.6000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="176.1000" y1="148.5000" x2="185.1000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="186.6000" y1="148.5000" x2="187.2000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="188.7000" y1="148.5000" x2="197.7000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="199.2000" y1="148.5000" x2="199.8000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="201.3000" y1="148.5000" x2="210.3000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="211.8000" y1="148.5000" x2="212.4000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="213.9000" y1="148.5000" x2="222.9000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="224.4000" y1="148.5000" x2="225.0000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="226.5000" y1="148.5000" x2="235.5000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="237.0000" y1="148.5000" x2="237.6000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="239.1000" y1="148.5000" x2="248.1000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="249.6000" y1="148.5000" x2="250.2000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="251.7000" y1="148.5000" x2="256.5000" y2="148.5000" stroke="#1B222B" stroke-width="0.2500" stroke-linecap="butt"/>
+        <line x1="159.0000" y1="148.5000" x2="159.0000" y2="144.5000" stroke="#1B222B" stroke-width="0.3000" stroke-linecap="butt"/>
+        <line x1="261.0000" y1="148.5000" x2="261.0000" y2="144.5000" stroke="#1B222B" stroke-width="0.3000" stroke-linecap="butt"/>
+        <line x1="156.0000" y1="148.5000" x2="162.0000" y2="148.5000" stroke="#1B222B" stroke-width="0.7000" stroke-linecap="butt"/>
+        <line x1="264.0000" y1="148.5000" x2="258.0000" y2="148.5000" stroke="#1B222B" stroke-width="0.7000" stroke-linecap="butt"/>
+        <polygon points="159.0000,140.5000 160.1000,144.5000 157.9000,144.5000" fill="#1B222B"/>
+        <polygon points="261.0000,140.5000 262.1000,144.5000 259.9000,144.5000" fill="#1B222B"/>
+        <text x="159.0000" y="136.9000" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="5.0000">A</text>
+        <text x="261.0000" y="136.9000" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="5.0000">A</text>
+      </g>
+      <text data-testid="drawing-view-label" x="210.0000" y="186.5000" text-anchor="middle" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4" letter-spacing="0.6">TOP</text>
+    </g>
+    <g data-testid="drawing-view" data-view="section" data-view-error="false">
+      <g data-testid="drawing-hatch">
+        <line x1="382.8097" y1="153.0000" x2="384.0000" y2="154.1903" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="379.2742" y1="153.0000" x2="384.0000" y2="157.7258" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="375.7386" y1="153.0000" x2="383.7386" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="372.2031" y1="153.0000" x2="380.2031" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="368.6676" y1="153.0000" x2="376.6676" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="348.1320" y1="136.0000" x2="349.0000" y2="136.8680" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="365.1320" y1="153.0000" x2="373.1320" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="344.5965" y1="136.0000" x2="349.0000" y2="140.4035" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="361.5965" y1="153.0000" x2="369.5965" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="341.0610" y1="136.0000" x2="349.0000" y2="143.9390" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="358.0610" y1="153.0000" x2="366.0610" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="341.0000" y1="139.4746" x2="349.0000" y2="147.4746" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="354.5254" y1="153.0000" x2="362.5254" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="341.0000" y1="143.0101" x2="349.0000" y2="151.0101" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="350.9899" y1="153.0000" x2="358.9899" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="341.0000" y1="146.5456" x2="355.4544" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="326.9188" y1="136.0000" x2="327.0000" y2="136.0812" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="341.0000" y1="150.0812" x2="351.9188" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="323.3833" y1="136.0000" x2="327.0000" y2="139.6167" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="341.0000" y1="153.6167" x2="348.3833" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="319.8478" y1="136.0000" x2="327.0000" y2="143.1522" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="341.0000" y1="157.1522" x2="344.8478" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="319.0000" y1="138.6878" x2="327.0000" y2="146.6878" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="341.0000" y1="160.6878" x2="341.3122" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="319.0000" y1="142.2233" x2="327.0000" y2="150.2233" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="319.0000" y1="145.7588" x2="327.0000" y2="153.7588" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="319.0000" y1="149.2944" x2="327.0000" y2="157.2944" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="319.0000" y1="152.8299" x2="327.0000" y2="160.8299" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="315.6346" y1="153.0000" x2="323.6346" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="312.0990" y1="153.0000" x2="320.0990" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="308.5635" y1="153.0000" x2="316.5635" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="305.0280" y1="153.0000" x2="313.0280" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="301.4924" y1="153.0000" x2="309.4924" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="297.9569" y1="153.0000" x2="305.9569" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="294.4214" y1="153.0000" x2="302.4214" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="290.8858" y1="153.0000" x2="298.8858" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="287.3503" y1="153.0000" x2="295.3503" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="284.0000" y1="153.1852" x2="291.8148" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="284.0000" y1="156.7208" x2="288.2792" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="284.0000" y1="160.2563" x2="284.7437" y2="161.0000" stroke="#7A8695" stroke-width="0.2500" stroke-linecap="round"/>
+      </g>
+      <rect x="268.6650" y="154.7500" width="3.9700" height="4.5000" fill="#FFFFFF" transform="rotate(-90.0000 270.6500 157.0000)"/>
+      <rect x="394.2800" y="146.2500" width="6.1400" height="4.5000" fill="#FFFFFF" transform="rotate(-90.0000 397.3500 148.5000)"/>
+      <rect x="329.8450" y="120.4000" width="8.3100" height="4.5000" fill="#FFFFFF" transform="rotate(0.0000 334.0000 122.6500)"/>
+      <rect x="329.8450" y="172.1000" width="8.3100" height="4.5000" fill="#FFFFFF" transform="rotate(0.0000 334.0000 174.3500)"/>
+      <line x1="284.0000" y1="161.0000" x2="284.0000" y2="153.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="284.0000" y1="161.0000" x2="327.0000" y2="161.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="284.0000" y1="153.0000" x2="319.0000" y2="153.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="319.0000" y1="153.0000" x2="319.0000" y2="136.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="319.0000" y1="136.0000" x2="327.0000" y2="136.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="327.0000" y1="161.0000" x2="327.0000" y2="136.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="341.0000" y1="161.0000" x2="341.0000" y2="136.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="341.0000" y1="161.0000" x2="384.0000" y2="161.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="341.0000" y1="136.0000" x2="349.0000" y2="136.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="349.0000" y1="153.0000" x2="349.0000" y2="136.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="349.0000" y1="153.0000" x2="384.0000" y2="153.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="384.0000" y1="161.0000" x2="384.0000" y2="153.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <polyline points="341.0000,161.0000 340.9232,161.0000 340.8464,161.0000 340.6627,161.0000 340.4362,161.0000 340.1504,161.0000 339.7856,161.0000 339.4035,161.0000 338.9186,161.0000 338.4337,161.0000 337.8667,161.0000 337.2860,161.0000 336.6673,161.0000 336.0200,161.0000 335.3629,161.0000 334.6815,161.0000 334.0000,161.0000 333.3185,161.0000 332.6371,161.0000 331.9800,161.0000 331.3327,161.0000 330.7140,161.0000 330.1333,161.0000 329.5663,161.0000 329.0814,161.0000 328.5965,161.0000 328.2144,161.0000 327.8496,161.0000 327.5638,161.0000 327.3373,161.0000 327.1536,161.0000 327.0768,161.0000 327.0000,161.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <polyline points="327.0000,136.0000 327.0768,136.0000 327.1536,136.0000 327.3373,136.0000 327.5638,136.0000 327.8496,136.0000 328.2144,136.0000 328.5965,136.0000 329.0814,136.0000 329.5663,136.0000 330.1333,136.0000 330.7140,136.0000 331.3327,136.0000 331.9800,136.0000 332.6371,136.0000 333.3185,136.0000 334.0000,136.0000 334.6815,136.0000 335.3629,136.0000 336.0200,136.0000 336.6673,136.0000 337.2860,136.0000 337.8667,136.0000 338.4337,136.0000 338.9186,136.0000 339.4035,136.0000 339.7856,136.0000 340.1504,136.0000 340.4362,136.0000 340.6627,136.0000 340.8464,136.0000 340.9232,136.0000 341.0000,136.0000" stroke="#1B222B" stroke-width="0.5000" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <g data-testid="drawing-dimension" data-dimension-type="linear" data-dimension-value="8" data-foreshortened="false">
+        <line x1="282.6000" y1="161.0000" x2="271.4000" y2="161.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="282.6000" y1="153.0000" x2="271.4000" y2="153.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="273.0000" y1="161.0000" x2="273.0000" y2="153.0000" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <polygon points="273.0000,161.0000 273.9000,157.6000 272.1000,157.6000" fill="#2A3542"/>
+        <polygon points="273.0000,153.0000 272.1000,156.4000 273.9000,156.4000" fill="#2A3542"/>
+        <g transform="rotate(-90.0000 270.6500 157.0000)">
+          <text data-testid="drawing-dimension-value" x="270.6500" y="157.0000" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">8</text>
+        </g>
+      </g>
+      <g data-testid="drawing-dimension" data-dimension-type="linear" data-dimension-value="25" data-foreshortened="false">
+        <line x1="328.4000" y1="161.0000" x2="396.6000" y2="161.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="328.4000" y1="136.0000" x2="396.6000" y2="136.0000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="395.0000" y1="161.0000" x2="395.0000" y2="136.0000" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <polygon points="395.0000,161.0000 395.9000,157.6000 394.1000,157.6000" fill="#2A3542"/>
+        <polygon points="395.0000,136.0000 394.1000,139.4000 395.9000,139.4000" fill="#2A3542"/>
+        <g transform="rotate(-90.0000 397.3500 148.5000)">
+          <text data-testid="drawing-dimension-value" x="397.3500" y="148.5000" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">25</text>
+        </g>
+      </g>
+      <g data-testid="drawing-dimension" data-dimension-type="diameter" data-dimension-value="Ø14" data-foreshortened="false">
+        <line x1="327.0000" y1="134.6000" x2="327.0000" y2="123.4000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="341.0000" y1="134.6000" x2="341.0000" y2="123.4000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="327.0000" y1="125.0000" x2="341.0000" y2="125.0000" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <polygon points="327.0000,125.0000 330.4000,125.9000 330.4000,124.1000" fill="#2A3542"/>
+        <polygon points="341.0000,125.0000 337.6000,124.1000 337.6000,125.9000" fill="#2A3542"/>
+        <g transform="rotate(0.0000 334.0000 122.6500)">
+          <text data-testid="drawing-dimension-value" x="334.0000" y="122.6500" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">Ø14</text>
+        </g>
+      </g>
+      <g data-testid="drawing-dimension" data-dimension-type="diameter" data-dimension-value="Ø30" data-foreshortened="false">
+        <line x1="319.0000" y1="154.4000" x2="319.0000" y2="173.6000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="349.0000" y1="154.4000" x2="349.0000" y2="173.6000" stroke="#2A3542" stroke-width="0.2500" stroke-linecap="round"/>
+        <line x1="319.0000" y1="172.0000" x2="349.0000" y2="172.0000" stroke="#2A3542" stroke-width="0.3000" stroke-linecap="round"/>
+        <polygon points="319.0000,172.0000 322.4000,172.9000 322.4000,171.1000" fill="#2A3542"/>
+        <polygon points="349.0000,172.0000 345.6000,171.1000 345.6000,172.9000" fill="#2A3542"/>
+        <g transform="rotate(0.0000 334.0000 174.3500)">
+          <text data-testid="drawing-dimension-value" x="334.0000" y="174.3500" text-anchor="middle" dominant-baseline="central" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.5000" letter-spacing="0.1">Ø30</text>
+        </g>
+      </g>
+      <text data-testid="drawing-view-label" x="334.0000" y="169.0000" text-anchor="middle" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4" letter-spacing="0.6">SECTION A-A</text>
+    </g>
+    <g data-testid="drawing-title-block">
+      <rect x="314.0000" y="253.0000" width="96.0000" height="34.0000" fill="none" stroke="#1B222B" stroke-width="0.7000"/>
+      <line x1="371.6000" y1="253.0000" x2="371.6000" y2="287.0000" stroke="#1B222B" stroke-width="0.3500"/>
+      <line x1="371.6000" y1="270.0000" x2="410.0000" y2="270.0000" stroke="#1B222B" stroke-width="0.3500"/>
+      <text x="318.0000" y="261.0000" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="2.3" letter-spacing="0.5">TITLE</text>
+      <text data-testid="title-block-name" x="318.0000" y="271.0000" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4">Sectioned bracket</text>
+      <text x="318.0000" y="283.0000" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="2.3" letter-spacing="0.5">LOFT · PART DRAWING</text>
+      <text x="375.6000" y="261.0000" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="2.3" letter-spacing="0.5">SCALE</text>
+      <text data-testid="title-block-scale" x="375.6000" y="267.0000" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4">1:1</text>
+      <text x="375.6000" y="278.0000" fill="#48525E" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="2.3" letter-spacing="0.5">SIZE</text>
+      <text x="375.6000" y="283.0000" fill="#1B222B" font-family="&quot;Fragment Mono&quot;, ui-monospace, monospace" font-size="3.4">A3</text>
+    </g>
+</svg>

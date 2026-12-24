@@ -614,8 +614,8 @@ def place_sheet(
             sheet_w,
             sheet_h,
             section_result,
-            [],
-            [],
+            dims_by_view.get(SECTION_PROJECTION, []),
+            list(svg_rect_by_proj.values()),
             pinned_at.get(SECTION_PROJECTION),
         )
         if section_result is not None and section_result.error is None:
