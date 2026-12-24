@@ -1015,3 +1015,5 @@ One line each. The founder triages weekly; most are closed without work.
 - SEARCH-DRAWING: the `/` command search works in the part, sketch and assembly workspaces but not on the drawing page yet.
 - ASM-MANY-COPIES: an assembly of 490 copies still draws every component, ground shadow and edge set one by one; instancing them would cut the frame further (about 1,500 draws now).
 - MIRROR-GHOST: Mirror shows no ghost of the features it will reflect; `FeatureGhosts` can draw one with a reflected placement.
+- MARK-YIELD-TOUCH: a touch move skips `updateYield` (`pickMarkLayer.tsx`), so a mark that yielded to a mouse keeps yielding to a finger until the next mouse move.
+- PATTERN-GHOST-EMPTY: a pattern previews no ghost, and says nothing, when a scoped feature has no faces left on the body or the overlay request failed (`PatternPreviewLayer.tsx`).
