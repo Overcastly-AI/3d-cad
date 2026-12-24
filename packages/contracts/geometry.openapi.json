@@ -7115,12 +7115,40 @@
         "title": "FastenerInfo",
         "type": "object"
       },
+      "FastenerMember": {
+        "description": "Marks a joint as holding one member of a bolted stack.",
+        "properties": {
+          "role": {
+            "enum": [
+              "screw",
+              "head_washer",
+              "nut_washer",
+              "nut"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "stack_id": {
+            "description": "The same for every member of one stack",
+            "format": "uuid",
+            "title": "Stack Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stack_id",
+          "role"
+        ],
+        "title": "FastenerMember",
+        "type": "object"
+      },
       "FastenerSpec": {
         "description": "One fastener of the library: a type, a size and, for a screw or bolt, a\nlength its standard lists.",
         "properties": {
           "kind": {
             "enum": [
               "socket_head_cap_screw",
+              "countersunk_screw",
               "hex_bolt",
               "hex_nut",
               "plain_washer"
@@ -7137,7 +7165,7 @@
                 "type": "null"
               }
             ],
-            "description": "Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.",
+            "description": "Nominal length under the head (mm), or of the whole screw when its head is countersunk: one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.",
             "title": "Length Mm"
           },
           "size": {
@@ -9074,6 +9102,17 @@
           "b": {
             "$ref": "#/components/schemas/JointOrigin",
             "description": "Frame on the second (moving) instance"
+          },
+          "fastener": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FastenerMember"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the joint seats a member of a bolted stack (FASTENER-STACKS): which stack, and what it is there. Omitted on every other joint. It has no part in the solve."
           },
           "limits": {
             "anyOf": [

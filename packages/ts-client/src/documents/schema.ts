@@ -159,9 +159,33 @@ export interface paths {
         put?: never;
         /**
          * Insert Fasteners
-         * @description Put one fastener in each hole, seated on the face around its rim.
+         * @description Put a fastener, or a stack of them, in each hole, seated on its faces.
          */
         post: operations["insert_fasteners_api_v1_assemblies__assembly_id__fasteners_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit Fasteners
+         * @description Change the size, length, type, washers or nut of placed fasteners.
+         */
+        patch: operations["edit_fasteners_api_v1_assemblies__assembly_id__fasteners_patch"];
+        trace?: never;
+    };
+    "/api/v1/assemblies/{assembly_id}/fasteners/edit-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Fastener Edit
+         * @description The assembly as :func:`edit_fasteners` would leave it; nothing is kept.
+         */
+        post: operations["preview_fastener_edit_api_v1_assemblies__assembly_id__fasteners_edit_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5337,14 +5361,84 @@ export interface components {
             types: components["schemas"]["FastenerTypeInfo"][];
         };
         /**
+         * FastenerEdit
+         * @description ``PATCH /api/v1/assemblies/{id}/fasteners``: what every target becomes.
+         *
+         *     ``POST .../fasteners/edit-preview`` takes the same body and stores nothing.
+         */
+        FastenerEdit: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard on the assembly's doc_version
+             */
+            expected_version: number;
+            fastener: components["schemas"]["FastenerSpec"];
+            /** @description The washers and nut each target has after the edit. Null leaves the fastener alone in its hole. */
+            stack?: components["schemas"]["FastenerStack"] | null;
+            /** Targets */
+            targets: components["schemas"]["FastenerEditTarget"][];
+        };
+        /**
+         * FastenerEditPreview
+         * @description The assembly as the edit would leave it, ready to evaluate. Not stored.
+         */
+        FastenerEditPreview: {
+            /**
+             * Instance Ids
+             * @description Every changed or added instance, target by target. Added ones have ids of this preview only.
+             */
+            instance_ids: string[];
+            request: components["schemas"]["EvaluateAssemblyRequest"];
+        };
+        /** FastenerEditResponse */
+        FastenerEditResponse: {
+            graph: components["schemas"]["AssemblyGraphResponse"];
+            /**
+             * Instance Ids
+             * @description Every changed or added instance, target by target
+             */
+            instance_ids: string[];
+        };
+        /**
+         * FastenerEditTarget
+         * @description One placed fastener to change.
+         */
+        FastenerEditTarget: {
+            /** @description The rim (`circle_centre`) where the hole comes out: needed when the edit gives a nut to a stack that has none. */
+            far?: components["schemas"]["JointOrigin"] | null;
+            /**
+             * Instance Id
+             * Format: uuid
+             * @description The screw of the stack, or the fastener on its own
+             */
+            instance_id: string;
+            /** @description Seat the head side on this rim instead of the one it is on. */
+            origin?: components["schemas"]["JointOrigin"] | null;
+        };
+        /**
          * FastenerHole
          * @description One hole to put a fastener in.
          */
         FastenerHole: {
+            /**
+             * Every Hole
+             * @description Repeat what goes in this hole at every hole like it on the same face, as one hole-driven pattern of the whole stack.
+             * @default false
+             */
+            every_hole: boolean;
+            /** @description Where the hole comes out: the rim (`circle_centre`) on the far face of the last part it goes through, which the stack's nut (and its washer) seats on. Required when the stack has a nut. */
+            far?: components["schemas"]["JointOrigin"] | null;
             /** @description The hole's rim (`circle_centre`): the fastener seats on the face around it, its head on the side that face looks to. `flip` puts the head on the other side. */
             origin: components["schemas"]["JointOrigin"];
             /** @description Where the preview solved the fastener, so it does not jump; the joint decides in any case. */
             placement?: components["schemas"]["Placement"] | null;
+            /**
+             * Stack Placements
+             * @description As `placement`, for the washers and nut of the stack.
+             */
+            stack_placements?: {
+                [key: string]: components["schemas"]["Placement"];
+            };
         };
         /**
          * FastenerHoleSizes
@@ -5405,6 +5499,11 @@ export interface components {
          */
         FastenerInsert: {
             /**
+             * Driven Counts
+             * @description How many holes each `every_hole` pattern fills, in hole order, as geometry counted them. Set by the gateway; a client's value is replaced.
+             */
+            driven_counts?: number[];
+            /**
              * Expected Version
              * @description Optimistic-concurrency guard on the assembly's doc_version
              */
@@ -5412,13 +5511,15 @@ export interface components {
             fastener: components["schemas"]["FastenerSpec"];
             /** Holes */
             holes: components["schemas"]["FastenerHole"][];
+            /** @description What goes under the head and on the far side with `fastener`, in its size. Null inserts `fastener` alone. */
+            stack?: components["schemas"]["FastenerStack"] | null;
         };
         /** FastenerInsertResponse */
         FastenerInsertResponse: {
             graph: components["schemas"]["AssemblyGraphResponse"];
             /**
              * Instance Ids
-             * @description The new instances, per hole
+             * @description The new instances, hole by hole: the fastener, then its head washer, nut washer and nut, those it has
              */
             instance_ids: string[];
             /**
@@ -5429,9 +5530,26 @@ export interface components {
             /**
              * Part Id
              * Format: uuid
-             * @description The library part every hole instances
+             * @description The library part of `fastener`, which every hole instances
              */
             part_id: string;
+        };
+        /**
+         * FastenerMember
+         * @description Marks a joint as holding one member of a bolted stack.
+         */
+        FastenerMember: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "screw" | "head_washer" | "nut_washer" | "nut";
+            /**
+             * Stack Id
+             * Format: uuid
+             * @description The same for every member of one stack
+             */
+            stack_id: string;
         };
         /**
          * FastenerPreview
@@ -5452,7 +5570,7 @@ export interface components {
         FastenerSizeInfo: {
             /**
              * Height Mm
-             * @description Height above the seat: the head, the nut or the washer.
+             * @description Height above the seat: the head, the nut or the washer. 0 for a countersunk head.
              */
             height_mm: number;
             /**
@@ -5470,6 +5588,16 @@ export interface components {
              * @enum {string}
              */
             size: "m3" | "m4" | "m5" | "m6" | "m8" | "m10" | "m12";
+            /**
+             * Width Min Mm
+             * @description As `width_mm`, for the narrowest head the standard allows a countersunk screw; the same as `width_mm` for the rest.
+             */
+            width_min_mm: number;
+            /**
+             * Width Mm
+             * @description How wide a recess the head, nut or washer needs; a countersunk head's theoretical diameter.
+             */
+            width_mm: number;
         };
         /**
          * FastenerSpec
@@ -5481,10 +5609,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            kind: "socket_head_cap_screw" | "countersunk_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
             /**
              * Length Mm
-             * @description Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
+             * @description Nominal length under the head (mm), or of the whole screw when its head is countersunk: one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
              */
             length_mm?: number | null;
             /**
@@ -5492,6 +5620,30 @@ export interface components {
              * @enum {string}
              */
             size: "m3" | "m4" | "m5" | "m6" | "m8" | "m10" | "m12";
+        };
+        /**
+         * FastenerStack
+         * @description What goes with a screw or bolt, always in its size.
+         */
+        FastenerStack: {
+            /**
+             * Head Washer
+             * @description A plain washer (ISO 7089) under the head
+             * @default false
+             */
+            head_washer: boolean;
+            /**
+             * Nut
+             * @description A hex nut (ISO 4032) where the hole comes out
+             * @default false
+             */
+            nut: boolean;
+            /**
+             * Nut Washer
+             * @description A plain washer (ISO 7089) under the nut
+             * @default false
+             */
+            nut_washer: boolean;
         };
         /**
          * FastenerThread
@@ -5533,10 +5685,15 @@ export interface components {
         /** FastenerTypeInfo */
         FastenerTypeInfo: {
             /**
+             * Countersunk Angle Deg
+             * @description The cone of a head that sits in a countersink, whose length includes it; null for a head that bears on a flat face.
+             */
+            countersunk_angle_deg: number | null;
+            /**
              * Kind
              * @enum {string}
              */
-            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            kind: "socket_head_cap_screw" | "countersunk_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
             /** Sizes */
             sizes: components["schemas"]["FastenerSizeInfo"][];
             /** Standard */
@@ -7301,6 +7458,8 @@ export interface components {
             angle_deg: number;
             /** @description Frame on the second (moving) instance */
             b: components["schemas"]["JointOrigin"];
+            /** @description Set when the joint seats a member of a bolted stack (FASTENER-STACKS): which stack, and what it is there. Omitted on every other joint. It has no part in the solve. */
+            fastener?: components["schemas"]["FastenerMember"] | null;
             /** @description Optional travel limits; null = unlimited */
             limits?: components["schemas"]["JointLimits"] | null;
             /**
@@ -13545,6 +13704,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FastenerInsertResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_fasteners_api_v1_assemblies__assembly_id__fasteners_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FastenerEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FastenerEditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_fastener_edit_api_v1_assemblies__assembly_id__fasteners_edit_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FastenerEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FastenerEditPreview"];
                 };
             };
             /** @description Validation Error */

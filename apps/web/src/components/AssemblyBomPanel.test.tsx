@@ -104,3 +104,18 @@ describe("AssemblyBomPanel", () => {
     expect(screen.getByTestId("bom-total").textContent).toBe("5");
   });
 });
+
+it("says which screws are too short, and how to put it right", () => {
+  render(
+    <AssemblyBomPanel
+      bom={BOM}
+      loading={false}
+      error={null}
+      shortDocumentIds={new Map([["frame", 0.4]])}
+    />,
+  );
+  expect(screen.getAllByTestId("bom-short")).toHaveLength(1);
+  expect(screen.getByTestId("bom-short")).toHaveTextContent(
+    "Too short: it ends 0.4 mm before the nut's outer face. Click Edit in the component list and set Length to From the parts.",
+  );
+});

@@ -39,6 +39,9 @@ from loft_wire.component_patterns import (
     PatternResponse,
 )
 from loft_wire.drawings import DrawingBomLine, DrawingBomResponse
+from loft_wire.fastener_insert import FastenerPreview
+from loft_wire.fasteners import FastenerSpec, seat_origin
+from loft_wire.joints import JointMate
 from py_kit.db import async_dsn
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -365,3 +368,47 @@ def test_an_unresolvable_count_leaves_the_bom_honest(db_url: str) -> None:
     assert bom.status_code == 200, bom.text
     assert bom.json()["unresolved_patterns"] == [str(HOLES)]
     assert bom.json()["total_instances"] == 1
+
+
+def test_a_stack_on_every_hole_is_counted_by_geometry(db_url: str) -> None:
+    """FASTENER-STACKS: the holes to fill are counted with the screw seated in
+    the picked one, and a count the client sent is not believed."""
+    docs: list[httpx.Request] = []
+    geo: list[httpx.Request] = []
+    screw = {"kind": "socket_head_cap_screw", "size": "m6", "length_mm": 20.0}
+    documents = _documents(docs)
+
+    def with_library(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/fasteners/preview":
+            spec = FastenerSpec.model_validate(screw)
+            preview = FastenerPreview(
+                designation="ISO 4762 M6 x 20",
+                instance=EvaluatedInstance(
+                    instance_id=SCREW, part_key="preview", features=[]
+                ),
+                seat=seat_origin(spec, SCREW),
+            )
+            return httpx.Response(200, content=preview.model_dump_json())
+        if request.url.path.endswith("/fasteners"):
+            docs.append(request)
+            return httpx.Response(422, json={"error": {"code": "seen", "message": ""}})
+        return documents(request)
+
+    rim = {**_hole_pattern()["seed_hole"], "kind": "circle_centre"}
+    with _client(db_url, with_library, _geometry(geo, 6)) as client:
+        client.post(
+            f"/api/v1/assemblies/{ASSEMBLY}/fasteners",
+            json={
+                "expected_version": 3,
+                "fastener": screw,
+                "holes": [{"origin": rim, "every_hole": True}, {"origin": rim}],
+                "driven_counts": [99, 99],
+            },
+            headers=_bearer(client),
+        )
+    probe = EvaluateAssemblyRequest.model_validate_json(geo[0].content)
+    seated = probe.instances[-1].instance_id
+    assert probe.patterns[-1].pattern.seed_instance_ids == [seated]
+    assert isinstance(joint := probe.mates[-1].mate, JointMate)
+    assert (joint.a.instance_id, joint.b.instance_id) == (RAIL, seated)
+    assert json.loads(docs[-1].content)["driven_counts"] == [6]

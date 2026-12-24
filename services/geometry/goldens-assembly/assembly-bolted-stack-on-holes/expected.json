@@ -1,0 +1,340 @@
+{
+  "description": "BOLTED STACK GOLDEN (FASTENER-STACKS, RESEARCH §38). Two 80 x 50 plates meet at z = 0, the base 12 thick below and the cover 8 above, with four Ø6.6 holes at (12|68, 12|38). An ISO 4762 M6 x 30 with an ISO 7089 washer under its head, and an ISO 7089 washer and ISO 4032 nut on the far side, is jointed at (12, 12): the head side to the cover's top rim, the nut side to the base's bottom rim, each member standing off by the washer under it. One hole-driven pattern repeats all four at the other three holes.",
+  "derivation": [
+    "Expectations are HAND-DERIVED, not recorded pipeline output; the script used the closed forms below.",
+    "Heights: washer seat on the cover's top, z 8; screw seat on the washer, 8 + 1.6 = 9.6; nut washer seat on the base's underside, z -12; nut seat 1.6 below it, -13.6. The far-side parts are turned over (their +Z looks down): a half turn about X, since both circles' seams are on +X.",
+    "Copies: the holes sorted by centre are (12, 12), (12, 38), (68, 12), (68, 38); the seeds fill the first, so copies 1, 2, 3 are pure translations to the others. Copy ids are uuid5(pattern id, '<seed id>/<k>').",
+    "Thread past the nut: 30 - 1.6 - 20 - 1.6 - 5.2 = 1.6, over one 1 mm pitch: the screw ends at z 9.6 - 30 = -20.4 and the nut at -18.8.",
+    "Plates: A = 4000 - 4 pi 3.3^2; volume 20 A; area 4 A + 260 x 20 + 4 pi 6.6 x 20. Screw: pi/4 (36 x 30 + 100 x 6) - (sqrt(3)/2) 25 x 3, as fastener-iso4762-m6x20 with L 30. Washer: the hand-derived values of fastener-iso7089-m6. Nut: a hexagon 10 across flats and 5.2 high, bored 4.917, WITHOUT the turned corners of fastener-iso4032-m6: they are hyperbolas that drift 2.3e-6 through STEP (that golden's note) and this one is about placement, so the tight bound is kept.",
+    "centroid z = [8 A x 4 + 12 A x (-6) + 4 (Vs (9.6 + zs) + Vw (8.8 - 12.8) + Vn (-13.6 - zn))] / V; x = 40, y = 25 by symmetry.",
+    "Box: z from the screw's end, -20.4, to its head's top, 9.6 + 6 = 15.6. Topology: plates 10 faces and 24 edges each; four each of screw (12, 24), nut (9, 21) and two washers."
+  ],
+  "tolerance": 1e-7,
+  "tolerance_rationale": "The standing 1e-7 kernel bound; every body is planes and cylinders and every pose a translation or a half turn.",
+  "status": "well_constrained",
+  "remaining_dof": 0,
+  "pattern_counts": [
+    {
+      "pattern_id": "00000000-0000-0000-0000-0000000000f1",
+      "count": 4
+    }
+  ],
+  "distinct_mesh_count": 5,
+  "instances": [
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e1",
+      "placement": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e2",
+      "placement": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e3",
+      "placement": {
+        "position": {
+          "x": 12.0,
+          "y": 12.0,
+          "z": 9.6
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e4",
+      "placement": {
+        "position": {
+          "x": 12.0,
+          "y": 12.0,
+          "z": 8.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e5",
+      "placement": {
+        "position": {
+          "x": 12.0,
+          "y": 12.0,
+          "z": -12.0
+        },
+        "orientation": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e6",
+      "placement": {
+        "position": {
+          "x": 12.0,
+          "y": 12.0,
+          "z": -13.6
+        },
+        "orientation": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      }
+    },
+    {
+      "instance_id": "3d6eb282-8a08-5542-94d0-a9ecae1452d7",
+      "placement": {
+        "position": {
+          "x": 12.0,
+          "y": 38.0,
+          "z": 9.6
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "14c9aa9b-7da2-565b-bc8f-b87100ab75c3",
+      "placement": {
+        "position": {
+          "x": 68.0,
+          "y": 12.0,
+          "z": 9.6
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "3067a09a-e860-5674-9b52-f360e588e5e8",
+      "placement": {
+        "position": {
+          "x": 68.0,
+          "y": 38.0,
+          "z": 9.6
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "9775212b-d4fc-5b26-ab6a-cce7ac9eeb04",
+      "placement": {
+        "position": {
+          "x": 12.0,
+          "y": 38.0,
+          "z": 8.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "ad47ae55-ed1b-53f8-ae5d-b0aac07b8227",
+      "placement": {
+        "position": {
+          "x": 68.0,
+          "y": 12.0,
+          "z": 8.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "cfcfefff-ecef-5cfc-be81-03a49ed844ac",
+      "placement": {
+        "position": {
+          "x": 68.0,
+          "y": 38.0,
+          "z": 8.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "d4cdaa0b-8ee1-58d7-90dc-9e4081ec5b5b",
+      "placement": {
+        "position": {
+          "x": 12.0,
+          "y": 38.0,
+          "z": -12.0
+        },
+        "orientation": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      }
+    },
+    {
+      "instance_id": "fb80bba5-641a-524f-8ead-701f20e2153f",
+      "placement": {
+        "position": {
+          "x": 68.0,
+          "y": 12.0,
+          "z": -12.0
+        },
+        "orientation": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      }
+    },
+    {
+      "instance_id": "a37f8ede-3a2e-5435-a184-ec7c6af61b0a",
+      "placement": {
+        "position": {
+          "x": 68.0,
+          "y": 38.0,
+          "z": -12.0
+        },
+        "orientation": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      }
+    },
+    {
+      "instance_id": "cb5d8743-965b-5000-9288-ff4a18dbfeee",
+      "placement": {
+        "position": {
+          "x": 12.0,
+          "y": 38.0,
+          "z": -13.6
+        },
+        "orientation": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      }
+    },
+    {
+      "instance_id": "9051dc3d-b57e-58e7-b75d-146f25c61023",
+      "placement": {
+        "position": {
+          "x": 68.0,
+          "y": 12.0,
+          "z": -13.6
+        },
+        "orientation": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      }
+    },
+    {
+      "instance_id": "9efde08b-1914-5ba9-b2c3-d26ddfd4bdac",
+      "placement": {
+        "position": {
+          "x": 68.0,
+          "y": 38.0,
+          "z": -13.6
+        },
+        "orientation": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 0.0
+        }
+      }
+    }
+  ],
+  "probes": [],
+  "properties": {
+    "volume": 84723.3559477235,
+    "surface_area": 29780.957697737664,
+    "centroid": {
+      "x": 40.0,
+      "y": 25.0,
+      "z": -2.096419302743632
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": -20.4
+      },
+      "max": {
+        "x": 80.0,
+        "y": 50.0,
+        "z": 15.6
+      }
+    }
+  },
+  "topology": {
+    "faces": 136,
+    "edges": 276,
+    "shells": 18
+  }
+}

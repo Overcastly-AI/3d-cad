@@ -27,12 +27,15 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from loft_wire.fastener_member import FastenerMember
+from loft_wire.feature_envelope import drop_schema_default
 from loft_wire.geometry import Vec3
 from loft_wire.signatures import (
     CylindricalFaceSignature,
     EdgeSignature,
     PlanarFaceSignature,
 )
+from loft_wire.twist import is_none
 
 #: Where on the picked geometry a joint origin sits.
 JointOriginKind = Literal["face_centre", "circle_centre", "edge_point", "cylinder_axis"]
@@ -238,6 +241,14 @@ class JointMate(BaseModel):
     value: JointValue = Field(
         default_factory=JointValue,
         description="Current position along the free axes (the persisted truth)",
+    )
+    fastener: FastenerMember | None = Field(
+        default=None,
+        exclude_if=is_none,
+        json_schema_extra=drop_schema_default,
+        description="Set when the joint seats a member of a bolted stack "
+        "(FASTENER-STACKS): which stack, and what it is there. Omitted on every "
+        "other joint. It has no part in the solve.",
     )
 
     @model_validator(mode="after")

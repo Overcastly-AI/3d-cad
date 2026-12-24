@@ -29,7 +29,6 @@ import {
 } from "../api/assemblies";
 import type { ExportFormat } from "../api/exportPart";
 import { fetchAssemblyBom } from "../api/bom";
-import { MeshNotFoundError, fetchBodyMesh } from "../api/mesh";
 import type { FeatureTreeResponse } from "../api/parts";
 import { AddInstancePanel } from "../components/AddInstancePanel";
 import { AssemblyCommandBand } from "../components/AssemblyCommandBand";
@@ -63,6 +62,8 @@ import {
   type MateTool,
   useMateAuthoringStore,
 } from "../assembly/mateStore";
+import { useShortScrews } from "../assembly/fastenerReach";
+import { useAssemblyMeshes } from "../assembly/useAssemblyMeshes";
 import { useFastenerPickStore } from "../assembly/fastenerStore";
 import { usePatternPickStore } from "../assembly/patternStore";
 import {
@@ -96,7 +97,7 @@ import {
 import { copyBlocker, useCopyComponent } from "../assembly/useCopyComponent";
 import { useAssemblyUnit } from "../assembly/useAssemblyUnit";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
-import { useFastenerInsert } from "../assembly/useFastenerInsert";
+import { useFasteners } from "../assembly/useFasteners";
 import { useInterference } from "../assembly/useInterference";
 import { useMirrors } from "../assembly/useMirrors";
 import { usePatterns } from "../assembly/usePatterns";
@@ -280,48 +281,7 @@ export function AssemblyPage() {
         ? undefined
         : "No body";
 
-  // Fetch each UNIQUE solved mesh once (dedup by content address); shared
-  // instances reuse the one fetch. Keyed on the sorted id set so it only
-  // refetches when the mesh set actually changes.
-  const meshIds = useMemo(() => {
-    const set = new Set<string>();
-    for (const inst of evaluation?.instances ?? []) {
-      if (inst.part_mesh_glb_id) set.add(inst.part_mesh_glb_id);
-    }
-    return [...set].sort();
-  }, [evaluation]);
-  const meshKey = meshIds.join("|");
-
-  const meshesQuery = useQuery({
-    queryKey: ["assembly-meshes", meshKey],
-    enabled: meshIds.length > 0,
-    queryFn: async () => {
-      const entries = await Promise.all(
-        meshIds.map(async (id) => [id, await fetchBodyMesh(id)] as const),
-      );
-      return new Map<string, ArrayBuffer>(entries);
-    },
-    staleTime: Infinity,
-    retry: (count, error) => !(error instanceof MeshNotFoundError) && count < 2,
-  });
-
-  // A mesh evicted from the store (§7.8) → regenerate by re-evaluating, then
-  // refetch. Guarded per mesh-set so an unservable mesh surfaces, never loops.
-  const regeneratedFor = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    if (!(meshesQuery.error instanceof MeshNotFoundError)) return;
-    if (regeneratedFor.current.has(meshKey)) return;
-    regeneratedFor.current.add(meshKey);
-    void queryClient.invalidateQueries({
-      queryKey: ["assembly-eval", assemblyId],
-    });
-    void queryClient.invalidateQueries({ queryKey: ["assembly-meshes"] });
-  }, [meshesQuery.error, meshKey, assemblyId, queryClient]);
-
-  const meshes = useMemo(
-    () => meshesQuery.data ?? new Map<string, ArrayBuffer>(),
-    [meshesQuery.data],
-  );
+  const meshes = useAssemblyMeshes(assemblyId, evaluation);
   const { byMeshId } = useInstanceGeometries(meshes);
 
   // ---------------------------------------------------------------------
@@ -492,7 +452,7 @@ export function AssemblyPage() {
   // face/axis mate tool is armed; mapped to each instance sharing that part.
   // Every mate but lock picks part geometry (faces for coincident / distance /
   // angle, axes for concentric), so all of them want the overlay fetched.
-  const fastening = useFastenerPickStore((s) => s.active);
+  const fastening = useFastenerPickStore((s) => s.active || s.editing !== null);
   const overlayActive =
     (tool !== null && tool !== "lock") || patternPicking || fastening;
   // Each part's overlay settles on its own: a part that failed to build has
@@ -696,30 +656,31 @@ export function AssemblyPage() {
   const patterns = usePatterns({
     ...copyTools,
     patterns: graph?.patterns ?? [],
+    mates,
     evaluateRequest,
     worldKey: `${docVersion}|${partStamp}|${subs.stamp}`,
     byMeshId,
   });
   const { replacedPatternId } = patterns;
-  const drawnInstances = useMemo(
-    () => withoutPattern(sceneInstances, replacedPatternId),
-    [sceneInstances, replacedPatternId],
-  );
   const mirrors = useMirrors({ ...copyTools, mirrors: graph?.mirrors ?? [] });
-  // Insert fastener (FASTENER-LIBRARY): the dialog, its preview, its write.
+  // Insert fastener (FASTENER-LIBRARY) and change one in place.
   const cancelMove = move.cancel;
-  const fasteners = useFastenerInsert({
+  const fasteners = useFasteners({
     assemblyId,
     docVersion,
     instances,
+    mates,
     sceneInstances,
-    overlaysByInstance,
+    overlays: pickOverlays,
     partTrees,
     nested,
     evaluateRequest,
     nameOf: copyTools.nameOf,
     refreshGraph,
   });
+  const drawnInstances = fasteners.withoutReplaced(
+    withoutPattern(sceneInstances, replacedPatternId),
+  );
   const canUndo = graph?.can_undo ?? false;
   const canRedo = graph?.can_redo ?? false;
   /** Any graph mutation in flight — history must never race its version. */
@@ -910,7 +871,7 @@ export function AssemblyPage() {
     { name: "add", open: addOpen, cancel: () => setAddOpen(false) },
     patterns.command,
     mirrors.command,
-    fasteners.command,
+    ...fasteners.commands,
   ]);
 
   // Keyboard-first: A opens the picker; I runs the clash check; F/N/K arm the
@@ -1070,6 +1031,9 @@ export function AssemblyPage() {
         toggleGrounded: () => void handleToggleGrounded(instance),
         remove: () => void handleDeleteInstance(instance),
         editInPlace: () => editInPlace(instance.ref_document_id, instance.id),
+        ...(fasteners.editable(instance)
+          ? { editFastener: () => fasteners.openEdit(instance) }
+          : {}),
       },
     );
 
@@ -1114,6 +1078,13 @@ export function AssemblyPage() {
     drawing,
     evaluation,
   });
+  const short = useShortScrews(
+    mates,
+    instances,
+    evaluation?.instances,
+    partTrees,
+    solve,
+  );
   useReleaseWhenSolved(move, docVersion, !solve.stale);
   // A solve that dropped or could not satisfy a mate still places every part
   // it can, so the file is writable but misplaced: "Partial", named, `-partial`
@@ -1393,11 +1364,7 @@ export function AssemblyPage() {
                 : {})}
             />
             <PlacementPreviewLayer
-              parts={
-                fasteners.command.open
-                  ? fasteners.previewed
-                  : patterns.previewed
-              }
+              parts={fasteners.previewed ?? patterns.previewed}
             />
             <JointDragLayer
               target={driveTarget}
@@ -1432,6 +1399,9 @@ export function AssemblyPage() {
               }
               onSelectInstance={selectInstance}
               onToggleGrounded={handleToggleGrounded}
+              fastenerEditable={fasteners.editable}
+              onEditFastener={fasteners.openEdit}
+              shortScrews={short.byInstance}
               onDeleteInstance={handleDeleteInstance}
               onDeleteMate={handleDeleteMate}
               onEditJoint={jointDialog.openEdit}
@@ -1472,6 +1442,7 @@ export function AssemblyPage() {
               exportGate={exportGate}
               nested={nested}
               failedDocumentIds={failedDocumentIds(failed)}
+              shortDocumentIds={short.byDocument}
               assemblyId={assemblyId}
               cutListRevision={
                 graph === undefined

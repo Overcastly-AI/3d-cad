@@ -5,7 +5,10 @@ expands one fastener without storing anything, and
 ``POST /api/v1/assemblies/{id}/fasteners`` puts one in each picked hole: it
 finds the owner's part of that size or makes it, and adds an instance and a
 rigid joint per hole, all in one transaction and one undo step. A part is made
-once per size, so the parts list counts every screw of a size on one line.
+once per size, so the parts list counts every screw of a size on one line. A
+stack (FASTENER-STACKS, RESEARCH §38) does the same for its washers and nut,
+marks their joints as one stack, and may be repeated at every hole like the
+picked one by a hole-driven pattern of all its members.
 
 New parts are filed in a "Fasteners" folder of the parts drawer, as Toolbox
 keeps its parts out of the way of yours. Undoing an insert leaves the part
@@ -22,11 +25,15 @@ from loft_wire.assemblies import (
     MAX_ASSEMBLY_MATES,
     EvaluatedInstance,
 )
+from loft_wire.component_patterns import HoleComponentPattern, HoleRef
 from loft_wire.fastener_insert import (
+    FastenerHole,
     FastenerInsert,
     FastenerInsertResponse,
     FastenerPreview,
 )
+from loft_wire.fastener_member import FastenerMember, FastenerRole
+from loft_wire.fastener_stack import FAR_ROLES, StackMember, stack_members
 from loft_wire.fasteners import (
     FASTENER_PLUGIN_ID,
     FASTENER_PLUGIN_VERSION,
@@ -41,6 +48,7 @@ from loft_wire.fasteners import (
 from loft_wire.features import CustomFeature, EvaluatedFeatureInput
 from loft_wire.joints import JointMate
 from loft_wire.materials import MaterialAssignment
+from loft_wire.signatures import EdgeSignature
 from py_kit import ConflictError, ValidationApiError, get_logger
 from py_kit.db import SessionDep
 from sqlalchemy import select
@@ -65,6 +73,7 @@ from documents.fastener_rows import fastener_features, fasteners_of
 from documents.instance_copy import copy_instance_name
 from documents.occurrences import reject_oversize
 from documents.parts import Principal, get_owned_assembly
+from documents.pattern_rows import require_pattern_room, validate_pattern
 from documents.step_import import unique_name
 
 _logger = get_logger("documents.fasteners")
@@ -143,7 +152,7 @@ async def preview_fastener(
     )
 
 
-async def _library_part(
+async def _existing_part(
     session: AsyncSession, owner_id: uuid.UUID, fastener: FastenerSpec
 ) -> db.Part | None:
     """The owner's oldest part that is exactly this fastener, and will stay so:
@@ -221,7 +230,18 @@ async def _make_part(
     return part
 
 
-def _reject_over_limit(
+async def library_part(
+    session: AsyncSession, owner_id: uuid.UUID, fastener: FastenerSpec
+) -> tuple[db.Part, bool]:
+    """The owner's part that is *fastener*, and whether it was made just now.
+    Call it under :func:`serialize_owner_writes`: it is read-then-write."""
+    found = await _existing_part(session, owner_id, fastener)
+    if found is not None:
+        return found, False
+    return await _make_part(session, owner_id, fastener), True
+
+
+def reject_over_limit(
     instances: Sequence[db.Instance], mates: Sequence[db.Mate], adding: int
 ) -> None:
     """The per-request work bounds an instance or mate insert keeps."""
@@ -241,6 +261,48 @@ def _reject_over_limit(
         )
 
 
+async def _repeat_on_holes(
+    session: AsyncSession,
+    owner_id: uuid.UUID,
+    assembly_id: uuid.UUID,
+    request: FastenerInsert,
+    added: Sequence[tuple[FastenerHole, uuid.UUID, StackMember, db.Instance]],
+) -> None:
+    """One hole-driven pattern per ``every_hole`` hole, all its members the
+    seeds, so they are repeated, counted and deleted as one."""
+    repeated = [hole for hole in request.holes if hole.every_hole]
+    if not repeated:
+        return
+    if len(request.driven_counts) != len(repeated):
+        raise ValidationApiError(
+            "The holes to repeat this fastener on could not be counted.",
+            code="pattern_unresolved",
+        )
+    await session.flush()
+    for hole, count in zip(repeated, request.driven_counts, strict=True):
+        if count < 2:
+            continue  # no other hole like it: the one just filled is the set
+        assert isinstance(hole.origin.signature, EdgeSignature)
+        pattern = HoleComponentPattern(
+            seed_instance_ids=[row.id for at, _, _, row in added if at is hole],
+            seed_hole=HoleRef(
+                instance_id=hole.origin.instance_id, signature=hole.origin.signature
+            ),
+        )
+        await validate_pattern(session, owner_id, assembly_id, pattern)
+        session.add(
+            db.AssemblyPattern(
+                id=uuid.uuid4(),
+                assembly_id=assembly_id,
+                order_index=await require_pattern_room(session, assembly_id),
+                type=pattern.type,
+                params=pattern.model_dump(mode="json"),
+                driven_count=count,
+            )
+        )
+        await session.flush()
+
+
 @router.post("/assemblies/{assembly_id}/fasteners", status_code=status.HTTP_201_CREATED)
 async def insert_fasteners(
     assembly_id: uuid.UUID,
@@ -248,7 +310,7 @@ async def insert_fasteners(
     owner_id: Principal,
     session: SessionDep,
 ) -> FastenerInsertResponse:
-    """Put one fastener in each hole, seated on the face around its rim."""
+    """Put a fastener, or a stack of them, in each hole, seated on its faces."""
     assembly = await get_owned_assembly(session, owner_id, assembly_id, for_update=True)
     ensure_fresh(assembly, request.expected_version)
     # Find-or-create is read-then-write: one insert per owner at a time, so two
@@ -257,35 +319,47 @@ async def insert_fasteners(
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
     instances = list(await ordered_instances(session, assembly_id))
     mates = await ordered_mates(session, assembly_id)
-    _reject_over_limit(instances, mates, len(request.holes))
+    # The same members in every hole; only a countersunk head's depth differs.
+    by_hole = [
+        list(stack_members(request.fastener, request.stack, hole.origin))
+        for hole in request.holes
+    ]
+    members = by_hole[0]
+    reject_over_limit(instances, mates, len(request.holes) * len(members))
 
     try:
-        part = await _library_part(session, owner_id, request.fastener)
-        created = part is None
-        if part is None:
-            part = await _make_part(session, owner_id, request.fastener)
+        parts: dict[FastenerRole, db.Part] = {}
+        created = False
+        for member in members:
+            part, made = await library_part(session, owner_id, member.fastener)
+            created = created or (made and member.role == "screw")
+            parts[member.role] = part
 
         names = {row.name for row in instances}
-        added: list[db.Instance] = []
-        for index, hole in enumerate(request.holes):
-            name = copy_instance_name(part.name, names)
-            names.add(name)
-            added.append(
-                db.Instance(
+        added: list[tuple[FastenerHole, uuid.UUID, StackMember, db.Instance]] = []
+        for hole, in_hole in zip(request.holes, by_hole, strict=True):
+            stack_id = uuid.uuid4()
+            for member in in_hole:
+                name = copy_instance_name(parts[member.role].name, names)
+                names.add(name)
+                placed = (
+                    hole.placement
+                    if member.role == "screw"
+                    else hole.stack_placements.get(member.role)
+                )
+                instance = db.Instance(
                     id=uuid.uuid4(),
                     assembly_id=assembly_id,
-                    ref_document_id=part.id,
+                    ref_document_id=parts[member.role].id,
                     ref_document_kind="part",
                     ref_pinned_version=None,
                     name=name,
                     grounded=False,
-                    placement=(hole.placement or IDENTITY_PLACEMENT).model_dump(
-                        mode="json"
-                    ),
-                    order_index=len(instances) + index,
+                    placement=(placed or IDENTITY_PLACEMENT).model_dump(mode="json"),
+                    order_index=len(instances) + len(added),
                 )
-            )
-        session.add_all(added)
+                added.append((hole, stack_id, member, instance))
+        session.add_all([instance for *_, instance in added])
         await session.flush()
     except IntegrityError as exc:
         await session.rollback()
@@ -293,18 +367,25 @@ async def insert_fasteners(
             "The fastener library changed while this was being inserted. Try again.",
             code="fastener_library_changed",
         ) from exc
-    await reject_oversize(session, owner_id, assembly_id)
 
     checked: set[uuid.UUID] = set()
-    for index, (hole, instance) in enumerate(zip(request.holes, added, strict=True)):
+    for index, (hole, stack_id, member, instance) in enumerate(added):
+        origin = hole.far if member.role in FAR_ROLES else hole.origin
+        assert origin is not None  # a nut without a far side is refused at parse
         joint = JointMate(
             motion="rigid",
-            a=hole.origin,
-            b=seat_origin(request.fastener, instance.id),
+            a=origin,
+            b=seat_origin(member.fastener, instance.id),
+            offset_mm=member.offset_mm,
+            fastener=(
+                None
+                if request.stack is None
+                else FastenerMember(stack_id=stack_id, role=member.role)
+            ),
         )
-        if hole.origin.instance_id not in checked:
+        if origin.instance_id not in checked:
             await ensure_mate_members(session, owner_id, assembly_id, joint)
-            checked.add(hole.origin.instance_id)
+            checked.add(origin.instance_id)
         session.add(
             db.Mate(
                 id=uuid.uuid4(),
@@ -314,20 +395,22 @@ async def insert_fasteners(
                 params=joint.model_dump(mode="json"),
             )
         )
+    await _repeat_on_holes(session, owner_id, assembly_id, request, added)
+    await reject_oversize(session, owner_id, assembly_id)
     assembly.doc_version += 1
     await ASSEMBLY_HISTORY.record(session, assembly, pre_op)
     await session.commit()
     _logger.info(
         "fasteners_inserted",
         assembly_id=str(assembly_id),
-        part_id=str(part.id),
+        part_id=str(parts["screw"].id),
         part_created=created,
         count=len(added),
         doc_version=assembly.doc_version,
     )
     return FastenerInsertResponse(
-        part_id=part.id,
+        part_id=parts["screw"].id,
         part_created=created,
-        instance_ids=[row.id for row in added],
+        instance_ids=[instance.id for *_, instance in added],
         graph=await graph_response(session, assembly),
     )

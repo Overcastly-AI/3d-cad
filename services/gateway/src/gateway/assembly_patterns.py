@@ -23,6 +23,7 @@ assembly's extents:
 """
 
 import uuid
+from collections.abc import Sequence
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, status
@@ -30,17 +31,23 @@ from loft_wire.assemblies import (
     MAX_ASSEMBLY_INSTANCES,
     AssemblyGraphResponse,
     EvaluateAssemblyRequest,
+    EvaluatedMate,
 )
 from loft_wire.component_patterns import (
     ComponentPatternParams,
     EvaluatedPattern,
     HoleComponentPattern,
+    HoleRef,
+    PatternCount,
     PatternCountsResult,
     PatternCreate,
     PatternMutationResponse,
     PatternUpdate,
     with_seed_hole,
 )
+from loft_wire.fastener_insert import FastenerPreview
+from loft_wire.joints import JointMate, JointOrigin
+from loft_wire.signatures import EdgeSignature
 from py_kit import ValidationApiError
 
 from gateway.affinity import forward_geometry
@@ -121,6 +128,14 @@ async def _driven_count(
     probe = request.model_copy(update={"patterns": [*others, candidate]})
     result = await _counts(http_request, user, probe)
     state = next(s for s in result.counts if s.pattern_id == candidate_id)
+    count = _placed_count(state)
+    if state.seed_hole is not None:
+        pattern = with_seed_hole(pattern, state.seed_hole)
+    return pattern, {"driven_count": str(count)}
+
+
+def _placed_count(state: PatternCount) -> int:
+    """How many the pattern places, or the typed 422 of why it cannot."""
     if state.error_code == "pattern_too_large" or (
         state.count is not None and state.count > MAX_ASSEMBLY_INSTANCES
     ):
@@ -136,9 +151,71 @@ async def _driven_count(
             state.error_message or "The pattern's holes could not be found.",
             code=state.error_code or "pattern_unresolved",
         )
-    if state.seed_hole is not None:
-        pattern = with_seed_hole(pattern, state.seed_hole)
-    return pattern, {"driven_count": str(state.count)}
+    return state.count
+
+
+async def holes_like(
+    http_request: Request,
+    user: User,
+    assembly_id: uuid.UUID,
+    preview: FastenerPreview,
+    origins: Sequence[JointOrigin],
+) -> list[int]:
+    """How many holes a hole-driven pattern of a fastener in each of *origins*
+    would fill, that one included (FASTENER-STACKS): counted by geometry with
+    *preview*'s fastener seated there, before anything is stored."""
+    request = await _evaluation_request(http_request, user, assembly_id)
+    seeds = [uuid.uuid4() for _ in origins]
+    first_mate = max((m.order_index for m in request.mates), default=-1) + 1
+    first_pattern = max((p.order_index for p in request.patterns), default=-1) + 1
+    patterns: list[EvaluatedPattern] = []
+    for index, (seed, origin) in enumerate(zip(seeds, origins, strict=True)):
+        assert isinstance(origin.signature, EdgeSignature)
+        patterns.append(
+            EvaluatedPattern(
+                pattern_id=uuid.uuid4(),
+                order_index=first_pattern + index,
+                pattern=HoleComponentPattern(
+                    seed_instance_ids=[seed],
+                    seed_hole=HoleRef(
+                        instance_id=origin.instance_id, signature=origin.signature
+                    ),
+                ),
+            )
+        )
+    probe = request.model_copy(
+        update={
+            "instances": [
+                *request.instances,
+                *(
+                    preview.instance.model_copy(update={"instance_id": seed})
+                    for seed in seeds
+                ),
+            ],
+            "mates": [
+                *request.mates,
+                *(
+                    EvaluatedMate(
+                        mate_id=uuid.uuid4(),
+                        order_index=first_mate + index,
+                        mate=JointMate(
+                            motion="rigid",
+                            a=origin,
+                            b=preview.seat.model_copy(update={"instance_id": seed}),
+                        ),
+                    )
+                    for index, (seed, origin) in enumerate(
+                        zip(seeds, origins, strict=True)
+                    )
+                ),
+            ],
+            "patterns": [*request.patterns, *patterns],
+        }
+    )
+    states = {
+        s.pattern_id: s for s in (await _counts(http_request, user, probe)).counts
+    }
+    return [_placed_count(states[p.pattern_id]) for p in patterns]
 
 
 @router.post("/{assembly_id}/patterns", status_code=status.HTTP_201_CREATED)
