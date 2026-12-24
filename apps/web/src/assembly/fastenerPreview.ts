@@ -10,7 +10,12 @@ import type {
   JointMate,
 } from "../api/assemblies";
 import type { FastenerPreview, FastenerRole } from "../api/fasteners";
-import type { FastenerPlan, PlannedMember, SeatSide } from "./fasteners";
+import {
+  type FastenerPlan,
+  memberOffset,
+  type PlannedMember,
+  type SeatSide,
+} from "./fasteners";
 import type { JointOrigin } from "./joints";
 
 const hex = (n: number) => n.toString(16).padStart(4, "0");
@@ -42,13 +47,18 @@ export interface PreviewedMember {
   jointId: string;
   seatIndex: number;
   member: PlannedMember;
+  /** How far it stands off the plate it is jointed to (mm). */
+  offset: number;
   origin: JointOrigin;
 }
 
+export type PreviewedPlan = Pick<
+  FastenerPlan,
+  "seats" | "members" | "flip" | "countersunk"
+>;
+
 /** Every fastener the insert would add, hole by hole. */
-export function previewMembers(
-  plan: Pick<FastenerPlan, "seats" | "members" | "flip">,
-): PreviewedMember[] {
+export function previewMembers(plan: PreviewedPlan): PreviewedMember[] {
   return plan.seats.flatMap((seat, s) =>
     plan.members.flatMap((member, m): PreviewedMember[] => {
       const side = FAR_ROLES.has(member.role) ? seat.far : seat.near;
@@ -60,6 +70,7 @@ export function previewMembers(
           jointId: previewJointId(i),
           seatIndex: s,
           member,
+          offset: memberOffset(plan, member, seat),
           origin: seatOrigin(side, plan.flip),
         },
       ];
@@ -70,7 +81,7 @@ export function previewMembers(
 export function fastenerPreviewRequest(
   base: EvaluateAssemblyRequest,
   previews: ReadonlyMap<FastenerRole, FastenerPreview>,
-  plan: Pick<FastenerPlan, "seats" | "members" | "flip">,
+  plan: PreviewedPlan,
   everyHole: boolean,
 ): EvaluateAssemblyRequest {
   const mates = base.mates ?? [];
@@ -94,7 +105,7 @@ export function fastenerPreviewRequest(
     ],
     mates: [
       ...mates,
-      ...members.map(({ id, jointId, origin, member, preview }, i) => ({
+      ...members.map(({ id, jointId, origin, offset, preview }, i) => ({
         mate_id: jointId,
         order_index: nextMate + i,
         mate: {
@@ -102,7 +113,7 @@ export function fastenerPreviewRequest(
           motion: "rigid",
           a: origin,
           b: { ...preview.seat, instance_id: id },
-          offset_mm: member.offset,
+          offset_mm: offset,
           angle_deg: 0,
         } satisfies JointMate,
       })),

@@ -9,7 +9,8 @@
  * reaches. Both are only defaults; the kernel seats the fastener and the user
  * may choose any size or length the standard lists. A screw may bring a stack
  * with it (FASTENER-STACKS, RESEARCH §38): a washer under the head, and a nut,
- * with a washer or without, where the hole comes out.
+ * with a washer or without, where the hole comes out. A countersink or a
+ * counterbore says which head goes in it (FASTENER-CSK-RIM, `fastenerRecess`).
  */
 import { Quaternion, Vector3 } from "three";
 
@@ -23,16 +24,22 @@ import type {
 } from "../api/fasteners";
 import type { OverlayResult } from "../api/measure";
 import type { EdgeSignature, FeatureTreeResponse } from "../api/parts";
+import {
+  coneUnder,
+  countersunkStandOff,
+  DIAMETER_TOL_MM,
+  misfitsOf,
+  type Misfit,
+  mouthOf,
+  ON_TOL_MM,
+  PARALLEL_COS,
+  suitsCountersunk,
+} from "./fastenerRecess";
 import { circleCentre } from "./joints";
 import type { Placement, Vec3 } from "./placement";
 
-/** Diameters closer than this are the same hole (mm). */
-const DIAMETER_TOL_MM = 0.02;
-/** Points nearer than this to a line or plane are on it (mm). */
-const ON_TOL_MM = 1e-3;
 /** Parts whose faces are this close are clamped together (mm). */
 const CLAMPED_GAP_MM = 0.05;
-const PARALLEL_COS = 1 - 1e-6;
 
 /** One round edge of a part, in the part's own frame. */
 export interface Rim {
@@ -146,15 +153,17 @@ export function calloutsOf(
 /**
  * The rim a fastener picked at `index` seats on. The top rim of a counterbore
  * stands for the hole at its bottom: the head goes down onto the counterbore's
- * floor, not over the mouth. Any other rim is its own seat.
+ * floor, not over the mouth. The rim where a countersink meets its bore stands
+ * for the countersink's own. Any other rim is its own seat.
  */
 export function seatRim(
   rims: readonly Rim[],
   index: number,
   suits: (diameter: number) => boolean,
 ): Rim | null {
-  const picked = rims.find((rim) => rim.index === index);
-  if (picked === undefined) return null;
+  const at = rims.find((rim) => rim.index === index);
+  if (at === undefined) return null;
+  const picked = mouthOf(rims, at);
   if (!picked.onFace) return picked;
   let best: Rim | null = null;
   let bestDepth = Infinity;
@@ -170,12 +179,16 @@ export function seatRim(
     if (offset.addScaledVector(picked.axis, depth).length() > ON_TOL_MM) {
       continue;
     }
-    if (!suits(rim.diameter)) continue;
+    if (!suits(boreDiameter(rims, rim))) continue;
     best = rim;
     bestDepth = depth;
   }
   return best ?? picked;
 }
+
+/** The hole behind a rim: past the countersink or chamfer it is the edge of. */
+export const boreDiameter = (rims: readonly Rim[], rim: Rim): number =>
+  coneUnder(rims, rim)?.bore.diameter ?? rim.diameter;
 
 /** What a hole's diameter says about the thread that goes in it. */
 export interface HoleFit {
@@ -487,7 +500,8 @@ export type FarStack = "none" | "nut" | "washer_nut";
 
 /** The dialog's choices; null size or length means "as the hole says". */
 export interface FastenerForm {
-  kind: FastenerKind;
+  /** Null: the head the hole is shaped for. */
+  kind: FastenerKind | null;
   size: FastenerSize | null;
   length: number | null;
   /** Head on the other side of the face; with a nut, the two change places. */
@@ -500,7 +514,7 @@ export interface FastenerForm {
 }
 
 export const NEW_FASTENER: FastenerForm = {
-  kind: "socket_head_cap_screw",
+  kind: null,
   size: null,
   length: null,
   flip: false,
@@ -509,6 +523,8 @@ export const NEW_FASTENER: FastenerForm = {
   everyHole: false,
 };
 
+/** What goes in a hole that says nothing: also what a counterbore is for. */
+const DEFAULT_KIND: FastenerKind = "socket_head_cap_screw";
 /** Size when neither the user nor a hole has said one. */
 const FALLBACK_SIZE: FastenerSize = "m6";
 
@@ -517,6 +533,8 @@ export interface HoleReading {
   hole: PickedHole;
   /** Where the fastener seats (a counterbore's floor for its top rim). */
   seat: Rim;
+  /** The hole itself, past any countersink or chamfer (mm). */
+  bore: number;
   fit: HoleFit | null;
   takes: HoleTakes;
 }
@@ -531,7 +549,8 @@ export interface PlannedSeat {
 export interface PlannedMember {
   role: FastenerRole;
   spec: FastenerSpec;
-  /** How far it stands off its plate: the washer under it (mm). */
+  /** How far it stands off its plate (mm): the washer under it, or a
+   * countersunk head's ({@link memberOffset}). */
   offset: number;
 }
 
@@ -547,6 +566,10 @@ export interface FastenerPlan {
   sizeGuessed: boolean;
   lengths: readonly number[];
   readings: HoleReading[];
+  /** A countersunk head's own diameter (mm); null for any other. */
+  countersunk: number | null;
+  /** What does not fit in the hole's recess, each said once. */
+  misfits: readonly Misfit[];
   /** The holes to fill, without those another one's pattern reaches. */
   seats: PlannedSeat[];
   /** The joints seat the fastener on the other side of the rim's plane. */
@@ -559,8 +582,15 @@ export interface FastenerPlan {
   proud: number | null;
 }
 
-const isScrewKind = (kind: FastenerKind) =>
-  kind === "socket_head_cap_screw" || kind === "hex_bolt";
+/** How far one member stands off the plate it is jointed to (mm). */
+export const memberOffset = (
+  plan: Pick<FastenerPlan, "countersunk">,
+  member: PlannedMember,
+  seat: PlannedSeat,
+): number =>
+  member.role === "screw" && plan.countersunk !== null
+    ? countersunkStandOff(plan.countersunk, seat.near.rim.diameter)
+    : member.offset;
 
 /** The members of a stack, in the order the server inserts them. */
 export function stackMembers(
@@ -614,12 +644,26 @@ export function planFastener(
       (d) => fitOfHole(d, part.callouts, catalog) !== null,
     );
     if (seat === null) return [];
-    const fit = fitOfHole(seat.diameter, part.callouts, catalog);
-    return [{ hole, seat, fit, callouts: part.callouts }];
+    const bore = boreDiameter(part.rims, seat);
+    const fit = fitOfHole(bore, part.callouts, catalog);
+    return [{ hole, part, seat, bore, fit, callouts: part.callouts }];
   });
   const suggested = found.find((f) => f.fit !== null)?.fit?.size ?? null;
   const size = form.size ?? suggested ?? FALLBACK_SIZE;
-  const lengths = lengthsOf(catalog, form.kind, size);
+  const kind =
+    form.kind ??
+    (found.length > 0 &&
+    found.every((f) => suitsCountersunk(f.part.rims, f.seat, size, catalog))
+      ? "countersunk_screw"
+      : DEFAULT_KIND);
+  const lengths = lengthsOf(catalog, kind, size);
+  const isScrew = lengths.length > 0;
+  const countersunk =
+    catalog.types.find((t) => t.kind === kind)?.countersunk_angle_deg != null
+      ? (sizeRow(catalog, kind, size)?.width_mm ?? null)
+      : null;
+  // A countersunk head bears on its cone, so no washer goes under it.
+  const headWasher = form.headWasher && countersunk === null;
   const read = (turned: boolean) =>
     found.map((f) => {
       const rim = turned
@@ -630,15 +674,15 @@ export function planFastener(
 
   // With a nut there are two sides, so flipping swaps them; without one it
   // turns the fastener over where it is.
-  const wantsNut = isScrewKind(form.kind) && form.far !== "none";
+  const wantsNut = isScrew && form.far !== "none";
   const straight = read(false);
   const nut = wantsNut && straight.every((s) => s !== null && s.far !== null);
   const flip = form.flip && !nut;
   const stacks = flip ? read(true) : straight;
   const withStack: FastenerStack | null =
-    isScrewKind(form.kind) && (form.headWasher || nut)
+    isScrew && (headWasher || nut)
       ? {
-          head_washer: form.headWasher,
+          head_washer: headWasher,
           nut,
           nut_washer: nut && form.far === "washer_nut",
         }
@@ -646,18 +690,31 @@ export function planFastener(
 
   // One size for the whole pick, so the stack that needs the longest decides.
   const washer = heightOf(catalog, "plain_washer", size);
-  const heights: StackHeights = {
-    head: withStack?.head_washer ? washer : 0,
+  const all = found.map(({ hole, seat }, i): PlannedSeat => {
+    const near = { instanceId: hole.instanceId, rim: seat };
+    const far = nut ? (stacks[i]?.far ?? null) : null;
+    return form.flip && far !== null ? { near: far, far: near } : { near, far };
+  });
+  const heightsAt = (seat: PlannedSeat | undefined): StackHeights => ({
+    head:
+      countersunk !== null && seat !== undefined
+        ? countersunkStandOff(countersunk, seat.near.rim.diameter)
+        : withStack?.head_washer
+          ? washer
+          : 0,
     far: withStack?.nut_washer ? washer : 0,
     nut,
-  };
+  });
   let deciding: Stack | null = stacks[0] ?? null;
+  let heights = heightsAt(all[0]);
   let automatic = defaultLength(lengths, size, deciding, catalog, heights);
-  for (const stack of stacks.slice(1)) {
-    const n = defaultLength(lengths, size, stack, catalog, heights);
+  for (const [i, stack] of stacks.entries()) {
+    const own = heightsAt(all[i]);
+    const n = defaultLength(lengths, size, stack, catalog, own);
     if (n !== null && (automatic === null || n > automatic)) {
       automatic = n;
       deciding = stack;
+      heights = own;
     }
   }
   const length =
@@ -665,19 +722,19 @@ export function planFastener(
       ? form.length
       : automatic;
   const spec: FastenerSpec = {
-    kind: form.kind,
+    kind,
     size,
     ...(length === null ? {} : { length_mm: length }),
   };
-  const all = found.map(({ hole, seat }, i): PlannedSeat => {
-    const near = { instanceId: hole.instanceId, rim: seat };
-    const far = nut ? (stacks[i]?.far ?? null) : null;
-    return form.flip && far !== null ? { near: far, far: near } : { near, far };
-  });
+  const members = stackMembers(spec, withStack, catalog).map((member) =>
+    member.role === "screw" ? { ...member, offset: heights.head } : member,
+  );
   return {
     spec,
     withStack,
-    members: stackMembers(spec, withStack, catalog),
+    members,
+    countersunk,
+    misfits: misfitsOf(members, all, parts, catalog),
     noNut:
       !wantsNut || nut
         ? null
@@ -686,11 +743,12 @@ export function planFastener(
           : "blind",
     sizeGuessed: form.size === null && suggested === null,
     lengths,
-    readings: found.map(({ hole, seat, fit, callouts }) => ({
+    readings: found.map(({ hole, seat, bore, fit, callouts }) => ({
       hole,
       seat,
+      bore,
       fit,
-      takes: holeTakes(seat.diameter, callouts, size, catalog),
+      takes: holeTakes(bore, callouts, size, catalog),
     })),
     seats: form.everyHole
       ? all.filter(

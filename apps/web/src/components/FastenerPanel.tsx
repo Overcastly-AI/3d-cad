@@ -34,6 +34,7 @@ import {
   type HoleReading,
   type PickedHole,
 } from "../assembly/fasteners";
+import type { Misfit } from "../assembly/fastenerRecess";
 import { useDocumentLengthUnit } from "../units/documentUnit";
 import { EditorCard } from "./EditorCard";
 import { Section } from "./PatternPanel";
@@ -145,7 +146,24 @@ export function lengthNote(
   );
 }
 
-/** The washer under the head (mm). */
+/** Why a head, washer or nut does not sit right in the hole's recess. */
+export function misfitNote(misfit: Misfit, unit: LengthUnit): string {
+  const show = (mm: number) => formatLength(mm, unit);
+  switch (misfit.why) {
+    case "no_countersink":
+      return `This hole has no countersink: the head stands ${show(misfit.proud)} above the face.`;
+    case "angle":
+      return `The countersink is ${Math.round(misfit.angle)}° and the head ${misfit.head}°, so it touches along one edge only.`;
+    case "proud":
+      return `The countersink is too narrow: the head stands ${show(misfit.proud)} above the face.`;
+    case "falls_in":
+      return `The ${misfit.part} is ${show(misfit.width)} wide and the countersink ${show(misfit.rim)}, so it has no face to sit on.`;
+    case "recess":
+      return `The ${misfit.part} is ${show(misfit.width)} wide and does not fit in the ${show(misfit.recess)} counterbore.`;
+  }
+}
+
+/** The washer under the head, or how far a countersunk head stands off (mm). */
 const stackWasher = (plan: FastenerPlan) =>
   plan.members.find((m) => m.role === "screw")?.offset ?? 0;
 
@@ -185,7 +203,9 @@ export function FastenerPanel({
 }: FastenerPanelProps) {
   const unit = useDocumentLengthUnit();
   const set = (patch: Partial<FastenerForm>) => onChange({ ...form, ...patch });
-  const type = catalog?.types.find((t) => t.kind === form.kind);
+  const kind = plan?.spec.kind ?? form.kind;
+  const type = catalog?.types.find((t) => t.kind === kind);
+  const countersunk = type?.countersunk_angle_deg != null;
   const holes = plan?.readings ?? [];
   const note = plan === null ? null : lengthNote(plan, unit);
   const isScrew = (type?.sizes[0]?.lengths_mm.length ?? 0) > 0;
@@ -319,7 +339,7 @@ export function FastenerPanel({
             className="grid grid-cols-2 gap-1"
           >
             {(catalog?.types ?? []).map((t) => {
-              const checked = t.kind === form.kind;
+              const checked = t.kind === kind;
               return (
                 <button
                   key={t.kind}
@@ -346,6 +366,25 @@ export function FastenerPanel({
               );
             })}
           </div>
+          {form.kind === null && countersunk ? (
+            <p
+              data-testid="fastener-kind-note"
+              className="mt-1 font-body text-2xs text-gauge"
+            >
+              Countersunk, as the hole is.
+            </p>
+          ) : null}
+          {(plan?.misfits ?? []).map((misfit) => (
+            <p
+              key={JSON.stringify(misfit)}
+              role="status"
+              data-testid="fastener-misfit"
+              data-why={misfit.why}
+              className="mt-1 font-body text-2xs text-flag"
+            >
+              {misfitNote(misfit, unit)}
+            </p>
+          ))}
         </Section>
         <Section title="Size">
           <SelectField
@@ -422,22 +461,21 @@ export function FastenerPanel({
         </Section>
         {isScrew ? (
           <Section title="Stack">
-            <SelectField
-              label="Under head"
-              layout="inline"
-              data-testid="fastener-head-washer"
-              value={form.headWasher ? "washer" : "none"}
-              options={[
-                { value: "none", label: "Nothing" },
-                {
-                  value: "washer",
-                  label: "Plain washer",
-                },
-              ]}
-              onChange={(event) =>
-                set({ headWasher: event.target.value === "washer" })
-              }
-            />
+            {countersunk ? null : (
+              <SelectField
+                label="Under head"
+                layout="inline"
+                data-testid="fastener-head-washer"
+                value={form.headWasher ? "washer" : "none"}
+                options={[
+                  { value: "none", label: "Nothing" },
+                  { value: "washer", label: "Plain washer" },
+                ]}
+                onChange={(event) =>
+                  set({ headWasher: event.target.value === "washer" })
+                }
+              />
+            )}
             <SelectField
               label="Far side"
               layout="inline"
@@ -490,7 +528,7 @@ export function FastenerPanel({
                           reading.takes === "tight" ? "text-flag" : "text-gauge"
                         }`}
                       >
-                        Ø{formatLength(reading.seat.diameter, unit)} ·{" "}
+                        Ø{formatLength(reading.bore, unit)} ·{" "}
                         {plan === null ? "" : holeNote(reading, plan.spec.size)}
                       </span>
                     </span>
