@@ -71,6 +71,10 @@ export interface EdgeTarget {
   viewId: string;
   sourceEdge: EdgeSignature;
   primitive: ProjectedViewEdge["primitive"];
+  /** The rim of a boss or shaft (`false`) has no hole to call out. */
+  holeRim?: boolean | null;
+  /** The wall of a sectioned bore or boss: it has a diameter across the cut. */
+  roundWall?: boolean;
   clientX: number;
   clientY: number;
   /**
@@ -306,11 +310,14 @@ export function menuActions(state: AuthoringState): DimensionAction[] {
     case "single-edge":
       switch (state.target.primitive) {
         case "circle":
-          return ["diameter", "radius", "hole_callout"];
+          return state.target.holeRim === false
+            ? ["diameter", "radius"]
+            : ["diameter", "radius", "hole_callout"];
         case "arc":
           return ["radius"];
         case "line":
           return [
+            ...(state.target.roundWall ? (["diameter"] as const) : []),
             "linear",
             "start_angular",
             "start_edge_to_edge",

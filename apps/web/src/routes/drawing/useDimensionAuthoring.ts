@@ -119,6 +119,8 @@ export function useDimensionAuthoring(
         viewId: event.viewId,
         sourceEdge: event.sourceEdge,
         primitive: event.primitive,
+        holeRim: event.holeRim,
+        roundWall: event.roundWall,
         clientX: event.clientX,
         clientY: event.clientY,
         geometry: event.geometry,
@@ -261,7 +263,9 @@ export function useDimensionAuthoring(
               along,
               drawing.dimensionGapMm,
             )
-          : event.dim.dimension_type === "linear"
+          : event.dim.dimension_type === "linear" ||
+              // A diameter across a sectioned bore has a dimension line too.
+              (params.type === "diameter" && params.edge.curve === "line")
             ? offsetPlacementFromComposed(event.dim.lines, event.viewAnchor)
             : textPlacementFromComposed(event.dim.lines, event.dim.text);
       if (target === null) return;

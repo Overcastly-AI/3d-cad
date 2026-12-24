@@ -6,17 +6,14 @@
  * scale-correct) reading stroke colours + weights straight from the `drawing`
  * design tokens — one palette, two renderers (DOM + this SVG).
  *
- * DE-1c cutover: the sheet now renders a server-composed {@link ComposedSheet} —
- * placed edges, dimensions, and the title block whose coordinates are ALREADY in
- * final sheet-mm SVG space (y-flip applied server-side, the single placement
- * source). The browser no longer computes any layout/transform. It stays a
- * DIMENSIONING surface: interaction (hover/focus/select + endpoint handles) is
- * driven from the neutral `ProjectedViewEdge` PICK list fetched from
+ * The sheet renders a server-composed {@link ComposedSheet}: placed edges,
+ * dimensions, and the title block, ALREADY in final sheet-mm SVG space. The
+ * browser computes no layout. Interaction (hover/focus/select + endpoint handles)
+ * is driven from the neutral `ProjectedViewEdge` PICK list fetched from
  * `/geometry/drawing/evaluate`, whose provenance (source edge / dimensionable /
  * endpoint correspondence) is aligned to the composed geometry by CANONICAL EDGE
- * ORDER (compose + evaluate share it per view). Each authored dimension is drawn
- * as a proper drafting annotation from the composed model; it stays honest about
- * a per-view projection failure and a per-dimension measure error.
+ * ORDER (compose + evaluate share it per view). It stays honest about a per-view
+ * projection failure and a per-dimension measure error.
  */
 import {
   useEffect,

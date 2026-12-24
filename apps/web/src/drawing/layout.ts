@@ -202,6 +202,10 @@ export interface EdgePickInfo {
   dimensionable: boolean;
   sourceEdge: EdgeSignature | null;
   edgePrimitive: ProjectedViewEdge["primitive"];
+  /** A round rim: a hole's (true) or a boss's (false); null when neither. */
+  holeRim?: boolean | null;
+  /** The wall of a bore or boss a section cut along its axis. */
+  roundWall?: boolean;
 }
 
 /**

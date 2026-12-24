@@ -26,6 +26,9 @@ export interface EdgePickEvent {
   sourceEdge: EdgeSignature;
   /** The projected primitive — gates the valid dimension types. */
   primitive: ProjectedViewEdge["primitive"];
+  /** See `EdgePickInfo`: what the round edge is, which gates the menu. */
+  holeRim?: boolean | null;
+  roundWall?: boolean;
   /** Pointer position (viewport px) so the author menu opens by the edge. */
   clientX: number;
   clientY: number;
@@ -78,6 +81,8 @@ function pickInfo(
     dimensionable: evalEdge?.dimensionable ?? false,
     sourceEdge: evalEdge?.source_edge ?? null,
     edgePrimitive: evalEdge?.primitive ?? fallback,
+    holeRim: evalEdge?.hole_rim ?? null,
+    roundWall: evalEdge?.round_wall ?? false,
   };
 }
 
@@ -329,6 +334,8 @@ export function edgePickEvent(
     viewId,
     sourceEdge: edge.sourceEdge,
     primitive: edge.edgePrimitive,
+    holeRim: edge.holeRim,
+    roundWall: edge.roundWall,
     clientX: at.clientX,
     clientY: at.clientY,
     geometry: composedGeometry(edge, viewAnchor),
