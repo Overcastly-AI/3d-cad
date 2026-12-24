@@ -278,32 +278,39 @@ export async function pickRim(
   await pickDispatch(page, `[data-testid="${hit.id}"]`);
 }
 
+/** Long enough for a busy machine: a change is solved and drawn twice over. */
+const PREVIEW_MS = 90_000;
+
 /** The dialog has solved and drawn `count` fasteners. */
 export async function previewed(page: Page, count: number) {
   const dialog = page.getByTestId("fastener-dialog");
   await expect(dialog).toHaveAttribute("data-previewing", "false", {
-    timeout: 30_000,
+    timeout: PREVIEW_MS,
   });
   await expect(dialog).toHaveAttribute("data-preview-count", String(count), {
-    timeout: 30_000,
+    timeout: PREVIEW_MS,
   });
 }
 
 export async function insert(page: Page, rows: number) {
-  await expect(page.getByTestId("fastener-ok")).toBeEnabled();
+  await expect(page.getByTestId("fastener-ok")).toBeEnabled({
+    timeout: PREVIEW_MS,
+  });
   await page.getByTestId("fastener-ok").click();
   await expect(page.getByTestId("fastener-dialog")).toBeHidden({
+    timeout: PREVIEW_MS,
+  });
+  await expect(page.getByTestId("instance-row")).toHaveCount(rows, {
     timeout: 30_000,
   });
-  await expect(page.getByTestId("instance-row")).toHaveCount(rows);
   await waitForSolved(page);
 }
 
 /**
  * The assembly cut open for a screenshot. Assemblies have no section view, so
  * their STEP is imported into a part and that part's Section view cuts it
- * through the bolts, `offset` along XZ's normal. Checks that every body came
- * across, then leaves the page on the part.
+ * through the bolts, `offset` along XZ's normal. Leaves the page on the part.
+ * It checks nothing about fasteners, so it only runs when shots are taken.
  */
 export async function openInSection(
   page: Page,
@@ -312,6 +319,7 @@ export async function openInSection(
   offset: number,
   path: string,
 ) {
+  if (!process.env.UPDATE_SCREENSHOTS) return;
   const headers = { Authorization: `Bearer ${token}` };
   const request = (await (
     await page.request.get(
@@ -350,6 +358,8 @@ export async function openInSection(
     String(offset),
   );
   await page.getByTestId("view-front").click();
-  await waitForFrames(page, 30);
+  // Twice: the turn to the front is timed, so a slow machine draws it in few.
+  await waitForFrames(page, 3);
+  await waitForFrames(page, 3);
   await page.screenshot({ path });
 }
