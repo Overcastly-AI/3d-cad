@@ -576,6 +576,7 @@ One line each. The founder triages weekly; most are closed without work.
 - ASM-CLASH-PATTERN-PREVIEW: Check interference while a Pattern or Mirror is pending measures the saved assembly, not the previewed copies (a pending Joint is measured as shown).
 - ASM-MIRROR-EXPORT-STATE: a component mirror that places nothing is flagged on its row only; the export strip still reads Ready (patterns show there).
 - ASM-SUB-PAT-WARNING: a pattern warning inside a sub-assembly (a seed in no hole) does not show in the parent; a failed pattern does.
+- ASM-PAT-SEVERAL-WARNING: "Each hole gets two bolts" overstates when the second plate is turned about one shared hole (only that hole gets two), and is missing when the bolt fills half the second plate or less.
 - ASM-PAT-MOVE-PREVIEW: a Move preview of a pattern's seed leaves its copies in place until the commit.
 - ASM-PAT-RECT: a linear pattern runs in one direction; Fusion's rectangular pattern has a second direction and SolidWorks a sketch-driven pattern.
 - ASM-IC-NESTED-MENU: Edit in Place is offered for top-level parts; a part inside a sub-assembly resolves through its occurrence id (tested), but the tree offers no menu for it.
@@ -988,7 +989,6 @@ One line each. The founder triages weekly; most are closed without work.
 - SHELL-OPEN-LOOP: the 120x80 enclosure's volume moves through STEP, and it starts before Shell: drafted and corner-filleted it holds, the R3 foot fillet moves it by 0.75 mm^3, and shelled it moves by 0.28 (6e-6). Shell also leaves the floor's edges overlapping by 0.00076 mm at the corners. The boolean guard allows for that (`properties.common_volumes`); the reported volume does not.
 - RIB-NARROW-BOSS: a web ending on a boss narrower than itself is refused, while one ending short of it runs round it to the wall (`kernel/web_walls.py`).
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.
-- EDGE-REF-NAN: an edge reference with a NaN is accepted on create; only cylinder references are checked for finite numbers.
 - WRONG-CAUSE-SPLIT: a cut that leaves the body in pieces is blamed on its profile when a corner of it also touches its own edge off the body (whats_wrong.py `boolean_failed`); keep the "in N pieces" message there.
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
 - FASTENER-RESIZE: a placed fastener's size or length changes only by deleting it and inserting another; Toolbox edits it in place.
