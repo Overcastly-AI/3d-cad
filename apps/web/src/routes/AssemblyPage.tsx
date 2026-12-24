@@ -254,36 +254,6 @@ export function AssemblyPage() {
   );
   const { nested, subPoses } = useNestedSolve(evaluation, evaluateRequest);
 
-  // ---------------------------------------------------------------------
-  // Interference (clash) check — the same solve as evaluate, scanned for
-  // overlapping instance pairs. Held on the workspace so the result also drives
-  // the tree badge + viewport highlight, not just the CLASH panel.
-  // ---------------------------------------------------------------------
-  const {
-    result: clashResult,
-    busy: clashBusy,
-    error: clashError,
-    run: runInterference,
-  } = useInterference(evaluateRequest, docVersion, setInspectorView);
-
-  // The instances the last check flagged, split by how much the kernel actually
-  // knows (`assembly/clash`): a MEASURED clash badges red, a pair whose exact
-  // boolean failed badges a quiet dashed UNVERIFIED instead — no surface may
-  // claim a measurement the kernel never took. ALL THREE surfaces get the split
-  // — schedule, tree AND viewport: the viewport's job is still "look here", but
-  // it says so with a dashed gauge balloon and an edge-light, keeping red for
-  // facts. Handing the scene the UNION (`flagged`) painted an unmeasured pair
-  // in the alarm colour and told screen readers "interfering" (UI-REVIEW
-  // 2026-07-30 P1).
-  const clashIds = useMemo(
-    () => clashInstanceIds(clashResult?.clashes ?? []),
-    [clashResult],
-  );
-  const treeClashIds = useMemo(
-    () => componentClashIds(clashIds, nested),
-    [clashIds, nested],
-  );
-
   // Export the WHOLE solved assembly as one STEP/STL file. Bound to the shared
   // ExportRow (the same strip the part page exports from). Disabled until a
   // request exists and at least one instance produced a body.
@@ -435,6 +405,41 @@ export function AssemblyPage() {
     evaluateRequest,
     refreshGraph,
   });
+  // ---------------------------------------------------------------------
+  // Interference (clash) check — the solve on screen (a pending joint's
+  // preview included), scanned for overlapping instance pairs. Held on the
+  // workspace so the result also drives the tree badge + viewport highlight,
+  // not just the CLASH panel.
+  // ---------------------------------------------------------------------
+  const {
+    result: clashResult,
+    busy: clashBusy,
+    error: clashError,
+    run: runInterference,
+  } = useInterference(
+    jointDialog.shown?.request ?? evaluateRequest,
+    `${docVersion}|${jointDialog.shown?.key ?? ""}`,
+    setInspectorView,
+  );
+
+  // The instances the last check flagged, split by how much the kernel actually
+  // knows (`assembly/clash`): a MEASURED clash badges red, a pair whose exact
+  // boolean failed badges a quiet dashed UNVERIFIED instead — no surface may
+  // claim a measurement the kernel never took. ALL THREE surfaces get the split
+  // — schedule, tree AND viewport: the viewport's job is still "look here", but
+  // it says so with a dashed gauge balloon and an edge-light, keeping red for
+  // facts. Handing the scene the UNION (`flagged`) painted an unmeasured pair
+  // in the alarm colour and told screen readers "interfering" (UI-REVIEW
+  // 2026-07-30 P1).
+  const clashIds = useMemo(
+    () => clashInstanceIds(clashResult?.clashes ?? []),
+    [clashResult],
+  );
+  const treeClashIds = useMemo(
+    () => componentClashIds(clashIds, nested),
+    [clashIds, nested],
+  );
+
   const drive = jointDrive.useJointDrive({
     assemblyId,
     docVersion,
