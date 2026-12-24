@@ -12,7 +12,7 @@ import {
   exportDrawingMaterialsCsv,
 } from "../../api/exportDrawing";
 import { downloadBlob } from "../../api/exportPart";
-import { exportSheetSvg } from "../../drawing/exportSvg";
+import { exportSheetSvg, saysNotComplete } from "../../drawing/exportSvg";
 import { printGapReason } from "../../drawing/printGaps";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
@@ -36,7 +36,11 @@ export function useDrawingExport(
     if (svg === null) return;
     setActionError(null);
     try {
-      exportSheetSvg(svg, tree?.drawing.name ?? "drawing");
+      exportSheetSvg(
+        svg,
+        tree?.drawing.name ?? "drawing",
+        saysNotComplete(composed?.notes),
+      );
     } catch (error) {
       setActionError(
         error instanceof Error
@@ -44,7 +48,7 @@ export function useDrawingExport(
           : "The drawing could not be exported.",
       );
     }
-  }, [tree]);
+  }, [tree, composed]);
 
   // ---------------------------------------------------------------------
   // Server-composed export (DE-2 PDF, DE-3 DXF): the shop deliverables. Unlike

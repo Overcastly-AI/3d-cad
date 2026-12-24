@@ -1045,5 +1045,3 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-GHOST-EMPTY: a pattern previews no ghost, and says nothing, when a scoped feature has no faces left on the body or the overlay request failed (`PatternPreviewLayer.tsx`).
 - SHELL-SEALED-BYTES: a Shell with no opened face is not byte-reproducible on some bodies: the same sound tree, built twice, differs in the last digits of volume and in the mesh and STEP bytes (seeds 100 and 111 of `test_failed_feature_dependents.py`; older than RESEARCH §39).
 - After a failed body feature in a part of several bodies, a cut of "all" bodies leaves the active body in doubt, so later joins, cuts and shells wait until a feature picks its body.
-- Cut-list and materials CSV files carry no `X-Loft-Incomplete`: the body measurement they come from does not report failed features.
-- A drawing of an assembly prints a line for parts that lack features, but not for components left out because they have no body; only the sheet check in the app says that.

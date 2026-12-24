@@ -15,6 +15,13 @@
  */
 import { downloadBlob } from "../api/exportPart";
 
+/** The sheet prints that features were not built (geometry's one line on it). */
+export function saysNotComplete(
+  notes: readonly { text: string }[] | undefined,
+): boolean {
+  return (notes ?? []).some((note) => note.text.startsWith("NOT COMPLETE: "));
+}
+
 /** The SVG namespace — set explicitly so the file opens standalone. */
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -67,10 +74,18 @@ export function serializeSheetSvg(svg: SVGSVGElement): string {
 /**
  * Serialize the sheet and hand it to the browser as a named `.svg` download.
  * Reuses the shared {@link downloadBlob} (blob URL + synthetic anchor, URL
- * revoked after the click).
+ * revoked after the click). *partial* names it as the server names a file of a
+ * part whose features were not all built.
  */
-export function exportSheetSvg(svg: SVGSVGElement, drawingName: string): void {
+export function exportSheetSvg(
+  svg: SVGSVGElement,
+  drawingName: string,
+  partial = false,
+): void {
   const svgText = serializeSheetSvg(svg);
   const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
-  downloadBlob(blob, `${sanitizeDrawingFilename(drawingName)}.svg`);
+  downloadBlob(
+    blob,
+    `${sanitizeDrawingFilename(drawingName)}${partial ? "-partial" : ""}.svg`,
+  );
 }

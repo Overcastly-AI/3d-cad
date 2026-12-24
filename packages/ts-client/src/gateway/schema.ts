@@ -5684,6 +5684,8 @@ export interface components {
              * @enum {string}
              */
             document_kind: "part" | "assembly";
+            /** @description The parts with features that failed or wait for one that did, so pieces may be missing here. Omitted when every part is whole. */
+            incomplete?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Length Unit
              * @description The document's display unit (the CSV is written in it).
@@ -7955,6 +7957,8 @@ export interface components {
              * @description One measured result per requested dimension, in request order (design §3/§5). Empty when no dimensions were requested or when `part_error` is set (no body to measure against).
              */
             dimensions?: components["schemas"]["MeasuredDimensionResult"][];
+            /** @description For a drawing of an assembly: the parts drawn without some of their features, then those left out because they have no body. */
+            incomplete_parts?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Mass G
              * @description Measured mass (g); null when a body has no material
@@ -7972,7 +7976,7 @@ export interface components {
              * Format: uuid
              */
             part_id: string;
-            /** @description Set when the part HAS a body but some of its features failed or wait for one that did: the views and dimensions show the part without them. Omitted for a whole part. */
+            /** @description Set when some of the part's features failed or wait for one that did: the views and dimensions show the part without them (none at all when `part_error` is set too). Omitted for a whole part. */
             part_incomplete?: components["schemas"]["FeatureError"] | null;
             /** Tree Version */
             tree_version: number;
@@ -18436,9 +18440,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file. */
+            /** @description The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file, ending in `-partial` when pieces may be missing: the last row says why. */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19780,9 +19786,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The sheet's materials list as CSV (RFC 4180, CRLF, UTF-8): System, Item, Qty, Size, Length, Material and Price, then the Total row; `Content-Disposition` names the file. */
+            /** @description The sheet's materials list as CSV (RFC 4180, CRLF, UTF-8): System, Item, Qty, Size, Length, Material and Price, then the Total row; `Content-Disposition` names the file, ending in `-partial` when pieces may be missing: the last row says why. */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -21555,9 +21563,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file. */
+            /** @description The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file, ending in `-partial` when pieces may be missing: the last row says why. */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {

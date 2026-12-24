@@ -56,7 +56,7 @@ from loft_wire.drawings import (
     artifact_filename,
 )
 from loft_wire.features import EvaluatedFeatureInput, EvaluateTreeRequest
-from loft_wire.incomplete import with_incomplete_header
+from loft_wire.incomplete import partial_filename, with_incomplete_header
 from py_kit.errors import NotFoundError, ValidationApiError
 
 from gateway.affinity import forward_geometry
@@ -977,9 +977,12 @@ async def export_drawing(
     # would otherwise download under one name (review CR-6). Same slug function
     # (`artifact_filename`) either way, so a single-sheet export is unchanged.
     filename = artifact_filename(plan.download_title, format)
+    marker = relayed_incomplete(composed)
+    if marker:
+        filename = partial_filename(filename)
     headers = {
         "Content-Disposition": f'attachment; filename="{filename}"',
-        **relayed_incomplete(composed),
+        **marker,
     }
     media_type = composed.headers.get("content-type", ARTIFACT_MEDIA_TYPES[format])
     return Response(content=composed.content, media_type=media_type, headers=headers)

@@ -81,7 +81,6 @@ from loft_wire.features import (
     EvaluateTreeRequest,
     EvaluateTreeResult,
     ExportTreeRequest,
-    FeatureError,
     WarmCancelRequest,
     WarmTreeRequest,
     WarmTreeResult,
@@ -100,6 +99,7 @@ from loft_wire.incomplete import (
     incomplete_headers,
     incomplete_part,
     partial_filename,
+    parts_headers,
     with_incomplete_header,
 )
 from loft_wire.measure import MeasureRequest, MeasureResult
@@ -709,14 +709,18 @@ def compose_drawing_route(request: ComposeDrawingRequest) -> Response:
     without it: the app's error text never reaches the artifact.
     """
     key = drawing_artifact_key(request)
-    incomplete: FeatureError | None = None
+    marker: dict[str, str] = {}
     cached = fetch_drawing_artifact(key)
     if cached is not None:
         body = cached
         cache_status = "hit"
     else:
         evaluation = compose_drawing_evaluation(request)
-        incomplete = evaluation.part_incomplete
+        marker = parts_headers(evaluation.incomplete_parts) or incomplete_headers(
+            evaluation.part_incomplete,
+            name=request.layout.title,
+            document_id=request.part_id,
+        )
         composed = _place(
             request,
             evaluation,
@@ -739,19 +743,19 @@ def compose_drawing_route(request: ComposeDrawingRequest) -> Response:
             body = serialize_svg(composed).encode("utf-8")
         # The store keeps bytes only, so an incomplete drawing, whose response must
         # say so in a header, is composed every time.
-        if incomplete is None:
+        if not marker:
             store_drawing_artifact(key, body)
         cache_status = "miss"
     filename = artifact_filename(request.layout.title, request.format)
+    if marker:
+        filename = partial_filename(filename)
     return Response(
         content=body,
         media_type=ARTIFACT_MEDIA_TYPES[request.format],
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
             ARTIFACT_CACHE_HEADER: cache_status,
-            **incomplete_headers(
-                incomplete, name=request.layout.title, document_id=request.part_id
-            ),
+            **marker,
         },
     )
 

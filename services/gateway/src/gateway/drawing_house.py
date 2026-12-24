@@ -19,19 +19,19 @@ plus its members) and threads:
 """
 
 import uuid
-from typing import Annotated, NamedTuple
+from typing import Annotated, Any, NamedTuple
 
 from fastapi import APIRouter, Query, Request, Response, status
 from loft_wire.cut_list import CutListPartRequest
 from loft_wire.drawing_house import HOUSE_VIEWS, DrawingMember, YardOrder
 from loft_wire.drawings import DrawingTreeResponse, SheetContent, ViewProjection
+from loft_wire.incomplete import with_incomplete_header
 from loft_wire.yard_order import yard_order, yard_order_csv, yard_order_filename
 from py_kit.errors import NotFoundError, ValidationApiError
 
 from gateway.auth import CurrentUser
-from gateway.cut_list import part_cut_list, part_cut_list_request
+from gateway.cut_list import csv_download, part_cut_list, part_cut_list_request
 from gateway.db import User
-from gateway.disposition import attachment_disposition
 from gateway.parts import forward_documents
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
 from gateway.upstream import raise_upstream_error
@@ -97,14 +97,16 @@ def _materials_sheet(
     )
 
 
-_CSV_RESPONSES: dict[int | str, dict[str, object]] = {
+_CSV_RESPONSES: dict[int | str, dict[str, Any]] = {
     status.HTTP_200_OK: {
         "content": {"text/csv": {"schema": {"type": "string"}}},
         "description": "The sheet's materials list as CSV (RFC 4180, CRLF, UTF-8): "
         "System, Item, Qty, Size, Length, Material and Price, then the Total row; "
-        "`Content-Disposition` names the file.",
+        "`Content-Disposition` names the file, ending in `-partial` when pieces may "
+        "be missing: the last row says why.",
     }
 }
+with_incomplete_header(_CSV_RESPONSES)
 
 
 @router.get(
@@ -140,10 +142,11 @@ async def get_drawing_materials_csv(
         raise ValidationApiError(
             "A materials list drafts a part.", code="drawing_no_materials"
         )
-    order = yard_order(await part_cut_list(http_request, user, view.ref_document_id))
-    filename = yard_order_filename(order.name)
-    return Response(
-        content=yard_order_csv(order).encode("utf-8"),
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": attachment_disposition(filename)},
+    cut_list = await part_cut_list(http_request, user, view.ref_document_id)
+    order, short = yard_order(cut_list), cut_list.incomplete
+    return csv_download(
+        yard_order_csv(order, short),
+        yard_order_filename(order.name),
+        short,
+        short=short is not None,
     )

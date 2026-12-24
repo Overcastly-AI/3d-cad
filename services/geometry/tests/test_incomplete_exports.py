@@ -150,6 +150,7 @@ def test_a_drawing_prints_that_it_is_incomplete(assembly: bool) -> None:
     for fmt in ("svg", "dxf", "pdf"):
         short = _post("/drawing/compose", _drawing(tree, fmt, assembly=assembly))
         assert _named_parts(short) == ["Bracket"]
+        assert f'"bracket-partial.{fmt}"' in short.headers["content-disposition"]
         if fmt != "pdf":  # a PDF's text is compressed; its bytes are compared below
             assert said in short.text
         # Said every time: a stored artifact could not carry the header.
@@ -160,6 +161,7 @@ def test_a_drawing_prints_that_it_is_incomplete(assembly: bool) -> None:
         whole = _drawing(_whole(tree), fmt, assembly=assembly)
         full = _post("/drawing/compose", whole)
         assert INCOMPLETE_HEADER not in full.headers
+        assert f'"bracket.{fmt}"' in full.headers["content-disposition"]
         assert b"NOT COMPLETE" not in full.content
         assert full.content != short.content  # the same body: only the line differs
         assert _post("/drawing/compose", whole).headers["x-loft-artifact-cache"] == (
@@ -173,6 +175,87 @@ def test_a_drawing_prints_that_it_is_incomplete(assembly: bool) -> None:
     assert note["text"] == said
     # In the margin above the border, clear of everything drawn.
     assert 0 < note["y"] < sheet["margin_mm"]
+
+
+def _with_a_failed_pin(tree: Json) -> Json:
+    """An assembly of a bracket and a pin whose only body feature fails."""
+    assembly = _assembly(tree["features"])
+    pin = copy.deepcopy(assembly["instances"][0])
+    pin.update(
+        instance_id=str(uuid.UUID(int=11)),
+        part_key=f"{uuid.UUID(int=10)}@1",
+        name="Pin <1>",
+        features=_break(tree["features"][:2], 1),
+        grounded=False,
+    )
+    assembly["instances"].append(pin)
+    return assembly
+
+
+@pytest.mark.parametrize("fmt", ["svg", "dxf", "pdf"])
+def test_an_assembly_drawing_names_a_part_with_no_body(fmt: str) -> None:
+    broken = _json(PLATE / "model.json")
+    whole = _whole(broken)
+    both = "Bracket lacks features and Pin has no body"
+    for tree, said, parts in (
+        (whole, "Pin has no body", {"Pin"}),
+        (broken, both, {"Bracket", "Pin"}),
+    ):
+        body = _drawing(tree, fmt, assembly=True)
+        body["assembly"] = _with_a_failed_pin(tree)
+        file = _post("/drawing/compose", body)
+        named = decode_omitted_header(file.headers[INCOMPLETE_HEADER]).parts
+        assert {p.name for p in named} == parts
+        assert f'"bracket-partial.{fmt}"' in file.headers["content-disposition"]
+        line = f"NOT COMPLETE: {said}, so the assembly is not complete."
+        sheet = _post("/drawing/compose/sheet", body).json()
+        assert [n["text"] for n in sheet["notes"]] == [line]
+        if fmt != "pdf":
+            assert line in file.text
+
+
+def test_the_printed_line_fits_an_a4_sheet() -> None:
+    tree = _json(PLATE / "model.json")
+    body = _drawing(tree, "svg", assembly=True)
+    body["assembly"] = _with_a_failed_pin(tree)
+    for instance in body["assembly"]["instances"]:
+        instance["name"] = "A very long component name " * 3
+    [note] = _post("/drawing/compose/sheet", body).json()["notes"]
+    assert note["text"] == (
+        "NOT COMPLETE: 1 part lacks features and 1 part has no body, so the assembly "
+        "is not complete."
+    )
+
+
+def test_a_materials_sheet_of_a_part_with_no_body_left_says_so() -> None:
+    """It has no view of the body, so nothing else on the paper would."""
+    tree = _json(PLATE / "model.json")
+    body = _drawing({**tree, "features": _break(tree["features"][:2], 1)}, "svg")
+    body["views"] = ["materials"]
+    body["layout"]["views"][0]["projection"] = "materials"
+    body["materials"] = {
+        "name": "Bracket",
+        "currency": "USD",
+        "total": "",
+        "total_cents": None,
+        "total_label": "Total",
+    }
+    body["allow_incomplete"] = True
+    file = _post("/drawing/compose", body)
+    assert "NOT COMPLETE: 1 feature was not built" in file.text
+    assert _named_parts(file) == ["Bracket"]
+
+
+def test_measured_bodies_say_when_one_may_be_missing() -> None:
+    """The cut list's source: a failed New Body leaves nothing else to notice."""
+    tree = _json(PLATE / "model.json")
+    fields = ("part_id", "tree_version", "features", "linear_deflection")
+    body = {key: tree[key] for key in fields if key in tree}
+    assert _post("/bodies/extents", body).json()["incomplete"]["code"] == (
+        "part_incomplete"
+    )
+    whole = {key: v for key, v in _whole(body).items()}
+    assert "incomplete" not in _post("/bodies/extents", whole).json()
 
 
 def test_a_flat_pattern_says_it_is_incomplete() -> None:

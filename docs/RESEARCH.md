@@ -5319,6 +5319,9 @@ puts `-partial` in the filename, for scripts and direct downloads too. Every
 export route also sends `X-Loft-Incomplete` naming the parts, which `loft-script`
 turns into a warning, and a drawing prints one line in the margin above its
 border. The drawing store keeps bytes only, so such a drawing is not stored.
+A drawing of an assembly names the parts with no body on that line too. Cut lists
+and materials lists are bought from, so `/bodies/extents` says when a body may be
+missing, the JSON and the panel carry it, and each CSV ends with a row that says it.
 
 **Through All, Shell and Draft build** on the body as it is, as in SolidWorks:
 they do not select anything by searching. The naming backfill (§14) still stops

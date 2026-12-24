@@ -20,6 +20,7 @@ with the price columns and a Total row.
 
 import asyncio
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Request, Response, status
 from loft_wire.assemblies import MAX_ASSEMBLY_INSTANCES, AssemblyGraphResponse
@@ -36,6 +37,15 @@ from loft_wire.cut_list_csv import (
     cut_list_csv,
     cut_list_filename,
 )
+from loft_wire.features import FeatureError
+from loft_wire.incomplete import (
+    joined,
+    one_part,
+    partial_filename,
+    parts_headers,
+    with_incomplete_header,
+)
+from loft_wire.omitted_occurrences import OmittedOccurrences
 from py_kit import ValidationApiError
 
 from gateway.affinity import forward_geometry
@@ -52,13 +62,15 @@ _SERVICE = "Documents"
 _GEOMETRY = "Geometry"
 
 #: The CSV download's OpenAPI response (it is not JSON).
-_CSV_RESPONSES: dict[int | str, dict[str, object]] = {
+_CSV_RESPONSES: dict[int | str, dict[str, Any]] = {
     status.HTTP_200_OK: {
         "content": {"text/csv": {"schema": {"type": "string"}}},
         "description": "The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in "
-        "the document's display unit; `Content-Disposition` names the file.",
+        "the document's display unit; `Content-Disposition` names the file, "
+        "ending in `-partial` when pieces may be missing: the last row says why.",
     }
 }
+with_incomplete_header(_CSV_RESPONSES)
 
 parts_router = APIRouter(prefix="/api/v1/parts", tags=["cut-list"])
 assemblies_router = APIRouter(prefix="/api/v1/assemblies", tags=["cut-list"])
@@ -82,7 +94,9 @@ async def _part_pieces(
     part_id: uuid.UUID,
     count: int = 1,
     request: CutListPartRequest | None = None,
-) -> tuple[CutListPartRequest, list[CutListPiece]]:
+) -> tuple[CutListPartRequest, list[CutListPiece], OmittedOccurrences | None]:
+    """The part's request, its measured pieces times *count*, and why pieces of it
+    may be missing (``None`` for a whole part)."""
     if request is None:
         request = await part_cut_list_request(http_request, user, part_id)
     measured = await forward_geometry(
@@ -99,7 +113,16 @@ async def _part_pieces(
     pieces = part_pieces(
         extents, request.members, request.evaluation.materials, count=count
     )
-    return request, pieces
+    return request, pieces, _incomplete(extents.incomplete, request, part_id, count)
+
+
+def _incomplete(
+    error: FeatureError | None,
+    request: CutListPartRequest,
+    part_id: uuid.UUID,
+    count: int,
+) -> OmittedOccurrences | None:
+    return None if error is None else one_part(error, request.name, part_id, count)
 
 
 async def part_cut_list(
@@ -109,13 +132,16 @@ async def part_cut_list(
     request: CutListPartRequest | None = None,
 ) -> CutListResponse:
     """The part's priced cut list; *request* when the caller has read it."""
-    request, pieces = await _part_pieces(http_request, user, part_id, request=request)
+    request, pieces, incomplete = await _part_pieces(
+        http_request, user, part_id, request=request
+    )
     return cut_list_response(
         document_id=part_id,
         document_kind="part",
         name=request.name,
         length_unit=request.length_unit,
         pieces=pieces,
+        incomplete=incomplete,
         price_book=await caller_price_book(http_request, user),
     )
 
@@ -153,9 +179,12 @@ async def assembly_cut_list(
         )
     gate = asyncio.Semaphore(CUT_LIST_CONCURRENCY)
 
-    async def measure(part_id: uuid.UUID, count: int) -> list[CutListPiece]:
+    async def measure(
+        part_id: uuid.UUID, count: int
+    ) -> tuple[list[CutListPiece], OmittedOccurrences | None]:
         async with gate:
-            return (await _part_pieces(http_request, user, part_id, count))[1]
+            _, pieces, short = await _part_pieces(http_request, user, part_id, count)
+            return pieces, short
 
     measured = await asyncio.gather(
         *(measure(part_id, count) for part_id, count in quantities.items())
@@ -165,7 +194,8 @@ async def assembly_cut_list(
         document_kind="assembly",
         name=assembly.name,
         length_unit=assembly.length_unit,
-        pieces=[piece for pieces in measured for piece in pieces],
+        pieces=[piece for pieces, _ in measured for piece in pieces],
+        incomplete=joined(*(short for _, short in measured)),
         missing=[
             CutListMissing(ref_document_id=part_id, quantity=count)
             for part_id, count in missing.items()
@@ -174,12 +204,30 @@ async def assembly_cut_list(
     )
 
 
-def _csv(cut_list: CutListResponse) -> Response:
-    filename = cut_list_filename(cut_list.name)
+def csv_download(
+    text: str, filename: str, incomplete: OmittedOccurrences | None, *, short: bool
+) -> Response:
+    """A list as a download. One that may lack pieces is named ``-partial``, and
+    names the *incomplete* parts in ``X-Loft-Incomplete``."""
+    if short:
+        filename = partial_filename(filename)
     return Response(
-        content=cut_list_csv(cut_list).encode("utf-8"),
+        content=text.encode("utf-8"),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": attachment_disposition(filename)},
+        headers={
+            "Content-Disposition": attachment_disposition(filename),
+            **parts_headers(incomplete),
+        },
+    )
+
+
+def _csv(cut_list: CutListResponse) -> Response:
+    return csv_download(
+        cut_list_csv(cut_list),
+        cut_list_filename(cut_list.name),
+        cut_list.incomplete,
+        # A deleted part has its own row, and is as absent as a failed one.
+        short=cut_list.incomplete is not None or bool(cut_list.missing),
     )
 
 

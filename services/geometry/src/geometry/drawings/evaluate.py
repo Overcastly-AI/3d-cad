@@ -505,6 +505,7 @@ def evaluate_drawing_views(
             tree_version=request.tree_version,
             views=[],
             part_error=_part_no_body_error(evaluation),
+            part_incomplete=incomplete_part(evaluation.result),
         )
 
     body = evaluation.body

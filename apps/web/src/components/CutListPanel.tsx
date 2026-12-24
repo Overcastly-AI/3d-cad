@@ -929,9 +929,19 @@ export function CutListPanel({
       </div>
     );
   };
-  /** What follows the table: deleted parts, Price book and CSV. */
+  /** What follows the table: parts not built whole, deleted parts, Price book and CSV. */
   const footer = () => (
     <>
+      {(data?.incomplete?.parts ?? []).map((part, at) => (
+        <p
+          key={part.part_document_id ?? at}
+          role="note"
+          data-testid="cut-list-incomplete"
+          className="border-t border-hairline px-3 py-2 font-body text-2xs text-flag"
+        >
+          Pieces may be missing from this list. {part.name}: {part.message}
+        </p>
+      ))}
       {missingPieces > 0 ? (
         <p
           role="note"

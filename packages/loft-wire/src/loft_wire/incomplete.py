@@ -34,9 +34,15 @@ class DrawnPart(BaseModel):
     part_incomplete: FeatureError | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
-        description="Set when the part HAS a body but some of its features failed "
-        "or wait for one that did: the views and dimensions show the part without "
-        "them. Omitted for a whole part.",
+        description="Set when some of the part's features failed or wait for one "
+        "that did: the views and dimensions show the part without them (none at all "
+        "when `part_error` is set too). Omitted for a whole part.",
+    )
+    incomplete_parts: OmittedOccurrences | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="For a drawing of an assembly: the parts drawn without some of "
+        "their features, then those left out because they have no body.",
     )
 
 
@@ -72,19 +78,46 @@ def incomplete_headers(
 ) -> dict[str, str]:
     """The headers of a file of ONE document that is incomplete for *error*;
     none for a whole one."""
-    if error is None:
-        return {}
+    whole = None if error is None else one_part(error, name, document_id)
+    return parts_headers(whole)
+
+
+def parts_headers(parts: OmittedOccurrences | None) -> dict[str, str]:
+    """The headers of a file that lacks something of *parts*; none for ``None``."""
+    return {} if parts is None else {INCOMPLETE_HEADER: encode_omitted_header(parts)}
+
+
+def one_part(
+    error: FeatureError, name: str | None, document_id: uuid.UUID, count: int = 1
+) -> OmittedOccurrences:
+    """One document that is incomplete for *error*, placed *count* times."""
     part = OmittedPart(
         name=name or "Part",
         part_document_id=str(document_id),
         code=error.code,
-        occurrences=1,
+        message=error.message,
+        occurrences=count,
     )
-    return {
-        INCOMPLETE_HEADER: encode_omitted_header(
-            OmittedOccurrences(count=1, parts=[part])
-        )
-    }
+    return OmittedOccurrences(count=count, parts=[part])
+
+
+def joined(
+    *several: OmittedOccurrences | None,
+) -> OmittedOccurrences | None:
+    """All the parts of *several*, in order; ``None`` when there are none."""
+    parts = [part for some in several if some is not None for part in some.parts]
+    if not parts:
+        return None
+    return OmittedOccurrences(count=sum(p.occurrences for p in parts), parts=parts)
+
+
+def pieces_missing_line(parts: OmittedOccurrences | None) -> str | None:
+    """The line a cut list or materials list ends with when features of a part
+    were not built: nobody may buy from it unwarned. ``None`` for a whole list."""
+    if parts is None:
+        return None
+    why = " ".join(f"{part.name}: {part.message}" for part in parts.parts)
+    return f"NOT COMPLETE: pieces may be missing from this list. {why}"
 
 
 def partial_filename(filename: str) -> str:

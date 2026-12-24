@@ -1623,6 +1623,8 @@ export interface components {
         BodyExtentsResult: {
             /** Bodies */
             bodies?: components["schemas"]["BodyExtent"][];
+            /** @description Set when features of the part failed or wait for one that did: bodies may be missing here. Omitted for a whole part. */
+            incomplete?: components["schemas"]["FeatureError"] | null;
             /**
              * Part Id
              * Format: uuid
@@ -5137,6 +5139,8 @@ export interface components {
              * @description One measured result per requested dimension, in request order (design §3/§5). Empty when no dimensions were requested or when `part_error` is set (no body to measure against).
              */
             dimensions?: components["schemas"]["MeasuredDimensionResult"][];
+            /** @description For a drawing of an assembly: the parts drawn without some of their features, then those left out because they have no body. */
+            incomplete_parts?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Mass G
              * @description Measured mass (g); null when a body has no material
@@ -5154,7 +5158,7 @@ export interface components {
              * Format: uuid
              */
             part_id: string;
-            /** @description Set when the part HAS a body but some of its features failed or wait for one that did: the views and dimensions show the part without them. Omitted for a whole part. */
+            /** @description Set when some of the part's features failed or wait for one that did: the views and dimensions show the part without them (none at all when `part_error` is set too). Omitted for a whole part. */
             part_incomplete?: components["schemas"]["FeatureError"] | null;
             /** Tree Version */
             tree_version: number;

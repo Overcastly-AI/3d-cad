@@ -504,7 +504,10 @@ export function useDrawingData(drawingId: string) {
     sheetSolve?.failedParts ?? NO_FAILED_PARTS;
   // The parts the views draw without the features that failed: the drafted
   // part itself, or parts of the drafted assembly.
-  const partIncomplete = evaluation?.part_incomplete ?? null;
+  // With no body at all the views already say why.
+  const partIncomplete = evaluation?.part_error
+    ? null
+    : (evaluation?.part_incomplete ?? null);
   const incompleteParts = useMemo<readonly OmittedPart[]>(
     () =>
       partIncomplete === null
