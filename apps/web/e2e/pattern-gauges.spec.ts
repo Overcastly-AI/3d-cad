@@ -112,9 +112,12 @@ const spacingValue = async (page: Page): Promise<string> =>
  * report a frozen plane as a moving one.)
  */
 const ghostSegments = async (page: Page): Promise<number | null> =>
-  viewportStamp(page, "pattern-ghost-segments");
+  // The body's own outline, or the patterned features' (the default here).
+  (await viewportStamp(page, "pattern-ghost-segments")) ??
+  (await viewportStamp(page, "feature-ghost-segments"));
 const ghostSpanMm = async (page: Page): Promise<number | null> =>
-  viewportStamp(page, "pattern-ghost-span-mm");
+  (await viewportStamp(page, "pattern-ghost-span-mm")) ??
+  (await viewportStamp(page, "feature-ghost-span-mm"));
 
 /** Quiet window a reading must hold before it counts as settled, ms. */
 const QUIET_MS = 1_200;

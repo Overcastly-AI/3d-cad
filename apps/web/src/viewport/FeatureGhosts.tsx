@@ -12,6 +12,7 @@
 import { useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   FrontSide,
@@ -85,17 +86,39 @@ export function FeatureGhosts({ geometry, faces, places }: FeatureGhostsProps) {
     "featureGhostKinds",
     kinds.filter(Boolean).join(" ") || null,
   );
+  // Read off the drawn lines, not off the count and spacing that made them, so
+  // a picture that stops following its inputs shows.
+  const addedLines = useGhostLines(geometry, added, places);
+  const removedLines = useGhostLines(geometry, removed, places);
+  const reach = useMemo(() => {
+    const box = new Box3();
+    let segments = 0;
+    for (const lines of [addedLines, removedLines]) {
+      const drawn = lines?.getAttribute("position");
+      if (!(drawn instanceof BufferAttribute)) continue;
+      segments += drawn.count / 2;
+      box.union(new Box3().setFromBufferAttribute(drawn));
+    }
+    if (segments === 0) return null;
+    const size = box.getSize(new Vector3());
+    const span = Math.max(size.x, size.y, size.z);
+    return { segments, spanMm: Math.round(span * 100) / 100 };
+  }, [addedLines, removedLines]);
+  useViewportPickStamp("featureGhostSegments", reach?.segments ?? null);
+  useViewportPickStamp("featureGhostSpanMm", reach?.spanMm ?? null);
   return (
     <group name="feature-ghosts">
       <GhostSet
         geometry={geometry}
         ordinals={added}
+        lines={addedLines}
         places={places}
         operation="add"
       />
       <GhostSet
         geometry={geometry}
         ordinals={removed}
+        lines={removedLines}
         places={places}
         operation="cut"
       />
@@ -103,26 +126,12 @@ export function FeatureGhosts({ geometry, faces, places }: FeatureGhostsProps) {
   );
 }
 
-function GhostSet({
-  geometry,
-  ordinals,
-  places,
-  operation,
-}: {
-  geometry: BufferGeometry;
-  ordinals: ReadonlySet<number>;
-  places: readonly Matrix4[];
-  operation: ExtrudeOperation;
-}) {
-  const invalidate = useThree((s) => s.invalidate);
-  const meshRef = useRef<InstancedMesh>(null);
-
-  const surface = useMemo(
-    () => (ordinals.size === 0 ? null : ghostSurface(geometry, ordinals)),
-    [geometry, ordinals],
-  );
-  useEffect(() => () => surface?.dispose(), [surface]);
-
+/** The outline of the named faces at every place, disposed with its inputs. */
+function useGhostLines(
+  geometry: BufferGeometry,
+  ordinals: ReadonlySet<number>,
+  places: readonly Matrix4[],
+): BufferGeometry | null {
   const lines = useMemo(() => {
     const edges = ordinals.size === 0 ? null : subsetEdges(geometry, ordinals);
     if (edges === null) return null;
@@ -135,6 +144,30 @@ function GhostSet({
     return out;
   }, [geometry, ordinals, places]);
   useEffect(() => () => lines?.dispose(), [lines]);
+  return lines;
+}
+
+function GhostSet({
+  geometry,
+  ordinals,
+  lines,
+  places,
+  operation,
+}: {
+  geometry: BufferGeometry;
+  ordinals: ReadonlySet<number>;
+  lines: BufferGeometry | null;
+  places: readonly Matrix4[];
+  operation: ExtrudeOperation;
+}) {
+  const invalidate = useThree((s) => s.invalidate);
+  const meshRef = useRef<InstancedMesh>(null);
+
+  const surface = useMemo(
+    () => (ordinals.size === 0 ? null : ghostSurface(geometry, ordinals)),
+    [geometry, ordinals],
+  );
+  useEffect(() => () => surface?.dispose(), [surface]);
 
   const [fill, ink] = useMemo(() => {
     const look = extrudeGhostAppearance(operation);
