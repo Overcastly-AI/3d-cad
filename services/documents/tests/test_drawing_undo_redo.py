@@ -87,14 +87,18 @@ class Drawing:
         made = self.send("POST", f"/views/{view}/dimensions", _dimension(offset))
         return made["dimension"]["id"]
 
+    def sheet_edit(self, ids: dict[str, str], **change: Any) -> Any:
+        return self.send("PATCH", f"/sheets/{ids['sheet']}", change)
+
     def note(self, sheet: str, text: str = "DEBURR") -> str:
         made = self.send("POST", f"/sheets/{sheet}/annotations", _note(text))
         return made["annotation"]["id"]
 
 
-def _dimension(offset: float) -> dict[str, Any]:
+def _dimension(offset: float, **more: Any) -> dict[str, Any]:
     return {
         "dimension": {
+            **more,
             "type": "linear",
             "measurement": {"mode": "edge_length", "edge": _EDGE},
             "placement": {"offset_mm": offset},
@@ -143,7 +147,7 @@ EDITS: dict[str, Edit] = {
         },
     ),
     "delete the sheet": lambda d, i: d.send("DELETE", f"/sheets/{i['sheet']}"),
-    "add a view": lambda d, i: d.view(i["sheet"], "top"),
+    "add a view": lambda d, i: d.view(i["sheet"], "right"),
     "move the view": lambda d, i: d.send(
         "PATCH",
         f"/views/{i['view']}",
@@ -153,8 +157,41 @@ EDITS: dict[str, Edit] = {
     "delete the section": lambda d, i: d.send("DELETE", f"/views/{i['section']}"),
     "add a dimension": lambda d, i: d.dimension(i["view"], 9.0),
     "move the dimension": lambda d, i: d.send(
-        "PUT", f"/dimensions/{i['dimension']}", _dimension(22.5)
+        "PATCH", f"/dimensions/{i['dimension']}", _dimension(22.5)
     ),
+    "tolerance the dimension": lambda d, i: d.send(
+        "PATCH",
+        f"/dimensions/{i['dimension']}",
+        _dimension(5.0, tolerance={"type": "deviation", "upper": 0.1, "lower": -0.05}),
+    ),
+    "tolerance the section's dimension": lambda d, i: d.send(
+        "PATCH",
+        f"/dimensions/{i['cut']}",
+        _dimension(5.0, tolerance={"type": "fit", "fit": "H7"}, decimals=1),
+    ),
+    "change the scale": lambda d, i: d.sheet_edit(
+        i, scale={"numerator": 1, "denominator": 2}
+    ),
+    "change the size": lambda d, i: d.sheet_edit(i, size="A4"),
+    "turn the paper": lambda d, i: d.sheet_edit(i, orientation="portrait"),
+    "scale one view": lambda d, i: d.sheet_edit(
+        i, views=[{"view_id": i["view"], "scale": {"numerator": 2, "denominator": 1}}]
+    ),
+    "take a view out of line": lambda d, i: d.sheet_edit(
+        i, views=[{"view_id": i["top"], "aligned": False}]
+    ),
+    "fill in the title block": lambda d, i: d.sheet_edit(
+        i, title_block={"title": "PLATE", "drawing_number": "L-100", "revision": "B"}
+    ),
+    "add a revision": lambda d, i: d.sheet_edit(
+        i, revisions=[{"revision": "A"}, {"revision": "B", "description": "WIDER"}]
+    ),
+    "clear the revisions": lambda d, i: d.sheet_edit(i, revisions=[]),
+    "change the general tolerance": lambda d, i: d.sheet_edit(
+        i, general_tolerance={"type": "text", "text": "AS CAST"}
+    ),
+    "clear the general tolerance": lambda d, i: d.sheet_edit(i, general_tolerance=None),
+    "change the unit": lambda d, i: d.sheet_edit(i, dimension_unit="in"),
     "delete the dimension": lambda d, i: d.send(
         "DELETE", f"/dimensions/{i['dimension']}"
     ),
@@ -164,17 +201,43 @@ EDITS: dict[str, Edit] = {
 }
 
 
-@pytest.mark.parametrize("edit", EDITS.values(), ids=EDITS.keys())
-def test_every_edit_undoes_and_redoes_verbatim(drawing: Drawing, edit: Edit) -> None:
+def _one_of_everything(drawing: Drawing) -> dict[str, str]:
+    """A sheet with a view of each kind, dimensions on a view and on a section, a
+    note and a dimension text near the paper's edge, and its release fields filled."""
     sheet = drawing.sheet()
+    drawing.sheet_edit({"sheet": sheet}, size="A3")
     view = drawing.view(sheet)
+    section = drawing.view(sheet, "section")
     ids = {
         "sheet": sheet,
         "view": view,
-        "section": drawing.view(sheet, "section"),
+        "top": drawing.view(sheet, "top"),
+        "section": section,
         "dimension": drawing.dimension(view),
+        "cut": drawing.dimension(section),
         "note": drawing.note(sheet),
     }
+    corner = _note("FAR CORNER")
+    corner["annotation"]["position"] = {"x_mm": 380.0, "y_mm": 280.0}
+    drawing.send("POST", f"/sheets/{sheet}/annotations", corner)
+    fixed = _dimension(5.0)
+    fixed["dimension"]["placement"]["text_pos"] = {"x_mm": 400.0, "y_mm": 280.0}
+    drawing.send("POST", f"/views/{view}/dimensions", fixed)
+    drawing.sheet_edit(
+        ids,
+        title_block={"title": "OLD"},
+        revisions=[{"revision": "A", "description": "FIRST"}],
+        general_tolerance={
+            "type": "decimal_places",
+            "rows": [{"places": 2, "plus_minus": 0.01}],
+        },
+    )
+    return ids
+
+
+@pytest.mark.parametrize("edit", EDITS.values(), ids=EDITS.keys())
+def test_every_edit_undoes_and_redoes_verbatim(drawing: Drawing, edit: Edit) -> None:
+    ids = _one_of_everything(drawing)
     before = drawing.tree()
     edit(drawing, ids)
     after = drawing.tree()
@@ -189,6 +252,36 @@ def test_every_edit_undoes_and_redoes_verbatim(drawing: Drawing, edit: Edit) -> 
     redone = drawing.send("POST", "/redo")
     assert _content(redone) == _content(after)
     assert (redone["can_undo"], redone["can_redo"]) == (True, False)
+
+
+def test_undoing_a_smaller_sheet_forgets_where_it_pushed_things(
+    drawing: Drawing,
+) -> None:
+    """A note and a dimension's text held at the border remember where they came from
+    (``home``, ``text_home``). The undo takes that back with the move, and the redo
+    brings it again, so the paper can still grow afterwards."""
+    ids = _one_of_everything(drawing)
+    before = drawing.tree()
+    drawing.sheet_edit(ids, size="A4", orientation="portrait")
+    after = str(_content(drawing.tree()))
+    assert "'home': {" in after and "'text_home': {" in after
+    undone = str(_content(drawing.send("POST", "/undo")))
+    assert "'home': {" not in undone and "'text_home': {" not in undone
+    assert _content(drawing.tree()) == _content(before)
+    assert str(_content(drawing.send("POST", "/redo"))) == after
+
+
+def test_undoing_a_section_delete_brings_back_its_dimensions(drawing: Drawing) -> None:
+    ids = _one_of_everything(drawing)
+
+    def on_section() -> list[str]:
+        [sheet] = drawing.tree()["sheets"]
+        return [d["id"] for d in sheet["dimensions"] if d["view_id"] == ids["section"]]
+
+    drawing.send("DELETE", f"/views/{ids['section']}")
+    assert on_section() == []
+    drawing.send("POST", "/undo")
+    assert on_section() == [ids["cut"]]
 
 
 def test_undo_walks_back_to_the_empty_drawing_and_stops(drawing: Drawing) -> None:

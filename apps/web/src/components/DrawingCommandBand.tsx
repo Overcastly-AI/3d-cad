@@ -3,11 +3,12 @@
  * sibling of the assembly command band. It carries the ONE signature action of
  * this workspace: drop the standard four views (front / top / right + iso) onto
  * the sheet. The SOURCE — a part or an assembly — and the scale are chosen here
- * before layout; after layout they become live readouts and the action
+ * before layout; after it the sheet's size and scale stay live and the action
  * re-projects that source against its current tip (functional, never
  * decorative — design mandate 3a). Chrome recedes; the sheet is the hero.
  */
 import {
+  Button,
   FlatPatternIcon,
   HouseSetIcon,
   RectIcon,
@@ -24,6 +25,7 @@ import {
   sheetSizeLabel,
   sheetSizeOptions,
 } from "../drawing/layout";
+import { parseScale, scaleChoices } from "../drawing/setup";
 import {
   SOURCE_GROUP_LABEL,
   SOURCE_KIND_LABEL,
@@ -56,7 +58,8 @@ export interface DrawingCommandBandProps {
   sourceKind: RefDocumentKind;
   scaleValue: string;
   onSelectScale: (value: string) => void;
-  /** The chosen sheet size before layout; the persisted sheet's size after. */
+  /** The sheet's size and scale: before layout what the next one will use, after it
+   * the sheet's own, changed in place. */
   sizeValue: SheetSize;
   onSelectSize: (value: SheetSize) => void;
   /**
@@ -75,6 +78,8 @@ export interface DrawingCommandBandProps {
   paperScale: string | null;
   /** True once the standard views have been laid out on the sheet. */
   hasLayout: boolean;
+  /** Ask for the size or the scale at which the views fit; the page shows it. */
+  fit?: { open: boolean; onToggle: () => void };
   /** True when the laid-out sheet is a flat-pattern (sheet-metal) sheet. */
   isFlatPattern?: boolean;
   /** Name of the part/assembly the sheet drafts (a readout after layout). */
@@ -130,6 +135,7 @@ export function DrawingCommandBand({
   paperOrientation,
   paperScale,
   hasLayout,
+  fit,
   isFlatPattern = false,
   draftedSourceName,
   onLayout,
@@ -159,13 +165,17 @@ export function DrawingCommandBand({
   }));
   // Auto first: the layout picks the largest standard scale whose views fit
   // the sheet, and the option names the one it will pick.
-  const scaleOptions = [
-    {
-      value: AUTO_SCALE,
-      label: paperScale === null ? "Auto" : `Auto (${paperScale})`,
-    },
-    ...SCALE_OPTIONS.map((s) => ({ value: s.value, label: s.label })),
-  ];
+  const sheetScale = hasLayout ? parseScale(scaleValue) : null;
+  const scaleOptions =
+    sheetScale !== null
+      ? scaleChoices(sheetScale)
+      : [
+          {
+            value: AUTO_SCALE,
+            label: paperScale === null ? "Auto" : `Auto (${paperScale})`,
+          },
+          ...SCALE_OPTIONS.map((s) => ({ value: s.value, label: s.label })),
+        ];
   const sizeOptions = sheetSizeOptions(paperOrientation).map((s) => ({
     value: s.value,
     label: s.label,
@@ -216,32 +226,18 @@ export function DrawingCommandBand({
             onChange={(event) => onSelectSource(event.currentTarget.value)}
           />
         )}
-        {hasLayout ? (
-          <Readout
-            label="Size"
-            value={sheetSizeLabel(sizeValue)}
-            testId="drawing-size-readout"
-          />
-        ) : (
-          <SelectField
-            label="Size"
-            options={sizeOptions}
-            value={sizeValue}
-            disabled={busy}
-            data-testid="drawing-size-select"
-            className="w-[10rem]"
-            onChange={(event) =>
-              onSelectSize(event.currentTarget.value as SheetSize)
-            }
-          />
-        )}
-        {hasLayout ? (
-          <Readout
-            label="Scale"
-            value={scaleValue}
-            testId="drawing-scale-readout"
-          />
-        ) : (
+        <SelectField
+          label="Size"
+          options={sizeOptions}
+          value={sizeValue}
+          disabled={busy}
+          data-testid="drawing-size-select"
+          className="w-[10rem]"
+          onChange={(event) =>
+            onSelectSize(event.currentTarget.value as SheetSize)
+          }
+        />
+        <div className="flex items-end gap-2">
           <SelectField
             label="Scale"
             options={scaleOptions}
@@ -251,7 +247,18 @@ export function DrawingCommandBand({
             className="w-[6rem]"
             onChange={(event) => onSelectScale(event.currentTarget.value)}
           />
-        )}
+          {hasLayout && fit !== undefined ? (
+            <Button
+              type="button"
+              aria-expanded={fit.open}
+              title="Find a sheet size or a scale at which nothing overlaps"
+              data-testid="drawing-fit"
+              onClick={fit.onToggle}
+            >
+              Fit
+            </Button>
+          ) : null}
+        </div>
       </div>
       <ToolGroup eyebrow="Sheet">
         {hasLayout ? (

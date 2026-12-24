@@ -11,12 +11,27 @@ import { drawing } from "@loft/design";
 
 import type { ComposedMeasuredDimension } from "../api/drawings";
 
+type StampText = Pick<ComposedMeasuredDimension["text"], "value" | "runs">;
+
 /** The box (mm) a value stamp needs, along and across its own text
  * direction: half a millimetre clear above and below, so a value seated over its
  * dimension line leaves that line whole. */
-export function valueStampBox(value: string): { w: number; h: number } {
+export function valueStampBox(text: StampText): { w: number; h: number } {
+  // Stacked text (deviations, limits) is as large as its outermost pieces.
+  if (text.runs !== undefined && text.runs.length > 0) {
+    const reach = (at: number, half: number) => 2 * (Math.abs(at) + half);
+    return {
+      w:
+        Math.max(
+          ...text.runs.map((r) =>
+            reach(r.dx, (r.text.length * r.size_mm * 0.62) / 2),
+          ),
+        ) + 1.8,
+      h: Math.max(...text.runs.map((r) => reach(r.dy, r.size_mm / 2))) + 1.0,
+    };
+  }
   return {
-    w: value.length * drawing.dimensionTextMm * 0.62 + 1.8,
+    w: text.value.length * drawing.dimensionTextMm * 0.62 + 1.8,
     h: drawing.dimensionTextMm + 1.0,
   };
 }
@@ -27,7 +42,7 @@ export function valueBreak(
   line: { x1: number; y1: number; x2: number; y2: number },
   text: ComposedMeasuredDimension["text"],
 ): string | undefined {
-  const { w, h } = valueStampBox(text.value);
+  const { w, h } = valueStampBox(text);
   const angle = (text.angle * Math.PI) / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);

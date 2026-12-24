@@ -17,7 +17,6 @@ import type {
   DrawingViewResult,
   EdgeSignature,
   SectionCutLine,
-  ViewProjection,
 } from "../api/drawings";
 import type { Point2D } from "../drawing/layout";
 import {
@@ -65,7 +64,7 @@ export function SectionLineTool({
 }: {
   svgRef: RefObject<SVGSVGElement | null>;
   views: readonly ComposedView[];
-  resultByProjection: ReadonlyMap<ViewProjection, DrawingViewResult>;
+  resultByProjection: ReadonlyMap<string, DrawingViewResult>;
   /** The finished line, in the parent's model frame. */
   onDraw: (line: SectionCutLine) => void;
 }) {

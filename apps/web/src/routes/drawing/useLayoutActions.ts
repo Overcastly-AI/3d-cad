@@ -53,6 +53,7 @@ export function useLayoutActions(
     | "partTree"
     | "orientationOverride"
     | "tree"
+    | "fullTitleBlock"
   >,
   { drawingId, queryClient, setActionError }: DrawingActionContext,
 ) {
@@ -69,6 +70,7 @@ export function useLayoutActions(
     partTree,
     orientationOverride,
     tree,
+    fullTitleBlock,
   } = data;
 
   // ---------------------------------------------------------------------
@@ -114,13 +116,14 @@ export function useLayoutActions(
         // have left as a silent fall back to landscape.
         let extents: ModelExtents | null = null;
         try {
-          extents = await queryClient.ensureQueryData(
+          const measured = await queryClient.ensureQueryData(
             sourceExtentsQueryOptions(
               selectedSourceId,
               selectedSourceKind,
               partTree?.tree_version,
             ),
           );
+          extents = measured ? { ...measured, fullTitleBlock } : null;
         } catch {
           // unmeasurable — keep the picked scale and the default paper
         }
@@ -255,6 +258,7 @@ export function useLayoutActions(
     sizeFixed,
     partTree,
     orientationOverride,
+    fullTitleBlock,
     queryClient,
   ]);
 

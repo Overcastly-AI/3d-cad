@@ -21,6 +21,7 @@
  * lack them. Its action opens the part, where the failing feature is marked.
  */
 import { Stamp } from "@loft/design";
+import type { ReactNode } from "react";
 
 import type {
   ComposedLayoutIssue,
@@ -46,6 +47,8 @@ export interface SheetIssueStripProps {
   onAutoPlace: (projections: readonly ViewProjection[]) => void;
   /** A placement write is in flight — the row actions rest. */
   busy?: boolean;
+  /** The sizes and scales at which the views fit, under the issues. */
+  fit?: ReactNode;
   /** The drafted assembly's parts that produced no body, by part. */
   failedParts?: readonly OmittedPart[];
   /** Open a failed part in its own workspace. */
@@ -64,6 +67,7 @@ export function SheetIssueStrip({
   handPlaced,
   onAutoPlace,
   busy = false,
+  fit = null,
   failedParts = [],
   onOpenPart,
 }: SheetIssueStripProps) {
@@ -133,7 +137,7 @@ export function SheetIssueStrip({
                 >
                   Auto-place
                 </button>
-              ) : (
+              ) : fit !== null ? null : (
                 <span
                   data-testid="sheet-issue-advice"
                   className="shrink-0 font-body text-2xs text-gauge"
@@ -176,6 +180,9 @@ export function SheetIssueStrip({
           </li>
         ))}
       </ul>
+      {fit !== null && issues.length > 0 ? (
+        <div className="border-t border-hairline px-3 py-1.5">{fit}</div>
+      ) : null}
     </div>
   );
 }

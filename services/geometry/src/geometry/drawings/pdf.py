@@ -23,6 +23,7 @@ import io
 from collections.abc import Sequence
 
 from loft_wire.drawing_house import ComposedMaterialsTable
+from loft_wire.drawing_release import ComposedSheetBlock
 from loft_wire.drawings import (
     DRAWING_KIND_CAPTION,
     ComposedBendTable,
@@ -33,6 +34,7 @@ from loft_wire.drawings import (
     ComposedEdge,
     ComposedHatch,
     ComposedLineEdge,
+    ComposedMeasuredDimension,
     ComposedNote,
     ComposedPoint,
     ComposedSectionLine,
@@ -92,24 +94,22 @@ from geometry.drawings.sheet_style import (
     _table_cells,
     _tb_fields,
     _thread_row_cells,
+    has_full_title_block,
 )
+from geometry.drawings.sheet_text import COURIER, pdf_font, plain_text
 from geometry.drawings.text_break import value_box, value_break
 
 # ---------------------------------------------------------------------------------
 # serialize_pdf — reportlab PDF, deterministic + byte-stable (drawing-export.md DE-2).
 # ---------------------------------------------------------------------------------
 # The shop deliverable: draw the SAME ComposedSheet primitives onto a reportlab
-# canvas (BSD-3, no font embedding — base-14 Courier). The ONE y-flip lives in the
+# canvas (BSD-3; fonts: sheet_text.pdf_font). The ONE y-flip lives in the
 # canvas: `bottomup=0` makes the origin top-left, y-DOWN — matching ComposedSheet
 # exactly — so every coordinate is drawn verbatim (x mm) and the placement math is
 # untouched (reportlab auto-compensates text to stay upright). Determinism is the
 # STEP-timestamp lesson generalized: `invariant=1` pins /CreationDate, /ModDate,
 # /ID, and the /Producer (no version stamp); `pageCompression=0` avoids any
 # zlib-version-dependent bytes. Colours are the SAME `drawing` tokens as the SVG.
-
-#: PDF base-14 font — deterministic, no embedding. Dimensionally correct; a
-#: real-font subset embed is a later fidelity pass (drawing-export.md).
-_PDF_FONT = "Courier"
 
 
 def _hex(value: str) -> Color:
@@ -121,7 +121,7 @@ def _central_dy(size_pt: float) -> float:
     analogue of SVG ``dominant-baseline="central"``. The central axis sits
     ``(ascent+descent)/2`` above the baseline; shifting the baseline down (─ +y in
     the top-left y-down canvas) by that amount lands the axis on the anchor."""
-    return (getAscent(_PDF_FONT, size_pt) + getDescent(_PDF_FONT, size_pt)) / 2
+    return (getAscent(COURIER, size_pt) + getDescent(COURIER, size_pt)) / 2
 
 
 def _pdf_text(
@@ -147,7 +147,8 @@ def _pdf_text(
     c.translate(x_mm * _MM, y_mm * _MM)
     if angle:
         c.rotate(angle)
-    c.setFont(_PDF_FONT, size_pt)
+    text = plain_text(text)
+    c.setFont(pdf_font(text), size_pt)
     c.setFillColor(_hex(fill))
     dy = _central_dy(size_pt) if central else 0.0
     if centred:
@@ -188,20 +189,26 @@ def _pdf_edge(c: Canvas, edge: ComposedEdge) -> None:
         _pdf_polyline(c, edge.points, fill=False)
 
 
-def _pdf_dimension(c: Canvas, dim: ComposedDimension) -> None:
-    if isinstance(dim, ComposedDimensionError):
-        return  # the app's words about a lost reference never print
-
-    c.setDash([])
+def _pdf_dimension_lines(c: Canvas, dim: ComposedMeasuredDimension) -> None:
+    """The dimension's own lines, broken where its value sits; the frame of a basic
+    dimension stands round the value and is drawn whole."""
     for line in dim.lines:
         c.setStrokeColor(_hex(_DIM_INK))
         c.setLineWidth((_EXT_W if line.role == "extension" else _DIM_W) * _MM)
-        dash = value_break(line, dim.text)
+        dash = None if line.role == "box" else value_break(line, dim.text)
         c.setDash([] if dash is None else [d * _MM for d in dash])
         c.setLineCap(1 if dash is None else 0)
         c.line(line.x1 * _MM, line.y1 * _MM, line.x2 * _MM, line.y2 * _MM)
     c.setDash([])
     c.setLineCap(1)
+
+
+def _pdf_dimension(c: Canvas, dim: ComposedDimension) -> None:
+    if isinstance(dim, ComposedDimensionError):
+        return  # the app's words about a lost reference never print
+
+    c.setDash([])
+    _pdf_dimension_lines(c, dim)
     c.setFillColor(_hex(_DIM_INK))
     for arrow in dim.arrows:
         _pdf_polyline(c, arrow.points, fill=True)
@@ -212,10 +219,16 @@ def _pdf_dimension(c: Canvas, dim: ComposedDimension) -> None:
     c.translate(dim.text.x * _MM, dim.text.y * _MM)
     if dim.text.angle:
         c.rotate(dim.text.angle)
-    size_pt = _TXT * _MM
-    c.setFont(_PDF_FONT, size_pt)
-    c.setFillColor(_hex(fill))
-    c.drawCentredString(0.0, _central_dy(size_pt), label)
+    for run in dim.text.runs:
+        size_pt = run.size_mm * _MM
+        c.setFont(pdf_font(run.text), size_pt)
+        c.setFillColor(_hex(fill))
+        c.drawCentredString(run.dx * _MM, run.dy * _MM + _central_dy(size_pt), run.text)
+    if not dim.text.runs:
+        size_pt = _TXT * _MM
+        c.setFont(pdf_font(label), size_pt)
+        c.setFillColor(_hex(fill))
+        c.drawCentredString(0.0, _central_dy(size_pt), label)
     c.restoreState()
 
 
@@ -233,7 +246,7 @@ def _pdf_hatch_clearings(c: Canvas, dimensions: Sequence[ComposedDimension]) -> 
     for dim in dimensions:
         if isinstance(dim, ComposedDimensionError):
             continue
-        w, h = value_box(dim.text.value)
+        w, h = value_box(dim.text)
         c.saveState()
         c.translate(dim.text.x * _MM, dim.text.y * _MM)
         if dim.text.angle:
@@ -352,6 +365,30 @@ def _pdf_title_block(c: Canvas, tb: ComposedTitleBlock) -> None:
         field(x + _TB_FIELD_VAL_DX, y + row.dy, row.value, _TB_FIELD_VAL_MM, _INK)
 
 
+def _pdf_block(c: Canvas, block: ComposedSheetBlock) -> None:
+    """Draw a full title block or a revision table as it was laid out."""
+    c.setDash([])
+    c.setFillColor(_hex(_PAPER))
+    c.rect(
+        block.x * _MM,
+        block.y * _MM,
+        block.width * _MM,
+        block.height * _MM,
+        stroke=0,
+        fill=1,
+    )
+    c.setStrokeColor(_hex(_INK))
+    for ln in block.lines:
+        c.setLineWidth((_BORDER_W if ln.role == "frame" else _HIDDEN_W) * _MM)
+        c.line(ln.x1 * _MM, ln.y1 * _MM, ln.x2 * _MM, ln.y2 * _MM)
+    c.setLineWidth(_HIDDEN_W * _MM)
+    for ring in block.circles:
+        c.circle(ring.cx * _MM, ring.cy * _MM, ring.r * _MM, stroke=1, fill=0)
+    for t in block.texts:
+        fill = _LABEL if t.role == "caption" else _INK
+        _pdf_text(c, t.x, t.y, t.text, t.size_mm, fill, centred=False, central=False)
+
+
 def _pdf_bend_table(c: Canvas, bt: ComposedBendTable) -> None:
     """Draw the flat-pattern bend-table block onto the PDF canvas (§7).
 
@@ -399,7 +436,8 @@ def _pdf_table_text(
     c: Canvas, x: float, y: float, text: str, size_mm: float, fill: str, anchor: str
 ) -> None:
     """One materials-table cell at its baseline, left- or right-aligned."""
-    c.setFont(_PDF_FONT, size_mm * _MM)
+    text = plain_text(text)
+    c.setFont(pdf_font(text), size_mm * _MM)
     c.setFillColor(_hex(fill))
     if anchor == "end":
         c.drawRightString(x * _MM, y * _MM, text)
@@ -533,7 +571,10 @@ def serialize_pdf(composed: ComposedSheet) -> bytes:
     )
     for view in composed.views:
         _pdf_view(c, view)
-    _pdf_title_block(c, composed.title_block)
+    if not has_full_title_block(composed):
+        _pdf_title_block(c, composed.title_block)
+    for block in composed.blocks:
+        _pdf_block(c, block)
     if composed.bend_table is not None:
         _pdf_bend_table(c, composed.bend_table)
     if composed.thread_schedule is not None:

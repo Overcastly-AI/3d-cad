@@ -24,7 +24,7 @@ from typing import Annotated, Any, cast
 
 from fastapi import Query
 from py_kit import ConflictError
-from sqlalchemy import DateTime, Table, Uuid, delete, insert, select
+from sqlalchemy import DateTime, Table, Uuid, delete, insert, null, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents import db
@@ -65,9 +65,11 @@ def _load(table: Table, row: dict[str, Any]) -> dict[str, Any]:
         if column.name not in row:
             continue
         value = row[column.name]
-        if value is not None and isinstance(column.type, Uuid):
+        if value is None:
+            value = null()  # a JSON column would store the JSON word instead
+        elif isinstance(column.type, Uuid):
             value = uuid.UUID(value)
-        elif value is not None and isinstance(column.type, DateTime):
+        elif isinstance(column.type, DateTime):
             value = datetime.fromisoformat(value)
         values[column.name] = value
     return values

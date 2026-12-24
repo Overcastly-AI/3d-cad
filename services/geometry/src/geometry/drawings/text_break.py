@@ -12,24 +12,26 @@ import math
 
 from loft_wire.drawings import ComposedDimLine, ComposedDimText
 
-from geometry.drawings.layout import _TXT
+from geometry.drawings.dim_label import text_half_extent
 
 _EPS = 1e-9
 
 
-def value_box(value: str) -> tuple[float, float]:
+def value_box(text: ComposedDimText) -> tuple[float, float]:
     """The box (mm) a value needs, along and across its own text direction.
 
     Half a millimetre clear above and below: a value seated over its dimension line
-    (0.6 mm off it) leaves that line whole."""
-    return len(value) * _TXT * 0.62 + 1.8, _TXT + 1.0
+    (0.6 mm off it) leaves that line whole. Stacked text (a tolerance's deviations)
+    is as large as its outermost pieces."""
+    half = text_half_extent(text.value, text.runs)
+    return 2 * half.x, 2 * half.y - 0.4
 
 
 def value_break(
     line: ComposedDimLine, text: ComposedDimText
 ) -> tuple[float, float, float, float] | None:
     """The dash pattern (mm) leaving the value's box clear of *line*, else ``None``."""
-    w, h = value_box(text.value)
+    w, h = value_box(text)
     cos, sin = (
         math.cos(math.radians(text.angle)),
         math.sin(math.radians(text.angle)),

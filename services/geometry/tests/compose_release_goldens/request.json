@@ -1,0 +1,498 @@
+{
+  "part_id": "00000000-0000-0000-0000-000000000001",
+  "tree_version": 1,
+  "features": [
+    {
+      "id": "00000000-0000-0000-0000-0000000000a1",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "entities": [
+            {
+              "id": "e1",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "end": {
+                "x": 40.0,
+                "y": 0.0
+              }
+            },
+            {
+              "id": "e2",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 40.0,
+                "y": 0.0
+              },
+              "end": {
+                "x": 40.0,
+                "y": 25.0
+              }
+            },
+            {
+              "id": "e3",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 40.0,
+                "y": 25.0
+              },
+              "end": {
+                "x": 0.0,
+                "y": 25.0
+              }
+            },
+            {
+              "id": "e4",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 0.0,
+                "y": 25.0
+              },
+              "end": {
+                "x": 0.0,
+                "y": 0.0
+              }
+            },
+            {
+              "id": "h1",
+              "construction": false,
+              "kind": "circle",
+              "center": {
+                "x": 12.0,
+                "y": 12.5
+              },
+              "radius": 5.0
+            },
+            {
+              "id": "h2",
+              "construction": false,
+              "kind": "circle",
+              "center": {
+                "x": 28.0,
+                "y": 12.5
+              },
+              "radius": 5.0
+            }
+          ],
+          "constraints": [],
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          }
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000000b1",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000000a1"
+          },
+          "distance_mm": 10.0,
+          "operation": "add",
+          "direction": "normal"
+        }
+      }
+    }
+  ],
+  "views": ["front", "top", "right", "section", "section"],
+  "scale": {
+    "numerator": 2,
+    "denominator": 1
+  },
+  "dimensions": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "view": "front",
+      "dimension": {
+        "type": "linear",
+        "measurement": {
+          "mode": "edge_length",
+          "edge": {
+            "subshape_type": "edge",
+            "curve": "line",
+            "end_a": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "end_b": {
+              "x": 40.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "midpoint": {
+              "x": 20.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "length_mm": 40.0
+          }
+        },
+        "placement": {
+          "offset_mm": 0.0,
+          "text_pos": null
+        },
+        "precision": "auto",
+        "tolerance": {
+          "type": "symmetric",
+          "plus_minus": 0.1
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "view": "front",
+      "dimension": {
+        "type": "linear",
+        "measurement": {
+          "mode": "edge_length",
+          "edge": {
+            "subshape_type": "edge",
+            "curve": "line",
+            "end_a": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "end_b": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 10.0
+            },
+            "midpoint": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 5.0
+            },
+            "length_mm": 10.0
+          }
+        },
+        "placement": {
+          "offset_mm": 0.0,
+          "text_pos": null
+        },
+        "precision": "auto",
+        "tolerance": {
+          "type": "limits",
+          "upper": 0.05,
+          "lower": -0.1
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "view": "top",
+      "dimension": {
+        "type": "diameter",
+        "edge": {
+          "subshape_type": "edge",
+          "curve": "circle",
+          "end_a": {
+            "x": 17.0,
+            "y": 12.499999999999998,
+            "z": 10.0
+          },
+          "end_b": {
+            "x": 17.0,
+            "y": 12.5,
+            "z": 10.0
+          },
+          "midpoint": {
+            "x": 7.0,
+            "y": 12.5,
+            "z": 10.0
+          },
+          "length_mm": 31.41592653589793
+        },
+        "placement": {
+          "offset_mm": 0.0,
+          "text_pos": null
+        },
+        "precision": "auto",
+        "prefix": "2X",
+        "tolerance": {
+          "type": "fit",
+          "fit": "H7",
+          "show": "deviations"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000004",
+      "view": "top",
+      "dimension": {
+        "type": "linear",
+        "measurement": {
+          "mode": "edge_length",
+          "edge": {
+            "subshape_type": "edge",
+            "curve": "line",
+            "end_a": {
+              "x": 0.0,
+              "y": 25.0,
+              "z": 10.0
+            },
+            "end_b": {
+              "x": 40.0,
+              "y": 25.0,
+              "z": 10.0
+            },
+            "midpoint": {
+              "x": 20.0,
+              "y": 25.0,
+              "z": 10.0
+            },
+            "length_mm": 40.0
+          }
+        },
+        "placement": {
+          "offset_mm": 0.0,
+          "text_pos": null
+        },
+        "precision": "auto",
+        "tolerance": {
+          "type": "reference"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000005",
+      "view": "right",
+      "dimension": {
+        "type": "linear",
+        "measurement": {
+          "mode": "edge_length",
+          "edge": {
+            "subshape_type": "edge",
+            "curve": "line",
+            "end_a": {
+              "x": 40.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "end_b": {
+              "x": 40.0,
+              "y": 25.0,
+              "z": 0.0
+            },
+            "midpoint": {
+              "x": 40.0,
+              "y": 12.5,
+              "z": 0.0
+            },
+            "length_mm": 25.0
+          }
+        },
+        "placement": {
+          "offset_mm": 0.0,
+          "text_pos": null
+        },
+        "precision": "auto",
+        "tolerance": {
+          "type": "deviation",
+          "upper": 0.1,
+          "lower": -0.05
+        },
+        "suffix": "TYP"
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000006",
+      "view": "right",
+      "dimension": {
+        "type": "linear",
+        "measurement": {
+          "mode": "edge_length",
+          "edge": {
+            "subshape_type": "edge",
+            "curve": "line",
+            "end_a": {
+              "x": 40.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "end_b": {
+              "x": 40.0,
+              "y": 0.0,
+              "z": 10.0
+            },
+            "midpoint": {
+              "x": 40.0,
+              "y": 0.0,
+              "z": 5.0
+            },
+            "length_mm": 10.0
+          }
+        },
+        "placement": {
+          "offset_mm": 0.0,
+          "text_pos": null
+        },
+        "precision": "auto",
+        "tolerance": {
+          "type": "basic"
+        }
+      }
+    }
+  ],
+  "layout": {
+    "size": "A3",
+    "orientation": "landscape",
+    "projection": "third_angle",
+    "title": "Plate",
+    "sheet_number": 1,
+    "sheet_count": 2,
+    "general_tolerance": {
+      "type": "iso2768",
+      "linear": "m",
+      "geometric": "K"
+    },
+    "revisions": [
+      {
+        "revision": "A",
+        "description": "First issue",
+        "date": "2026-12-01",
+        "by": "RM"
+      },
+      {
+        "revision": "B",
+        "description": "Bores opened from 9 to 10 mm after the first assembly trial, bearing seats unchanged",
+        "date": "2026-12-18",
+        "by": "RM"
+      }
+    ],
+    "title_block": {
+      "title": "Bearing plate, twin bore",
+      "company": "Loft Works",
+      "part_number": "LB-0042",
+      "description": "Carries the two idler bearings on the drive side of the frame",
+      "finish": "Clear anodise",
+      "author": "R. Marsh",
+      "date": "2026-12-18",
+      "checked_by": "J. Osei",
+      "checked_date": "2026-12-19",
+      "approved_by": "T. Lind",
+      "approved_date": "2026-12-20"
+    },
+    "views": [
+      {
+        "projection": "front",
+        "position": {
+          "x_mm": 0.0,
+          "y_mm": 0.0
+        },
+        "scale": {
+          "numerator": 2,
+          "denominator": 1
+        }
+      },
+      {
+        "projection": "top",
+        "position": {
+          "x_mm": 0.0,
+          "y_mm": 0.0
+        },
+        "scale": {
+          "numerator": 2,
+          "denominator": 1
+        }
+      },
+      {
+        "projection": "right",
+        "position": {
+          "x_mm": 0.0,
+          "y_mm": 0.0
+        },
+        "scale": {
+          "numerator": 2,
+          "denominator": 1
+        }
+      },
+      {
+        "projection": "section",
+        "position": {
+          "x_mm": 0.0,
+          "y_mm": 0.0
+        },
+        "scale": {
+          "numerator": 2,
+          "denominator": 1
+        },
+        "view_id": "00000000-0000-0000-0000-0000000000d4"
+      },
+      {
+        "projection": "section",
+        "position": {
+          "x_mm": 0.0,
+          "y_mm": 0.0
+        },
+        "scale": {
+          "numerator": 2,
+          "denominator": 1
+        },
+        "view_id": "00000000-0000-0000-0000-0000000000d5"
+      }
+    ]
+  },
+  "format": "svg",
+  "view_ids": [
+    "00000000-0000-0000-0000-0000000000d1",
+    "00000000-0000-0000-0000-0000000000d2",
+    "00000000-0000-0000-0000-0000000000d3",
+    "00000000-0000-0000-0000-0000000000d4",
+    "00000000-0000-0000-0000-0000000000d5"
+  ],
+  "section_params": {
+    "3": {
+      "plane": null,
+      "cut_line": {
+        "parent": "top",
+        "a": {
+          "x_mm": -5.0,
+          "y_mm": 12.5
+        },
+        "b": {
+          "x_mm": 45.0,
+          "y_mm": 12.5
+        },
+        "through": null
+      },
+      "flip": false,
+      "label": "A"
+    },
+    "4": {
+      "plane": null,
+      "cut_line": {
+        "parent": "top",
+        "a": {
+          "x_mm": 28.0,
+          "y_mm": -5.0
+        },
+        "b": {
+          "x_mm": 28.0,
+          "y_mm": 30.0
+        },
+        "through": null
+      },
+      "flip": false,
+      "label": "B"
+    }
+  },
+  "part_materials": {
+    "default_material": "aluminium_6061",
+    "bodies": []
+  }
+}

@@ -60,6 +60,12 @@ from loft_wire.versions import (
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from documents.db_drawing_setup import (
+    SheetReleaseColumns,
+    SheetScaleColumns,
+    ViewAlignedColumn,
+)
+
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
@@ -1055,7 +1061,7 @@ class Drawing(Base):
     doc_version: Mapped[int] = mapped_column(
         sa.BigInteger(), nullable=False, default=0, server_default=sa.text("0")
     )
-    #: The undo/redo cursor (migration 0034), as :class:`Assembly`'s.
+    #: The undo/redo cursor (migration 0036), as :class:`Assembly`'s.
     history_cursor: Mapped[int | None] = mapped_column(sa.BigInteger(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True),
@@ -1079,7 +1085,7 @@ class Drawing(Base):
         )
 
 
-class Sheet(Base):
+class Sheet(SheetReleaseColumns, SheetScaleColumns, Base):
     """One sheet of a drawing (design §2.2).
 
     ``title_block`` is the free-text TitleBlock DTO as JSONB (nullable — a sheet
@@ -1146,7 +1152,7 @@ class Sheet(Base):
         )
 
 
-class View(Base):
+class View(ViewAlignedColumn, Base):
     """One projected view on a sheet, referencing a part / assembly (design §2.2).
 
     References another DOCUMENT (a part or an assembly) by id — a CROSS-DOCUMENT
@@ -1220,14 +1226,17 @@ class View(Base):
 
     __table_args__ = (
         sa.UniqueConstraint("sheet_id", "order_index", name="uq_views_sheet_order"),
-        # ONE view per projection per sheet (engineering audit H3, migration 0011).
-        # The whole stack keys a sheet's views by PROJECTION — the composer's
-        # anchor map and the frontend's `viewIdByProjection` are both
-        # `dict[projection, …]` — so a second `front`/`section` view on one sheet
-        # collapsed to a single composed view AND made a drag-to-place PATCH
-        # persist onto the OTHER view's row. The schema now says what the code
-        # assumed; multi-section sheets need view-id keying end-to-end (BACKLOG).
-        sa.UniqueConstraint("sheet_id", "projection", name="uq_views_sheet_projection"),
+        # ONE view per projection per sheet (engineering audit H3, migration 0011),
+        # because the composer and the web key those views by projection. Sections
+        # are keyed by their own id, so a sheet holds any number (migration 0034).
+        sa.Index(
+            "uq_views_sheet_projection",
+            "sheet_id",
+            "projection",
+            unique=True,
+            postgresql_where=sa.text("projection <> 'section'"),
+            sqlite_where=sa.text("projection <> 'section'"),
+        ),
         # Reverse lookup of "which views reference document X" — the
         # cross-document 409-with-dependents pre-check (design §2.2).
         sa.Index("ix_views_ref_document", "ref_document_id"),
@@ -1487,6 +1496,5 @@ class PriceBookEntryRow(Base):
         )
 
 
-# Registered on Base.metadata with every other table; its own module because
-# this one is at the file-size limit.
+# Registered on Base.metadata too; its own module, this one is at the size limit.
 from documents.db_drawing_history import DrawingSnapshot as DrawingSnapshot  # noqa: E402, I001

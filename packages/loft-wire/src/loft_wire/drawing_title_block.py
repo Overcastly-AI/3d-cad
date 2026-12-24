@@ -6,7 +6,10 @@ so every import and every generated schema name is unchanged.
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
+from loft_wire.drawing_house import ADDITIVE
+from loft_wire.drawing_tolerance import printable
 
 #: Upper bound for a title-block free-text field (design §9 open-q 6: v1 holds
 #: free text; a structured/field-mapped title block is a fast-follow).
@@ -19,19 +22,63 @@ TitleBlockField = Annotated[
     StringConstraints(strip_whitespace=True, max_length=TITLE_BLOCK_FIELD_MAX_LENGTH),
 ]
 
+#: A field of the full title block: bounded so that it wraps, never overflows.
+TitleBlockCell = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=120)
+]
+
 
 class TitleBlock(BaseModel):
-    """Free-text title-block fields (design §9 open-q 6 — v1 holds free text).
+    """The title-block fields, every one optional and in the user's words.
 
-    Every field is optional; a structured/field-mapped title block auto-filled
-    from the referenced part is a fast-follow. The composed artifact stamps these
-    geometry-side (design §4.2).
+    ``title``, ``author``, ``date`` and ``notes`` came first; a sheet with only
+    those prints the short title block it always printed. ``format`` "full", or any
+    field below it, prints the full one. There a null ``material``, ``mass`` or
+    ``revision`` is read from the part and the last revision row; text overrides it.
     """
 
     title: TitleBlockField | None = Field(default=None, description="Drawing title")
     author: TitleBlockField | None = Field(default=None, description="Author / drafter")
     date: TitleBlockField | None = Field(default=None, description="Free-text date")
     notes: TitleBlockField | None = Field(default=None, description="Free-text notes")
+    format: Literal["full"] | None = Field(
+        default=None, **ADDITIVE, description="'full' prints the full title block"
+    )
+    part_number: TitleBlockCell | None = Field(default=None, **ADDITIVE)
+    description: TitleBlockCell | None = Field(default=None, **ADDITIVE)
+    company: TitleBlockCell | None = Field(default=None, **ADDITIVE)
+    material: TitleBlockCell | None = Field(
+        default=None, **ADDITIVE, description="Null = the part's own material"
+    )
+    mass: TitleBlockCell | None = Field(
+        default=None, **ADDITIVE, description="Null = the part's measured mass"
+    )
+    finish: TitleBlockCell | None = Field(default=None, **ADDITIVE)
+    revision: TitleBlockCell | None = Field(
+        default=None, **ADDITIVE, description="Null = the last revision row's"
+    )
+    checked_by: TitleBlockCell | None = Field(default=None, **ADDITIVE)
+    checked_date: TitleBlockCell | None = Field(default=None, **ADDITIVE)
+    approved_by: TitleBlockCell | None = Field(default=None, **ADDITIVE)
+    approved_date: TitleBlockCell | None = Field(default=None, **ADDITIVE)
+
+    @field_validator(
+        "part_number",
+        "description",
+        "company",
+        "material",
+        "mass",
+        "finish",
+        "revision",
+        "checked_by",
+        "checked_date",
+        "approved_by",
+        "approved_date",
+    )
+    @classmethod
+    def _prints(cls, value: str | None) -> str | None:
+        """Blank is unset; a character no print font carries is refused."""
+        return printable(value) if value else None
 
 
 #: What a sheet drafts, as its title block names it: a part drawing or an assembly

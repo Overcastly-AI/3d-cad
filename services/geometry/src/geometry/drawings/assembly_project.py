@@ -176,7 +176,6 @@ def _project(
 ) -> tuple[EvaluateAssemblyDrawingViewsResult, list[MeasuredDimensionResult]]:
     """The assembly's views, and *dimensions* measured on the same solved body."""
     solved = solve_assembly(request.assembly)
-    scale_value = request.scale.numerator / request.scale.denominator
 
     # Per-part errors in deterministic order: solve_assembly's occurrence list is
     # request order, sub-assemblies opened depth first (a part inside one is keyed
@@ -224,7 +223,8 @@ def _project(
     naming = replace(body_naming(body, names, described, holes), described_names=names)
     rims = hole_rims(body)
     views: list[DrawingViewResult] = []
-    for view in request.views:
+    for index, view in enumerate(request.views):
+        scale = request.view_scales.get(index, request.scale)
         if view not in _STANDARD_VIEWS:
             # flat_pattern / section are single-part view kinds (§7): an assembly view
             # supports the standard orthographic + iso quartet only. Typed per-view
@@ -232,7 +232,7 @@ def _project(
             views.append(
                 DrawingViewResult(
                     view=view,
-                    scale=request.scale,
+                    scale=scale,
                     edges=[],
                     error=FeatureError(
                         code="assembly_view_unsupported_projection",
@@ -249,14 +249,14 @@ def _project(
             projection = project_view(
                 body,
                 cast(ViewDirection, view),
-                scale=scale_value,
+                scale=scale.numerator / scale.denominator,
                 edge_signatures=naming.signatures,
             )
         except ViewProjectionError as exc:
             views.append(
                 DrawingViewResult(
                     view=view,
-                    scale=request.scale,
+                    scale=scale,
                     edges=[],
                     error=FeatureError(code="view_projection_failed", message=str(exc)),
                 )
@@ -265,7 +265,7 @@ def _project(
         views.append(
             DrawingViewResult(
                 view=view,
-                scale=request.scale,
+                scale=scale,
                 edges=[projected_edge_dto(e, rims) for e in projection.edges],
                 error=None,
             )
@@ -344,6 +344,7 @@ def compose_drawing_evaluation(
             assembly=request.assembly,
             views=request.views,
             scale=request.scale,
+            view_scales=request.view_scales,
         ),
         request.dimensions,
     )

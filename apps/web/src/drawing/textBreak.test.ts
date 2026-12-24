@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { valueBreak, valueStampBox } from "./textBreak";
 
 const text = { x: 50, y: 20, angle: 0, value: "100" };
-const { w, h } = valueStampBox("100");
+const { w, h } = valueStampBox({ value: "100" });
 
 const dashes = (d: string | undefined) => d?.split(" ").map(Number);
 

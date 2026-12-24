@@ -29,9 +29,9 @@ from loft_wire.units import LengthUnit
 
 
 def _unset(value: object) -> bool:
-    """``exclude_if``: an empty list or a null is not serialized, so a drawing
+    """``exclude_if``: an empty collection or a null is not serialized, so a drawing
     with no house view serializes byte-identically to the pre-house wire."""
-    return value is None or value == []
+    return value is None or value == [] or value == {}
 
 
 def _drop_default(schema: dict[str, Any]) -> None:
@@ -40,7 +40,7 @@ def _drop_default(schema: dict[str, Any]) -> None:
 
 
 #: The keyword set every additive house field carries.
-_ADDITIVE: dict[str, Any] = {
+ADDITIVE: dict[str, Any] = {
     "exclude_if": _unset,
     "json_schema_extra": _drop_default,
 }
@@ -114,7 +114,7 @@ class HouseViewResult(BaseModel):
 
     auto_dimensions: list[ViewAutoDimension] = Field(
         default_factory=list[ViewAutoDimension],
-        **_ADDITIVE,
+        **ADDITIVE,
         description="Automatic dimensions (HOUSE-DRAWINGS): a plan's exterior "
         "strings, an elevation's head and plate heights. Empty for every other "
         "view.",
@@ -127,7 +127,7 @@ class HouseEvaluateInput(BaseModel):
     members: list[DrawingMember] = Field(
         default_factory=list[DrawingMember],
         max_length=MAX_DRAWING_MEMBERS,
-        **_ADDITIVE,
+        **ADDITIVE,
         description="The part's plugin members (HOUSE-DRAWINGS): a plan finds its "
         "floor, openings and framing by role. Empty: a plan is cut 48 in above the "
         "part's lowest point and draws no strings.",
@@ -139,7 +139,7 @@ class HouseLayout(BaseModel):
 
     length_unit: LengthUnit | None = Field(
         default=None,
-        **_ADDITIVE,
+        **ADDITIVE,
         description="The drawn document's unit. 'in' or 'ft' prints every length "
         "as architectural feet-inch to 1/16 in (8'-1 1/8\"); null or metric "
         "keeps millimetres to 3 places.",
@@ -189,7 +189,7 @@ class HouseComposeInput(BaseModel):
 
     materials: YardOrder | None = Field(
         default=None,
-        **_ADDITIVE,
+        **ADDITIVE,
         description="The drawn part's cut list as a yard order, for a sheet with a "
         "`materials` view (the gateway prices it from the caller's book). Null for "
         "every other sheet.",
@@ -245,7 +245,7 @@ class HouseComposedSheet(BaseModel):
 
     materials_table: ComposedMaterialsTable | None = Field(
         default=None,
-        **_ADDITIVE,
+        **ADDITIVE,
         description="The placed materials list (HOUSE-DRAWINGS); null on a sheet "
         "with no `materials` view.",
     )

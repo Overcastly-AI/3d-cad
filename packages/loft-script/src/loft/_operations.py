@@ -437,16 +437,6 @@ GET_DRAWINGS_DRAWING_ID_BOM: Final = Operation(
     required_query=(),
 )
 
-PUT_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID: Final = Operation(
-    operation_id="replace_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__put",
-    method="PUT",
-    path="/api/v1/drawings/{drawing_id}/dimensions/{dimension_id}",
-    request_model="DimensionCreate",
-    response_model="DimensionMutationResponse",
-    path_params=("drawing_id", "dimension_id",),
-    required_query=(),
-)
-
 DELETE_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID: Final = Operation(
     operation_id="delete_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__delete",
     method="DELETE",
@@ -455,6 +445,16 @@ DELETE_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID: Final = Operation(
     response_model="DrawingTreeResponse",
     path_params=("drawing_id", "dimension_id",),
     required_query=("expected_version",),
+)
+
+PATCH_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID: Final = Operation(
+    operation_id="update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch",
+    method="PATCH",
+    path="/api/v1/drawings/{drawing_id}/dimensions/{dimension_id}",
+    request_model="DimensionUpdate",
+    response_model="DimensionMutationResponse",
+    path_params=("drawing_id", "dimension_id",),
+    required_query=(),
 )
 
 POST_DRAWINGS_DRAWING_ID_DUPLICATE: Final = Operation(
@@ -513,6 +513,16 @@ POST_DRAWINGS_DRAWING_ID_SHEET: Final = Operation(
     path="/api/v1/drawings/{drawing_id}/sheet",
     request_model=None,
     response_model="ComposedSheet",
+    path_params=("drawing_id",),
+    required_query=(),
+)
+
+POST_DRAWINGS_DRAWING_ID_SHEET_FIT: Final = Operation(
+    operation_id="fit_drawing_sheet_api_v1_drawings__drawing_id__sheet_fit_post",
+    method="POST",
+    path="/api/v1/drawings/{drawing_id}/sheet/fit",
+    request_model=None,
+    response_model="SheetFitResult",
     path_params=("drawing_id",),
     required_query=(),
 )
@@ -1334,14 +1344,15 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "update_drawing_api_v1_drawings__drawing_id__patch": PATCH_DRAWINGS_DRAWING_ID,
         "delete_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__delete": DELETE_DRAWINGS_DRAWING_ID_ANNOTATIONS_ANNOTATION_ID,
         "get_drawing_bom_api_v1_drawings__drawing_id__bom_get": GET_DRAWINGS_DRAWING_ID_BOM,
-        "replace_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__put": PUT_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID,
         "delete_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__delete": DELETE_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID,
+        "update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch": PATCH_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID,
         "duplicate_drawing_api_v1_drawings__drawing_id__duplicate_post": POST_DRAWINGS_DRAWING_ID_DUPLICATE,
         "export_drawing_api_v1_drawings__drawing_id__export_post": POST_DRAWINGS_DRAWING_ID_EXPORT,
         "get_drawing_materials_csv_api_v1_drawings__drawing_id__materials_csv_get": GET_DRAWINGS_DRAWING_ID_MATERIALS_CSV,
         "move_drawing_api_v1_drawings__drawing_id__move_post": POST_DRAWINGS_DRAWING_ID_MOVE,
         "redo_drawing_api_v1_drawings__drawing_id__redo_post": POST_DRAWINGS_DRAWING_ID_REDO,
         "compose_drawing_sheet_api_v1_drawings__drawing_id__sheet_post": POST_DRAWINGS_DRAWING_ID_SHEET,
+        "fit_drawing_sheet_api_v1_drawings__drawing_id__sheet_fit_post": POST_DRAWINGS_DRAWING_ID_SHEET_FIT,
         "create_sheet_api_v1_drawings__drawing_id__sheets_post": POST_DRAWINGS_DRAWING_ID_SHEETS,
         "delete_sheet_api_v1_drawings__drawing_id__sheets__sheet_id__delete": DELETE_DRAWINGS_DRAWING_ID_SHEETS_SHEET_ID,
         "update_sheet_api_v1_drawings__drawing_id__sheets__sheet_id__patch": PATCH_DRAWINGS_DRAWING_ID_SHEETS_SHEET_ID,

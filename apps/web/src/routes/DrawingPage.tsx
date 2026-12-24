@@ -5,7 +5,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Notice, NumberField } from "@loft/design";
 
 import { BandOverlay } from "../components/BandOverlay";
-import type { DrawingBomLine, ViewProjection } from "../api/drawings";
+import type {
+  DrawingBomLine,
+  SheetSize,
+  ViewProjection,
+} from "../api/drawings";
 import { Breadcrumb } from "../components/Breadcrumb";
 import { DimensionAuthorMenu } from "../components/DimensionAuthorMenu";
 import { DrawingCommandBand } from "../components/DrawingCommandBand";
@@ -16,6 +20,9 @@ import { HistoryErrorAlert } from "../components/HistoryErrorAlert";
 import { CutListPanel } from "../components/CutListPanel";
 import { SectionAuthorPanel } from "../components/SectionAuthorPanel";
 import { SectionLineTool } from "../components/SectionLineTool";
+import { FitOffers } from "../components/FitOffers";
+import { SheetCellEditor } from "../components/SheetCellEditor";
+import { SheetCellSelect } from "../components/SheetCellSelect";
 import { SheetIssueStrip } from "../components/SheetIssueStrip";
 import { TopBar } from "../components/TopBar";
 import { TopToolbar } from "../components/TopToolbar";
@@ -27,7 +34,9 @@ import {
   placementReplaces,
   setPlacementOffset,
 } from "../drawing/authoring";
-import { AUTO_SCALE } from "../drawing/layout";
+import { AUTO_SCALE, sheetSizeOptions } from "../drawing/layout";
+import { parseScale, scaleChoices, sheetScale } from "../drawing/setup";
+import { viewRowsByKey } from "../drawing/views";
 import { drawingSourceName } from "../drawing/source";
 import { capitalise, PARTIAL_POSE_CLAUSE } from "../features/assemblyExport";
 import { isTypingTarget } from "../lib/isTypingTarget";
@@ -40,6 +49,8 @@ import {
   PartsListPanel,
   ViewsPanel,
 } from "./drawing/SheetPanels";
+import { DimensionProperties } from "./drawing/DimensionProperties";
+import { ReleasePanel } from "./drawing/ReleasePanel";
 import { useDimensionAuthoring } from "./drawing/useDimensionAuthoring";
 import { useDrawingData } from "./drawing/useDrawingData";
 import { useDrawingExport } from "./drawing/useDrawingExport";
@@ -49,7 +60,8 @@ import { useLayoutActions } from "./drawing/useLayoutActions";
 import { usePartsListStructure } from "./drawing/usePartsListStructure";
 import { useSectionLine } from "./drawing/useSectionLine";
 import { useSheetManagement } from "./drawing/useSheetManagement";
-import { useViewPlacement } from "./drawing/useViewPlacement";
+import { useSheetRelease } from "./drawing/useSheetRelease";
+import { useSheetSetup } from "./drawing/useSheetSetup";
 
 /**
  * The drawing editor — an engineering sheet on the blued-steel bench. The
@@ -108,6 +120,7 @@ export function DrawingPage() {
     sheetQuery,
     composed,
     composedByProjection,
+    printedById,
     bomQuery,
   } = data;
 
@@ -154,23 +167,6 @@ export function DrawingPage() {
   );
 
   const {
-    addingSheet,
-    handleAddSheet,
-    reheading,
-    handleFlipConvention,
-    handleFlipOrientation,
-    handleFlipPaper,
-    handleReproject,
-  } = useSheetManagement(data, ctx);
-
-  const {
-    placingView,
-    handlePlaceView,
-    handleResetView,
-    handleAutoPlaceViews,
-  } = useViewPlacement(data, ctx);
-
-  const {
     sheetSvgRef,
     exporting,
     incompleteExport,
@@ -179,6 +175,31 @@ export function DrawingPage() {
     handleExportDxf,
     handleExportCsv,
   } = useDrawingExport(data, ctx);
+
+  const {
+    releaseBusy,
+    handleSheetEdit,
+    editingCell,
+    setEditingCell,
+    handleEditCell,
+    handleCommitCell,
+    editingDimension,
+    setEditingDimension,
+    handleSaveDimension,
+  } = useSheetRelease(data, ctx);
+  const setup = useSheetSetup(data, drawingId, handleSheetEdit);
+  const { setFitOpen } = setup;
+
+  const {
+    addingSheet,
+    handleAddSheet,
+    handleFlipConvention,
+    handleFlipOrientation,
+    handleFlipPaper,
+    handleReproject,
+  } = useSheetManagement(data, ctx, setup.handleSheetHeading);
+  const propertiesOf =
+    dimensions.find((dim) => dim.id === editingDimension) ?? null;
 
   const {
     authoring,
@@ -211,7 +232,7 @@ export function DrawingPage() {
     commitPlacementRef,
     handleDeleteDimension,
     handleHealDimension,
-  } = useDimensionAuthoring(data, ctx);
+  } = useDimensionAuthoring(data, ctx, setEditingDimension);
 
   const {
     sectionLineArmed,
@@ -220,6 +241,7 @@ export function DrawingPage() {
     sectionLineBusy,
     toggleSectionLine,
     handleDrawSection,
+    handleDeleteSection,
   } = useSectionLine(data, ctx);
 
   const { noteBusy, handleAddNote, handleDeleteNote } = useDrawingNotes(
@@ -236,8 +258,7 @@ export function DrawingPage() {
       writing:
         busy ||
         addingSheet ||
-        reheading ||
-        placingView ||
+        releaseBusy ||
         dimBusy ||
         sectionLineBusy ||
         noteBusy ||
@@ -250,7 +271,10 @@ export function DrawingPage() {
             : sectionOpen && !hasLayout
               ? "Close the section panel first"
               : null,
-      onRestored: useCallback(() => setAuthoring(IDLE), [setAuthoring]),
+      onRestored: useCallback(() => {
+        setAuthoring(IDLE);
+        setEditingDimension(null);
+      }, [setAuthoring, setEditingDimension]),
     },
   );
 
@@ -266,6 +290,8 @@ export function DrawingPage() {
         );
         setSectionOpen(false);
         setSectionLineArmed(false);
+        setEditingDimension(null);
+        setFitOpen(false);
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -370,6 +396,7 @@ export function DrawingPage() {
     handleToggleSection,
     toggleSectionLine,
     setSectionLineArmed,
+    setFitOpen,
     handleHouseSet,
     handleReproject,
     handleExportSvg,
@@ -395,6 +422,26 @@ export function DrawingPage() {
     return set;
   }, [views]);
 
+  // One key per view, in the order the Views panel lists them.
+  const viewKeys = useMemo(() => [...viewRowsByKey(views).keys()], [views]);
+
+  const drawnScale = sheetScale(sheet, views);
+  const chooseScale = (value: string) => {
+    const scale = parseScale(value);
+    if (scale !== null) setup.handleSheetScale(scale);
+  };
+  const fitOffers =
+    sheet !== null ? (
+      <FitOffers
+        fit={setup.fit}
+        failed={setup.fitFailed}
+        sheet={sheet}
+        scale={drawnScale}
+        busy={releaseBusy}
+        onTake={setup.handleTakeFit}
+      />
+    ) : null;
+
   const projecting =
     evalQuery.isFetching || partTreeQuery.isFetching || sheetQuery.isFetching;
 
@@ -418,9 +465,13 @@ export function DrawingPage() {
             onSelectSource={setSelectedSourceId}
             sourceKind={effectiveSourceKind}
             scaleValue={effectiveScaleValue}
-            onSelectScale={setScaleValue}
+            onSelectScale={hasLayout ? chooseScale : setScaleValue}
             sizeValue={effectiveSize}
-            onSelectSize={selectSize}
+            onSelectSize={hasLayout ? setup.handleSheetSize : selectSize}
+            fit={{
+              open: setup.fitOpen,
+              onToggle: () => setup.setFitOpen(!setup.fitOpen),
+            }}
             paperOrientation={paperOrientation}
             paperScale={paperScale}
             hasLayout={hasLayout}
@@ -473,6 +524,11 @@ export function DrawingPage() {
             />
           </BandOverlay>
         ) : null}
+        {setup.fitOpen && hasLayout ? (
+          <BandOverlay className="left-3 max-w-lg border border-hairline bg-anvil px-3 py-2 shadow-float">
+            {fitOffers}
+          </BandOverlay>
+        ) : null}
       </TopToolbar>
 
       <main className="relative min-h-0 grow overflow-hidden bg-carbide">
@@ -500,7 +556,7 @@ export function DrawingPage() {
             }
             onFlipConvention={handleFlipConvention}
             onFlipOrientation={handleFlipOrientation}
-            reheading={reheading}
+            reheading={releaseBusy}
           />
         ) : null}
 
@@ -568,8 +624,9 @@ export function DrawingPage() {
             <SheetIssueStrip
               issues={layoutIssues}
               handPlaced={handPlacedViews}
-              onAutoPlace={handleAutoPlaceViews}
-              busy={placingView}
+              onAutoPlace={setup.handleAutoPlaceViews}
+              busy={releaseBusy}
+              fit={fitOffers}
               failedParts={assemblyFailedParts}
               onOpenPart={handleOpenPart}
             />
@@ -583,7 +640,7 @@ export function DrawingPage() {
                 armedEdgeKeys={armedEdgeKeys}
                 selectedVertexKeys={selectedVertexKeys}
                 endpointPickActive={endpointPickActive}
-                placementBusy={placingView}
+                placementBusy={releaseBusy}
                 dimensionGhost={placingGhost}
                 movingDimensionId={placementReplaces(authoring)}
                 onPickEdge={handlePickEdge}
@@ -592,13 +649,51 @@ export function DrawingPage() {
                   selectedKeys: selectedCentreKeys,
                   onPick: handlePickCentre,
                 }}
-                onPlaceView={handlePlaceView}
+                onPlaceView={setup.handlePlaceView}
                 onPlacePointer={handlePlacePointer}
                 onPlaceCommit={handlePlaceClick}
                 onPlaceRelease={handlePlaceRelease}
                 onGrabDimension={handleGrabFromSheet}
-                onResetView={handleResetView}
+                onResetView={setup.handleResetView}
+                onEditCell={sectionLineArmed ? undefined : handleEditCell}
               />
+              {editingCell === "size" || editingCell === "scale" ? (
+                <SheetCellSelect
+                  key={editingCell}
+                  svgRef={sheetSvgRef}
+                  composed={composed}
+                  cellKey={editingCell}
+                  label={editingCell === "size" ? "Sheet size" : "Sheet scale"}
+                  value={
+                    editingCell === "size" ? sheet.size : effectiveScaleValue
+                  }
+                  onChoose={
+                    editingCell === "size"
+                      ? (size) => setup.handleSheetSize(size as SheetSize)
+                      : chooseScale
+                  }
+                  onClose={() => setEditingCell(null)}
+                >
+                  {(editingCell === "size"
+                    ? sheetSizeOptions(sheet.orientation)
+                    : scaleChoices(drawnScale)
+                  ).map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </SheetCellSelect>
+              ) : editingCell !== null ? (
+                <SheetCellEditor
+                  key={editingCell}
+                  svgRef={sheetSvgRef}
+                  composed={composed}
+                  cellKey={editingCell}
+                  onCommit={handleCommitCell}
+                  onMove={setEditingCell}
+                  onClose={() => setEditingCell(null)}
+                />
+              ) : null}
               {sectionLineArmed ? (
                 <SectionLineTool
                   svgRef={sheetSvgRef}
@@ -634,7 +729,7 @@ export function DrawingPage() {
             orientation={paperOrientation}
             fit={orientationFit}
             onFlipPaper={handleFlipPaper}
-            busy={reheading || busy}
+            busy={releaseBusy || busy}
           />
         )}
 
@@ -690,9 +785,33 @@ export function DrawingPage() {
             maxHeightClassName="max-h-[calc(100%-4.5rem)]"
           >
             <div className="flex flex-col gap-3">
+              {propertiesOf !== null ? (
+                <DimensionProperties
+                  key={propertiesOf.id}
+                  dimension={propertiesOf}
+                  printed={printedById.get(propertiesOf.id)}
+                  sheetUnit={sheet?.dimension_unit ?? "mm"}
+                  busy={releaseBusy || dimBusy}
+                  onSave={(dimension) =>
+                    handleSaveDimension(propertiesOf.id, dimension)
+                  }
+                  onMove={() => {
+                    setEditingDimension(null);
+                    handleMoveFromPanel(propertiesOf.id);
+                  }}
+                  onClose={() => setEditingDimension(null)}
+                />
+              ) : null}
               <ViewsPanel
                 projecting={projecting}
                 projections={requestedViews}
+                viewKeys={viewKeys}
+                busy={sectionLineBusy || releaseBusy}
+                dimensions={dimensions}
+                views={views}
+                onScaleView={setup.handleViewScale}
+                onAlignView={setup.handleAlignView}
+                onDeleteSection={handleDeleteSection}
                 resultByProjection={resultByProjection}
                 composedByProjection={composedByProjection}
               />
@@ -702,12 +821,21 @@ export function DrawingPage() {
               <DimensionsPanel
                 dimensions={dimensions}
                 measuredById={measuredById}
+                printedById={printedById}
                 busy={dimBusy}
                 movingId={placementReplaces(authoring)}
+                onEdit={setEditingDimension}
                 onMove={handleMoveFromPanel}
                 onDelete={handleDeleteDimension}
                 onHeal={handleHealDimension}
               />
+              {sheet !== null ? (
+                <ReleasePanel
+                  sheet={sheet}
+                  busy={releaseBusy}
+                  onEdit={handleSheetEdit}
+                />
+              ) : null}
               <NotesPanel
                 annotations={annotations}
                 busy={noteBusy}

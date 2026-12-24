@@ -47,7 +47,12 @@ import {
   sameCentre,
 } from "./centres";
 import type { Point2D } from "./layout";
-import { offsetAt, perpendicularFoot, type PlaceTarget } from "./placement";
+import {
+  meetingPoint,
+  offsetAt,
+  perpendicularFoot,
+  type PlaceTarget,
+} from "./placement";
 
 export type { CentreTarget, PlaceTarget };
 
@@ -603,6 +608,7 @@ export function placementTarget(
         leaderFrom: center,
         // Seated ABOVE the hole (sheet space is y-down) and clear of its rim.
         textPos: { x: center.x, y: center.y - radius - TEXT_SEAT_MM },
+        anchor: center,
       };
     }
     return null;
@@ -636,6 +642,7 @@ export function placementTarget(
         mode: "text",
         leaderFrom: seat,
         textPos: { x: seat.x, y: seat.y - TEXT_SEAT_MM },
+        anchor: meetingPoint(a.line, b.line) ?? undefined,
       };
     }
     return null;
@@ -908,11 +915,16 @@ export function withPlacement(
       ? oriented
       : { ...oriented, placement: { offset_mm } };
   }
+  const { textPos: at, anchor: from } = target;
   return {
     ...base,
     placement: {
       offset_mm: 0,
-      text_pos: { x_mm: mm(target.textPos.x), y_mm: mm(target.textPos.y) },
+      ...(from === undefined
+        ? { text_pos: { x_mm: mm(at.x), y_mm: mm(at.y) } }
+        : {
+            text_offset: { x_mm: mm(at.x - from.x), y_mm: mm(at.y - from.y) },
+          }),
     },
   };
 }

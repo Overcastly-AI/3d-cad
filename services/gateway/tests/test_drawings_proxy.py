@@ -212,7 +212,7 @@ def _echo_documents(seen: list[httpx.Request]) -> Handler:
                 return httpx.Response(204)
             # sheet / view / dimension / annotation delete → the updated tree
             return httpx.Response(200, content=_tree(owner_id).model_dump_json())
-        if request.method == "PUT":
+        if request.method == "PATCH" and "/dimensions/" in request.url.path:
             body_d = DimensionMutationResponse(
                 dimension=DimensionResponse(
                     id=DIMENSION,
@@ -306,7 +306,7 @@ def _envelope(body: dict[str, Any]) -> dict[str, Any]:
             "DELETE",
             f"/api/v1/drawings/{DRAWING}/dimensions/{DIMENSION}?expected_version=0",
         ),
-        ("PUT", f"/api/v1/drawings/{DRAWING}/dimensions/{DIMENSION}"),
+        ("PATCH", f"/api/v1/drawings/{DRAWING}/dimensions/{DIMENSION}"),
         ("POST", f"/api/v1/drawings/{DRAWING}/undo"),
         ("POST", f"/api/v1/drawings/{DRAWING}/redo"),
         ("POST", f"/api/v1/drawings/{DRAWING}/sheets/{SHEET}/annotations"),
@@ -591,7 +591,7 @@ def test_moving_a_dimension_replaces_it_in_place(
     body = {"expected_version": 3, "dimension": {"type": "diameter", "edge": edge}}
     with make_client(db_url, _echo_documents(seen)) as client:
         _, bearer = _register(client)
-        response = client.put(
+        response = client.patch(
             f"/api/v1/drawings/{DRAWING}/dimensions/{DIMENSION}",
             json=body,
             headers=bearer,
@@ -599,7 +599,7 @@ def test_moving_a_dimension_replaces_it_in_place(
     assert response.status_code == 200, response.text
     assert response.json()["dimension"]["id"] == str(DIMENSION)
     [upstream] = seen
-    assert upstream.method == "PUT"
+    assert upstream.method == "PATCH"
 
 
 @pytest.mark.parametrize("same_step", [True, False])

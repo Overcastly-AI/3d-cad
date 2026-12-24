@@ -12,7 +12,7 @@ import {
   type DimensionParams,
   createDimension,
   deleteDimension,
-  replaceDimension,
+  updateDimension,
 } from "../../api/drawings";
 import {
   type DimensionGrabEvent,
@@ -60,9 +60,9 @@ import {
 } from "../../drawing/placement";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
-/** How far (sheet mm, about four pixels) a pressed dimension is dragged before
- * it moves. */
-const GRAB_SLOP_MM = 1;
+/** A press on a dimension that travels less than this on the paper (mm, about four
+ * pixels) is a click: the dimension stays where it is. */
+const CLICK_SLOP_MM = 1;
 
 export function useDimensionAuthoring(
   {
@@ -75,6 +75,8 @@ export function useDimensionAuthoring(
     "docVersion" | "dimensions" | "composed" | "measuredById"
   >,
   { drawingId, queryClient, setActionError }: DrawingActionContext,
+  /** A dimension's value was clicked, not dragged: show its properties. */
+  onOpenDimension: (dimensionId: string) => void,
 ) {
   // ---------------------------------------------------------------------
   // Dimension authoring: pick sheet geometry → choose a valid type → persist it
@@ -211,18 +213,26 @@ export function useDimensionAuthoring(
     [authoring, dimBusy, persistDimension],
   );
 
-  /** Where the current grab was pressed (sheet mm) until it is dragged away. */
-  const grabPress = useRef<{ x: number; y: number } | null>(null);
+  /** The press on a dimension's value that is still down, and how far it has gone:
+   * one that goes nowhere is a click, which opens the dimension's properties. */
+  const sheetGrab = useRef<{
+    from: { x: number; y: number } | null;
+    travelMm: number;
+  } | null>(null);
 
   /** Track the pointer across the paper while a placement is live. */
   const handlePlacePointer = useCallback((at: { x: number; y: number }) => {
     // A hand is never perfectly still. Until the pointer has really left the
-    // point the dimension was pressed at, the dimension has not been moved: so
-    // a click, or a double-click, puts it back exactly where it was.
-    const press = grabPress.current;
-    if (press !== null) {
-      if (Math.hypot(at.x - press.x, at.y - press.y) < GRAB_SLOP_MM) return;
-      grabPress.current = null;
+    // point the dimension was pressed at, the dimension has not been moved.
+    const grab = sheetGrab.current;
+    if (grab !== null) {
+      grab.from ??= at;
+      const { from } = grab;
+      grab.travelMm = Math.max(
+        grab.travelMm,
+        Math.hypot(at.x - from.x, at.y - from.y),
+      );
+      if (grab.travelMm < CLICK_SLOP_MM) return;
     }
     setAuthoring((state) => movePlacement(state, at));
   }, []);
@@ -267,7 +277,11 @@ export function useDimensionAuthoring(
               // A diameter across a sectioned bore has a dimension line too.
               (params.type === "diameter" && params.edge.curve === "line")
             ? offsetPlacementFromComposed(event.dim.lines, event.viewAnchor)
-            : textPlacementFromComposed(event.dim.lines, event.dim.text);
+            : textPlacementFromComposed(
+                event.dim.lines,
+                event.dim.text,
+                event.dim.text_anchor,
+              );
       if (target === null) return;
       setAuthoring(
         beginReplacement(row.id, row.view_id, row.dimension, target),
@@ -303,7 +317,7 @@ export function useDimensionAuthoring(
     setActionError(null);
     void (async () => {
       try {
-        await replaceDimension(drawingId, replaces, {
+        await updateDimension(drawingId, replaces, {
           dimension: commit.params,
           expected_version: docVersion,
         });
@@ -330,11 +344,19 @@ export function useDimensionAuthoring(
     queryClient,
   ]);
 
-  /** The end of a press-drag: commit only if the placement actually moved, so
-   * a bare press (click-to-grab) leaves the ghost up for a second click. */
+  /** The end of a press-drag. One that never left the value (a hand is never quite
+   * still) puts the dimension back and opens its properties. */
   const handlePlaceRelease = useCallback(() => {
+    const grab = sheetGrab.current;
+    sheetGrab.current = null;
+    const grabbed = placementReplaces(authoring);
+    if (grab !== null && grab.travelMm < CLICK_SLOP_MM && grabbed !== null) {
+      setAuthoring(IDLE);
+      onOpenDimension(grabbed);
+      return;
+    }
     if (placementMoved(authoring)) handlePlaceCommit();
-  }, [authoring, handlePlaceCommit]);
+  }, [authoring, handlePlaceCommit, onOpenDimension]);
 
   /**
    * A CLICK on the paper drops the placement — with one exception.
@@ -362,7 +384,7 @@ export function useDimensionAuthoring(
   const handleGrabFromSheet = useCallback(
     (event: DimensionGrabEvent) => {
       grabClickGuard.current = true;
-      grabPress.current = event.press ?? null;
+      sheetGrab.current = { from: event.press ?? null, travelMm: 0 };
       handleGrabDimension(event);
     },
     [handleGrabDimension],
@@ -406,7 +428,7 @@ export function useDimensionAuthoring(
       setOffsetDraft(null);
       // Never leak a swallowed click into a later gesture.
       grabClickGuard.current = false;
-      grabPress.current = null;
+      sheetGrab.current = null;
     }
   }, [authoring.kind]);
 
@@ -472,7 +494,7 @@ export function useDimensionAuthoring(
       setActionError(null);
       void (async () => {
         try {
-          await replaceDimension(drawingId, dim.id, {
+          await updateDimension(drawingId, dim.id, {
             dimension: healed,
             expected_version: docVersion,
           });

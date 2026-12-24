@@ -8,6 +8,7 @@ import { useState } from "react";
 import {
   Button,
   SegmentedControl,
+  SelectField,
   Stamp,
   TextField,
   drawing,
@@ -24,6 +25,7 @@ import type {
   PartsListStructure,
   RefDocumentKind,
   ViewProjection,
+  ViewResponse,
 } from "../../api/drawings";
 import {
   healDimensionParams,
@@ -34,6 +36,66 @@ import {
   formatHoleCallout,
 } from "../../drawing/dimensions";
 import { HOUSE_VIEWS, VIEW_LABEL } from "../../drawing/layout";
+import {
+  type Scale,
+  canAlign,
+  parseScale,
+  scaleChoices,
+  scaleText,
+} from "../../drawing/setup";
+import { rowKey } from "../../drawing/views";
+
+/** One view's own scale, and whether it stays in line with the view it projects from
+ * (SolidWorks' "Use custom scale" and "Break alignment"). */
+function ViewSetup({
+  view,
+  views,
+  name,
+  inLine,
+  busy,
+  onScale,
+  onAlign,
+}: {
+  view: ViewResponse;
+  views: readonly ViewResponse[];
+  name: string;
+  inLine: boolean;
+  busy: boolean;
+  onScale: (viewId: string, scale: Scale) => void;
+  onAlign: (viewId: string, aligned: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <SelectField
+        label={`${name} scale`}
+        hideLabel
+        options={scaleChoices(view.scale)}
+        value={scaleText(view.scale)}
+        disabled={busy}
+        data-testid="view-scale"
+        className="w-[5.5rem]"
+        onChange={(event) => {
+          const scale = parseScale(event.currentTarget.value);
+          if (scale !== null) onScale(view.id, scale);
+        }}
+      />
+      {canAlign(view, views) ? (
+        <label className="flex items-center gap-1.5 font-body text-2xs text-gauge">
+          <input
+            type="checkbox"
+            checked={inLine}
+            disabled={busy}
+            data-testid="view-aligned"
+            aria-label={`Keep ${name} in line`}
+            className="accent-brass"
+            onChange={(event) => onAlign(view.id, event.currentTarget.checked)}
+          />
+          In line
+        </label>
+      ) : null}
+    </div>
+  );
+}
 
 /** The right-hand "Views" panel — a functional legend + per-view line count. It
  * lists exactly the projections placed on the sheet (the standard four, or a lone
@@ -43,12 +105,30 @@ import { HOUSE_VIEWS, VIEW_LABEL } from "../../drawing/layout";
 export function ViewsPanel({
   projecting,
   projections,
+  viewKeys,
   resultByProjection,
   composedByProjection,
+  busy,
+  dimensions,
+  onDeleteSection,
+  views = [],
+  onScaleView,
+  onAlignView,
 }: {
   projecting: boolean;
+  /** The stored views, whose scale and alignment can be changed here. */
+  views?: readonly ViewResponse[];
+  onScaleView?: (viewId: string, scale: Scale) => void;
+  onAlignView?: (viewId: string, aligned: boolean) => void;
+  busy: boolean;
+  /** The sheet's dimensions: those on a section are deleted with it. */
+  dimensions: readonly DimensionResponse[];
+  /** Take a section off the sheet; a section's `viewKey` is its view id. */
+  onDeleteSection: (viewId: string) => void;
   projections: readonly ViewProjection[];
-  resultByProjection: Map<ViewProjection, DrawingViewResult>;
+  /** Each view's `viewKey`, beside its projection. */
+  viewKeys: readonly string[];
+  resultByProjection: ReadonlyMap<string, DrawingViewResult>;
   /**
    * The PLACED views, which for an assembly sheet are the only reading there
    * is: the part-shaped `evaluate` hop does not run for one (the gateway
@@ -57,8 +137,9 @@ export function ViewsPanel({
    * a sheet full of geometry. A readout that is confidently wrong is worse
    * than one that is absent — same count, taken from what was drawn.
    */
-  composedByProjection: Map<ViewProjection, ComposedView>;
+  composedByProjection: ReadonlyMap<string, ComposedView>;
 }) {
+  const [deleting, setDeleting] = useState<string | null>(null);
   const flatPattern = projections.includes("flat_pattern");
   const bendCount =
     resultByProjection.get("flat_pattern")?.bend_table?.length ?? 0;
@@ -83,34 +164,111 @@ export function ViewsPanel({
         ) : null}
       </header>
       <ul className="divide-y divide-hairline">
-        {projections.map((projection) => {
-          const result = resultByProjection.get(projection);
-          const placed = composedByProjection.get(projection);
+        {projections.map((projection, i) => {
+          const key = viewKeys[i] ?? projection;
+          const result = resultByProjection.get(key);
+          const placed = composedByProjection.get(key);
           const failed = Boolean(result?.error ?? placed?.error);
           // Prefer the evaluated reading (it exists the moment the projection
           // lands, before the compose returns); fall back to what was placed.
           const count = result?.edges?.length ?? placed?.edges?.length ?? 0;
+          const row = views.find((view) => rowKey(view) === key);
+          const name =
+            projection === "section" && placed
+              ? placed.label
+              : VIEW_LABEL[projection];
+          const attached = dimensions.filter((d) => d.view_id === key).length;
+          if (projection === "section" && deleting === key && attached > 0) {
+            return (
+              <li
+                key={key}
+                className="flex flex-col gap-2 px-3 py-2"
+                data-testid="section-delete-confirm"
+              >
+                <span className="font-body text-xs text-mist">
+                  {`Delete ${placed?.label ?? "the section"} and its ${
+                    attached === 1 ? "dimension" : `${attached} dimensions`
+                  }?`}
+                </span>
+                <span className="flex gap-2">
+                  <Button
+                    type="button"
+                    autoFocus
+                    disabled={busy}
+                    data-testid="section-delete-ok"
+                    onClick={() => {
+                      setDeleting(null);
+                      onDeleteSection(key);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setDeleting(null)}
+                  >
+                    Cancel
+                  </Button>
+                </span>
+              </li>
+            );
+          }
           return (
             <li
-              key={projection}
-              className="flex items-center justify-between px-3 py-1.5"
+              key={key}
+              className="flex flex-col gap-1 px-3 py-1.5"
               data-testid="drawing-view-row"
               data-view={projection}
             >
-              <span className="font-body text-xs text-mist">
-                {VIEW_LABEL[projection]}
-              </span>
-              <span
-                className={`font-data text-2xs tabular-nums ${
-                  failed ? "text-flag" : "text-gauge"
-                }`}
-              >
-                {failed
-                  ? "failed"
-                  : projection === "materials"
-                    ? "schedule"
-                    : `${count} edges`}
-              </span>
+              <div className="flex items-center justify-between">
+                <span className="font-body text-xs text-mist">
+                  {/* Sections are told apart by their letter, as on the sheet. */}
+                  {name}
+                </span>
+                <span className="grow" />
+                {projection === "section" ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    data-testid="section-delete"
+                    aria-label={`Delete ${placed?.label ?? "the section view"}`}
+                    onClick={() =>
+                      attached > 0 ? setDeleting(key) : onDeleteSection(key)
+                    }
+                    className="mr-2 shrink-0 rounded-sm px-1.5 py-0.5 font-display text-2xs uppercase tracking-[0.14em] text-gauge transition-colors duration-fast hover:text-flag focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    Delete
+                  </button>
+                ) : null}
+                <span
+                  className={`font-data text-2xs tabular-nums ${
+                    failed ? "text-flag" : "text-gauge"
+                  }`}
+                >
+                  {failed
+                    ? "failed"
+                    : projection === "materials"
+                      ? "schedule"
+                      : `${count} edges`}
+                </span>
+              </div>
+              {row !== undefined &&
+              projection !== "materials" &&
+              onScaleView !== undefined &&
+              onAlignView !== undefined ? (
+                <ViewSetup
+                  view={row}
+                  views={views}
+                  name={name}
+                  inLine={
+                    row.aligned ?? (row.auto_place && projection !== "section")
+                  }
+                  busy={busy}
+                  onScale={onScaleView}
+                  onAlign={onAlignView}
+                />
+              ) : null}
             </li>
           );
         })}
@@ -675,17 +833,23 @@ export function NotesPanel({
 export function DimensionsPanel({
   dimensions,
   measuredById,
+  printedById,
   busy,
   movingId,
+  onEdit,
   onMove,
   onDelete,
   onHeal,
 }: {
   dimensions: readonly DimensionResponse[];
   measuredById: Map<string, MeasuredDimension>;
+  /** What the sheet prints for each dimension, tolerance included. */
+  printedById: ReadonlyMap<string, { value: string }>;
   busy: boolean;
   /** The dimension currently being re-placed, if any — its row says so. */
   movingId: string | null;
+  /** Open this dimension's properties (tolerance, places, text). */
+  onEdit: (dimensionId: string) => void;
   /** Pick this dimension up and re-enter the PLACE stage (P1-E). */
   onMove: (dimensionId: string) => void;
   onDelete: (dimensionId: string) => void;
@@ -721,7 +885,8 @@ export function DimensionsPanel({
               const errored = Boolean(measured?.error);
               const foreshortened = Boolean(measured?.foreshortened);
               const value =
-                measured && typeof measured.value === "number"
+                printedById.get(dim.id)?.value ??
+                (measured && typeof measured.value === "number"
                   ? (foreshortened ? "~" : "") +
                     (measured.hole
                       ? formatHoleCallout(
@@ -736,7 +901,7 @@ export function DimensionsPanel({
                         ))
                   : errored
                     ? "unresolved"
-                    : "…";
+                    : "…");
               // The typed sentence the server already stamps on the sheet
               // ("REFERENCE LOST - RE-PICK THE EDGE"); the panel said only
               // "unresolved" beside it. The phrase is the SERVER's.
@@ -775,6 +940,16 @@ export function DimensionsPanel({
                     >
                       {value}
                     </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      data-testid="dimension-edit"
+                      aria-label={`Edit the ${dim.dimension.type} dimension`}
+                      onClick={() => onEdit(dim.id)}
+                      className="shrink-0 rounded-sm px-1.5 py-0.5 font-display text-2xs uppercase tracking-[0.14em] text-gauge transition-colors duration-fast hover:text-brass focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      Edit
+                    </button>
                     {/* MOVE, beside Delete. The sheet's own value stamp is the
                         primary route (press it and drag), but the panel is
                         where a user looks for "what can I do to this one", and

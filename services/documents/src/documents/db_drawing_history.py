@@ -1,4 +1,4 @@
-"""The drawing undo/redo snapshot table (migration 0034).
+"""The drawing undo/redo snapshot table (migration 0036).
 
 Import :class:`DrawingSnapshot` from :mod:`documents.db`, which registers it on
 ``Base.metadata`` with every other table.

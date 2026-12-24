@@ -455,7 +455,7 @@ describe("dimension placement", () => {
     expect(placementTextPos(state)).toEqual({ x_mm: 63, y_mm: 41 });
   });
 
-  it("commits a text placement as text_pos, verbatim in sheet mm", () => {
+  it("commits a text placement as its distance from the circle's centre", () => {
     const picked = pickEdge(
       IDLE,
       placedEdge(circleSig(), "circle", CIRCLE_GEOM),
@@ -471,7 +471,7 @@ describe("dimension placement", () => {
     );
     expect(params.placement).toEqual({
       offset_mm: 0,
-      text_pos: { x_mm: 62.35, y_mm: 41.11 },
+      text_offset: { x_mm: 42.35, y_mm: -58.89 },
     });
   });
 
