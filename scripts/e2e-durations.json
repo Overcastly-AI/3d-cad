@@ -73,6 +73,7 @@
     "draft.spec.ts": 36.3,
     "draw-dimension-arming.spec.ts": 92.0,
     "drawing-autoscale.spec.ts": 17.6,
+    "drawing-bracket-dimensions.spec.ts": 53.2,
     "drawing-centre-marks.spec.ts": 9.0,
     "drawing-drafter.spec.ts": 15.4,
     "drawing-failed-part.spec.ts": 11.7,

@@ -445,7 +445,11 @@ export function useDrawingData(drawingId: string) {
     queryFn: () => composeDrawingSheet(drawingId, activeSheetId),
     staleTime: Infinity,
   });
-  const composed = sheetQuery.data;
+  // Lockstep: the paper waits for its first evaluate answer. Drawn before it,
+  // every edge and hole centre looks live but ignores the click, and a section
+  // line starts off its bore. A failing evaluate never holds the paper back.
+  const picksPending = evalQuery.isLoading && evalQuery.failureCount === 0;
+  const composed = picksPending ? undefined : sheetQuery.data;
   // THE SHEET'S SOLVE, read again every time the sheet is (re)composed. An
   // assembly sheet is projected from a fresh server-side solve on each compose,
   // so a joint that stopped resolving puts a part where nobody put it, on the
