@@ -16,7 +16,7 @@
     "Combined: volume 39000 + (40000 - 615 pi) + 10 x 8429.203673205104 = 161359.95725009334; area (10000 + 350 pi) + (10600 + 258 pi) + 10 x 3614.159265358979 = 58651.68098697238. Volume-weighted centroid over R (39.19446342215646, 25, 5.201384144460884), G (40, 125, 4.926345558013866) and the ten plates (centroid + (20, 12.5, 5) each): (45.02915627033075, 90.38273292931359, 18.613309662814142).",
     "Bounding box: R [0,0,0]..[80,50,20]; S / copy up to x 88; G [0,100,0]..[80,150,10]; the S2 / S3 sets x 3..93, y 102.5..147.5, z 20..50. Union [0,0,0]..[93,150,50]. Topology 14 + 22 + 10 x 8 = 116 faces, 33 + 42 + 10 x 18 = 255 edges, 12 shells; distinct meshes 3."
   ],
-  "tolerance": 1e-09,
+  "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance: every pose is a grounded seed or an exact translation, and the mass properties are exact areas of lines, arcs and circles. Measured first (2026-10-15, build123d 0.11.1 / OCCT 7.9): positions exact, centroid within 2.2e-14 mm, volume exact to the last digit. 1e-9 matches the other assembly goldens. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
   "status": "well_constrained",
   "remaining_dof": 0,

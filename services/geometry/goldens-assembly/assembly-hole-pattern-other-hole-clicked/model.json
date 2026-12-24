@@ -210,9 +210,7 @@
       "order_index": 0,
       "pattern": {
         "type": "hole",
-        "seed_instance_ids": [
-          "00000000-0000-0000-0000-0000000000e2"
-        ],
+        "seed_instance_ids": ["00000000-0000-0000-0000-0000000000e2"],
         "seed_hole": {
           "instance_id": "00000000-0000-0000-0000-0000000000e1",
           "signature": {

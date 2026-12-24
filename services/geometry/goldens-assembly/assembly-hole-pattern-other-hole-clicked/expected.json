@@ -7,7 +7,7 @@
     "Pin: volume 320 pi, area 2 x 16 pi + 8 pi x 20 = 192 pi, centroid 10 up; 3 faces, 3 edges.",
     "Combined: volume 48000 + 632 pi, area 14560 + 894 pi; the four pins are symmetric about (50, 30), so x = 50, y = 30, z = (4 (48000 - 648 pi) + 10 x 1280 pi) / (48000 + 632 pi). Box [0,0,0]..[100,60,20]. Faces 10 + 4 x 3 = 22, edges 24 + 4 x 3 = 36, 5 shells, 2 meshes."
   ],
-  "tolerance": 1e-09,
+  "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance: every pose is a grounded seed or an exact translation, and the mass properties are exact areas of lines and circles. 1e-9 matches the other assembly goldens. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
   "status": "well_constrained",
   "remaining_dof": 0,
