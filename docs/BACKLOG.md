@@ -1003,3 +1003,5 @@ One line each. The founder triages weekly; most are closed without work.
 - FASTENER-MODELLED-CLASH: a threaded rod modelled by hand under a library nut lists as a clash, since it can't be told from a dowel.
 - FASTENER-CALLOUT-SIZE: a hole's callout is matched by diameter within its part, so a plain hole of the same diameter as a tapped one beside it counts as tapped.
 - FASTENER-CSK-RIM: picking a countersunk or chamfered hole's outer rim reads that rim's diameter, not the bore's; pick the bore's edge or choose the size.
+- SKETCH-OVERDEFINE-LARGE: in a sketch of 50 or more entities, a conflict is named only when its dimensions sit within about 48 entities of the one added; a longer closed chain gets the general message.
+- SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric on one line, where one repeats the other, is not reported as over-defined.

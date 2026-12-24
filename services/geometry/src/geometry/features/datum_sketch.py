@@ -371,7 +371,7 @@ def _evaluate_sketch(
 
     if solved.status in ("conflicting", "diverged"):
         # Name what cannot hold together, not just that something cannot.
-        group = diagnose_overdefinition(params)
+        group = diagnose_overdefinition(params, solved.conflicting_constraints)
         if group is not None and group.constraints:
             return _over_defined_error(params, group.constraints)
     if solved.status == "conflicting":

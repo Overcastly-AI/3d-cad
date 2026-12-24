@@ -13,8 +13,9 @@ import pytest
 from fastapi.testclient import TestClient
 from geometry.features import evaluate_tree
 from geometry.main import app
-from geometry.sketch import PlanegcsSketchSolver
+from geometry.sketch import PlanegcsSketchSolver, overdefined
 from geometry.sketch.overdefined import diagnose_overdefinition
+from geometry.sketch.planegcs_solver import plain_solve
 from loft_wire.features import EvaluateTreeRequest
 from loft_wire.sketch import SketchDefinition
 
@@ -185,6 +186,135 @@ def test_two_separate_conflicts_name_the_first_whole() -> None:
     )
     assert found is not None
     assert (found.classification, found.constraints) == ("conflicting", [0, 1])
+
+
+def _holes(count: int, last_x: float) -> dict[str, Any]:
+    """Holes placed from the origin, and a spacing that repeats two of them."""
+    origin = {"entity": "ax", "point": "start"}
+    entities: list[dict[str, Any]] = [
+        {
+            "kind": "line",
+            "id": "ax",
+            "construction": True,
+            "start": {"x": 0, "y": 0},
+            "end": {"x": 100, "y": 0},
+        }
+    ]
+    constraints: list[dict[str, Any]] = [
+        {"kind": "fixed", "point": {"entity": "ax", "point": end}}
+        for end in ("start", "end")
+    ]
+
+    def spacing(a: dict[str, str], hole: int, direction: str, value: float) -> None:
+        constraints.append(
+            {
+                "kind": "point_distance",
+                "a": a,
+                "b": {"entity": f"c{hole}", "point": "center"},
+                "direction": direction,
+                "value_mm": value,
+            }
+        )
+
+    for i in range(count):
+        x, y = 10.0 * (i + 1), 10.0 + i % 7
+        entities.append(
+            {"kind": "circle", "id": f"c{i}", "center": {"x": x, "y": y}, "radius": 2}
+        )
+        constraints.append({"kind": "diameter", "entity": f"c{i}", "value_mm": 4})
+        spacing(origin, i, "horizontal", x)
+        spacing(origin, i, "vertical", y)
+    spacing({"entity": "c0", "point": "center"}, count - 1, "horizontal", last_x)
+    return {"entities": entities, "constraints": constraints}
+
+
+@pytest.mark.parametrize(("extra", "word"), [(0, "redundant"), (3, "conflicting")])
+def test_a_large_sketch_names_the_group_round_the_added_dimension(
+    extra: float, word: str
+) -> None:
+    count = 400
+    sketch = _holes(count, 10.0 * (count - 1) + extra)
+    found = diagnose_overdefinition(SketchDefinition.model_validate(sketch))
+    assert found is not None
+    assert found.classification == word
+    # Hole 0 and the last one from the origin, and the spacing between them.
+    assert found.constraints == [3, 2 + 3 * (count - 1) + 1, 2 + 3 * count]
+
+
+def test_the_work_is_capped_whatever_the_size(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A 450-line conflict once took eight whole solves, 80 s, to say nothing."""
+    spent: list[int] = []
+
+    def solve(part: SketchDefinition, values: dict[int, float]) -> Any:
+        spent.append(overdefined.solve_cost(len(part.entities)))
+        return plain_solve(part, values)
+
+    monkeypatch.setattr(overdefined, "plain_solve", solve)
+    for sides in (24, 48, 60, 450):
+        spent.clear()
+        ring = _ring(sides)
+        definition = SketchDefinition.model_validate(ring)
+        overdefined.diagnose_overdefinition(definition, [2 * sides])
+        assert 0 < sum(spent) <= overdefined.DIAGNOSIS_WORK_UNITS
+
+
+def _ring(sides: int) -> dict[str, Any]:
+    """A closed staircase with every riser dimensioned, one of them wrong."""
+    corners = [(0.0, 0.0)]
+    for _ in range(sides // 2 - 1):
+        x, y = corners[-1]
+        corners += [(x + 5, y), (x + 5, y + 3)]
+    corners.append((0.0, corners[-1][1]))
+    entities: list[dict[str, Any]] = []
+    joins: list[dict[str, Any]] = []
+    levels: list[dict[str, Any]] = []
+    sizes: list[dict[str, Any]] = []
+    for i, (x0, y0) in enumerate(corners):
+        following = (i + 1) % len(corners)
+        x1, y1 = corners[following]
+        ends = {"start": {"x": x0, "y": y0}, "end": {"x": x1, "y": y1}}
+        entities.append({"kind": "line", "id": f"e{i}", **ends})
+        joins.append(
+            {
+                "kind": "coincident",
+                "a": {"entity": f"e{i}", "point": "end"},
+                "b": {"entity": f"e{following}", "point": "start"},
+            }
+        )
+        kind = "horizontal" if y0 == y1 else "vertical"
+        levels.append({"kind": kind, "entity": f"e{i}"})
+        if kind == "vertical":
+            wrong = 4 if following == 0 else 0
+            size = abs(y1 - y0) + wrong
+            sizes.append({"kind": "distance", "entity": f"e{i}", "value_mm": size})
+    return {"entities": entities, "constraints": joins + levels + sizes}
+
+
+def test_a_nearly_flat_triangle_is_valid() -> None:
+    """1 um short of flat: a nudge must not be what breaks it."""
+    base, side = 19.999, 10.0
+    apex = {"x": base / 2, "y": (side**2 - (base / 2) ** 2) ** 0.5}
+    corners = [{"x": 0, "y": 0}, {"x": base, "y": 0}, apex]
+    entities = [
+        {"kind": "line", "id": f"e{i}", "start": at, "end": corners[(i + 1) % 3]}
+        for i, at in enumerate(corners)
+    ]
+    constraints: list[dict[str, Any]] = [
+        {
+            "kind": "coincident",
+            "a": {"entity": f"e{i}", "point": "end"},
+            "b": {"entity": f"e{(i + 1) % 3}", "point": "start"},
+        }
+        for i in range(3)
+    ]
+    constraints += [
+        {"kind": "distance", "entity": f"e{i}", "value_mm": size}
+        for i, size in enumerate((base, side, side))
+    ]
+    definition = SketchDefinition.model_validate(
+        {"entities": entities, "constraints": constraints}
+    )
+    assert diagnose_overdefinition(definition) is None
 
 
 def test_an_origin_or_axis_pin_is_never_the_users_fault() -> None:
