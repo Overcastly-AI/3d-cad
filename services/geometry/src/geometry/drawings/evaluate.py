@@ -52,6 +52,7 @@ from loft_wire.features import (
     FeatureError,
     GeomRef,
 )
+from loft_wire.incomplete import incomplete_part
 from loft_wire.materials import (
     MATERIALS_BY_KEY,
     MaterialAssignment,
@@ -100,7 +101,7 @@ SECTION_VIEW = "section"
 def _part_no_body_error(evaluation: TreeEvaluation) -> FeatureError:
     """The whole-request error for a part that evaluated to no body (design §4).
 
-    Surfaces the strict-prefix failing feature's own error when present (e.g.
+    Surfaces the first failed feature's own error when present (e.g.
     ``profile_not_closed``), else the honest ``no_body`` — a sketch-only / empty
     tree. Mirrors ``geometry.assembly.evaluate._part_no_body_error`` for the
     single part a drawing view references.
@@ -504,6 +505,7 @@ def evaluate_drawing_views(
             tree_version=request.tree_version,
             views=[],
             part_error=_part_no_body_error(evaluation),
+            part_incomplete=incomplete_part(evaluation.result),
         )
 
     body = evaluation.body
@@ -609,4 +611,5 @@ def evaluate_drawing_views(
             body, request, drawn_edges_by_view(views), naming, frames, sections
         ),
         part_error=None,
+        part_incomplete=incomplete_part(evaluation.result),
     )

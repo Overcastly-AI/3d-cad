@@ -52,6 +52,26 @@ describe("assemblyExportGate", () => {
     expect(assemblyExporter(raw, gate.partial)).toBe(raw);
   });
 
+  it("is Partial for a part that lacks failed features, and asks nothing", () => {
+    const bracket: FailedPart = {
+      partDocumentId: "p1",
+      name: "Bracket",
+      code: "part_incomplete",
+      message: "1 feature was not built, so the part is not complete.",
+      componentIds: ["a"],
+      occurrences: 1,
+      incomplete: true,
+    };
+    const gate = assemblyExportGate(facts(), mates, [], [bracket]);
+    expect(gate.state).toBe("partial");
+    expect(gate.partial).toBe(true);
+    expect(gate.statusLabel).toBe("Partial · Bracket not complete");
+    expect(gate.notice).toBe(
+      "The file would hold Bracket without the features that failed. Its name will say partial.",
+    );
+    expect(gate.confirmLabel).toBeNull();
+  });
+
   it("is Partial when only a sub-assembly's own mates failed", () => {
     const gate = assemblyExportGate(
       facts({ subFaults: [{ path: ["w"], status: "conflicting" }] }),
@@ -174,6 +194,7 @@ describe("assemblyExportGate", () => {
         },
         mateErrors: [],
         failedRows: [],
+        incompleteRows: [],
         subFaults: [],
         patternStates: [],
       }),

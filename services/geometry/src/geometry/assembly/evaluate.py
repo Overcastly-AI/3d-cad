@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -85,6 +85,7 @@ from loft_wire.geometry import (
     Vec3,
 )
 from loft_wire.in_context import InContextStatus
+from loft_wire.incomplete import incomplete_part
 from loft_wire.joints import JointState
 from loft_wire.omitted_occurrences import (
     OmittedOccurrences,
@@ -165,6 +166,8 @@ class _PartResult:
     properties: ShapeProperties | None
     error: FeatureError | None
     evaluation: TreeEvaluation | None = None
+    #: Set when the body lacks some of the part's features, which failed.
+    incomplete: FeatureError | None = None
     #: The feature tree it was evaluated from.
     features: Sequence[EvaluatedFeatureInput] = ()
     #: The part this is the derived opposite hand of.
@@ -192,7 +195,7 @@ class _PartResult:
 def _part_no_body_error(result: EvaluateTreeResult) -> FeatureError:
     """The per-instance error for a part that evaluated to no body (§4).
 
-    Surfaces the strict-prefix failing feature's own error when present (e.g.
+    Surfaces the first failed feature's own error when present (e.g.
     ``profile_not_closed``), else the honest ``no_body`` — a sketch-only /
     empty tree, or a dangling reference documents forwarded with no features.
     """
@@ -289,6 +292,9 @@ def _evaluate_unique_parts(
             mesh_glb_id=evaluation.result.mesh_glb_id,
             properties=evaluation.result.properties,
             error=error,
+            incomplete=None
+            if error is not None
+            else incomplete_part(evaluation.result),
             features=tree_request.features,
         )
     return cache
@@ -563,6 +569,14 @@ class SolvedAssembly:
         """
         return omitted_occurrences(self.occurrences)
 
+    def incomplete(self) -> OmittedOccurrences | None:
+        """The parts placed without some of their features, by part."""
+        return _by_part(
+            (occ, self.parts[occ.part_key].incomplete)
+            for occ in self.occurrences
+            if occ.body is not None and occ.part_key in self.parts
+        )
+
 
 #: An instance's trailing ``<n>``.
 _INSTANCE_SUFFIX = re.compile(r"\s*<\d+>$")
@@ -590,10 +604,25 @@ def omitted_occurrences(occurrences: list[Occurrence]) -> OmittedOccurrences | N
     document (the ``part_key`` before ``@``), in first-seen order, which is
     deterministic because the occurrence order is.
     """
+    return _by_part(
+        (
+            occ,
+            occ.error
+            or FeatureError(code="no_body", message="The part produced no body."),
+        )
+        for occ in occurrences
+        if occ.body is None
+    )
+
+
+def _by_part(
+    faults: Iterable[tuple[Occurrence, FeatureError | None]],
+) -> OmittedOccurrences | None:
+    """The occurrences with a fault, one entry per part, in first-seen order."""
     by_part: dict[str, OmittedPart] = {}
     count = 0
-    for occ in occurrences:
-        if occ.body is not None:
+    for occ, error in faults:
+        if error is None:
             continue
         count += 1
         document = occ.part_key.split("@", 1)[0] or None
@@ -607,12 +636,8 @@ def omitted_occurrences(occurrences: list[Occurrence]) -> OmittedOccurrences | N
         by_part[key] = OmittedPart(
             name=part_name_of(occ.name),
             part_document_id=document,
-            code=occ.error.code if occ.error is not None else "no_body",
-            message=(
-                occ.error.message
-                if occ.error is not None
-                else "The part produced no body."
-            ),
+            code=error.code,
+            message=error.message,
             occurrences=1,
         )
     if count == 0:
@@ -993,6 +1018,7 @@ def _opposite_part(
             else opposite_hand_properties(source.properties, hand.axis, hand.centre)
         ),
         error=None,
+        incomplete=source.incomplete,
         twin_of=source,
     )
 
@@ -1206,6 +1232,7 @@ def evaluate_assembly(request: EvaluateAssemblyRequest) -> EvaluateAssemblyResul
                 placement=occ.placement,
                 properties=part.properties,
                 error=None,
+                incomplete=part.incomplete,
                 path=path,
                 pattern=occ.pattern,
                 mirror=occ.mirror,
@@ -1234,6 +1261,7 @@ def evaluate_assembly(request: EvaluateAssemblyRequest) -> EvaluateAssemblyResul
         mirror_states=solved_assembly.mirror_states,
         in_context=solved_assembly.in_context,
         omitted=solved_assembly.omitted(),
+        incomplete=solved_assembly.incomplete(),
     )
 
 

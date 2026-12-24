@@ -16,12 +16,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   bodyStatusReadout,
-  excludedNote,
+  dependentsNote,
   exportGate,
   isStaleForTree,
   partialBodySentence,
   registerHealthReadout,
-  skippedReason,
+  waitingReason,
   solveSummary,
 } from "./partBuild";
 import {
@@ -163,28 +163,46 @@ describe("derivePartBuild — a broken feature", () => {
     expect(build.scope).toBe("partial");
   });
 
-  it("lists the features the strict-prefix rule stranded (N3)", () => {
+  it("lists the features that WAIT for the failed one, and only those (N3)", () => {
     const build = strandedDownstream();
     expect(build.failure?.name).toBe("Hole 1");
-    expect(build.excluded.map((f) => f.name)).toEqual([
-      "Mirror plane x=45",
-      "Dowel hole",
-      "Corner fillets R8",
+    expect(build.waiting.map((f) => [f.name, f.waitsFor?.name])).toEqual([
+      ["Hole 1 mirrored", "Hole 1"],
+      ["Corner fillets R8", "Hole 1"],
     ]);
-    expect(skippedReason(build)).toBe("not attempted — Hole 1 failed first");
-    expect(excludedNote(build)).toBe(
-      "Not attempted: the 3 features below. The build stops at the first failure, even for a feature that does not depend on Hole 1.",
+    expect(build.waiting.map(waitingReason)).toEqual([
+      "Waiting for Hole 1",
+      "Waiting for Hole 1",
+    ]);
+    expect(dependentsNote(build, "f3")).toBe(
+      "2 features wait for this one. Features that do not need it were built.",
     );
-    // "from it onward" INCLUDES `Hole 1`: three stranded features plus the one
-    // that broke, which is also the number the export notice spends.
+    expect(dependentsNote(build, "f2")).toBeNull();
+    // The count INCLUDES `Hole 1`, and is the number the export notice spends.
     expect(partialBodySentence(build)).toBe(
-      "Showing the last good state — built to Base extrude. Hole 1 failed, so 4 features are excluded from it onward. Export writes this body, named partial.",
+      "Showing the part without 3 features (Hole 1 failed, 2 wait for it). Export writes this body, named partial.",
+    );
+  });
+
+  it("counts several failures, each with its own dependents", () => {
+    const evaluation = makeEvaluation(["ok", "error", "error", "skipped"]);
+    evaluation.features[3]!.error!.upstream_feature_id = "f3";
+    const build = makeBuild({
+      tree: makeTree(["Sketch1", "Hole1", "Hole2", "Mirror1"]),
+      part: makePart(3),
+      evaluation,
+    });
+    expect(build.failures.map((f) => f.name)).toEqual(["Hole1", "Hole2"]);
+    expect(build.waiting[0]?.waitsFor?.name).toBe("Hole2");
+    expect(dependentsNote(build, "f2")).toBeNull();
+    expect(partialBodySentence(build)).toBe(
+      "Showing the part without 3 features (Hole1 and 1 more failed, 1 waits for those). Export writes this body, named partial.",
     );
   });
 
   it("does not count a SUPPRESSED feature as a casualty of the failure", () => {
     // Suppression is the user's own decision and the row already says so; only
-    // `skipped` is the prefix rule's collateral.
+    // `skipped` waits for the failure.
     const build = makeBuild({
       tree: makeTree(["Sketch1", "Extrude1", "Fillet1", "Chamfer1"]),
       part: makePart(3),
@@ -192,7 +210,7 @@ describe("derivePartBuild — a broken feature", () => {
         lastGoodFeatureId: "f1",
       }),
     });
-    expect(build.excluded.map((f) => f.name)).toEqual(["Chamfer1"]);
+    expect(build.waiting.map((f) => f.name)).toEqual(["Chamfer1"]);
   });
 
   it("still reports the failure when the tree has not loaded yet", () => {
@@ -206,10 +224,9 @@ describe("derivePartBuild — a broken feature", () => {
     // wording rather than printing "undefined failed" at a user.
     const gate = exportGate(build);
     expect(gate.notice).toBe(
-      "A feature failed, so the file stops at the last good state — " +
-        "1 feature is excluded. Its name will say partial.",
+      "The file leaves out 1 feature, which failed. Its name will say partial.",
     );
-    expect(gate.qualifier).toBe("a prefix of the tree, marked partial");
+    expect(gate.qualifier).toBe("1 feature left out, marked partial");
   });
 });
 
@@ -229,7 +246,7 @@ describe("derivePartBuild — the travel stop", () => {
 });
 
 describe("the export gate", () => {
-  it("EXPORTS the last good body of a broken tree, and names where it stops", () => {
+  it("EXPORTS the last good body of a broken tree, and names what it lacks", () => {
     // EXPORT-3 (audit R-6). This used to be `blockedReason: "Fillet1 failed"`
     // with all four formats inert over a cube that had built cleanly — the
     // capability, the geometry and the server were all present and the client
@@ -240,13 +257,12 @@ describe("the export gate", () => {
     expect(gate.state).toBe("feature-error");
     expect(gate.blockedReason).toBeUndefined();
     expect(gate.partial).toBe(true);
-    // Permission is not the same as silence: the notice carries the cause, the
-    // truncation point, the count, and the promise the filename makes.
+    // Permission is not the same as silence: the notice carries the cause,
+    // what is missing, and the promise the filename makes.
     expect(gate.notice).toBe(
-      "Fillet1 failed, so the file stops at Extrude1 — 1 feature is excluded. " +
-        "Its name will say partial.",
+      "The file leaves out Fillet1, which failed. Its name will say partial.",
     );
-    expect(gate.qualifier).toBe("stops at Extrude1, marked partial");
+    expect(gate.qualifier).toBe("1 feature left out, marked partial");
   });
 
   it("counts the failure ITSELF among what the file is missing", () => {
@@ -258,8 +274,8 @@ describe("the export gate", () => {
     const gate = exportGate(strandedDownstream());
     expect(gate.partial).toBe(true);
     expect(gate.notice).toBe(
-      "Hole 1 failed, so the file stops at Base extrude — 4 features are " +
-        "excluded. Its name will say partial.",
+      "The file leaves out 3 features (Hole 1 failed, 2 wait for it). " +
+        "Its name will say partial.",
     );
   });
 
@@ -273,7 +289,7 @@ describe("the export gate", () => {
     expect(gate.partial).toBe(false);
     expect(gate.blockedReason).toBe("Fillet1 failed");
     expect(gate.notice).toBe(
-      "Nothing was built before Fillet1, so there is no body to export. " +
+      "Fillet1 failed and nothing else made a body, so there is nothing to export. " +
         "Fix Fillet1 to get a file.",
     );
     expect(gate.qualifier).toBeNull();
@@ -285,9 +301,9 @@ describe("the export gate", () => {
     expect(gate.blockedReason).toBe("Unverified");
   });
 
-  it("will not name a truncation point it cannot vouch for", () => {
-    // A stale build that ALSO failed: the tree has moved, so "stops at
-    // Extrude1" would be a claim about a body the server will not export.
+  it("will not say what is missing when it cannot vouch for it", () => {
+    // A stale build that ALSO failed: the tree has moved, so "leaves
+    // out Fillet1" would be a claim about a body the server will not export.
     // Provenance outranks the failure precisely because the allowed states
     // below it all make a positional claim.
     const staleAndBroken = makeBuild({
@@ -359,12 +375,9 @@ describe("the export gate", () => {
     // whoever edits one sentence next.
     [brokenFillet(), strandedDownstream()].forEach((build) => {
       const gate = exportGate(build);
-      const counted = /(\d+) features? (?:is|are) excluded/.exec(
-        gate.notice ?? "",
-      )?.[1];
-      const inSentence = /(\d+) features? (?:is|are) excluded/.exec(
-        partialBodySentence(build),
-      )?.[1];
+      const left = /(?:leaves out|without) (.+?)\. /;
+      const counted = left.exec(gate.notice ?? "")?.[1];
+      const inSentence = left.exec(partialBodySentence(build))?.[1];
       expect(counted).toBeDefined();
       expect(inSentence).toBe(counted);
     });

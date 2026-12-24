@@ -237,11 +237,8 @@ export function BodyNotices({
             </button>
           </div>
         ) : editor === null && build.failed && build.hasBody ? (
-          // WHAT YOU ARE LOOKING AT (AUDIT-PRODUCT N3). The strict-prefix
-          // rule renders the last-good PREFIX, so one bad pick can turn a
-          // modelled bracket into a bare brick — and until now nothing on
-          // screen said the solid was not the part. `last_good_feature_id`
-          // was on the wire and unused; it names the state being shown.
+          // WHAT YOU ARE LOOKING AT (AUDIT-PRODUCT N3): the body without the
+          // failed feature and what waits for it, and what that leaves out.
           // NOT dismissible: it describes a live condition, and it leaves
           // when the condition does.
           <div

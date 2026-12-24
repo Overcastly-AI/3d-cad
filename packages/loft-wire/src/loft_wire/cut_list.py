@@ -126,7 +126,7 @@ from loft_wire.casework import (
     CaseworkItemKey,
     grain_face,
 )
-from loft_wire.features import EvaluateTreeRequest
+from loft_wire.features import EvaluateTreeRequest, FeatureError
 from loft_wire.foundation import EACH_ITEMS as EACH_ITEMS
 from loft_wire.foundation import (
     FOUNDATION_ITEMS_BY_KEY,
@@ -142,6 +142,7 @@ from loft_wire.materials import (
     MaterialAssignment,
     MaterialKey,
 )
+from loft_wire.omitted_occurrences import OmittedOccurrences
 from loft_wire.opening_units import OpeningKind, OpeningUnitPart
 from loft_wire.plugins import MemberMetadata, PluginId
 from loft_wire.price_book import (
@@ -410,6 +411,12 @@ class BodyExtentsResult(BaseModel):
     part_id: uuid.UUID
     tree_version: int = Field(ge=0)
     bodies: list[BodyExtent] = Field(default_factory=list[BodyExtent])
+    incomplete: FeatureError | None = Field(
+        default=None,
+        exclude_if=is_none,
+        description="Set when features of the part failed or wait for one that "
+        "did: bodies may be missing here. Omitted for a whole part.",
+    )
 
 
 # --- documents -> gateway -----------------------------------------------------------
@@ -688,6 +695,12 @@ class CutListResponse(BaseModel):
         default_factory=list[CutListMissing],
         description="Deleted parts an assembly still places: not measured, "
         "listed so the cut list is not silently short.",
+    )
+    incomplete: OmittedOccurrences | None = Field(
+        default=None,
+        exclude_if=is_none,
+        description="The parts with features that failed or wait for one that did, "
+        "so pieces may be missing here. Omitted when every part is whole.",
     )
     currency: Currency = Field(description="The price book's ISO 4217 code.")
     total_price_cents: int | None = Field(
@@ -1316,6 +1329,7 @@ def cut_list_response(
     pieces: Sequence[CutListPiece],
     missing: Sequence[CutListMissing] = (),
     price_book: PriceBookResponse = EMPTY_PRICE_BOOK,
+    incomplete: OmittedOccurrences | None = None,
 ) -> CutListResponse:
     """The grouped response for *pieces* (and an assembly's deleted parts),
     priced from *price_book* (an assembly's list is one grouped list across
@@ -1339,6 +1353,7 @@ def cut_list_response(
             line.quantity for line in lines if line.classification == "unclassified"
         ),
         missing=list(missing),
+        incomplete=incomplete,
         currency=price_book.currency,
         total_price_cents=sum(extended) if extended else None,
         unpriced_lines=len(lines) - len(extended),

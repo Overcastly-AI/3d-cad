@@ -35,6 +35,7 @@ from loft_wire.omitted_occurrences import (
 )
 
 from loft import _operations as ops
+from loft.incomplete import warn_if_incomplete
 from loft.part import EXPORT_SUFFIXES
 
 if TYPE_CHECKING:
@@ -95,7 +96,9 @@ class Assembly:
         """The exported file as bytes, as the browser downloads it.
 
         Warns (:class:`OmittedOccurrencesWarning`) when the file leaves out
-        occurrences whose part failed to build.
+        occurrences whose part failed to build, and
+        (:class:`~loft.incomplete.IncompletePartWarning`) when it holds a part without
+        some of its features, because they failed.
         """
         return self._export(format, f"The {format} export")
 
@@ -114,6 +117,7 @@ class Assembly:
                 # public method.
                 stacklevel=3,
             )
+        warn_if_incomplete(exported, target, stacklevel=4)
         return exported.content
 
     def export(

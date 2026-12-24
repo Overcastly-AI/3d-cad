@@ -195,6 +195,7 @@ from OCP.TopoDS import (
 )
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
+from geometry.kernel.clock import ClockFailure
 from geometry.kernel.degenerate import find_zero_width_slits
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.fillet_isolation import BlendTimedOut, CpuMeter, run_isolated
@@ -694,7 +695,7 @@ ARC_WALL_SECONDS = 60.0
 ARC_OP = "hollow-arc"
 
 
-class ShellTimeout(ShellError):
+class ShellTimeout(ClockFailure, ShellError):
     """The kernel's offset ran past its time budget (:data:`ARC_CPU_SECONDS`)
     on a large body, or a body of many lumps, and was stopped: a typed refusal
     (``shell_failed``), never a request left to hang."""

@@ -111,3 +111,49 @@ def test_a_healthy_assembly_exports_without_a_warning(stack: Stack) -> None:
             warnings.simplefilter("error", loft.OmittedOccurrencesWarning)
             data = bike.export_bytes("step")
         assert data.count(b"NEXT_ASSEMBLY_USAGE_OCCURRENCE(") == 2
+
+
+def _with_a_failed_feature(session: loft.Session) -> loft.Part:
+    """The frame, and an extrude of a sketch that encloses nothing."""
+    frame = _frame(session)
+    sk = frame.sketch(on="XY")
+    sk.line((0, 0), (10, 0))
+    sk.solve()
+    frame.extrude(sk, 5)
+    assert not frame.evaluate().ok
+    return frame
+
+
+def test_an_incomplete_part_warns_wherever_it_is_exported(
+    stack: Stack, tmp_path: Path
+) -> None:
+    """The frame still has a body, so its file is written: the script is told it
+    is not the whole part, through the real gateway."""
+    with loft.register(
+        stack.gateway_url, email=next(_emails), password=PASSWORD
+    ) as session:
+        frame = _with_a_failed_feature(session)
+        with pytest.warns(loft.IncompletePartWarning) as caught:
+            written = frame.export(tmp_path / "frame.step")
+        [warning] = caught.list
+        assert isinstance(warning.message, loft.IncompletePartWarning)
+        assert str(warning.message).startswith("frame.step is not complete")
+        assert [p.name for p in warning.message.parts.parts] == ["Frame"]
+        assert warning.filename == __file__, "it points at the script's own line"
+        assert written.stat().st_size > 0
+
+        bike = session.assembly(_assembly(session, [(frame, "Frame <1>")]))
+        with pytest.warns(loft.IncompletePartWarning, match="Frame") as caught:
+            bike.export_bytes("stl")
+        assert [w.filename for w in caught.list] == [__file__]
+
+
+def test_a_whole_part_exports_without_a_warning(stack: Stack) -> None:
+    with (
+        loft.register(
+            stack.gateway_url, email=next(_emails), password=PASSWORD
+        ) as session,
+        warnings.catch_warnings(),
+    ):
+        warnings.simplefilter("error")
+        assert _frame(session).export_bytes("step")

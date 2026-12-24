@@ -54,7 +54,9 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: 2: errors never print, and a value no longer blanks the outline behind it.
 #: 3: distances are measured in the view plane; no dimension is left out unsaid.
 #: 4: tolerances, title blocks and revisions; a value keeps clear of its own box.
-ARTIFACT_REVISION = 4
+#: 5: a part with a failed feature draws the features that still build, and says it
+#: is not complete (RESEARCH §39); an assembly's sheet names a part with no body.
+ARTIFACT_REVISION = 5
 
 
 def drawing_artifact_key(request: ComposeDrawingRequest) -> str:

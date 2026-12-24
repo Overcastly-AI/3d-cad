@@ -13,7 +13,7 @@ import dataclasses
 import functools
 import uuid
 import weakref
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, cast
 
@@ -26,6 +26,7 @@ from loft_wire.features import (
 )
 from loft_wire.sketch_3d import SolvedSketch3DData
 
+from geometry.features.intact import IntactBodies
 from geometry.kernel import (
     BooleanError,
     CutRemovedNothingError,
@@ -153,6 +154,16 @@ class RecordedFeatureTools:
         return sum(len(group.tools) for group in self.groups)
 
 
+@dataclass(frozen=True)
+class FailedFeature:
+    """A feature that did not build, and the failure at the root of it."""
+
+    root: uuid.UUID
+    type: str
+    #: Whether building it would have changed the bodies.
+    body: bool
+
+
 @dataclass
 class EvaluationState:
     """Mutable state threaded through one ordered dispatch pass.
@@ -255,6 +266,17 @@ class EvaluationState:
     #: equals the live body (same bends, no notches). Service-internal, like ``bodies``.
     sheet_metal_unfold_body: BodyShape | None = None
     active_body_id: uuid.UUID | None = None
+    #: The features that did not build so far, tree-ordered
+    #: (:mod:`geometry.features.failures`, RESEARCH §39), and from the first of
+    #: them on, the bodies the part would have without failures. Empty and
+    #: ``None`` in a sound tree.
+    failures: dict[uuid.UUID, FailedFeature] = field(
+        default_factory=dict[uuid.UUID, FailedFeature]
+    )
+    intact: IntactBodies | None = None
+    #: A failure so far might not happen again (a time limit), so nothing built
+    #: from here on may be cached (:mod:`geometry.kernel.clock`).
+    failure_may_not_repeat: bool = False
     #: The id of the immediately-preceding ok BODY-AFFECTING feature (tree order),
     #: advanced by :func:`evaluate_tree` after each one. Read ONLY through
     #: :func:`_pattern_cut_tools`, to answer "was the last body feature the cut
@@ -349,6 +371,24 @@ class EvaluationState:
     bounds_memo: dict[uuid.UUID, tuple[weakref.ref[BodyShape], Bounds]] = field(
         default_factory=dict[uuid.UUID, tuple[weakref.ref[BodyShape], Bounds]]
     )
+
+    @property
+    def active_body_known(self) -> bool:
+        """Whether the active body is the one it would be had nothing failed."""
+        return self.active_body_lost is None
+
+    @property
+    def active_body_lost(self) -> uuid.UUID | None:
+        """The failed feature that leaves the active body in doubt, if one does."""
+        intact = self.intact
+        if intact is None or (intact.known and intact.active == self.active_body_id):
+            return None
+        return intact.root
+
+    @property
+    def consumed_bodies(self) -> Mapping[uuid.UUID, uuid.UUID]:
+        """Bodies a failed Combine would have used up, with the feature to fix."""
+        return {} if self.intact is None else self.intact.consumed
 
     def body_bounds(self, body_id: uuid.UUID) -> Bounds:
         """Body *body_id*'s box (:func:`shape_bounds`), taken once per shape."""
@@ -728,6 +768,7 @@ class EvaluationState:
             },
             scoped_feature_types=dict(self.scoped_feature_types),
             body_volumes=dict(self.body_volumes),
+            failures=dict(self.failures),
             bounds_memo={},
         )
         # The twin's containers are its own now, so its slots can be rewritten

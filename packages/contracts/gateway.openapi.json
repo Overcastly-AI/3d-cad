@@ -589,6 +589,17 @@
             "title": "Conflicting Mates",
             "type": "array"
           },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmittedOccurrences"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parts drawn without some of their features, as on EvaluateAssemblyResult. Omitted when every drawn part is whole."
+          },
           "mate_errors": {
             "description": "Mates the solve could not resolve and dropped, as on EvaluateAssemblyResult. Omitted while empty, so a solve that honoured every mate dumps exactly as before either field existed.",
             "items": {
@@ -4871,6 +4882,17 @@
             "title": "Document Kind",
             "type": "string"
           },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmittedOccurrences"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parts with features that failed or wait for one that did, so pieces may be missing here. Omitted when every part is whole."
+          },
           "length_unit": {
             "description": "The document's display unit (the CSV is written in it).",
             "enum": [
@@ -7908,6 +7930,17 @@
             "title": "In Context",
             "type": "array"
           },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmittedOccurrences"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parts that are placed WITHOUT some of their features, which failed, by part, with how many occurrences each. Omitted when every placed part is whole."
+          },
           "instances": {
             "description": "One row per placed part, in request order; a sub-assembly contributes a row per part inside it (with a `path`), depth first",
             "items": {
@@ -8132,7 +8165,7 @@
         "type": "object"
       },
       "EvaluateDrawingViewsResult": {
-        "description": "Per-view projected geometry for a part, with an honest whole-part failure\nchannel (design \u00a71.5/\u00a74).\n\n``views`` carries one :class:`DrawingViewResult` per requested view, in request\norder \u2014 each either its canonically-ordered 2D edges or a typed per-view\nprojection error. ``part_error`` is set ONLY when the part tree produced no\nbody (a strict-prefix feature failure or a body-less tree): there is nothing to\nproject, so ``views`` is empty and the failing feature's error rides here (the\nsingle-part analogue of the assembly per-instance ``no_body``). A feature/HLR\nfailure is a 200 with a typed error, never a 500 \u2014 the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
+        "description": "Per-view projected geometry for a part, with an honest whole-part failure\nchannel (design \u00a71.5/\u00a74).\n\n``views`` carries one :class:`DrawingViewResult` per requested view, in request\norder \u2014 each either its canonically-ordered 2D edges or a typed per-view\nprojection error. ``part_error`` is set ONLY when the part tree produced no\nbody: nothing to project, so ``views`` is empty and the failing feature's error\nrides here (the analogue of the assembly per-instance ``no_body``). A feature/HLR\nfailure is a 200 with a typed error, never a 500 \u2014 the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
         "properties": {
           "dimensions": {
             "description": "One measured result per requested dimension, in request order (design \u00a73/\u00a75). Empty when no dimensions were requested or when `part_error` is set (no body to measure against).",
@@ -8141,6 +8174,17 @@
             },
             "title": "Dimensions",
             "type": "array"
+          },
+          "incomplete_parts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmittedOccurrences"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a drawing of an assembly: the parts drawn without some of their features, then those left out because they have no body."
           },
           "mass_g": {
             "anyOf": [
@@ -8181,6 +8225,17 @@
             "format": "uuid",
             "title": "Part Id",
             "type": "string"
+          },
+          "part_incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when some of the part's features failed or wait for one that did: the views and dimensions show the part without them (none at all when `part_error` is set too). Omitted for a whole part."
           },
           "tree_version": {
             "title": "Tree Version",
@@ -8281,7 +8336,7 @@
                 "type": "null"
               }
             ],
-            "description": "Which feature the artifact reflects",
+            "description": "The last feature that built. Earlier ones may have failed: read `features` for what the artifact leaves out",
             "title": "Last Good Feature Id"
           },
           "mesh_glb_id": {
@@ -10781,7 +10836,7 @@
         "type": "object"
       },
       "FeatureResult": {
-        "description": "Per-feature evaluation status. Strict-prefix rule (\u00a74.3): the first build\nfailure is ``error``, every later feature ``skipped``; a feature sent with an\n``input_error`` is ``error`` and the later ones still build. ``suppressed``\n(\u00a74.3a) is a deliberate skip, distinct from a downstream ``skipped``, so the\ntree UI can show it dimmed rather than red.",
+        "description": "Per-feature evaluation status. A failed feature is ``error`` and stops only\nwhat depends on it (RESEARCH \u00a739): a dependent is ``skipped``, with the error\n``waiting_for_feature`` whose ``upstream_feature_id`` is the feature that FAILED.\n``suppressed`` (\u00a74.3a) is a deliberate skip, which the tree UI shows dimmed.",
         "properties": {
           "cut_bodies": {
             "anyOf": [
@@ -13048,6 +13103,17 @@
               }
             ],
             "description": "Typed per-instance failure inside a 200 (the part's failing feature error / no_body), never a transport 4xx (design \u00a74)"
+          },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the part HAS a body but some of its features failed or wait for one that did (`part_incomplete`): the mesh, the properties and any file show the part without them. Omitted for a whole part."
           },
           "instance_id": {
             "format": "uuid",
@@ -26396,7 +26462,15 @@
                 }
               }
             },
-            "description": "The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file."
+            "description": "The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file, ending in `-partial` when pieces may be missing: the last row says why.",
+            "headers": {
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -28677,7 +28751,15 @@
                 }
               }
             },
-            "description": "The server-composed drawing artifact, proxied byte-exact from the geometry service: SVG (`image/svg+xml`), PDF (`application/pdf`), or DXF (`image/vnd.dxf`). `Content-Disposition` carries the suggested download filename. Composition is deterministic \u2014 identical drawing state produces an identical artifact (drawing-export.md \u00a7determinism)."
+            "description": "The server-composed drawing artifact, proxied byte-exact from the geometry service: SVG (`image/svg+xml`), PDF (`application/pdf`), or DXF (`image/vnd.dxf`). `Content-Disposition` carries the suggested download filename. Composition is deterministic \u2014 identical drawing state produces an identical artifact (drawing-export.md \u00a7determinism).",
+            "headers": {
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -28745,7 +28827,15 @@
                 }
               }
             },
-            "description": "The sheet's materials list as CSV (RFC 4180, CRLF, UTF-8): System, Item, Qty, Size, Length, Material and Price, then the Total row; `Content-Disposition` names the file."
+            "description": "The sheet's materials list as CSV (RFC 4180, CRLF, UTF-8): System, Item, Qty, Size, Length, Material and Price, then the Total row; `Content-Disposition` names the file, ending in `-partial` when pieces may be missing: the last row says why.",
+            "headers": {
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -30130,7 +30220,7 @@
     },
     "/api/v1/geometry/assembly/export": {
       "post": {
-        "description": "Proxy an assembly export to the geometry service; pass the file through.\n\nAuth-protected (an assembly graph belongs to a signed-in user); the geometry\nhop stays identity-free, so the principal never travels upstream (same\nposture as ``/export`` + ``/assembly/evaluate``, RESEARCH \u00a73). The shared\n:class:`ExportAssemblyRequest` DTO validates at the gateway before anything\ngoes upstream. Geometry solves the assembly and composes it into ONE\nmulti-instance STEP (AP214 product structure) or STL; a body-less assembly is\na 422 ``assembly_export_no_body`` envelope, re-surfaced verbatim; a file that\nleaves out bodiless occurrences carries geometry's\n``X-Loft-Omitted-Occurrences`` through. A request\nwithout a ``name`` takes the stored assembly's (:func:`_named_export`).",
+        "description": "Proxy an assembly export to the geometry service; pass the file through.\n\nAuth-protected (an assembly graph belongs to a signed-in user); the geometry\nhop stays identity-free, so the principal never travels upstream (same\nposture as ``/export`` + ``/assembly/evaluate``, RESEARCH \u00a73). The shared\n:class:`ExportAssemblyRequest` DTO validates at the gateway before anything\ngoes upstream. Geometry solves the assembly and composes it into ONE\nmulti-instance STEP (AP214 product structure) or STL; a body-less assembly is\na 422 ``assembly_export_no_body`` envelope, re-surfaced verbatim; a file that\nleaves out bodiless occurrences carries geometry's\n``X-Loft-Omitted-Occurrences`` through, and one holding a part without some\nof its features ``X-Loft-Incomplete``. A request\nwithout a ``name`` takes the stored assembly's (:func:`_named_export`).",
         "operationId": "assembly_export_api_v1_geometry_assembly_export_post",
         "requestBody": {
           "content": {
@@ -30174,6 +30264,12 @@
             "headers": {
               "Content-Disposition": {
                 "description": "attachment; filename=\"<shape>.<format>\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
                 "schema": {
                   "type": "string"
                 }
@@ -31604,7 +31700,15 @@
                 }
               }
             },
-            "description": "The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file."
+            "description": "The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file, ending in `-partial` when pieces may be missing: the last row says why.",
+            "headers": {
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -31881,6 +31985,12 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -31932,7 +32042,15 @@
                 }
               }
             },
-            "description": "The part as a `.loft` file (a data-only zip: manifest.json, tree.json, blobs/, cache/body.step; docs/FILE-FORMAT.md). Byte-identical for the same part on the same Loft build. `Content-Disposition` carries the suggested filename."
+            "description": "The part as a `.loft` file (a data-only zip: manifest.json, tree.json, blobs/, cache/body.step; docs/FILE-FORMAT.md). Byte-identical for the same part on the same Loft build. `Content-Disposition` carries the suggested filename.",
+            "headers": {
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -32626,7 +32744,15 @@
                 }
               }
             },
-            "description": "The part's flat pattern as a profile-only DXF (`image/vnd.dxf`), proxied byte-exact from the geometry service: the cut outline (`VISIBLE`) and fold lines (`BEND`) at 1:1 in millimetres, and nothing else \u2014 no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. A part with no developable flat pattern is a 422 `flat_pattern_*` envelope, never an empty file."
+            "description": "The part's flat pattern as a profile-only DXF (`image/vnd.dxf`), proxied byte-exact from the geometry service: the cut outline (`VISIBLE`) and fold lines (`BEND`) at 1:1 in millimetres, and nothing else \u2014 no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. A part with no developable flat pattern is a 422 `flat_pattern_*` envelope, never an empty file.",
+            "headers": {
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {

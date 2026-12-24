@@ -60,6 +60,7 @@ from loft_wire.features import (
     EvaluateTreeRequest,
     SketchFeature,
 )
+from loft_wire.incomplete import INCOMPLETE_HEADER
 from loft_wire.parts import PRINCIPAL_HEADER
 from py_kit.db import async_dsn
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -515,6 +516,21 @@ def test_pdf_export_aggregates_and_streams_bytes(db_url: str) -> None:
     assert relayed.layout.projection == "third_angle"
     assert relayed.layout.title == "Bracket — Detail"
     assert [v.projection for v in relayed.layout.views] == ["front", "top"]
+
+
+def test_the_incomplete_header_is_relayed(db_url: str) -> None:
+    """A drawing of a part without some of its features says so to a script too."""
+    value = '{"count":1,"parts":[{"name":"Bracket"}],"complete":true}'
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, content=PDF_BYTES, headers={INCOMPLETE_HEADER: value}
+        )
+
+    with make_client(db_url, _documents_ok([]), handler) as client:
+        _, bearer = _register(client)
+        url = f"/api/v1/drawings/{DRAWING}/export?format=pdf"
+        assert client.post(url, headers=bearer).headers[INCOMPLETE_HEADER] == value
 
 
 def test_export_says_whether_an_incomplete_sheet_may_print(db_url: str) -> None:

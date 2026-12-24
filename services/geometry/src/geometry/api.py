@@ -30,6 +30,7 @@ part of the design:
 """
 
 from collections.abc import Callable, Sequence
+from copy import deepcopy
 from functools import partial
 from typing import Any
 
@@ -92,6 +93,14 @@ from loft_wire.geometry import (
     export_filename,
     export_responses,
     tessellate_responses,
+)
+from loft_wire.incomplete import (
+    INCOMPLETE_HEADER,
+    incomplete_headers,
+    incomplete_part,
+    partial_filename,
+    parts_headers,
+    with_incomplete_header,
 )
 from loft_wire.measure import MeasureRequest, MeasureResult
 from loft_wire.omitted_occurrences import (
@@ -214,17 +223,21 @@ _EXPORT_RESPONSES = export_responses(
     "Byte-deterministic: identical requests produce identical files."
 )
 
-_ASSEMBLY_EXPORT_RESPONSES = assembly_export_responses(
-    "The exported assembly file, in the same four formats as a part, differing "
-    "in how much assembly structure they keep: STEP AP214 part 21 "
-    "(`model/step`, exact B-rep) with INSTANCED product structure — each "
-    "instance a named occurrence of its part at its solved world placement; "
-    "3MF (`model/3mf`) with one NAMED OBJECT per instance; STL (`model/stl`) "
-    "and binary glTF (`model/gltf-binary`, metres and Y-up) as one faceted "
-    "compound with placements baked in. `Content-Disposition` carries the "
-    "suggested download filename; `X-Loft-Omitted-Occurrences` names the "
-    "occurrences left out because their part produced no body. "
-    "Byte-deterministic: identical requests produce identical files."
+_TREE_EXPORT_RESPONSES = with_incomplete_header(deepcopy(_EXPORT_RESPONSES))
+
+_ASSEMBLY_EXPORT_RESPONSES = with_incomplete_header(
+    assembly_export_responses(
+        "The exported assembly file, in the same four formats as a part, differing "
+        "in how much assembly structure they keep: STEP AP214 part 21 "
+        "(`model/step`, exact B-rep) with INSTANCED product structure — each "
+        "instance a named occurrence of its part at its solved world placement; "
+        "3MF (`model/3mf`) with one NAMED OBJECT per instance; STL (`model/stl`) "
+        "and binary glTF (`model/gltf-binary`, metres and Y-up) as one faceted "
+        "compound with placements baked in. `Content-Disposition` carries the "
+        "suggested download filename; `X-Loft-Omitted-Occurrences` names the "
+        "occurrences left out because their part produced no body. "
+        "Byte-deterministic: identical requests produce identical files."
+    )
 )
 
 
@@ -263,8 +276,9 @@ def evaluate(request: EvaluateTreeRequest) -> EvaluateTreeResult:
 
     Stateless: documents sends the full ordered, validated, current-version
     feature list (rollback bar already applied); the response is per-feature
-    statuses plus object-storage artifact references, under the strict-prefix
-    rule (§4.3 — first failure ``error``, the rest ``skipped``). A feature
+    statuses plus object-storage artifact references. A feature that fails is
+    ``error``; a later one that needs it is ``skipped`` with
+    ``waiting_for_feature``, and the rest still build (RESEARCH §39). A feature
     failure is a **200 with per-feature errors**; the py-kit error envelope
     stays reserved for transport/validation failures of this call itself.
     """
@@ -454,24 +468,27 @@ def export_assembly_route(request: ExportAssemblyRequest) -> Response:
     where SOME occurrences produced no body is still a 200, and the file is
     short, so ``X-Loft-Omitted-Occurrences`` names them by part with their
     counts (ASM-FAILED-PART-API); a file holding every occurrence sends no such
-    header. The py-kit
+    header. ``X-Loft-Incomplete`` names the parts whose body lacks features that
+    failed. Either way the filename ends in ``-partial``. The py-kit
     error envelope stays reserved for transport/validation failures of this call.
     """
     try:
-        data, omitted = export_assembly_reporting(request)
+        data, omitted, incomplete = export_assembly_reporting(request)
     except (
         AssemblyExportError,
         MeshExportNotManifoldError,
         MeshExportTooDenseError,
     ) as exc:
         raise ValidationApiError(str(exc), code=exc.code) from exc
-    headers = {
-        "Content-Disposition": (
-            f'attachment; filename="{assembly_export_filename(request)}"'
-        )
-    }
+    filename = assembly_export_filename(request)
+    headers: dict[str, str] = {}
     if omitted is not None:
         headers[OMITTED_OCCURRENCES_HEADER] = encode_omitted_header(omitted)
+    if incomplete is not None:
+        headers[INCOMPLETE_HEADER] = encode_omitted_header(incomplete)
+    if headers:  # the file outlives the screen that explained it
+        filename = partial_filename(filename)
+    headers["Content-Disposition"] = f'attachment; filename="{filename}"'
     return Response(
         content=data,
         media_type=EXPORT_MEDIA_TYPES[request.format],
@@ -662,7 +679,7 @@ def _place(
 @router.post(
     "/drawing/compose",
     response_class=Response,
-    responses=_COMPOSE_RESPONSES,
+    responses=with_incomplete_header(_COMPOSE_RESPONSES),
     dependencies=[ADMISSION_CONTROL],
 )
 def compose_drawing_route(request: ComposeDrawingRequest) -> Response:
@@ -692,12 +709,25 @@ def compose_drawing_route(request: ComposeDrawingRequest) -> Response:
     without it: the app's error text never reaches the artifact.
     """
     key = drawing_artifact_key(request)
+    marker: dict[str, str] = {}
     cached = fetch_drawing_artifact(key)
     if cached is not None:
         body = cached
         cache_status = "hit"
     else:
-        composed = compose_sheet(request)
+        evaluation = compose_drawing_evaluation(request)
+        marker = parts_headers(evaluation.incomplete_parts) or incomplete_headers(
+            evaluation.part_incomplete,
+            name=request.layout.title,
+            document_id=request.part_id,
+        )
+        composed = _place(
+            request,
+            evaluation,
+            request.layout,
+            request.annotations,
+            request.dimensions,
+        )
         gaps = print_gaps(composed)
         if gaps and not request.allow_incomplete:
             raise ValidationApiError(
@@ -711,15 +741,21 @@ def compose_drawing_route(request: ComposeDrawingRequest) -> Response:
             body = serialize_dxf(composed)
         else:
             body = serialize_svg(composed).encode("utf-8")
-        store_drawing_artifact(key, body)
+        # The store keeps bytes only, so an incomplete drawing, whose response must
+        # say so in a header, is composed every time.
+        if not marker:
+            store_drawing_artifact(key, body)
         cache_status = "miss"
     filename = artifact_filename(request.layout.title, request.format)
+    if marker:
+        filename = partial_filename(filename)
     return Response(
         content=body,
         media_type=ARTIFACT_MEDIA_TYPES[request.format],
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
             ARTIFACT_CACHE_HEADER: cache_status,
+            **marker,
         },
     )
 
@@ -759,7 +795,7 @@ _FLAT_PATTERN_SCALE = ViewScale(numerator=1, denominator=1)
 @router.post(
     "/drawing/flat-pattern/dxf",
     response_class=Response,
-    responses=_FLAT_PATTERN_RESPONSES,
+    responses=with_incomplete_header(_FLAT_PATTERN_RESPONSES),
     dependencies=[ADMISSION_CONTROL],
 )
 def flat_pattern_dxf_route(request: FlatPatternDxfRequest) -> Response:
@@ -804,16 +840,26 @@ def flat_pattern_dxf_route(request: FlatPatternDxfRequest) -> Response:
         layout=layout,
         format="dxf",
     )
-    composed = place_sheet(evaluate_drawing_views(compose_request), [], layout)
+    evaluation = evaluate_drawing_views(compose_request)
+    composed = place_sheet(evaluation, [], layout)
     try:
         body = serialize_flat_pattern_dxf(composed)
     except FlatPatternExportError as exc:
         raise ValidationApiError(exc.message, code=exc.code) from exc
     filename = flat_pattern_filename(request)
+    if evaluation.part_incomplete is not None:
+        filename = partial_filename(filename)
     return Response(
         content=body,
         media_type=ARTIFACT_MEDIA_TYPES["dxf"],
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            **incomplete_headers(
+                evaluation.part_incomplete,
+                name=request.name,
+                document_id=request.part_id,
+            ),
+        },
     )
 
 
@@ -1285,7 +1331,7 @@ def sketch_chamfer(request: SketchChamferRequest) -> SketchCornerResult:
 @router.post(
     "/export/tree",
     response_class=Response,
-    responses=_EXPORT_RESPONSES,
+    responses=_TREE_EXPORT_RESPONSES,
     dependencies=[ADMISSION_CONTROL],
 )
 def export_tree(request: ExportTreeRequest) -> Response:
@@ -1295,9 +1341,10 @@ def export_tree(request: ExportTreeRequest) -> Response:
     ordered dispatch + strict-prefix rule as ``POST /api/v1/evaluate``, no
     duplicated logic), then exports the resulting kernel body through the
     SAME format dispatch parametric shapes use (``export_solid``). A tree that
-    produces no body — a strict-prefix failure or a body-less tree — is a
-    clean 422 ``tree_export_failed`` envelope (never a 500, never a partial
-    file); the failing ``FeatureError`` rides in the envelope details.
+    produces no body is a clean 422 ``tree_export_failed`` envelope (never a
+    500); the failing ``FeatureError``, if any, rides in the envelope details.
+    A body that lacks a failed feature, or one waiting for it, is exported with
+    ``-partial`` in its filename and an ``X-Loft-Incomplete`` header.
     Deterministic: the STEP timestamp is pinned exactly as on the shape path.
     """
     evaluation = evaluate_tree(request)
@@ -1333,12 +1380,18 @@ def export_tree(request: ExportTreeRequest) -> Response:
         )
     except (MeshExportNotManifoldError, MeshExportTooDenseError) as exc:
         raise ValidationApiError(str(exc), code=exc.code) from exc
+    filename = export_tree_filename(request)
+    incomplete = incomplete_part(evaluation.result)
+    if incomplete is not None:
+        # The file outlives the screen that explained it, and a script has none.
+        filename = partial_filename(filename)
     return Response(
         content=data,
         media_type=EXPORT_MEDIA_TYPES[request.format],
         headers={
-            "Content-Disposition": (
-                f'attachment; filename="{export_tree_filename(request)}"'
-            )
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            **incomplete_headers(
+                incomplete, name=request.name, document_id=request.part_id
+            ),
         },
     )

@@ -70,6 +70,7 @@ import {
   failedDocumentIds,
   failedParts,
   failuresByComponent,
+  incompleteParts,
 } from "../assembly/partFailures";
 import { usePickOverlays } from "../assembly/pickOverlays";
 import { placementToScene } from "../assembly/placement";
@@ -1086,7 +1087,9 @@ export function AssemblyPage() {
   // A part that failed to build is in no file at all: Partial, named, asked.
   const failed = failedParts(solve.failedRows, evaluateRequest);
   const subFaults = subFaultNotes(solve.subFaults, evaluateRequest);
-  const exportGate = assemblyExportGate(solveFacts(solve), mates, failed);
+  const lacking = incompleteParts(solve.incompleteRows, evaluateRequest);
+  const facts = solveFacts(solve);
+  const exportGate = assemblyExportGate(facts, mates, failed, lacking);
   const exportBlockedReason = assemblyExportBlockedReason(
     exportDisabledReason,
     solve,
@@ -1410,7 +1413,7 @@ export function AssemblyPage() {
                   {mirrors.treeSection}
                 </>
               }
-              failedByComponent={failuresByComponent(failed)}
+              failedByComponent={failuresByComponent([...failed, ...lacking])}
               subFaults={subFaults}
             />
           </FloatingPanel>

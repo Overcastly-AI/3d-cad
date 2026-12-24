@@ -21,6 +21,7 @@ from loft_wire.features import (
 from loft_wire.geometry import Vec3
 from loft_wire.resolution_tiers import SUBSHAPE_RESOLUTION_TIERS
 
+from geometry.features.intact import waiting_for
 from geometry.kernel import edge_match_tier, face_match_tier
 from geometry.kernel.removal import Bounds
 from geometry.kernel.types import BodyShape
@@ -34,6 +35,10 @@ class BodySet(Protocol):
     def bodies(self) -> Mapping[uuid.UUID, BodyShape]: ...
     @property
     def active_body_id(self) -> uuid.UUID | None: ...
+    @property
+    def active_body_known(self) -> bool: ...
+    @property
+    def consumed_bodies(self) -> Mapping[uuid.UUID, uuid.UUID]: ...
     def body_face_names(self, body_id: uuid.UUID) -> list[str | None]: ...
     def body_bounds(self, body_id: uuid.UUID) -> Bounds: ...
 
@@ -45,7 +50,23 @@ TierOf = Callable[[BodyShape, list[str | None]], SubshapeResolutionTier | None]
 def _owner(
     state: BodySet, tier_of: TierOf, upstream: uuid.UUID, point: Vec3
 ) -> uuid.UUID | FeatureError | None:
-    """The body ONE picked reference belongs to.
+    """The body ONE picked reference belongs to (:func:`_matched_owner`), unless a
+    failed Combine would have used that body up: its face may then be a face of
+    the combined body, facing the other way (a subtracted tool's)."""
+    owner = _matched_owner(state, tier_of, upstream, point)
+    if isinstance(owner, uuid.UUID) and owner in state.consumed_bodies:
+        return waiting_for(
+            state.consumed_bodies[owner],
+            "This feature was not built, because the body its picked face or edge "
+            "is on should have been combined into another by a feature that failed.",
+        )
+    return owner
+
+
+def _matched_owner(
+    state: BodySet, tier_of: TierOf, upstream: uuid.UUID, point: Vec3
+) -> uuid.UUID | FeatureError | None:
+    """The body ONE picked reference matches.
 
     The reference is matched against EVERY body (tree order) at the resolver's
     own tiers:
@@ -59,6 +80,9 @@ def _owner(
     * no body matching at all falls back to the active body, so the reference
       then fails exactly as it always did (``subshape_unresolved``).
 
+    When a failed feature would have chosen the active body (RESEARCH §39), the
+    active one has no say: it is a body like the others, and a tie is ambiguous.
+
     A single-body part never scans: its one body is the active body, which
     keeps every single-body rebuild byte-identical. ``None`` with no body.
     """
@@ -67,7 +91,12 @@ def _owner(
         return active_id
     # An exact match on the active body is already the answer (the best tier,
     # and a tie keeps the active body), so the common case scans one body.
-    if tier_of(state.bodies[active_id], state.body_face_names(active_id)) == "exact":
+    known = state.active_body_known
+    if (
+        known
+        and tier_of(state.bodies[active_id], state.body_face_names(active_id))
+        == "exact"
+    ):
         return active_id
     # The EXACT screen (CUT-OBJECTS-TO-CUT): an exact match puts the stored
     # point within 1e-6 mm of a point of the body, so only a body whose box
@@ -77,7 +106,7 @@ def _owner(
     exact = [
         body_id
         for body_id, body in state.bodies.items()
-        if body_id != active_id
+        if not (known and body_id == active_id)
         and _holds(state.body_bounds(body_id), point)
         and tier_of(body, state.body_face_names(body_id)) == "exact"
     ]
@@ -94,7 +123,7 @@ def _owner(
         return active_id
     best = min(ranked.values())
     tied = [body_id for body_id, rank in ranked.items() if rank == best]
-    if active_id in tied:
+    if known and active_id in tied:
         return active_id
     if len(tied) == 1:
         return tied[0]

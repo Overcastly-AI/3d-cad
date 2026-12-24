@@ -21,6 +21,7 @@ from pathlib import Path
 from loft_wire.features import EvaluateTreeRequest
 
 from geometry.features import evaluate_tree
+from geometry.features.failures import WAITING
 from geometry.kernel import build_shape, evaluate_tessellation
 from geometry.kernel.types import BodyShape
 from geometry.schemas import TessellateRequest, TessellationMetadata
@@ -68,8 +69,9 @@ def evaluate_model(
     The one exception is a REFUSAL golden, which locks a typed refusal (a
     feature id -> error code map in its expected.json, *refusals*): exactly
     those features must fail, each with exactly that code, and every other
-    feature must be ``ok``. Its body is the last good one (strict-prefix rule),
-    whose numbers the golden asserts as usual.
+    feature must be ``ok``. A ``waiting_for_feature`` entry is a feature that
+    waits for a failed one (RESEARCH §39): ``skipped``, not ``error``. The body is
+    the part without them, whose numbers the golden asserts as usual.
     """
     if isinstance(request, TessellateRequest):
         return evaluate_tessellation(request)
@@ -81,7 +83,8 @@ def evaluate_model(
         if r.status != "ok"
     )
     expected = sorted(
-        (feature_id, "error", code) for feature_id, code in (refusals or {}).items()
+        (feature_id, "skipped" if code == WAITING else "error", code)
+        for feature_id, code in (refusals or {}).items()
     )
     if failures != expected:
         raise ValueError(

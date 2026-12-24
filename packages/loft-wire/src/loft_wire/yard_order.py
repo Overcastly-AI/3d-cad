@@ -24,8 +24,10 @@ from loft_wire.cut_list_csv import (
 )
 from loft_wire.drawing_house import YARD_ORDER_COLUMNS, YardOrder, YardOrderLine
 from loft_wire.feet_inches import feet_inches
+from loft_wire.incomplete import pieces_missing_line
 from loft_wire.materials import MATERIALS_BY_KEY
 from loft_wire.names import is_unsafe_name_char
+from loft_wire.omitted_occurrences import OmittedOccurrences
 from loft_wire.stock import splice_label
 from loft_wire.units import LengthUnit
 
@@ -131,10 +133,13 @@ def yard_order(cut_list: CutListResponse) -> YardOrder:
     )
 
 
-def yard_order_csv(order: YardOrder) -> str:
+def yard_order_csv(
+    order: YardOrder, incomplete: OmittedOccurrences | None = None
+) -> str:
     """The yard order as CSV (RFC 4180, CRLF): its columns, a row per line
     and the Total row; money as plain numbers, text escaped against
-    spreadsheet formulas (``csv_text``)."""
+    spreadsheet formulas (``csv_text``). It ends with a row that says so when the
+    part is *incomplete*."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
     header = [*YARD_ORDER_COLUMNS[:-1], f"Price ({order.currency})"]
@@ -155,6 +160,9 @@ def yard_order_csv(order: YardOrder) -> str:
     total[0] = order.total_label
     total[-1] = "" if order.total_cents is None else format_cents(order.total_cents)
     writer.writerow(total)
+    said = pieces_missing_line(incomplete)
+    if said is not None:
+        writer.writerow([said, *[""] * len(header)])
     return out.getvalue()
 
 

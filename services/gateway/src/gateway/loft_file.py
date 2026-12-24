@@ -35,6 +35,11 @@ from loft_wire.features import (
     EvaluateTreeResult,
     ExportTreeRequest,
 )
+from loft_wire.incomplete import (
+    incomplete_headers,
+    incomplete_part,
+    with_incomplete_header,
+)
 from loft_wire.loft_file import (
     LOFT_MEDIA_TYPE,
     LOFT_VOLUME_REL_TOLERANCE,
@@ -140,7 +145,7 @@ async def _evaluate(
 @router.get(
     "/{part_id}/export.loft",
     response_class=Response,
-    responses=_EXPORT_RESPONSES,
+    responses=with_incomplete_header(_EXPORT_RESPONSES),
     dependencies=[COMPUTE_RATE_LIMIT],
 )
 async def export_part_loft(
@@ -211,7 +216,12 @@ async def export_part_loft(
     return Response(
         content=data,
         media_type=LOFT_MEDIA_TYPE,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            **incomplete_headers(
+                incomplete_part(result), name=tree.name, document_id=part_id
+            ),
+        },
     )
 
 

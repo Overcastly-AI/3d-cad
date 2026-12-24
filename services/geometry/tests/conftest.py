@@ -31,7 +31,12 @@ from ezdxf.document import Drawing
 from fastapi.testclient import TestClient
 from geometry.drawings import evaluate_drawing_views, place_sheet
 from geometry.features.evaluate import reset_rebuild_cache
-from geometry.harness import build_model_solid, evaluate_model, load_model_request
+from geometry.harness import (
+    build_model_solid,
+    evaluate_model,
+    golden_refusals,
+    load_model_request,
+)
 from geometry.kernel import measure_shape
 from geometry.kernel.export import STEP_MAGIC
 from geometry.main import app
@@ -736,9 +741,12 @@ class TreeExportSweep:
 
         assert response.status_code == 200, response.text
         assert response.headers["content-type"] == EXPORT_MEDIA_TYPES[fmt]
+        filename = export_tree_filename(request)
+        if golden_refusals(model_path):  # a feature is missing: the name says so
+            filename = filename.replace(f".{fmt}", f"-partial.{fmt}")
         assert (
             response.headers["content-disposition"]
-            == f'attachment; filename="{export_tree_filename(request)}"'
+            == f'attachment; filename="{filename}"'
         )
         assert len(response.content) > 0
 
