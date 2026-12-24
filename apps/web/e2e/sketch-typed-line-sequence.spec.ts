@@ -379,11 +379,11 @@ test("a typed point and a typed length may start with 0, and 0 is Fit at rest", 
   await page.keyboard.press("Enter");
   await expect(viewport).not.toHaveAttribute("data-view", "fit-sketch");
 
-  // Back at rest (no tool armed, nothing typed), 0 is Fit again.
+  // Back at rest (no tool armed, nothing typed), Shift+0 is Fit.
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("draw-dimensions")).toHaveCount(0);
-  await page.keyboard.press("0");
+  await page.keyboard.press("Shift+0");
   await expect(viewport).toHaveAttribute("data-view", "fit-sketch", {
     timeout: 10_000,
   });

@@ -450,6 +450,18 @@ describe("REASON-GATE-1: a gated commit action says why, in every editor", () =>
 
   for (const testCase of CASES) {
     describe(testCase.id, () => {
+      it("leaves Enter on a focused Cancel to Cancel", () => {
+        render(
+          <DocumentUnitProvider unit="mm">
+            {testCase.render()}
+          </DocumentUnitProvider>,
+        );
+        const cancel = screen.getByRole("button", { name: /cancel/i });
+        cancel.focus();
+        // Prevented means the card took the key and the press never happens.
+        expect(fireEvent.keyDown(cancel, { key: "Enter" })).toBe(true);
+      });
+
       it(`explains itself when ${testCase.situation}`, () => {
         render(
           <DocumentUnitProvider unit="mm">

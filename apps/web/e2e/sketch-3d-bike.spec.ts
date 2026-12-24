@@ -221,7 +221,7 @@ test("the bike skeleton is a 3D sketch built in the UI and piped", async ({
     )
     .toBeCloseTo(yMax, 1);
 
-  await page.keyboard.press("0");
+  await page.keyboard.press("Shift+0");
   await page.mouse.move(1500, 950);
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${SCREENSHOT_DIR}/sketch-3d-bike.png` });

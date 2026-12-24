@@ -44,7 +44,7 @@ import {
   defaultHemForm,
   edgeFlangeOptions,
 } from "../../features/sheetMetal";
-import { defaultMirrorForm } from "../../features/mirror";
+import { defaultMirrorForm, mirrorPlaneSeed } from "../../features/mirror";
 import { defaultChamferForm, defaultFilletForm } from "../../features/modify";
 import { defaultShellForm } from "../../features/shell";
 import { defaultDraftForm } from "../../features/draft";
@@ -68,7 +68,11 @@ type FeatureOpenersParams = Pick<
   Pick<PickState, "setHolePick" | "setHolePickError"> &
   Pick<
     EditorSeat,
-    "setSelectedFeatureId" | "patternScopeSeed" | "setEditorError" | "setEditor"
+    | "selectedFeatureId"
+    | "setSelectedFeatureId"
+    | "patternScopeSeed"
+    | "setEditorError"
+    | "setEditor"
   > &
   Pick<PickOverlays, "bodyFeatureId">;
 
@@ -78,6 +82,7 @@ export function useFeatureOpeners({
   tree,
   setHolePick,
   setHolePickError,
+  selectedFeatureId,
   setSelectedFeatureId,
   patternScopeSeed,
   setEditorError,
@@ -388,9 +393,12 @@ export function useFeatureOpeners({
     setEditor({
       kind: "mirror",
       mode: "create",
-      initial: defaultMirrorForm(seed),
+      initial: defaultMirrorForm(
+        seed,
+        mirrorPlaneSeed(tree.data?.features ?? [], selectedFeatureId),
+      ),
     });
-  }, [patternScopeSeed]);
+  }, [patternScopeSeed, tree.data, selectedFeatureId]);
 
   /**
    * THE SEED GESTURE, TAKEN DIRECTLY FROM A ROW (REACH-2-FLOW P1-4).
@@ -433,11 +441,14 @@ export function useFeatureOpeners({
           : {
               kind: "mirror",
               mode: "create",
-              initial: defaultMirrorForm(seed),
+              initial: defaultMirrorForm(
+                seed,
+                mirrorPlaneSeed(tree.data?.features ?? [], null),
+              ),
             },
       );
     },
-    [],
+    [tree.data],
   );
 
   // A datum plane needs no sketch/body — it's a construction plane parallel to

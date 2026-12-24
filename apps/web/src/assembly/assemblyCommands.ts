@@ -9,8 +9,9 @@
  * clicked, on the band's own button. A control reached with the KEYBOARD keeps
  * its Enter, and a text field outside the dialog keeps its keys.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
+import { isTickBox, usePointerFocus, useValueTyping } from "../lib/commandKeys";
 import { isTypingTarget } from "../lib/isTypingTarget";
 import { isPlainEnter, useGlobalKeys } from "../lib/modalGate";
 
@@ -36,50 +37,6 @@ export function supersededCommands(
   return open.filter((c) => c !== newest);
 }
 
-/**
- * The control the MOUSE left focus on. Its Enter is the command's: the user
- * clicked it, and has not walked to it with Tab to press it.
- */
-function usePointerFocus(command: string | null): () => Element | null {
-  const held = useRef<Element | null>(null);
-  useEffect(() => {
-    // What had focus when the command opened is what opened it.
-    held.current = command === null ? null : document.activeElement;
-    if (command === null) return;
-    let pressed: EventTarget | null = null;
-    const onPress = (event: Event) => {
-      pressed = event.target;
-    };
-    const onFocus = (event: FocusEvent) => {
-      const focused = event.target instanceof Element ? event.target : null;
-      held.current =
-        pressed instanceof Node && focused?.contains(pressed) ? focused : null;
-      pressed = null;
-    };
-    const onClick = (event: MouseEvent) => {
-      // A press on the control that already had focus moves no focus.
-      const focused = document.activeElement;
-      if (
-        event.detail > 0 &&
-        event.target instanceof Node &&
-        focused?.contains(event.target) &&
-        focused !== document.body
-      ) {
-        held.current = focused;
-      }
-    };
-    window.addEventListener("pointerdown", onPress, true);
-    window.addEventListener("focusin", onFocus, true);
-    window.addEventListener("click", onClick, true);
-    return () => {
-      window.removeEventListener("pointerdown", onPress, true);
-      window.removeEventListener("focusin", onFocus, true);
-      window.removeEventListener("click", onClick, true);
-    };
-  }, [command]);
-  return useCallback(() => held.current, []);
-}
-
 /** Keep one command open and give it Enter and Esc. Returns the open one. */
 export function useOneCommand(
   commands: readonly AssemblyCommand[],
@@ -95,6 +52,7 @@ export function useOneCommand(
 
   const current = commands.find((c) => c.open) ?? null;
   const pointerFocus = usePointerFocus(current?.name ?? null);
+  useValueTyping(current !== null);
   useGlobalKeys(
     "the open assembly command",
     current === null
@@ -120,9 +78,7 @@ export function useOneCommand(
       whileTyping: true,
       claims: (control) =>
         current?.ok !== undefined &&
-        // Enter does nothing natively on a tick box; Space ticks it.
-        (control.matches('input[type="checkbox"], input[type="radio"]') ||
-          control === pointerFocus()),
+        (isTickBox(control) || control === pointerFocus()),
     },
   );
   return current;

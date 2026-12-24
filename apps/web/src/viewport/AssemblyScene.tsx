@@ -748,6 +748,10 @@ export function AssemblyScene({
                   geometry={inst.geometry.surface}
                   column
                   pickId={inst.id}
+                  accepts={(ordinal) =>
+                    ordinal !== null &&
+                    offeredFaces.get(inst.id)?.has(ordinal) === true
+                  }
                   onMove={onSurfaceMove}
                   onOut={onSurfaceOut}
                   onClick={onSurfaceClick}

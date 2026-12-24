@@ -65,6 +65,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { BandOverlay } from "./BandOverlay";
 import type { DatumOffsetParams } from "../api/parts";
 import { HistoryGroup } from "./HistoryGroup";
+import { useCommandEnter, useValueTyping } from "../lib/commandKeys";
 import { isTypingTarget } from "../lib/isTypingTarget";
 import { useGlobalKeys } from "../lib/modalGate";
 import { undoRedoStep } from "../lib/undoRedoShortcut";
@@ -401,15 +402,17 @@ function OffsetPlanePanel({
     if (params === null) return;
     onAuthor(params);
   };
+  useCommandEnter("the offset plane", () => {
+    if (canSubmit) author();
+  });
+  useValueTyping(true);
 
   return (
     <div
       className="w-editor max-w-full"
+      data-command-surface=""
       onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          if (canSubmit) author();
-        } else if (event.key === "Escape") {
+        if (event.key === "Escape") {
           event.preventDefault();
           onClose();
         }

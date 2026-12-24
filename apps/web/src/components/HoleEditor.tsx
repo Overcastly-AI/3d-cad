@@ -514,7 +514,6 @@ export function HoleEditor({
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
       if (event.key === "Enter") {
-        if (event.target instanceof HTMLButtonElement) return;
         event.preventDefault();
         if (!saving) submit();
       }

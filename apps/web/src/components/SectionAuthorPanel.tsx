@@ -33,6 +33,7 @@ import {
 } from "@loft/design";
 
 import type { SectionViewParams } from "../api/drawings";
+import { useCommandEnter } from "../lib/commandKeys";
 import {
   DATUM_PLANES,
   type DatumPlaneOption,
@@ -144,15 +145,14 @@ export function SectionAuthorPanel({
     if (!selected || !canCut) return;
     onCut(planeRefFromSpec(selected.spec), flip);
   };
+  useCommandEnter("the section view", cut);
 
   return (
     <div
       className="w-editor max-w-full"
+      data-command-surface=""
       onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          cut();
-        } else if (event.key === "Escape") {
+        if (event.key === "Escape") {
           event.preventDefault();
           onClose();
         }

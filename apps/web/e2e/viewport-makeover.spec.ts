@@ -155,14 +155,14 @@ test.describe("view navigation (Batch 1, P0-2)", () => {
     expect(front[2]).toBeGreaterThan(Math.abs(front[1]));
 
     // TOP from the keyboard (2): the camera settles above the subject.
-    await page.keyboard.press("2");
+    await page.keyboard.press("Shift+2");
     await expect.poll(() => settledView(page), { timeout: 10_000 }).toBe("top");
     const top = await cameraPos(page);
     expect(top[1]).toBeGreaterThan(Math.abs(top[0]));
     expect(top[1]).toBeGreaterThan(Math.abs(top[2]));
 
     // RIGHT (3): dominant +X.
-    await page.keyboard.press("3");
+    await page.keyboard.press("Shift+3");
     await expect
       .poll(() => settledView(page), { timeout: 10_000 })
       .toBe("right");
@@ -175,14 +175,14 @@ test.describe("view navigation (Batch 1, P0-2)", () => {
     await expect
       .poll(() => settledView(page), { timeout: 10_000 })
       .toBe("home");
-    await page.keyboard.press("0");
+    await page.keyboard.press("Shift+0");
     await expect.poll(() => settledView(page), { timeout: 10_000 }).toBe("fit");
 
     // The keys never fire while typing in a field (dimension entry is safe).
     await page.getByTestId("feature-select-1").dblclick();
     await expect(page.getByTestId("extrude-editor")).toBeVisible();
     await page.getByTestId("extrude-distance").click();
-    await page.keyboard.press("1");
+    await page.keyboard.press("Shift+1");
     expect(await settledView(page)).toBe("fit");
   });
 
@@ -353,7 +353,7 @@ test.describe("assembly fit (Batch 1, P1)", () => {
 
     // Orbit away from the auto-fit: RIGHT view via the numeric snap. This is the
     // "user picked a viewing angle to author the mate" state we must preserve.
-    await page.keyboard.press("3");
+    await page.keyboard.press("Shift+3");
     await expect
       .poll(() => settledView(page), { timeout: 10_000 })
       .toBe("right");

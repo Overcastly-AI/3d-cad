@@ -134,6 +134,25 @@ export function scopeFeature(row: FeatureResponse): ScopeFeature | null {
 }
 
 /**
+ * Whether each scoped feature removes material, for the pattern's ghost. A
+ * pattern or mirror of features is what its own features are.
+ */
+export function scopeRemoves(
+  id: string,
+  features: readonly FeatureResponse[],
+): boolean {
+  const feature = features.find((f) => f.id === id)?.feature;
+  if (feature === undefined) return false;
+  if (feature.type !== "pattern" && feature.type !== "mirror")
+    return isSubtractive(feature);
+  const { scope } = feature.params;
+  return (
+    scope?.kind === "features" &&
+    scope.features.every((ref) => scopeRemoves(ref.feature_id, features))
+  );
+}
+
+/**
  * The subject a pattern/mirror opened right now would propose.
  *
  * The selected row wins — that is the whole point of "the tree selection is the

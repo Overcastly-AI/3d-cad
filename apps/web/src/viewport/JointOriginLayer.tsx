@@ -164,6 +164,7 @@ export function JointOriginLayer({
           >
             <PickSurface
               geometry={inst.geometry.surface}
+              accepts={() => true}
               onMove={(ordinal, event) => {
                 event.stopPropagation();
                 const next = resolve(inst.id, ordinal, event);
