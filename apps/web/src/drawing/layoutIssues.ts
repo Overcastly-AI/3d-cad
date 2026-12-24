@@ -35,6 +35,14 @@ export function failedPartMessage(part: OmittedPart): string {
   return `${part.name} failed to build, so these views leave out ${bodies}${why}`;
 }
 
+/**
+ * The strip's sentence for a part drawn WITHOUT some of its features, which
+ * failed: the views show a body, so nothing on the sheet says it is not whole.
+ */
+export function incompletePartMessage(part: OmittedPart): string {
+  return `${part.name}: ${part.message}`;
+}
+
 /** True when any issue is an error (a collision or a view off the sheet, not
  * merely a crowded pair) — the strip escalates to `role="alert"` only for
  * something already wrong. */

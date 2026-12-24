@@ -97,6 +97,7 @@ export function DrawingPage() {
     draftedSourceId,
     assemblyPartial,
     assemblyFailedParts,
+    incompleteParts,
     parts,
     sources,
     selectedSourceId,
@@ -549,7 +550,7 @@ export function DrawingPage() {
               // narrow widths. Only paid for when the strip is there.
               layoutIssues.length > 0 ||
               assemblyPartial !== null ||
-              assemblyFailedParts.length > 0
+              assemblyFailedParts.length + incompleteParts.length > 0
                 ? "pt-12 sm:pt-12"
                 : ""
             }`}
@@ -586,6 +587,7 @@ export function DrawingPage() {
               busy={releaseBusy}
               fit={fitOffers}
               failedParts={assemblyFailedParts}
+              incompleteParts={incompleteParts}
               onOpenPart={handleOpenPart}
             />
             <div className="relative min-h-0 w-full grow">

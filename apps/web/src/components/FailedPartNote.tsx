@@ -35,7 +35,9 @@ export function FailedPartNotes({
           className="font-body text-xs text-flag"
         >
           <span aria-hidden>⚠ </span>
-          {failure.name} failed to build: {failure.message}
+          {failure.incomplete
+            ? `${failure.name}: ${failure.message}`
+            : `${failure.name} failed to build: ${failure.message}`}
           {failure.partDocumentId !== null ? (
             <>
               {" — "}

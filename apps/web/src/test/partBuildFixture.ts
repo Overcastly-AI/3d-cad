@@ -12,7 +12,7 @@
  * The scenarios mirror the audits: a clean cube (`cleanCube`), the r50 all-edge
  * fillet OCCT genuinely cannot build (`brokenFillet` — the same failure
  * `e2e/p2-register-health.spec.ts` produces from the real stack), the N3 bracket
- * where one bad hole pick strands independent downstream features
+ * where one bad hole pick strands the features that need it
  * (`strandedDownstream`), and a tree held back by the travel stop (`rolledBack`).
  */
 import type {
@@ -122,6 +122,16 @@ export function makeEvaluation(
             },
           }
         : {}),
+      // As geometry reports it: a skipped feature names the one that failed.
+      ...(status === "skipped"
+        ? {
+            error: {
+              code: "waiting_for_feature",
+              message: "It uses a feature that failed.",
+              upstream_feature_id: `f${statuses.indexOf("error") + 1}`,
+            },
+          }
+        : {}),
     })),
     mesh_glb_id: options.meshGlbId === undefined ? MESH_ID : options.meshGlbId,
     properties:
@@ -172,9 +182,9 @@ export function brokenFillet(): PartBuild {
 }
 
 /**
- * N3: one bad hole pick errors `Hole 1`, and four features that have nothing to
- * do with it — a datum plane, a far-corner dowel hole, a mirror, a fillet — are
- * never attempted. The screen shows a bare brick.
+ * N3: one bad hole pick errors `Hole 1`. Its mirror and the all-edges fillet
+ * wait for it; the datum plane and the far-corner dowel hole have nothing to do
+ * with it and built (FAIL-STOPS-ALL).
  */
 export function strandedDownstream(): PartBuild {
   return makeBuild({
@@ -184,12 +194,13 @@ export function strandedDownstream(): PartBuild {
       "Hole 1",
       "Mirror plane x=45",
       "Dowel hole",
+      "Hole 1 mirrored",
       "Corner fillets R8",
     ]),
     part: makePart(9),
     evaluation: makeEvaluation(
-      ["ok", "ok", "error", "skipped", "skipped", "skipped"],
-      { treeVersion: 9, lastGoodFeatureId: "f2" },
+      ["ok", "ok", "error", "ok", "ok", "skipped", "skipped"],
+      { treeVersion: 9, lastGoodFeatureId: "f5" },
     ),
   });
 }
@@ -221,7 +232,7 @@ export function sketchOnly(): PartBuild {
 /**
  * EXPORT-3's NEGATIVE CONTROL: a failure with no successfully built body behind
  * it. The fillet is the FIRST body-making operation attempted and it errors, so
- * the strict-prefix rule has no prefix to fall back to — `mesh_glb_id` and
+ * nothing else made a body — `mesh_glb_id` and
  * `properties` are both null and there is genuinely nothing to write.
  *
  * This is the fixture that keeps "allow the last good body" from degenerating

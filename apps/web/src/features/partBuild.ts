@@ -10,11 +10,10 @@
  *   Status "Up to date"  from whether a request was in flight              (unentitled)
  *   Export "Ready"       from `hasBody ? undefined : "No body"`            (unentitled)
  *
- * ...and the third one is not a wrong label, it is a wrong FILE: the strict-
- * prefix rule (feature-tree.md §4.3 — the first failure errors, everything
- * after it is `skipped`, and the artifact fields describe the LAST-GOOD state)
- * returns a `mesh_glb_id` for the prefix, so "Ready" hands the user a STEP of a
- * body that is missing every feature from the failure onward.
+ * ...and the third one is not a wrong label, it is a wrong FILE: a failed
+ * feature is skipped and the rest still builds (RESEARCH §38), so there is a
+ * `mesh_glb_id` and "Ready" hands the user a STEP of a body that is missing the
+ * failed feature and every feature that waits for it (`skipped`).
  *
  * The cure is not three better local expressions — three local expressions are
  * how they drifted. It is ONE fact object, derived here from the wire, that the
@@ -47,12 +46,18 @@ export interface BuildFeatureRef {
   readonly ordinal: number;
 }
 
+/** A feature that was not built because one it depends on failed. */
+export interface WaitingFeature extends BuildFeatureRef {
+  /** The feature that FAILED, however long the chain; null if not reported. */
+  readonly waitsFor: BuildFeatureRef | null;
+}
+
 /**
  * What the displayed body covers, relative to the tree it came from.
  *
- * `"partial"` is the finding: a body that exists but is a PREFIX — either a
- * feature failed (unintended) or the travel stop is set (intended). A prefix is
- * not the part, and no surface may present it as one.
+ * `"partial"` is the finding: a body that exists but lacks features — either one
+ * failed (unintended) or the travel stop is set (intended). That is not the
+ * part, and no surface may present it as one.
  */
 export type BodyScope = "none" | "whole" | "partial";
 
@@ -78,13 +83,16 @@ export interface PartBuild {
   readonly unverified: boolean;
   /** Any evaluated feature returned an error (the Solve cell's own test). */
   readonly failed: boolean;
-  /** The FIRST failure in build order — the cause every SKIP row inherits. */
+  /** The FIRST failure in build order: the one to fix first. */
   readonly failure: BuildFeatureRef | null;
-  /** Features the strict-prefix rule dropped because `failure` stopped it. */
-  readonly excluded: readonly BuildFeatureRef[];
+  /** Every feature that failed, in build order. */
+  readonly failures: readonly BuildFeatureRef[];
+  /** Features not built because they depend on one that failed. */
+  readonly waiting: readonly WaitingFeature[];
   /** Features held below the travel stop — never evaluated, deliberately. */
   readonly rolledBack: readonly BuildFeatureRef[];
-  /** `last_good_feature_id` resolved to a row: what the artifact reflects. */
+  /** `last_good_feature_id` resolved to a row: the last feature that built.
+   * Earlier ones may have failed, so it never says where a broken body stops. */
   readonly lastGood: BuildFeatureRef | null;
   /** The evaluation produced a body (mesh and/or mass properties). */
   readonly hasBody: boolean;
@@ -200,8 +208,8 @@ export function derivePartBuild({
   writtenTreeVersion,
 }: PartBuildInput): PartBuild {
   const features = tree?.features ?? [];
-  const statusById = new Map(
-    (evaluation?.features ?? []).map((f) => [f.feature_id, f.status]),
+  const resultById = new Map(
+    (evaluation?.features ?? []).map((f) => [f.feature_id, f]),
   );
   const barSlot = barSlotIndex(features, tree?.rollback_feature_id ?? null);
 
@@ -214,24 +222,29 @@ export function derivePartBuild({
     };
   };
 
-  let failure: BuildFeatureRef | null = null;
-  const excluded: BuildFeatureRef[] = [];
+  const failures: BuildFeatureRef[] = [];
+  const waiting: WaitingFeature[] = [];
   const rolledBack: BuildFeatureRef[] = [];
   features.forEach((feature, index) => {
     if (index > barSlot) {
       rolledBack.push(ref(index));
       return;
     }
-    const status = statusById.get(feature.id);
-    if (status === "error") {
-      if (failure === null) failure = ref(index);
-      return;
+    const result = resultById.get(feature.id);
+    if (result?.status === "error") failures.push(ref(index));
+    // `skipped`: a feature it depends on failed. A `suppressed` feature is NOT
+    // here — the user held that one out on purpose and the row says so.
+    if (result?.status === "skipped") {
+      const cause = features.findIndex(
+        (f) => f.id === result.error?.upstream_feature_id,
+      );
+      waiting.push({
+        ...ref(index),
+        waitsFor: cause === -1 ? null : ref(cause),
+      });
     }
-    // `skipped` is the strict-prefix rule's casualty list: these features were
-    // never attempted because an EARLIER one failed. A `suppressed` feature is
-    // NOT here — the user held that one out on purpose and the row says so.
-    if (status === "skipped") excluded.push(ref(index));
   });
+  const failure = failures[0] ?? null;
 
   const lastGoodId = evaluation?.last_good_feature_id ?? null;
   const lastGoodIndex =
@@ -300,7 +313,8 @@ export function derivePartBuild({
     unverified: stale && activity === "idle",
     failed,
     failure,
-    excluded,
+    failures,
+    waiting,
     rolledBack,
     lastGood,
     hasBody,
@@ -395,9 +409,9 @@ export function bodyStatusReadout(build: PartBuild): BodyStatusReadout {
     return {
       status: "partial",
       label: "Partial",
-      detail: `${
-        build.failure === null ? "A feature" : build.failure.name
-      } failed · built to ${build.lastGood?.name ?? "the last good state"}`,
+      detail: `${build.failure?.name ?? "A feature"} failed · ${leftOutCount(
+        missingFromFile(build),
+      )}`,
       tone: "flag",
     };
   }
@@ -427,9 +441,46 @@ export function bodyStatusReadout(build: PartBuild): BodyStatusReadout {
   };
 }
 
-/** "3 features are excluded" / "1 feature is excluded" — counted, not adjectival. */
-function countClause(count: number): string {
-  return `${count} ${count === 1 ? "feature is" : "features are"} excluded`;
+/** "4 features left out": the failed ones, and those that wait for them. */
+function leftOutCount(count: number): string {
+  return `${count} feature${count === 1 ? "" : "s"} left out`;
+}
+
+/**
+ * What the body on screen, and any file of it, is missing: one name where one
+ * is enough, else the count and why. The viewport notice and the export strip
+ * both say this, so they cannot disagree (J2).
+ */
+function leftOut(build: PartBuild): string {
+  const missing = missingFromFile(build);
+  const first = build.failure?.name ?? null;
+  if (missing === 1) {
+    return first === null
+      ? "1 feature, which failed"
+      : `${first}, which failed`;
+  }
+  const others = build.failures.length - 1;
+  const failed =
+    first === null
+      ? "one or more failed"
+      : others > 0
+        ? `${first} and ${others} more failed`
+        : `${first} failed`;
+  const waits = build.waiting.length;
+  const parts = [
+    failed,
+    ...(waits > 0
+      ? [
+          `${waits} ${waits === 1 ? "waits" : "wait"} for ${
+            others > 0 ? "those" : "it"
+          }`,
+        ]
+      : []),
+    ...(build.rolledBack.length > 0
+      ? [`${build.rolledBack.length} past the travel stop`]
+      : []),
+  ];
+  return `${missing} features (${parts.join(", ")})`;
 }
 
 /** The register form of the same count: "1 feature excluded". */
@@ -439,55 +490,24 @@ function excludedCount(count: number): string {
 
 /**
  * The N3 sentence: what the viewport is actually showing when a feature broke,
- * and what that costs you. Rendered by the viewport's PARTIAL BODY notice, which
- * is the one surface with room for prose.
+ * and what that costs you. Rendered by the viewport's PARTIAL BODY notice, the
+ * one surface with room for prose.
  *
  * The product-audit finding was that one bad pick turned a modelled bracket into
- * "a plain 72000 mm³ brick and nothing tells the user that is not their part" —
- * while `last_good_feature_id`, the datum that says exactly which state IS on
- * screen, was on the wire and used nowhere in the app. It is used here.
- *
- * The export clause belongs in the SAME breath: this is the condition the gate
- * qualifies a file for, and stating the consequence where the condition is
- * explained beats a fourth restatement down in the title block (the strip is one
- * scroll away on a 768px-tall screen).
- *
- * That clause used to read "Export is blocked until it builds." — true of the
- * old gate and the reason EXPORT-3 was a dead end. What the sentence now
- * promises is what the gate now does: the prefix on screen IS the file, and the
- * file says so.
- *
- * THE COUNT IS `missingFromFile`, THE SAME ONE THE EXPORT NOTICE SPENDS — and
- * it used to be `excluded.length`, which is a different number. Caught in the
- * 1280x800 founder shot: this notice read "1 feature is excluded" while the
- * export strip, six inches down the same frame, read "2 features are excluded"
- * about the identical tree. Both were defensible in isolation (the failure
- * itself is not among the `skipped`) and that is exactly the J2 defect's shape —
- * two surfaces, two local derivations, one screen, and a user with no way to
- * tell which to believe. It was also simply wrong on its own terms: "from it
- * onward" INCLUDES it, so counting only what follows was off by one.
+ * "a plain 72000 mm³ brick and nothing tells the user that is not their part".
+ * What is on screen is everything that built, so the sentence says what is
+ * MISSING from it, never where it "stops". The export clause belongs in the
+ * same breath: this is the condition the gate qualifies a file for.
  */
 export function partialBodySentence(build: PartBuild): string {
-  const built =
-    build.lastGood === null
-      ? "the last good state"
-      : `the last good state — built to ${build.lastGood.name}`;
-  const cause =
-    build.failure === null
-      ? "A feature failed"
-      : `${build.failure.name} failed`;
-  const rest =
-    build.failure === null
-      ? "."
-      : `, so ${countClause(missingFromFile(build))} from it onward.`;
-  return `Showing ${built}. ${cause}${rest} Export writes this body, named partial.`;
+  return `Showing the part without ${leftOut(build)}. Export writes this body, named partial.`;
 }
 
 /**
  * EXPORT — the cell where a wrong label becomes a wrong file.
  *
  * TWO AXES, and keeping them apart is the whole design. `state` names the
- * CAUSE; `partial` says whether the artifact is a prefix of the tree. A cause
+ * CAUSE; `partial` says whether the artifact lacks features of the tree. A cause
  * is not a permission — that conflation is what EXPORT-3 was.
  *
  * The gate refuses only when it cannot vouch for a file:
@@ -495,9 +515,9 @@ export function partialBodySentence(build: PartBuild): string {
  *  - **no body** — nothing was ever built, so there is nothing to write. The
  *    server says the same thing (a 422 `tree_export_failed`), measured.
  *  - **stale provenance** — the server exports the CURRENT tree, and we do not
- *    know what that is. Worse than blocking, we could not honestly NAME the
- *    truncation point, and a wrong truncation claim is the defect this module
- *    exists to prevent. Wait for the rebuild rather than guess.
+ *    know what that is. Worse than blocking, we could not honestly NAME what
+ *    is missing, and a wrong claim about that is the defect this module exists
+ *    to prevent. Wait for the rebuild rather than guess.
  *
  * Everything else exports, because a prefix that BUILT is a real body and a
  * user is entitled to it. Two events produce one:
@@ -518,8 +538,8 @@ export function partialBodySentence(build: PartBuild): string {
  * Refusing was never the honest option; it was the SILENT one. The J2 concern
  * that earned the refusal — "a wrong label is a wrong FILE" — is answered by
  * telling the truth in three places at once, not by withholding the file:
- * the status cell spends the word (`Partial`), the notice names the truncation
- * point and counts what is missing, and `markFilenamePartial` stamps the
+ * the status cell spends the word (`Partial`), the notice names the failure and
+ * counts what is missing, and `markFilenamePartial` stamps the
  * DOWNLOAD, because a file outlives the screen that explained it.
  */
 export interface ExportGate {
@@ -528,7 +548,7 @@ export interface ExportGate {
     "ready" | "no-body" | "feature-error" | "unverified" | "partial";
   /** Set = the row is inert; this is the cell's text and the cells' reason. */
   readonly blockedReason?: string;
-  /** Allowed, but the artifact is a prefix: the filename is marked. */
+  /** Allowed, but the artifact lacks features: the filename is marked. */
   readonly partial: boolean;
   /** The sentence rendered under the row (blocked or partial). */
   readonly notice: string | null;
@@ -542,20 +562,17 @@ export interface ExportGate {
   readonly qualifier: string | null;
 }
 
-/** Everything the failure kept out of the file: itself, plus what it stranded. */
+/** Everything kept out of the file: what failed, what waits, what is held back. */
 function missingFromFile(build: PartBuild): number {
-  return 1 + build.excluded.length + build.rolledBack.length;
-}
-
-/** "built to Extrude1" → the name, or an honest stand-in for it. */
-function stopName(build: PartBuild): string | null {
-  return build.lastGood?.name ?? null;
+  // No tree yet means no rows to count, and still at least one failure.
+  const failed = Math.max(1, build.failures.length);
+  return failed + build.waiting.length + build.rolledBack.length;
 }
 
 export function exportGate(build: PartBuild): ExportGate {
   // ── REFUSED ───────────────────────────────────────────────────────────────
   // Provenance first: a body we cannot place in the tree cannot be described,
-  // and every allowed state below makes a claim about WHERE the file stops.
+  // and every allowed state below makes a claim about WHAT the file lacks.
   if (build.unverified) {
     return {
       state: "unverified",
@@ -588,9 +605,9 @@ export function exportGate(build: PartBuild): ExportGate {
           : "No body",
       partial: false,
       notice: build.failed
-        ? `Nothing was built before ${
-            failureName ?? "the failure"
-          }, so there is no body to export. Fix ${
+        ? `${
+            failureName ?? "A feature"
+          } failed and nothing else made a body, so there is nothing to export. Fix ${
             failureName ?? "it"
           } to get a file.`
         : byTravelStop
@@ -601,22 +618,15 @@ export function exportGate(build: PartBuild): ExportGate {
     };
   }
 
-  // ── ALLOWED, AND A PREFIX ─────────────────────────────────────────────────
+  // ── ALLOWED, AND NOT THE WHOLE PART ────────────────────────────────────────────────
   // A failure outranks the travel stop in the WORDING because it is the thing
   // the user did not choose; both write the same marked file.
   if (build.failed) {
-    const stop = stopName(build);
-    const cause = build.failure === null ? "A feature" : build.failure.name;
     return {
       state: "feature-error",
       partial: true,
-      notice:
-        `${cause} failed, so the file stops at ${stop ?? "the last good state"}` +
-        ` — ${countClause(missingFromFile(build))}. Its name will say partial.`,
-      qualifier:
-        stop === null
-          ? "a prefix of the tree, marked partial"
-          : `stops at ${stop}, marked partial`,
+      notice: `The file leaves out ${leftOut(build)}. Its name will say partial.`,
+      qualifier: `${leftOutCount(missingFromFile(build))}, marked partial`,
     };
   }
   if (build.rolledBack.length > 0) {
@@ -772,30 +782,27 @@ export function registerHealthReadout({
 }
 
 /**
- * Why a feature's row says SKIP, naming the feature that caused it.
+ * Why a feature's row says WAIT, naming the feature that failed.
  *
- * `skipped` used to render as the bare badge "SKIP" (N3): an independent corner
- * fillet vanishing therefore looked like a fillet bug, when the fillet was never
- * attempted. The row now carries the cause — the id in `data-blocked-by` for
- * QA, the NAME in the accessible name and the tooltip for the user.
+ * A bare badge (N3) made an unbuilt fillet look like a fillet bug. The row
+ * carries the cause: the id in `data-blocked-by` for QA, the NAME under the row
+ * and in the badge's accessible name.
  */
-export function skippedReason(build: PartBuild): string | null {
-  if (build.failure === null) return null;
-  return `not attempted — ${build.failure.name} failed first`;
+export function waitingReason(waiting: WaitingFeature): string {
+  return waiting.waitsFor === null
+    ? "Waiting for a feature that failed"
+    : `Waiting for ${waiting.waitsFor.name}`;
 }
 
-/**
- * The drafting note the tree prints where the build stopped — said ONCE, at the
- * seam, rather than repeated down every stranded row.
- *
- * The sentence a modeler needs is not "these were skipped" (the badges say that)
- * but WHY features that have nothing to do with the failure are gone too.
- */
-export function excludedNote(build: PartBuild): string | null {
-  if (build.failure === null || build.excluded.length === 0) return null;
-  const rows =
-    build.excluded.length === 1
-      ? "1 feature"
-      : `${build.excluded.length} features`;
-  return `Not attempted: the ${rows} below. The build stops at the first failure, even for a feature that does not depend on ${build.failure.name}.`;
+/** The note under a failed feature that others wait for: how many, and that
+ * nothing else was held up. */
+export function dependentsNote(
+  build: PartBuild,
+  failedId: string,
+): string | null {
+  const count = build.waiting.filter((w) => w.waitsFor?.id === failedId).length;
+  if (count === 0) return null;
+  return `${
+    count === 1 ? "1 feature waits" : `${count} features wait`
+  } for this one. Features that do not need it were built.`;
 }
