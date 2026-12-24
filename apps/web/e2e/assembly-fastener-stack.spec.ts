@@ -145,6 +145,14 @@ test("bolts two plates together at every hole in one command", async ({
     "ISO 7089 M6 <2>": four(-12),
     "ISO 4032 M6 <1>": four(-13.6),
   });
+  // Cut through the two bolts at y = 12.
+  await openInSection(
+    page,
+    token,
+    assemblyId,
+    -12,
+    `${SHOTS}/bolted-joint-section.png`,
+  );
   await thicken(page, token, cover, 9);
   await thicken(page, token, base, 13, "reverse");
   expect(await heights(page, token, assemblyId)).toEqual({
@@ -155,15 +163,6 @@ test("bolts two plates together at every hole in one command", async ({
     "ISO 7089 M6 <2>": four(-13),
     "ISO 4032 M6 <1>": four(-14.6),
   });
-
-  // Cut through the two bolts at y = 12.
-  await openInSection(
-    page,
-    token,
-    assemblyId,
-    -12,
-    `${SHOTS}/bolted-joint-section.png`,
-  );
 });
 
 /** Give a plate's one extrude another depth (and direction). */

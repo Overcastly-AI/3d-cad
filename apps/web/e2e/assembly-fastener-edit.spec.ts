@@ -164,7 +164,7 @@ test("changes placed stacks in place, one or all like it", async ({ page }) => {
   expect(changed.instances.map((row) => row.id)).toContain(second);
   const at = await heights(page, token, assemblyId);
   expect(at["ISO 4017 M6 x 40 <1>"]).toEqual([8, 8]);
-  expect(at["ISO 4762 M6 x 30 <1>"]).toEqual([9.6]);
+  expect(at["ISO 4762 M6 x 30 <2>"]).toEqual([9.6]);
 
   // ——— One undo step ————————————————————————————————————————————————————
   await undo(page);
