@@ -407,7 +407,7 @@ def test_an_uncoloured_file_is_not_read_for_colours(
 
 
 def test_an_incomplete_file_keeps_its_colours_beside_the_marker() -> None:
-    """A part with a failed feature: one face red on a green body, in the part's file and in an assembly's."""
+    """One face red on a green body, in the part's file and in an assembly's."""
     tree = json.loads(PLATE.read_text(encoding="utf-8"))
     everything = {"tree": tree, "with_faces": True}
     asked = ResolveAppearancesRequest.model_validate(everything)
