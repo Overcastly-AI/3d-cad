@@ -813,6 +813,88 @@ def test_a_countersunk_head_sits_as_deep_as_its_countersink(
     ]
 
 
+def test_a_resized_countersink_seats_the_new_screw_flush(client: TestClient) -> None:
+    """The countersink was opened up from M6 to M8 since: the edit names the rim
+    as it is now, and an M8 head (17.92 across) is flush in it."""
+    assembly, plate = _plate(client)
+    old = _insert(client, assembly, [_csk_rim(plate, 0.0, 13.44)], COUNTERSUNK)
+    target = {
+        "instance_id": old["instance_ids"][0],
+        "origin": _csk_rim(plate, 0.0, 17.92),
+    }
+    m8 = {"kind": "countersunk_screw", "size": "m8", "length_mm": 30.0}
+    assert _seats(_edit(client, assembly, [target], m8)["graph"]) == [(0.0, True)]
+
+
+def _grouped(client: TestClient, group: str, count: int) -> tuple[str, Any]:
+    """*count* screws that one pattern or mirror repeats, and the edit that
+    gives each two washers and a nut."""
+    assembly, plate = _plate(client)
+    rims = [_rim(plate, 20.0 * i) for i in range(count)]
+    inserted = _insert(client, assembly, rims)
+    ids = inserted["instance_ids"]
+    plane = {"kind": "origin_plane", "plane": "zx", "offset_mm": -50}
+    params: dict[str, Any] = (
+        {"seed_instance_ids": ids, "plane": plane}
+        if group == "mirror"
+        else {
+            "type": "linear",
+            "seed_instance_ids": ids,
+            "direction": {"kind": "origin_axis", "axis": "y"},
+            "count": 2,
+            "spacing_mm": 30,
+        }
+    )
+    body = {"expected_version": inserted["graph"]["doc_version"], group: params}
+    _post(client, f"/assemblies/{assembly}/{group}s", body, 201)
+    targets = [
+        {"instance_id": screw, "far": _rim(plate, 1000.0 + 20.0 * i)}
+        for i, screw in enumerate(ids)
+    ]
+    return assembly, targets
+
+
+@pytest.mark.parametrize("group", ["mirror", "pattern"])
+def test_an_edit_past_a_groups_limit_is_refused(client: TestClient, group: str) -> None:
+    """13 screws with two washers and a nut each are 52 seeds; one pattern or
+    mirror holds 50. Stored, the assembly could not be read again."""
+    assembly, targets = _grouped(client, group, 13)
+    before = _get(client, f"/assemblies/{assembly}")
+    for preview in (True, False):
+        refused = _edit(
+            client, assembly, targets, CAP_SCREW, WHOLE, status=422, preview=preview
+        )
+        assert refused["error"]["code"] == "fastener_edit_too_many_seeds"
+        assert f"A {group} repeats at most 50 components" in refused["error"]["message"]
+    assert _get(client, f"/assemblies/{assembly}") == before
+    # Twelve are 48.
+    _edit(client, assembly, targets[:12], CAP_SCREW, WHOLE)
+    after = _get(client, f"/assemblies/{assembly}")
+    assert len(after[f"{group}s"][0][group]["seed_instance_ids"]) == 49
+
+
+def test_an_edit_cannot_push_a_joint_past_its_limit(client: TestClient) -> None:
+    assembly, plate = _plate(client)
+    graph = _insert(client, assembly, [_rim(plate, 0.0)])["graph"]
+    screw, mate = graph["instances"][1]["id"], graph["mates"][0]
+    moved = client.patch(
+        f"/api/v1/assemblies/{assembly}/mates/{mate['id']}",
+        headers=_headers(),
+        json={"expected_version": graph["doc_version"], "offset_mm": 100_000.0},
+    )
+    assert moved.status_code == 200, moved.text
+    refused = _edit(
+        client,
+        assembly,
+        [{"instance_id": screw}],
+        CAP_SCREW,
+        {"head_washer": True},
+        status=422,
+    )
+    assert refused["error"]["code"] == "fastener_edit_offset_too_large"
+    _get(client, f"/assemblies/{assembly}")
+
+
 def test_an_edit_preview_stores_nothing(client: TestClient) -> None:
     assembly, _, inserted = _patterned_stack(client)
     screw = inserted["instance_ids"][0]

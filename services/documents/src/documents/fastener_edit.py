@@ -23,6 +23,8 @@ from typing import Any, cast
 
 from fastapi import APIRouter
 from loft_wire.assemblies import IDENTITY_PLACEMENT
+from loft_wire.component_mirrors import MAX_MIRROR_SEEDS
+from loft_wire.component_patterns import MAX_PATTERN_SEEDS
 from loft_wire.fastener_edit import (
     FastenerEdit,
     FastenerEditPreview,
@@ -37,7 +39,7 @@ from loft_wire.fastener_stack import (
     stack_members,
 )
 from loft_wire.fasteners import FastenerInfo, FastenerSpec, seat_diameter, seat_origin
-from loft_wire.joints import JointMate, JointOrigin
+from loft_wire.joints import MAX_JOINT_LENGTH_MM, JointMate, JointOrigin
 from loft_wire.signatures import EdgeSignature
 from py_kit import NotFoundError, ValidationApiError, get_logger
 from py_kit.db import SessionDep
@@ -280,7 +282,8 @@ class _Editor:
             origin = far if member.role in FAR_ROLES else near
             if origin is None and member.role in FAR_ROLES:
                 raise ValidationApiError(
-                    "A nut needs the far side of its hole, and this hole has none.",
+                    f"The hole {screw.instance.name} is in does not come out, so "
+                    "it has no place for a nut.",
                     code="fastener_edit_no_far_side",
                     details={"instance_id": str(target.instance_id)},
                 )
@@ -344,10 +347,18 @@ class _Editor:
             return
         joint = JointMate.model_validate(row.mate.params)
         # Any stand-off the user added to the washer's own stays on top of it.
+        offset = joint.offset_mm - was + member.offset_mm
+        if abs(offset) > MAX_JOINT_LENGTH_MM:
+            raise ValidationApiError(
+                f"{instance.name} would stand more than {MAX_JOINT_LENGTH_MM:g} mm "
+                "off its plate.",
+                code="fastener_edit_offset_too_large",
+                details={"instance_id": str(instance.id)},
+            )
         joint = joint.model_copy(
             update={
                 "a": joint.a if origin is None else origin,
-                "offset_mm": joint.offset_mm - was + member.offset_mm,
+                "offset_mm": offset,
                 "fastener": tag,
             }
         )
@@ -411,16 +422,32 @@ class _Editor:
         """Seed every pattern and mirror the screw seeds with what was added."""
         if not added:
             return
-        for row in (
-            *await ordered_patterns(self.session, self.assembly.id),
-            *await ordered_mirrors(self.session, self.assembly.id),
+        for kind, limit, rows in (
+            (
+                "pattern",
+                MAX_PATTERN_SEEDS,
+                await ordered_patterns(self.session, self.assembly.id),
+            ),
+            (
+                "mirror",
+                MAX_MIRROR_SEEDS,
+                await ordered_mirrors(self.session, self.assembly.id),
+            ),
         ):
-            seeds = cast(list[str], row.params["seed_instance_ids"])
-            if str(screw) in seeds:
-                row.params = {
-                    **row.params,
-                    "seed_instance_ids": [*seeds, *map(str, added)],
-                }
+            for row in rows:
+                seeds = cast(list[str], row.params["seed_instance_ids"])
+                if str(screw) not in seeds:
+                    continue
+                joined = [*seeds, *map(str, added)]
+                if len(joined) > limit:
+                    raise ValidationApiError(
+                        f"A {kind} repeats at most {limit} components, and the "
+                        f"washers and nuts would take one of this assembly's past "
+                        f"that. Split the {kind} in two, or change fewer fasteners.",
+                        code="fastener_edit_too_many_seeds",
+                        details={f"{kind}_id": str(row.id), "max_seeds": limit},
+                    )
+                row.params = {**row.params, "seed_instance_ids": joined}
         await self.session.flush()
 
 
