@@ -7,7 +7,8 @@ then pulls the ends back, grows them again and trims them.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
 
-from collections.abc import Sequence
+import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -16,6 +17,7 @@ from build123d import Vector, Vertex
 from geometry.kernel.extrude import PROFILE_WIRE_TOLERANCE
 from geometry.kernel.rib_chains import Piece
 from geometry.kernel.web_joints import FlatCurve, Landing, landing, side_by_side
+from geometry.kernel.web_tips import TipJoint, tip_joints
 
 
 @dataclass(frozen=True)
@@ -34,7 +36,8 @@ SQUARE = Slant()
 @dataclass(frozen=True)
 class WebEnd:
     """A free end of a web line: where, which way out, and the curve it ends.
-    ``landing`` when it lies on other webs."""
+    ``landing`` when it lies on other webs, ``tip`` when it is headed for the
+    tip of one."""
 
     at: Vector
     outward: Vector
@@ -42,6 +45,16 @@ class WebEnd:
     owner: int
     tail: str
     landing: Landing | None = None
+    tip: TipJoint | None = None
+
+    @property
+    def back(self) -> float:
+        """How far it is pulled back before it is grown again."""
+        at = self.landing or self.tip
+        return at.back if at else 0.0
+
+    def at_same_end(self, end: "WebEnd") -> bool:
+        return self.owner == end.owner and self.tail == end.tail
 
 
 @dataclass(frozen=True)
@@ -75,8 +88,13 @@ def _run_ons(web: Web, thickness: float) -> list[FlatCurve]:
     return out
 
 
-def free_ends(webs: Sequence[Web], thickness: float) -> list[WebEnd]:
-    """The free ends, in drawing order, each with the webs it lands on."""
+def free_ends(
+    webs: Sequence[Web],
+    thickness: float,
+    open_between: Callable[[Vector, Vector], bool],
+) -> list[WebEnd]:
+    """The free ends, in drawing order, each with the webs it lands on or the tip
+    it is headed for. *open_between*: whether no wall stands between two points."""
 
     def on(end: Vector, web: Web) -> bool:
         return web.piece.edge.distance_to(Vertex(*end)) <= PROFILE_WIRE_TOLERANCE
@@ -123,4 +141,54 @@ def free_ends(webs: Sequence[Web], thickness: float) -> list[WebEnd]:
         if beside:
             others = [(n, curves) for n, curves in others if n not in beside]
             out[i] = replace(out[i], landing=landing(arm, others, thickness))
+    return _with_tips(webs, out, [arm for arm, _ in reached], thickness, open_between)
+
+
+def _with_tips(
+    webs: Sequence[Web],
+    ends: list[WebEnd],
+    arms: Sequence[FlatCurve],
+    thickness: float,
+    open_between: Callable[[Vector, Vector], bool],
+) -> list[WebEnd]:
+    """*ends* with what those headed for another web's tip do there."""
+
+    def related(i: int, j: int) -> bool:
+        a, b = webs[ends[i].owner], webs[ends[j].owner]
+        return a is b or b.number in a.beside
+
+    def clear(i: int, j: int, ahead: float) -> bool:
+        end, stem = ends[i], ends[j]
+        meeting = end.at + end.outward * ahead
+        tip, travel = arms[i].at(np.array([arms[i].length]))
+        count = max(2, math.ceil(8 * ahead / thickness))
+        path = tip[0] + np.linspace(0.0, ahead, count)[:, None] * travel[0]
+        return (
+            open_between(end.at, meeting)
+            and open_between(stem.at, meeting)
+            and not any(
+                web.flat.holds(path).any()
+                for web in webs
+                if web.number not in (end.owner, stem.owner)
+            )
+        )
+
+    joints = tip_joints(
+        arms,
+        related,
+        [end.owner for end in ends],
+        [frozenset(e.landing.webs if e.landing else ()) for e in ends],
+        clear,
+    )
+    out = list(ends)
+    for i, joint in joints.items():
+        out[i] = replace(ends[i], landing=None, tip=joint)
+        if joint.stops is None:
+            continue
+        stem = ends[joint.stops]
+        if stem.landing is not None:  # as drawn, on this one's end
+            out[joint.stops] = replace(stem, landing=None)
+        if joint.back > 0:  # partly within the other already: it lands there
+            onto = Landing((stem.owner,), joint.back, joint.beyond)
+            out[i] = replace(ends[i], landing=onto)
     return out

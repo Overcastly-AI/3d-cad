@@ -4843,6 +4843,22 @@ Code: `geometry.kernel.rib`.
   its joint, two webs meeting along an edge) is refused: the JOINED body
   must have no more edges with other than two faces than the body had, or it is
   `rib_line_contact` (a corner tip on a wall, a web tangent to a boss).
+- **An end headed for another web's tip** (`geometry.kernel.web_tips`). Part of
+  its width used to miss the tip and run on as a wall across the next
+  compartment. The arm's LINE decides, in the sketch plane:
+  - all of the arm's width lands on the other web, or its line meets that web's
+    drawn metal: a tee. The arm stops there, and the other web runs on from its
+    own tip, exactly as if the arm had been drawn onto it.
+  - its line grazes the tip (level with it, for a square symmetric arm) or
+    passes it, while part of its width still catches; or each end catches the
+    other: an L corner. Each goes as far as the other's far side, trimmed to
+    a mitre, and neither runs on.
+  - nothing catches: both run on, and cross.
+  An L needs two ends: with arms on both sides of one tip they stop at the web,
+  which runs on. Two lines within 30 degrees of the same direction would close
+  in a long point, so one stops at the other instead. An arm drawn to the web's
+  line but up to half a thickness past its tip used to run through; it is now an
+  L too.
 - **Cost.** An end is cut by the body, then by the other webs nearest first,
   each only if its box reaches what is left. CPU for a lattice in a tray, before
   and after: 15 lines 23 s and 1.9 s, 25 lines 135 s and 3.5 s, 50 lines over

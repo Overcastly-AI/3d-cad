@@ -88,6 +88,7 @@ from geometry.kernel.rib_growth import (
     Growth,
     bounds_of,
     carried_on,
+    close_corner,
     past_landing,
     tools_from,
 )
@@ -1064,15 +1065,21 @@ def _build_normal(
     bounds = [bounds_of(slab.solid) for slab in whole]
 
     # As built: less the stretch at an end that lands on another web.
-    ends = free_ends(webs, spec.thickness)
+    def open_between(a: Vector, b: Vector) -> bool:
+        if (b - a).length <= PROFILE_WIRE_TOLERANCE:
+            return not probe.touches(a + sense * PROBE_IN)
+        path = Edge.make_line(a, b).translate(sense * PROBE_IN)
+        return not any(metal for _, _, metal in probe.spans(path))
+
+    ends = free_ends(webs, spec.thickness, open_between)
     slabs = list(whole)
     for web in webs:
         cut_back = [
             next(
                 (
-                    e.landing.back / web.flat.length
+                    e.back / web.flat.length
                     for e in ends
-                    if e.owner == web.number and e.tail == tail and e.landing
+                    if e.owner == web.number and e.tail == tail
                 ),
                 0.0,
             )
@@ -1136,9 +1143,12 @@ def _build_normal(
     # The ends that run on to a wall, and what comes out behind it.
     grown: list[tuple[WebEnd, Slab, Growth]] = []
     strays: list[tuple[int, int]] = []
-    for end in ends:
-        if end.landing is not None:
+    slot: dict[int, int] = {}
+    for index, drawn in enumerate(ends):
+        if drawn.landing is not None:
             continue
+        slot[index] = len(grown)
+        end = replace(drawn, at=drawn.at - drawn.outward * drawn.back)
         slab = _extension(end, spec, plane, reach, sweep)
         growth = Growth(slab, list(pieces[end.owner].kept().values()))
         growth.cut(body.wrapped)
@@ -1171,14 +1181,37 @@ def _build_normal(
         if past:
             lessen(number, past)
 
-    # A line that runs past the body is told so before anything is said of
-    # leaks: its web leaks as well.
+    # Two ends that close on each other's tip: the one that holds the corner goes
+    # to the other's far side, and that one stops at it.
+    for end, slab, growth in grown:
+        if end.tip and end.tip.corner is not None and end.tip.holds:
+            other, beside, stopped = grown[slot[end.tip.corner]]
+            close_corner(
+                growth, slab, slabs[end.owner], stopped, beside, slabs[other.owner]
+            )
     for end, _, growth in grown:
         # A web that lands on this one stops at it, not the other way round.
         skip = {end.owner} | {
             e.owner for e in ends if e.landing and end.owner in e.landing.webs
         }
+        if end.tip and end.tip.corner is not None:
+            skip.add(ends[end.tip.corner].owner)
+        skip |= {
+            e.owner
+            for e in ends
+            if e.tip and e.tip.stops is not None and ends[e.tip.stops].at_same_end(end)
+        }
         growth.cut_near(tools_from(end.at, whole, bounds, skip))
+    # An end headed for another web near its tip stops at its run-on as well.
+    run_on = [
+        [(s.wrapped, bounds_of(s.wrapped)) for s in g.solids] for _, _, g in grown
+    ]
+    for end, _, growth in grown:
+        if end.tip and end.tip.stops is not None:
+            growth.cut_near(run_on[slot[end.tip.stops]])
+    # A line that runs past the body is told so before anything is said of
+    # leaks: its web leaks as well.
+    for end, _, growth in grown:
         if growth.runs_past():
             if clear[end.owner] and growth.untouched:
                 raise RibError("rib_misses_body", say.MISSES)
