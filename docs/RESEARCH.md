@@ -5070,3 +5070,51 @@ geometry (`assembly/hole_seats.py`), but only to correct that one mistake.
   Partial there.
 - **Preview.** The dialog evaluates the assembly with its unsaved pattern on
   every change (debounced), so the copies drawn are the server's own.
+
+## 38. Bolted stacks, edits in place and recessed heads (FASTENER-STACKS, FASTENER-RESIZE, FASTENER-CSK-RIM)
+
+**A stack is not a component.** Toolbox's Smart Fasteners put a "top stack"
+under the head and a "bottom stack" on the far side. Here the screw, washers
+and nut are ordinary library instances, each on its own rigid joint, and each
+joint carries an optional `fastener: {stack_id, role}` tag. The tag is omitted
+when absent, so stored assemblies and their evaluation are unchanged and no
+migration was needed. A sub-assembly would have needed its own document, could
+not be jointed to two plates and would bill as one line.
+
+- **Joints go to the plates, not to each other.** The head side sits on the
+  picked rim, the nut side on the rim where the hole comes out, each standing
+  off by the washer under it. So both follow a plate that moves or gets
+  thicker, and deleting a washer sets nothing loose.
+- **Length**: head washer + every part in line + nut washer + nut + one full
+  pitch, up to the next standard length (ISO 4762 M6 through 20 mm with two
+  washers: 1.6 + 20 + 1.6 + 5.2 + 1 = 29.4, so 30). A tapped far part takes no
+  nut: one diameter of engagement, short of a blind bottom.
+- **Every hole like it** writes one hole-driven pattern (§37) with every member
+  as a seed. The gateway counts the holes, as for any such pattern.
+
+**Edit in place** (`PATCH /assemblies/{id}/fasteners`) points the instance at
+another library part. Its id stays, so its mates, patterns, mirrors, BOM line
+and drawing item number do. References to the seat circle are replaced; other
+picks keep their face names, mapped feature by feature within one type; the
+stand-off changes by the washers' and keeps what the user added. The preview
+runs the same code and rolls it back. The dialog asks "This one" or "All N like
+it": same size, length, type, washers and nut.
+
+**Recessed holes.** The rim at the face is not the hole. Past a cone the bore
+is read from the next coaxial rim in; past a counterbore, from its floor (§36).
+
+- **Which head**: a countersunk screw when the cone is 90 to 92 degrees and at
+  least as wide as the narrowest head the standard allows (dk actual min.); any
+  narrower cone is a broken edge. A counterbore takes a cap screw. The user's
+  own choice of type always wins.
+- **ISO 10642 geometry**: the theoretical cone, sharp at dk. In the standard's
+  own table k = (dk - d) / 2 exactly, so it is one 90 degree cone down to the
+  thread. Real heads are blunt at the edge but lie on the same cone. Its seat
+  plane is the head's flat top, so length includes the head, as the standard
+  measures it. That face looks up, so side B of the joint is flipped.
+- **Depth**: on 45 degree walls a rim D wide stops the head (dk - D) / 2 above
+  the face; negative is below it. Documents works this out from the rim's own
+  signature when it writes the joint, on insert and on edit.
+- **Warnings**: the head stands proud by more than 0.05 mm; the angles differ;
+  there is no countersink; a flat head, washer or nut is no wider than the
+  countersink under it, or is wider than its counterbore. They do not block OK.
