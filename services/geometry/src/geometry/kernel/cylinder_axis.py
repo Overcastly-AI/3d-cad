@@ -16,15 +16,18 @@ relaxation to this file only, as ``geometry.sheet_metal.resolve`` does.
 # pyright: reportUnknownVariableType=false, reportAttributeAccessIssue=false
 # pyright: reportUnknownArgumentType=false, reportUnknownParameterType=false
 
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
+from typing import Literal
 
 from build123d import CenterOf, Edge, Face, GeomType, Vector
 from loft_wire.geometry import Vec3
 from loft_wire.signatures import CylindricalFaceSignature
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-from OCP.GeomAbs import GeomAbs_Cylinder
+from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Cylinder, GeomAbs_Ellipse
+from OCP.gp import gp_Dir, gp_Pnt
 from OCP.TopAbs import TopAbs_REVERSED
 
 from geometry.kernel.faces import (
@@ -44,7 +47,14 @@ from geometry.kernel.types import BodyShape
 _AXIS_PARALLEL_TOL = 1e-9
 
 
-def cylinder_face_axis(face: Face) -> tuple[Vector, Vector, float] | None:
+#: A cylinder's axis: a point on it, its unit direction, and the radius.
+_Axis = tuple[Vector, Vector, float]
+
+#: Which point of a cylindrical face's axis a joint sits on.
+CylinderPoint = Literal["start", "mid", "end"]
+
+
+def cylinder_face_axis(face: Face) -> _Axis | None:
     """A cylindrical *face*'s axis (a point, its unit direction) and radius, read
     from the B-rep surface; ``None`` for any other surface."""
     if face.geom_type != GeomType.CYLINDER:
@@ -62,29 +72,37 @@ def cylinder_face_axis(face: Face) -> tuple[Vector, Vector, float] | None:
     )
 
 
-#: Samples per boundary curve when looking for its extreme along the axis. The
-#: best is refined between its neighbours, where 24 golden-section steps leave
-#: the parameter within 2e-6 of a turn, so the height (flat at its extreme)
-#: within 1e-10 of the radius.
+#: Samples per boundary curve that is no conic when looking for its extreme
+#: along the axis. Each peak is refined between its neighbours, where 24
+#: golden-section steps leave the parameter within 2e-6 of a turn, so the height
+#: (flat at its extreme) within 1e-10 of the radius.
 _EXTENT_SAMPLES = 24
 _GOLDEN = 0.6180339887498949
 _REFINE_STEPS = 24
 
 
-def _raised(height: Callable[[float], float], values: list[float], top: float) -> float:
+def _raised(
+    height: Callable[[float], float], values: list[float], top: float, closed: bool
+) -> float:
     """*top*, or the largest value of *height* over ``[0, 1]`` when that is
-    higher: the evenly spaced *values*' best, refined by golden section between
-    its neighbours. Fixed work, so deterministic; a curve that clearly stays
-    below *top* is not refined."""
+    higher: every peak of the evenly spaced *values*, refined by golden section
+    between its neighbours. On a *closed* curve the first and last values are one
+    point and its neighbours lie on both sides of the seam. A peak that clearly
+    stays below *top* is not refined, and the work is fixed, so deterministic."""
     last = len(values) - 1
-    best = max(range(len(values)), key=values.__getitem__)
-    around = (values[max(best - 1, 0)], values[min(best + 1, last)])
-    if values[best] + (values[best] - min(around)) < top:
-        return top
-    lo, hi = max(best - 1, 0) / last, min(best + 1, last) / last
+    for i in range(last if closed else last + 1):
+        lo, hi = (i - 1, i + 1) if closed else (max(i - 1, 0), min(i + 1, last))
+        around = (values[lo % last] if closed else values[lo], values[hi])
+        if values[i] < max(around) or 2 * values[i] - min(around) < top:
+            continue
+        top = max(top, _peak(height, lo / last, hi / last))
+    return max(top, *values)
+
+
+def _peak(height: Callable[[float], float], lo: float, hi: float) -> float:
     a, b = hi - _GOLDEN * (hi - lo), lo + _GOLDEN * (hi - lo)
     at_a, at_b = height(a), height(b)
-    top = max(top, values[best], at_a, at_b)
+    top = max(at_a, at_b)
     for _ in range(_REFINE_STEPS):
         if at_a >= at_b:
             hi, b, at_b = b, a, at_a
@@ -98,26 +116,65 @@ def _raised(height: Callable[[float], float], values: list[float], top: float) -
     return top
 
 
+def _conic_range(
+    curve: BRepAdaptor_Curve, origin: Vector, direction: Vector
+) -> tuple[float, float] | None:
+    """The exact interior extremes of a circular or elliptical edge along
+    *direction* (a mitre cut's rim), or ``None`` for any other curve.
+
+    The height is ``c + p cos u + q sin u``: extreme ``c ± hypot(p, q)`` at
+    ``atan2(q, p)`` and half a turn on, each counted only where the edge's own
+    arc reaches it (``(inf, -inf)`` when it reaches neither)."""
+    kind = curve.GetType()
+    if kind == GeomAbs_Circle:
+        conic = curve.Circle()
+        major = minor = conic.Radius()
+    elif kind == GeomAbs_Ellipse:
+        conic = curve.Ellipse()
+        major, minor = conic.MajorRadius(), conic.MinorRadius()
+    else:
+        return None
+
+    def along(v: gp_Dir | gp_Pnt) -> float:
+        return v.X() * direction.X + v.Y() * direction.Y + v.Z() * direction.Z
+
+    centre = along(conic.Location()) - origin.dot(direction)
+    p = major * along(conic.XAxis().Direction())
+    q = minor * along(conic.YAxis().Direction())
+    reach, top_at = math.hypot(p, q), math.atan2(q, p)
+    first, last = curve.FirstParameter(), curve.LastParameter()
+
+    def reached(u: float) -> bool:
+        return (u - first) % math.tau <= last - first
+
+    low = centre - reach if reached(top_at + math.pi) else math.inf
+    high = centre + reach if reached(top_at) else -math.inf
+    return low, high
+
+
 def _axial_range(face: Face, origin: Vector, direction: Vector) -> tuple[float, float]:
     """How far a cylindrical *face* reaches along its axis, from *origin* (mm).
 
     The extremes are on the face's boundary. They are read from the boundary's
-    3D curves, not the surface's UV box, which is several microns loose where
-    the face meets another curved one (a cross hole through a shaft), and a
-    joint sits on what this returns."""
-    heights: list[Callable[[float], float]] = []
-    low, high = float("inf"), float("-inf")
+    3D curves (exactly, for lines, circles and ellipses), not the surface's UV
+    box, which is several microns loose where the face meets another curved one
+    (a cross hole through a shaft), and a joint sits on what this returns."""
+    sampled: list[tuple[Callable[[float], float], bool]] = []
+    low, high = math.inf, -math.inf
     for edge in face.edges():
         curve = BRepAdaptor_Curve(edge.wrapped)
         first, last = curve.FirstParameter(), curve.LastParameter()
+        closed = curve.Value(first).Distance(curve.Value(last)) <= KERNEL_LINEAR_TOL_MM
 
         def height(
             t: float,
             curve: BRepAdaptor_Curve = curve,
             first: float = first,
             last: float = last,
+            closed: bool = closed,
         ) -> float:
-            p = curve.Value(first + (last - first) * t)
+            u = t % 1.0 if closed else t
+            p = curve.Value(first + (last - first) * u)
             return (
                 (p.X() - origin.X) * direction.X
                 + (p.Y() - origin.Y) * direction.Y
@@ -126,12 +183,17 @@ def _axial_range(face: Face, origin: Vector, direction: Vector) -> tuple[float, 
 
         ends = (height(0.0), height(1.0))
         low, high = min(low, *ends), max(high, *ends)
-        if edge.geom_type != GeomType.LINE and not _is_level_circle(edge, direction):
-            heights.append(height)
-    for curved in heights:
+        if edge.geom_type == GeomType.LINE or _is_level_circle(edge, direction):
+            continue
+        conic = _conic_range(curve, origin, direction)
+        if conic is None:
+            sampled.append((height, closed))
+        else:
+            low, high = min(low, conic[0]), max(high, conic[1])
+    for curved, closed in sampled:
         values = [curved(i / _EXTENT_SAMPLES) for i in range(_EXTENT_SAMPLES + 1)]
-        high = _raised(curved, values, high)
-        low = -_raised(partial(_negated, curved), [-v for v in values], -low)
+        high = _raised(curved, values, high, closed)
+        low = -_raised(partial(_negated, curved), [-v for v in values], -low, closed)
     return low, high
 
 
@@ -270,26 +332,32 @@ def resolve_cylinder_faces(
     body: BodyShape,
     signature: CylindricalFaceSignature,
     face_names: Sequence[str | None] | None = None,
+    *,
+    at: CylinderPoint | None = None,
 ) -> list[CylinderFace]:
     """The cylindrical face an assembly reference names, re-found on *body*.
 
-    Tiers, each only on an empty result from the one above, as for a planar face
-    (:func:`~geometry.kernel.faces.match_face_records_tiered`):
+    *at* is the point of the axis the caller will use (a joint sits there);
+    ``None`` asks for the axis alone (a Concentric mate). Tiers, each only on an
+    empty result from the one above:
 
     1. **exact**: the same axis line, side, radius and extent.
     2. **named**: the one face whose history-based name the reference stores,
        wherever it now is and whatever its size (a hole that moved, a shaft
        whose diameter and length both changed); failing that, when it was
-       picked whole, the pieces an edit has since cut it into. A reference
-       picked on ONE piece never falls to its siblings.
+       picked whole, the pieces an edit has since cut it into (those that
+       still have the point *at* where it was, if any do). For the axis alone,
+       a piece answers for the face it was cut from as well.
     3. **geometric**: the same axis line and side, and EITHER the same extent
-       (the diameter was edited) OR the same radius over an overlapping extent
-       (the length was edited). Both at once is left to the name: on a stepped
-       shaft it would match a neighbouring step.
+       (the diameter was edited) OR the same radius over an overlapping extent,
+       and then only if the point *at* is still where it was: a longer shaft and
+       another piece of the same bore look alike, so nothing here may move a
+       joint. For the axis alone the line and side are enough.
 
-    A face *body* names differently from the reference is never taken (it stands
-    where the picked one was), so a deleted face is an honest error even when
-    another one is coaxial with it.
+    A face *body* names differently from the reference is never taken, and an
+    unnamed one is not while the named face is elsewhere (a pattern's copy
+    standing where its seed was, :func:`_stands_in`), so a deleted or moved face
+    never hands over to another one.
 
     Several faces are returned when they are pieces of one cylinder (an imported
     bore in two halves, a bore a slot crosses). They share one axis, so a mate
@@ -298,11 +366,19 @@ def resolve_cylinder_faces(
     does not exchange its start and end.
 
     Raises:
-        SubshapeUnresolvedError: no face matches.
+        SubshapeUnresolvedError: no face matches, the point *at* is gone, or the
+            stored signature has no usable axis.
         SubshapeAmbiguousError: the matches are not on one axis.
     """
-    assert signature.axis_start is not None
-    assert signature.axis_end is not None
+    problem = signature.extent_problem()
+    if (
+        problem is not None
+        or signature.axis_start is None
+        or signature.axis_end is None
+    ):
+        raise SubshapeUnresolvedError(
+            f"The stored reference is damaged ({problem}). Pick the face again."
+        )
     want_start, want_end = _vector(signature.axis_start), _vector(signature.axis_end)
     want = (want_end - want_start).normalized()
     length = (want_end - want_start).length
@@ -313,20 +389,21 @@ def resolve_cylinder_faces(
         else [None] * len(faces)
     )
     name = signature.topo_name
+    axes = [cylinder_face_axis(face) for face in faces]
 
     exact: list[int] = []
     geometric: list[int] = []
+    in_place: set[int] = set()
+    moved = False
     measured: dict[int, CylinderFace] = {}
     for index, face in enumerate(faces):
-        axis = cylinder_face_axis(face)
+        axis = axes[index]
         if axis is None or not may_be(names, index, name):
             continue
-        origin, direction, radius = axis
-        if 1.0 - abs(direction.dot(want)) > _AXIS_PARALLEL_TOL:
+        radius = axis[2]
+        if not _on_line(axis, want_start, want):
             continue
-        delta = want_start - origin
-        off_axis = delta - direction * delta.dot(direction)
-        if off_axis.length > KERNEL_LINEAR_TOL_MM:
+        if name is not None and not _stands_in(names, axes, index, name):
             continue
         found = cylinder_face(face)
         if found is None or found.concave != signature.concave:
@@ -341,10 +418,18 @@ def resolve_cylinder_faces(
             and abs(high - length) <= KERNEL_LINEAR_TOL_MM
         )
         overlaps = min(high, length) - max(low, 0.0) > KERNEL_LINEAR_TOL_MM
+        off = {"start": low, "mid": (low + high - length) / 2, "end": high - length}
+        if at is not None and abs(off[at]) <= KERNEL_LINEAR_TOL_MM:
+            in_place.add(index)
         if same_radius and same_extent:
             exact.append(index)
-        elif same_extent or (same_radius and overlaps):
+        elif at is None or same_extent:
             geometric.append(index)
+        elif same_radius and overlaps:
+            if index in in_place:
+                geometric.append(index)
+            else:
+                moved = True
 
     def named() -> list[int]:
         if name is None:
@@ -352,24 +437,42 @@ def resolve_cylinder_faces(
         whole = [
             i for i, n in enumerate(names) if n is not None and answers_to(n, name)
         ]
-        if whole or base_face_name(name) != name:
+        if whole or (at is not None and base_face_name(name) != name):
             return whole
-        return [
+        pieces = [
             i for i, n in enumerate(names) if n is not None and same_face_base(n, name)
         ]
+        # A piece the body could not name is still a piece: leaving it out would
+        # let the named ones answer for the whole face.
+        first = next((axes[i] for i in pieces if axes[i] is not None), None)
+        pieces += [
+            i
+            for i, n in enumerate(names)
+            if n is None and first is not None and _same_cylinder(axes[i], first)
+        ]
+        return [i for i in pieces if i in in_place] or pieces
 
     chosen: list[CylinderFace] = []
     for index in exact or named() or geometric:
         found = measured.get(index) or cylinder_face(faces[index])
-        if found is None:
+        if found is None or found.concave != signature.concave:
             continue
         if found.direction.dot(want) < -CENTROID_TOL_MM:
             found = replace(found, start=found.end, end=found.start)
         chosen.append(found)
     if not chosen:
+        what = (
+            f"{'bore' if signature.concave else 'cylindrical face'} "
+            f"(Ø{2 * signature.radius_mm:g})"
+        )
+        if moved:
+            where = "middle" if at == "mid" else "end"
+            raise SubshapeUnresolvedError(
+                f"The {what} this reference was picked on has changed, and the "
+                f"{where} it was picked at is no longer there. Pick the face again."
+            )
         raise SubshapeUnresolvedError(
-            f"The {'bore' if signature.concave else 'cylindrical face'} "
-            f"(Ø{2 * signature.radius_mm:g}) this reference was picked on no "
+            f"The {what} this reference was picked on no "
             "longer exists. Pick the face again."
         )
     if not all(_coaxial(chosen[0], other) for other in chosen[1:]):
@@ -380,9 +483,45 @@ def resolve_cylinder_faces(
     return chosen
 
 
-def _coaxial(a: CylinderFace, b: CylinderFace) -> bool:
-    axis = a.direction
-    if 1.0 - abs(axis.dot(b.direction)) > _AXIS_PARALLEL_TOL:
+def _on_line(axis: _Axis, point: Vector, along: Vector) -> bool:
+    """Whether *axis* is the line through *point* along the unit *along*."""
+    origin, direction, _radius = axis
+    if 1.0 - abs(direction.dot(along)) > _AXIS_PARALLEL_TOL:
         return False
-    delta = b.start - a.start
-    return (delta - axis * delta.dot(axis)).length <= KERNEL_LINEAR_TOL_MM
+    delta = point - origin
+    return (delta - direction * delta.dot(direction)).length <= KERNEL_LINEAR_TOL_MM
+
+
+def _same_cylinder(axis: _Axis | None, other: _Axis) -> bool:
+    return (
+        axis is not None
+        and abs(axis[2] - other[2]) <= CENTROID_TOL_MM
+        and _on_line(axis, other[0], other[1])
+    )
+
+
+def _stands_in(
+    names: Sequence[str | None], axes: Sequence[_Axis | None], index: int, name: str
+) -> bool:
+    """Whether the face at *index* may be the face stored as *name* although the
+    body has no name for it. Not when another face answers to *name*, nor when a
+    piece of that face is on another axis: the picked face is there, and this is
+    a copy or a stranger standing where it was. A named face passes
+    (:func:`~geometry.kernel.faces.may_be` has judged it)."""
+    axis = axes[index]
+    if names[index] is not None or axis is None:
+        return True
+    return not any(
+        answers_to(held, name)
+        or (
+            same_face_base(held, name)
+            and (other := axes[i]) is not None
+            and not _on_line(other, axis[0], axis[1])
+        )
+        for i, held in enumerate(names)
+        if held is not None
+    )
+
+
+def _coaxial(a: CylinderFace, b: CylinderFace) -> bool:
+    return _on_line((a.start, a.direction, a.radius), b.start, b.direction)

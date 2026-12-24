@@ -134,7 +134,6 @@ class JointOrigin(BaseModel):
                 raise ValueError(
                     "a cylinder_axis origin needs a cylindrical-face signature"
                 )
-            self.signature.require_extent()
         elif not isinstance(self.signature, EdgeSignature):
             raise ValueError(f"a {self.kind} origin needs an edge signature")
         elif self.kind == "circle_centre" and self.signature.curve != "circle":

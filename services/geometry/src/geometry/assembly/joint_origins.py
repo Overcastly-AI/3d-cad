@@ -261,13 +261,14 @@ def _cylinder_axis(
     """The point and Z of a ``cylinder_axis`` origin (module docstring)."""
     signature = origin.signature
     assert isinstance(signature, CylindricalFaceSignature)
+    at = origin.at or "mid"
     try:
-        walls = resolve_cylinder_faces(body, signature, face_names)
+        walls = resolve_cylinder_faces(body, signature, face_names, at=at)
     except _SUBSHAPE_ERRORS as exc:
         raise AssemblyDefinitionError(
             f"joint origin on instance {origin.instance_id}: {exc}"
         ) from exc
-    frames = [_wall_frame(body, wall, origin.at or "mid") for wall in walls]
+    frames = [_wall_frame(body, wall, at) for wall in walls]
     point, z = frames[0]
     for other, other_z in frames[1:]:
         if float(np.linalg.norm(other - point)) > KERNEL_LINEAR_TOL_MM:

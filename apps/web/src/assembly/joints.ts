@@ -220,7 +220,11 @@ export function originLocalPoint(origin: JointOrigin): Vec3 {
     return (signature as PlanarFaceSignature).centroid;
   }
   if (origin.kind === "cylinder_axis") {
-    return cylinderPoint(signature as AxisCylinder, origin.at ?? "mid");
+    const face = signature as CylindricalFaceSignature;
+    // A damaged stored row has no ends; it must still open to be deleted.
+    return face.axis_start == null || face.axis_end == null
+      ? face.axis_origin
+      : cylinderPoint(face as AxisCylinder, origin.at ?? "mid");
   }
   const edge = signature as EdgeSignature;
   return origin.kind === "circle_centre"

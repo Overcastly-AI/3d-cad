@@ -12,13 +12,19 @@ conftest.py). Helpers are self-contained: test modules cannot import each
 other under ``--import-mode=importlib``.
 """
 
+import asyncio
+import copy
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from documents import db
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
 from loft_wire.parts import PRINCIPAL_HEADER
+from py_kit.db import async_dsn
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 OWNER = "6f3f6b64-0000-4000-8000-00000000000a"
 STRANGER = "6f3f6b64-0000-4000-8000-00000000000b"
@@ -292,23 +298,27 @@ def test_evaluation_request_carries_the_joint(client: TestClient) -> None:
     assert mate["mate"]["type"] == "joint"
 
 
-def test_cylindrical_face_references_are_stored_as_picked(client: TestClient) -> None:
-    """A joint and a Concentric mate picked on bore and shaft faces come back
-    field for field, and reach the evaluation request unchanged."""
-    assembly, a, b = _assembly_with_two_instances(client)
-    face = {
-        "subshape_type": "face",
-        "surface": "cylinder",
-        "axis_origin": {"x": 30.0, "y": 12.5, "z": -2.0},
-        "axis_dir": {"x": 0.0, "y": 0.0, "z": 1.0},
-        "radius_mm": 5.1,
-        "centroid": {"x": 30.0, "y": 12.5, "z": 7.5},
-        "axis_start": {"x": 30.0, "y": 12.5, "z": 0.0},
-        "axis_end": {"x": 30.0, "y": 12.5, "z": 15.0},
-        "concave": True,
-        "topo_name": "f1:hole:0:wall",
-    }
-    origin = {"kind": "cylinder_axis", "signature": face, "at": "end"}
+_BORE: dict[str, Any] = {
+    "subshape_type": "face",
+    "surface": "cylinder",
+    "axis_origin": {"x": 30.0, "y": 12.5, "z": -2.0},
+    "axis_dir": {"x": 0.0, "y": 0.0, "z": 1.0},
+    "radius_mm": 5.1,
+    "centroid": {"x": 30.0, "y": 12.5, "z": 7.5},
+    "axis_start": {"x": 30.0, "y": 12.5, "z": 0.0},
+    "axis_end": {"x": 30.0, "y": 12.5, "z": 15.0},
+    "concave": True,
+    "topo_name": "6f3f6b64-0000-4000-8000-0000000000f1:hole:0:wall",
+}
+
+
+#: The same bore under a digested name (a fillet's face, say).
+_HASHED = {**_BORE, "topo_name": f"6f3f6b64-0000-4000-8000-0000000000f1:#{'a' * 32}"}
+
+
+def _by_faces(a: str, b: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A joint on two bores, and a Concentric mate of a bore and a rim."""
+    origin = {"kind": "cylinder_axis", "signature": _BORE, "at": "end"}
     joint = {
         **_revolute(a, b),
         "a": {**origin, "instance_id": a},
@@ -316,23 +326,123 @@ def test_cylindrical_face_references_are_stored_as_picked(client: TestClient) ->
     }
     concentric = {
         "type": "concentric",
-        "a": {"kind": "axis", "instance_id": a, "signature": face},
-        "b": {
-            "kind": "axis",
-            "instance_id": b,
-            "signature": _origin(b)["signature"],
-        },
+        "a": {"kind": "axis", "instance_id": a, "signature": _HASHED},
+        "b": {"kind": "axis", "instance_id": b, "signature": _origin(b)["signature"]},
     }
+    return joint, concentric
+
+
+def _mates(client: TestClient, assembly: str) -> list[dict[str, Any]]:
+    return [row["mate"] for row in _graph(client, assembly)["mates"]]
+
+
+def test_cylindrical_face_references_are_stored_as_picked(client: TestClient) -> None:
+    """A joint and a Concentric mate picked on bore and shaft faces come back
+    field for field, and reach the evaluation request unchanged."""
+    assembly, a, b = _assembly_with_two_instances(client)
+    joint, concentric = _by_faces(a, b)
     _, version = _add_mate(client, assembly, joint, 2)
     _add_mate(client, assembly, concentric, version)
 
-    stored = [row["mate"] for row in _graph(client, assembly)["mates"]]
     request = client.get(
         f"/api/v1/assemblies/{assembly}/evaluation-request", headers=_headers()
     )
     assert request.status_code == 200, request.text
-    for rows in (stored, [row["mate"] for row in request.json()["mates"]]):
-        assert rows[0]["a"]["signature"] == face
+    evaluated = [row["mate"] for row in request.json()["mates"]]
+    for rows in (_mates(client, assembly), evaluated):
+        assert rows[0]["a"]["signature"] == _BORE
         assert rows[0]["b"]["at"] == "end"
-        assert rows[1]["a"]["signature"] == face
+        assert rows[1]["a"]["signature"] == _HASHED
         assert rows[1]["b"]["signature"]["curve"] == "circle"
+
+
+def test_cylindrical_face_references_survive_undo_redo_and_duplicate(
+    client: TestClient,
+) -> None:
+    assembly, a, b = _assembly_with_two_instances(client)
+    joint, concentric = _by_faces(a, b)
+    joint_id, version = _add_mate(client, assembly, joint, 2)
+    _, version = _add_mate(client, assembly, concentric, version)
+    stored = _mates(client, assembly)
+
+    edited = _patch(
+        client,
+        assembly,
+        joint_id,
+        {"expected_version": version, "value": {"rot_deg": 45.0}},
+    )
+    assert edited.status_code == 200, edited.text
+    version = edited.json()["doc_version"]
+    after_edit = _mates(client, assembly)
+    assert after_edit[0]["a"] == stored[0]["a"]
+
+    states = [stored, stored[:1], []]
+    for state in states:
+        version = _history(client, assembly, "undo", version)["doc_version"]
+        assert _mates(client, assembly) == state
+    for state in (stored[:1], stored, after_edit):
+        version = _history(client, assembly, "redo", version)["doc_version"]
+        assert _mates(client, assembly) == state
+
+    duplicate = client.post(
+        f"/api/v1/assemblies/{assembly}/duplicate", headers=_headers()
+    )
+    assert duplicate.status_code == 201, duplicate.text
+    graph = _graph(client, duplicate.json()["id"])
+    new = [row["id"] for row in graph["instances"]]
+    assert set(new).isdisjoint({a, b})
+    for row, original in zip(graph["mates"], after_edit, strict=True):
+        for side, instance in (("a", new[0]), ("b", new[1])):
+            assert row["mate"][side] == {**original[side], "instance_id": instance}
+
+
+async def _damage_stored_axes(db_url: str) -> None:
+    """Close up the extent of every stored cylinder, as no request can."""
+    engine = create_async_engine(async_dsn(db_url))
+    async with AsyncSession(engine) as session:
+        for mate in (await session.execute(select(db.Mate))).scalars():
+            params = copy.deepcopy(mate.params)
+            signature = params["a"]["signature"]
+            signature["axis_end"] = signature["axis_start"]
+            mate.params = params
+        await session.commit()
+    await engine.dispose()
+
+
+def test_a_damaged_cylinder_is_refused_but_a_stored_one_can_be_deleted(
+    client: TestClient, any_db_url: str
+) -> None:
+    assembly, a, b = _assembly_with_two_instances(client)
+    good = _by_faces(a, b)
+    zero = {**_BORE, "axis_end": _BORE["axis_start"]}
+    for mate in good:
+        bad = {**mate, "a": {**mate["a"], "signature": zero}}
+        refused = client.post(
+            f"/api/v1/assemblies/{assembly}/mates",
+            json={"expected_version": 2, "mate": bad},
+            headers=_headers(),
+        )
+        assert refused.status_code == 422, refused.text
+        assert "extent is zero" in refused.text
+
+    first, version = _add_mate(client, assembly, good[0], 2)
+    second, version = _add_mate(client, assembly, good[1], version)
+    asyncio.run(_damage_stored_axes(any_db_url))
+
+    assert [row["id"] for row in _graph(client, assembly)["mates"]] == [first, second]
+    listed = client.get("/api/v1/assemblies", headers=_headers())
+    assert listed.status_code == 200
+    request = client.get(
+        f"/api/v1/assemblies/{assembly}/evaluation-request", headers=_headers()
+    )
+    assert request.status_code == 200, request.text
+    assert request.json()["mates"][0]["mate"]["a"]["signature"]["axis_end"]["z"] == 0.0
+    for mate_id in (first, second):
+        gone = client.delete(
+            f"/api/v1/assemblies/{assembly}/mates/{mate_id}",
+            params={"expected_version": version},
+            headers=_headers(),
+        )
+        assert gone.status_code == 200, gone.text
+        version = gone.json()["doc_version"]
+    assert _mates(client, assembly) == []

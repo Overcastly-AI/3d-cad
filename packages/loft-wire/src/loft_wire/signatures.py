@@ -9,6 +9,7 @@ projected entity carries one and :mod:`loft_wire.features` imports
 (CLAUDE.md service boundaries).
 """
 
+import math
 import uuid
 from typing import Literal
 
@@ -265,6 +266,12 @@ class EdgeSubshapeRef(BaseModel):
     selector: EdgeSubshapeSelector
 
 
+#: Two ends closer than this are one point (the kernel's linear tolerance, mm),
+#: and a coordinate past the maximum (1000 km; NaN and infinity too) is garbage.
+_MIN_EXTENT_MM = 1e-4
+_MAX_COORDINATE_MM = 1e9
+
+
 class CylindricalFaceSignature(BaseModel):
     """§5 stage-1 geometric fingerprint of a CYLINDRICAL face — typed, kernel-free.
 
@@ -335,13 +342,30 @@ class CylindricalFaceSignature(BaseModel):
         description=_TOPO_NAME_DESCRIPTION,
     )
 
-    def require_extent(self) -> None:
-        """Refuse a signature that does not say where the face is along its axis
-        and which side of it is material: an assembly axis needs both to tell
-        two coaxial faces apart. Everything the selection overlay reports has
-        them; a pattern axis (the line alone) does not need them."""
-        if None in (self.axis_start, self.axis_end, self.concave):
-            raise ValueError(
+    def extent_problem(self) -> str | None:
+        """Why this signature cannot give a joint or a mate its axis, or ``None``.
+
+        An assembly axis needs to know where the face is along its axis and which
+        side of it is material, to tell two coaxial faces apart. Everything the
+        selection overlay reports passes; a pattern axis (the line alone) does
+        not need it. Checked when a mate is CREATED and again by the resolver,
+        never when one is read, so a bad stored row still loads and can be
+        deleted."""
+        start, end = self.axis_start, self.axis_end
+        if start is None or end is None or self.concave is None:
+            return (
                 "a cylindrical face named by a joint or a mate needs axis_start, "
                 "axis_end and concave"
             )
+        numbers = [self.radius_mm]
+        for v in (self.axis_origin, self.axis_dir, self.centroid, start, end):
+            numbers += [v.x, v.y, v.z]
+        if not all(abs(n) <= _MAX_COORDINATE_MM for n in numbers):
+            return "a cylindrical face's axis, ends and radius must be finite"
+        length = math.dist((start.x, start.y, start.z), (end.x, end.y, end.z))
+        if length <= _MIN_EXTENT_MM:
+            return (
+                "a cylindrical face named by a joint or a mate needs axis_start "
+                "and axis_end apart: its extent is zero"
+            )
+        return None

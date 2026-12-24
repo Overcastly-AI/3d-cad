@@ -275,12 +275,6 @@ class MateAxisRef(BaseModel):
         "or of a cylindrical face; its axis is the mate's"
     )
 
-    @model_validator(mode="after")
-    def _cylinder_has_extent(self) -> Self:
-        if isinstance(self.signature, CylindricalFaceSignature):
-            self.signature.require_extent()
-        return self
-
 
 #: Discriminated mate-geometry reference: a planar face OR an axis.
 MateGeometryRef = Annotated[MateFaceRef | MateAxisRef, Field(discriminator="kind")]
@@ -585,6 +579,19 @@ class MateCreate(BaseModel):
         ge=0, description="Optimistic-concurrency guard (design §1.2)"
     )
     mate: Mate = Field(description="The mate (discriminated on `type`)")
+
+    @model_validator(mode="after")
+    def _cylinders_have_an_axis(self) -> Self:
+        """Refused here, not in the reference itself, so that a row stored any
+        other way still loads, evaluates to a typed error and can be deleted."""
+        if isinstance(self.mate, LockMate):
+            return self
+        for ref in (self.mate.a, self.mate.b):
+            if isinstance(ref.signature, CylindricalFaceSignature):
+                problem = ref.signature.extent_problem()
+                if problem is not None:
+                    raise ValueError(problem)
+        return self
 
 
 class MateResponse(BaseModel):

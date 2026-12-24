@@ -18,9 +18,12 @@ as the web takes them.
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
 # pyright: reportUnknownVariableType=false, reportAttributeAccessIssue=false
 # pyright: reportUnknownArgumentType=false, reportUnknownParameterType=false
+# pyright: reportPrivateUsage=false
 
 from __future__ import annotations
 
+import json
+import math
 import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -28,13 +31,13 @@ from typing import Any, Literal
 
 import numpy as np
 import pytest
-from build123d import Plane, Solid
+from build123d import Face, Plane, Solid, Wire
 from geometry.assembly import AssemblyDefinitionError, evaluate_assembly
 from geometry.assembly.joint_origins import resolve_joint_origin
 from geometry.assembly.resolve import resolve_mate_geometry
 from geometry.assembly.transform import Pose
 from geometry.features import evaluate_tree
-from geometry.kernel.cylinder_axis import cylinder_face_signature
+from geometry.kernel.cylinder_axis import _raised, cylinder_face_signature
 from geometry.kernel.faces import SubshapeAmbiguousError, SubshapeUnresolvedError
 from geometry.kernel.overlay import selection_overlay
 from geometry.kernel.types import BodyShape
@@ -349,13 +352,19 @@ def test_the_thread_survives_a_diameter_and_a_length_edit(
     assert frame(body, picked, "end", names)[0] == _approx(0, 0, 10 + length)
 
 
-def test_an_unnamed_face_survives_either_edit_but_not_both() -> None:
-    """Without a name the axis plus the extent, or plus the radius, still
-    identifies the face; with both changed nothing does, and it says so."""
+def test_an_unnamed_face_never_moves_its_point() -> None:
+    """Without a name the axis plus the extent (a diameter edit) still
+    identifies the face. A longer shaft looks like a neighbouring piece, so the
+    joint holds only at the end that stayed; with both changed nothing holds."""
     picked = _strip(pick(screw(), 6.0))
-    for thread, length in ((14.0, 120.0), (12.0, 95.0)):
-        body, _ = _built(screw(thread, length))
-        assert frame(body, picked, "end")[0] == _approx(0, 0, 10 + length)
+    wider, _ = _built(screw(14.0, 120.0))
+    assert frame(wider, picked, "end")[0] == _approx(0, 0, 130)
+    shorter, _ = _built(screw(12.0, 95.0))
+    assert frame(shorter, picked, "start")[0] == _approx(0, 0, 10)
+    moved: list[tuple[At, str]] = [("end", "end"), ("mid", "middle")]
+    for at, where in moved:
+        with pytest.raises(AssemblyDefinitionError, match=f"the {where} it was picked"):
+            frame(shorter, picked, at)
     body, _ = _built(screw(14.0, 130.0))
     with pytest.raises(AssemblyDefinitionError, match="no longer exists") as caught:
         frame(body, picked, "end")
@@ -463,8 +472,8 @@ def test_a_bore_in_two_halves_is_one_axis() -> None:
 
 def test_a_bore_a_slot_crosses() -> None:
     """The slot leaves two bores on one axis. Each is pickable by itself. A pick
-    made before the slot has no single end any more, so a joint refuses it; the
-    axis is still certain, so Concentric keeps it."""
+    made before the slot keeps an outer end, which is still there; its middle is
+    not, so a joint refuses that. The axis is certain, so Concentric keeps it."""
     whole = _plate_with_bore()
     crossed = whole - Solid.make_box(40, 40, 6, Plane(origin=(0, 0, 7)))
     lower, upper = sorted(_walls(crossed), key=lambda w: w.centroid.z)
@@ -472,9 +481,10 @@ def test_a_bore_a_slot_crosses() -> None:
     assert frame(crossed, upper, "start") == (_approx(20, 20, 13), _approx(0, 0, -1))
 
     (before,) = _walls(whole)
-    with pytest.raises(AssemblyDefinitionError, match="split into 2 pieces") as caught:
-        frame(crossed, before, "end")
-    assert isinstance(caught.value.__cause__, SubshapeAmbiguousError)
+    assert frame(crossed, before, "start")[0] == _approx(20, 20, 0)
+    assert frame(crossed, before, "end")[0] == _approx(20, 20, 20)
+    with pytest.raises(AssemblyDefinitionError, match="middle it was picked at"):
+        frame(crossed, before, "mid")
     axis = resolve_mate_geometry(
         crossed, MateAxisRef(instance_id=iid(1), signature=before)
     ).model_dump()
@@ -498,6 +508,152 @@ def test_a_piece_that_is_gone_never_falls_to_its_sibling() -> None:
     )
     with pytest.raises(AssemblyDefinitionError, match="no longer exists"):
         frame(body, upper, "start", [f"f:side/{99:032x}"] * len(body.faces()))
+
+
+def _slotted(low: float | None, high: float = 0.0) -> list[dict[str, Any]]:
+    """A 60 x 30 x 20 block bored Ø10 at (15, 15), a slot across it *low* to
+    *high* up Z (``None``: no slot)."""
+    ids = [f"00000000-0000-0000-0000-0000000d{n:04d}" for n in range(6)]
+
+    def sketch(n: int, entities: list[dict[str, Any]], plane: str) -> dict[str, Any]:
+        return {**_sketch(entities, plane), "id": ids[n]}
+
+    def cut(n: int, depth: float, direction: str) -> dict[str, Any]:
+        params = {
+            "profile": {"kind": "feature", "feature_id": ids[n - 1]},
+            "distance_mm": depth,
+            "operation": "cut",
+            "direction": direction,
+            "merge": True,
+        }
+        return _feature(ids[n], "extrude", params)
+
+    circle = {"id": "c1", "kind": "circle", "center": {"x": 15.0, "y": 15.0}}
+    features = [
+        *_prism(_loop([(0, 0), (60, 0), (60, 30), (0, 30)]), 20.0),
+        sketch(0, [{**circle, "radius": 5.0}], "XY"),
+        cut(1, 20.0, "normal"),
+    ]
+    if low is None:
+        return features
+    outline = _loop([(8, low), (22, low), (22, high), (8, high)])
+    return [*features, sketch(2, outline, "XZ"), cut(3, 60.0, "reverse")]
+
+
+def _axis_at(
+    body: BodyShape, wall: CylindricalFaceSignature, names: list[str | None]
+) -> list[float]:
+    got = resolve_mate_geometry(
+        body, MateAxisRef(instance_id=iid(1), signature=wall), face_names=names
+    ).model_dump()
+    assert [abs(c) for c in got["direction"].values()] == _approx(0, 0, 1)
+    return [got["point"]["x"], got["point"]["y"]]
+
+
+@pytest.mark.parametrize("named", [True, False])
+@pytest.mark.parametrize(
+    ("slot", "kept"),
+    [
+        # The upper piece (z 13 to 20) is gone; the lower one is now 0 to 15.
+        ((15.0, 20.0), {("lower", "start")}),
+        # No slot: the bore is whole, and only its outer ends were ever there.
+        ((None, 0.0), {("lower", "start"), ("upper", "end")}),
+    ],
+)
+def test_a_piece_holds_only_the_end_that_is_still_there(
+    named: bool, slot: tuple[float | None, float], kept: set[tuple[str, At]]
+) -> None:
+    lower, upper = sorted(_walls(*_built(_slotted(7, 13))), key=lambda w: w.centroid.z)
+    assert "/" in (upper.topo_name or "")
+    body, names = _built(_slotted(*slot))
+    for piece, wall in (("lower", lower), ("upper", upper)):
+        picked = wall if named else _strip(wall)
+        ends: list[At] = ["start", "mid", "end"]
+        for at in ends:
+            if (piece, at) in kept:
+                z = 0.0 if at == "start" else 20.0
+                assert frame(body, picked, at, names)[0] == _approx(15, 15, z)
+            else:
+                with pytest.raises(AssemblyDefinitionError, match="no longer there"):
+                    frame(body, picked, at, names)
+        assert _axis_at(body, picked, names) == _approx(15, 15)
+
+
+def test_a_moved_slot_moves_the_pieces_it_cuts() -> None:
+    lower, upper = sorted(_walls(*_built(_slotted(7, 13))), key=lambda w: w.centroid.z)
+    body, names = _built(_slotted(4, 9))
+    assert frame(body, lower, "end", names)[0] == _approx(15, 15, 4)
+    assert frame(body, upper, "start", names)[0] == _approx(15, 15, 9)
+
+
+def test_an_unnamed_piece_still_splits_the_face() -> None:
+    """A slot leaves a whole pick its outer ends and no middle; and a piece the
+    body cannot name counts, or the named one would answer for the whole bore."""
+    (whole,) = _walls(*_built(_slotted(None)))
+    body, names = _built(_slotted(7, 13))
+    upper = max(
+        (i for i, n in enumerate(names) if n is not None and "side:c1/" in n),
+        key=lambda i: body.faces()[i].center().Z,
+    )
+    for held in (names, [None if i == upper else n for i, n in enumerate(names)]):
+        assert frame(body, whole, "start", held)[0] == _approx(15, 15, 0)
+        assert frame(body, whole, "end", held)[0] == _approx(15, 15, 20)
+        with pytest.raises(AssemblyDefinitionError, match="split into 2") as caught:
+            frame(body, whole, "mid", held)
+        assert isinstance(caught.value.__cause__, SubshapeAmbiguousError)
+
+
+def test_a_pattern_copy_never_takes_its_seeds_place() -> None:
+    """Moving the hole one spacing puts an unnamed copy where it stood; the pick
+    follows the hole."""
+    golden = "goldens/pattern-cut-hole-feature-3x-60x60x10/model.json"
+
+    def plate(x: float) -> list[dict[str, Any]]:
+        features = json.loads((_GOLDENS.parent / golden).read_text("utf-8"))["features"]
+        features[2]["feature"]["params"]["position"]["x"] = x
+        features[3]["feature"]["params"]["pattern"]["count"] = 2
+        return features
+
+    (seed,) = (w for w in _walls(*_built(plate(0.0))) if w.topo_name is not None)
+    body, names = _built(plate(20.0))
+    assert any(w.centroid.x == pytest.approx(0, abs=TOL) for w in _walls(body, names))
+    assert frame(body, seed, "end", names)[0] == _approx(20, 0, 10)
+    assert _axis_at(body, seed, names) == _approx(20, 0)
+
+
+# --- slanted ends ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("bore", [False, True])
+def test_a_mitred_end_is_exact_wherever_the_seam_is(bore: bool) -> None:
+    """A plane tilted t about the axis point (0, 0, 50) cuts a radius-20 cylinder
+    between 50 - 20 tan t and 50 + 20 tan t. The peak of the rim is swept across
+    the seam and its opposite, where a sampled search once stopped short."""
+    for tilt in (15.0, 45.0):
+        for turn in (-7.5, -4.0, -0.5, 0.0, 0.5, 4.0, 7.5, 97.0, 173.0, 180.0, 187.0):
+            t, a = math.radians(tilt), math.radians(turn)
+            normal = (math.sin(t) * math.cos(a), math.sin(t) * math.sin(a), math.cos(t))
+            half = Plane(origin=(0, 0, 50), z_dir=normal)
+            cutter = Solid.extrude(Face(Wire.make_circle(300, half)), half.z_dir * 200)
+            body = Solid.make_cylinder(20, 100)
+            if bore:
+                block = Solid.make_box(100, 100, 100, Plane(origin=(-50, -50, 0)))
+                body = block - body
+            (wall,) = _walls(body - cutter)
+            assert wall.axis_end is not None
+            peak = 50 + 20 * math.tan(t)
+            assert wall.axis_end.z == pytest.approx(peak, abs=TOL), (tilt, turn)
+
+
+def test_a_peak_across_the_seam_of_a_sampled_curve() -> None:
+    """The search other curves use: the peak one side of a closed curve's seam."""
+    for shift in (-0.03, -0.01, 0.0, 0.01, 0.03):
+
+        def height(t: float, shift: float = shift) -> float:
+            return math.cos(math.tau * (t - shift))
+
+        values = [height(i / 24) for i in range(25)]
+        assert _raised(height, values, -2.0, True) == pytest.approx(1.0, abs=TOL)
 
 
 # --- assemblies ----------------------------------------------------------------
@@ -725,3 +881,33 @@ def test_a_hole_made_in_context_is_followed_where_it_lands(rail_y: float) -> Non
 def test_a_joint_by_faces_is_deterministic() -> None:
     first = _solve(vice(14.0, 130.0)).model_dump_json()
     assert _solve(vice(14.0, 130.0)).model_dump_json() == first
+
+
+_AXIS_POINT = {"x": 30.0, "y": 12.5, "z": 0.0}
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        {"axis_start": _AXIS_POINT, "axis_end": _AXIS_POINT},
+        {"axis_end": None},
+        {"concave": None},
+        {"axis_end": {"x": 30.0, "y": 12.5, "z": math.inf}},
+        {"axis_start": {"x": math.nan, "y": 12.5, "z": 0.0}},
+        {"axis_end": {"x": 30.0, "y": 12.5, "z": 1e300}},
+    ],
+)
+@pytest.mark.parametrize("kind", ["joint", "concentric"])
+def test_a_damaged_stored_axis_costs_only_its_own_mate(
+    kind: str, damage: dict[str, Any]
+) -> None:
+    model = vice(12.0, 120.0)
+    if kind == "concentric":
+        model["mates"] = [_concentric(pick(block(), 5.1), pick(screw(), 6.0))]
+    model["mates"][0]["mate"]["a"]["signature"].update(damage)
+    result = evaluate_assembly(EvaluateAssemblyRequest.model_validate(model))
+    (error,) = result.mate_errors
+    assert error.error.code == "subshape_unresolved"
+    assert "damaged" in error.error.message
+    assert len(result.instances) == 2
+    assert all(row.error is None for row in result.instances)
