@@ -3458,7 +3458,8 @@ def test_cm6_a_mirror_over_a_tangent_groove_keeps_the_void() -> None:
     # 9 planar + 3 cylindrical. The extra face over the 11 of the same solid built
     # directly is the outer wall's seam, which the fuse's one merge leaves.
     assert props.topology.faces == 12
-    assert props.topology.edges == 24
+    # The kernel's 24 less the seam of the closed inner wall, at x = 12.
+    assert props.topology.edges == 23
     assert props.topology.shells == 1
     assert props.bounding_box.min.y == pytest.approx(-CM6_BLOCK, abs=PLANAR_TOL)
     assert props.bounding_box.max.y == pytest.approx(CM6_BLOCK, abs=PLANAR_TOL)
