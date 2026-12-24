@@ -8,7 +8,11 @@
  */
 import { useCallback, useState } from "react";
 
-import { createView, type SectionCutLine } from "../../api/drawings";
+import {
+  createView,
+  deleteView,
+  type SectionCutLine,
+} from "../../api/drawings";
 import {
   nextSectionLabel,
   takenSectionLabels,
@@ -30,12 +34,9 @@ export function useSectionLine(
 ) {
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
-  // v1: one section view per sheet (the composer keys views by projection).
-  const hasSection = views.some((view) => view.projection === "section");
   const canSection =
     sheet !== null &&
     draftedSourceId !== null &&
-    !hasSection &&
     views.some((view) => ["front", "top", "right"].includes(view.projection));
 
   const toggleSectionLine = useCallback(() => {
@@ -95,7 +96,34 @@ export function useSectionLine(
     ],
   );
 
+  /** The other sections keep their letters: each is stored with its view. */
+  const handleDeleteSection = useCallback(
+    (viewId: string) => {
+      setBusy(true);
+      setActionError(null);
+      void (async () => {
+        try {
+          await deleteView(drawingId, viewId, docVersion);
+          await queryClient.invalidateQueries({
+            queryKey: ["drawing", drawingId],
+          });
+          void queryClient.invalidateQueries({ queryKey: ["drawing-sheet"] });
+        } catch (error) {
+          setActionError(
+            error instanceof Error
+              ? error.message
+              : "The section view could not be deleted.",
+          );
+        } finally {
+          setBusy(false);
+        }
+      })();
+    },
+    [drawingId, docVersion, queryClient, setActionError],
+  );
+
   return {
+    handleDeleteSection,
     sectionLineArmed: armed && canSection,
     setSectionLineArmed: setArmed,
     canSectionLine: canSection,

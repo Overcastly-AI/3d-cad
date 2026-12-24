@@ -29,7 +29,8 @@ part of the design:
   bound to fix, not this one's.)
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Response
@@ -51,13 +52,16 @@ from loft_wire.component_patterns import PatternCountsResult
 from loft_wire.cut_list import BodyExtentsResult
 from loft_wire.drawings import (
     ARTIFACT_MEDIA_TYPES,
+    Annotation,
     ComposeDrawingRequest,
     ComposedSheet,
+    DrawingDimensionInput,
     EvaluateAssemblyDrawingViewsRequest,
     EvaluateAssemblyDrawingViewsResult,
     EvaluateDrawingViewsRequest,
     EvaluateDrawingViewsResult,
     FlatPatternDxfRequest,
+    SheetFitResult,
     SheetLayout,
     SheetPoint,
     SheetViewPlacement,
@@ -152,6 +156,7 @@ from geometry.drawings import (
     serialize_svg,
     thread_schedule_rows,
 )
+from geometry.drawings.fit import fit_sheet
 from geometry.edge_preview import evaluate_edge_preview
 from geometry.faults import unexpected_query_failure
 from geometry.features import evaluate_tree, tree_no_body_error
@@ -618,8 +623,24 @@ def compose_sheet(request: ComposeDrawingRequest) -> ComposedSheet:
     none; passing the request's authored inputs would desynchronise the strict
     input/measured pairing and 500 — never-500 posture instead: they are ignored).
     """
-    evaluation = compose_drawing_evaluation(request)
-    dimensions = request.dimensions if request.assembly is None else []
+    return _place(
+        request,
+        compose_drawing_evaluation(request),
+        request.layout,
+        request.annotations,
+        request.dimensions,
+    )
+
+
+def _place(
+    request: ComposeDrawingRequest,
+    evaluation: EvaluateDrawingViewsResult,
+    layout: SheetLayout,
+    annotations: Sequence[Annotation],
+    dimensions: Sequence[DrawingDimensionInput],
+) -> ComposedSheet:
+    if request.assembly is not None:
+        dimensions = []
     # Tapped-hole callouts are DERIVED from the part's feature params on every
     # compose (BACKLOG #50) — never stored, so a re-tapped hole cannot leave a stale
     # thread on the next print. An ASSEMBLY compose has no single feature tree (its
@@ -629,8 +650,8 @@ def compose_sheet(request: ComposeDrawingRequest) -> ComposedSheet:
     return place_sheet(
         evaluation,
         dimensions,
-        request.layout,
-        request.annotations,
+        layout,
+        annotations,
         threads=threads,
         kind="part" if request.assembly is None else "assembly",
         materials=request.materials,
@@ -804,6 +825,18 @@ def compose_sheet_route(request: ComposeDrawingRequest) -> ComposedSheet:
     gateway owns auth. Deterministic (RESEARCH §9): same request ⇒ identical sheet.
     """
     return compose_sheet(request)
+
+
+@router.post("/drawing/compose/fit", dependencies=[ADMISSION_CONTROL])
+def fit_sheet_route(request: ComposeDrawingRequest) -> SheetFitResult:
+    """The sheet size, and the standard scale, at which this drawing's views fit.
+
+    Same request as ``/drawing/compose/sheet`` (``format`` is inert). Changes nothing:
+    the answer is an offer for the user to take or leave.
+    """
+    return fit_sheet(
+        request, compose_drawing_evaluation(request), partial(_place, request)
+    )
 
 
 _MESH_RESPONSES: dict[int | str, dict[str, Any]] = {

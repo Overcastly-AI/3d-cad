@@ -301,6 +301,74 @@
             "description": "Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.",
             "title": "Precision"
           },
+          "prefix": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text before the value ('2X')",
+            "title": "Prefix"
+          },
+          "suffix": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text after the value ('TYP')",
+            "title": "Suffix"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "basic": "#/components/schemas/BasicTolerance",
+                    "deviation": "#/components/schemas/DeviationTolerance",
+                    "fit": "#/components/schemas/FitTolerance",
+                    "limits": "#/components/schemas/LimitsTolerance",
+                    "reference": "#/components/schemas/ReferenceTolerance",
+                    "symmetric": "#/components/schemas/SymmetricTolerance"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SymmetricTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviationTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LimitsTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BasicTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReferenceTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FitTolerance"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.",
+            "title": "Tolerance"
+          },
           "type": {
             "const": "angular",
             "default": "angular",
@@ -1002,6 +1070,19 @@
           "axis"
         ],
         "title": "AxisParallelEdgesSelector",
+        "type": "object"
+      },
+      "BasicTolerance": {
+        "description": "A basic (theoretically exact) dimension: the value in a box.",
+        "properties": {
+          "type": {
+            "const": "basic",
+            "default": "basic",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "BasicTolerance",
         "type": "object"
       },
       "BendTableRow": {
@@ -2358,6 +2439,154 @@
         "title": "ComposedBendTable",
         "type": "object"
       },
+      "ComposedBlockCell": {
+        "description": "One cell's box, so the sheet on screen can be edited where it is clicked.",
+        "properties": {
+          "derived": {
+            "default": false,
+            "description": "True when the value was read from the part or the sheet, not typed by the user",
+            "title": "Derived",
+            "type": "boolean"
+          },
+          "height": {
+            "title": "Height",
+            "type": "number"
+          },
+          "key": {
+            "description": "What the cell shows: a TitleBlock field ('part_number'), 'general_tolerance', 'scale', 'size', 'sheet', 'projection', or 'revision:<row>:<field>'",
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "description": "The whole value, before wrapping",
+            "title": "Value",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "x",
+          "y",
+          "width",
+          "height",
+          "value"
+        ],
+        "title": "ComposedBlockCell",
+        "type": "object"
+      },
+      "ComposedBlockCircle": {
+        "description": "A circle of the projection symbol, sheet mm.",
+        "properties": {
+          "cx": {
+            "title": "Cx",
+            "type": "number"
+          },
+          "cy": {
+            "title": "Cy",
+            "type": "number"
+          },
+          "r": {
+            "title": "R",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cx",
+          "cy",
+          "r"
+        ],
+        "title": "ComposedBlockCircle",
+        "type": "object"
+      },
+      "ComposedBlockLine": {
+        "description": "A rule of a block, sheet mm.",
+        "properties": {
+          "role": {
+            "description": "Outer frame, or inner rule",
+            "enum": [
+              "frame",
+              "rule"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "x1": {
+            "title": "X1",
+            "type": "number"
+          },
+          "x2": {
+            "title": "X2",
+            "type": "number"
+          },
+          "y1": {
+            "title": "Y1",
+            "type": "number"
+          },
+          "y2": {
+            "title": "Y2",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x1",
+          "y1",
+          "x2",
+          "y2",
+          "role"
+        ],
+        "title": "ComposedBlockLine",
+        "type": "object"
+      },
+      "ComposedBlockText": {
+        "description": "One line of a block's text: left end of its baseline, sheet mm.",
+        "properties": {
+          "role": {
+            "enum": [
+              "caption",
+              "value"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "size_mm": {
+            "title": "Size Mm",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "size_mm",
+          "role",
+          "text"
+        ],
+        "title": "ComposedBlockText",
+        "type": "object"
+      },
       "ComposedCentreLine": {
         "description": "One drawn segment of a centre mark (final sheet-SVG space, mm).",
         "properties": {
@@ -2480,10 +2709,11 @@
         "description": "One straight rule of a placed dimension (extension or dimension line).",
         "properties": {
           "role": {
-            "description": "`extension` = thin witness line; `dimension` = arrowed measure",
+            "description": "`extension` = thin witness line; `dimension` = arrowed measure; `box` = the frame round a basic size, drawn over the paper behind its text",
             "enum": [
               "extension",
-              "dimension"
+              "dimension",
+              "box"
             ],
             "title": "Role",
             "type": "string"
@@ -2522,6 +2752,26 @@
             "description": "Upright text angle (degrees)",
             "title": "Angle",
             "type": "number"
+          },
+          "raised_places": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The decimals the size is printed with, when its tolerance needs more than the dimension's chosen precision (40.05 \u00b10.05 at 1 place)",
+            "title": "Raised Places"
+          },
+          "runs": {
+            "description": "The label's pieces when it is not one line of text (stacked deviations or limits): draw these instead of `value`, which stays the plain reading ('40 +0.1/-0.05')",
+            "items": {
+              "$ref": "#/components/schemas/ComposedTextRun"
+            },
+            "title": "Runs",
+            "type": "array"
           },
           "value": {
             "description": "Stamped label ('\u00d810.000' / '~40.000' / '90.0\u00b0')",
@@ -2709,7 +2959,7 @@
             "type": "string"
           },
           "views": {
-            "description": "The two colliding/crowded projections in canonical order, or the one view whose ink leaves the drafting border (off_sheet)",
+            "description": "The two colliding/crowded projections in canonical order, or the one view (or the view of the one dimension or section mark) that is off the border or on the title block; empty for a note",
             "items": {
               "enum": [
                 "front",
@@ -2728,7 +2978,6 @@
               "type": "string"
             },
             "maxItems": 2,
-            "minItems": 1,
             "title": "Views",
             "type": "array"
           }
@@ -2944,6 +3193,17 @@
           "text": {
             "$ref": "#/components/schemas/ComposedDimText",
             "description": "The stamped value"
+          },
+          "text_anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComposedPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The point `DimensionPlacement.text_offset` is measured from; null for a linear dimension whose text sits on its line"
           }
         },
         "required": [
@@ -3120,6 +3380,14 @@
             ],
             "description": "A flat-pattern sheet's placed bend-table block (rows + anchor rect, sheet-metal.md \u00a77); null for every standard (HLR) sheet \u2014 additive, so a standard sheet composes byte-identically."
           },
+          "blocks": {
+            "description": "Placed full title block and revision table. When a `title_block` block is here it is drawn instead of the short `title_block`.",
+            "items": {
+              "$ref": "#/components/schemas/ComposedSheetBlock"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
           "height_mm": {
             "description": "Sheet height (mm) \u2014 the SVG viewBox height",
             "title": "Height Mm",
@@ -3207,6 +3475,75 @@
         "title": "ComposedSheet",
         "type": "object"
       },
+      "ComposedSheetBlock": {
+        "description": "A placed title block or revision table: every renderer draws these lines,\ncircles and texts as they are, so the screen, SVG, PDF and DXF cannot differ.",
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/ComposedBlockCell"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "circles": {
+            "items": {
+              "$ref": "#/components/schemas/ComposedBlockCircle"
+            },
+            "title": "Circles",
+            "type": "array"
+          },
+          "height": {
+            "title": "Height",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "title_block",
+              "revision_table"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ComposedBlockLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "texts": {
+            "items": {
+              "$ref": "#/components/schemas/ComposedBlockText"
+            },
+            "title": "Texts",
+            "type": "array"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "width",
+          "height",
+          "lines",
+          "texts",
+          "cells"
+        ],
+        "title": "ComposedSheetBlock",
+        "type": "object"
+      },
       "ComposedTableBlock": {
         "description": "One column-flow block of the materials table: its frame and rows.",
         "properties": {
@@ -3282,6 +3619,36 @@
           "cells"
         ],
         "title": "ComposedTableRow",
+        "type": "object"
+      },
+      "ComposedTextRun": {
+        "description": "One piece of a dimension's text, centred on (dx, dy) from the text's centre\nbefore the text is turned by its angle (dx along it, dy down).",
+        "properties": {
+          "dx": {
+            "title": "Dx",
+            "type": "number"
+          },
+          "dy": {
+            "title": "Dy",
+            "type": "number"
+          },
+          "size_mm": {
+            "description": "Text height (mm)",
+            "title": "Size Mm",
+            "type": "number"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dx",
+          "dy",
+          "size_mm",
+          "text"
+        ],
+        "title": "ComposedTextRun",
         "type": "object"
       },
       "ComposedThreadSchedule": {
@@ -3434,6 +3801,22 @@
       "ComposedView": {
         "description": "One placed view on the sheet \u2014 its edges, dimensions, caption (design \u00a74.2).\n\n``failed`` marks a view with no projection (an HLR failure or an absent\nresult): the serializer stamps a \"VIEW FAILED\" placeholder at ``anchor`` and\n``edges``/``dimensions`` are empty. ``anchor`` is the view-centre in SVG space\n(the placeholder + caption reference it); ``label``/``label_pos`` are the\nstamped caption (\"FRONT\") and its position.\n\n``error`` carries the TYPED per-view failure through composition (FINDINGS #15):\nthe :class:`~loft_wire.features.FeatureError` (code + human message) from the\nsource :class:`DrawingViewResult` \u2014 a ``view_projection_failed`` /\n``section_plane_not_principal`` / ``section_empty`` /\n``flat_pattern_not_sheet_metal`` / ``section_params_missing`` \u2014 so the sheet/print\ncan show WHY a view is empty instead of a bare \"VIEW FAILED\". Null on success and\non an ABSENT result (a requested view with no evaluation, ``failed`` set but no\ntyped reason to carry).",
         "properties": {
+          "aligned_axis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "x",
+                  "y"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet axis on which the view is held in line with the view it projects from; null = it can be moved freely",
+            "title": "Aligned Axis"
+          },
           "anchor": {
             "$ref": "#/components/schemas/ComposedPoint",
             "description": "View-centre in SVG space"
@@ -3549,6 +3932,18 @@
             "title": "Projection",
             "type": "string"
           },
+          "scale_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The view's scale ('1:2') when it is not the sheet's; it is printed in the caption",
+            "title": "Scale Label"
+          },
           "section_lines": {
             "description": "Cutting lines of the sheet's sections drawn on this view",
             "items": {
@@ -3556,6 +3951,19 @@
             },
             "title": "Section Lines",
             "type": "array"
+          },
+          "view_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored view's id; several sections share one projection, and this tells them apart. Null: the projection alone names the view.",
+            "title": "View Id"
           }
         },
         "required": [
@@ -5148,6 +5556,79 @@
         "title": "DatumSketchLineRef",
         "type": "object"
       },
+      "DecimalPlaceRow": {
+        "description": "``.XX \u00b1.01``: the tolerance of sizes printed with ``places`` decimals.",
+        "properties": {
+          "places": {
+            "description": "Decimal places printed",
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Places",
+            "type": "integer"
+          },
+          "plus_minus": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Plus Minus",
+            "type": "number"
+          }
+        },
+        "required": [
+          "places",
+          "plus_minus"
+        ],
+        "title": "DecimalPlaceRow",
+        "type": "object"
+      },
+      "DecimalPlaceTolerance": {
+        "description": "Tolerances by decimal places, as inch drawings state them (ASME Y14.5).",
+        "properties": {
+          "angle_deg": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "\u00b1 on angles (degrees), or none stated",
+            "title": "Angle Deg"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DecimalPlaceRow"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Rows",
+            "type": "array"
+          },
+          "type": {
+            "const": "decimal_places",
+            "default": "decimal_places",
+            "title": "Type",
+            "type": "string"
+          },
+          "unit": {
+            "default": "in",
+            "description": "Unit of the \u00b1 values",
+            "enum": [
+              "mm",
+              "in"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "title": "DecimalPlaceTolerance",
+        "type": "object"
+      },
       "DependencyConflictEnvelope": {
         "description": "A dependency 409 as it appears on the wire (the standard envelope).\n\nDeclared as the documented 409 model of the delete routes so it reaches\n``packages/contracts`` and therefore the generated TS client \u2014 the register\nthen reads ``details.dependents`` as a TYPE rather than narrowing an\n``unknown``.",
         "properties": {
@@ -5196,6 +5677,48 @@
           "details"
         ],
         "title": "DependencyConflictError",
+        "type": "object"
+      },
+      "DeviationTolerance": {
+        "description": "``40 +0.1/-0.05``: two signed deviations.",
+        "properties": {
+          "lower": {
+            "description": "Lower deviation from the size (signed)",
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "title": "Lower",
+            "type": "number"
+          },
+          "type": {
+            "const": "deviation",
+            "default": "deviation",
+            "title": "Type",
+            "type": "string"
+          },
+          "unit": {
+            "default": "mm",
+            "description": "The unit the numbers were typed in ('deg' on an angle)",
+            "enum": [
+              "mm",
+              "in",
+              "deg"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "upper": {
+            "description": "Upper deviation from the size (signed)",
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "title": "Upper",
+            "type": "number"
+          }
+        },
+        "required": [
+          "upper",
+          "lower"
+        ],
+        "title": "DeviationTolerance",
         "type": "object"
       },
       "DiameterConstraint": {
@@ -5294,6 +5817,74 @@
             ],
             "description": "Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.",
             "title": "Precision"
+          },
+          "prefix": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text before the value ('2X')",
+            "title": "Prefix"
+          },
+          "suffix": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text after the value ('TYP')",
+            "title": "Suffix"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "basic": "#/components/schemas/BasicTolerance",
+                    "deviation": "#/components/schemas/DeviationTolerance",
+                    "fit": "#/components/schemas/FitTolerance",
+                    "limits": "#/components/schemas/LimitsTolerance",
+                    "reference": "#/components/schemas/ReferenceTolerance",
+                    "symmetric": "#/components/schemas/SymmetricTolerance"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SymmetricTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviationTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LimitsTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BasicTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReferenceTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FitTolerance"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.",
+            "title": "Tolerance"
           },
           "type": {
             "const": "diameter",
@@ -5448,6 +6039,28 @@
             "title": "Offset Mm",
             "type": "number"
           },
+          "text_home": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where `text_pos` would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back."
+          },
+          "text_offset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the text sits from what it measures: millimetres of paper (x right, y down) from the circle's centre, from an angle's corner, or from where a linear value sits by itself. It follows the view when the view moves or changes scale, and wins over `text_pos`, which is a fixed point of the sheet."
+          },
           "text_pos": {
             "anyOf": [
               {
@@ -5575,6 +6188,74 @@
           "dimension"
         ],
         "title": "DimensionResponse",
+        "type": "object"
+      },
+      "DimensionTextEdit": {
+        "description": "Attach a dimension's hand-placed text to what it measures.",
+        "properties": {
+          "dimension_id": {
+            "format": "uuid",
+            "title": "Dimension Id",
+            "type": "string"
+          },
+          "text_offset": {
+            "$ref": "#/components/schemas/SheetPoint",
+            "description": "`DimensionPlacement.text_offset`; replaces its `text_pos`"
+          }
+        },
+        "required": [
+          "dimension_id",
+          "text_offset"
+        ],
+        "title": "DimensionTextEdit",
+        "type": "object"
+      },
+      "DimensionUpdate": {
+        "description": "Replace a dimension's definition: the whole of it, so that sending back the\none it replaced undoes the edit. Its type and view stay as they are.",
+        "properties": {
+          "dimension": {
+            "description": "The dimension (discriminated on `type`)",
+            "discriminator": {
+              "mapping": {
+                "angular": "#/components/schemas/AngularDimensionParams",
+                "diameter": "#/components/schemas/DiameterDimensionParams",
+                "hole_callout": "#/components/schemas/HoleCalloutDimensionParams",
+                "linear": "#/components/schemas/LinearDimensionParams",
+                "radius": "#/components/schemas/RadiusDimensionParams"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LinearDimensionParams"
+              },
+              {
+                "$ref": "#/components/schemas/DiameterDimensionParams"
+              },
+              {
+                "$ref": "#/components/schemas/RadiusDimensionParams"
+              },
+              {
+                "$ref": "#/components/schemas/AngularDimensionParams"
+              },
+              {
+                "$ref": "#/components/schemas/HoleCalloutDimensionParams"
+              }
+            ],
+            "title": "Dimension"
+          },
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a72.1)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version",
+          "dimension"
+        ],
+        "title": "DimensionUpdate",
         "type": "object"
       },
       "DistanceConstraint": {
@@ -6151,6 +6832,19 @@
             ],
             "title": "View",
             "type": "string"
+          },
+          "view_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored view's id; several sections share one projection, and this tells them apart. Null: the projection alone names the view.",
+            "title": "View Id"
           }
         },
         "required": [
@@ -6418,6 +7112,19 @@
             ],
             "title": "View",
             "type": "string"
+          },
+          "view_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stored view's id; several sections share one projection, and this tells them apart. Null: the projection alone names the view.",
+            "title": "View Id"
           }
         },
         "required": [
@@ -7206,13 +7913,24 @@
             "title": "Part Id",
             "type": "string"
           },
+          "part_materials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaterialAssignment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the drawn part's bodies are made of; geometry returns the material's name and the measured mass. Null = not asked for."
+          },
           "scale": {
             "$ref": "#/components/schemas/ViewScale",
             "default": {
               "denominator": 1,
               "numerator": 1
             },
-            "description": "Drawing scale (rational; 1:1 default) applied to every view"
+            "description": "Drawing scale of every view that has none in `view_scales`"
           },
           "section_params": {
             "additionalProperties": {
@@ -7226,6 +7944,24 @@
             "description": "Echoed back; cache/correlation key",
             "title": "Tree Version",
             "type": "integer"
+          },
+          "view_ids": {
+            "description": "The stored ids of `views`, in the same order; each result echoes its own as `view_id`. Empty: the projection alone names a view.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 32,
+            "title": "View Ids",
+            "type": "array"
+          },
+          "view_scales": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ViewScale"
+            },
+            "description": "The scale of each view that has its own, keyed by its index in `views`; every other view is drawn at `scale`.",
+            "title": "View Scales",
+            "type": "object"
           },
           "views": {
             "description": "The views to project, in request order; bounded by MAX_DRAWING_VIEWS (work bound, audit G2 \u2014 HLR runs per view).",
@@ -7270,6 +8006,30 @@
             },
             "title": "Dimensions",
             "type": "array"
+          },
+          "mass_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Measured mass (g); null when a body has no material",
+            "title": "Mass G"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Name of the part's material ('Steel / Brass' when its bodies differ); null when none is assigned",
+            "title": "Material"
           },
           "part_error": {
             "anyOf": [
@@ -10073,6 +10833,89 @@
         "title": "FilletParamsV1",
         "type": "object"
       },
+      "FitTolerance": {
+        "description": "``\u00d810 H7``: an ISO 286 class, alone or with its deviations or limits.",
+        "properties": {
+          "fit": {
+            "description": "Tolerance class: capital for a hole ('H7')",
+            "enum": [
+              "D9",
+              "D10",
+              "E8",
+              "E9",
+              "F7",
+              "F8",
+              "G6",
+              "G7",
+              "H6",
+              "H7",
+              "H8",
+              "H9",
+              "H10",
+              "H11",
+              "JS6",
+              "K6",
+              "K7",
+              "M7",
+              "N7",
+              "N9",
+              "P7",
+              "P9",
+              "R7",
+              "S7",
+              "c11",
+              "d9",
+              "d10",
+              "e8",
+              "f6",
+              "f7",
+              "g5",
+              "g6",
+              "h5",
+              "h6",
+              "h7",
+              "h8",
+              "h9",
+              "h10",
+              "h11",
+              "js6",
+              "k5",
+              "k6",
+              "m5",
+              "m6",
+              "n6",
+              "p6",
+              "r6",
+              "s6",
+              "u6"
+            ],
+            "title": "Fit",
+            "type": "string"
+          },
+          "show": {
+            "default": "class",
+            "description": "Print the class alone ('\u00d810 H7'), with its deviations ('\u00d810 H7 (+0.015/0)') or with its limits ('\u00d810 H7 (10.015/10)')",
+            "enum": [
+              "class",
+              "deviations",
+              "limits"
+            ],
+            "title": "Show",
+            "type": "string"
+          },
+          "type": {
+            "const": "fit",
+            "default": "fit",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fit"
+        ],
+        "title": "FitTolerance",
+        "type": "object"
+      },
       "FixedConstraint": {
         "description": "Anchor a named point at its current (input) coordinates.\n\nEvery fully-constrained sketch needs an anchor \u2014 without one, a rigid\nsolution still floats with two translational degrees of freedom.",
         "properties": {
@@ -10767,6 +11610,74 @@
             ],
             "description": "Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.",
             "title": "Precision"
+          },
+          "prefix": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text before the value ('2X')",
+            "title": "Prefix"
+          },
+          "suffix": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text after the value ('TYP')",
+            "title": "Suffix"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "basic": "#/components/schemas/BasicTolerance",
+                    "deviation": "#/components/schemas/DeviationTolerance",
+                    "fit": "#/components/schemas/FitTolerance",
+                    "limits": "#/components/schemas/LimitsTolerance",
+                    "reference": "#/components/schemas/ReferenceTolerance",
+                    "symmetric": "#/components/schemas/SymmetricTolerance"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SymmetricTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviationTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LimitsTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BasicTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReferenceTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FitTolerance"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.",
+            "title": "Tolerance"
           },
           "type": {
             "const": "hole_callout",
@@ -11995,6 +12906,50 @@
         "title": "InterferenceResult",
         "type": "object"
       },
+      "Iso2768Tolerance": {
+        "description": "``ISO 2768-mK``: the general tolerance classes of ISO 2768-1 and -2.",
+        "properties": {
+          "geometric": {
+            "anyOf": [
+              {
+                "enum": [
+                  "H",
+                  "K",
+                  "L"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 2768-2 geometrical class, or none",
+            "title": "Geometric"
+          },
+          "linear": {
+            "description": "ISO 2768-1 class: fine, medium, coarse, very coarse",
+            "enum": [
+              "f",
+              "m",
+              "c",
+              "v"
+            ],
+            "title": "Linear",
+            "type": "string"
+          },
+          "type": {
+            "const": "iso2768",
+            "default": "iso2768",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "linear"
+        ],
+        "title": "Iso2768Tolerance",
+        "type": "object"
+      },
       "IsoMetricThread": {
         "description": "An ISO 261 metric thread callout on a hole (``standard: \"iso_metric\"``).\n\nThe COSMETIC thread representation: the kernel cuts the tap-drill bore only\n(``diameter_mm``) and carries this designation as metadata for drawing/BOM/\nexport callouts \u2014 it does NOT model helical geometry (decision + rationale +\nthe upgrade path in ``geometry.kernel.threads``). ``standard`` is required so\na future thread standard (UNC/UNF, NPT) joins as a discriminated union member\nwithout a ``param_version`` bump.\n\nThe pair (``nominal_diameter_mm``, ``pitch_mm``) must be a real ISO 261\ncombination \u2014 M10 x 1.5 (coarse) or M10 x 1.25/1/0.75 (fine), say \u2014 and the\nhole's ``diameter_mm`` must be a hole the tap can actually cut, i.e. within\n``[D - 1.0825*P, D)``. The ISO recommended tap drill is ``D - P`` (5.0 mm for\nM6 x 1, 8.5 mm for M10 x 1.5 \u2014 the published tables' values). Violations are\nthe typed rebuild errors ``hole_thread_unsupported`` / ``hole_thread_mismatch``\n\u2014 never a silent fallback to an untapped hole.",
         "properties": {
@@ -12432,6 +13387,48 @@
         "title": "LengthInput",
         "type": "object"
       },
+      "LimitsTolerance": {
+        "description": "``40.1/39.95``: the largest and smallest size, from two signed deviations.\n\nThe deviations are stored, not the sizes, so the limits follow the model.",
+        "properties": {
+          "lower": {
+            "description": "Lower deviation from the size (signed)",
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "title": "Lower",
+            "type": "number"
+          },
+          "type": {
+            "const": "limits",
+            "default": "limits",
+            "title": "Type",
+            "type": "string"
+          },
+          "unit": {
+            "default": "mm",
+            "description": "The unit the numbers were typed in ('deg' on an angle)",
+            "enum": [
+              "mm",
+              "in",
+              "deg"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "upper": {
+            "description": "Upper deviation from the size (signed)",
+            "maximum": 10000.0,
+            "minimum": -10000.0,
+            "title": "Upper",
+            "type": "number"
+          }
+        },
+        "required": [
+          "upper",
+          "lower"
+        ],
+        "title": "LimitsTolerance",
+        "type": "object"
+      },
       "LinearComponentPattern": {
         "description": "``count`` copies, ``spacing_mm`` apart along ``direction``.",
         "properties": {
@@ -12584,6 +13581,74 @@
             ],
             "description": "Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.",
             "title": "Precision"
+          },
+          "prefix": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text before the value ('2X')",
+            "title": "Prefix"
+          },
+          "suffix": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text after the value ('TYP')",
+            "title": "Suffix"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "basic": "#/components/schemas/BasicTolerance",
+                    "deviation": "#/components/schemas/DeviationTolerance",
+                    "fit": "#/components/schemas/FitTolerance",
+                    "limits": "#/components/schemas/LimitsTolerance",
+                    "reference": "#/components/schemas/ReferenceTolerance",
+                    "symmetric": "#/components/schemas/SymmetricTolerance"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SymmetricTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviationTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LimitsTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BasicTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReferenceTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FitTolerance"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.",
+            "title": "Tolerance"
           },
           "type": {
             "const": "linear",
@@ -14745,6 +15810,17 @@
       "NoteAnnotationParams": {
         "description": "A free text note placed on the sheet (design \u00a72.2 v1 minimal).\n\nv1 ships the ``note`` kind only (text + sheet position); a ``leader`` (a note\nwith a pointer) joins additively later \u2014 hence :data:`Annotation` is a plain\nalias today (pydantic forbids a single-member discriminated union), promoted\nto a ``type``-discriminated union when the second kind lands.",
         "properties": {
+          "home": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the note would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back."
+          },
           "position": {
             "$ref": "#/components/schemas/SheetPoint",
             "description": "Anchor position on the sheet (mm)"
@@ -18098,6 +19174,74 @@
             "description": "Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.",
             "title": "Precision"
           },
+          "prefix": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text before the value ('2X')",
+            "title": "Prefix"
+          },
+          "suffix": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text after the value ('TYP')",
+            "title": "Suffix"
+          },
+          "tolerance": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "basic": "#/components/schemas/BasicTolerance",
+                    "deviation": "#/components/schemas/DeviationTolerance",
+                    "fit": "#/components/schemas/FitTolerance",
+                    "limits": "#/components/schemas/LimitsTolerance",
+                    "reference": "#/components/schemas/ReferenceTolerance",
+                    "symmetric": "#/components/schemas/SymmetricTolerance"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SymmetricTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeviationTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LimitsTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BasicTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ReferenceTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FitTolerance"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.",
+            "title": "Tolerance"
+          },
           "type": {
             "const": "radius",
             "default": "radius",
@@ -18139,6 +19283,19 @@
         "title": "RebarRun",
         "type": "object"
       },
+      "ReferenceTolerance": {
+        "description": "A reference dimension: the value in brackets, for information only.",
+        "properties": {
+          "type": {
+            "const": "reference",
+            "default": "reference",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "title": "ReferenceTolerance",
+        "type": "object"
+      },
       "RegisterRequest": {
         "description": "Create an account. Policy: 8-256 chars, enforced in the route.",
         "properties": {
@@ -18161,6 +19318,43 @@
           "password"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "Revision": {
+        "description": "One row of the revision table, in the user's words.",
+        "properties": {
+          "by": {
+            "default": "",
+            "description": "Who approved it",
+            "maxLength": 40,
+            "title": "By",
+            "type": "string"
+          },
+          "date": {
+            "default": "",
+            "description": "Free-text date",
+            "maxLength": 20,
+            "title": "Date",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "description": "What changed",
+            "maxLength": 200,
+            "title": "Description",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Revision ('A', '02')",
+            "maxLength": 10,
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "Revision",
         "type": "object"
       },
       "RevolveFeature": {
@@ -19161,11 +20355,57 @@
       "SheetCreate": {
         "description": "Add a sheet to a drawing (append at the tip; design \u00a72.2).",
         "properties": {
+          "dimension_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mm",
+                  "in"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit dimensions print in; null = millimetres",
+            "title": "Dimension Unit"
+          },
           "expected_version": {
             "description": "Optimistic-concurrency guard (design \u00a72.1)",
             "minimum": 0.0,
             "title": "Expected Version",
             "type": "integer"
+          },
+          "general_tolerance": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "decimal_places": "#/components/schemas/DecimalPlaceTolerance",
+                    "iso2768": "#/components/schemas/Iso2768Tolerance",
+                    "text": "#/components/schemas/TextTolerance"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Iso2768Tolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DecimalPlaceTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TextTolerance"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tolerance of every dimension that carries none, printed in the title block; null = the sheet states none",
+            "title": "General Tolerance"
           },
           "name": {
             "description": "Sheet name (\"Sheet 1\")",
@@ -19193,6 +20433,26 @@
             ],
             "title": "Projection",
             "type": "string"
+          },
+          "revisions": {
+            "description": "Revision table rows, oldest first; empty = no table",
+            "items": {
+              "$ref": "#/components/schemas/Revision"
+            },
+            "maxItems": 50,
+            "title": "Revisions",
+            "type": "array"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewScale"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet's scale, printed in the title block; a view at another scale prints its own beside its name. Null (a sheet stored before it had one): the first view's."
           },
           "size": {
             "default": "A4",
@@ -19228,6 +20488,80 @@
           "name"
         ],
         "title": "SheetCreate",
+        "type": "object"
+      },
+      "SheetFitOption": {
+        "description": "A sheet setup on which nothing overlaps and nothing leaves the border.",
+        "properties": {
+          "relayout": {
+            "description": "True when the views only fit after Lay out places them again; false when they keep the places they have",
+            "title": "Relayout",
+            "type": "boolean"
+          },
+          "scale": {
+            "$ref": "#/components/schemas/ViewScale"
+          },
+          "size": {
+            "enum": [
+              "A4",
+              "A3",
+              "A2",
+              "A1",
+              "A0",
+              "ANSI_A",
+              "ANSI_B",
+              "ANSI_C",
+              "ANSI_D"
+            ],
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "size",
+          "scale",
+          "relayout"
+        ],
+        "title": "SheetFitOption",
+        "type": "object"
+      },
+      "SheetFitResult": {
+        "description": "The two ways to make a sheet's views fit; the user picks one.",
+        "properties": {
+          "by_scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetFitOption"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Largest standard scale on the sheet it has; null when none fits"
+          },
+          "by_size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetFitOption"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Smallest sheet at the scale it has; null when none is big enough"
+          },
+          "fits": {
+            "description": "True when the sheet as it is has no layout issue",
+            "title": "Fits",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fits",
+          "by_size",
+          "by_scale"
+        ],
+        "title": "SheetFitResult",
         "type": "object"
       },
       "SheetGood": {
@@ -19781,10 +21115,56 @@
             "title": "Created At",
             "type": "string"
           },
+          "dimension_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mm",
+                  "in"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit dimensions print in; null = millimetres",
+            "title": "Dimension Unit"
+          },
           "drawing_id": {
             "format": "uuid",
             "title": "Drawing Id",
             "type": "string"
+          },
+          "general_tolerance": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "decimal_places": "#/components/schemas/DecimalPlaceTolerance",
+                    "iso2768": "#/components/schemas/Iso2768Tolerance",
+                    "text": "#/components/schemas/TextTolerance"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Iso2768Tolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DecimalPlaceTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TextTolerance"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tolerance of every dimension that carries none, printed in the title block; null = the sheet states none",
+            "title": "General Tolerance"
           },
           "id": {
             "format": "uuid",
@@ -19825,6 +21205,26 @@
             ],
             "title": "Projection",
             "type": "string"
+          },
+          "revisions": {
+            "description": "Revision table rows, oldest first; empty = no table",
+            "items": {
+              "$ref": "#/components/schemas/Revision"
+            },
+            "maxItems": 50,
+            "title": "Revisions",
+            "type": "array"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewScale"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet's scale, printed in the title block; a view at another scale prints its own beside its name. Null (a sheet stored before it had one): the first view's."
           },
           "size": {
             "enum": [
@@ -19910,11 +21310,73 @@
       "SheetUpdate": {
         "description": "Update a sheet's header (design \u00a72.2). At least one field must be provided.",
         "properties": {
+          "dimension_texts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DimensionTextEdit"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hand-placed dimension texts to attach to their geometry, so they follow it",
+            "title": "Dimension Texts"
+          },
+          "dimension_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mm",
+                  "in"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The unit dimensions print in; omitted leaves it",
+            "title": "Dimension Unit"
+          },
           "expected_version": {
             "description": "Optimistic-concurrency guard (design \u00a72.1)",
             "minimum": 0.0,
             "title": "Expected Version",
             "type": "integer"
+          },
+          "general_tolerance": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "decimal_places": "#/components/schemas/DecimalPlaceTolerance",
+                    "iso2768": "#/components/schemas/Iso2768Tolerance",
+                    "text": "#/components/schemas/TextTolerance"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Iso2768Tolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DecimalPlaceTolerance"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TextTolerance"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replacement general tolerance; an explicit null removes it, omitted leaves it",
+            "title": "General Tolerance"
           },
           "name": {
             "anyOf": [
@@ -19976,6 +21438,33 @@
             ],
             "title": "Projection"
           },
+          "revisions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Revision"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replacement revision rows, all of them (empty removes the table; omitted leaves it)",
+            "title": "Revisions"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewScale"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sheet's scale. Every view drawn at the old one follows; a view with its own scale keeps it."
+          },
           "size": {
             "anyOf": [
               {
@@ -20008,6 +21497,22 @@
               }
             ],
             "description": "Replacement title block (None leaves it unchanged; clear via an empty TitleBlock)"
+          },
+          "views": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ViewEdit"
+                },
+                "maxItems": 32,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Views to move, re-scale, align or free in the same edit, applied after the sheet's own size and scale",
+            "title": "Views"
           }
         },
         "required": [
@@ -22895,6 +24400,40 @@
         "title": "SymmetricLinesConstraint",
         "type": "object"
       },
+      "SymmetricTolerance": {
+        "description": "``40 \u00b10.1``: the same deviation either way.",
+        "properties": {
+          "plus_minus": {
+            "description": "The \u00b1 value",
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000.0,
+            "title": "Plus Minus",
+            "type": "number"
+          },
+          "type": {
+            "const": "symmetric",
+            "default": "symmetric",
+            "title": "Type",
+            "type": "string"
+          },
+          "unit": {
+            "default": "mm",
+            "description": "The unit the numbers were typed in ('deg' on an angle)",
+            "enum": [
+              "mm",
+              "in",
+              "deg"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plus_minus"
+        ],
+        "title": "SymmetricTolerance",
+        "type": "object"
+      },
       "TangentConstraint": {
         "description": "Two curves touch with a common tangent at the contact point.\n\nRelates a line and an arc/circle, or two arcs/circles, by whole-entity id.\nA line-and-line pair is not tangency-capable and is rejected at solve time.\nOrder is immaterial (tangency is symmetric); the solver dispatches to the\nmatching planegcs variant from the resolved entity kinds.\n\n**Endpoint tangency** (``a_point`` and ``b_point`` both set): the named end\nof ``a`` and the named end of ``b`` are ONE point, and the two curves share\na tangent direction there \u2014 the join a sketch fillet leaves at each trimmed\nleg, and FreeCAD's endpoint-to-endpoint tangency (planegcs\n``angle_via_point``). It already includes the coincidence, so a separate\n``coincident`` between the same two points is redundant. Both curves must\nhave ends (a line or an arc), and not both lines. With neither set, it is\nthe whole-curve tangency above, unchanged: the contact point is free.",
         "properties": {
@@ -23012,6 +24551,28 @@
         "title": "TessellationMetadata",
         "type": "object"
       },
+      "TextTolerance": {
+        "description": "Any other general tolerance, in the user's own words.",
+        "properties": {
+          "text": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "text",
+            "default": "text",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "TextTolerance",
+        "type": "object"
+      },
       "ThreadCalloutRow": {
         "description": "One line of the thread schedule \u2014 a designation, its count, its tap drill.",
         "properties": {
@@ -23042,8 +24603,32 @@
         "type": "object"
       },
       "TitleBlock": {
-        "description": "Free-text title-block fields (design \u00a79 open-q 6 \u2014 v1 holds free text).\n\nEvery field is optional; a structured/field-mapped title block auto-filled\nfrom the referenced part is a fast-follow. The composed artifact stamps these\ngeometry-side (design \u00a74.2).",
+        "description": "The title-block fields, every one optional and in the user's words.\n\n``title``, ``author``, ``date`` and ``notes`` came first; a sheet with only\nthose prints the short title block it always printed. ``format`` \"full\", or any\nfield below it, prints the full one. There a null ``material``, ``mass`` or\n``revision`` is read from the part and the last revision row; text overrides it.",
         "properties": {
+          "approved_by": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "approved_date": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Date"
+          },
           "author": {
             "anyOf": [
               {
@@ -23056,6 +24641,42 @@
             ],
             "description": "Author / drafter",
             "title": "Author"
+          },
+          "checked_by": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked By"
+          },
+          "checked_date": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked Date"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
           },
           "date": {
             "anyOf": [
@@ -23070,6 +24691,69 @@
             "description": "Free-text date",
             "title": "Date"
           },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "finish": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finish"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "const": "full",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "'full' prints the full title block",
+            "title": "Format"
+          },
+          "mass": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null = the part's measured mass",
+            "title": "Mass"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null = the part's own material",
+            "title": "Material"
+          },
           "notes": {
             "anyOf": [
               {
@@ -23082,6 +24766,31 @@
             ],
             "description": "Free-text notes",
             "title": "Notes"
+          },
+          "part_number": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Number"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null = the last revision row's",
+            "title": "Revision"
           },
           "title": {
             "anyOf": [
@@ -23311,6 +25020,18 @@
       "ViewCreate": {
         "description": "Add a view referencing a part / assembly at a projection (design \u00a72.2).\n\n``ref_document_id`` is a cross-document reference, NOT an FK (design \u00a72.2,\nidentical to an assembly instance): documents enforces existence at write time\nand deleting the referenced document is a 409-with-dependents. v1 tracks the\nreferenced document's TIP (``ref_pinned_version`` present but NULL \u2014 design\n\u00a72.3, the schema is pin-ready). ``projection`` is the standard orthographic /\niso direction (all documents stores \u2014 mapping it to a 3D frame + HLR is\ngeometry's job). ``order_index`` is appended at the tip when omitted.",
         "properties": {
+          "aligned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True: the view stays in line with the view it projects from (top and right with front, a section with its cutting line) and moves only away from or towards it. False: the user broke the alignment. Null: placed before alignment existed, so it stays exactly where it was.",
+            "title": "Aligned"
+          },
           "auto_place": {
             "default": true,
             "description": "Placement mode (drawing-export.md \u00a74.2, mirrors :class:`SheetViewPlacement`): True (default) = the composer DERIVES the anchor (bounds-aware auto-layout), so `position` rides along for persistence but does not drive anchoring; False = the composer HONORS `position` verbatim (the drag-to-place seam). Additive \u2014 an omitted value keeps the auto-layout behaviour byte-identical.",
@@ -23397,6 +25118,65 @@
         "title": "ViewCreate",
         "type": "object"
       },
+      "ViewEdit": {
+        "description": "One view's part of a sheet edit; an omitted field is left as it is.",
+        "properties": {
+          "aligned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "False breaks the view's alignment, true restores it",
+            "title": "Aligned"
+          },
+          "auto_place": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Place"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViewScale"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The view's own scale"
+          },
+          "view_id": {
+            "format": "uuid",
+            "title": "View Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_id"
+        ],
+        "title": "ViewEdit",
+        "type": "object"
+      },
       "ViewMutationResponse": {
         "description": "Result of a single-view mutation: the view + the new version.",
         "properties": {
@@ -23418,6 +25198,18 @@
       "ViewResponse": {
         "description": "A view as stored (design \u00a72.2).",
         "properties": {
+          "aligned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True: the view stays in line with the view it projects from (top and right with front, a section with its cutting line) and moves only away from or towards it. False: the user broke the alignment. Null: placed before alignment existed, so it stays exactly where it was.",
+            "title": "Aligned"
+          },
           "auto_place": {
             "default": true,
             "description": "Placement mode (mirrors :class:`SheetViewPlacement`): True (default) = the composer auto-places (bounds-aware); False = a persisted drag-to-place position the composer honors verbatim. Survives reload \u2014 the compose/export path threads it into `SheetViewPlacement.auto_place`.",
@@ -23558,6 +25350,18 @@
       "ViewUpdate": {
         "description": "Re-frame / re-scale / re-place a view (design \u00a72.2).\n\nEvery field is optional; at least one must be provided. Re-pointing the\nreferenced document is NOT an update (it changes which body the view's\ndimensions resolve against) \u2014 that is a delete + recreate.",
         "properties": {
+          "aligned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "False breaks the view's alignment, true restores it",
+            "title": "Aligned"
+          },
           "auto_place": {
             "anyOf": [
               {
@@ -26074,6 +27878,73 @@
         "tags": [
           "drawings"
         ]
+      },
+      "patch": {
+        "description": "Replace a dimension's definition (its tolerance, places, text, placement).\n\nThe whole of it, so sending back the replaced one undoes the edit; its type\ncannot change (``dimension_type_change`` 422 from documents).",
+        "operationId": "update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dimension_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dimension Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DimensionUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DimensionMutationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Dimension",
+        "tags": [
+          "drawings"
+        ]
       }
     },
     "/api/v1/drawings/{drawing_id}/duplicate": {
@@ -26413,6 +28284,74 @@
           }
         ],
         "summary": "Compose Drawing Sheet",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
+    "/api/v1/drawings/{drawing_id}/sheet/fit": {
+      "post": {
+        "description": "The sheet size, and the standard scale, at which the sheet's views fit.\n\nChanges nothing: the user takes one of the two with a sheet update, or neither.",
+        "operationId": "fit_drawing_sheet_api_v1_drawings__drawing_id__sheet_fit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which sheet to fit; omit for the first (as `/sheet`)",
+            "in": "query",
+            "name": "sheet",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which sheet to fit; omit for the first (as `/sheet`)",
+              "title": "Sheet"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetFitResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fit Drawing Sheet",
         "tags": [
           "drawings"
         ]

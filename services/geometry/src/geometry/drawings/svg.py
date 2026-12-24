@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from loft_wire.drawing_house import ComposedMaterialsTable
+from loft_wire.drawing_release import ComposedSheetBlock
 from loft_wire.drawings import (
     DRAWING_KIND_CAPTION,
     ComposedBendTable,
@@ -20,6 +21,7 @@ from loft_wire.drawings import (
     ComposedCircleEdge,
     ComposedDimension,
     ComposedDimensionError,
+    ComposedDimLine,
     ComposedEdge,
     ComposedHatch,
     ComposedLineEdge,
@@ -32,6 +34,7 @@ from loft_wire.drawings import (
     ComposedView,
 )
 
+from geometry.drawings.dim_label import text_half_extent
 from geometry.drawings.dimensioning import (
     _DIM_ERROR_TEXT_MM,
 )
@@ -85,7 +88,9 @@ from geometry.drawings.sheet_style import (
     _table_cells,
     _tb_fields,
     _thread_row_cells,
+    has_full_title_block,
 )
+from geometry.drawings.sheet_text import plain_text
 
 # ---------------------------------------------------------------------------------
 # serialize_svg — deterministic, byte-stable SVG (dependency-free).
@@ -103,7 +108,8 @@ def _fmt(value: float) -> str:
 def _esc(text: str) -> str:
     """XML-escape text content / attribute values (&, <, >, ", ')."""
     return (
-        text.replace("&", "&amp;")
+        plain_text(text)
+        .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace('"', "&quot;")
@@ -220,6 +226,16 @@ def _emit_centre_marks(marks: Sequence[ComposedCentreMark], out: list[str]) -> N
     out.append("      </g>")
 
 
+def _emit_dimension_lines(lines: Sequence[ComposedDimLine], out: list[str]) -> None:
+    for line in lines:
+        weight = _EXT_W if line.role == "extension" else _DIM_W
+        out.append(
+            f'        <line x1="{_fmt(line.x1)}" y1="{_fmt(line.y1)}" '
+            f'x2="{_fmt(line.x2)}" y2="{_fmt(line.y2)}" stroke="{_DIM_INK}" '
+            f'stroke-width="{_fmt(weight)}" stroke-linecap="round"/>'
+        )
+
+
 def _emit_dimension(dim: ComposedDimension, out: list[str]) -> None:
     if isinstance(dim, ComposedDimensionError):
         out.append(
@@ -255,13 +271,7 @@ def _emit_dimension(dim: ComposedDimension, out: list[str]) -> None:
         f'data-dimension-type="{dim.dimension_type}" '
         f'data-dimension-value="{_esc(dim.text.value)}" data-foreshortened="{fs}">'
     )
-    for line in dim.lines:
-        weight = _EXT_W if line.role == "extension" else _DIM_W
-        out.append(
-            f'        <line x1="{_fmt(line.x1)}" y1="{_fmt(line.y1)}" '
-            f'x2="{_fmt(line.x2)}" y2="{_fmt(line.y2)}" stroke="{_DIM_INK}" '
-            f'stroke-width="{_fmt(weight)}" stroke-linecap="round"/>'
-        )
+    _emit_dimension_lines([ln for ln in dim.lines if ln.role != "box"], out)
     for arrow in dim.arrows:
         out.append(
             f'        <polygon points="{_points_attr(arrow.points)}" '
@@ -272,6 +282,9 @@ def _emit_dimension(dim: ComposedDimension, out: list[str]) -> None:
     tx = dim.text.x
     ty = dim.text.y
     fill = _DIM_FLAG if dim.foreshortened else _DIM_TEXT
+    if dim.text.runs:
+        half = text_half_extent(dim.text.value, dim.text.runs)
+        halo_w, halo_h = 2 * half.x, 2 * half.y
     out.append(
         f'        <g transform="rotate({_fmt(dim.text.angle)} {_fmt(tx)} {_fmt(ty)})">'
     )
@@ -280,6 +293,18 @@ def _emit_dimension(dim: ComposedDimension, out: list[str]) -> None:
         f'width="{_fmt(halo_w)}" height="{_fmt(halo_h)}" fill="{_PAPER}" '
         f'opacity="0.92"/>'
     )
+    for run in dim.text.runs:
+        out.append(
+            f'          <text x="{_fmt(tx + run.dx)}" y="{_fmt(ty + run.dy)}" '
+            f'text-anchor="middle" dominant-baseline="central" fill="{fill}" '
+            f'font-family="{_FONT}" font-size="{_fmt(run.size_mm)}">'
+            f"{_esc(run.text)}</text>"
+        )
+    if dim.text.runs:
+        out.append("        </g>")
+        _emit_dimension_lines([ln for ln in dim.lines if ln.role == "box"], out)
+        out.append("      </g>")
+        return
     out.append(
         f'          <text data-testid="drawing-dimension-value" x="{_fmt(tx)}" '
         f'y="{_fmt(ty)}" text-anchor="middle" dominant-baseline="central" '
@@ -287,6 +312,7 @@ def _emit_dimension(dim: ComposedDimension, out: list[str]) -> None:
         f'letter-spacing="0.1">{_esc(dim.text.value)}</text>'
     )
     out.append("        </g>")
+    _emit_dimension_lines([ln for ln in dim.lines if ln.role == "box"], out)
     out.append("      </g>")
 
 
@@ -407,6 +433,34 @@ def _emit_title_block(tb: ComposedTitleBlock, out: list[str]) -> None:
             f'      <text data-testid="title-block-{row.key}" '
             f'x="{_fmt(x + _TB_FIELD_VAL_DX)}" y="{_fmt(row_y)}" {field_val}>'
             f"{_esc(row.value)}</text>"
+        )
+    out.append("    </g>")
+
+
+def _emit_block(block: ComposedSheetBlock, out: list[str]) -> None:
+    """Draw a full title block or a revision table as it was laid out."""
+    out.append(f'    <g data-testid="drawing-{block.kind.replace("_", "-")}-full">')
+    out.append(
+        f'      <rect x="{_fmt(block.x)}" y="{_fmt(block.y)}" '
+        f'width="{_fmt(block.width)}" height="{_fmt(block.height)}" fill="{_PAPER}"/>'
+    )
+    for ln in block.lines:
+        weight = _BORDER_W if ln.role == "frame" else _HIDDEN_W
+        out.append(
+            f'      <line x1="{_fmt(ln.x1)}" y1="{_fmt(ln.y1)}" x2="{_fmt(ln.x2)}" '
+            f'y2="{_fmt(ln.y2)}" stroke="{_INK}" stroke-width="{_fmt(weight)}" '
+            f'stroke-linecap="round"/>'
+        )
+    for c in block.circles:
+        out.append(
+            f'      <circle cx="{_fmt(c.cx)}" cy="{_fmt(c.cy)}" r="{_fmt(c.r)}" '
+            f'fill="none" stroke="{_INK}" stroke-width="{_fmt(_HIDDEN_W)}"/>'
+        )
+    for t in block.texts:
+        fill = _LABEL if t.role == "caption" else _INK
+        out.append(
+            f'      <text x="{_fmt(t.x)}" y="{_fmt(t.y)}" fill="{fill}" '
+            f'font-family="{_FONT}" font-size="{_fmt(t.size_mm)}">{_esc(t.text)}</text>'
         )
     out.append("    </g>")
 
@@ -588,7 +642,10 @@ def serialize_svg(composed: ComposedSheet) -> str:
     )
     for view in composed.views:
         _emit_view(view, out)
-    _emit_title_block(composed.title_block, out)
+    if not has_full_title_block(composed):
+        _emit_title_block(composed.title_block, out)
+    for block in composed.blocks:
+        _emit_block(block, out)
     if composed.bend_table is not None:
         _emit_bend_table(composed.bend_table, out)
     if composed.thread_schedule is not None:

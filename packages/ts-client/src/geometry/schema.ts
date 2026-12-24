@@ -326,6 +326,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/drawing/compose/fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fit Sheet Route
+         * @description The sheet size, and the standard scale, at which this drawing's views fit.
+         *
+         *     Same request as ``/drawing/compose/sheet`` (``format`` is inert). Changes nothing:
+         *     the answer is an offer for the user to take or leave.
+         */
+        post: operations["fit_sheet_route_api_v1_drawing_compose_fit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/drawing/compose/sheet": {
         parameters: {
             query?: never;
@@ -1236,6 +1259,21 @@ export interface components {
              */
             precision?: number | "auto" | null;
             /**
+             * Prefix
+             * @description Text before the value ('2X')
+             */
+            prefix?: string | null;
+            /**
+             * Suffix
+             * @description Text after the value ('TYP')
+             */
+            suffix?: string | null;
+            /**
+             * Tolerance
+             * @description The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.
+             */
+            tolerance?: (components["schemas"]["SymmetricTolerance"] | components["schemas"]["DeviationTolerance"] | components["schemas"]["LimitsTolerance"] | components["schemas"]["BasicTolerance"] | components["schemas"]["ReferenceTolerance"] | components["schemas"]["FitTolerance"]) | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -1333,6 +1371,17 @@ export interface components {
              * @enum {string}
              */
             kind: "axis_parallel";
+        };
+        /**
+         * BasicTolerance
+         * @description A basic (theoretically exact) dimension: the value in a box.
+         */
+        BasicTolerance: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "basic";
         };
         /**
          * BendTableRow
@@ -2195,8 +2244,10 @@ export interface components {
              * @description The referenced part's identity (echoed)
              */
             part_id: string;
+            /** @description What the drawn part's bodies are made of; geometry returns the material's name and the measured mass. Null = not asked for. */
+            part_materials?: components["schemas"]["MaterialAssignment"] | null;
             /**
-             * @description Drawing scale (rational; 1:1 default) applied to every view
+             * @description Drawing scale of every view that has none in `view_scales`
              * @default {
              *       "denominator": 1,
              *       "numerator": 1
@@ -2215,6 +2266,18 @@ export interface components {
              * @description Echoed back; cache/correlation key
              */
             tree_version: number;
+            /**
+             * View Ids
+             * @description The stored ids of `views`, in the same order; each result echoes its own as `view_id`. Empty: the projection alone names a view.
+             */
+            view_ids?: string[];
+            /**
+             * View Scales
+             * @description The scale of each view that has its own, keyed by its index in `views`; every other view is drawn at `scale`.
+             */
+            view_scales?: {
+                [key: string]: components["schemas"]["ViewScale"];
+            };
             /**
              * Views
              * @description The views to project, in request order; bounded by MAX_DRAWING_VIEWS (work bound, audit G2 — HLR runs per view).
@@ -2273,6 +2336,87 @@ export interface components {
              * Y
              * @description Block top edge (mm, SVG space, y-down)
              */
+            y: number;
+        };
+        /**
+         * ComposedBlockCell
+         * @description One cell's box, so the sheet on screen can be edited where it is clicked.
+         */
+        ComposedBlockCell: {
+            /**
+             * Derived
+             * @description True when the value was read from the part or the sheet, not typed by the user
+             * @default false
+             */
+            derived: boolean;
+            /** Height */
+            height: number;
+            /**
+             * Key
+             * @description What the cell shows: a TitleBlock field ('part_number'), 'general_tolerance', 'scale', 'size', 'sheet', 'projection', or 'revision:<row>:<field>'
+             */
+            key: string;
+            /**
+             * Value
+             * @description The whole value, before wrapping
+             */
+            value: string;
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * ComposedBlockCircle
+         * @description A circle of the projection symbol, sheet mm.
+         */
+        ComposedBlockCircle: {
+            /** Cx */
+            cx: number;
+            /** Cy */
+            cy: number;
+            /** R */
+            r: number;
+        };
+        /**
+         * ComposedBlockLine
+         * @description A rule of a block, sheet mm.
+         */
+        ComposedBlockLine: {
+            /**
+             * Role
+             * @description Outer frame, or inner rule
+             * @enum {string}
+             */
+            role: "frame" | "rule";
+            /** X1 */
+            x1: number;
+            /** X2 */
+            x2: number;
+            /** Y1 */
+            y1: number;
+            /** Y2 */
+            y2: number;
+        };
+        /**
+         * ComposedBlockText
+         * @description One line of a block's text: left end of its baseline, sheet mm.
+         */
+        ComposedBlockText: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "caption" | "value";
+            /** Size Mm */
+            size_mm: number;
+            /** Text */
+            text: string;
+            /** X */
+            x: number;
+            /** Y */
             y: number;
         };
         /**
@@ -2368,10 +2512,10 @@ export interface components {
         ComposedDimLine: {
             /**
              * Role
-             * @description `extension` = thin witness line; `dimension` = arrowed measure
+             * @description `extension` = thin witness line; `dimension` = arrowed measure; `box` = the frame round a basic size, drawn over the paper behind its text
              * @enum {string}
              */
-            role: "extension" | "dimension";
+            role: "extension" | "dimension" | "box";
             /** X1 */
             x1: number;
             /** X2 */
@@ -2391,6 +2535,16 @@ export interface components {
              * @description Upright text angle (degrees)
              */
             angle: number;
+            /**
+             * Raised Places
+             * @description The decimals the size is printed with, when its tolerance needs more than the dimension's chosen precision (40.05 ±0.05 at 1 place)
+             */
+            raised_places?: number | null;
+            /**
+             * Runs
+             * @description The label's pieces when it is not one line of text (stacked deviations or limits): draw these instead of `value`, which stays the plain reading ('40 +0.1/-0.05')
+             */
+            runs?: components["schemas"]["ComposedTextRun"][];
             /**
              * Value
              * @description Stamped label ('Ø10.000' / '~40.000' / '90.0°')
@@ -2543,7 +2697,7 @@ export interface components {
             severity: "error" | "warning";
             /**
              * Views
-             * @description The two colliding/crowded projections in canonical order, or the one view whose ink leaves the drafting border (off_sheet)
+             * @description The two colliding/crowded projections in canonical order, or the one view (or the view of the one dimension or section mark) that is off the border or on the title block; empty for a note
              */
             views: ("front" | "top" | "right" | "iso" | "flat_pattern" | "section" | "plan" | "elevation_front" | "elevation_back" | "elevation_left" | "elevation_right" | "materials")[];
         };
@@ -2664,6 +2818,8 @@ export interface components {
             lines: components["schemas"]["ComposedDimLine"][];
             /** @description The stamped value */
             text: components["schemas"]["ComposedDimText"];
+            /** @description The point `DimensionPlacement.text_offset` is measured from; null for a linear dimension whose text sits on its line */
+            text_anchor?: components["schemas"]["ComposedPoint"] | null;
         };
         /**
          * ComposedNote
@@ -2793,6 +2949,11 @@ export interface components {
             /** @description A flat-pattern sheet's placed bend-table block (rows + anchor rect, sheet-metal.md §7); null for every standard (HLR) sheet — additive, so a standard sheet composes byte-identically. */
             bend_table?: components["schemas"]["ComposedBendTable"] | null;
             /**
+             * Blocks
+             * @description Placed full title block and revision table. When a `title_block` block is here it is drawn instead of the short `title_block`.
+             */
+            blocks?: components["schemas"]["ComposedSheetBlock"][];
+            /**
              * Height Mm
              * @description Sheet height (mm) — the SVG viewBox height
              */
@@ -2840,6 +3001,34 @@ export interface components {
             width_mm: number;
         };
         /**
+         * ComposedSheetBlock
+         * @description A placed title block or revision table: every renderer draws these lines,
+         *     circles and texts as they are, so the screen, SVG, PDF and DXF cannot differ.
+         */
+        ComposedSheetBlock: {
+            /** Cells */
+            cells: components["schemas"]["ComposedBlockCell"][];
+            /** Circles */
+            circles?: components["schemas"]["ComposedBlockCircle"][];
+            /** Height */
+            height: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "title_block" | "revision_table";
+            /** Lines */
+            lines: components["schemas"]["ComposedBlockLine"][];
+            /** Texts */
+            texts: components["schemas"]["ComposedBlockText"][];
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
          * ComposedTableBlock
          * @description One column-flow block of the materials table: its frame and rows.
          */
@@ -2880,6 +3069,24 @@ export interface components {
              * @description Text baseline (mm, SVG space)
              */
             y: number;
+        };
+        /**
+         * ComposedTextRun
+         * @description One piece of a dimension's text, centred on (dx, dy) from the text's centre
+         *     before the text is turned by its angle (dx along it, dy down).
+         */
+        ComposedTextRun: {
+            /** Dx */
+            dx: number;
+            /** Dy */
+            dy: number;
+            /**
+             * Size Mm
+             * @description Text height (mm)
+             */
+            size_mm: number;
+            /** Text */
+            text: string;
         };
         /**
          * ComposedThreadSchedule
@@ -3008,6 +3215,11 @@ export interface components {
          *     typed reason to carry).
          */
         ComposedView: {
+            /**
+             * Aligned Axis
+             * @description The sheet axis on which the view is held in line with the view it projects from; null = it can be moved freely
+             */
+            aligned_axis?: ("x" | "y") | null;
             /** @description View-centre in SVG space */
             anchor: components["schemas"]["ComposedPoint"];
             /**
@@ -3048,10 +3260,20 @@ export interface components {
              */
             projection: "front" | "top" | "right" | "iso" | "flat_pattern" | "section" | "plan" | "elevation_front" | "elevation_back" | "elevation_left" | "elevation_right" | "materials";
             /**
+             * Scale Label
+             * @description The view's scale ('1:2') when it is not the sheet's; it is printed in the caption
+             */
+            scale_label?: string | null;
+            /**
              * Section Lines
              * @description Cutting lines of the sheet's sections drawn on this view
              */
             section_lines?: components["schemas"]["ComposedSectionLine"][];
+            /**
+             * View Id
+             * @description The stored view's id; several sections share one projection, and this tells them apart. Null: the projection alone names the view.
+             */
+            view_id?: string | null;
         };
         /**
          * ConcentricConstraint
@@ -3579,6 +3801,72 @@ export interface components {
             sketch: components["schemas"]["FeatureRef"];
         };
         /**
+         * DecimalPlaceRow
+         * @description ``.XX ±.01``: the tolerance of sizes printed with ``places`` decimals.
+         */
+        DecimalPlaceRow: {
+            /**
+             * Places
+             * @description Decimal places printed
+             */
+            places: number;
+            /** Plus Minus */
+            plus_minus: number;
+        };
+        /**
+         * DecimalPlaceTolerance
+         * @description Tolerances by decimal places, as inch drawings state them (ASME Y14.5).
+         */
+        DecimalPlaceTolerance: {
+            /**
+             * Angle Deg
+             * @description ± on angles (degrees), or none stated
+             */
+            angle_deg?: number | null;
+            /** Rows */
+            rows: components["schemas"]["DecimalPlaceRow"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "decimal_places";
+            /**
+             * Unit
+             * @description Unit of the ± values
+             * @default in
+             * @enum {string}
+             */
+            unit: "mm" | "in";
+        };
+        /**
+         * DeviationTolerance
+         * @description ``40 +0.1/-0.05``: two signed deviations.
+         */
+        DeviationTolerance: {
+            /**
+             * Lower
+             * @description Lower deviation from the size (signed)
+             */
+            lower: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "deviation";
+            /**
+             * Unit
+             * @description The unit the numbers were typed in ('deg' on an angle)
+             * @default mm
+             * @enum {string}
+             */
+            unit: "mm" | "in" | "deg";
+            /**
+             * Upper
+             * @description Upper deviation from the size (signed)
+             */
+            upper: number;
+        };
+        /**
          * DiameterConstraint
          * @description Dimension: the DIAMETER of a circle or arc (mm).
          *
@@ -3645,6 +3933,21 @@ export interface components {
              * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
             precision?: number | "auto" | null;
+            /**
+             * Prefix
+             * @description Text before the value ('2X')
+             */
+            prefix?: string | null;
+            /**
+             * Suffix
+             * @description Text after the value ('TYP')
+             */
+            suffix?: string | null;
+            /**
+             * Tolerance
+             * @description The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.
+             */
+            tolerance?: (components["schemas"]["SymmetricTolerance"] | components["schemas"]["DeviationTolerance"] | components["schemas"]["LimitsTolerance"] | components["schemas"]["BasicTolerance"] | components["schemas"]["ReferenceTolerance"] | components["schemas"]["FitTolerance"]) | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -3718,6 +4021,10 @@ export interface components {
              * @default 0
              */
             offset_mm: number;
+            /** @description Where `text_pos` would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back. */
+            text_home?: components["schemas"]["SheetPoint"] | null;
+            /** @description Where the text sits from what it measures: millimetres of paper (x right, y down) from the circle's centre, from an angle's corner, or from where a linear value sits by itself. It follows the view when the view moves or changes scale, and wins over `text_pos`, which is a fixed point of the sheet. */
+            text_offset?: components["schemas"]["SheetPoint"] | null;
             /** @description Optional text-position override (sheet mm) */
             text_pos?: components["schemas"]["SheetPoint"] | null;
         };
@@ -3984,6 +4291,11 @@ export interface components {
              * @enum {string}
              */
             view: "front" | "top" | "right" | "iso" | "flat_pattern" | "section" | "plan" | "elevation_front" | "elevation_back" | "elevation_left" | "elevation_right" | "materials";
+            /**
+             * View Id
+             * @description The stored view's id; several sections share one projection, and this tells them apart. Null: the projection alone names the view.
+             */
+            view_id?: string | null;
         };
         /**
          * DrawingMember
@@ -4072,6 +4384,11 @@ export interface components {
              * @enum {string}
              */
             view: "front" | "top" | "right" | "iso" | "flat_pattern" | "section" | "plan" | "elevation_front" | "elevation_back" | "elevation_left" | "elevation_right" | "materials";
+            /**
+             * View Id
+             * @description The stored view's id; several sections share one projection, and this tells them apart. Null: the projection alone names the view.
+             */
+            view_id?: string | null;
         };
         /**
          * EdgeAxisRef
@@ -4462,13 +4779,20 @@ export interface components {
             /** @description The assembly graph to project (reused VERBATIM — instances + mates + version); geometry solves it with the SAME solve_assembly the evaluate/interference/export routes use */
             assembly: components["schemas"]["EvaluateAssemblyRequest"];
             /**
-             * @description Drawing scale (rational; 1:1 default) applied to every view
+             * @description Drawing scale of every view that has none in `view_scales`
              * @default {
              *       "denominator": 1,
              *       "numerator": 1
              *     }
              */
             scale: components["schemas"]["ViewScale"];
+            /**
+             * View Scales
+             * @description The scale of each view that has its own, keyed by its index in `views`; every other view is drawn at `scale`.
+             */
+            view_scales?: {
+                [key: string]: components["schemas"]["ViewScale"];
+            };
             /**
              * Views
              * @description The standard views to project (subset of front/top/right/iso); processed and returned in request order, bounded by MAX_DRAWING_VIEWS (work bound, audit G2). `flat_pattern` / `section` are part-body view kinds — a typed per-view error for an assembly (§7)
@@ -4689,8 +5013,10 @@ export interface components {
              * @description The referenced part's identity (echoed)
              */
             part_id: string;
+            /** @description What the drawn part's bodies are made of; geometry returns the material's name and the measured mass. Null = not asked for. */
+            part_materials?: components["schemas"]["MaterialAssignment"] | null;
             /**
-             * @description Drawing scale (rational; 1:1 default) applied to every view
+             * @description Drawing scale of every view that has none in `view_scales`
              * @default {
              *       "denominator": 1,
              *       "numerator": 1
@@ -4709,6 +5035,18 @@ export interface components {
              * @description Echoed back; cache/correlation key
              */
             tree_version: number;
+            /**
+             * View Ids
+             * @description The stored ids of `views`, in the same order; each result echoes its own as `view_id`. Empty: the projection alone names a view.
+             */
+            view_ids?: string[];
+            /**
+             * View Scales
+             * @description The scale of each view that has its own, keyed by its index in `views`; every other view is drawn at `scale`.
+             */
+            view_scales?: {
+                [key: string]: components["schemas"]["ViewScale"];
+            };
             /**
              * Views
              * @description The views to project, in request order; bounded by MAX_DRAWING_VIEWS (work bound, audit G2 — HLR runs per view).
@@ -4735,6 +5073,16 @@ export interface components {
              * @description One measured result per requested dimension, in request order (design §3/§5). Empty when no dimensions were requested or when `part_error` is set (no body to measure against).
              */
             dimensions?: components["schemas"]["MeasuredDimensionResult"][];
+            /**
+             * Mass G
+             * @description Measured mass (g); null when a body has no material
+             */
+            mass_g?: number | null;
+            /**
+             * Material
+             * @description Name of the part's material ('Steel / Brass' when its bodies differ); null when none is assigned
+             */
+            material?: string | null;
             /** @description Set when the part evaluated to no body (nothing to project or measure); `views` and `dimensions` are then empty (design §4) */
             part_error?: components["schemas"]["FeatureError"] | null;
             /**
@@ -5521,6 +5869,30 @@ export interface components {
             radius_mm: number;
         };
         /**
+         * FitTolerance
+         * @description ``Ø10 H7``: an ISO 286 class, alone or with its deviations or limits.
+         */
+        FitTolerance: {
+            /**
+             * Fit
+             * @description Tolerance class: capital for a hole ('H7')
+             * @enum {string}
+             */
+            fit: "D9" | "D10" | "E8" | "E9" | "F7" | "F8" | "G6" | "G7" | "H6" | "H7" | "H8" | "H9" | "H10" | "H11" | "JS6" | "K6" | "K7" | "M7" | "N7" | "N9" | "P7" | "P9" | "R7" | "S7" | "c11" | "d9" | "d10" | "e8" | "f6" | "f7" | "g5" | "g6" | "h5" | "h6" | "h7" | "h8" | "h9" | "h10" | "h11" | "js6" | "k5" | "k6" | "m5" | "m6" | "n6" | "p6" | "r6" | "s6" | "u6";
+            /**
+             * Show
+             * @description Print the class alone ('Ø10 H7'), with its deviations ('Ø10 H7 (+0.015/0)') or with its limits ('Ø10 H7 (10.015/10)')
+             * @default class
+             * @enum {string}
+             */
+            show: "class" | "deviations" | "limits";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "fit";
+        };
+        /**
          * FixedConstraint
          * @description Anchor a named point at its current (input) coordinates.
          *
@@ -5685,6 +6057,21 @@ export interface components {
              * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
             precision?: number | "auto" | null;
+            /**
+             * Prefix
+             * @description Text before the value ('2X')
+             */
+            prefix?: string | null;
+            /**
+             * Suffix
+             * @description Text after the value ('TYP')
+             */
+            suffix?: string | null;
+            /**
+             * Tolerance
+             * @description The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.
+             */
+            tolerance?: (components["schemas"]["SymmetricTolerance"] | components["schemas"]["DeviationTolerance"] | components["schemas"]["LimitsTolerance"] | components["schemas"]["BasicTolerance"] | components["schemas"]["ReferenceTolerance"] | components["schemas"]["FitTolerance"]) | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -6360,6 +6747,28 @@ export interface components {
             version: number;
         };
         /**
+         * Iso2768Tolerance
+         * @description ``ISO 2768-mK``: the general tolerance classes of ISO 2768-1 and -2.
+         */
+        Iso2768Tolerance: {
+            /**
+             * Geometric
+             * @description ISO 2768-2 geometrical class, or none
+             */
+            geometric?: ("H" | "K" | "L") | null;
+            /**
+             * Linear
+             * @description ISO 2768-1 class: fine, medium, coarse, very coarse
+             * @enum {string}
+             */
+            linear: "f" | "m" | "c" | "v";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "iso2768";
+        };
+        /**
          * IsoMetricThread
          * @description An ISO 261 metric thread callout on a hole (``standard: "iso_metric"``).
          *
@@ -6560,6 +6969,36 @@ export interface components {
             rot_deg?: number | null;
         };
         /**
+         * LimitsTolerance
+         * @description ``40.1/39.95``: the largest and smallest size, from two signed deviations.
+         *
+         *     The deviations are stored, not the sizes, so the limits follow the model.
+         */
+        LimitsTolerance: {
+            /**
+             * Lower
+             * @description Lower deviation from the size (signed)
+             */
+            lower: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "limits";
+            /**
+             * Unit
+             * @description The unit the numbers were typed in ('deg' on an angle)
+             * @default mm
+             * @enum {string}
+             */
+            unit: "mm" | "in" | "deg";
+            /**
+             * Upper
+             * @description Upper deviation from the size (signed)
+             */
+            upper: number;
+        };
+        /**
          * LinearComponentPattern
          * @description ``count`` copies, ``spacing_mm`` apart along ``direction``.
          */
@@ -6624,6 +7063,21 @@ export interface components {
              * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
             precision?: number | "auto" | null;
+            /**
+             * Prefix
+             * @description Text before the value ('2X')
+             */
+            prefix?: string | null;
+            /**
+             * Suffix
+             * @description Text after the value ('TYP')
+             */
+            suffix?: string | null;
+            /**
+             * Tolerance
+             * @description The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.
+             */
+            tolerance?: (components["schemas"]["SymmetricTolerance"] | components["schemas"]["DeviationTolerance"] | components["schemas"]["LimitsTolerance"] | components["schemas"]["BasicTolerance"] | components["schemas"]["ReferenceTolerance"] | components["schemas"]["FitTolerance"]) | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -7400,6 +7854,8 @@ export interface components {
          *     to a ``type``-discriminated union when the second kind lands.
          */
         NoteAnnotationParams: {
+            /** @description Where the note would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back. */
+            home?: components["schemas"]["SheetPoint"] | null;
             /** @description Anchor position on the sheet (mm) */
             position: components["schemas"]["SheetPoint"];
             /**
@@ -8554,6 +9010,21 @@ export interface components {
              */
             precision?: number | "auto" | null;
             /**
+             * Prefix
+             * @description Text before the value ('2X')
+             */
+            prefix?: string | null;
+            /**
+             * Suffix
+             * @description Text after the value ('TYP')
+             */
+            suffix?: string | null;
+            /**
+             * Tolerance
+             * @description The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.
+             */
+            tolerance?: (components["schemas"]["SymmetricTolerance"] | components["schemas"]["DeviationTolerance"] | components["schemas"]["LimitsTolerance"] | components["schemas"]["BasicTolerance"] | components["schemas"]["ReferenceTolerance"] | components["schemas"]["FitTolerance"]) | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -8619,6 +9090,46 @@ export interface components {
             outcomes: components["schemas"]["RefNameOutcome"][];
             /** Tree Version */
             tree_version: number;
+        };
+        /**
+         * ReferenceTolerance
+         * @description A reference dimension: the value in brackets, for information only.
+         */
+        ReferenceTolerance: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "reference";
+        };
+        /**
+         * Revision
+         * @description One row of the revision table, in the user's words.
+         */
+        Revision: {
+            /**
+             * By
+             * @description Who approved it
+             * @default
+             */
+            by: string;
+            /**
+             * Date
+             * @description Free-text date
+             * @default
+             */
+            date: string;
+            /**
+             * Description
+             * @description What changed
+             * @default
+             */
+            description: string;
+            /**
+             * Revision
+             * @description Revision ('A', '02')
+             */
+            revision: string;
         };
         /**
          * RevolveFeature
@@ -9060,6 +9571,38 @@ export interface components {
             volume: number;
         };
         /**
+         * SheetFitOption
+         * @description A sheet setup on which nothing overlaps and nothing leaves the border.
+         */
+        SheetFitOption: {
+            /**
+             * Relayout
+             * @description True when the views only fit after Lay out places them again; false when they keep the places they have
+             */
+            relayout: boolean;
+            scale: components["schemas"]["ViewScale"];
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "A4" | "A3" | "A2" | "A1" | "A0" | "ANSI_A" | "ANSI_B" | "ANSI_C" | "ANSI_D";
+        };
+        /**
+         * SheetFitResult
+         * @description The two ways to make a sheet's views fit; the user picks one.
+         */
+        SheetFitResult: {
+            /** @description Largest standard scale on the sheet it has; null when none fits */
+            by_scale: components["schemas"]["SheetFitOption"] | null;
+            /** @description Smallest sheet at the scale it has; null when none is big enough */
+            by_size: components["schemas"]["SheetFitOption"] | null;
+            /**
+             * Fits
+             * @description True when the sheet as it is has no layout issue
+             */
+            fits: boolean;
+        };
+        /**
          * SheetLayout
          * @description A sheet's layout for composition — size, orientation, title block, views.
          *
@@ -9071,6 +9614,16 @@ export interface components {
          *     multi-part / multi-scale sheet composes through the SAME model.
          */
         SheetLayout: {
+            /**
+             * Dimension Unit
+             * @description The unit dimensions print in; null = millimetres
+             */
+            dimension_unit?: ("mm" | "in") | null;
+            /**
+             * General Tolerance
+             * @description The tolerance of every dimension that carries none, printed in the title block; null = the sheet states none
+             */
+            general_tolerance?: (components["schemas"]["Iso2768Tolerance"] | components["schemas"]["DecimalPlaceTolerance"] | components["schemas"]["TextTolerance"]) | null;
             /**
              * Length Unit
              * @description The drawn document's unit. 'in' or 'ft' prints every length as architectural feet-inch to 1/16 in (8'-1 1/8"); null or metric keeps millimetres to 3 places.
@@ -9090,6 +9643,25 @@ export interface components {
              * @enum {string}
              */
             projection: "third_angle" | "first_angle";
+            /**
+             * Revisions
+             * @description Revision table rows, oldest first; empty = no table
+             */
+            revisions?: components["schemas"]["Revision"][];
+            /** @description The sheet's scale, printed in the title block; a view at another scale prints its own beside its name. Null (a sheet stored before it had one): the first view's. */
+            scale?: components["schemas"]["ViewScale"] | null;
+            /**
+             * Sheet Count
+             * @description Sheets in the drawing
+             * @default 1
+             */
+            sheet_count: number;
+            /**
+             * Sheet Number
+             * @description This sheet's place in the drawing (SHEET n OF m)
+             * @default 1
+             */
+            sheet_number: number;
             /**
              * Size
              * @description Sheet size (ISO / ANSI)
@@ -9533,6 +10105,11 @@ export interface components {
          */
         SheetViewPlacement: {
             /**
+             * Aligned
+             * @description True: the view stays in line with the view it projects from (top and right with front, a section with its cutting line) and moves only away from or towards it. False: the user broke the alignment. Null: placed before alignment existed, so it stays exactly where it was.
+             */
+            aligned?: boolean | null;
+            /**
              * Auto Place
              * @description True (default): the composer derives the anchor (bounds-aware for the standard quartet, a non-overlapping free slot for section/flat_pattern). False: honor `position` verbatim (the drag-to-place seam, FINDINGS #6). Additive — an omitted value keeps the auto-layout behaviour byte-identical.
              * @default true
@@ -9560,6 +10137,11 @@ export interface components {
              *     }
              */
             scale: components["schemas"]["ViewScale"];
+            /**
+             * View Id
+             * @description The stored view's id; several sections share one projection, and this tells them apart. Null: the projection alone names the view.
+             */
+            view_id?: string | null;
         };
         /**
          * ShellFeature
@@ -11189,6 +11771,29 @@ export interface components {
             line: string;
         };
         /**
+         * SymmetricTolerance
+         * @description ``40 ±0.1``: the same deviation either way.
+         */
+        SymmetricTolerance: {
+            /**
+             * Plus Minus
+             * @description The ± value
+             */
+            plus_minus: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "symmetric";
+            /**
+             * Unit
+             * @description The unit the numbers were typed in ('deg' on an angle)
+             * @default mm
+             * @enum {string}
+             */
+            unit: "mm" | "in" | "deg";
+        };
+        /**
          * TangentConstraint
          * @description Two curves touch with a common tangent at the contact point.
          *
@@ -11269,6 +11874,19 @@ export interface components {
             properties: components["schemas"]["ShapeProperties"];
         };
         /**
+         * TextTolerance
+         * @description Any other general tolerance, in the user's own words.
+         */
+        TextTolerance: {
+            /** Text */
+            text: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "text";
+        };
+        /**
          * ThreadCalloutRow
          * @description One line of the thread schedule — a designation, its count, its tap drill.
          */
@@ -11291,28 +11909,65 @@ export interface components {
         };
         /**
          * TitleBlock
-         * @description Free-text title-block fields (design §9 open-q 6 — v1 holds free text).
+         * @description The title-block fields, every one optional and in the user's words.
          *
-         *     Every field is optional; a structured/field-mapped title block auto-filled
-         *     from the referenced part is a fast-follow. The composed artifact stamps these
-         *     geometry-side (design §4.2).
+         *     ``title``, ``author``, ``date`` and ``notes`` came first; a sheet with only
+         *     those prints the short title block it always printed. ``format`` "full", or any
+         *     field below it, prints the full one. There a null ``material``, ``mass`` or
+         *     ``revision`` is read from the part and the last revision row; text overrides it.
          */
         TitleBlock: {
+            /** Approved By */
+            approved_by?: string | null;
+            /** Approved Date */
+            approved_date?: string | null;
             /**
              * Author
              * @description Author / drafter
              */
             author?: string | null;
+            /** Checked By */
+            checked_by?: string | null;
+            /** Checked Date */
+            checked_date?: string | null;
+            /** Company */
+            company?: string | null;
             /**
              * Date
              * @description Free-text date
              */
             date?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Finish */
+            finish?: string | null;
+            /**
+             * Format
+             * @description 'full' prints the full title block
+             */
+            format?: "full" | null;
+            /**
+             * Mass
+             * @description Null = the part's measured mass
+             */
+            mass?: string | null;
+            /**
+             * Material
+             * @description Null = the part's own material
+             */
+            material?: string | null;
             /**
              * Notes
              * @description Free-text notes
              */
             notes?: string | null;
+            /** Part Number */
+            part_number?: string | null;
+            /**
+             * Revision
+             * @description Null = the last revision row's
+             */
+            revision?: string | null;
             /**
              * Title
              * @description Drawing title
@@ -11884,6 +12539,39 @@ export interface operations {
                     "application/pdf": string;
                     "image/svg+xml": string;
                     "image/vnd.dxf": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fit_sheet_route_api_v1_drawing_compose_fit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComposeDrawingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SheetFitResult"];
                 };
             };
             /** @description Validation Error */

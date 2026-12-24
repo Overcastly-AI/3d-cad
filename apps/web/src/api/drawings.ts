@@ -20,10 +20,6 @@ export type SheetUpdate = components["schemas"]["SheetUpdate"];
 export type PartsListStructure = SheetResponse["parts_list_structure"];
 export type ViewResponse = components["schemas"]["ViewResponse"];
 export type ViewCreate = components["schemas"]["ViewCreate"];
-/** Re-frame / re-scale / re-place a view (design §2.2). The drag-to-place seam
- * sends `position` + `auto_place: false`; the reset-to-auto seam sends
- * `auto_place: true`. Every field optional; `expected_version` guards the OCC. */
-export type ViewUpdate = components["schemas"]["ViewUpdate"];
 export type ViewScale = components["schemas"]["ViewScale"];
 /** What a view references: a part, or an assembly (§7 — the assembly compound). */
 export type RefDocumentKind = ViewResponse["ref_document_kind"];
@@ -333,30 +329,25 @@ export async function createView(
   return data;
 }
 
-/**
- * Re-place / re-scale / re-frame a stored view (200 with the bumped
- * `doc_version`; 422 on a stale version). The drag-to-place authoring path sends
- * `{ position, auto_place: false }` (the composer then honours the dragged
- * centre verbatim); the return-to-auto path sends `{ auto_place: true }`. The
- * caller re-fetches the tree + re-composes so the moved view repaints.
- */
-export async function updateView(
+/** Take a view off its sheet, with the dimensions drawn on it. */
+export async function deleteView(
   drawingId: string,
   viewId: string,
-  body: ViewUpdate,
+  expectedVersion: number,
   client: GatewayClient = gatewayClient,
-): Promise<components["schemas"]["ViewMutationResponse"]> {
-  const { data, error } = await client.PATCH(
+): Promise<void> {
+  const { error } = await client.DELETE(
     "/api/v1/drawings/{drawing_id}/views/{view_id}",
     {
-      params: { path: { drawing_id: drawingId, view_id: viewId } },
-      body,
+      params: {
+        path: { drawing_id: drawingId, view_id: viewId },
+        query: { expected_version: expectedVersion },
+      },
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The view could not be updated."));
+    throw new Error(envelopeMessage(error, "The view could not be deleted."));
   }
-  return data;
 }
 
 /**
@@ -382,6 +373,31 @@ export async function createDimension(
   if (error !== undefined) {
     throw new Error(
       envelopeMessage(error, "The dimension could not be added."),
+    );
+  }
+  return data;
+}
+
+/**
+ * Replace a dimension's whole definition (tolerance, places, text, placement); its
+ * type stays. Sending the replaced one back undoes the edit.
+ */
+export async function updateDimension(
+  drawingId: string,
+  dimensionId: string,
+  body: components["schemas"]["DimensionUpdate"],
+  client: GatewayClient = gatewayClient,
+): Promise<components["schemas"]["DimensionMutationResponse"]> {
+  const { data, error } = await client.PATCH(
+    "/api/v1/drawings/{drawing_id}/dimensions/{dimension_id}",
+    {
+      params: { path: { drawing_id: drawingId, dimension_id: dimensionId } },
+      body,
+    },
+  );
+  if (error !== undefined) {
+    throw new Error(
+      envelopeMessage(error, "The dimension could not be changed."),
     );
   }
   return data;
@@ -559,6 +575,27 @@ export async function composeDrawingSheet(
     throw new Error(
       envelopeMessage(error, "The drawing sheet could not be composed."),
     );
+  }
+  return data;
+}
+
+/** The sheet size, and the standard scale, at which this sheet's views fit. */
+export async function fetchSheetFit(
+  drawingId: string,
+  sheetId?: string | null,
+  client: GatewayClient = gatewayClient,
+): Promise<components["schemas"]["SheetFitResult"]> {
+  const { data, error } = await client.POST(
+    "/api/v1/drawings/{drawing_id}/sheet/fit",
+    {
+      params: {
+        path: { drawing_id: drawingId },
+        query: sheetId ? { sheet: sheetId } : undefined,
+      },
+    },
+  );
+  if (error !== undefined) {
+    throw new Error(envelopeMessage(error, "No fit could be worked out."));
   }
   return data;
 }
