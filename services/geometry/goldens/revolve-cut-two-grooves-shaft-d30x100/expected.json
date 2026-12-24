@@ -5,7 +5,7 @@
     "topology: 2 ends, 3 lands, and per groove a floor and 2 walls = 11 faces; 10 circles and a seam on each of the 5 cylinders = 15 edges. A revolve that took only one region would leave 8 faces / 10 edges.",
     "mesh: a full circle is 126 segments (the V-belt pulley golden's rule): 5 cylinders at 254 vertices / 252 triangles, 4 annuli at 252 / 252, 2 discs at 126 / 124 = 2530 / 2516."
   ],
-  "tolerance": 1e-08,
+  "tolerance": 1e-8,
   "tolerance_rationale": "The V-belt pulley golden's bound for a turned part of this size (GProp's quadrature on cylinders, machine-precision convergent). Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
   "properties": {
     "volume": 68756.11141830283,

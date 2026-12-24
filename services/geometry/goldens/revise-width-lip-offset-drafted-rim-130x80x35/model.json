@@ -3813,16 +3813,7 @@
               "driving": null,
               "value_mm": 1.0,
               "kind": "offset",
-              "source": [
-                "p0",
-                "p2",
-                "p4",
-                "p6",
-                "p7",
-                "p5",
-                "p3",
-                "p1"
-              ],
+              "source": ["p0", "p2", "p4", "p6", "p7", "p5", "p3", "p1"],
               "entities": [
                 "p0.2",
                 "p2.2",

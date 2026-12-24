@@ -23,6 +23,7 @@ import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -105,20 +106,21 @@ class Prism:
         return 2.0 * (w + d) - 8.0 * self._trim() + 4.0 * arc
 
 
-def derive(model: dict[str, object]) -> Derived:
-    features = {
-        item["id"][-4:]: item["feature"]["params"]
-        for item in model["features"]  # type: ignore[index, union-attr]
+def derive(model: dict[str, Any]) -> Derived:
+    features: dict[str, Any] = {
+        item["id"][-4:]: item["feature"]["params"] for item in model["features"]
     }
-    base = [p for e in features["1001"]["entities"] for p in (e["start"], e["end"])]
+    base: list[dict[str, float]] = [
+        p for e in features["1001"]["entities"] for p in (e["start"], e["end"])
+    ]
     width = max(p["x"] for p in base) - min(p["x"] for p in base)
     depth = max(p["y"] for p in base) - min(p["y"] for p in base)
-    rim = features["1002"]["distance_mm"]
+    rim: float = features["1002"]["distance_mm"]
     draft = math.radians(-features["1008"]["angle_deg"])
-    radius = features["1003"]["radius_mm"]
-    wall = features["1004"]["thickness_mm"]
-    inset = features["1006"]["constraints"][0]["value_mm"]
-    lip = features["1007"]["distance_mm"]
+    radius: float = features["1003"]["radius_mm"]
+    wall: float = features["1004"]["thickness_mm"]
+    inset: float = features["1006"]["constraints"][0]["value_mm"]
+    lip: float = features["1007"]["distance_mm"]
 
     outer = Prism(width, depth, radius, rim, draft)
     shrink = 2.0 * wall / math.cos(draft)
