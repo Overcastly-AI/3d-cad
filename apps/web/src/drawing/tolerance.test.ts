@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { DimensionParams } from "../api/drawings";
 import {
   applyDraft,
+  decimalsNote,
   draftOf,
   parseDeviation,
   toleranceTypes,
@@ -92,6 +93,23 @@ describe("the dimension properties form", () => {
     const draft = draftOf(stored, "mm");
     expect(draft.precision).toBe("stored");
     expect(applyDraft(stored, draft)).toEqual({ ok: true, dimension: stored });
+  });
+
+  it("says when the tolerance needs more decimals than were chosen", () => {
+    const stored = linear({
+      precision: 1,
+      tolerance: { type: "symmetric", plus_minus: 0.05, unit: "mm" },
+    });
+    const draft = draftOf(stored, "mm");
+    expect(decimalsNote(draft, stored, 2)).toBe(
+      "Printed with 2: rounding to 1 would move the tolerance.",
+    );
+    // Not saved yet, or nothing raised: the rule, without a number.
+    const general = "More are printed if rounding would move the tolerance.";
+    expect(decimalsNote({ ...draft, precision: "0" }, stored, 2)).toBe(general);
+    expect(decimalsNote(draft, stored, null)).toBe(general);
+    expect(decimalsNote({ ...draft, precision: "auto" }, stored, 2)).toBeNull();
+    expect(decimalsNote({ ...draft, type: "none" }, stored, 2)).toBeNull();
   });
 
   it("reads the numbers people type", () => {

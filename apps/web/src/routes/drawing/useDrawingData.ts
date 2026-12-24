@@ -5,6 +5,7 @@
  * list. Split out of `DrawingPage.tsx` (SPLIT-DRAWINGPAGE); behaviour
  * unchanged.
  */
+import type { components } from "@loft/ts-client/gateway";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -511,11 +512,11 @@ export function useDrawingData(drawingId: string) {
   }, [composed]);
   // What the sheet prints for each dimension, tolerance and all.
   const printedById = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map<string, ComposedDimText>();
     for (const view of composed?.views ?? []) {
       for (const dim of view.dimensions ?? []) {
         if (dim.kind === "measured" && dim.dimension_id) {
-          map.set(dim.dimension_id, dim.text.value);
+          map.set(dim.dimension_id, dim.text);
         }
       }
     }
@@ -589,6 +590,8 @@ export function useDrawingData(drawingId: string) {
     bomQuery,
   };
 }
+
+type ComposedDimText = components["schemas"]["ComposedDimText"];
 
 /** The page's read model, as the action hooks receive it. */
 export type DrawingData = ReturnType<typeof useDrawingData>;

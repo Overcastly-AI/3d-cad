@@ -712,7 +712,7 @@ export function DimensionsPanel({
   dimensions: readonly DimensionResponse[];
   measuredById: Map<string, MeasuredDimension>;
   /** What the sheet prints for each dimension, tolerance included. */
-  printedById: ReadonlyMap<string, string>;
+  printedById: ReadonlyMap<string, { value: string }>;
   busy: boolean;
   /** The dimension currently being re-placed, if any — its row says so. */
   movingId: string | null;
@@ -753,7 +753,7 @@ export function DimensionsPanel({
               const errored = Boolean(measured?.error);
               const foreshortened = Boolean(measured?.foreshortened);
               const value =
-                printedById.get(dim.id) ??
+                printedById.get(dim.id)?.value ??
                 (measured && typeof measured.value === "number"
                   ? (foreshortened ? "~" : "") +
                     (measured.hole

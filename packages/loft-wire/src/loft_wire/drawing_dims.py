@@ -200,6 +200,12 @@ class ComposedDimText(BaseModel):
         "deviations or limits): draw these instead of `value`, which stays the plain "
         "reading ('40 +0.1/-0.05')",
     )
+    raised_places: int | None = Field(
+        default=None,
+        **ADDITIVE,
+        description="The decimals the size is printed with, when its tolerance needs "
+        "more than the dimension's chosen precision (40.05 ±0.05 at 1 place)",
+    )
 
 
 class ComposedDimLine(BaseModel):

@@ -2723,6 +2723,18 @@
             "title": "Angle",
             "type": "number"
           },
+          "raised_places": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The decimals the size is printed with, when its tolerance needs more than the dimension's chosen precision (40.05 \u00b10.05 at 1 place)",
+            "title": "Raised Places"
+          },
           "runs": {
             "description": "The label's pieces when it is not one line of text (stacked deviations or limits): draw these instead of `value`, which stays the plain reading ('40 +0.1/-0.05')",
             "items": {

@@ -91,9 +91,9 @@ class LimitDeviations(NamedTuple):
     lower: float
 
 
-#: Size noise (mm) ignored at a range boundary: a Ø10 measured as 10.0000000001
-#: is still "up to and including 10".
-_SIZE_TOL = 1e-6
+#: Ignored at a range boundary (mm): half the sixth decimal of an inch, the finest a
+#: size is printed, so .393701 in is still "up to and including 10".
+_SIZE_TOL = 1.3e-5
 
 
 #: Entries without two agreeing sources: (class, index of the size range).
@@ -101,7 +101,10 @@ _UNCONFIRMED = {("K6", 0), ("N7", 0)}
 
 
 def fit_deviations(fit: FitClass, size_mm: float) -> LimitDeviations | None:
-    """The limit deviations of ``fit`` at ``size_mm``, or None off the table."""
+    """The limit deviations of ``fit`` at ``size_mm``, or None off the table.
+
+    ``size_mm`` is the basic size, which is the one PRINTED: the reader looks the
+    class up by it."""
     if not size_mm > _SIZE_TOL or size_mm > _TO[-1] + _SIZE_TOL:
         return None
     i = bisect_left(_TO, size_mm - _SIZE_TOL)

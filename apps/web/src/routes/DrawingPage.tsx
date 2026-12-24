@@ -687,7 +687,7 @@ export function DrawingPage() {
                 <DimensionProperties
                   key={propertiesOf.id}
                   dimension={propertiesOf}
-                  label={printedById.get(propertiesOf.id)}
+                  printed={printedById.get(propertiesOf.id)}
                   sheetUnit={sheet?.dimension_unit ?? "mm"}
                   busy={releaseBusy || dimBusy}
                   onSave={(dimension) =>

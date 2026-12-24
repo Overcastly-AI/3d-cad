@@ -6,6 +6,8 @@ inward conversion, limits, inches, and the ISO 286 table.
 
 from __future__ import annotations
 
+import random
+import re
 from decimal import Decimal
 from typing import get_args
 
@@ -52,6 +54,10 @@ def text(
     return dimension_label(kind, value, unit, dim, fmt).text
 
 
+def fit_tol(fit: str, show: str) -> FitTolerance:
+    return FitTolerance(fit=fit, show=show)  # type: ignore[arg-type]
+
+
 def sym(value: float, unit: str = "mm") -> SymmetricTolerance:
     return SymmetricTolerance(plus_minus=value, unit=unit)  # type: ignore[arg-type]
 
@@ -81,7 +87,7 @@ def lim(upper: float, lower: float, unit: str = "mm") -> LimitsTolerance:
         # Rounding the size may not eat the tolerance: 12.35 +0.01 would allow
         # 12.36, past the true 12.355.
         (12.345, dev(0.01, 0), "12.345 +0.01/0"),
-        (12.345, sym(0.5), "12.35 ±0.5"),
+        (12.345, sym(0.5), "12.345 ±0.5"),
         (12.5, sym(0.005), "12.5 ±0.005"),
     ],
 )
@@ -146,10 +152,65 @@ def test_limits_add_places_rather_than_collapse() -> None:
 
 def test_explicit_precision_is_printed_as_chosen() -> None:
     assert text(40, sym(0.1), precision=3) == "40.000 ±0.1"
-    assert text(12.345, sym(0.1), precision=1) == "12.3 ±0.1"
+    assert text(40.05, sym(0.05), precision=2) == "40.05 ±0.05"
+    # ... unless it would move the size, and the band with it.
+    assert text(40.05, sym(0.05), precision=1) == "40.05 ±0.05"
+    assert text(12.345, sym(0.1), precision=1) == "12.345 ±0.1"
     assert text(12.345, None, precision=0) == "12"
     # A dimension stored before precision existed keeps its three places.
     assert text(12.345, None, precision=None) == "12.345"
+
+
+def test_a_dimension_without_a_precision_gets_the_places_its_tolerance_needs() -> None:
+    size = 0.3125 * 25.4
+    assert text(size, sym(0.0005, "in"), IN, None, "diameter") == "Ø.3125 ±.0005"
+    assert text(12.7, sym(0.005, "in"), IN, None) == ".500 ±.005"
+    assert text(12.3456, sym(0.01), precision=None) == "12.3456 ±0.01"
+
+
+def _read(shown: str, per: Decimal) -> tuple[Decimal, Decimal]:
+    """The band a machinist reads: smallest and largest size, in mm (or degrees)."""
+    shown = shown.replace("°", "").lstrip("Ø")
+    fit = re.fullmatch(r"\S+ \w+ \(Ø?([^/]+)/Ø?(.+)\)", shown)
+    if (fit is not None and fit[1][0] not in "+-0") or " " not in shown:
+        high, low = (fit[1], fit[2]) if fit else shown.split("/")
+        return Decimal(low) * per, Decimal(high) * per
+    size, _, tail = shown.partition(" ")
+    if fit is not None:
+        up, low = fit[1], fit[2]
+    elif tail.startswith("±"):
+        up, low = tail[1:], f"-{tail[1:]}"
+    else:
+        up, low = tail.split("/")
+    return (Decimal(size) + Decimal(low)) * per, (Decimal(size) + Decimal(up)) * per
+
+
+def test_the_band_read_off_the_sheet_stays_inside_the_band_on_the_model() -> None:
+    """Random sizes, tolerances, units and decimals. Nothing a machinist may make by
+    the sheet is outside what the user allowed on the model."""
+    rng = random.Random(286)
+    per = {"mm": Decimal(1), "in": Decimal("25.4"), "deg": Decimal(1)}
+    noise = {"mm": Decimal("0.000032"), "deg": Decimal("0.000051")}
+    for _ in range(20_000):
+        kind = rng.choice(["mm", "mm", "mm", "deg"])
+        typed = "deg" if kind == "deg" else rng.choice(["mm", "in"])
+        fmt = rng.choice([MM, IN, NumberFormat("mm", fixed_places=True)])
+        size = round(rng.uniform(0.2, 300), rng.randint(0, 6))
+        if kind == "mm" and rng.random() < 0.4:
+            size = round(rng.uniform(0.01, 12), rng.randint(0, 5)) * 25.4
+        up = round(10 ** rng.uniform(-3.5, 0), rng.randint(3, 5)) or 0.001
+        low = rng.choice([0.0, -up, round(-up / 3, 5), round(up / 3, 5)])
+        tol = rng.choice([sym(up, typed), dev(up, low, typed), lim(up, low, typed)])
+        precision = rng.choice([None, "auto", 0, 1, 2, 3, 4])
+        shown = text(size, tol, fmt, precision, unit=kind)
+        smallest, largest = _read(shown, per["deg" if kind == "deg" else fmt.unit])
+        if isinstance(tol, SymmetricTolerance):
+            low = -up
+        exact, k = Decimal(repr(size)), per[typed]
+        case = f"{size} {tol} {fmt} {precision}: {shown}"
+        assert smallest <= largest, case
+        assert smallest >= exact + Decimal(repr(low)) * k - noise[kind], case
+        assert largest <= exact + Decimal(repr(up)) * k + noise[kind], case
 
 
 def test_a_general_tolerance_by_places_keeps_the_zeros() -> None:
@@ -244,6 +305,71 @@ def test_fit_text() -> None:
     # 15 µm = .000590 in: printed inward, never .0006.
     g6 = FitTolerance(fit="g6", show="deviations")
     assert text(25.4, g6, IN) == "1.00000 g6 (-.00028/-.00078)"
+
+
+@pytest.mark.parametrize(
+    ("inches", "precision", "expected"),
+    [
+        (0.393701, "auto", "Ø10 H7 (+0.015/0)"),
+        (1.968504, "auto", "Ø50 H7 (+0.025/0)"),
+        (19.68504, "auto", "Ø500 H7 (+0.063/0)"),
+        (0.7087, 2, "Ø18.00 H7 (+0.018/0)"),
+    ],
+)
+def test_a_fit_belongs_to_the_size_as_printed(
+    inches: float, precision: object, expected: str
+) -> None:
+    fit = FitTolerance(fit="H7", show="deviations")
+    assert text(inches * 25.4, fit, MM, precision, "diameter") == expected
+
+
+#: Every size at which the table changes (mm).
+_EDGES = (
+    *(3, 6, 10, 14, 18, 24, 30, 40, 50, 65, 80, 100, 120, 140, 160, 180, 200, 225),
+    *(250, 280, 315, 355, 400, 450, 500),
+)
+
+
+@pytest.mark.parametrize("fmt", [MM, IN, NumberFormat("mm", fixed_places=True)])
+@pytest.mark.parametrize("precision", [None, "auto", 0, 1, 2, 3, 4])
+def test_a_fit_agrees_with_its_printed_size_at_every_range_edge(
+    fmt: NumberFormat, precision: object
+) -> None:
+    """Look the printed size up in the table, as the reader does: the printed
+    deviations and limits are that entry's, on both sides of every edge."""
+    per = Decimal("25.4") if fmt.unit == "in" else Decimal(1)
+    sizes = [
+        round(edge / 25.4 + step * 10**-places, places) * 25.4
+        for edge in _EDGES
+        for places in (3, 4, 5, 6)
+        for step in (-1, 0, 1)
+    ]
+    sizes += [edge + step for edge in _EDGES for step in (-0.001, 0.0, 0.001)]
+    for size in sizes:
+        for name in ("H7", "K6", "S7", "D10", "g6", "c11", "s6", "u6"):
+            shown, limits = (
+                text(
+                    size, FitTolerance(fit=name, show=show), fmt, precision, "diameter"
+                )
+                for show in ("deviations", "limits")
+            )
+            basic = Decimal(shown.split(" ")[0].lstrip("Ø")) * per
+            table = fit_deviations(name, float(basic))
+            if table is None:
+                assert "NO TABLE VALUE" in shown and "NO TABLE VALUE" in limits
+                assert basic > 500 or (name == "K6" and basic <= Decimal("3.00002"))
+                continue
+            low = basic + Decimal(repr(table.lower))
+            high = basic + Decimal(repr(table.upper))
+            for printed in (shown, limits):
+                smallest, largest = _read(printed, per)
+                loss = (high - low) - (largest - smallest)
+                assert smallest >= low and largest <= high, (size, printed)
+                assert loss <= (high - low) * Decimal("0.11"), (size, printed)
+            if fmt.unit == "mm":
+                assert _read(shown, per) == (low, high), (size, shown)
+            # The size is still the model's: within a tenth of the band.
+            assert abs(basic - Decimal(size)) <= (high - low) / 10 + Decimal("1e-6")
 
 
 def test_hole_callout_tolerates_the_diameter_only() -> None:

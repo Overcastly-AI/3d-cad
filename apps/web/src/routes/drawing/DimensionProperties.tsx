@@ -6,6 +6,7 @@
 import { useState } from "react";
 
 import { Button, SelectField, TextField } from "@loft/design";
+import type { components } from "@loft/ts-client/gateway";
 
 import type { DimensionResponse } from "../../api/drawings";
 import {
@@ -13,6 +14,7 @@ import {
   SHAFT_FITS,
   TOLERANCE_LABEL,
   applyDraft,
+  decimalsNote,
   draftOf,
   toleranceTypes,
   type DimensionDraft,
@@ -45,7 +47,7 @@ const UNIT = { mm: "mm", in: "in", deg: "°" } as const;
 
 export function DimensionProperties({
   dimension,
-  label,
+  printed,
   sheetUnit,
   busy,
   onSave,
@@ -54,7 +56,7 @@ export function DimensionProperties({
 }: {
   dimension: DimensionResponse;
   /** What the sheet prints for it now. */
-  label: string | undefined;
+  printed: components["schemas"]["ComposedDimText"] | undefined;
   sheetUnit: DrawingUnit;
   busy: boolean;
   onSave: (dimension: DimensionResponse["dimension"]) => void;
@@ -73,6 +75,11 @@ export function DimensionProperties({
     setDraft((now) => ({ ...now, ...change }));
     setError(null);
   };
+  const placesNote = decimalsNote(
+    draft,
+    params,
+    printed?.raised_places ?? null,
+  );
   const errorOn = (field: DraftField) =>
     error?.field === field ? error.message : null;
   const number = (field: "plusMinus" | "upper" | "lower", name: string) => (
@@ -109,7 +116,7 @@ export function DimensionProperties({
           data-testid="dimension-properties-value"
           className="grow truncate text-right font-data text-xs text-mist"
         >
-          {label ?? ""}
+          {printed?.value ?? ""}
         </span>
       </header>
       <div className="flex flex-col gap-2 px-3 py-2.5">
@@ -167,6 +174,14 @@ export function DimensionProperties({
           }
           onChange={(event) => set({ precision: event.target.value })}
         />
+        {placesNote === null ? null : (
+          <p
+            data-testid="dimension-places-note"
+            className="font-body text-xs text-mist"
+          >
+            {placesNote}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <TextField
             label="Text before"

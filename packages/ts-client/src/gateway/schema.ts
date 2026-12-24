@@ -4420,6 +4420,11 @@ export interface components {
              */
             angle: number;
             /**
+             * Raised Places
+             * @description The decimals the size is printed with, when its tolerance needs more than the dimension's chosen precision (40.05 ±0.05 at 1 place)
+             */
+            raised_places?: number | null;
+            /**
              * Runs
              * @description The label's pieces when it is not one line of text (stacked deviations or limits): draw these instead of `value`, which stays the plain reading ('40 +0.1/-0.05')
              */

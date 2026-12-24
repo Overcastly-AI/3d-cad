@@ -153,6 +153,23 @@ export function draftOf(
   };
 }
 
+/**
+ * What the form says when a tolerance overrules the chosen decimals: rounding
+ * 40.05 ±0.05 to 40.0 would move the whole band, so the sheet prints 40.05.
+ */
+export function decimalsNote(
+  draft: DimensionDraft,
+  dimension: DimensionParams,
+  raisedPlaces: number | null,
+): string | null {
+  if (!/^\d$/.test(draft.precision)) return null;
+  if (["none", "basic", "reference"].includes(draft.type)) return null;
+  const saved = String(dimension.precision) === draft.precision;
+  return saved && raisedPlaces !== null
+    ? `Printed with ${raisedPlaces}: rounding to ${draft.precision} would move the tolerance.`
+    : "More are printed if rounding would move the tolerance.";
+}
+
 /** A typed tolerance value: ".005", "+0.1", "0,05". Null when it is not one. */
 export function parseDeviation(text: string): number | null {
   const plain = text.trim().replace(/^\+/, "").replace(",", ".");
