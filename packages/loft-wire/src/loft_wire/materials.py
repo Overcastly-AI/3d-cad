@@ -315,7 +315,7 @@ _LIBRARY: tuple[Material, ...] = (
         density_kg_m3=2720.0,
         source="Aluminum Association, Aluminum Standards and Data: 3105, 2.72 g/cm^3",
     ),
-    # Library fasteners (FASTENER-LIBRARY, RESEARCH §34): carbon and alloy
+    # Library fasteners (FASTENER-LIBRARY, RESEARCH §36): carbon and alloy
     # steel of the ISO 898-1 and 898-2 property classes, at the 7.85 kg/dm^3
     # fastener weight tables are computed with.
     Material(

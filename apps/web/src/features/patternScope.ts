@@ -64,6 +64,7 @@ export const REPEATABLE_FEATURE_TYPES: ReadonlySet<string> = new Set([
   "revolve",
   "sweep",
   "pipe",
+  "rib",
   "loft",
   "hole",
   "pattern",

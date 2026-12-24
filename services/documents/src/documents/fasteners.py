@@ -1,4 +1,4 @@
-"""Insert > Fastener (FASTENER-LIBRARY, RESEARCH §34).
+"""Insert > Fastener (FASTENER-LIBRARY, RESEARCH §36).
 
 ``GET /api/v1/fasteners`` serves the table, ``POST /api/v1/fasteners/preview``
 expands one fastener without storing anything, and

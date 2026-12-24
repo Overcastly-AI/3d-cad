@@ -1,4 +1,4 @@
-"""The fastener table, pinned (FASTENER-LIBRARY, RESEARCH §34).
+"""The fastener table, pinned (FASTENER-LIBRARY, RESEARCH §36).
 
 Every number is written out again here, read a second time from the sources
 ``loft_wire.fasteners`` names, so an accidental edit of either copy fails.

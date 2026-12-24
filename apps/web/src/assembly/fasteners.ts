@@ -1,5 +1,5 @@
 /**
- * Insert fastener, the pure half (FASTENER-LIBRARY, RESEARCH §34): what a
+ * Insert fastener, the pure half (FASTENER-LIBRARY, RESEARCH §36): what a
  * picked hole says about the fastener that goes in it.
  *
  * A pick is a round rim. From the parts' own pick geometry this reads the

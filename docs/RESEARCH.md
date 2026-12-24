@@ -4801,7 +4801,78 @@ skip I, O, Q (ASME Y14.3).
   deleting a section never re-letters an issued sheet.
 - An auto-placed section avoids the title block like any view.
 
-## 34. Fastener library (FASTENER-LIBRARY, ASM-FASTENER-CLASH)
+## 34. Rib and Web (RIB-WEB, benchmark 2026-12 enclosure step 8)
+
+One feature, `rib`, with two directions, as SolidWorks' Rib has them and
+Fusion 360 splits them into two commands: `parallel` (Fusion's Rib) grows in
+the sketch's plane and is thick across it; `normal` (Fusion's Web) grows along
+the sketch's normal and is thick within it. The input is every non-construction
+curve of one sketch; projected curves count only when nothing else is drawn.
+Code: `geometry.kernel.rib`.
+
+- **To Next is a boolean, not a search for walls.** The line is extended past
+  the body, swept into a slab past the body, and cut by the body
+  (`BRepAlgoAPI_Cut`, with its history). The pieces that own a face lying on
+  the drawn line are the rib. So drafted walls, a rounded floor and a skew line
+  need no case of their own: the rib meets them exactly because they are what
+  cut it. A kept piece that still owns a face of the slab's far limit ran past
+  the body, and the feature is refused.
+- **Ends.** A web's end runs on along its tangent to the first wall or the
+  first other web of the feature, whichever is nearer, and only where it
+  carries on a piece already kept, so it cannot appear in the next compartment.
+  Corners are mitred; crossings and branches merge.
+- **Ends drawn on another web.** A square end is wrong there at any slant: one
+  corner stops short and the other pokes through. The end is pulled back clear
+  of the web it lands on and grown again to its near face
+  (`geometry.kernel.web_joints` finds how far back, by sampling; the kernel
+  does the trimming). When two ends lie in each other's webs, the one drawn on
+  the other's line lands and the other runs on. A one-sided corner that turns
+  by more than a right angle toward its thickness ends along the other line.
+  An end on or in a WALL already in the body (a divider, a boss, an earlier
+  web) is the same case with no curve to consult: the run-on fills the short
+  side, and a corner of the square end that comes out behind the first metal
+  the line meets is dropped with what would grow from it
+  (`geometry.kernel.web_walls`). An end on something narrower than the web is
+  refused. A corner drawn on a wall keeps square ends, which join it to the
+  wall.
+  What cannot close (an end on the corner of another web, a line shorter than
+  its joint, two webs meeting along an edge) is refused: the JOINED body
+  must have no more edges with other than two faces than the body had, or it is
+  `rib_line_contact` (a corner tip on a wall, a web tangent to a boss).
+- **Cost.** An end is cut by the body, then by the other webs nearest first,
+  each only if its box reaches what is left. CPU for a lattice in a tray, before
+  and after: 15 lines 23 s and 1.9 s, 25 lines 135 s and 3.5 s, 50 lines over
+  20 min (stopped) and 27 s. One rib takes at most 40 lines (12 s), well inside
+  the gateway's 90 s.
+- **Which way it grows** is read from the geometry, never from the order the
+  line was drawn in: a chain is taken towards sketch +x (+y when upright), a
+  rib grows to its right (sketch -y for a level line), a web against the
+  sketch's normal. `flip` reverses. `one_side` is the sketch normal's side of a
+  rib and the left (+y) side of a web.
+- **Refusals** (the body is left as it was): `rib_line_closed`,
+  `rib_line_unsupported`, `rib_too_many_lines`, `rib_ends_open` (an end runs
+  past the body), `rib_opening` (it would run out through a hole in the floor or
+  a window, and something is under every side of it), `rib_line_contact`, `rib_misses_body`, `rib_no_room`, `no_prior_body`.
+- **The join is checked.** The fused volume must be body + rib. The fast
+  integrator is off by about 1 mm^3 on bodies with B-spline blends, so a miss
+  is asked again with the exact one before it is refused.
+- **Names**: a rib has `top:<line>`, `back:<key>`, `front:<key>`; a web has
+  one `top` and `left:<line>` / `right:<line>`; a fixed depth adds `bottom`.
+  The trimmed rib is recorded as the feature's `fuse` tool, so a pattern or a
+  mirror repeats it as built (it does not re-grow at the copy).
+- **Preview.** `POST /rib-preview` runs the feature's own `grow_rib` on the
+  body before it and returns the mesh, edges, volume or typed refusal, so the
+  dialog cannot show a rib that Create would refuse. It meshes a copy: the
+  trimmed rib shares faces with the cached body.
+  It waits, gives up and is dropped as the fillet preview is (one ask at a
+  time, two tries at a service that never answers, an abandoned ask skipped in
+  geometry's queue). Create holds until the preview of these values answers.
+- **Oracle.** 150 random webs and 120 random ribs in drafted, rounded cavities
+  matched `cavity & strip`, which never asks where a wall is. Goldens:
+  `rib-gusset-round-root-bracket-60x40x50-t4`,
+  `web-3-lines-drafted-round-floor-tray-100x60x30-t1.5` (closed forms).
+
+## 36. Fastener library (FASTENER-LIBRARY, ASM-FASTENER-CLASH)
 
 **Problem.** Benchmark 2026-12, "Two-part bolted assembly": a bolt had to be
 modelled by hand, and a screw in a tapped hole was listed among the clashes.
@@ -4824,7 +4895,8 @@ BOM and export path would need to learn it).
 says where each column comes from; every size was checked against a second
 source and is pinned in tests. The bodies use nominal (maximum) sizes. M6 nuts
 are 5.2 high (ISO 4032), not the 5.0 of DIN 934 that many shop tables print.
-ISO 273 clearances have one source and only choose a default.
+ISO 273 clearances have one source; they only choose a default size and tell a
+clearance hole from a tapped one.
 
 **Insert.** Each picked rim gets an instance on a rigid joint: the rim's
 circle centre against the fastener's seat circle. One write, one undo step.

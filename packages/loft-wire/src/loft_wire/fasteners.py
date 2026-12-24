@@ -1,4 +1,4 @@
-"""The fastener library: metric coarse, M3 to M12 (FASTENER-LIBRARY, RESEARCH §34).
+"""The fastener library: metric coarse, M3 to M12 (FASTENER-LIBRARY, RESEARCH §36).
 
 SolidWorks' Toolbox and Fusion's Insert > Fasteners: pick a standard and a
 size, and the part is generated. This module is the one table of dimensions
@@ -23,7 +23,7 @@ ISO 4032        IS 1364-3:2002                  ISO 4032:1999 (iTeh sample);
 s m             (= ISO 4032:1999) Table 1       fasten.it DIN EN ISO 4032 [1]_
 ISO 7089        Westfield ISO 7089 guide        fasten.it DIN EN ISO 7089:2000
 d1 d2 h         Table 1
-ISO 273         IS 1821:1987 (= ISO 273:1979)   none: only suggests a size
+ISO 273         IS 1821:1987 (= ISO 273:1979)   none: picks no body size
 clearance       clause 2
 ISO 965-2       IS 14962-2:2001                 amesweb.info ISO 965-1 internal
 6H minor        (= ISO 965-2:1998)              thread chart (6H minor)

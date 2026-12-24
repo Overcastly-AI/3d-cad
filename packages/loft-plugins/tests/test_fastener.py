@@ -1,4 +1,4 @@
-"""The fastener plugin 1.0.0 (FASTENER-LIBRARY, RESEARCH §34), kernel-free.
+"""The fastener plugin 1.0.0 (FASTENER-LIBRARY, RESEARCH §36), kernel-free.
 
 The four ``services/geometry/goldens/fastener-*`` models and the every-size
 fixture ``services/geometry/tests/fixtures/fastener_sizes.json.gz`` are exactly

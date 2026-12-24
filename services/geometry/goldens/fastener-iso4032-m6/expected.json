@@ -1,5 +1,5 @@
 {
-  "description": "ISO 4032 M6 hex nut from the fastener library (loft.fastener 1.0.0, FASTENER-LIBRARY, RESEARCH §34): s 10, m 5.2, bored to the basic minor diameter 4.917, corners turned off at 30 deg from a circle 0.95 s across at both ends mm. The seat is on XY at the origin and the shank, if any, runs down -Z; threads are cosmetic. model.json is exactly the base features the plugin expands to (packages/loft-plugins/tests/test_fastener.py pins it). Dimensions: loft_wire.fasteners (sources in its table).",
+  "description": "ISO 4032 M6 hex nut from the fastener library (loft.fastener 1.0.0, FASTENER-LIBRARY, RESEARCH §36): s 10, m 5.2, bored to the basic minor diameter 4.917, corners turned off at 30 deg from a circle 0.95 s across at both ends mm. The seat is on XY at the origin and the shank, if any, runs down -Z; threads are cosmetic. model.json is exactly the base features the plugin expands to (packages/loft-plugins/tests/test_fastener.py pins it). Dimensions: loft_wire.fasteners (sources in its table).",
   "derivation": [
     "Closed forms from the dimension table, by hand; services/geometry/tests/test_fastener_library.py re-derives them in the suite.",
     "volume = ((sqrt(3)/2) 10^2 - pi/4 4.917^2) x 5.2 - 2 x the turned corners of one end (closed form in fastener-iso4017-m8x30)",

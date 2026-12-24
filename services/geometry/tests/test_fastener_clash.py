@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from geometry.assembly import check_interference, engagement
 from geometry.kernel import thread_engagement
+from geometry.kernel.types import BodyShape
 from loft_wire.assemblies import (
     EvaluateAssemblyRequest,
     EvaluatedInstance,
@@ -424,7 +425,7 @@ def test_an_overlap_the_second_boolean_does_not_find_is_a_clash(
 
     real = thread_engagement.is_thread_engagement
 
-    def blind(threaded: Any, other: Any, *rest: Any) -> bool:
+    def blind(threaded: BodyShape, other: BodyShape, *rest: Any) -> bool:
         monkeypatch.setattr(type(threaded), "intersect", nothing)
         try:
             return real(threaded, other, *rest)

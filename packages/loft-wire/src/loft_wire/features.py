@@ -65,12 +65,9 @@ from loft_wire.export_names import DocumentName as DocumentName
 from loft_wire.export_names import document_slug as document_slug
 from loft_wire.export_names import export_tree_filename as export_tree_filename
 from loft_wire.fasteners import FastenerInfo, fastener_field
-from loft_wire.feature_expressions import (
-    EXPRESSIONS_FIELD,
-    STRIP_EXPRESSIONS,
-    FeatureExpressions,
-    check_expressions,
-)
+from loft_wire.feature_envelope import FeatureEnvelopeBase as FeatureEnvelopeBase
+from loft_wire.feature_envelope import drop_schema_default as _drop_schema_default
+from loft_wire.feature_expressions import STRIP_EXPRESSIONS
 from loft_wire.feature_input import INPUT_ERROR_CHECK, INPUT_ERROR_FIELD
 from loft_wire.formula_warning import FORMULA_WARNINGS_FIELD, FormulaWarnings
 from loft_wire.geometry import (
@@ -147,6 +144,8 @@ from loft_wire.resolution_tiers import SubshapeResolutionTier as SubshapeResolut
 from loft_wire.revolve_axis import OriginAxis as OriginAxis
 from loft_wire.revolve_axis import RevolveAxis as RevolveAxis
 from loft_wire.revolve_axis import SketchLineAxis as SketchLineAxis
+from loft_wire.rib import RibFeature as RibFeature
+from loft_wire.rib import RibParamsV1 as RibParamsV1
 from loft_wire.sheet_metal import (
     HEM_CLOSED_MAX_RADIUS_RATIO as HEM_CLOSED_MAX_RADIUS_RATIO,
 )
@@ -234,23 +233,6 @@ MAX_MIRROR_SCOPE_FEATURES = 500
 
 #: A JSON object — the shape of a stored params payload before validation.
 JsonObject = dict[str, Any]
-
-
-def _drop_schema_default(schema: dict[str, Any]) -> None:
-    """Strip the ``default`` key from a field's generated JSON schema.
-
-    ``openapi-typescript`` (default ``default-non-nullable``) makes any property
-    that advertises a ``default`` NON-optional in the generated TS type — so a
-    defaulted field would force EVERY existing feature literal in the web app to
-    supply it, defeating the "additive-optional, backward-compatible" contract.
-    Dropping the schema ``default`` (the python default still applies on
-    validation) makes such a field OPTIONAL in the client, so existing callers
-    that omit it keep compiling and the server fills the default in. The
-    ``description`` still documents the absent-reads-<default> behaviour. Shared
-    (CLAUDE.md DRY) by the envelope's ``suppressed`` flag and the mirror's
-    ``scope``.
-    """
-    schema.pop("default", None)
 
 
 # --- §2.4 EdgeSelector: predicates, picks and rules (loft_wire.edge_selectors) ---
@@ -1371,52 +1353,6 @@ class BooleanParamsV1(BaseModel):
 # --- §1.3 Versioned envelopes ----------------------------------------------------
 
 
-class FeatureEnvelopeBase(BaseModel):
-    """Envelope fields EVERY feature type carries besides its typed ``params``.
-
-    ``suppressed`` is the persisted feature-suppress flag (BACKLOG "Feature
-    suppress"; docs/design/feature-tree.md §4.3a): when ``True`` a tree rebuild
-    SKIPS this feature — the body is built from the non-suppressed prefix and
-    each later non-suppressed feature evaluates off the last non-suppressed
-    body. It lives on the ENVELOPE, not inside ``params``, because it is
-    orthogonal to every feature type (a rebuild flag, not a modeling parameter):
-    it does NOT change ``BODY_AFFECTING_FEATURE_TYPES``, never forces a
-    ``param_version`` bump, and defaults ``False`` so every existing tree/golden
-    validates and evaluates byte-identically. Documents stores it in its own
-    column beside ``params`` and passes it back through
-    :meth:`FeatureTypeRegistry.load`; ``expressions`` (PART-PARAMETERS) is
-    stored and read back the same way, and is left out of a dump while null.
-
-    ``suppressed`` is a normal, always-serialized field. It is NOT hidden
-    behind a model serializer — a ``@model_serializer`` on this base perturbs
-    pydantic's schema generation for the per-type discriminated ``params``
-    unions (they collapse to an untyped ``Params``), which would break the
-    generated ts-client. The generated CLIENT type is kept OPTIONAL
-    (``suppressed?: boolean``) purely by dropping the JSON-schema ``default``
-    (:func:`_drop_schema_default`), so existing web callers that omit it still
-    compile.
-    """
-
-    suppressed: bool = Field(
-        default=False,
-        description=(
-            "Feature suppress flag: when True a tree rebuild SKIPS this feature "
-            "and downstream features rebuild off the last non-suppressed body "
-            "(BACKLOG feature suppress). Additive-optional — absent reads False, "
-            "no param_version bump."
-        ),
-        json_schema_extra=_drop_schema_default,
-    )
-    expressions: FeatureExpressions = EXPRESSIONS_FIELD
-
-    @model_validator(mode="after")
-    def _expressions_hit_numbers(self) -> Self:
-        if self.expressions is not None:
-            params = cast(BaseModel, getattr(self, "params"))  # noqa: B009
-            check_expressions(params.model_dump(mode="json"), self.expressions)
-        return self
-
-
 class DatumFeature(FeatureEnvelopeBase):
     """``{"type": "datum", "version": 1, "params": {...}}`` envelope.
 
@@ -1688,6 +1624,7 @@ Feature = Annotated[
     | RevolveFeature
     | SweepFeature
     | PipeFeature
+    | RibFeature
     | LoftFeature
     | FilletFeature
     | ChamferFeature
@@ -1714,6 +1651,7 @@ FeatureEnvelope = (
     | RevolveFeature
     | SweepFeature
     | PipeFeature
+    | RibFeature
     | LoftFeature
     | FilletFeature
     | ChamferFeature
@@ -1908,6 +1846,7 @@ FEATURE_REGISTRY.register(ExtrudeFeature)
 FEATURE_REGISTRY.register(RevolveFeature)
 FEATURE_REGISTRY.register(SweepFeature)
 FEATURE_REGISTRY.register(PipeFeature)
+FEATURE_REGISTRY.register(RibFeature)
 FEATURE_REGISTRY.register(LoftFeature)
 FEATURE_REGISTRY.register(FilletFeature)
 FEATURE_REGISTRY.register(ChamferFeature)
@@ -2005,6 +1944,7 @@ AuthoredFeature = Annotated[
     | RevolveFeature
     | SweepFeature
     | PipeFeature
+    | RibFeature
     | LoftFeature
     | FilletFeature
     | ChamferFeature
@@ -2275,8 +2215,8 @@ def feature_references(feature: FeatureEnvelope) -> tuple[FeatureReference, ...]
                             f"snap:{entity.id}", snap.edge, BODY_AFFECTING_FEATURE_TYPES
                         )
                     )
-        case ExtrudeFeature() | RevolveFeature():
-            # Both take a single sketch profile ref; revolve's axis is either a
+        case ExtrudeFeature() | RevolveFeature() | RibFeature():
+            # Each takes a single sketch profile ref; revolve's axis is either a
             # sketch-LOCAL entity id (a line within that same sketch) or a world
             # origin-axis ENUM — neither is a FeatureRef, so the axis never
             # appears in the FeatureRef walk below and a revolve's only

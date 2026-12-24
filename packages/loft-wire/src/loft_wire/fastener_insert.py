@@ -1,4 +1,4 @@
-"""Insert > Fastener (FASTENER-LIBRARY, RESEARCH §34): the preview and the write.
+"""Insert > Fastener (FASTENER-LIBRARY, RESEARCH §36): the preview and the write.
 
 One insert places one fastener in each picked hole: the library part is found
 or made, and each hole gets an instance seated on the face around its rim by a

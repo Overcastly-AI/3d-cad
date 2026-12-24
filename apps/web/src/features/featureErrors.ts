@@ -144,6 +144,12 @@ const FEATURE_SPECIFIC_ERROR: Partial<
    * where its twist lives. An extrude's is a legacy field its editor shows
    * read-only, so the cure there is to move the twist to a Sweep.
    */
+  no_prior_body: {
+    rib: "There's no body for the rib to reach. Model the walls first, then the rib.",
+  },
+  reference_unresolved: {
+    rib: "The rib's sketch is missing or didn't solve. Fix that sketch, or pick another.",
+  },
   twist_failed: {
     extrude:
       "This twist couldn't be built: too many turns for this profile, or the sweep failed. Rebuild it as a Sweep along a straight path with a smaller twist, or give the profile fewer edges.",

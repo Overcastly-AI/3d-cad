@@ -1,4 +1,4 @@
-"""Fastener: one standard screw, bolt, nut or washer (FASTENER-LIBRARY, RESEARCH §34).
+"""Fastener: one standard screw, bolt, nut or washer (FASTENER-LIBRARY, RESEARCH §36).
 
 SolidWorks' Toolbox and Fusion's Insert > Fasteners. The assembly's Insert
 fastener stores one part per size, holding just this feature; every hole of

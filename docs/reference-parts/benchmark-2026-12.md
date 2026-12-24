@@ -447,7 +447,7 @@ Against SolidWorks mates, it lacks:
   More, but Joint is the advertised path
 - a mate on the hole's cylindrical face rather than its centre point
 - Smart Fasteners / Toolbox (a bolt must be modelled). Since added: Insert
-  fastener, RESEARCH §34
+  fastener, RESEARCH §36
 - a mate reference in the part
 - patterns driven by the part's hole pattern (not tested)
 

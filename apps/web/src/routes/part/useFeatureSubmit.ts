@@ -65,6 +65,12 @@ import {
 import { FeatureWriteError } from "../../api/envelope";
 import type { PipeParams } from "../../api/parts";
 import { pipeFeatureCreate, pipeFeatureUpdate } from "../../features/pipe";
+import {
+  ribFeatureCreate,
+  ribFeatureUpdate,
+  ribName,
+} from "../../features/rib";
+import type { RibParams } from "../../api/partTypes";
 import type { Sketch3DParams } from "../../api/parts";
 import {
   sketch3DFeatureCreate,
@@ -316,6 +322,21 @@ export function useFeatureSubmit({
         current.mode === "create",
         current.featureId,
         "The pipe could not be saved.",
+      );
+    },
+    [editor, features, runFeatureSave],
+  );
+
+  const submitRib = useCallback(
+    (params: RibParams) => {
+      if (editor === null || editor.kind !== "rib") return;
+      runFeatureSave(
+        (version) =>
+          ribFeatureCreate(ribName(params, features), params, version),
+        (version) => ribFeatureUpdate(params, version),
+        editor.mode === "create",
+        editor.featureId,
+        "The rib could not be saved.",
       );
     },
     [editor, features, runFeatureSave],
@@ -602,6 +623,7 @@ export function useFeatureSubmit({
     submitRevolve,
     submitSweep,
     submitPipe,
+    submitRib,
     submitSketch3D,
     submitLoft,
     submitPattern,

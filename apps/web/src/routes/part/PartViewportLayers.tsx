@@ -9,6 +9,7 @@ import { BendHighlightOverlay } from "../../viewport/BendHighlightOverlay";
 import { FlangeSpanOverlay } from "../../viewport/FlangeSpanOverlay";
 import { EdgePickOverlay } from "../../viewport/EdgePickOverlay";
 import { EdgePreviewLayer } from "../../viewport/EdgePreviewLayer";
+import { RibPreviewLayer } from "../../viewport/RibPreviewLayer";
 import { OutlinePickOverlay } from "../../viewport/OutlinePickOverlay";
 import { useEdgePickStore } from "../../features/edgePickStore";
 import { ShellFaceOverlay } from "../../viewport/ShellFaceOverlay";
@@ -286,6 +287,7 @@ export function PartViewportLayers({
       (editor?.kind === "fillet" || editor?.kind === "chamfer") ? (
         <EdgePreviewLayer />
       ) : null}
+      {mode === "off" && editor?.kind === "rib" ? <RibPreviewLayer /> : null}
       {/* A custom feature's Outline and side picks (BUILDING-OUTLINE): the
           dialog publishes what may be picked; nothing draws until it does. */}
       {mode === "off" && editor?.kind === "custom" ? (

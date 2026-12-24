@@ -492,6 +492,11 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     await page.getByTestId("pattern-axis-x").fill(String(drilled.centre.x));
     await page.getByTestId("pattern-axis-y").fill(String(drilled.centre.y));
     await page.getByTestId("pattern-submit").click();
+    // Read any sooner and the authority answers with the one-hole body.
+    await expect(page.getByTestId("pattern-editor")).toHaveCount(0);
+    await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
+      timeout: 30_000,
+    });
     const six = await apiVolume(page, account.token, part.id);
     await expectPanelSettlesOn(page, six, "6-up pattern");
 
@@ -506,10 +511,7 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     await page.getByTestId("pattern-count").fill("4");
 
     // ARM THE SAMPLER BEFORE THE CLICK. Sampling from a `page.evaluate` issued
-    // AFTER the click costs a round trip, and the first draft that did so caught
-    // the lie with a SINGLE sample at t+1 ms — a gate one fast machine away from
-    // finding nothing and inverting its own `test.fail()` into a red build for
-    // nobody's regression.
+    // AFTER the click costs a round trip, and could miss the lie altogether.
     //
     // t0 is the moment the app COMMITS to the write, read off the DOM: the
     // submit cell goes `aria-busy` synchronously in `runFeatureSave`, before the
@@ -520,8 +522,6 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     // Compare the NUMBER, never the rendered string: `prop-volume` reads
     // "Volume\n31,657.09\nmm³" through innerText and "Volume31,657.09mm³"
     // through textContent, and a gate that compares those two can never fire.
-    // The first draft did exactly that and reported "no lie" against a product
-    // that was lying — the `test.fail()` negative control is what caught it.
     await page.evaluate(
       ([staleVolume, budgetMs]) => {
         const shownVolume = (): number | null => {

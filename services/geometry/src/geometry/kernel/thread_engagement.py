@@ -1,6 +1,6 @@
 """Is an overlap a thread engaged in its mating thread, or a collision?
 
-Threads are cosmetic (RESEARCH §34): a screw is a plain rod at the nominal
+Threads are cosmetic (RESEARCH §36): a screw is a plain rod at the nominal
 diameter and a tapped hole or nut a plain bore at the minor diameter, so an
 engaged pair always overlaps in the thin tube between them. This module tells
 that tube from a collision (ASM-FASTENER-CLASH). An overlap is an engagement

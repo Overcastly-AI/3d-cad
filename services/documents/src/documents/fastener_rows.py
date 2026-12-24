@@ -1,4 +1,4 @@
-"""Which parts are library fasteners (FASTENER-LIBRARY, RESEARCH §34).
+"""Which parts are library fasteners (FASTENER-LIBRARY, RESEARCH §36).
 
 A fastener part is recognised by what it holds: exactly one feature, the
 ``loft.fastener`` one. Nothing is stored beside the tree, so a copy, a
