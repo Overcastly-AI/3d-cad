@@ -50,6 +50,8 @@ def constraint_point_refs(constraint: SketchConstraint) -> tuple[EntityPointRef,
     register and the valid constraint would surface a misleading error).
     """
     match constraint:
+        case CoincidentConstraint(b_sharp=str()):
+            return (constraint.a,)
         case CoincidentConstraint() | SymmetricConstraint():
             return (constraint.a, constraint.b)
         case FixedConstraint() | MidpointConstraint() | PointLineDistanceConstraint():

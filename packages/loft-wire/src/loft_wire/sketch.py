@@ -359,11 +359,35 @@ class EntityPointRef(BaseModel):
 
 
 class CoincidentConstraint(BaseModel):
-    """Two named points share a location."""
+    """Two named points share a location.
+
+    With ``b_sharp`` set, ``b`` is an end of a line a fillet or chamfer trimmed
+    and ``a`` sits at the **virtual sharp** instead: where ``b.entity`` and
+    ``b_sharp`` meet. It keeps a centre rectangle's diagonals on its corners
+    after they are rounded, as SolidWorks does.
+    """
 
     kind: Literal["coincident"]
     a: EntityPointRef
     b: EntityPointRef
+    b_sharp: EntityId | None = Field(
+        default=None,
+        exclude_if=_absent,
+        description="Join `a` to the virtual sharp of the line `b.entity` and "
+        "this line (where the two meet), not to `b` itself. Absent = to `b`.",
+    )
+
+    @model_validator(mode="after")
+    def _sharp_is_a_corner(self) -> "CoincidentConstraint":
+        if self.b_sharp is None:
+            return self
+        if self.b_sharp == self.b.entity:
+            raise ValueError("A virtual sharp is where TWO different lines meet")
+        if self.a.entity in (self.b.entity, self.b_sharp):
+            raise ValueError("A line's own end is always on the line")
+        if self.b.point not in ("start", "end"):
+            raise ValueError("A virtual sharp stands in for a line's start or end")
+        return self
 
 
 class HorizontalConstraint(BaseModel):

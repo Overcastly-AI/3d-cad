@@ -193,6 +193,9 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 - [x] **REVOLVE-MULTI-PROFILE**: Revolve takes several closed regions as
       Extrude does, so two grooves are one cut (RESEARCH §30; golden
       `revolve-cut-two-grooves-shaft-d30x100`).
+- [x] **CENTRE-RECTANGLE**: centre, then corner, with typed sizes; the
+      diagonals keep it centred, and hold the virtual sharp of a rounded
+      corner (`CoincidentConstraint.b_sharp`).
 - [x] **EXTRUDE-EXTENTS**: Through All and Through All - Both (cut only),
       To Next and To Face (a picked face, datum or origin plane), measured
       at every rebuild (RESEARCH §31; five goldens).

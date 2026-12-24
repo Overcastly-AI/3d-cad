@@ -49,6 +49,7 @@ const PLACING_TOOLS: ReadonlySet<SketchTool> = new Set<SketchTool>([
   ...SEQUENCE_TOOLS,
   "line",
   "rect",
+  "center_rect",
   "circle",
 ]);
 

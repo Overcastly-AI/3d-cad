@@ -2135,13 +2135,27 @@
         "type": "object"
       },
       "CoincidentConstraint": {
-        "description": "Two named points share a location.",
+        "description": "Two named points share a location.\n\nWith ``b_sharp`` set, ``b`` is an end of a line a fillet or chamfer trimmed\nand ``a`` sits at the **virtual sharp** instead: where ``b.entity`` and\n``b_sharp`` meet. It keeps a centre rectangle's diagonals on its corners\nafter they are rounded, as SolidWorks does.",
         "properties": {
           "a": {
             "$ref": "#/components/schemas/EntityPointRef"
           },
           "b": {
             "$ref": "#/components/schemas/EntityPointRef"
+          },
+          "b_sharp": {
+            "anyOf": [
+              {
+                "description": "Sketch-local entity id, e.g. 'e1'",
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Join `a` to the virtual sharp of the line `b.entity` and this line (where the two meet), not to `b` itself. Absent = to `b`.",
+            "title": "B Sharp"
           },
           "kind": {
             "const": "coincident",
@@ -18143,7 +18157,7 @@
         "type": "object"
       },
       "RevolveParamsV1": {
-        "description": "Revolution of an earlier sketch feature's profile about an axis.\n\nThe revolve sibling of :class:`ExtrudeParamsV1` (design \u00a74.3, second core\nbody-affecting feature): it consumes the SAME ``profile`` FeatureRef to an\nearlier sketch and the SAME ``add``/``cut`` boolean against the body chain,\nswapping the linear prism for a swept revolution. The ``axis`` is a\n:data:`RevolveAxis` \u2014 a line entity of that same sketch\n(:class:`SketchLineAxis`) or a world origin axis (:class:`OriginAxis`);\nneither is a picked sub-geometry reference, so revolve remains independent\nof topological naming \u2014 and ``angle_deg`` is the sweep (full 360\u00b0 by\ndefault).\n\nTwo conditions are typed refusals rather than bad solids (design \u00a74.3):\n\n* the axis must lie IN the profile's sketch plane, or\n  ``axis_not_in_sketch_plane``; and\n* the profile must clear the axis \u2014 a profile the axis CROSSES would\n  revolve into self-intersecting material, so it is\n  ``axis_intersects_profile``. A profile that merely TOUCHES the axis is\n  valid: that is the ordinary solid of revolution about its own centerline.",
+        "description": "Revolution of an earlier sketch feature's profile about an axis.\n\nThe revolve sibling of :class:`ExtrudeParamsV1` (design \u00a74.3, second core\nbody-affecting feature): the SAME ``profile`` FeatureRef, one closed region\nor several, and the SAME ``add``/``cut`` boolean against the body chain,\nswapping the linear prism for a swept revolution. The ``axis`` is a\n:data:`RevolveAxis` \u2014 a line entity of that same sketch\n(:class:`SketchLineAxis`) or a world origin axis (:class:`OriginAxis`);\nneither is a picked sub-geometry reference, so revolve remains independent\nof topological naming \u2014 and ``angle_deg`` is the sweep (full 360\u00b0 by\ndefault).\n\nTwo conditions are typed refusals rather than bad solids (design \u00a74.3):\n\n* the axis must lie IN the profile's sketch plane, or\n  ``axis_not_in_sketch_plane``; and\n* the profile must clear the axis \u2014 a profile the axis CROSSES would\n  revolve into self-intersecting material, so it is\n  ``axis_intersects_profile``. A profile that merely TOUCHES the axis is\n  valid: that is the ordinary solid of revolution about its own centerline.",
         "properties": {
           "angle_deg": {
             "default": 360.0,
@@ -21453,7 +21467,7 @@
         "type": "object"
       },
       "SketchLineAxis": {
-        "description": "``kind: \"sketch_line\"`` \u2014 a LINE entity of the profile's own sketch.\n\nThe v1 axis reference, and still the most direct one: a line entity named by\nits sketch-local id (design \u00a72.4 entity ids) within the SAME sketch the\nprofile comes from. A **construction** line is the natural choice \u2014 a\ncenterline is reference-only (excluded from the closed-wire profile) and is\nexactly what an axis of revolution is \u2014 but any line entity resolves; the\naxis is defined by the line's two solved endpoints, mapped to world space\nthrough the profile's datum plane.\n\nThis variant alone can also CLOSE a half-profile: a three-sided L or\nrectangle whose fourth side is the centerline builds the face the\nrevolution needs (see :func:`geometry.kernel.revolve.build_revolve_profile_face`).\nAn :class:`OriginAxis` is not a sketch entity, so it cannot close anything \u2014\na profile revolved about an origin axis must already be a closed loop.",
+        "description": "``kind: \"sketch_line\"`` \u2014 a LINE entity of the profile's own sketch.\n\nThe v1 axis reference, and still the most direct one: a line entity named by\nits sketch-local id (design \u00a72.4 entity ids) within the SAME sketch the\nprofile comes from. A **construction** line is the natural choice \u2014 a\ncenterline is reference-only (excluded from the closed-wire profile) and is\nexactly what an axis of revolution is \u2014 but any line entity resolves; the\naxis is defined by the line's two solved endpoints, mapped to world space\nthrough the profile's datum plane.\n\nThis variant alone can also CLOSE a half-profile: a three-sided L or\nrectangle whose fourth side is the centerline builds the face the\nrevolution needs (see :func:`geometry.kernel.revolve.build_revolve_profile_faces`).\nAn :class:`OriginAxis` is not a sketch entity, so it cannot close anything \u2014\na profile revolved about an origin axis must already be a closed loop.",
         "properties": {
           "entity": {
             "description": "Sketch-local id of a LINE entity in the profile's sketch (a construction centerline is ideal) used as the axis of revolution",

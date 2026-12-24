@@ -182,7 +182,9 @@ export function constraintEntityRefs(constraint: SketchConstraint): string[] {
     case "fixed":
       return [constraint.point.entity];
     case "coincident":
-      return [constraint.a.entity, constraint.b.entity];
+      return [constraint.a.entity, constraint.b.entity].concat(
+        constraint.b_sharp ?? [],
+      );
     case "parallel":
     case "perpendicular":
     case "tangent":
@@ -190,10 +192,8 @@ export function constraintEntityRefs(constraint: SketchConstraint): string[] {
     case "concentric":
     case "angle":
     case "collinear":
-      // `angle` and `collinear` relate two whole lines by id like the rest of this group; its
-      // VALUE lives on the constraint, not in the reference set. Listed here so
-      // a deleted line takes its angle dimension with it — an angle whose line
-      // is gone is a dangling reference the solver rejects.
+      // A deleted line takes its angle with it: the solver rejects a
+      // dangling reference.
       return [constraint.a, constraint.b];
     case "symmetric":
       return [constraint.a.entity, constraint.b.entity, constraint.line];

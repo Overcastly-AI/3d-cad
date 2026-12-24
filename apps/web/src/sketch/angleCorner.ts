@@ -27,7 +27,9 @@ export function sharedCorner(
   constraints: readonly SketchConstraint[],
 ): { a: LineEnd; b: LineEnd } | null {
   for (const constraint of constraints) {
-    if (constraint.kind !== "coincident") continue;
+    if (constraint.kind !== "coincident" || constraint.b_sharp != null) {
+      continue;
+    }
     for (const [p, q] of [
       [constraint.a, constraint.b],
       [constraint.b, constraint.a],

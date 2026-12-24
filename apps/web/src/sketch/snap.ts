@@ -882,7 +882,8 @@ export function inferredAxisConstraints(
   );
   const out: SketchConstraint[] = [];
   for (const entity of emitted) {
-    if (entity.kind !== "line") continue;
+    // (Never a centre rectangle's diagonals: its frame, not a drawn line.)
+    if (entity.kind !== "line" || entity.construction) continue;
     const run = Math.abs(entity.end.x - entity.start.x);
     const rise = Math.abs(entity.end.y - entity.start.y);
     const kind = alignedAxis(run, rise, limit);

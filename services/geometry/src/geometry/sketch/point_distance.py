@@ -57,6 +57,7 @@ from planegcs import LineId, PointId
 from planegcs import Sketch as GcsSystem
 
 from geometry.sketch.schemas import (
+    CoincidentConstraint,
     DimensionPointRef,
     PointDistanceConstraint,
     PointLineDistanceConstraint,
@@ -69,7 +70,7 @@ from geometry.sketch.schemas import (
     SketchSpline,
 )
 from geometry.sketch.solver import SketchDefinitionError
-from geometry.sketch.virtual_sharp import intersect
+from geometry.sketch.virtual_sharp import intersect, line_intersection
 
 _Vec = tuple[float, float]
 
@@ -101,6 +102,19 @@ def named_point(entity: SketchEntity | None, name: str) -> _Vec | None:
             return (entity.points[index].x, entity.points[index].y)
         case _:
             return None
+
+
+def joined_to(
+    constraint: CoincidentConstraint, entities_by_id: Mapping[str, SketchEntity]
+) -> _Vec | None:
+    """Where a ``coincident`` puts its ``a``: point ``b``, or the sharp it names."""
+    own = entities_by_id.get(constraint.b.entity)
+    if constraint.b_sharp is None:
+        return named_point(own, constraint.b.point)
+    other = entities_by_id.get(constraint.b_sharp)
+    if not isinstance(own, SketchLine) or not isinstance(other, SketchLine):
+        return None
+    return line_intersection(own, other)
 
 
 def entity_lookups(

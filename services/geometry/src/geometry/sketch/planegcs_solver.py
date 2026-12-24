@@ -825,11 +825,15 @@ class _GcsBuild:
     def _add_constraint(self, index: int, constraint: object) -> None:
         gcs = self.gcs
         match constraint:
+            case CoincidentConstraint(b_sharp=str(sharp)):
+                point = self._resolve_point(constraint.a)  # on both: the corner
+                for leg in (constraint.b.entity, sharp):
+                    line = self._resolve_line(leg, "coincident")
+                    self.tag_to_index[gcs.point_on_line(point, line)] = index
+                return
             case CoincidentConstraint():
-                tag = gcs.coincident(
-                    self._resolve_point(constraint.a),
-                    self._resolve_point(constraint.b),
-                )
+                a, b = map(self._resolve_point, (constraint.a, constraint.b))
+                tag = gcs.coincident(a, b)
             case HorizontalConstraint():
                 line = self._resolve_line(constraint.entity, "horizontal")
                 tag = gcs.horizontal(line)
@@ -901,19 +905,16 @@ class _GcsBuild:
                 frame = self.angle_frames.get(index)
                 # Both ids must be lines; the frame is None exactly when one is
                 # not, so the kind check and the convention share one answer.
-                self._resolve_line(constraint.a, "angle")
-                self._resolve_line(constraint.b, "angle")
+                line_a = self._resolve_line(constraint.a, "angle")
+                line_b = self._resolve_line(constraint.b, "angle")
                 if frame is None:  # pragma: no cover — the two checks agree
                     raise SketchDefinitionError(
                         "Constraint 'angle' relates two line entities; "
                         f"{constraint.a!r} and {constraint.b!r} do not both "
                         "resolve to lines"
                     )
-                tag = gcs.set_l2l_angle(
-                    self._lines[constraint.a],
-                    self._lines[constraint.b],
-                    solver_target_rad(frame, self.driving_values[index]),
-                )
+                target = solver_target_rad(frame, self.driving_values[index])
+                tag = gcs.set_l2l_angle(line_a, line_b, target)
             case ParallelConstraint():
                 tag = gcs.parallel(
                     self._resolve_line(constraint.a, "parallel"),
@@ -948,10 +949,8 @@ class _GcsBuild:
                 a_line = self._resolve_line(constraint.a, "collinear")
                 self._resolve_line(constraint.b, "collinear")  # kind check
                 for point in ("start", "end"):
-                    tag_n = gcs.point_on_line(
-                        self._points[(constraint.b, point)], a_line
-                    )
-                    self.tag_to_index[tag_n] = index
+                    on = self._points[(constraint.b, point)]
+                    self.tag_to_index[gcs.point_on_line(on, a_line)] = index
                 return
             case MidpointConstraint():
                 # planegcs has no midpoint-of-line constraint, and the two it

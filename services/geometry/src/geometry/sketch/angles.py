@@ -100,7 +100,7 @@ def coincidence_classes(
 
     for constraint in constraints:  # input order — deterministic (RESEARCH §9)
         match constraint:
-            case CoincidentConstraint():
+            case CoincidentConstraint() if constraint.b_sharp is None:
                 union(
                     (constraint.a.entity, constraint.a.point),
                     (constraint.b.entity, constraint.b.point),

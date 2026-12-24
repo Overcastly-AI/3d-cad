@@ -10,6 +10,7 @@
  */
 import type { components } from "@loft/ts-client/gateway";
 
+import { centerRectFrame, oppositeCorner } from "./centerRect";
 import type { Point2D } from "./plane";
 
 export type SketchEntity =
@@ -20,6 +21,7 @@ export type SketchTool =
   | "point"
   | "line"
   | "rect"
+  | "center_rect"
   | "circle"
   | "arc"
   | "spline"
@@ -86,6 +88,7 @@ export function placesPoints(tool: SketchTool): boolean {
     case "point":
     case "line":
     case "rect":
+    case "center_rect":
     case "circle":
     case "arc":
     case "spline":
@@ -121,6 +124,7 @@ export function dragDraws(tool: SketchTool): boolean {
   switch (tool) {
     case "line":
     case "rect":
+    case "center_rect":
     case "circle":
       return true;
     default:
@@ -222,6 +226,18 @@ export function placePoint(
         pending: [],
         entities: rectangleLines(corner, point, nextIdIndex),
         nextIdIndex: nextIdIndex + 4,
+      };
+    }
+    case "center_rect": {
+      const [center] = pending;
+      if (center === undefined) return keep([point], nextIdIndex);
+      if (same(center.x, point.x) || same(center.y, point.y)) {
+        return keep(pending, nextIdIndex); // zero width/height
+      }
+      return {
+        pending: [],
+        entities: centerRectangle(center, point, nextIdIndex),
+        nextIdIndex: nextIdIndex + 7,
       };
     }
     case "circle": {
@@ -350,6 +366,21 @@ function rectangleLines(
   }));
 }
 
+/** A centre rectangle: its four sides, then the frame that keeps it centred. */
+function centerRectangle(
+  center: Point2D,
+  corner: Point2D,
+  nextIdIndex: number,
+): SketchEntity[] {
+  const other = oppositeCorner(center, corner);
+  return [
+    ...rectangleLines(other, corner, nextIdIndex),
+    ...centerRectFrame(center, rectangleCorners(other, corner), (offset) =>
+      entityId(nextIdIndex + 4 + offset),
+    ),
+  ];
+}
+
 /**
  * Project the cursor direction onto the arc's circle (radius = |start −
  * center|, schema invariant). Null when the direction is degenerate or the
@@ -415,6 +446,15 @@ export function previewEntities(
       if (corner === undefined) return [];
       if (same(corner.x, cursor.x) || same(corner.y, cursor.y)) return [];
       return rectangleLines(corner, cursor, 0).map((entity, i) => ({
+        ...entity,
+        id: `preview-${i}`,
+      }));
+    }
+    case "center_rect": {
+      const [center] = pending;
+      if (center === undefined) return [];
+      if (same(center.x, cursor.x) || same(center.y, cursor.y)) return [];
+      return centerRectangle(center, cursor, 0).map((entity, i) => ({
         ...entity,
         id: `preview-${i}`,
       }));

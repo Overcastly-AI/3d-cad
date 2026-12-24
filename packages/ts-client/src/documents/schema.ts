@@ -2852,10 +2852,20 @@ export interface components {
         /**
          * CoincidentConstraint
          * @description Two named points share a location.
+         *
+         *     With ``b_sharp`` set, ``b`` is an end of a line a fillet or chamfer trimmed
+         *     and ``a`` sits at the **virtual sharp** instead: where ``b.entity`` and
+         *     ``b_sharp`` meet. It keeps a centre rectangle's diagonals on its corners
+         *     after they are rounded, as SolidWorks does.
          */
         CoincidentConstraint: {
             a: components["schemas"]["EntityPointRef"];
             b: components["schemas"]["EntityPointRef"];
+            /**
+             * B Sharp
+             * @description Join `a` to the virtual sharp of the line `b.entity` and this line (where the two meet), not to `b` itself. Absent = to `b`.
+             */
+            b_sharp?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -10111,8 +10121,8 @@ export interface components {
          * @description Revolution of an earlier sketch feature's profile about an axis.
          *
          *     The revolve sibling of :class:`ExtrudeParamsV1` (design §4.3, second core
-         *     body-affecting feature): it consumes the SAME ``profile`` FeatureRef to an
-         *     earlier sketch and the SAME ``add``/``cut`` boolean against the body chain,
+         *     body-affecting feature): the SAME ``profile`` FeatureRef, one closed region
+         *     or several, and the SAME ``add``/``cut`` boolean against the body chain,
          *     swapping the linear prism for a swept revolution. The ``axis`` is a
          *     :data:`RevolveAxis` — a line entity of that same sketch
          *     (:class:`SketchLineAxis`) or a world origin axis (:class:`OriginAxis`);
@@ -11764,7 +11774,7 @@ export interface components {
          *
          *     This variant alone can also CLOSE a half-profile: a three-sided L or
          *     rectangle whose fourth side is the centerline builds the face the
-         *     revolution needs (see :func:`geometry.kernel.revolve.build_revolve_profile_face`).
+         *     revolution needs (see :func:`geometry.kernel.revolve.build_revolve_profile_faces`).
          *     An :class:`OriginAxis` is not a sketch entity, so it cannot close anything —
          *     a profile revolved about an origin axis must already be a closed loop.
          */

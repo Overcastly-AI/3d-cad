@@ -22,11 +22,14 @@ export type CurveEnd = "start" | "end";
 export const isCurveEnd = (point: string): point is CurveEnd =>
   point === "start" || point === "end";
 
-/** The two points a constraint makes one: a coincident, or a tangent's join. */
+/**
+ * The two points a constraint makes one: a coincident, or a tangent's join.
+ * A coincident to a virtual sharp (`b_sharp`) joins no second point.
+ */
 export function joinedPoints(
   c: SketchConstraint,
 ): [EntityPointRef, EntityPointRef] | null {
-  if (c.kind === "coincident") return [c.a, c.b];
+  if (c.kind === "coincident") return c.b_sharp == null ? [c.a, c.b] : null;
   if (c.kind === "tangent" && c.a_point != null && c.b_point != null) {
     return [
       { entity: c.a, point: c.a_point },
@@ -50,7 +53,7 @@ export function endpointTangentFor(
 ): { constraint: SketchConstraint; replaces: SketchConstraint } | null {
   if (a.kind === "circle" || b.kind === "circle") return null;
   for (const c of constraints) {
-    if (c.kind !== "coincident") continue;
+    if (c.kind !== "coincident" || c.b_sharp != null) continue;
     for (const [p, q] of [
       [c.a, c.b],
       [c.b, c.a],

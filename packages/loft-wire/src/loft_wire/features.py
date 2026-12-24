@@ -586,8 +586,8 @@ class RevolveParamsV1(BaseModel):
     """Revolution of an earlier sketch feature's profile about an axis.
 
     The revolve sibling of :class:`ExtrudeParamsV1` (design §4.3, second core
-    body-affecting feature): it consumes the SAME ``profile`` FeatureRef to an
-    earlier sketch and the SAME ``add``/``cut`` boolean against the body chain,
+    body-affecting feature): the SAME ``profile`` FeatureRef, one closed region
+    or several, and the SAME ``add``/``cut`` boolean against the body chain,
     swapping the linear prism for a swept revolution. The ``axis`` is a
     :data:`RevolveAxis` — a line entity of that same sketch
     (:class:`SketchLineAxis`) or a world origin axis (:class:`OriginAxis`);
