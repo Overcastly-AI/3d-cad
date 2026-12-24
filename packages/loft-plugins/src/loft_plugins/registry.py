@@ -137,7 +137,7 @@ class PluginRegistry:
 def _refuse(item: PluginInput, why: str) -> PluginError:
     return PluginError(
         PLUGIN_INPUT_INVALID,
-        f"Input {item.label!r} ({item.name}): {why}",
+        f"Input {item.label!r}: {why}",
         input=item.name,
     )
 
@@ -249,7 +249,7 @@ def _list(
             except PluginError as exc:
                 raise PluginError(
                     exc.code,
-                    f"Input {item.label!r} ({item.name}): {item.item_label} "
+                    f"Input {item.label!r}: {item.item_label} "
                     f"{number}, {exc.message.removeprefix('Input ')}",
                     input=item.name,
                 ) from exc

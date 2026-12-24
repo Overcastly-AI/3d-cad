@@ -381,7 +381,8 @@ def test_a_corner_that_rests_on_an_edge_is_not_said_to_cross(
     evaluate: Callable[..., list[Json]],
 ) -> None:
     met = _crossing(TOUCHING)
-    assert met == Crossing(pytest.approx(15), pytest.approx(0), False)
+    assert met is not None and not met.crosses
+    assert (met.x, met.y) == pytest.approx((15, 0))
     error = evaluate(_extruded(TOUCHING, "add"))[-1]["error"]
     assert "crosses or touches itself near (15, 0)" in error["message"]
 
