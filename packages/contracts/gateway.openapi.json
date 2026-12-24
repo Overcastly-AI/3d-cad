@@ -8653,12 +8653,6 @@
             "title": "External",
             "type": "boolean"
           },
-          "major_min_mm": {
-            "description": "Smallest 6g rod (ISO 965-2).",
-            "exclusiveMinimum": 0.0,
-            "title": "Major Min Mm",
-            "type": "number"
-          },
           "minor_max_mm": {
             "description": "Largest 6H bore (ISO 965-2).",
             "exclusiveMinimum": 0.0,
@@ -8698,7 +8692,6 @@
           "pitch_mm",
           "minor_min_mm",
           "minor_max_mm",
-          "major_min_mm",
           "z_min_mm",
           "z_max_mm"
         ],

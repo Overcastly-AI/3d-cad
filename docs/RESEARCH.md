@@ -4841,8 +4841,12 @@ are one line of quantity 3.
 
 **Clash.** The shank is drawn at nominal diameter, so it overlaps the bore it
 is screwed into. That pair is an engagement, listed apart, only if all hold:
-one part is a library fastener; the bore is coaxial; the thread is the same
-(the Hole feature's callout, or with none a bore in the 6H range); and the
-whole overlap lies between the bore and the shank, along the threaded length.
-Anything else stays a clash: a head sunk in a block, a screw bottomed out, an
-M6 in a hole tapped M5, a pair whose boolean failed.
+one part is a library screw; the bore is coaxial; the thread is the same; and
+the whole overlap lies between the bore and the shank, along the threaded
+length. The thread is the same in the screw's own library nut, in a hole its
+Hole feature tapped for it, or, with no callout, in a bore in the 6H range that
+is not an ISO 273 clearance size of the library: Ø8.4 is in M10's range, but it
+is how M8 clearance is drilled. When unsure the answer is a clash: any screw or
+nut in a washer, a nut on a rod that is no library screw (it may be a dowel), a
+head sunk in a block, a screw bottomed out, an M6 in a hole tapped M5, a pair
+whose boolean failed or came back empty.

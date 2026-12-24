@@ -2,11 +2,18 @@
 
 Geometry decides the shape of the overlap (:mod:`geometry.kernel.
 thread_engagement`); this module decides whether the two threads are the same
-one. A bore takes a screw when the Hole feature that drilled it was tapped for
-that designation, or, with no callout on a hole of that diameter, when it lies
-in the thread's own 6H minor diameter range (ISO 965-2): a hole someone drew at
-the tap size. A hole tapped for another thread, or drilled somewhere between
-tap size and clearance, does not, and stays a clash.
+one. When unsure it says clash. A screw engages:
+
+* a library nut of its own thread, and no other library fastener (a washer has
+  no thread, whatever its bore);
+* a hole its Hole feature tapped for that thread; or
+* with no callout on a hole of that diameter, a bore in the thread's own 6H
+  minor diameter range (ISO 965-2) that is not also another size's ISO 273
+  clearance hole: a hole someone drew at the tap size. Ø8.4 is in M10's range
+  but is how M8 clearance is drilled, so an M10 in it is a clash.
+
+A nut engages nothing but a library screw: a modelled rod at its diameter may
+as well be a dowel.
 """
 
 from __future__ import annotations
@@ -17,7 +24,7 @@ from functools import partial
 
 import numpy as np
 from loft_wire.assemblies import EvaluateAssemblyRequest, EvaluatedInstance
-from loft_wire.fasteners import FastenerThread
+from loft_wire.fasteners import THREADS, FastenerThread
 from loft_wire.features import HoleFeature
 
 from geometry.assembly.mirrors import source_part_key
@@ -40,13 +47,17 @@ class TappedHole:
 @dataclass(frozen=True)
 class PartThreads:
     """The threads one part brings to a pair: its own, when it is a library
-    fastener, and the holes it is tapped with."""
+    screw or nut, and the holes it is tapped with. In a *library* part those
+    are all it has, so no other bore of it is ever read as a tapped hole."""
 
+    library: bool = False
     fastener: FastenerThread | None = None
     tapped: frozenset[TappedHole] = field(default_factory=frozenset[TappedHole])
 
 
 NO_THREADS = PartThreads()
+#: ISO 273 clearance holes for every size in the library.
+_CLEARANCES = tuple(d for dims in THREADS.values() for d in dims.clearance)
 
 
 def _instances(request: EvaluateAssemblyRequest) -> Iterator[EvaluatedInstance]:
@@ -58,12 +69,14 @@ def _instances(request: EvaluateAssemblyRequest) -> Iterator[EvaluatedInstance]:
 
 
 def _threads_of(instance: EvaluatedInstance) -> PartThreads:
-    thread = instance.fastener.thread if instance.fastener is not None else None
-    if thread is not None and not thread.external:
+    if instance.fastener is not None:
+        thread = instance.fastener.thread
+        if thread is None or thread.external:
+            return PartThreads(library=True, fastener=thread)
         nut = TappedHole(
             thread.minor_min_mm, thread.nominal_diameter_mm, thread.pitch_mm
         )
-        return PartThreads(thread, frozenset({nut}))
+        return PartThreads(library=True, fastener=thread, tapped=frozenset({nut}))
     tapped = {
         TappedHole(
             hole.params.diameter_mm,
@@ -74,7 +87,7 @@ def _threads_of(instance: EvaluatedInstance) -> PartThreads:
         if isinstance(hole := entry.feature, HoleFeature)
         and hole.params.thread is not None
     }
-    return PartThreads(thread, frozenset(tapped))
+    return PartThreads(tapped=frozenset(tapped))
 
 
 class ThreadBook:
@@ -108,10 +121,7 @@ def _zone(thread: FastenerThread, pose: Pose) -> ThreadZone:
         direction=(float(axis[0]), float(axis[1]), float(axis[2])),
         z_min=thread.z_min_mm,
         z_max=thread.z_max_mm,
-        diameter=(
-            thread.nominal_diameter_mm if thread.external else thread.minor_min_mm
-        ),
-        external=thread.external,
+        diameter=thread.nominal_diameter_mm,
     )
 
 
@@ -121,12 +131,14 @@ def _takes_screw(screw: FastenerThread, holes: PartThreads, diameter: float) -> 
         for hole in holes.tapped
         if abs(hole.diameter - diameter) <= 2 * COAXIAL_TOL_MM
     ]
-    if callouts:
+    if callouts or holes.library:
         return any(
             abs(hole.nominal - screw.nominal_diameter_mm) <= COAXIAL_TOL_MM
             and abs(hole.pitch - screw.pitch_mm) <= COAXIAL_TOL_MM
             for hole in callouts
         )
+    if any(abs(diameter - drill) <= 2 * COAXIAL_TOL_MM for drill in _CLEARANCES):
+        return False
     return (
         screw.minor_min_mm - COAXIAL_TOL_MM
         <= diameter
@@ -134,29 +146,16 @@ def _takes_screw(screw: FastenerThread, holes: PartThreads, diameter: float) -> 
     )
 
 
-def _fits_nut(nut: FastenerThread, diameter: float) -> bool:
-    return (
-        nut.major_min_mm - COAXIAL_TOL_MM
-        <= diameter
-        <= nut.nominal_diameter_mm + COAXIAL_TOL_MM
-    )
-
-
 def is_engaged(a: ThreadedBody, b: ThreadedBody) -> bool:
-    """True when the overlap of *a* and *b* is a library fastener screwed into
-    the thread made for it. A screw is asked first, then a nut (on a rod that
-    is not a library screw); a washer or a pair with no fastener never is."""
-    for external in (True, False):
-        for body, other in ((a, b), (b, a)):
-            thread = body.threads.fastener
-            if thread is None or thread.external != external:
-                continue
-            mates = (
-                partial(_takes_screw, thread, other.threads)
-                if external
-                else partial(_fits_nut, thread)
-            )
+    """True when the overlap of *a* and *b* is a library screw in the thread
+    made for it."""
+    for body, other in ((a, b), (b, a)):
+        thread = body.threads.fastener
+        if thread is not None and thread.external:
             return is_thread_engagement(
-                body.body, other.body, _zone(thread, body.pose), mates
+                body.body,
+                other.body,
+                _zone(thread, body.pose),
+                partial(_takes_screw, thread, other.threads),
             )
     return False

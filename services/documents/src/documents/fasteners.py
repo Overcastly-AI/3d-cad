@@ -146,7 +146,8 @@ async def preview_fastener(
 async def _library_part(
     session: AsyncSession, owner_id: uuid.UUID, fastener: FastenerSpec
 ) -> db.Part | None:
-    """The owner's oldest part that is exactly this fastener."""
+    """The owner's oldest part that is exactly this fastener, and will stay so:
+    one whose size follows a formula is this size only for now."""
     rows = (
         await session.scalars(
             fastener_features()
@@ -157,7 +158,9 @@ async def _library_part(
     same = [
         part_id
         for part_id, info in (
-            await fasteners_of(session, {row.part_id for row in rows})
+            await fasteners_of(
+                session, {row.part_id for row in rows if not row.expressions}
+            )
         ).items()
         if info.spec == fastener
     ]

@@ -228,6 +228,57 @@ def test_the_part_and_the_assembly_say_it_is_a_fastener(client: TestClient) -> N
     assert _get(client, f"/parts/{again['part_id']}")["name"] == "ISO 4762 M6 x 20 (2)"
 
 
+def test_a_fastener_sized_by_a_formula_is_not_reused(client: TestClient) -> None:
+    """It is an M6 x 20 only until its parameter changes, which would then
+    resize every screw inserted onto it."""
+    assembly, plate = _plate(client)
+    part = _post(client, "/parts", {"name": "My screw"}, 201)["id"]
+    _json(
+        client.put(
+            f"/api/v1/parts/{part}/parameters",
+            json={
+                "expected_tree_version": 0,
+                "parameters": [
+                    {
+                        "id": "6f3f6b64-0000-4000-8000-0000000000a1",
+                        "name": "reach",
+                        "expression": "20 mm",
+                        "unit": "length",
+                    }
+                ],
+            },
+            headers=_headers(),
+        ),
+        200,
+    )
+    version = _get(client, f"/parts/{part}/features")["tree_version"]
+    _post(
+        client,
+        f"/parts/{part}/features",
+        {
+            "expected_tree_version": version,
+            "name": "Fastener",
+            "feature": {
+                "type": "custom",
+                "version": 1,
+                "params": {
+                    "plugin_id": "loft.fastener",
+                    "plugin_version": "1.0.0",
+                    "inputs": CAP_SCREW,
+                },
+                "expressions": {"/inputs/length_mm": "reach"},
+            },
+        },
+        201,
+    )
+    tree = _get(client, f"/parts/{part}/features")
+    assert tree["fastener"]["designation"] == "ISO 4762 M6 x 20"
+
+    inserted = _insert(client, assembly, [_rim(plate, 0.0)])
+    assert inserted["part_created"] is True
+    assert inserted["part_id"] != part
+
+
 def test_the_size_of_a_library_part_cannot_be_edited(client: TestClient) -> None:
     assembly, plate = _plate(client)
     part = _insert(client, assembly, [_rim(plate, 0.0)])["part_id"]

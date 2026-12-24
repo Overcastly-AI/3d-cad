@@ -233,9 +233,11 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       and the tapped hole's face, and it survives a diameter edit.
 - [x] **FASTENER-LIBRARY**: Insert fastener, ISO 4762, 4017, 4032 and 7089,
       M3 to M12 (RESEARCH §34).
-- [x] **ASM-FASTENER-CLASH** (A2): Clash lists a library fastener in its own
-      thread apart from the real clashes. A2's screws are hand-modelled, so its
-      five still list as clashes until they are swapped for library ones.
+- [ ] **ASM-FASTENER-CLASH** (A2): Clash lists a library fastener in its own
+      thread apart from the real clashes. _Left:_ A2's five screws are modelled
+      by hand, nothing says they are screws, and they still list as clashes.
+      _Accept:_ at o = 0, 40 and 80, A2 lists exactly 5 threaded engagements
+      apart from the real clashes, and there are none of those.
 
 ### Plugins and buildings (ranked by what stops B1-B10 in `docs/reference-parts/buildings.md`, then C1-C3 in `casework.md`)
 
@@ -967,5 +969,6 @@ One line each. The founder triages weekly; most are closed without work.
 - FASTENER-RESIZE: a placed fastener's size or length changes only by deleting it and inserting another; Toolbox edits it in place.
 - FASTENER-STACKS: a screw, washer and nut are three inserts; Smart Fasteners adds the washer and nut in one.
 - FASTENER-RANGE: metric coarse M3 to M12 only; no fine or inch threads, countersunk, button or set screws, or partly threaded bolts (ISO 4014).
-- FASTENER-MODELLED-CLASH: a screw modelled by hand in a tapped hole is still listed as a clash, since nothing says it is a screw.
+- FASTENER-MODELLED-CLASH: a threaded rod modelled by hand under a library nut lists as a clash, since it can't be told from a dowel.
+- FASTENER-CALLOUT-SIZE: a hole's callout is matched by diameter within its part, so a plain hole of the same diameter as a tapped one beside it counts as tapped.
 - FASTENER-CSK-RIM: picking a countersunk or chamfered hole's outer rim reads that rim's diameter, not the bore's; pick the bore's edge or choose the size.

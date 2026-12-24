@@ -265,4 +265,62 @@ test.describe("Assemblies — insert fastener", () => {
       "ISO 4762 M6 x 30",
     ]);
   });
+
+  test("warns of a screw too big for the washer it is seated on", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await installSceneProbe(page);
+    const { token } = await seedSession(page);
+    const ref = await plate(page, token, "Plate");
+    const { id: assemblyId } = (await post(page, token, "/api/v1/assemblies", {
+      name: "Washer",
+    })) as unknown as { id: string };
+    const { instance } = (await post(
+      page,
+      token,
+      `/api/v1/assemblies/${assemblyId}/instances`,
+      {
+        expected_version: 0,
+        ref_document_id: ref,
+        ref_document_kind: "part",
+        name: "Plate <1>",
+        grounded: true,
+      },
+    )) as unknown as { instance: { id: string } };
+    await page.goto(`/assemblies/${assemblyId}`);
+    await waitForSolved(page);
+
+    await page.getByTestId("insert-fastener").click();
+    await page.getByTestId("fastener-kind-plain_washer").click();
+    await pickRim(page, instance.id, HOLES[0] as number, 10);
+    await page.getByTestId("fastener-size").selectOption("m4");
+    await previewed(page, 1);
+    await insert(page, 2);
+
+    const response = await page.request.get(
+      `/api/v1/assemblies/${assemblyId}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    const { instances } = (await response.json()) as {
+      instances: { id: string; name: string }[];
+    };
+    const washer = instances.find((row) => row.id !== instance.id);
+    if (washer === undefined) throw new Error("no washer was inserted");
+
+    // Its Ø4.3 bore is within reach of an M5 tap drill, but a washer has no
+    // thread: the preview says so before anything is stored.
+    await page.getByTestId("insert-fastener").click();
+    await page.getByTestId("fastener-kind-socket_head_cap_screw").click();
+    await pickRim(page, washer.id, 0, 0.8);
+    await previewed(page, 1);
+    await expect(page.getByTestId("fastener-designation")).toContainText("M4");
+    await expect(page.getByTestId("fastener-clash")).toHaveCount(0);
+    await page.getByTestId("fastener-size").selectOption("m5");
+    await previewed(page, 1);
+    await expect(page.getByTestId("fastener-clash")).toContainText(
+      washer.name,
+      { timeout: 30_000 },
+    );
+  });
 });

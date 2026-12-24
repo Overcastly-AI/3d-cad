@@ -6,15 +6,15 @@ engaged pair always overlaps in the thin tube between them. This module tells
 that tube from a collision (ASM-FASTENER-CLASH). An overlap is an engagement
 only when BOTH hold:
 
-* the other body has a cylinder on the thread's own axis that mates with it
-  (the caller says which diameters do), and none beside it that does not; and
-* the whole overlap lies in the tube between that cylinder and the thread's
-  own, over the threaded length. Whatever sticks out of the tube (a head, a
+* the other body has a bore on the screw's own axis that mates with it (the
+  caller says which diameters do), and none beside it that does not; and
+* the whole overlap lies in the tube between that bore and the shank,
+  over the threaded length. Whatever sticks out of the tube (a head, a
   plain shank, a tip past the bottom of the hole, a screw off the hole's axis,
   material with no hole at all) is a collision, and one is enough.
 
-A boolean that fails says nothing, so it is never an engagement: the pair
-stays in the clash list.
+A boolean that fails, or finds no overlap where the clash probe measured one,
+says nothing, so it is never an engagement: the pair stays in the clash list.
 
 OCP's surface adaptor is untyped to pyright; the directives scope that
 relaxation to this file only.
@@ -47,21 +47,19 @@ _PARALLEL_TOL = 1e-6
 
 @dataclass(frozen=True)
 class ThreadZone:
-    """A thread in world space: its axis (a point on it and a unit direction),
-    where along it the thread runs, and its own cylinder's diameter (a screw's
-    shank, a nut's bore)."""
+    """A screw's thread in world space: its axis (a point on it and a unit
+    direction), where along it the thread runs, and the shank's diameter."""
 
     origin: tuple[float, float, float]
     direction: tuple[float, float, float]
     z_min: float
     z_max: float
     diameter: float
-    external: bool
 
 
 def _mating_diameters(body: BodyShape, zone: ThreadZone) -> list[float]:
-    """Diameters of *body*'s cylinders on the thread's axis, facing it (a bore
-    for a screw, a rod for a nut), over its length, on the overlapping side."""
+    """Diameters of *body*'s bores on the thread's axis, along its length, that
+    are smaller than the shank."""
     origin, axis = Vector(*zone.origin), Vector(*zone.direction).normalized()
     found: list[float] = []
     for face in body.faces():
@@ -88,13 +86,8 @@ def _mating_diameters(body: BodyShape, zone: ThreadZone) -> list[float]:
             face.wrapped.Orientation() == TopAbs_REVERSED
         )
         # A bore's outward normal points at its axis, a rod's away from it.
-        if outward == zone.external:
-            continue
-        diameter = 2.0 * radius
-        inside = diameter < zone.diameter - COAXIAL_TOL_MM
-        outside = diameter > zone.diameter + COAXIAL_TOL_MM
-        if inside if zone.external else outside:
-            found.append(diameter)
+        if not outward and 2.0 * radius < zone.diameter - COAXIAL_TOL_MM:
+            found.append(2.0 * radius)
     return found
 
 
@@ -109,9 +102,8 @@ def is_thread_engagement(
     diameters = _mating_diameters(other, zone)
     if not diameters or not all(mates(d) for d in diameters):
         return False
-    limits = (*diameters, zone.diameter)
-    inner = min(limits) / 2.0 - 2 * COAXIAL_TOL_MM
-    outer = max(limits) / 2.0 + 2 * COAXIAL_TOL_MM
+    inner = min(diameters) / 2.0 - 2 * COAXIAL_TOL_MM
+    outer = zone.diameter / 2.0 + 2 * COAXIAL_TOL_MM
     axis = Vector(*zone.direction).normalized()
     base = Vector(*zone.origin) + axis * (zone.z_min - COAXIAL_TOL_MM)
     plane = Plane(origin=base, z_dir=axis)
@@ -121,7 +113,10 @@ def is_thread_engagement(
             Solid.make_cylinder(inner, height, plane)
         )
         common = threaded.intersect(other)
-        for lump in common.solids() if common is not None else []:
+        lumps = common.solids() if common is not None else []
+        if not lumps:
+            return False
+        for lump in lumps:
             if sum(s.volume for s in lump.cut(tube).solids()) > CLASH_VOLUME_FLOOR_MM3:
                 return False
     except Exception:  # an OCCT fault proves nothing: leave it a clash

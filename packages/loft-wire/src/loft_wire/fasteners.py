@@ -26,7 +26,7 @@ d1 d2 h         Table 1
 ISO 273         IS 1821:1987 (= ISO 273:1979)   none: only suggests a size
 clearance       clause 2
 ISO 965-2       IS 14962-2:2001                 amesweb.info ISO 965-1 internal
-6H minor, 6g    (= ISO 965-2:1998)              thread chart (6H minor)
+6H minor        (= ISO 965-2:1998)              thread chart (6H minor)
 ==============  ==============================  ===============================
 
 .. [1] fasten.it prints 5.0 for the M6 nut (the old DIN 934 height). Both
@@ -71,20 +71,18 @@ class ThreadDims:
     #: ISO 965-2, 6H minor diameter: minimum (= basic D1) and maximum.
     minor_min: float
     minor_max: float
-    #: ISO 965-2, 6g major diameter, minimum: the smallest rod with this thread.
-    major_min: float
     #: ISO 273 clearance holes: fine, medium, coarse.
     clearance: tuple[float, float, float]
 
 
 THREADS: Final[dict[FastenerSize, ThreadDims]] = {
-    "m3": ThreadDims(3.0, 0.5, 2.459, 2.599, 2.874, (3.2, 3.4, 3.6)),
-    "m4": ThreadDims(4.0, 0.7, 3.242, 3.422, 3.838, (4.3, 4.5, 4.8)),
-    "m5": ThreadDims(5.0, 0.8, 4.134, 4.334, 4.826, (5.3, 5.5, 5.8)),
-    "m6": ThreadDims(6.0, 1.0, 4.917, 5.153, 5.794, (6.4, 6.6, 7.0)),
-    "m8": ThreadDims(8.0, 1.25, 6.647, 6.912, 7.760, (8.4, 9.0, 10.0)),
-    "m10": ThreadDims(10.0, 1.5, 8.376, 8.676, 9.732, (10.5, 11.0, 12.0)),
-    "m12": ThreadDims(12.0, 1.75, 10.106, 10.441, 11.701, (13.0, 13.5, 14.5)),
+    "m3": ThreadDims(3.0, 0.5, 2.459, 2.599, (3.2, 3.4, 3.6)),
+    "m4": ThreadDims(4.0, 0.7, 3.242, 3.422, (4.3, 4.5, 4.8)),
+    "m5": ThreadDims(5.0, 0.8, 4.134, 4.334, (5.3, 5.5, 5.8)),
+    "m6": ThreadDims(6.0, 1.0, 4.917, 5.153, (6.4, 6.6, 7.0)),
+    "m8": ThreadDims(8.0, 1.25, 6.647, 6.912, (8.4, 9.0, 10.0)),
+    "m10": ThreadDims(10.0, 1.5, 8.376, 8.676, (10.5, 11.0, 12.0)),
+    "m12": ThreadDims(12.0, 1.75, 10.106, 10.441, (13.0, 13.5, 14.5)),
 }
 
 
@@ -326,7 +324,6 @@ class FastenerThread(BaseModel):
     pitch_mm: float = Field(gt=0)
     minor_min_mm: float = Field(gt=0, description="Smallest 6H bore (ISO 965-2).")
     minor_max_mm: float = Field(gt=0, description="Largest 6H bore (ISO 965-2).")
-    major_min_mm: float = Field(gt=0, description="Smallest 6g rod (ISO 965-2).")
     z_min_mm: float = Field(description="Where the thread starts along Z.")
     z_max_mm: float = Field(description="Where the thread ends along Z.")
 
@@ -353,7 +350,6 @@ def fastener_thread(spec: FastenerSpec) -> FastenerThread | None:
         pitch_mm=thread.pitch,
         minor_min_mm=thread.minor_min,
         minor_max_mm=thread.minor_max,
-        major_min_mm=thread.major_min,
         z_min_mm=z_min,
         z_max_mm=z_max,
     )

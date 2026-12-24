@@ -8119,11 +8119,6 @@ export interface components {
              */
             external: boolean;
             /**
-             * Major Min Mm
-             * @description Smallest 6g rod (ISO 965-2).
-             */
-            major_min_mm: number;
-            /**
              * Minor Max Mm
              * @description Largest 6H bore (ISO 965-2).
              */

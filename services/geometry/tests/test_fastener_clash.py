@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from geometry.assembly import check_interference
+from geometry.assembly import check_interference, engagement
+from geometry.kernel import thread_engagement
 from loft_wire.assemblies import (
     EvaluateAssemblyRequest,
     EvaluatedInstance,
@@ -23,7 +24,17 @@ from loft_wire.assemblies import (
     Placement,
     Quat,
 )
-from loft_wire.fasteners import FastenerSpec, fastener_info, seat_origin
+from loft_wire.fasteners import (
+    HEX_NUT,
+    PLAIN_WASHER,
+    THREADS,
+    FastenerKind,
+    FastenerSize,
+    FastenerSpec,
+    fastener_info,
+    seat_origin,
+    standard_lengths,
+)
 from loft_wire.features import EvaluatedFeatureInput, EvaluateTreeRequest
 from loft_wire.geometry import Vec3
 from loft_wire.joints import JointMate
@@ -230,6 +241,11 @@ def test_a_screw_in_its_own_thread_is_an_engagement(
         # A clearance hole too small, and a hole too large to cut a thread in.
         (_block(5.8), _cap(), _at(), _tube(6, 5.8, 12)),
         (_block(4.5), _cap(), _at(), _tube(6, 4.5, 12)),
+        # Another size's ISO 273 clearance hole, though in the 6H range: M8's in
+        # M10's, M4's in M5's and M3's in M4's.
+        (_block(8.4), _cap("m10", 16.0), _at(), _tube(10, 8.4, 16)),
+        (_block(4.3), _cap("m5"), _at(), _tube(5, 4.3, 12)),
+        (_block(3.4), _cap("m4"), _at(), _tube(4, 3.4, 12)),
         # Tapped for something else: M6 fine, M10 fine at a bore that would
         # suit M10 coarse, and an M5 hole an M6 is forced in.
         (_block(5.25, thread=(6, 0.75)), _cap(), _at(), _tube(6, 5.25, 12)),
@@ -268,6 +284,9 @@ def test_a_screw_in_its_own_thread_is_an_engagement(
         "no-hole",
         "tight-clearance",
         "undersize",
+        "m8-clearance",
+        "m4-clearance",
+        "m3-clearance",
         "fine-thread",
         "fine-thread-at-coarse-bore",
         "m5-thread",
@@ -328,13 +347,92 @@ def test_a_nut_run_up_into_the_head_is_a_clash() -> None:
     assert len(_bolted("m6", z=-4.2).clashes) == 1  # 1 mm into the head
 
 
-def test_a_washer_or_a_plain_part_never_engages() -> None:
-    washer = FastenerSpec(kind="plain_washer", size="m5")
+def _spec(kind: FastenerKind, size: FastenerSize) -> FastenerSpec:
+    lengths = standard_lengths(kind, size)
+    return FastenerSpec(kind=kind, size=size, length_mm=lengths[0] if lengths else None)
+
+
+@pytest.mark.parametrize("washer", PLAIN_WASHER)
+@pytest.mark.parametrize("size", THREADS)
+@pytest.mark.parametrize("kind", ["socket_head_cap_screw", "hex_bolt"])
+def test_a_screw_too_big_for_a_washer_is_a_clash(
+    kind: FastenerKind, size: FastenerSize, washer: FastenerSize
+) -> None:
+    """Every size in every washer, a millimetre under the head: some washers'
+    bores (8.4, 4.3) are in a bigger thread's 6H range."""
     result = _check(
         None,
-        _fastener(_cap(), SCREW, _at(z=0.0)),
-        _fastener(washer, NUT, _at(z=-5.0)),
+        _fastener(_spec(kind, size), SCREW, _at(z=0.0)),
+        _fastener(_spec("plain_washer", washer), NUT, _at(z=-4.0)),
     )
+    dims, d = PLAIN_WASHER[washer], THREADS[size].d
+    metal = _tube(min(d, dims.d2), dims.d1, dims.h)
+    assert result.engagements == []
+    assert [pair.overlap_volume_mm3 for pair in result.clashes] == (
+        [pytest.approx(metal, rel=1e-6)] if d > dims.d1 else []
+    )
+
+
+@pytest.mark.parametrize("washer", PLAIN_WASHER)
+@pytest.mark.parametrize("nut", THREADS)
+def test_a_nut_sunk_in_a_washer_is_a_clash(
+    nut: FastenerSize, washer: FastenerSize
+) -> None:
+    result = _check(
+        None,
+        _fastener(_spec("hex_nut", nut), SCREW, _at(z=0.0)),
+        _fastener(_spec("plain_washer", washer), NUT, _at(z=0.2)),
+    )
+    assert result.engagements == []
+    # Clear only if the nut drops through the washer, or the washer into the nut.
+    across_corners = HEX_NUT[nut].s / math.cos(math.pi / 6)
+    dims = PLAIN_WASHER[washer]
+    clear = dims.d1 > across_corners or dims.d2 < THREADS[nut].minor_min
+    assert len(result.clashes) == (0 if clear else 1)
+
+
+def test_a_hole_tapped_at_a_clearance_size_is_still_tapped() -> None:
+    result = _check(
+        _block(8.4, thread=(10, 1.5)), _fastener(_cap("m10", 16.0), SCREW, _at())
+    )
+    assert (result.clashes, len(result.engagements)) == ([], 1)
+
+
+@pytest.mark.parametrize("rod", [6.0, 5.9])
+def test_a_nut_on_a_rod_that_is_no_library_screw_is_a_clash(rod: float) -> None:
+    """A dowel and a threaded rod modelled by hand look the same (BACKLOG)."""
+    pin = [
+        EvaluatedFeatureInput.model_validate(
+            {"id": str(uuid.UUID(int=n)), "feature": feature}
+        )
+        for n, feature in (
+            (11, _sketch([_circle(rod)], None)),
+            (12, _extrude(11, TOP, "add")),
+        )
+    ]
+    result = _check(pin, _fastener(_spec("hex_nut", "m6"), NUT, _at(z=8.0)))
+    assert (len(result.clashes), result.engagements) == (1, [])
+
+
+def test_an_overlap_the_second_boolean_does_not_find_is_a_clash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The probe measured an overlap, so an empty answer here is a fault."""
+
+    def nothing(*_: object, **__: object) -> None:
+        return None
+
+    real = thread_engagement.is_thread_engagement
+
+    def blind(threaded: Any, other: Any, *rest: Any) -> bool:
+        monkeypatch.setattr(type(threaded), "intersect", nothing)
+        try:
+            return real(threaded, other, *rest)
+        finally:
+            monkeypatch.undo()
+
+    monkeypatch.setattr(engagement, "is_thread_engagement", blind)
+    result = _check(_block(5.0, thread=(6, 1)), _fastener(_cap(), SCREW, _at()))
     assert (len(result.clashes), result.engagements) == (1, [])
 
 

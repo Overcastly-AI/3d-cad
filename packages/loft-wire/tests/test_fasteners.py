@@ -95,7 +95,7 @@ def test_threads_agree_with_their_own_geometry() -> None:
         (12, 1.75),
     ]
     for t in THREADS.values():
-        # ISO 68-1: D1 = d - (5/8) sqrt(3) P; ISO 965-1's 6H and 6g tolerances,
+        # ISO 68-1: D1 = d - (5/8) sqrt(3) P; ISO 965-1's 6H tolerance,
         # which the standard rounds to its own steps of up to 5 um.
         assert t.minor_min == pytest.approx(
             t.d - 0.625 * math.sqrt(3) * t.pitch, abs=6e-4
@@ -104,10 +104,7 @@ def test_threads_agree_with_their_own_geometry() -> None:
             230 * t.pitch**0.7 if t.pitch >= 1 else 433 * t.pitch - 190 * t.pitch**1.22
         )
         assert t.minor_max == pytest.approx(t.minor_min + td1 / 1000, abs=6e-3)
-        td = 180 * t.pitch ** (2 / 3) - 3.15 / math.sqrt(t.pitch)
-        es = 15 + 11 * t.pitch
-        assert t.major_min == pytest.approx(t.d - (es + td) / 1000, abs=6e-3)
-        assert t.major_min < t.d < t.clearance[0] < t.clearance[1] < t.clearance[2]
+        assert t.d < t.clearance[0] < t.clearance[1] < t.clearance[2]
 
 
 @pytest.mark.parametrize(
