@@ -273,7 +273,7 @@ export interface paths {
         put?: never;
         /**
          * Insert Fasteners
-         * @description Put one fastener in each picked hole, seated and jointed (201).
+         * @description Put a fastener or a stack in each picked hole, seated and jointed (201).
          */
         post: operations["insert_fasteners_api_v1_assemblies__assembly_id__fasteners_post"];
         delete?: never;
@@ -8404,10 +8404,25 @@ export interface components {
          * @description One hole to put a fastener in.
          */
         FastenerHole: {
+            /**
+             * Every Hole
+             * @description Repeat what goes in this hole at every hole like it on the same face, as one hole-driven pattern of the whole stack.
+             * @default false
+             */
+            every_hole: boolean;
+            /** @description Where the hole comes out: the rim (`circle_centre`) on the far face of the last part it goes through, which the stack's nut (and its washer) seats on. Required when the stack has a nut. */
+            far?: components["schemas"]["JointOrigin"] | null;
             /** @description The hole's rim (`circle_centre`): the fastener seats on the face around it, its head on the side that face looks to. `flip` puts the head on the other side. */
             origin: components["schemas"]["JointOrigin"];
             /** @description Where the preview solved the fastener, so it does not jump; the joint decides in any case. */
             placement?: components["schemas"]["Placement"] | null;
+            /**
+             * Stack Placements
+             * @description As `placement`, for the washers and nut of the stack.
+             */
+            stack_placements?: {
+                [key: string]: components["schemas"]["Placement"];
+            };
         };
         /**
          * FastenerHoleSizes
@@ -8468,6 +8483,11 @@ export interface components {
          */
         FastenerInsert: {
             /**
+             * Driven Counts
+             * @description How many holes each `every_hole` pattern fills, in hole order, as geometry counted them. Set by the gateway; a client's value is replaced.
+             */
+            driven_counts?: number[];
+            /**
              * Expected Version
              * @description Optimistic-concurrency guard on the assembly's doc_version
              */
@@ -8475,13 +8495,15 @@ export interface components {
             fastener: components["schemas"]["FastenerSpec"];
             /** Holes */
             holes: components["schemas"]["FastenerHole"][];
+            /** @description What goes under the head and on the far side with `fastener`, in its size. Null inserts `fastener` alone. */
+            stack?: components["schemas"]["FastenerStack"] | null;
         };
         /** FastenerInsertResponse */
         FastenerInsertResponse: {
             graph: components["schemas"]["AssemblyGraphResponse"];
             /**
              * Instance Ids
-             * @description The new instances, per hole
+             * @description The new instances, hole by hole: the fastener, then its head washer, nut washer and nut, those it has
              */
             instance_ids: string[];
             /**
@@ -8492,9 +8514,26 @@ export interface components {
             /**
              * Part Id
              * Format: uuid
-             * @description The library part every hole instances
+             * @description The library part of `fastener`, which every hole instances
              */
             part_id: string;
+        };
+        /**
+         * FastenerMember
+         * @description Marks a joint as holding one member of a bolted stack.
+         */
+        FastenerMember: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "screw" | "head_washer" | "nut_washer" | "nut";
+            /**
+             * Stack Id
+             * Format: uuid
+             * @description The same for every member of one stack
+             */
+            stack_id: string;
         };
         /**
          * FastenerPreview
@@ -8555,6 +8594,30 @@ export interface components {
              * @enum {string}
              */
             size: "m3" | "m4" | "m5" | "m6" | "m8" | "m10" | "m12";
+        };
+        /**
+         * FastenerStack
+         * @description What goes with a screw or bolt, always in its size.
+         */
+        FastenerStack: {
+            /**
+             * Head Washer
+             * @description A plain washer (ISO 7089) under the head
+             * @default false
+             */
+            head_washer: boolean;
+            /**
+             * Nut
+             * @description A hex nut (ISO 4032) where the hole comes out
+             * @default false
+             */
+            nut: boolean;
+            /**
+             * Nut Washer
+             * @description A plain washer (ISO 7089) under the nut
+             * @default false
+             */
+            nut_washer: boolean;
         };
         /**
          * FastenerThread
@@ -10556,6 +10619,8 @@ export interface components {
             angle_deg: number;
             /** @description Frame on the second (moving) instance */
             b: components["schemas"]["JointOrigin"];
+            /** @description Set when the joint seats a member of a bolted stack (FASTENER-STACKS): which stack, and what it is there. Omitted on every other joint. It has no part in the solve. */
+            fastener?: components["schemas"]["FastenerMember"] | null;
             /** @description Optional travel limits; null = unlimited */
             limits?: components["schemas"]["JointLimits"] | null;
             /**

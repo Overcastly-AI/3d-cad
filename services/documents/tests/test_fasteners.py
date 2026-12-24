@@ -333,6 +333,141 @@ def test_an_insert_past_the_instance_limit_is_refused(
     assert body["error"]["code"] == "instance_limit_exceeded"
 
 
+WHOLE = {"head_washer": True, "nut": True, "nut_washer": True}
+
+
+def _insert_stack(
+    client: TestClient,
+    assembly: str,
+    holes: list[dict[str, Any]],
+    stack: dict[str, bool],
+    *,
+    status: int = 201,
+    **extra: Any,
+) -> Any:
+    version = _get(client, f"/assemblies/{assembly}")["doc_version"]
+    return _post(
+        client,
+        f"/assemblies/{assembly}/fasteners",
+        {
+            "expected_version": version,
+            "fastener": CAP_SCREW,
+            "stack": stack,
+            "holes": holes,
+            **extra,
+        },
+        status,
+    )
+
+
+def test_a_stack_is_jointed_to_both_sides_of_its_hole(client: TestClient) -> None:
+    """Head side on the picked rim, nut side on the far one, each member off
+    its plate by the washer under it (ISO 7089 M6 is 1.6 thick)."""
+    assembly, plate = _plate(client)
+    near, far = _rim(plate, 0.0), _rim(plate, 50.0)
+    body = _insert_stack(client, assembly, [{"origin": near, "far": far}], WHOLE)
+    graph = body["graph"]
+    names = [row["name"] for row in graph["instances"][1:]]
+    assert names == [
+        "ISO 4762 M6 x 20 <1>",
+        "ISO 7089 M6 <1>",
+        "ISO 7089 M6 <2>",
+        "ISO 4032 M6 <1>",
+    ]
+    assert body["instance_ids"] == [row["id"] for row in graph["instances"][1:]]
+    joints = [mate["mate"] for mate in graph["mates"]]
+    assert [(j["fastener"]["role"], j["offset_mm"]) for j in joints] == [
+        ("screw", 1.6),
+        ("head_washer", 0.0),
+        ("nut_washer", 0.0),
+        ("nut", 1.6),
+    ]
+    assert len({j["fastener"]["stack_id"] for j in joints}) == 1
+    assert [j["a"]["signature"]["midpoint"]["x"] for j in joints] == [
+        -3.3,
+        -3.3,
+        46.7,
+        46.7,
+    ]
+    lines = _get(client, f"/assemblies/{assembly}/bom")["lines"]
+    assert [(line["name"], line["quantity"]) for line in lines] == [
+        ("ISO 4032 M6", 1),
+        ("ISO 4762 M6 x 20", 1),
+        ("ISO 7089 M6", 2),
+        ("Plate", 1),
+    ]
+    undone = _post(
+        client,
+        f"/assemblies/{assembly}/undo",
+        {"expected_version": graph["doc_version"]},
+        200,
+    )
+    assert (len(undone["instances"]), undone["mates"]) == (1, [])
+
+
+def test_a_lone_fastener_joint_is_stored_as_it_always_was(client: TestClient) -> None:
+    assembly, plate = _plate(client)
+    graph = _insert(client, assembly, [_rim(plate, 0.0)])["graph"]
+    assert "fastener" not in graph["mates"][0]["mate"]
+
+
+def test_a_stack_is_repeated_at_every_hole_as_one_group(client: TestClient) -> None:
+    assembly, plate = _plate(client)
+    body = _insert_stack(
+        client,
+        assembly,
+        [{"origin": _rim(plate, 0.0), "far": _rim(plate, 50.0), "every_hole": True}],
+        WHOLE,
+        driven_counts=[6],
+    )
+    (pattern,) = body["graph"]["patterns"]
+    assert pattern["pattern"]["seed_instance_ids"] == body["instance_ids"]
+    assert pattern["pattern"]["seed_hole"]["instance_id"] == plate
+    undone = _post(
+        client,
+        f"/assemblies/{assembly}/undo",
+        {"expected_version": body["graph"]["doc_version"]},
+        200,
+    )
+    assert (len(undone["instances"]), undone.get("patterns", [])) == (1, [])
+
+
+def test_the_only_hole_of_its_kind_makes_no_pattern(client: TestClient) -> None:
+    assembly, plate = _plate(client)
+    hole = {"origin": _rim(plate, 0.0), "every_hole": True}
+    body = _insert_stack(client, assembly, [hole], {}, driven_counts=[1])
+    assert body["graph"].get("patterns", []) == []
+
+
+def test_a_repeated_stack_past_the_instance_limit_is_refused(
+    client: TestClient,
+) -> None:
+    assembly, plate = _plate(client)
+    hole = {"origin": _rim(plate, 0.0), "far": _rim(plate, 50.0), "every_hole": True}
+    body = _insert_stack(
+        client, assembly, [hole], WHOLE, status=422, driven_counts=[200]
+    )
+    assert body["error"]["code"] == "assembly_too_large"
+    assert len(_get(client, f"/assemblies/{assembly}")["instances"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("stack", "extra"),
+    [
+        ({"nut": True}, {}),  # no far side given
+        ({"nut_washer": True}, {}),  # nothing to hold it
+        ({"head_washer": True}, {"fastener": {"kind": "hex_nut", "size": "m6"}}),
+    ],
+)
+def test_a_stack_that_cannot_be_built_is_refused(
+    client: TestClient, stack: dict[str, bool], extra: dict[str, Any]
+) -> None:
+    assembly, plate = _plate(client)
+    hole = {"origin": _rim(plate, 0.0)}
+    body = _insert_stack(client, assembly, [hole], stack, status=422, **extra)
+    assert body["error"]["code"] == "validation_error"
+
+
 def test_libraries_are_per_owner(client: TestClient) -> None:
     assembly, plate = _plate(client)
     _insert(client, assembly, [_rim(plate, 0.0)], owner=INTRUDER, status=404)

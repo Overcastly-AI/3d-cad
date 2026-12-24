@@ -5644,6 +5644,23 @@ export interface components {
             thread?: components["schemas"]["FastenerThread"] | null;
         };
         /**
+         * FastenerMember
+         * @description Marks a joint as holding one member of a bolted stack.
+         */
+        FastenerMember: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "screw" | "head_washer" | "nut_washer" | "nut";
+            /**
+             * Stack Id
+             * Format: uuid
+             * @description The same for every member of one stack
+             */
+            stack_id: string;
+        };
+        /**
          * FastenerSpec
          * @description One fastener of the library: a type, a size and, for a screw or bolt, a
          *     length its standard lists.
@@ -6854,6 +6871,8 @@ export interface components {
             angle_deg: number;
             /** @description Frame on the second (moving) instance */
             b: components["schemas"]["JointOrigin"];
+            /** @description Set when the joint seats a member of a bolted stack (FASTENER-STACKS): which stack, and what it is there. Omitted on every other joint. It has no part in the solve. */
+            fastener?: components["schemas"]["FastenerMember"] | null;
             /** @description Optional travel limits; null = unlimited */
             limits?: components["schemas"]["JointLimits"] | null;
             /**

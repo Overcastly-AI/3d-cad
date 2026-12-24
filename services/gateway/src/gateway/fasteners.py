@@ -1,8 +1,10 @@
 """The fastener library (FASTENER-LIBRARY), proxied from documents.
 
 Documents owns it: the table is served, a fastener is expanded for a preview,
-and an insert writes the library part, its instances and their joints in one
-step. Refusals re-surface verbatim.
+and an insert writes the library parts, their instances and joints in one step.
+Refusals re-surface verbatim. A stack repeated at every hole like the picked
+one (FASTENER-STACKS) is a hole-driven pattern, whose count only geometry
+knows, so the gateway counts the holes first, as it does for any such pattern.
 """
 
 import uuid
@@ -15,6 +17,7 @@ from loft_wire.fastener_insert import (
 )
 from loft_wire.fasteners import FastenerCatalog, FastenerSpec
 
+from gateway.assembly_patterns import holes_like
 from gateway.auth import CurrentUser
 from gateway.parts import forward_documents
 from gateway.upstream import raise_upstream_error
@@ -57,7 +60,13 @@ async def insert_fasteners(
     user: CurrentUser,
     http_request: Request,
 ) -> FastenerInsertResponse:
-    """Put one fastener in each picked hole, seated and jointed (201)."""
+    """Put a fastener or a stack in each picked hole, seated and jointed (201)."""
+    repeated = [hole.origin for hole in request.holes if hole.every_hole]
+    counts: list[int] = []
+    if repeated:
+        preview = await preview_fastener(request.fastener, user, http_request)
+        counts = await holes_like(http_request, user, assembly_id, preview, repeated)
+    request = request.model_copy(update={"driven_counts": counts})
     upstream = await forward_documents(
         http_request,
         user,
