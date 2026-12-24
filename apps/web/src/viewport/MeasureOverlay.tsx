@@ -21,7 +21,7 @@ import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
 import { BufferGeometry, Float32BufferAttribute } from "three";
 
-import type { Vec3 } from "../api/measure";
+import { offeredEdges, type Vec3 } from "../api/measure";
 import {
   centreReading,
   formatVec3Mm,
@@ -126,11 +126,11 @@ export function MeasureOverlay() {
    * the same defect as picking it (SEL-6's mirror half), and the band's 24 px
    * corridor made it easy to do by accident.
    */
-  const offeredEdges = useMemo(
+  const edgesOnOffer = useMemo(
     () =>
       overlay === null
         ? []
-        : overlay.edges.flatMap((edge, index) =>
+        : offeredEdges(overlay.edges).flatMap(({ edge, index }) =>
             hiddenPicks.isHiddenEdge(edge.polyline) ? [] : [{ edge, index }],
           ),
     [overlay, hiddenPicks],
@@ -151,7 +151,7 @@ export function MeasureOverlay() {
     invalidate();
   }, [
     active,
-    offeredEdges,
+    edgesOnOffer,
     offeredVertices,
     picks,
     hoverEdge,
@@ -161,11 +161,11 @@ export function MeasureOverlay() {
 
   const bandEdges = useMemo<EdgeBandInput[]>(
     () =>
-      offeredEdges.map(({ edge, index }) => ({
+      edgesOnOffer.map(({ edge, index }) => ({
         index,
         polyline: edge.polyline,
       })),
-    [offeredEdges],
+    [edgesOnOffer],
   );
 
   const selectedVertices = useMemo(
@@ -183,22 +183,22 @@ export function MeasureOverlay() {
   const selectedEdgePositions = useMemo(
     () =>
       concatPositions(
-        offeredEdges
+        edgesOnOffer
           .filter(({ index }) => selectedEdges.has(index))
           .map(({ edge }) => polylineSegments(edge.polyline)),
       ),
-    [offeredEdges, selectedEdges],
+    [edgesOnOffer, selectedEdges],
   );
 
   const hoveredEdgePositions = useMemo(() => {
     if (hoverEdge === null || selectedEdges.has(hoverEdge)) {
       return new Float32Array(0);
     }
-    const hit = offeredEdges.find(({ index }) => index === hoverEdge);
+    const hit = edgesOnOffer.find(({ index }) => index === hoverEdge);
     return hit === undefined
       ? new Float32Array(0)
       : polylineSegments(hit.edge.polyline);
-  }, [offeredEdges, hoverEdge, selectedEdges]);
+  }, [edgesOnOffer, hoverEdge, selectedEdges]);
 
   const dimensionPositions = useMemo(() => {
     if (result === null) return new Float32Array(0);
@@ -272,7 +272,7 @@ export function MeasureOverlay() {
           the band cannot steal it. The `VERTEX_Z_RANGE` / `EDGE_Z_RANGE` split
           still settles edge-mark versus vertex-mark, which is a DOM-to-DOM
           contest. Asserted in `pick-affordance.spec.ts`, not assumed. */}
-      {(edgesOn ? offeredEdges : []).map(({ edge, index }, slot) => {
+      {(edgesOn ? edgesOnOffer : []).map(({ edge, index }, slot) => {
         const hidden = anchors[slot]?.buried === true;
         // Board item #76: a buried mark is DRAWN as a hidden line rather
         // than erased.

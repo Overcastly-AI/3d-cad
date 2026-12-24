@@ -3,7 +3,8 @@
   "derivation": [
     "derive.py, no kernel: every region is a rectangle swept about X, pi (r1^2 - r0^2) w. V = pi (225*100 - 42.75*3 - 81*6) = 21885.75 pi. Centroid x from the same rings.",
     "topology: 2 ends, 3 lands, and per groove a floor and 2 walls = 11 faces; 10 circles and a seam on each of the 5 cylinders = 15 edges. A revolve that took only one region would leave 8 faces / 10 edges.",
-    "mesh: a full circle is 126 segments (the V-belt pulley golden's rule): 5 cylinders at 254 vertices / 252 triangles, 4 annuli at 252 / 252, 2 discs at 126 / 124 = 2530 / 2516."
+    "mesh: a full circle is 126 segments (the V-belt pulley golden's rule): 5 cylinders at 254 vertices / 252 triangles, 4 annuli at 252 / 252, 2 discs at 126 / 124 = 2530 / 2516.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 15 edges less 5 seams, the line where a closed face meets itself (5 on cylinders) = 10. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-8,
   "tolerance_rationale": "The V-belt pulley golden's bound for a turned part of this size (GProp's quadrature on cylinders, machine-precision convergent). Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -30,7 +31,7 @@
   },
   "topology": {
     "faces": 11,
-    "edges": 15,
+    "edges": 10,
     "shells": 1
   },
   "mesh": {

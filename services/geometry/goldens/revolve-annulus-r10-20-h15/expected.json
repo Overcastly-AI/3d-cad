@@ -10,7 +10,8 @@
     "topology: 4 faces (outer cylinder, inner cylinder, top annular cap, bottom annular cap), 6 edges (1 seam line on each of the two periodic cylinders + outer & inner boundary circles on each of the two caps = 1 + 1 + 2 + 2), 1 shell. Vertices = 4 (the two endpoints of each cylinder's seam edge). The naive polyhedral Euler check does NOT apply here: the cylinder faces are periodic (one seam) and each cap is a single face bounded by TWO loops (outer + inner circle), so V-E+F = 4-6+4 = 2 is a B-rep count, not a genus statement — a washer solid is a solid torus (genus 1).",
     "mesh (linear 0.1 mm / angular 0.1 rad, isRelative=False): each full circle discretizes to 2*ceil(2*pi/0.1) = 126 segments — the same 2x-angular-estimate rule the cylinder golden exhibits. Outer cylinder = 127x2 node grid (seam node duplicated) = 254 nodes, 126*2 = 252 triangles. Inner cylinder = 126x2 nodes = 252 nodes, 252 triangles. Each annular cap triangulates as a strip between its outer 126-gon and inner 126-gon = 252 boundary nodes, 2*126 = 252 triangles, no interior node. Two caps -> 504 nodes / 504 triangles.",
     "mesh totals = 254 + 252 + 252 + 254 = 1012 vertices and 252 + 252 + 252 + 252 = 1008 triangles (per-face faceted normals, no vertex sharing across faces — same convention as the box, cylinder, and fillet goldens).",
-    "GLB byte size is deliberately NOT pinned here: it is asserted deterministic (byte-identical) by the runner within one kernel version, but pinning the absolute size would break on every glTF-writer upgrade without geometric meaning."
+    "GLB byte size is deliberately NOT pinned here: it is asserted deterministic (byte-identical) by the runner within one kernel version, but pinning the absolute size would break on every glTF-writer upgrade without geometric meaning.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 6 edges less 2 seams, the line where a closed face meets itself (2 on cylinders) = 4. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CURVED-GEOMETRY tolerance, measured first, then set (geometry-gates skill: never copy a bound blindly). The two coaxial cylindrical surfaces go through OCCT's Gauss-quadrature surface/volume integration in GProp — converging to machine precision but not exact zero. Measured deviations vs the analytic values (2026-07-11, build123d 0.11.1 / OCCT 7.9, planegcs 0.8.0): volume 1.82e-12 mm^3 (~1.3e-16 relative, one-ulp scale at 1.4e4), surface_area exactly 0.0, centroid <= 2.06e-15 mm (x/z on the axis; y exactly 7.5), AABB exactly 0.0 on all six bounds. Documented ceiling 1e-9 = ~5.5e5x the observed worst case, headroom for libm/platform variation in the quadrature's transcendental evaluations across CI hosts — while staying 100x TIGHTER than the standing planar 1e-7 bound, matching the cylinder/extrude/fillet goldens' posture. The solver contributes zero error by construction (zero-residual start, solved == input bitwise). Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -23,6 +24,6 @@
       "max": { "x": 20.0, "y": 15.0, "z": 20.0 }
     }
   },
-  "topology": { "faces": 4, "edges": 6, "shells": 1 },
+  "topology": { "faces": 4, "edges": 4, "shells": 1 },
   "mesh": { "vertices": 1012, "triangles": 1008 }
 }

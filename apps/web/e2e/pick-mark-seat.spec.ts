@@ -42,14 +42,14 @@ import {
 } from "./support";
 
 /**
- * The agreement floor. Measured before: 8 of 21 marks agreed with the band at
- * their own centre. Anything at or below that is not an improvement, so the
+ * The agreement floor. Measured before, when seven seams were offered too: 8 of
+ * 21 marks agreed with the band at their own centre. Anything at or below that is not an improvement, so the
  * gate is "more than the defect scored" rather than a tuned number.
  */
 const AGREEMENT_BEFORE = 8;
 
 /**
- * How much more main-thread blocking one RENDERED FRAME may cost with 21 marks
+ * How much more main-thread blocking one RENDERED FRAME may cost with 14 marks
  * mounted, relative to the same orbit with no marks.
  *
  * A ratio and not a millisecond figure: see the A/B comment in the perf test.
@@ -177,7 +177,7 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
   test("every drawn mark addresses its own edge, and the rest are not drawn there", async ({
     page,
   }) => {
-    // 21 settled pointer moves plus the orbit leg; the config's default is one
+    // 14 settled pointer moves plus the orbit leg; the config's default is one
     // slow shard away from a false red.
     test.setTimeout(300_000);
     await openCouplingWithFilletArmed(page);
@@ -185,12 +185,12 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
 
     // The fixture, asserted — if this count moves the part changed and none of
     // the numbers below are comparable with the audit's.
-    await expect(page.locator('[data-testid^="edge-pick-"]')).toHaveCount(21);
+    await expect(page.locator('[data-testid^="edge-pick-"]')).toHaveCount(14);
 
     // NON-VACUITY, FIRST HALF: the marks must still all be there. A fix that
     // deleted them would pass every agreement assertion below.
     const before = await markBoxes(page, "edge-pick-");
-    expect(before.length).toBe(21);
+    expect(before.length).toBe(14);
     for (const mark of before) {
       expect(mark.label).toMatch(/^Edge \d+, /);
     }
@@ -201,7 +201,7 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
     // NON-VACUITY, SECOND HALF: prove the mute left the BAND alive. Without
     // this, "no mark disagrees" is satisfied by a hit-test that answers
     // nothing anywhere — which is precisely what an over-broad mute produces,
-    // and what made the first run of this measurement read 0/21.
+    // and what made the first run of this measurement read 0/14.
     const box = await viewport.boundingBox();
     const columnX = Math.round((box?.x ?? 0) + (box?.width ?? 0) / 2);
     const live: string[] = [];
@@ -215,7 +215,7 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
     }
     expect(
       live.length,
-      "the mute must leave the band answering — an over-broad mute reads 0/21 for the wrong reason",
+      "the mute must leave the band answering — an over-broad mute reads 0/14 for the wrong reason",
     ).toBeGreaterThan(0);
 
     // THE CENSUS. Read the seats AFTER settling, with a real mouse at each
@@ -254,7 +254,7 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
       drawn.length,
       "hiding the marks is not a fix — most of the offered edges must still carry one",
     ).toBeGreaterThan(AGREEMENT_BEFORE);
-    // ...and the whole-population census has risen off the defect's 8/21.
+    // ...and the whole-population census stays above the 8 marks the defect left.
     expect(agree).toBeGreaterThan(AGREEMENT_BEFORE);
 
     // A BURIED MARK IS STILL A CONTROL. It keeps its accessible name, stays in
@@ -297,7 +297,7 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
     );
   });
 
-  test("the seats hold the orbit budget with 21 marks mounted", async ({
+  test("the seats hold the orbit budget with 14 marks mounted", async ({
     page,
   }) => {
     // 420 s, raised from 300 s, so that the assertion which fires on a slow
@@ -309,7 +309,7 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
     test.setTimeout(420_000);
     // Time every animation callback that rendered the scene, and count the
     // hit-tests made inside one. Blocking time cannot see those: under software
-    // GL a frame blocks for 100-1000 ms of rasterising and 21 raycasts are ~6
+    // GL a frame blocks for 100-1000 ms of rasterising and 14 raycasts are ~6
     // of them. The flag drops in a microtask queued AFTER the callback's own,
     // so work the frame hands to a microtask still counts as the frame's.
     await page.addInitScript(() => {
@@ -390,7 +390,7 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
       run on `--disable-gpu` software rasterisation and the renderer owns the
       main thread. An absolute number there measures Chromium's SwiftShader, not
       this ticket's code. So the orbit is run twice on the same part in the same
-      process — once with no edge marks at all, once with 21 mounted and their
+      process — once with no edge marks at all, once with 14 mounted and their
       seats being recomputed — and the claim is about the DIFFERENCE, which is
       the only part either fix can move.
     */
@@ -481,12 +481,12 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
     await page.getByTestId("new-fillet").click();
     await expect(page.getByTestId("fillet-editor")).toBeVisible();
     await page.getByTestId("fillet-mode-pick").click();
-    await expect(page.locator('[data-testid^="edge-pick-"]')).toHaveCount(21);
-    // The FIRST drain, with 21 marks freshly mounted and the camera at the fit
+    await expect(page.locator('[data-testid^="edge-pick-"]')).toHaveCount(14);
+    // The FIRST drain, with 14 marks freshly mounted and the camera at the fit
     // pose. Its own 30 s ceiling took shard 3/4 red under load before the orbit
     // below had even run — same mechanism as the reseat, same fix.
-    await expectSeatsSettled(page, "21 marks mounted");
-    const armed = await orbit("21 marks + seats");
+    await expectSeatsSettled(page, "14 marks mounted");
+    const armed = await orbit("14 marks + seats");
 
     // Non-vacuity: both orbits really drew the scene being dragged.
     expect(bare.dragFrames).toBeGreaterThan(10);
@@ -534,7 +534,7 @@ test.describe("PICKMARK-OCCLUDE-1 — the diamond and the band agree", () => {
     */
     await expectSeatsSettled(page, "reseat after the armed orbit");
     const marks = await markBoxes(page, "edge-pick-");
-    expect(marks.length).toBe(21);
+    expect(marks.length).toBe(14);
     expect(marks.filter((m) => !m.buried).length).toBeGreaterThan(0);
   });
 

@@ -20,7 +20,7 @@ import type {
 } from "../api/assemblies";
 import { instanceAt } from "./subAssemblies";
 
-/** One part that produced no body, everywhere it occurs. */
+/** One part that produced no body, or not all of it, everywhere it occurs. */
 export interface FailedPart {
   /** The part document (from the request's `part_key`), or null if unknown. */
   readonly partDocumentId: string | null;
@@ -32,8 +32,10 @@ export interface FailedPart {
   readonly message: string;
   /** The TOP-LEVEL components that hold it (itself, or its sub-assembly). */
   readonly componentIds: readonly string[];
-  /** How many occurrences the file leaves out. */
+  /** How many occurrences the file leaves out (or holds incomplete). */
   readonly occurrences: number;
+  /** It HAS a body, without the features that failed (FAIL-STOPS-ALL). */
+  readonly incomplete?: true;
 }
 
 /** "Crank arm <2>" → "Crank arm": an instance name, back to its part's. */
@@ -136,6 +138,26 @@ export function failedParts(
     add(draft, componentId);
   }
   return [...byKey.values()];
+}
+
+/**
+ * Every part placed WITHOUT some of its features, which failed: the same fold,
+ * over the rows geometry marked `incomplete`. Its body is in the scene and in
+ * every file, so nothing else on screen says it is not the whole part.
+ */
+export function incompleteParts(
+  rows: readonly InstancePlacementResult[],
+  request: { instances: readonly EvaluatedInstance[] } | null,
+): FailedPart[] {
+  const marked = rows.flatMap((row) =>
+    row.incomplete
+      ? [{ ...row, part_mesh_glb_id: null, error: row.incomplete }]
+      : [],
+  );
+  return failedParts(marked, request).map((part) => ({
+    ...part,
+    incomplete: true,
+  }));
 }
 
 /** The failed parts each top-level component holds, by component id. */

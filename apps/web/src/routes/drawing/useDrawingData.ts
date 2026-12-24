@@ -47,7 +47,11 @@ import {
 import { drawingMembers, hasMaterialsView } from "../../drawing/houseSet";
 import { scaleText, sheetScale, viewScales } from "../../drawing/setup";
 import { viewKey, viewRowsByKey } from "../../drawing/views";
-import { drawingSourceKind, drawingSourceOptions } from "../../drawing/source";
+import {
+  drawingSourceKind,
+  drawingSourceName,
+  drawingSourceOptions,
+} from "../../drawing/source";
 import { drawingRoute } from "../../router";
 import {
   type SheetOrientation,
@@ -472,7 +476,10 @@ export function useDrawingData(drawingId: string) {
       sheetQuery.isSuccess &&
       !sheetQuery.isFetching,
     queryFn: async (): Promise<
-      AssemblySolveFacts & { failedParts: readonly OmittedPart[] }
+      AssemblySolveFacts & {
+        failedParts: readonly OmittedPart[];
+        incompleteParts: readonly OmittedPart[];
+      }
     > => {
       const solved = await fetchAssemblyExtents(draftedSourceId as string);
       return {
@@ -484,6 +491,7 @@ export function useDrawingData(drawingId: string) {
         // The parts that failed to build: no view can draw them (the check
         // strip names them, ASM-FAILED-PART-API).
         failedParts: solved.omitted?.parts ?? [],
+        incompleteParts: solved.incomplete?.parts ?? [],
       };
     },
     staleTime: Infinity,
@@ -494,6 +502,30 @@ export function useDrawingData(drawingId: string) {
       : null;
   const assemblyFailedParts: readonly OmittedPart[] =
     sheetSolve?.failedParts ?? NO_FAILED_PARTS;
+  // The parts the views draw without the features that failed: the drafted
+  // part itself, or parts of the drafted assembly.
+  // With no body at all the views already say why.
+  const partIncomplete = evaluation?.part_error
+    ? null
+    : (evaluation?.part_incomplete ?? null);
+  const incompleteParts = useMemo<readonly OmittedPart[]>(
+    () =>
+      partIncomplete === null
+        ? (sheetSolve?.incompleteParts ?? NO_FAILED_PARTS)
+        : [
+            {
+              name:
+                (draftedSourceId === null
+                  ? null
+                  : drawingSourceName(sources, draftedSourceId)) ?? "This part",
+              part_document_id: draftedSourceId,
+              code: partIncomplete.code,
+              message: partIncomplete.message,
+              occurrences: 1,
+            },
+          ],
+    [partIncomplete, sheetSolve, sources, draftedSourceId],
+  );
   // The kinds ("joint" / "mate") come from the graph — read only when there is
   // something to name, and named only once it has landed, so the sentence never
   // flips from "1 mate" to "1 joint".
@@ -571,6 +603,7 @@ export function useDrawingData(drawingId: string) {
     draftedSourceId,
     assemblyPartial,
     assemblyFailedParts,
+    incompleteParts,
     parts,
     sources,
     selectedSourceId,

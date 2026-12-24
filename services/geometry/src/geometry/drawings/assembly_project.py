@@ -54,6 +54,8 @@ from loft_wire.drawings import (
 )
 from loft_wire.features import FeatureError
 from loft_wire.hole_params import HoleParamsV1
+from loft_wire.incomplete import PART_INCOMPLETE, joined
+from loft_wire.omitted_occurrences import OmittedOccurrences
 
 from geometry.assembly.evaluate import (
     PlacedInstance,
@@ -71,6 +73,7 @@ from geometry.drawings.face_identity import scoped, surface_token
 from geometry.drawings.measure import measure_dimension_dto
 from geometry.drawings.measure_holes import hole_features
 from geometry.drawings.project import ViewDirection, ViewProjectionError, project_view
+from geometry.drawings.seam_lines import measured_by
 from geometry.drawings.section_refs import hole_rims
 from geometry.kernel import place_body
 from geometry.kernel.naming import FaceName
@@ -173,9 +176,15 @@ def evaluate_assembly_drawing_views(
 def _project(
     request: EvaluateAssemblyDrawingViewsRequest,
     dimensions: Sequence[DrawingDimensionInput],
-) -> tuple[EvaluateAssemblyDrawingViewsResult, list[MeasuredDimensionResult]]:
-    """The assembly's views, and *dimensions* measured on the same solved body."""
+) -> tuple[
+    EvaluateAssemblyDrawingViewsResult,
+    list[MeasuredDimensionResult],
+    OmittedOccurrences | None,
+]:
+    """The assembly's views, *dimensions* measured on the same solved body, and the
+    parts left out because they have no body."""
     solved = solve_assembly(request.assembly)
+    omitted = solved.omitted()
 
     # Per-part errors in deterministic order: solve_assembly's occurrence list is
     # request order, sub-assemblies opened depth first (a part inside one is keyed
@@ -208,7 +217,7 @@ def _project(
                 ),
             ),
         )
-        return empty, []
+        return empty, [], omitted
 
     names: list[str | None] = []
     described: list[str | None] = []
@@ -222,6 +231,7 @@ def _project(
     # The hole callout goes on reading names alone: it counts holes by them.
     naming = replace(body_naming(body, names, described, holes), described_names=names)
     rims = hole_rims(body)
+    keep_seam = measured_by(dimensions)
     views: list[DrawingViewResult] = []
     for index, view in enumerate(request.views):
         scale = request.view_scales.get(index, request.scale)
@@ -251,6 +261,7 @@ def _project(
                 cast(ViewDirection, view),
                 scale=scale.numerator / scale.denominator,
                 edge_signatures=naming.signatures,
+                keep_seam=keep_seam,
             )
         except ViewProjectionError as exc:
             views.append(
@@ -280,9 +291,10 @@ def _project(
         instance_errors=instance_errors,
         mate_errors=solved.mate_errors,
         assembly_error=None,
+        incomplete=solved.incomplete(),
     )
     drawn = drawn_edges_by_view(views)
-    return result, [
+    measured = [
         MeasuredDimensionResult(
             id=item.id,
             view=item.view,
@@ -296,12 +308,58 @@ def _project(
         )
         for item in dimensions
     ]
+    return result, measured, omitted
 
 
 def _owner(parts: Sequence[BodyShape], edge: Edge) -> BodyShape | None:
     """The placed part *edge* belongs to: a hole is called out off its own part, never
     counted together with another part's."""
     return next((part for part in parts if index_of(part, edge) >= 0), None)
+
+
+#: Characters of the sheet's one line that fit an A4 sheet's width.
+_LINE_LENGTH = 86
+
+
+def _assembly_incomplete(
+    incomplete: OmittedOccurrences | None, omitted: OmittedOccurrences | None
+) -> FeatureError | None:
+    """The one line an assembly's sheet prints about its *incomplete* parts and
+    those *omitted* for want of a body: by name while the names fit, even without the
+    closing words (the line opens with NOT COMPLETE), else counted."""
+    if incomplete is None and omitted is None:
+        return None
+    said = ""
+    for named in (2, 1, 0):
+        faults: list[str] = []
+        if incomplete is not None:
+            who = _listed(incomplete, named)
+            lack = "lacks" if len(incomplete.parts) == 1 else "lack"
+            faults.append(
+                f"features of {who} were not built"
+                if omitted is None
+                else f"{who} {lack} features"
+            )
+        if omitted is not None:
+            have = "has" if len(omitted.parts) == 1 else "have"
+            faults.append(f"{_listed(omitted, named)} {have} no body")
+        said = f"{' and '.join(faults)}, so the assembly is not complete."
+        if len(said) > _LINE_LENGTH and named > 0:
+            said = f"{' and '.join(faults)}."
+        if len(said) <= _LINE_LENGTH:
+            break
+    return FeatureError(code=PART_INCOMPLETE, message=said[:1].upper() + said[1:])
+
+
+def _listed(parts: OmittedOccurrences, named: int) -> str:
+    """The parts' names, the first *named* of them before "and n more"."""
+    total = len(parts.parts)
+    if named == 0:
+        return "1 part" if total == 1 else f"{total} parts"
+    names = [part.name for part in parts.parts[:named]]
+    if total > len(names):
+        return f"{', '.join(names)} and {total - len(names)} more"
+    return " and ".join(names)
 
 
 def compose_drawing_evaluation(
@@ -339,7 +397,7 @@ def compose_drawing_evaluation(
     """
     if request.assembly is None:
         return evaluate_drawing_views(request)
-    assembly_result, dimensions = _project(
+    assembly_result, dimensions, omitted = _project(
         EvaluateAssemblyDrawingViewsRequest(
             assembly=request.assembly,
             views=request.views,
@@ -354,4 +412,6 @@ def compose_drawing_evaluation(
         views=assembly_result.views,
         dimensions=dimensions,
         part_error=assembly_result.assembly_error,
+        part_incomplete=_assembly_incomplete(assembly_result.incomplete, omitted),
+        incomplete_parts=joined(assembly_result.incomplete, omitted),
     )

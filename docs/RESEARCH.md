@@ -4682,7 +4682,7 @@ the edges it found, and is resolved again on every rebuild
   edges" of a feature). Both take `convexity` `all` / `concave` / `convex`
   (Fusion's Topology option): the corner class is OCCT's own
   `ChFi3d::DefineConnectType`, the one the blend builder orients a round by.
-  A tangent (smooth), seam or free edge is never taken.
+  A tangent (smooth), seam (§40) or free edge is never taken.
 - **A side** is the faces of whole features plus picked planar faces. "The
   faces of a feature" is the per-face provenance the viewport highlights a
   selected feature with (§FINDINGS #9, `kernel.provenance`: the earliest
@@ -5243,3 +5243,137 @@ is read from the next coaxial rim in; past a counterbore, from its floor (§36).
 - **Warnings**: the head stands proud by more than 0.05 mm; the angles differ;
   there is no countersink; a flat head, washer or nut is no wider than the
   countersink under it, or is wider than its counterbore. They do not block OK.
+
+## 39. A failed feature stops only what needs it (FAIL-STOPS-ALL)
+
+Until now the first failed feature stopped every later one. SolidWorks and
+Fusion 360 mark the failed feature, build the rest, and fail only what depends
+on it. So does Loft now. This section is the rule; `features/failures.py` is
+the code.
+
+**The body after a failure is the body with the failed feature suppressed**,
+byte for byte (mesh and STEP). A failed OCCT operation may have rewritten its
+input in place (§14), so the evaluator does not carry on from the state it
+failed in: it goes back to the last ladder rung (§15), or to the start, and
+replays without the failed feature. That costs at most one rung spacing of
+features per failure. A tree with a failure is then an ordinary cached prefix,
+keyed as before, unless the failure may not repeat (any time limit, a dead child
+process, or an unexpected exception): then nothing from there on is cached. A tree with no
+failure runs exactly the calls it ran before.
+
+**What depends on a failed feature** (or on one that is waiting):
+
+1. *It names it*: its sketch, plane, path, section, body, bend, or a feature
+   listed by a pattern, mirror or edge rule.
+2. *Its picked face or edge was made by it*: the stored history name (§14)
+   contains the failed feature's id.
+3. *Its picked face or edge cannot be found for certain without it.* While an
+   earlier body feature is failed, a pick resolves on the exact signature
+   (which must agree with the name) or on the name, and on nothing looser. The
+   `durable` and `adjacent` tiers are best guesses, and the failed feature is
+   just what could make them guess wrong. A projected sketch edge that is lost
+   counts too: the sketch waits rather than keep its old coordinates.
+4. *It would work on another body than in the sound part.* From the first
+   failure on, the evaluator also follows the bodies the part would have had
+   (`features/intact.py`): those failed features would have started, those a
+   failed Combine would have used up, and which one would be active. A feature
+   that joins, cuts or shells "the active body" waits while that body is not,
+   for certain, the active one. A pick on a body that should have been combined
+   away waits too: its face may be a face of the combined body, seen from the
+   other side. So does a pick from before history names while bodies are missing.
+   When in doubt it waits: a needless wait is a nuisance, a wrong body is wrong
+   geometry.
+5. *It finds its geometry by searching the body*: a pattern or mirror of the
+   whole body, or an edge rule ("all edges", "parallel to Z", between features).
+   Without the failed feature the search lands somewhere else: a rule would
+   round the very edge a failed fillet was to round. To Next and Rib / Web
+   search for a wall, so they wait for everything but a failed fillet, chamfer
+   or draft, which make no wall.
+
+A pick's `feature_id` is **not** a dependency. It is the last body feature at
+the time of the pick, whatever the picked face belongs to, so counting it would
+fail nearly every later feature again. Rules 2 and 3 ask the real question.
+Suppression used to count it (`references_suppressed`). It now follows the same
+rule: a pick made after a suppressed feature still builds if rules 2 and 3 find
+it. A pick whose own `feature_id` is not suppressed resolves as it always has,
+so trees with a suppressed feature that built before are unchanged.
+
+**What is reported.** The failed feature is `error`. A feature that depends on
+it is `skipped`, with the error `waiting_for_feature` and
+`upstream_feature_id` set to the feature that FAILED, however long the chain,
+because that is the one to fix. A later body feature that was tried and failed
+for its own reason (a cut that now misses, say) keeps its code and message,
+and also names the failed feature, which may be why. A feature whose own
+sketch is at fault does not.
+
+**Never complete.** `EvaluateTreeResult` keeps an `error` whenever anything is
+missing, so the part's recorded status, the thumbnail refusal, the `.loft`
+import warning and the script API behave as before. `last_good_feature_id` is
+the last feature that built, no longer where the body stops, so the app says
+what is LEFT OUT and never "built to". A drawing of a part with a failed
+feature used to look complete; its result now carries `part_incomplete`, which
+the sheet check shows. An assembly says so on the instance (`incomplete`) and,
+folded by part, on its result, which a drawing of the assembly reads. A tree
+whose first body failed may now have a body to export, so the server itself
+puts `-partial` in the filename, for scripts and direct downloads too. Every
+export route also sends `X-Loft-Incomplete` naming the parts, which `loft-script`
+turns into a warning, and a drawing prints one line in the margin above its
+border. The drawing store keeps bytes only, so such a drawing is not stored.
+A drawing of an assembly names the parts with no body on that line too. Cut lists
+and materials lists are bought from, so `/bodies/extents` says when a body may be
+missing, the JSON and the panel carry it, and each CSV ends with a row that says it.
+
+**Through All, Shell and Draft build** on the body as it is, as in SolidWorks:
+they do not select anything by searching. The naming backfill (§14) still stops
+at the first failure: a name read off an incomplete body is not evidence.
+
+**Proof.** `tests/test_failed_feature_dependents.py` breaks one feature at a
+time in the goldens and in random trees. Every later feature must build
+exactly as with the broken one suppressed, or name it as the cause. It must
+change the same body as in the unbroken tree, and leave it at the same volume
+where nothing unbuilt had worked on it. Every pick that still
+resolves must land on the same face or edge as there, judged by history name (a
+broken draft moves a face without making it another one).
+
+## 40. Seams are not edges (SEAM-EDGES)
+
+OCCT closes a cylinder, cone, sphere, torus or closed swept face on itself
+along a seam edge, where the surface's parameter wraps. SolidWorks, Fusion 360
+and Onshape have no such edge. Loft offered it: "Edges parallel to Z" said 10
+edges on a bracket with 4.
+
+- **The one test** is `geometry.kernel.seams`: the edge bounds one face only,
+  is closed on it (`BRep_Tool::IsClosed(edge, face)`), and the face runs
+  smoothly across it (`BRepLib::ContinuityOfFaces`, 1e-3 rad, the angle the
+  fillet guard calls tangent). Neither half is enough alone. A face can be
+  closed on an edge it shares with another face (the mirrored-groove goldens),
+  and a loft or extrusion of a closed curve that starts at a corner is one face
+  with a real crease along its seam (`loft-spline-sections-nurbs-h30`, 20 deg):
+  both stay edges. What the kernel cannot answer for stays an edge.
+- **Points.** A cone's apex and a sphere's poles are degenerate edges, which
+  `body.edges()` already leaves out. A sphere and a torus have no edges.
+- **Filtered from what is offered, never from what is resolved.** The
+  `body.edges()` numbering, every stored signature and `/measure`'s index space
+  still hold the seams. `OverlayEdge.seam` marks them and the web's
+  `offeredEdges` is the one list every picker, snap, projection and joint reads,
+  so an "Edge 14" on a part with 12 edges is possible: renumbering would have
+  moved saved and in-flight indices.
+- **Blends build as they did.** A predicate still hands its seams to the blend:
+  OCCT puts a seam in no contour, so beside a real edge it changes nothing
+  (byte-identical, `tests/test_seams.py`). A predicate that finds only seams
+  always failed, blaming the radius; it now fails as `no_fillet_edges`. A seam
+  picked by a saved feature resolves as before and keeps its row in the dialog.
+- **`topology.edges`** counts what a user sees. 95 goldens recorded the kernel's
+  count; each now says how many seams it dropped, checked one by one.
+- **Drawings** come from exact HLR, which already leaves out an edge its faces
+  are RECORDED as smooth across (`BRep_Tool::Continuity`) and draws it where it
+  is the silhouette. Some seams lose that record (all the bends of
+  `frame-moto-cradle-tube-od25.4-t1.6`) and were drawn. They are recorded on a
+  topology copy just before the view, so silhouettes stay HLR's answer. That
+  golden's four views lose 62 lines, each traced to a bend's seam.
+  `tests/_seam_views.py` makes the trace for every golden: each point of a line
+  no longer drawn lies on a seam, and on no real edge or outline that is not
+  still drawn. A seam
+  line a saved dimension measures stays drawn on that sheet. A seam that is the
+  outline (a turned part from the front) can still be dimensioned: it is the
+  only handle on that outline.

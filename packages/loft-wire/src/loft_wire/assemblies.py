@@ -986,6 +986,14 @@ class InstancePlacementResult(BaseModel):
         description="Typed per-instance failure inside a 200 (the part's failing "
         "feature error / no_body), never a transport 4xx (design §4)",
     )
+    incomplete: FeatureError | None = Field(
+        default=None,
+        exclude_if=_is_none,
+        json_schema_extra=_drop_schema_default,
+        description="Set when the part HAS a body but some of its features failed "
+        "or wait for one that did (`part_incomplete`): the mesh, the properties "
+        "and any file show the part without them. Omitted for a whole part.",
+    )
     path: list[uuid.UUID] = Field(
         default_factory=list["uuid.UUID"],
         exclude_if=_is_empty,
@@ -1177,6 +1185,14 @@ class EvaluateAssemblyResult(BaseModel):
         "occurrences each — exactly those an export of this assembly leaves out "
         "(ASM-FAILED-PART-API). Omitted when every occurrence has a body.",
     )
+    incomplete: OmittedOccurrences | None = Field(
+        default=None,
+        exclude_if=_is_none,
+        json_schema_extra=_drop_schema_default,
+        description="The parts that are placed WITHOUT some of their features, "
+        "which failed, by part, with how many occurrences each. Omitted when "
+        "every placed part is whole.",
+    )
 
 
 class AssemblyExtentsResponse(BaseModel):
@@ -1260,6 +1276,13 @@ class AssemblyExtentsResponse(BaseModel):
         description="The parts that produced no body, as on "
         "EvaluateAssemblyResult. A drawing of this assembly reads it to say "
         "which parts its views leave out. Omitted when every part built.",
+    )
+    incomplete: OmittedOccurrences | None = Field(
+        default=None,
+        exclude_if=_is_none,
+        json_schema_extra=_drop_schema_default,
+        description="The parts drawn without some of their features, as on "
+        "EvaluateAssemblyResult. Omitted when every drawn part is whole.",
     )
 
 

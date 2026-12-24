@@ -10,7 +10,8 @@
     "centroid: the ten holes' x sum to 3*(20+40+60+80) - 40 - 80 = 480 and y to 4*(20+40+60) - 40 - 60 = 380. x = (80000*50 - 160 pi * 480)/V = 50.134088750834614; y = (80000*40 - 160 pi * 380)/V = 40.134088750834614; z = 5. Skipping any other two instances moves x or y; ignoring skip gives 12 holes (73968.14).",
     "bounding_box = [0,0,0]..[100,80,10].",
     "topology: 16 faces = 6 plate + 10 hole cylinders; 42 edges = 12 plate + 10 x (top circle, bottom circle, seam); 1 shell.",
-    "mesh (the pattern-cut-6hole-boltcircle rule): each r4 circle is 126 segments, each hole cylinder (254, 252); 10 cylinders = 2540 / 2520. Each cap: 4 + 10*126 = 1264 boundary nodes with 10 holes -> 1264 - 2 + 20 = 1282 triangles; two caps 2528 / 2564. Sides 16 / 8. Totals 5084 vertices, 5092 triangles."
+    "mesh (the pattern-cut-6hole-boltcircle rule): each r4 circle is 126 segments, each hole cylinder (254, 252); 10 cylinders = 2540 / 2520. Each cap: 4 + 10*126 = 1264 boundary nodes with 10 holes -> 1264 - 2 + 20 = 1282 triangles; two caps 2528 / 2564. Sides 16 / 8. Totals 5084 vertices, 5092 triangles.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 42 edges less 10 seams, the line where a closed face meets itself (10 on cylinders) = 32. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-8,
   "tolerance_rationale": "CURVED tier (cylindrical faces), reused verbatim from pattern-cut-6hole-boltcircle-60x60x10; no new epsilon. Measured 2026-12-17 (build123d 0.11.1 / OCCT 7.9): volume 5.1e-11, surface_area 4.0e-12, centroid 3.4e-14, bounds exactly 0. Topology and mesh counts are exact-match.",
@@ -23,6 +24,6 @@
       "max": { "x": 100.0, "y": 80.0, "z": 10.0 }
     }
   },
-  "topology": { "faces": 16, "edges": 42, "shells": 1 },
+  "topology": { "faces": 16, "edges": 32, "shells": 1 },
   "mesh": { "vertices": 5084, "triangles": 5092 }
 }

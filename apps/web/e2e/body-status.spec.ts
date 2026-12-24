@@ -30,10 +30,10 @@ import {
 const SHOT_TAG = process.env["SHOT_TAG"] ?? "after";
 
 /**
- * Sketch → extrude → an r50 all-edge fillet OCCT refuses → an r1 fillet that is
- * never attempted. The result is the audit's exact situation: a real prefix body
- * (the 20 mm cube), one errored feature, and one innocent feature stranded
- * behind it.
+ * Sketch → extrude → an r50 all-edge fillet OCCT refuses → an all-edges r1
+ * fillet that waits for it (its edges are searched for on the whole body). The
+ * result is the audit's exact situation: a real body (the 20 mm cube), one
+ * errored feature, and one feature not built because of it.
  */
 async function seedBrokenPart(page: Page): Promise<string> {
   const account = await seedSession(page);
@@ -163,10 +163,7 @@ test.describe("body status honesty — 1440x900", () => {
     await expect(status).toHaveAttribute("data-body-status", "partial");
     await expect(status).toHaveText("Partial");
     await expect(page.getByTestId("body-status-detail")).toContainText(
-      "built to Extrude1",
-    );
-    await expect(page.getByTestId("body-status-detail")).toContainText(
-      "Fillet1 failed",
+      "Fillet1 failed · 2 features left out",
     );
 
     // 3) EXPORT — was "Ready" over this tree (J2), then swung to inert over it
@@ -181,13 +178,14 @@ test.describe("body status honesty — 1440x900", () => {
     );
     await expect(page.getByTestId("part-export-status")).toHaveText("Partial");
     await expect(page.getByTestId("part-export-notice")).toContainText(
-      "Fillet1 failed, so the file stops at Extrude1",
+      "The file leaves out 2 features (Fillet1 failed, 1 waits for it)",
     );
 
     // The viewport says the solid is not the part (N3), and offers the fix.
     const notice = page.getByTestId("partial-body-notice");
-    await expect(notice).toContainText("Showing the last good state");
-    await expect(notice).toContainText("built to Extrude1");
+    await expect(notice).toContainText(
+      "Showing the part without 2 features (Fillet1 failed, 1 waits for it)",
+    );
     await page.getByTestId("partial-body-show-failure").click();
     await expect(page.getByTestId("feature-select-2")).toHaveAttribute(
       "aria-pressed",
@@ -195,26 +193,25 @@ test.describe("body status honesty — 1440x900", () => {
     );
   });
 
-  test("a stranded feature names the failure that stopped the build", async ({
-    page,
-  }) => {
+  test("a feature that waits names the one that failed", async ({ page }) => {
     const partId = await seedBrokenPart(page);
     await openPart(page, partId, 4);
     await expect(page.getByTestId("eval-status")).toHaveText("Failed", {
       timeout: 30_000,
     });
 
-    // Row 4 (`Corner fillets R1`) was never attempted. A bare "SKIP" badge made
-    // that read as a fillet bug (AUDIT-PRODUCT N3).
+    // Row 4 (`Corner fillets R1`) was not built. A bare "SKIP" badge made that
+    // read as a fillet bug (AUDIT-PRODUCT N3).
     const stranded = page.getByTestId("feature-row").nth(3);
     await expect(stranded).toHaveAttribute("data-blocked-by", /.+/);
     await expect(
-      stranded.getByLabel(
-        "evaluation skipped: not attempted — Fillet1 failed first",
-      ),
+      stranded.getByLabel("not built: Waiting for Fillet1"),
     ).toBeVisible();
-    await expect(page.getByTestId("feature-excluded-note")).toContainText(
-      "does not depend on Fillet1",
+    await expect(page.getByTestId("feature-waiting-3")).toHaveText(
+      "Waiting for Fillet1",
+    );
+    await expect(page.getByTestId("feature-dependents-note")).toContainText(
+      "1 feature waits for this one",
     );
   });
 

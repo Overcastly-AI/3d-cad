@@ -32,6 +32,7 @@ from pathlib import Path
 import pytest
 from build123d import Axis, Face, Solid, Vector
 from geometry.features.evaluate import evaluate_tree
+from geometry.features.failures import WAITING
 from geometry.harness import golden_refusals
 from geometry.kernel.degenerate import (
     SLIT_AREA_FLOOR_MM2,
@@ -190,7 +191,10 @@ def test_every_shipped_golden_body_is_slit_free(model: Path) -> None:
         (r.status, r.error.code if r.error else None)
         for r in evaluation.result.features
     ] == [
-        ("error", refused[str(r.feature_id)])
+        (
+            "skipped" if refused[str(r.feature_id)] == WAITING else "error",
+            refused[str(r.feature_id)],
+        )
         if str(r.feature_id) in refused
         else ("ok", None)
         for r in evaluation.result.features

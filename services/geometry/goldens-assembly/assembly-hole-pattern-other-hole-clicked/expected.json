@@ -5,7 +5,8 @@
     "Holes sorted by centre: (10, 10), (10, 50), (90, 10), (90, 50). The seed's axis is at (90, 10), so that hole is skipped; copies 1, 2, 3 are the pin at (10, 10, 0), (10, 50, 0), (90, 50, 0), unrotated. Copy ids are uuid5(pattern id, '<seed id>/<k>').",
     "Bracket: volume 48000 - 4 x 4.5^2 pi x 8 = 48000 - 648 pi; area 2 (6000 - 81 pi) + 320 x 8 + 4 x 9 pi x 8 = 14560 + 126 pi; centroid (50, 30, 4) by symmetry; faces 6 + 4 = 10, edges 12 + 4 x 3 = 24.",
     "Pin: volume 320 pi, area 2 x 16 pi + 8 pi x 20 = 192 pi, centroid 10 up; 3 faces, 3 edges.",
-    "Combined: volume 48000 + 632 pi, area 14560 + 894 pi; the four pins are symmetric about (50, 30), so x = 50, y = 30, z = (4 (48000 - 648 pi) + 10 x 1280 pi) / (48000 + 632 pi). Box [0,0,0]..[100,60,20]. Faces 10 + 4 x 3 = 22, edges 24 + 4 x 3 = 36, 5 shells, 2 meshes."
+    "Combined: volume 48000 + 632 pi, area 14560 + 894 pi; the four pins are symmetric about (50, 30), so x = 50, y = 30, z = (4 (48000 - 648 pi) + 10 x 1280 pi) / (48000 + 632 pi). Box [0,0,0]..[100,60,20]. Faces 10 + 4 x 3 = 22, edges 24 + 4 x 3 = 36, 5 shells, 2 meshes.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 36 edges over every component, less 8 seams, the line where a closed face meets itself = 28. The model and its faces are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance: every pose is a grounded seed or an exact translation, and the mass properties are exact areas of lines and circles. 1e-9 matches the other assembly goldens. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
@@ -124,7 +125,7 @@
   },
   "topology": {
     "faces": 22,
-    "edges": 36,
+    "edges": 28,
     "shells": 5
   }
 }

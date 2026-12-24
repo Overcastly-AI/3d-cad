@@ -99,15 +99,14 @@ describe("PartExportControls", () => {
       "data-export-state",
       "feature-error",
     );
-    // The word, and the sentence that makes it actionable — the truncation
-    // point by NAME, so a user about to send this to a machinist knows what
+    // The word, and the sentence that makes it actionable — what is
+    // missing by NAME, so a user about to send this to a machinist knows what
     // they are sending.
     expect(screen.getByTestId("part-export-status")).toHaveTextContent(
       "Partial",
     );
     expect(screen.getByTestId("part-export-notice")).toHaveTextContent(
-      "Fillet1 failed, so the file stops at Extrude1 — 1 feature is excluded. " +
-        "Its name will say partial.",
+      "The file leaves out Fillet1, which failed. Its name will say partial.",
     );
 
     fireEvent.click(screen.getByTestId("part-export-step"));
@@ -129,7 +128,7 @@ describe("PartExportControls", () => {
       "Fillet1 failed",
     );
     expect(screen.getByTestId("part-export-notice")).toHaveTextContent(
-      "Nothing was built before Fillet1",
+      "Fillet1 failed and nothing else made a body",
     );
 
     fireEvent.click(screen.getByTestId("part-export-step"));

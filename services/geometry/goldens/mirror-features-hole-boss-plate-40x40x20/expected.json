@@ -13,7 +13,8 @@
     "bounding_box = [0,0,0]..[40,40,25]: the bores are strictly interior; the bosses rise 5 mm above the 20 mm plate.",
     "topology: 18 faces = 1 bottom cap + 1 plate top cap + 4 plate side walls + 2 bore cylinders + 2 x (4 boss walls + 1 boss top). 42 edges = 4 bottom rect + 4 top rect + 4 vertical plate corners + 2 x (2 bore circles + 1 cylinder seam) + 2 x (4 footprint + 4 boss-top + 4 boss-vertical). 1 shell (the bosses fuse onto the plate). The v1 `body`-scope answer for this chain is 13 faces / 30 edges, so the counts discriminate too.",
     "mesh (linear 0.1 mm / angular default, isRelative=False): each full bore circle discretizes to 2*ceil(2*pi/0.1) = 126 segments (r4 keeps linear deflection non-binding). 2 periodic bore cylinders = 2*((126+1)*2 nodes, 126*2 tris) = 508 vertices / 504 triangles. Bottom cap: 4 + 2*126 = 256 boundary nodes with 2 holes -> 256 vertices, 256 - 2 + 2*2 = 258 triangles. Plate top cap: 4 + 2*126 + 2*4 = 264 boundary nodes with 4 holes -> 264 vertices, 264 - 2 + 2*4 = 270 triangles. 4 plate side walls = 4*(4, 2) = 16 vertices / 8 triangles. Each boss = 4 walls + 1 top = 5*(4, 2) = 20 vertices / 10 triangles; two bosses = 40 / 20. Totals = 508 + 256 + 264 + 16 + 40 = 1084 vertices and 504 + 258 + 270 + 8 + 20 = 1060 triangles (per-face faceted normals, no vertex sharing across faces).",
-    "GLB byte size is deliberately NOT pinned: it is asserted deterministic (byte-identical) by the runner within one kernel version, but pinning the absolute size would break on every glTF-writer upgrade without geometric meaning."
+    "GLB byte size is deliberately NOT pinned: it is asserted deterministic (byte-identical) by the runner within one kernel version, but pinning the absolute size would break on every glTF-writer upgrade without geometric meaning.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 42 edges less 2 seams, the line where a closed face meets itself (2 on cylinders) = 40. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-8,
   "tolerance_rationale": "CURVED-CUT + REFLECTION tolerance, the SAME reviewed tier the existing mirror-of-a-bore golden (mirror-hole-feature-plate-40x40x20) and pattern-cut-6hole-boltcircle-60x60x10 carry — reused verbatim, no new epsilon (RESEARCH §9 / docs/GEOMETRY-QA.md's two tiers). The reflection is an EXACT handedness-reversing isometry, but the reflected cylindrical tool is boolean-CUT through curved walls whose GProp volume/surface use Gauss quadrature, so a small residual compounds through the cut. Measured deviations vs the analytic values (2026-07-29, build123d 0.11.1 / OCCT 7.9, planegcs): volume |30629.380701702532 - 30629.380701702525| ~ 7.3e-12, surface_area ~ 1.1e-12, centroid.x 4e-15 (0.0 to display precision), centroid.y/.z ~ 1.6e-14, AABB bounds exactly 0.0. The 1e-8 ceiling covers the worst measured residual with ~1400x headroom for libm/BLAS/platform variation across CI hosts while staying 10x TIGHTER than the standing planar 1e-7 kernel bound. Topology and mesh counts carry NO tolerance (exact-match). Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -26,6 +27,6 @@
       "max": { "x": 40.0, "y": 40.0, "z": 25.0 }
     }
   },
-  "topology": { "faces": 18, "edges": 42, "shells": 1 },
+  "topology": { "faces": 18, "edges": 40, "shells": 1 },
   "mesh": { "vertices": 1084, "triangles": 1060 }
 }

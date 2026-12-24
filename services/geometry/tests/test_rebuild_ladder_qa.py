@@ -369,16 +369,26 @@ def test_a_ladder_resume_is_byte_identical_to_cold_in_mesh_and_step(
 def test_no_edit_position_resumes_past_itself() -> None:
     """Exhaustive over the shared-face tree: an edit at EVERY index resumes from
     ``floor(k / 8) * 8`` — never from a rung that has seen feature *k*, and never
-    from a shallower rung than it could (which would be a silent slowdown)."""
+    from a shallower rung than it could (which would be a silent slowdown).
+
+    An edit that makes features FAIL goes back to a clean state once per failure
+    (RESEARCH §39), and those resumes are held to the same rung."""
     payload = shared_face_tree()
     reset_rebuild_cache()
     _observe(payload)
     for index in range(len(payload["features"])):
         before = rebuild_cache_stats()
-        evaluate_tree(EvaluateTreeRequest.model_validate(_edit(payload, index)))
-        resumed = rebuild_cache_stats().resumed_features - before.resumed_features
-        assert resumed == (index // RUNG_SPACING) * RUNG_SPACING, (index, resumed)
-        assert resumed <= index
+        evaluation = evaluate_tree(
+            EvaluateTreeRequest.model_validate(_edit(payload, index))
+        )
+        after = rebuild_cache_stats()
+        resumed = after.resumed_features - before.resumed_features
+        hits = after.rung_hits - before.rung_hits
+        rung = (index // RUNG_SPACING) * RUNG_SPACING
+        assert resumed == rung * hits, (index, resumed, hits)
+        failed = sum(f.status == "error" for f in evaluation.result.features)
+        assert hits <= 1 + failed, (index, hits)
+        assert hits >= (1 if rung else 0), (index, hits)
 
 
 def _kernel_shapes(state: EvaluationState) -> list[BodyShape]:

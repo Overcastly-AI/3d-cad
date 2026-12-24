@@ -72,6 +72,7 @@ from loft import _operations as ops
 from loft import parameters as table
 from loft.datum import LineLike, ReferenceLike, plane_at_angle_feature
 from loft.errors import FeatureFailed, InvalidRequest, NoBody, StaleDocument
+from loft.incomplete import warn_if_incomplete
 from loft.parameters import Numeric, field_numbers
 from loft.pipe import (
     BodiesToCut,
@@ -153,9 +154,8 @@ class Evaluation:
     def raise_for_features(self) -> Evaluation:
         """Raise :class:`~loft.errors.FeatureFailed` for the first errored feature.
 
-        The strict-prefix rule means there is only ever one genuine failure: the
-        first error, with every later feature ``skipped``. So raising on the
-        first one names the cause rather than a consequence.
+        A feature that needs a failed one is ``skipped``, never errored, so the
+        first error is a cause and not a consequence of another.
         """
         for entry in self.result.features:
             if entry.status == "error":
@@ -163,12 +163,16 @@ class Evaluation:
         return self
 
     def raise_for_feature(self, feature_id: uuid.UUID) -> None:
-        """Raise if ONE named feature errored (or was skipped because an
-        earlier one did)."""
+        """Raise if ONE named feature errored, or was skipped because one it
+        needs did: then the error is that one's, which is the one to fix."""
         entry = self.feature(feature_id)
         if entry is not None and entry.status == "error":
             raise _feature_error(entry)
         if entry is not None and entry.status == "skipped":
+            upstream = entry.error.upstream_feature_id if entry.error else None
+            cause = None if upstream is None else self.feature(upstream)
+            if cause is not None and cause.status == "error":
+                raise _feature_error(cause)
             self.raise_for_features()
 
 
@@ -938,12 +942,21 @@ class Part:
         the refusal from the server's own verdict is also the safer of the two:
         a client-side pre-check is a second opinion that can disagree with the
         thing it is standing in for.
+
+        Warns (:class:`~loft.incomplete.IncompletePartWarning`) when some features
+        failed, so the file is not the whole part; :meth:`evaluate` says which.
         """
-        return self.session.transport.call_bytes(
+        return self._export(format, f"The {format} export")
+
+    def _export(self, format: ExportFormat, target: str) -> bytes:
+        exported = self.session.transport.call_file(
             ops.POST_PARTS_PART_ID_EXPORT,
             path_params={"part_id": self.id},
             query={"format": format},
         )
+        # The script's own line: its export call, past this and the public method.
+        warn_if_incomplete(exported, target, stacklevel=4)
+        return exported.content
 
     def export(
         self,
@@ -964,7 +977,7 @@ class Part:
                 f"cannot infer an export format from {target.suffix!r}; pass "
                 f"format= explicitly (one of {sorted(set(EXPORT_SUFFIXES.values()))})"
             )
-        target.write_bytes(self.export_bytes(resolved))
+        target.write_bytes(self._export(resolved, target.name))
         return target
 
     # -- named versions ------------------------------------------------------

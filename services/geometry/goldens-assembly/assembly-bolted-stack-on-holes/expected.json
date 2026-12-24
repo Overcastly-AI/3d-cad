@@ -7,7 +7,8 @@
     "Thread past the nut: 30 - 1.6 - 20 - 1.6 - 5.2 = 1.6, over one 1 mm pitch: the screw ends at z 9.6 - 30 = -20.4 and the nut at -18.8.",
     "Plates: A = 4000 - 4 pi 3.3^2; volume 20 A; area 4 A + 260 x 20 + 4 pi 6.6 x 20. Screw: pi/4 (36 x 30 + 100 x 6) - (sqrt(3)/2) 25 x 3, as fastener-iso4762-m6x20 with L 30. Washer: the hand-derived values of fastener-iso7089-m6. Nut: a hexagon 10 across flats and 5.2 high, bored 4.917, WITHOUT the turned corners of fastener-iso4032-m6: they are hyperbolas that drift 2.3e-6 through STEP (that golden's note) and this one is about placement, so the tight bound is kept.",
     "centroid z = [8 A x 4 + 12 A x (-6) + 4 (Vs (9.6 + zs) + Vw (8.8 - 12.8) + Vn (-13.6 - zn))] / V; x = 40, y = 25 by symmetry.",
-    "Box: z from the screw's end, -20.4, to its head's top, 9.6 + 6 = 15.6. Topology: plates 10 faces and 24 edges each; four each of screw (12, 24), nut (9, 21) and two washers."
+    "Box: z from the screw's end, -20.4, to its head's top, 9.6 + 6 = 15.6. Topology: plates 10 faces and 24 edges each; four each of screw (12, 24), nut (9, 21) and two washers.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 276 edges over every component, less 36 seams, the line where a closed face meets itself = 240. The model and its faces are unchanged."
   ],
   "tolerance": 1e-7,
   "tolerance_rationale": "The standing 1e-7 kernel bound; every body is planes and cylinders and every pose a translation or a half turn.",
@@ -334,7 +335,7 @@
   },
   "topology": {
     "faces": 136,
-    "edges": 276,
+    "edges": 240,
     "shells": 18
   }
 }

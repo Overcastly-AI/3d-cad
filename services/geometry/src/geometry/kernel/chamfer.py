@@ -32,6 +32,7 @@ from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
 
+from geometry.kernel.clock import ClockFailure
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.fillet_guard import (
     chain_turns,
@@ -69,7 +70,7 @@ class ChamferSizeError(ChamferError):
         )
 
 
-class ChamferTimeoutError(ChamferError):
+class ChamferTimeoutError(ClockFailure, ChamferError):
     """The OCCT chamfer ran past its CPU or wall-clock bound (an isolated blend,
     :mod:`geometry.kernel.fillet_isolation`) and was killed."""
 

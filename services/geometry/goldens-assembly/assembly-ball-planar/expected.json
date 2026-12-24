@@ -16,7 +16,8 @@
     "combined volume = 3 x 8429.203673205104 = 25287.611019615312 mm^3; surface_area = 3 x 3614.159265358979 = 10842.477796076937 mm^2 (sums; no boolean).",
     "combined centroid: A (20, 12.5, 5); B = R_B (20, 12.5, 5) + t_B = (-12.5 + 37.5, 20 - 10.5, 5 + 10) = (25, 9.5, 15); C = R_C (20, 12.5, 5) + t_C = (20 + 13, -5 + 17.5, 12.5 + 7.5) = (33, 12.5, 20). Equal volumes, so the mean is (78/3, 34.5/3, 40/3) = (26, 11.5, 13.333333333333334).",
     "combined bounding_box: A [0,0,0]..[40,25,10]. B: x = -y + 37.5 in [12.5, 37.5], y = x - 10.5 in [-10.5, 29.5], z in [10, 20]. C: x = x + 13 in [13, 53], y = -z + 17.5 in [7.5, 17.5], z = y + 7.5 in [7.5, 32.5]. Both are quarter turns, so the corner unions are exact. Union [0, -10.5, 0]..[53, 29.5, 32.5].",
-    "combined topology 24 / 54 / 3 (summed); distinct_mesh_count 1 (one part_key shared by all three instances)."
+    "combined topology 24 / 54 / 3 (summed); distinct_mesh_count 1 (one part_key shared by all three instances).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 54 edges over every component, less 6 seams, the line where a closed face meets itself = 48. The model and its faces are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance: both joints hang off a grounded parent in a tree, so the closed-form snap places B then C with no iteration and the solved poses are the analytic ones to float64 round-off. Measured first (2026-10-10, build123d 0.11.1 / OCCT 7.9, numpy BLAS pinned to 1 thread): B position within 5.4e-15 mm of (37.5, -10.5, 10), C position within 7.2e-15 mm of (13, 17.5, 7.5), quaternions within 1.2e-16 and rotation matrices within 4.5e-16, planar rot_deg within 1.5e-14 deg of 90, every probe within 7.2e-15 mm, combined volume within 3.7e-12 mm^3 (summation order of three part volumes), centroid within 1.1e-14 mm, bounding box within 7.2e-15 mm. 1e-9 is ~270x the worst observation and matches the S4a joint goldens. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
@@ -107,5 +108,5 @@
       "max": { "x": 53.0, "y": 29.5, "z": 32.5 }
     }
   },
-  "topology": { "faces": 24, "edges": 54, "shells": 3 }
+  "topology": { "faces": 24, "edges": 48, "shells": 3 }
 }

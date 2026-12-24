@@ -269,7 +269,10 @@ class TopologyCounts(BaseModel):
     """B-rep entity counts — asserted exactly by the golden-model suite."""
 
     faces: int
-    edges: int
+    edges: int = Field(
+        description="Edges a user can see: a cylinder's seam, where a closed face "
+        "meets itself, is not one, as in SolidWorks and Fusion 360"
+    )
     shells: int
 
 

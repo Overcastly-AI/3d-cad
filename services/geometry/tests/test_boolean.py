@@ -529,7 +529,7 @@ def test_subtract_that_severs_the_target_is_boolean_disjoint() -> None:
 # --- MB-3: a downstream fillet on a boolean-CREATED edge --------------------------
 #
 # The golden ``boolean-union-then-fillet`` locks the analytic numbers (11920 +
-# 20*pi mm^3, 7/15/1) + byte-identical determinism; these tests gate the
+# 20*pi mm^3, 7/14/1) + byte-identical determinism; these tests gate the
 # topological-naming BEHAVIOURS a single golden number cannot express (design
 # §MB-3 / §Decisions-4): the fillet resolves a boolean-created edge on a clean
 # rebuild, and degrades to a TYPED error (never a wrong edge / crash) under a

@@ -55,6 +55,7 @@ from loft_wire.geometry import (
     export_responses,
     tessellate_responses,
 )
+from loft_wire.incomplete import with_incomplete_header
 from loft_wire.measure import MeasureRequest, MeasureResult
 from loft_wire.omitted_occurrences import (
     OMITTED_OCCURRENCES_HEADER,
@@ -87,6 +88,7 @@ from pydantic import BaseModel, ValidationError
 from gateway.affinity import GeometryPool, forward_geometry, parse_worker_urls
 from gateway.auth import CurrentUser
 from gateway.db import User
+from gateway.disposition import relayed_incomplete
 from gateway.in_context import write_back as store_in_context
 from gateway.part_colours import with_part_colours
 from gateway.parts import forward_documents
@@ -458,16 +460,18 @@ async def export(
     )
 
 
-_ASSEMBLY_EXPORT_RESPONSES = assembly_export_responses(
-    "The exported assembly CAD file, proxied byte-exact from the geometry "
-    "service: STEP AP214 part 21 (`model/step`, exact B-rep with product "
-    "structure — the root PRODUCT named after the assembly, each sub-assembly a "
-    "nested PRODUCT, each part one PRODUCT placed by a named occurrence per "
-    "instance or pattern copy, relative to its parent) or "
-    "binary STL (`model/stl`, faceted mesh). `Content-Disposition` carries the "
-    "suggested download filename; `X-Loft-Omitted-Occurrences` names the "
-    "occurrences the file leaves out because their part produced no body. "
-    "Byte-deterministic: identical requests produce identical files."
+_ASSEMBLY_EXPORT_RESPONSES = with_incomplete_header(
+    assembly_export_responses(
+        "The exported assembly CAD file, proxied byte-exact from the geometry "
+        "service: STEP AP214 part 21 (`model/step`, exact B-rep with product "
+        "structure — the root PRODUCT named after the assembly, each sub-assembly a "
+        "nested PRODUCT, each part one PRODUCT placed by a named occurrence per "
+        "instance or pattern copy, relative to its parent) or "
+        "binary STL (`model/stl`, faceted mesh). `Content-Disposition` carries the "
+        "suggested download filename; `X-Loft-Omitted-Occurrences` names the "
+        "occurrences the file leaves out because their part produced no body. "
+        "Byte-deterministic: identical requests produce identical files."
+    )
 )
 
 
@@ -520,7 +524,8 @@ async def assembly_export(
     multi-instance STEP (AP214 product structure) or STL; a body-less assembly is
     a 422 ``assembly_export_no_body`` envelope, re-surfaced verbatim; a file that
     leaves out bodiless occurrences carries geometry's
-    ``X-Loft-Omitted-Occurrences`` through. A request
+    ``X-Loft-Omitted-Occurrences`` through, and one holding a part without some
+    of its features ``X-Loft-Incomplete``. A request
     without a ``name`` takes the stored assembly's (:func:`_named_export`), and one
     without ``part_appearances`` the stored colours of its parts.
     """
@@ -538,6 +543,7 @@ async def assembly_export(
         headers[OMITTED_OCCURRENCES_HEADER] = upstream.headers[
             OMITTED_OCCURRENCES_HEADER
         ]
+    headers |= relayed_incomplete(upstream)
     return Response(
         content=upstream.content,
         media_type=EXPORT_MEDIA_TYPES[request.format],

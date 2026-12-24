@@ -23,6 +23,9 @@ from loft_wire.cut_list import (
     CutListPartRequest,
 )
 from loft_wire.drawings import ComposeDrawingRequest, DrawingTreeResponse
+from loft_wire.features import FeatureError
+from loft_wire.incomplete import INCOMPLETE_HEADER
+from loft_wire.omitted_occurrences import decode_omitted_header
 from loft_wire.parts import PRINCIPAL_HEADER
 from loft_wire.plugins import MemberMetadata
 from loft_wire.price_book import EMPTY_PRICE_BOOK
@@ -92,7 +95,9 @@ def _documents(seen: list[httpx.Request], tree: DrawingTreeResponse) -> Handler:
     return handler
 
 
-def _geometry(seen: list[httpx.Request]) -> Handler:
+def _geometry(
+    seen: list[httpx.Request], incomplete: FeatureError | None = None
+) -> Handler:
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         if request.url.path == "/api/v1/bodies/extents":
@@ -106,6 +111,7 @@ def _geometry(seen: list[httpx.Request]) -> Handler:
                         volume_mm3=1.5 * 5.5 * 92.625 * IN**3,
                     )
                 ],
+                incomplete=incomplete,
             )
             return httpx.Response(200, content=extents.model_dump_json())
         if request.url.path == "/api/v1/drawing/compose/sheet":
@@ -190,6 +196,33 @@ def test_the_materials_list_downloads_as_csv(db_url: str) -> None:  # noqa: F811
     assert rows[1][:5] == ["Walls", "Stud", "1", "2x6", "8 ft"]
     assert rows[-1][0] == "Total of priced lines, 1 unpriced"
     assert missing.status_code == 404
+
+
+def test_a_materials_list_that_may_lack_pieces_says_so(db_url: str) -> None:  # noqa: F811
+    """Its lines are those of the whole list: only the warning is added."""
+    tree = _house_tree("materials")
+    error = FeatureError(code="part_incomplete", message="1 feature was not built.")
+    files: list[httpx.Response] = []
+    whole_part, short_part = _geometry([]), _geometry([], error)
+
+    def geometry(request: httpx.Request) -> httpx.Response:
+        return (short_part if files else whole_part)(request)
+
+    with make_client(db_url, _documents([], tree), geometry) as client:
+        _, bearer = _register(client)
+        for _ in range(2):
+            url = f"/api/v1/drawings/{DRAWING}/materials/csv"
+            files.append(client.get(url, headers=bearer))
+    whole, short = files
+    assert INCOMPLETE_HEADER not in whole.headers
+    assert "B7 materials.csv" in whole.headers["content-disposition"]
+    assert "B7 materials-partial.csv" in short.headers["content-disposition"]
+    [part] = decode_omitted_header(short.headers[INCOMPLETE_HEADER]).parts
+    assert part.name == "B7"
+    assert short.text == whole.text + (
+        "NOT COMPLETE: pieces may be missing from this list. "
+        "B7: 1 feature was not built.,,,,,,\r\n"
+    )
 
 
 def test_a_sheet_without_a_materials_list_has_no_csv(db_url: str) -> None:  # noqa: F811

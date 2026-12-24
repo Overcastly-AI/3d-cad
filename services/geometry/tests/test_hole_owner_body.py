@@ -29,6 +29,7 @@ from geometry.kernel.edges import enumerate_edges
 from geometry.kernel.faces import resolve_face_plane
 from geometry.kernel.hole import bore_hole
 from geometry.kernel.imports import solid_to_brep_bytes
+from geometry.kernel.seams import visible_edge_count
 from geometry.kernel.tessellate import tessellate_glb
 from loft_wire.features import EvaluateTreeRequest, HoleParamsV1
 from pydantic import ValidationError
@@ -379,7 +380,7 @@ def test_goldens_match_an_independent_build123d_construction(name: str) -> None:
     assert high == pytest.approx((100, 25, 10), abs=1e-6)
     topology = expected["topology"]
     assert len(shape.faces()) == topology["faces"]
-    assert len(shape.edges()) == topology["edges"]
+    assert visible_edge_count(shape) == topology["edges"]
     assert len(shape.shells()) == topology["shells"]
     _, mesh = tessellate_glb(shape, 0.1)
     assert (mesh.vertices, mesh.triangles) == (

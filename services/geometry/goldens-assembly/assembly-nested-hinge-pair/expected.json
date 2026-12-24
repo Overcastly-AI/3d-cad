@@ -13,7 +13,8 @@
     "combined volume = 5 x 8429.203673205104 = 42146.01836602552 mm^3; surface_area = 5 x 3614.159265358979 = 18070.796326794895 mm^2 (sums; no boolean).",
     "combined centroid (equal volumes): W1/A (20, 12.5, 5); W1/B RotZ(90) (20, 12.5, 5) + (24.5, 0.5, 10) = (12, 20.5, 15); W2/A (-12.5, 20, 5) + (100, 50, 0) = (87.5, 70, 5); W2/B RotZ(180) (20, 12.5, 5) + (99.5, 74.5, 10) = (79.5, 62, 15); C (-12.5, 20, 5) + (24.5, 0.5, 20) = (12, 20.5, 25). Mean (211/5, 185.5/5, 65/5) = (42.2, 37.1, 13).",
     "combined bounding_box: W1/A [0,0,0]..[40,25,10]; W1/B x in [-0.5, 24.5], y in [0.5, 40.5], z in [10, 20]; W2/A x in [75, 100], y in [50, 90], z in [0, 10]; W2/B x in [59.5, 99.5], y in [49.5, 74.5], z in [10, 20]; C x in [-0.5, 24.5], y in [0.5, 40.5], z in [20, 30]. All quarter or half turns, so the corner unions are exact. Union [-0.5, 0, 0]..[100, 90, 30].",
-    "combined topology 40 / 90 / 5 (summed over the five placed plates); distinct_mesh_count 1 (one part_key at both levels)."
+    "combined topology 40 / 90 / 5 (summed over the five placed plates); distinct_mesh_count 1 (one part_key at both levels).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 90 edges over every component, less 10 seams, the line where a closed face meets itself = 80. The model and its faces are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance: each hinge is the closed-form hinge golden, and the parent is a tree hanging off grounded bodies, so every pose is analytic to float64 round-off. Measured first (2026-10-15, build123d 0.11.1 / OCCT 7.9, numpy BLAS pinned to 1 thread): every position within 3.6e-15 mm, quaternions within 1.2e-16, centroid within 4e-15 mm, bounding box within 3.6e-15 mm, combined volume within 1.5e-11 mm^3 (summation order of five part volumes). 1e-9 matches the S4a joint goldens. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
@@ -95,5 +96,5 @@
       "max": { "x": 100.0, "y": 90.0, "z": 30.0 }
     }
   },
-  "topology": { "faces": 40, "edges": 90, "shells": 5 }
+  "topology": { "faces": 40, "edges": 80, "shells": 5 }
 }

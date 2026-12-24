@@ -124,7 +124,7 @@ export function memberLabels(
 /**
  * One result for a custom row from its members' results: any error is the
  * row's error (the first, with its code and message); all suppressed is
- * suppressed; any skipped is skipped; else ok. Undefined when geometry
+ * suppressed; any skipped is skipped (with what it waits for); else ok. Undefined when geometry
  * reported none of its members (nothing evaluated yet).
  */
 export function foldMemberResults(
@@ -139,8 +139,13 @@ export function foldMemberResults(
   if (members.every((result) => result.status === "suppressed")) {
     return { feature_id: rowId, status: "suppressed" };
   }
-  if (members.some((result) => result.status === "skipped")) {
-    return { feature_id: rowId, status: "skipped" };
+  const waiting = members.find((result) => result.status === "skipped");
+  if (waiting !== undefined) {
+    return {
+      feature_id: rowId,
+      status: "skipped",
+      error: waiting.error ?? null,
+    };
   }
   return { feature_id: rowId, status: "ok" };
 }
@@ -150,7 +155,9 @@ export function foldMemberResults(
  * members, and `last_good_feature_id` read as a ROW: a custom feature's last
  * member is the custom feature; a member before its last means the feature
  * was not built through, so the last good row is the one before it. The
- * member results stay (a pick on a member still finds its own).
+ * member results stay (a pick on a member still finds its own). An error that
+ * names a member as its cause names that member's row instead: the tree has no
+ * other row for it.
  */
 export function foldCustomResults(
   evaluation: EvaluateTreeResult,
@@ -167,7 +174,15 @@ export function foldCustomResults(
   }
   const byRow = new Map<string, FeatureResult[]>();
   const out: FeatureResult[] = [];
-  for (const result of evaluation.features) {
+  for (const reported of evaluation.features) {
+    const cause = owner.get(reported.error?.upstream_feature_id ?? "");
+    const result: FeatureResult =
+      cause === undefined || !reported.error
+        ? reported
+        : {
+            ...reported,
+            error: { ...reported.error, upstream_feature_id: cause.row.id },
+          };
     out.push(result);
     const own = owner.get(result.feature_id);
     if (own === undefined) continue;

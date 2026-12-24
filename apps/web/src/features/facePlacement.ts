@@ -43,7 +43,7 @@
  * `hole_off_body`, which is the control that stops a bad hole shipping silently;
  * substituting a client-side guess for it — even a good one — would hide it.
  */
-import type { OverlayEdge, Vec3 } from "../api/measure";
+import { offeredEdges, type OverlayEdge, type Vec3 } from "../api/measure";
 import type { PlanarFaceSignature } from "../api/parts";
 import { deterministicXDir, type Vec3Tuple } from "../sketch/plane";
 
@@ -242,7 +242,7 @@ export function facePlacement(
   const frame = faceFrame(signature);
   const circles: FaceCircle[] = [];
   const flat: number[] = [];
-  for (const edge of edges ?? []) {
+  for (const { edge } of offeredEdges(edges ?? [])) {
     const polyline = edge.polyline;
     if (polyline.length < 2) continue;
     let onPlane = true;

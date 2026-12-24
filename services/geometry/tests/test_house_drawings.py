@@ -32,9 +32,11 @@ import time
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 from build123d import Compound, Pos, Solid
+from geometry.drawings import evaluate as evaluate_module
 from geometry.drawings.compose import place_sheet, serialize_pdf, serialize_svg
 from geometry.drawings.evaluate import evaluate_drawing_views
 from geometry.drawings.house import (
@@ -45,7 +47,7 @@ from geometry.drawings.house import (
 )
 from geometry.drawings.house_compose import materials_table, relabel_dimension
 from geometry.drawings.layout import Vec2
-from geometry.drawings.project import Point2D, project_view
+from geometry.drawings.project import Point2D, ViewProjection, project_view
 from geometry.features import TreeEvaluation, evaluate_tree
 from loft_wire.drawing_dims import DimensionStyle
 from loft_wire.drawing_house import DrawingMember, YardOrder, YardOrderLine
@@ -161,6 +163,38 @@ def test_each_elevation_dimensions_its_heads_and_plate(
     result = next(v for v in drawn.views if v.view == view)
     assert result.error is None
     assert result.edges and all(e.visible for e in result.edges)
+
+
+def test_an_elevation_keeps_the_seam_lines_its_dimensions_measure(
+    model: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As every other view does (SEAM-EDGES): a dimension saved on a round
+    post's seam line must find it on an elevation too."""
+    asked: list[object] = []
+
+    def spy(*args: Any, **kwargs: Any) -> ViewProjection:
+        asked.append(kwargs.get("keep_seam"))
+        return project_view(*args, **kwargs)
+
+    def keep(_: object) -> bool:
+        return True
+
+    def saved(_: object) -> object:
+        return keep
+
+    monkeypatch.setattr(evaluate_module, "project_view", spy)
+    monkeypatch.setattr(evaluate_module, "measured_by", saved)
+    evaluate_drawing_views(
+        EvaluateDrawingViewsRequest.model_validate(
+            {
+                **model,
+                "views": [next(v for v in HOUSE if v in ELEVATION_DIRECTIONS)],
+                "scale": SCALE.model_dump(),
+                "members": [m.model_dump(mode="json") for m in _members()],
+            }
+        )
+    )
+    assert asked == [keep]
 
 
 def test_the_cut_area_is_the_bodies_section_area(evaluation: TreeEvaluation) -> None:

@@ -48,10 +48,11 @@ canonical sort here, and coordinates are emitted through a fixed decimal formatt
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
+from build123d import Edge
 from loft_wire.features import EdgeSignature
 from loft_wire.geometry import Vec3
 from OCP.BRepAdaptor import BRepAdaptor_Curve
@@ -65,6 +66,7 @@ from OCP.TopoDS import TopoDS, TopoDS_Shape
 
 from geometry.kernel.edges import EdgeRecord, enumerate_edges
 from geometry.kernel.failures import log_kernel_failure
+from geometry.kernel.seams import with_seams_unlined
 from geometry.kernel.types import BodyShape
 
 #: The standard orthographic + isometric directions v1 supports (design §1.2),
@@ -811,6 +813,7 @@ def project_view(
     view: ViewDirection,
     scale: float = 1.0,
     edge_signatures: Sequence[EdgeSignature | None] | None = None,
+    keep_seam: Callable[[Edge], bool] | None = None,
 ) -> ViewProjection:
     """Project *shape* to canonically-ordered visible/hidden 2D edges (design §1).
 
@@ -828,6 +831,10 @@ def project_view(
     coordinate or the canonical order. A ``None`` entry leaves that edge
     un-dimensionable.
 
+    No line is drawn down a SEAM, where a cylinder or any closed face meets
+    itself (:mod:`geometry.kernel.seams`), unless it is the face's silhouette
+    here or *keep_seam* says a saved dimension measures it.
+
     Returns a :class:`ViewProjection` whose ``edges`` are byte-deterministic across
     a fresh interpreter (§1.4 / RESEARCH §9). Raises :class:`ViewProjectionError`
     if HLR throws (§1.5) — never an unhandled OCCT exception.
@@ -839,13 +846,12 @@ def project_view(
     """
     if scale <= 0.0:
         raise ValueError(f"A view's scale must be above 0, and this one is {scale}.")
-    topo: TopoDS_Shape = shape.wrapped
     normal, x_dir = _VIEW_FRAMES[view]
     y_dir = _cross(normal, x_dir)
 
     try:
         algo = HLRBRep_Algo()
-        algo.Add(topo)
+        algo.Add(with_seams_unlined(shape, keep_seam))
         frame = gp_Ax2(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(*normal), gp_Dir(*x_dir))
         algo.Projector(HLRAlgo_Projector(frame))
         algo.Update()

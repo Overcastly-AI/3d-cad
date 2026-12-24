@@ -8,7 +8,8 @@
     "Combined volume = 2 V_r + V_p = 199290.9293996115 mm^3; surface_area = 2 S_r + S_p = 68205.6701789183 mm^2.",
     "World centroids: rails (200, +-45, 14), plate (199.98566642870390, 0, 30). Combined: x = (2 V_r x 200 + V_p (200 + x_p)) / V = 199.99034464084178; y = 0 (the rails cancel); z = (2 V_r x 14 + V_p x 30) / V = 24.777896404169077.",
     "Bounding box: rails x [25, 375], y [39, 51] and [-51, -39], z [10, 18]; plate x [140, 260], y [-70, 70], z [26, 34]. Union [25, -70, 10]..[375, 70, 34].",
-    "Topology: a rail is 6 planar faces + 14 hole cylinders = 20 faces, and 12 box edges + 14 x 3 (two rims and a seam) = 54 edges; the plate is 8 faces and 18 edges (the two-hole plate of sketch-extrude-plate-2holes). Sum 48 / 126 / 3. Two parts: distinct_mesh_count 2."
+    "Topology: a rail is 6 planar faces + 14 hole cylinders = 20 faces, and 12 box edges + 14 x 3 (two rims and a seam) = 54 edges; the plate is 8 faces and 18 edges (the two-hole plate of sketch-extrude-plate-2holes). Sum 48 / 126 / 3. Two parts: distinct_mesh_count 2.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 126 edges over every component, less 30 seams, the line where a closed face meets itself = 96. The model and its faces are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance: grounded seeds, a translation-only carry of an exact B-rep circle, and analytic prism volumes, so every value is exact to float64 round-off. Measured first (2026-10-15, build123d 0.11.1 / OCCT 7.9): link centres exact, volume and area within 4e-11, centroid within 4e-15 mm. 1e-9 matches the other assembly goldens. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
@@ -63,5 +64,5 @@
       "max": { "x": 375.0, "y": 70.0, "z": 34.0 }
     }
   },
-  "topology": { "faces": 48, "edges": 126, "shells": 3 }
+  "topology": { "faces": 48, "edges": 96, "shells": 3 }
 }

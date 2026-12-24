@@ -5,7 +5,8 @@
     "Heights: the head is a 90 degree cone with a theoretical diameter of 13.44 at its top, so on the same cone cut D wide at z 10 its top is at z 10 + (13.44 - D) / 2: 10, 10.5 and 9.5. The seat circle bounds the head's top, which faces up, so the joint's side B is flipped and every screw stands upright: identity orientations.",
     "Plate: 48000 less, per hole, a cone frustum pi h (R^2 + 3.3 R + 3.3^2) / 3 with h = R - 3.3, R = D/2, and a bore pi 3.3^2 (10 - h). Area: 2 x 4800 + 320 x 10, per hole less pi R^2 above and pi 3.3^2 below, plus pi (R + 3.3) h sqrt(2) and 2 pi 3.3 (10 - h).",
     "Screw: the closed forms of fastener-iso10642-m6x20. Centroid: the volume moments of those pieces; y = 20 by symmetry.",
-    "Box: z from the lowest screw's end, 9.5 - 20 = -10.5, to the proud head's top, 10.5. Topology: plate 6 + 3 x 2 faces and 12 + 3 x 5 edges (three circles and two seams a hole); three screws of 11 and 23."
+    "Box: z from the lowest screw's end, 9.5 - 20 = -10.5, to the proud head's top, 10.5. Topology: plate 6 + 3 x 2 faces and 12 + 3 x 5 edges (three circles and two seams a hole); three screws of 11 and 23.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 96 edges over every component, less 12 seams, the line where a closed face meets itself = 84. The model and its faces are unchanged."
   ],
   "tolerance": 1e-7,
   "tolerance_rationale": "The standing 1e-7 kernel bound; every body is planes, cylinders and cones and every pose a translation.",
@@ -102,7 +103,7 @@
   },
   "topology": {
     "faces": 45,
-    "edges": 96,
+    "edges": 84,
     "shells": 4
   }
 }

@@ -16,6 +16,7 @@ from _golden_cases import (
     check_mass_properties_within_documented_tolerance,
     check_rebuild_is_deterministic_in_process,
     check_topology_and_mesh_counts_exact,
+    check_views_lose_only_seam_lines,
     load_golden_case,
 )
 
@@ -27,7 +28,9 @@ def test_mass_properties_within_documented_tolerance(golden_case_model: Path) ->
 
 
 def test_topology_and_mesh_counts_exact(golden_case_model: Path) -> None:
-    check_topology_and_mesh_counts_exact(load_golden_case(golden_case_model))
+    case = load_golden_case(golden_case_model)
+    check_topology_and_mesh_counts_exact(case)
+    check_views_lose_only_seam_lines(case)
 
 
 def test_rebuild_is_deterministic_in_process(golden_case_model: Path) -> None:

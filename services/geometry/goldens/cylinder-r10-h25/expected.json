@@ -11,7 +11,8 @@
     "mesh triangles = lateral 126*2 = 252 (two triangles per circumferential segment) + 2 caps * (126 - 2) = 248 (each cap triangulates its 126-gon boundary with no interior vertices: a polygon with n boundary and 0 interior vertices triangulates to exactly n-2 triangles) = 500",
     "mesh vertices = lateral 2 rows * 127 = 254 (127 = 126 segments + 1: the seam column is duplicated in the parametric unwrap) + 2 caps * 126 = 252, total 506 (faceted per-face normals - no vertex sharing across faces, same convention as the box golden)",
     "REBUILT AS A FEATURE TREE (2026-10-09): every value above is unchanged from the {shape: cylinder, params: {radius: 10, height: 25}} primitive this golden used to build. Proof, measured: the two-way boolean difference between the primitive and the sketch + extrude body is empty (0.0 mm^3 both ways), the vertex sets coincide, topology 3/3/1 and mesh 506/500 are identical; volume and AABB read the same values, the area now reads the analytic 700*pi exactly and the centroid moves by < 1e-15 mm.",
-    "GLB byte size is deliberately NOT pinned here: it is asserted deterministic (byte-identical) by the runner within one kernel version, but pinning the absolute size would break on every glTF-writer upgrade without geometric meaning."
+    "GLB byte size is deliberately NOT pinned here: it is asserted deterministic (byte-identical) by the runner within one kernel version, but pinning the absolute size would break on every glTF-writer upgrade without geometric meaning.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 3 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 2. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CURVED-GEOMETRY tolerance, measured first, then set (geometry-gates skill: never copy a bound blindly). Unlike the planar box - which GProp integrates exactly (deviation 0.0) - curved faces go through OCCT's Gauss-quadrature surface/volume integration, which for analytic quadrics converges to machine precision but not to exact zero. Measured deviations vs the analytic values above (2026-07-10, build123d 0.11.1 / OCCT 7.9): volume 0.0; surface_area 4.55e-13 mm^2 (~2e-16 relative, i.e. one ulp-scale); centroid <= 1.8e-15 mm; AABB exactly 0.0 on all six bounds (OCCT's optimal bbox is exact for a Z-aligned cylinder). Documented ceiling 1e-9 = ~2000x the observed worst case, headroom for libm/platform variation in the quadrature's transcendental evaluations across CI hosts - while staying 100x TIGHTER than the standing planar 1e-7 bound, because locking GProp's curved-surface accuracy is precisely what this golden is for. Loosening it requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -24,6 +25,6 @@
       "max": { "x": 10.0, "y": 10.0, "z": 25.0 }
     }
   },
-  "topology": { "faces": 3, "edges": 3, "shells": 1 },
+  "topology": { "faces": 3, "edges": 2, "shells": 1 },
   "mesh": { "vertices": 506, "triangles": 500 }
 }

@@ -32,6 +32,7 @@ function lineEdge(a: Vec3, b: Vec3): OverlayEdge {
     start: a,
     end: b,
     polyline: [a, b],
+    seam: false,
     signature: {
       curve: "line",
       end_a: a,
@@ -57,6 +58,7 @@ function circleEdge(cx: number, cy: number, r: number, z: number): OverlayEdge {
     start: first,
     end: first,
     polyline: points,
+    seam: false,
     signature: {
       curve: "circle",
       end_a: first,

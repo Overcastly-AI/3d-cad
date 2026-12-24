@@ -6,7 +6,8 @@
     "Per-tube volumes pi (R^2 - r^2) L: down 98170.49874050084, seat 48380.526865282794, top 57643.90027419989, head 66444.68462342412 (sum 270639.6105034). The joints overlap by down x seat 109.4238, seat x top 76.2312, top x head 174.8990, down x head 319.9941 (each an intersect measured on its own; no triple overlaps), so inclusion-exclusion gives 269959.0624, within 1.2e-3 of the twin's 269959.0612910233 and the tree's 269959.0621168297.",
     "Bounding box by hand: a cap of radius R normal to an in-plane unit u spans R |u_z| along X and R |u_x| along Z. x_min = the seat tube's top cap: -142.00767 - 15.9 sin 73.5; x_max = the head tube's bottom cap: 433.85576 + 25 sin 73; z_min = the down tube's BB cap: -22 cos(atan2(426.554, 433.856)); z_max = the top tube's cap at the head tube top: 570 + 17.5 cos(atan2(90.590, 532.008)); y = +-25 (the head tube) plus OCCT's 1e-7 box pad on swept faces.",
     "Topology: 29 faces / 86 edges / 1 shell, one lump. Pinned as a regression (the twin reads the same counts), not hand-derived.",
-    "Mesh (linear_deflection 0.1): 7172 vertices / 7126 triangles, recorded from the harness."
+    "Mesh (linear_deflection 0.1): 7172 vertices / 7126 triangles, recorded from the harness.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 86 edges less 13 seams, the line where a closed face meets itself (13 on swept faces) = 73. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 0.005,
   "tolerance_rationale": "MEASURED, then set (2026-10-16, build123d 0.11.1 / OCCT 7.9). Tree against the independent twin: volume 8.3e-4 mm^3 (3e-9 relative), area 2.1e-6 mm^2, centroid 4.9e-7 mm, AABB 1.1e-10 mm (and 1e-7 of OCCT box pad in y). The volume deviation is the adaptive integrator's on the trimmed tube-tube intersection faces: the twin and the tree are the same solid (empty two-way difference) and inclusion-exclusion lands between them. 5e-3 is 6x the worst observed; never loosen it to go green.",
@@ -35,7 +36,7 @@
   },
   "topology": {
     "faces": 29,
-    "edges": 86,
+    "edges": 73,
     "shells": 1
   },
   "mesh": {

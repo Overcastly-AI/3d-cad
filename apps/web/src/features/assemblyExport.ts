@@ -229,11 +229,14 @@ function omittedBodies(failed: readonly FailedPart[]): string {
 /**
  * Ready, or Partial and why. `failed` are the parts that produced no body
  * (`partFailures.ts`), at any depth: the file would leave them out.
+ * `incomplete` are those whose body lacks features that failed: the file holds
+ * them, so it is named partial, like a file of such a part itself.
  */
 export function assemblyExportGate(
   facts: AssemblySolveFacts,
   mates: readonly Pick<MateResponse, "id" | "mate">[],
   failed: readonly FailedPart[] = [],
+  incomplete: readonly FailedPart[] = [],
 ): AssemblyExportGate {
   const faults = assemblySolveFaults(facts, mates);
   const pose = assemblyFaultSummary({ ...faults, failedPatterns: 0 });
@@ -245,7 +248,14 @@ export function assemblyExportGate(
   const warnings = (facts.patternStates ?? []).flatMap((s) =>
     s.warning_message ? [s.warning_message] : [],
   );
-  if (pose === null && parts === null && patterns === null) {
+  const lacking =
+    incomplete.length === 0 ? null : `${partNames(incomplete)} not complete`;
+  if (
+    pose === null &&
+    parts === null &&
+    patterns === null &&
+    lacking === null
+  ) {
     if (warnings.length === 0) return READY;
     return {
       ...READY,
@@ -254,11 +264,18 @@ export function assemblyExportGate(
       notice: warnings.join(" "),
     };
   }
-  const summary = [parts, patterns, pose].filter((s) => s !== null).join(", ");
+  const summary = [parts, lacking, patterns, pose]
+    .filter((s) => s !== null)
+    .join(", ");
   const sentences: string[] = [];
   if (parts !== null) {
     sentences.push(
       `${parts}, so the file would leave out ${omittedBodies(failed)}.`,
+    );
+  }
+  if (lacking !== null) {
+    sentences.push(
+      `The file would hold ${partNames(incomplete)} without the features that failed.`,
     );
   }
   if (patterns !== null) {
@@ -282,7 +299,7 @@ export function assemblyExportGate(
     confirmReason: `${capitalise(summary)}.`,
     confirmLabel:
       parts === null
-        ? patterns === null || pose !== null
+        ? patterns === null || pose !== null || lacking !== null
           ? null
           : "Export anyway — without the pattern's copies"
         : `Export anyway — without ${partNames(failed)}` +

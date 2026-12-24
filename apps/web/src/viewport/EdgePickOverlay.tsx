@@ -36,7 +36,7 @@ import {
 import { Vector3 } from "three";
 import type { Group, Matrix4, Plane } from "three";
 
-import type { Vec3 } from "../api/measure";
+import { offeredEdges, type Vec3 } from "../api/measure";
 import { useCommandActionStore } from "../features/commandActions";
 import { edgeSignatureKey } from "../features/edge";
 import { useEdgePickStore } from "../features/edgePickStore";
@@ -160,7 +160,8 @@ export function EdgePickOverlay() {
   );
 
   /**
-   * The edges ON OFFER — every edge of a DRAWN body, each keeping its overlay
+   * The edges ON OFFER — every edge of a DRAWN body (`offeredEdges`: no
+   * cylinder seams), each keeping its overlay
    * index (that index is the pick's identity, so filtering may thin the list
    * but must never renumber it). A switched-off body's edges leave the offer
    * entirely: SEL-6's first half stopped a hidden body eating the pick behind
@@ -177,7 +178,7 @@ export function EdgePickOverlay() {
     if (overlay === null) return [];
     group?.updateWorldMatrix(true, false);
     const world = group?.matrixWorld ?? null;
-    return overlay.edges.flatMap((edge, index) =>
+    return offeredEdges(overlay.edges).flatMap(({ edge, index }) =>
       hiddenPicks.isHiddenEdge(edge.polyline) ||
       (sectionClip !== null && edgeCutAway(sectionClip, edge.polyline, world))
         ? []

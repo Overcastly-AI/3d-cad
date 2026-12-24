@@ -28,9 +28,9 @@ peg holes cut with build123d booleans, the tenon fused on:
 
 Topology, counted per body (the goldens' expected.json): a post is its box
 (6 faces, 12 edges) and per mortise 5 faces and 12 edges (mouth, four
-corners, bottom) plus the bore's two cylinder walls (2 faces; 4 circles and
-2 seams). A beam is its box and per tenon 5 faces and 12 edges, plus the
-tenon's bore (1 face; 2 circles, 1 seam). A peg is 3 faces and 3 edges.
+corners, bottom) plus the bore's two cylinder walls (2 faces, 4 circles). A
+beam is its box and per tenon 5 faces and 12 edges, plus the tenon's bore
+(1 face, 2 circles). A peg is 3 faces and 2 edges. A seam is not an edge.
 """
 
 import gzip

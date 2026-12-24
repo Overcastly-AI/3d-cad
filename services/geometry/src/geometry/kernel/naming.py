@@ -450,10 +450,10 @@ def _note_past(
     A name the face already held keeps the body it was given on. A base it holds
     anew is the *owner*'s, unless a face of the *sources* held it (an op that
     rebuilt that face hands its name on): then it is that body's. A name given on
-    a body joined from several, or held by faces of two bodies that were joined
-    into this one, gets a ``+``: it is not the name a face of the *owner* had
-    before the join. ``++`` when it comes by way of a wall joined from two, so
-    that not even that is sure. A piece's name goes with its base.
+    a body joined from several gets a ``+``: it is not the name a face of the
+    *owner* had before the join. It gets ``++`` when faces of two bodies held it,
+    or when it comes by way of a wall joined from two: then it is not certainly
+    either's. A piece's name goes with its base.
     """
     wanted = frozenset(
         old.base
@@ -486,8 +486,7 @@ def _note_past(
         base = str(old.base)
         own = {held for held in entry.past if held[1].rstrip("+") == base}
         own = own or given.get(base) or {(owner, base + plus)}
-        names = {f"{base}+", *(name for _, name in own)}
-        body, held_as = next(iter(own)) if len(own) == 1 else (owner, max(names))
+        body, held_as = next(iter(own)) if len(own) == 1 else (owner, f"{base}++")
         new = {(body, held_as)}
         if entry.name is not None and entry.name != base:
             new.add((body, entry.name + held_as[len(base) :]))

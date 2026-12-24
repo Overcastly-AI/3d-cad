@@ -379,30 +379,57 @@ describe("FeatureTreePanel skipped rows", () => {
           message: "The hole removed no material",
         },
       },
-      { feature_id: "f4", status: "skipped" },
-      { feature_id: "f5", status: "skipped" },
+      { feature_id: "f4", status: "ok" },
+      {
+        feature_id: "f5",
+        status: "skipped",
+        error: {
+          code: "waiting_for_feature",
+          message: "This feature uses a feature that failed.",
+          upstream_feature_id: "f3",
+        },
+      },
     ],
   });
 
-  it("names the blocking feature on EVERY skipped row", () => {
+  it("names the failed feature on a row that waits for it, and on no other", () => {
     renderPanel(bracket(), stranded());
     const rows = screen.getAllByTestId("feature-row");
-    [3, 4].forEach((index) => {
-      const row = rows[index]!;
-      expect(row).toHaveAttribute("data-blocked-by", "f3");
-      expect(
-        within(row).getByLabelText(
-          "evaluation skipped: not attempted — Hole 1 failed first",
-        ),
-      ).toBeInTheDocument();
-    });
+    expect(rows[4]).toHaveAttribute("data-blocked-by", "f3");
+    expect(
+      within(rows[4]!).getByLabelText("not built: Waiting for Hole 1"),
+    ).toHaveTextContent("WAIT");
+    expect(screen.getByTestId("feature-waiting-4")).toHaveTextContent(
+      "Waiting for Hole 1",
+    );
+    // The independent one built, and says so.
+    expect(rows[3]).not.toHaveAttribute("data-blocked-by");
+    expect(within(rows[3]!).getByLabelText("evaluation ok")).toBeVisible();
+    expect(screen.queryByTestId("feature-waiting-3")).toBeNull();
   });
 
-  it("states once, where the build stopped, that independent features were dropped", () => {
+  it("says on the failed row how many features wait for it", () => {
     renderPanel(bracket(), stranded());
-    const note = screen.getByTestId("feature-excluded-note");
-    expect(note).toHaveTextContent("Not attempted: the 2 features below");
-    expect(note).toHaveTextContent("does not depend on Hole 1");
+    expect(screen.getByTestId("feature-dependents-note")).toHaveTextContent(
+      "1 feature waits for this one. Features that do not need it were built.",
+    );
+  });
+
+  it("names an earlier failure that may be why a feature failed itself", () => {
+    const evaluation = stranded();
+    evaluation.features[4] = {
+      feature_id: "f5",
+      status: "error",
+      error: {
+        code: "cut_removed_nothing",
+        message: "The cut misses the body.",
+        upstream_feature_id: "f3",
+      },
+    };
+    renderPanel(bracket(), evaluation);
+    expect(screen.getByTestId("feature-suspect-4")).toHaveTextContent(
+      "It may be because Hole 1 failed. Fix that one first.",
+    );
   });
 
   it("does not blame a failure for a row the user suppressed", () => {
@@ -441,7 +468,7 @@ describe("FeatureTreePanel skipped rows", () => {
       ],
     });
     expect(screen.getByTestId("eval-status")).toHaveTextContent("Solved");
-    expect(screen.queryByTestId("feature-excluded-note")).toBeNull();
+    expect(screen.queryByTestId("feature-dependents-note")).toBeNull();
   });
 });
 

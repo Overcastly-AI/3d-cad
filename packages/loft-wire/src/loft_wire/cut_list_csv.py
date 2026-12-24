@@ -17,6 +17,7 @@ from loft_wire.cut_list import (
     splice_label,
 )
 from loft_wire.foundation import volume_yd3
+from loft_wire.incomplete import pieces_missing_line
 from loft_wire.lumber import MM_PER_INCH
 from loft_wire.materials import MATERIALS_BY_KEY
 from loft_wire.names import is_unsafe_name_char
@@ -183,7 +184,8 @@ def cut_list_csv(cut_list: CutListResponse) -> str:
     """The cut list as CSV (RFC 4180, CRLF), one row per line, then a Total
     row of the priced lines. Every text cell goes through :func:`csv_text`;
     numbers are written by this module, money as plain numbers, and an
-    unpriced line's price cells are blank (never 0)."""
+    unpriced line's price cells are blank (never 0). A list of a part with a failed
+    feature ends with a row that says so."""
     unit = cut_list.length_unit
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
@@ -241,6 +243,9 @@ def cut_list_csv(cut_list: CutListResponse) -> str:
     total[1] = total_label(cut_list.unpriced_lines)
     total[-1] = _money(cut_list.total_price_cents)
     writer.writerow(total)
+    said = pieces_missing_line(cut_list.incomplete)
+    if said is not None:
+        writer.writerow([said, *blank[1:]])
     return out.getvalue()
 
 

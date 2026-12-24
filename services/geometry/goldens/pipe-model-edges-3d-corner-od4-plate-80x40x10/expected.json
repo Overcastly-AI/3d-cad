@@ -7,7 +7,8 @@
     "centroid, by hand with I = pi r^4 / 4 = 4 pi and k = tan 45 deg = 1 at both corners, moment = A L P0 + d (A L^2 + (k_e^2 - k_s^2) I) / 2 + (k_s m - k_e m') I per run: run -Y from (0,40,0), L 40: (-4 pi, 3198 pi, 0); run +X from the origin, L 80, in from -Y and out to +Z: (12800 pi, -4 pi, -4 pi); run +Z from (80,0,0), L 10: (3204 pi, 0, 198 pi). Tube (16000 pi, 3194 pi, 194 pi) plus plate 32000 (40, 20, 5), over the volume: (39.55164977573672, 19.326914225824755, 4.775264450088031). derive.py beside this file computes the same from model.json (re-run by tests/test_golden_derivations.py).",
     "bounding_box: the tube's walls reach r = 2 beyond the edges: x from -2 (run along Y at x = 0) to 82 (run along Z at x = 80; the X run's mitre ellipse reaches the same outer wall), y from -2 (runs along X and Z at y = 0) to 40 (plate and the flat open cap at y = 40), z from -2 (runs along Y and X at z = 0) to 10 (plate and the flat open cap at z = 10): [-2, -2, -2]..[82, 40, 10].",
     "topology: 2 shells (plate, tube); plate 6 faces, tube 3 walls + 2 caps = 11 faces; 24 edges recorded.",
-    "mesh (linear 0.1 / angular 0.1): 1152 vertices / 1130 triangles, recorded."
+    "mesh (linear 0.1 / angular 0.1): 1152 vertices / 1130 triangles, recorded.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 24 edges less 3 seams, the line where a closed face meets itself (3 on swept faces) = 21. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-7,
   "tolerance_rationale": "Measured first (2026-10-16, build123d 0.11.1 / OCCT 7.9): volume 6.1e-9 mm^3 and area 1.2e-9 mm^2 below the closed forms (the mitre ellipses are B-spline-approximated edges), centroid within 3.3e-12 mm, AABB exact. 1e-7 is 16x the worst observed; never loosen it to go green.",
@@ -34,7 +35,7 @@
   },
   "topology": {
     "faces": 11,
-    "edges": 24,
+    "edges": 21,
     "shells": 2
   },
   "mesh": {

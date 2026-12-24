@@ -9,7 +9,8 @@
     "AABB: (0,0,0)-(100,25,10), the union of the two block envelopes (the hole is interior to A).",
     "Topology: A has 7 faces / 15 edges (6 planar + the bore cylinder; 12 + 2 circles + 1 seam), B 6 faces / 12 edges; 13 faces, 27 edges, 2 shells.",
     "Mesh (linear_deflection 0.1): A meshes as the hole-through-r5-40x25x10 golden (530 vertices / 520 triangles), B as a plain box (6 faces x 4 = 24 vertices, 6 x 2 = 12 triangles): 554 / 532.",
-    "Independently cross-checked against a direct build123d construction (Box - Cylinder, plus Box) in tests/test_hole_owner_body.py::test_goldens_match_an_independent_build123d_construction: volume, area, centroid, AABB, topology and mesh counts."
+    "Independently cross-checked against a direct build123d construction (Box - Cylinder, plus Box) in tests/test_hole_owner_body.py::test_goldens_match_an_independent_build123d_construction: volume, area, centroid, AABB, topology and mesh counts.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 27 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 26. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Pure boolean cut of a right cylinder from a box, plus an untouched box; GProp integrates the analytic quadric exactly (the same 1e-9 as the hole-through-r5-40x25x10 golden).",
@@ -22,6 +23,6 @@
       "max": { "x": 100.0, "y": 25.0, "z": 10.0 }
     }
   },
-  "topology": { "faces": 13, "edges": 27, "shells": 2 },
+  "topology": { "faces": 13, "edges": 26, "shells": 2 },
   "mesh": { "vertices": 554, "triangles": 532 }
 }

@@ -21,11 +21,14 @@ from xml.etree import ElementTree
 import pytest
 from build123d import Vector
 from fastapi.testclient import TestClient
+from geometry.appearance import resolve_appearances
 from geometry.assembly.export import export_assembly
 from geometry.kernel.colours import UNCOLOURED
 from geometry.kernel.imports import import_step_solid
 from geometry.main import app
+from loft_wire.appearance_resolve import ResolveAppearancesRequest
 from loft_wire.assemblies import ExportAssemblyRequest
+from loft_wire.incomplete import INCOMPLETE_HEADER
 
 client = TestClient(app)
 _BUILDER = Path(__file__).resolve().parent / "_colour_builder.py"
@@ -40,6 +43,10 @@ def _load_builder() -> ModuleType:
 
 
 B = _load_builder()
+PLATE = (
+    Path(__file__).resolve().parent.parent
+    / "goldens/failed-boss-slot-builds-rounds-wait-80x60x10/model.json"
+)
 RED, BLUE, GREEN = "#c0392b", "#1f6feb", "#2e8b57"
 IDENTITY = {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0}
 
@@ -397,3 +404,37 @@ def test_an_uncoloured_file_is_not_read_for_colours(
 
     monkeypatch.setattr(export, "canonical_styles", never)
     assert export.export_step_bytes(Solid.make_box(1, 1, 1), name="Plate")
+
+
+def test_an_incomplete_file_keeps_its_colours_beside_the_marker() -> None:
+    """A part with a failed feature: one face red on a green body, in the part's file and in an assembly's."""
+    tree = json.loads(PLATE.read_text(encoding="utf-8"))
+    everything = {"tree": tree, "with_faces": True}
+    asked = ResolveAppearancesRequest.model_validate(everything)
+    face = (resolve_appearances(asked).faces or [])[0]
+    assert face is not None
+    look = {"finish": "custom", "color": "#c0392b"}
+    body = {"base_feature_id": str(face.base_feature_id), "finish": "custom"}
+    colours = {
+        "appearances": [{**body, "color": "#2e8b57"}],
+        "face_appearances": [{**face.model_dump(mode="json"), **look}],
+    }
+    part = {**tree, "format": "step", "name": "Bracket", **colours}
+    mount = {
+        "assembly_id": _uid(0),
+        "version": 1,
+        "instances": [_instance(1, "Bracket@tip", 0.0, features=tree["features"])],
+        "mates": [],
+        "format": "step",
+        "name": "Mount",
+        "part_appearances": [{"part_key": "Bracket@tip", **colours}],
+    }
+    for path, request in (("/export/tree", part), ("/assembly/export", mount)):
+        answer = client.post(f"/api/v1{path}", json=request)
+        assert answer.status_code == 200, answer.text
+        assert INCOMPLETE_HEADER in answer.headers
+        solids, faces = B.step_colours(answer.content)
+        assert solids == ["#2e8b57"]
+        found = list(faces.values())
+        assert found.count("#c0392b") == 1
+        assert set(found) == {"#c0392b", "#2e8b57"}

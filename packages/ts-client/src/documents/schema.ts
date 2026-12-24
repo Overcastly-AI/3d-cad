@@ -13117,7 +13117,10 @@ export interface components {
          * @description B-rep entity counts — asserted exactly by the golden-model suite.
          */
         TopologyCounts: {
-            /** Edges */
+            /**
+             * Edges
+             * @description Edges a user can see: a cylinder's seam, where a closed face meets itself, is not one, as in SolidWorks and Fusion 360
+             */
             edges: number;
             /** Faces */
             faces: number;
