@@ -176,6 +176,7 @@
     "part-visibility.spec.ts": 169.1,
     "parts-home.spec.ts": 17.7,
     "parts-register.spec.ts": 40.2,
+    "pattern-ghost.spec.ts": 90.0,
     "pattern-gauges.spec.ts": 230.7,
     "pattern-grid.spec.ts": 60.0,
     "pattern-scope.spec.ts": 254.7,

@@ -496,6 +496,7 @@ export function PartPage() {
     tree,
     setHolePick,
     setHolePickError,
+    selectedFeatureId,
     setSelectedFeatureId,
     patternScopeSeed,
     setEditorError,
