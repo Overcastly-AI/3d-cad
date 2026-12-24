@@ -1106,6 +1106,15 @@ class Sheet(Base):
     title_block: Mapped[dict[str, Any] | None] = mapped_column(
         _JSON_VARIANT, nullable=True
     )
+    #: Revision rows, the general tolerance and the dimensions' unit; migration
+    #: 0034. NULL is a sheet that states none, and prints in millimetres.
+    revisions: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        _JSON_VARIANT, nullable=True
+    )
+    general_tolerance: Mapped[dict[str, Any] | None] = mapped_column(
+        _JSON_VARIANT, nullable=True
+    )
+    dimension_unit: Mapped[str | None] = mapped_column(sa.String(8), nullable=True)
     #: The parts list's BOM structure (``PartsListStructure``); migration 0024.
     parts_list_structure: Mapped[str] = mapped_column(
         sa.String(16),
@@ -1218,14 +1227,17 @@ class View(Base):
 
     __table_args__ = (
         sa.UniqueConstraint("sheet_id", "order_index", name="uq_views_sheet_order"),
-        # ONE view per projection per sheet (engineering audit H3, migration 0011).
-        # The whole stack keys a sheet's views by PROJECTION — the composer's
-        # anchor map and the frontend's `viewIdByProjection` are both
-        # `dict[projection, …]` — so a second `front`/`section` view on one sheet
-        # collapsed to a single composed view AND made a drag-to-place PATCH
-        # persist onto the OTHER view's row. The schema now says what the code
-        # assumed; multi-section sheets need view-id keying end-to-end (BACKLOG).
-        sa.UniqueConstraint("sheet_id", "projection", name="uq_views_sheet_projection"),
+        # ONE view per projection per sheet (engineering audit H3, migration 0011),
+        # because the composer and the web key those views by projection. Sections
+        # are keyed by their own id, so a sheet holds any number (migration 0034).
+        sa.Index(
+            "uq_views_sheet_projection",
+            "sheet_id",
+            "projection",
+            unique=True,
+            postgresql_where=sa.text("projection <> 'section'"),
+            sqlite_where=sa.text("projection <> 'section'"),
+        ),
         # Reverse lookup of "which views reference document X" — the
         # cross-document 409-with-dependents pre-check (design §2.2).
         sa.Index("ix_views_ref_document", "ref_document_id"),

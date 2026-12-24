@@ -957,42 +957,19 @@ def test_rescaling_the_only_view_of_a_sheet_is_allowed(client: TestClient) -> No
 
 
 def test_duplicate_projection_on_one_sheet_is_422(client: TestClient) -> None:
-    """The compose layer + the frontend key views by PROJECTION, so a second
-    `section` view collapsed to one composed view and made a drag-to-place PATCH
-    write to the OTHER row. Now a typed refusal (uq_views_sheet_projection)."""
-    part = _create_part(client, "sectioned")
-    drawing_id = _create_drawing(client, "two-sections")
+    """The composer and the web key a sheet's orthographic views by projection, so a
+    second `front` would shadow the first (uq_views_sheet_projection)."""
+    part = _create_part(client, "fronted")
+    drawing_id = _create_drawing(client, "two-fronts")
     sheet_id = _add_sheet(client, drawing_id, 0).json()["sheet"]["id"]
-    first = _add_view(
-        client,
-        drawing_id,
-        sheet_id,
-        part,
-        1,
-        projection="section",
-        section_params={
-            "plane": {"kind": "datum_plane", "plane": "XY"},
-            "flip": False,
-        },
-    )
+    first = _add_view(client, drawing_id, sheet_id, part, 1)
     assert first.status_code == 201, first.text
 
-    response = _add_view(
-        client,
-        drawing_id,
-        sheet_id,
-        part,
-        2,
-        projection="section",
-        section_params={
-            "plane": {"kind": "datum_plane", "plane": "YZ"},
-            "flip": False,
-        },
-    )
+    response = _add_view(client, drawing_id, sheet_id, part, 2)
     assert response.status_code == 422, response.text
     error = _error(response.json())
     assert error["code"] == "duplicate_view_projection"
-    assert error["details"]["projection"] == "section"
+    assert error["details"]["projection"] == "front"
     assert error["details"]["existing_view_id"] == first.json()["view"]["id"]
 
     tree = client.get(f"/api/v1/drawings/{drawing_id}", headers=_headers()).json()

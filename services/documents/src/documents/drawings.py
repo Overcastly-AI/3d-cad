@@ -39,6 +39,7 @@ from loft_wire.drawings import (
     DimensionMutationResponse,
     DimensionParams,
     DimensionResponse,
+    DimensionUpdate,
     DrawingBomLine,
     DrawingBomResponse,
     DrawingCreate,
@@ -297,14 +298,13 @@ def _ensure_unique_projection(
 ) -> None:
     """One view per projection per sheet (engineering audit **H3**) → 422.
 
-    The application twin of ``uq_views_sheet_projection`` (migration 0011): the
-    composer keys anchors by projection and the frontend keys its view maps by
-    projection, so a second ``front``/``section`` view on one sheet never composed
-    AND made a drag-to-place PATCH persist onto the other row. A typed 422 here
-    turns what would be an IntegrityError 500 into an honest refusal (and states
-    WHY, which the DB error cannot). ``view_id`` excludes the row being updated so
-    a no-op re-projection of a view onto itself stays legal.
+    The application twin of ``uq_views_sheet_projection``: the composer and the
+    frontend key these views by projection. Sections are keyed by their own id, so a
+    sheet holds as many as it needs (A-A, B-B ...). ``view_id`` excludes the row
+    being updated, so re-projecting a view onto itself stays legal.
     """
+    if projection == "section":
+        return
     clash = next(
         (
             other
@@ -912,6 +912,13 @@ async def create_sheet(
             if request.title_block is not None
             else None
         ),
+        revisions=[r.model_dump(mode="json") for r in request.revisions] or None,
+        general_tolerance=(
+            request.general_tolerance.model_dump(mode="json")
+            if request.general_tolerance is not None
+            else None
+        ),
+        dimension_unit=request.dimension_unit,
         order_index=position,
     )
     session.add(sheet)
@@ -944,10 +951,14 @@ async def update_sheet(
         and request.projection is None
         and request.title_block is None
         and request.parts_list_structure is None
+        and request.revisions is None
+        and request.dimension_unit is None
+        and "general_tolerance" not in request.model_fields_set
     ):
         raise ValidationApiError(
             "Provide at least one of name, size, orientation, projection, "
-            "title_block, or parts_list_structure.",
+            "title_block, parts_list_structure, revisions, general_tolerance, or "
+            "dimension_unit.",
             code="empty_sheet_update",
         )
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
@@ -967,6 +978,15 @@ async def update_sheet(
         sheet.title_block = request.title_block.model_dump(mode="json")
     if request.parts_list_structure is not None:
         sheet.parts_list_structure = request.parts_list_structure
+    if request.revisions is not None:
+        sheet.revisions = [r.model_dump(mode="json") for r in request.revisions] or None
+    if request.dimension_unit is not None:
+        sheet.dimension_unit = request.dimension_unit
+    if "general_tolerance" in request.model_fields_set:
+        tolerance = request.general_tolerance
+        sheet.general_tolerance = (
+            None if tolerance is None else tolerance.model_dump(mode="json")
+        )
 
     drawing.doc_version += 1
     await session.commit()
@@ -1276,6 +1296,47 @@ async def create_dimension(
         view_id=str(view_id),
         dimension_id=str(dimension.id),
         dimension_type=dimension.type,
+        doc_version=drawing.doc_version,
+    )
+    return DimensionMutationResponse(
+        dimension=_dimension_response(dimension), doc_version=drawing.doc_version
+    )
+
+
+@router.patch("/{drawing_id}/dimensions/{dimension_id}")
+async def update_dimension(
+    drawing_id: uuid.UUID,
+    dimension_id: uuid.UUID,
+    request: DimensionUpdate,
+    owner_id: Principal,
+    session: SessionDep,
+) -> DimensionMutationResponse:
+    """Replace a dimension's definition: its tolerance, places, text or placement.
+
+    The whole definition is replaced, so sending back the one it replaced undoes the
+    edit. A dimension keeps its type; to measure something else, delete it and add
+    another."""
+    drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
+    _ensure_fresh(drawing, request.expected_version)
+    await _store_section_letters(session, drawing)
+    dimension, _sheet = await _get_dimension_and_sheet(session, drawing, dimension_id)
+    if request.dimension.type != dimension.type:
+        raise ValidationApiError(
+            f"A {dimension.type} dimension cannot become a {request.dimension.type} "
+            "one; delete it and add another.",
+            code="dimension_type_change",
+            details={"type": dimension.type, "requested": request.dimension.type},
+        )
+    _validate_dimension(request.dimension)
+    # Stored as sent: a dimension from before precision existed keeps its three
+    # places through an edit of something else.
+    dimension.params = request.dimension.model_dump(mode="json")
+    drawing.doc_version += 1
+    await session.commit()
+    _logger.info(
+        "dimension_updated",
+        drawing_id=str(drawing_id),
+        dimension_id=str(dimension_id),
         doc_version=drawing.doc_version,
     )
     return DimensionMutationResponse(

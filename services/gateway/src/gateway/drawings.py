@@ -32,6 +32,7 @@ from loft_wire.drawings import (
     ComposedSheet,
     DimensionCreate,
     DimensionMutationResponse,
+    DimensionUpdate,
     DrawingBomResponse,
     DrawingCreate,
     DrawingDimensionInput,
@@ -250,7 +251,8 @@ async def update_sheet(
         user,
         "PATCH",
         f"/api/v1/drawings/{drawing_id}/sheets/{sheet_id}",
-        request.model_dump_json(),
+        # An explicit null clears the general tolerance; an omitted field does not.
+        request.model_dump_json(exclude_unset=True),
     )
     if upstream.status_code != status.HTTP_200_OK:
         raise_upstream_error(upstream, service=_SERVICE)
@@ -387,6 +389,30 @@ async def create_dimension(
     return DimensionMutationResponse.model_validate_json(upstream.content)
 
 
+@router.patch("/{drawing_id}/dimensions/{dimension_id}")
+async def update_dimension(
+    drawing_id: uuid.UUID,
+    dimension_id: uuid.UUID,
+    request: DimensionUpdate,
+    user: CurrentUser,
+    http_request: Request,
+) -> DimensionMutationResponse:
+    """Replace a dimension's definition (its tolerance, places, text, placement).
+
+    The whole of it, so sending back the replaced one undoes the edit; its type
+    cannot change (``dimension_type_change`` 422 from documents)."""
+    upstream = await forward_documents(
+        http_request,
+        user,
+        "PATCH",
+        f"/api/v1/drawings/{drawing_id}/dimensions/{dimension_id}",
+        request.model_dump_json(),
+    )
+    if upstream.status_code != status.HTTP_200_OK:
+        raise_upstream_error(upstream, service=_SERVICE)
+    return DimensionMutationResponse.model_validate_json(upstream.content)
+
+
 @router.delete("/{drawing_id}/dimensions/{dimension_id}")
 async def delete_dimension(
     drawing_id: uuid.UUID,
@@ -508,13 +534,20 @@ def _compose_request(
         v.id: v.projection for v in views
     }
 
+    projections = set(projection_by_view.values())
+
     dimension_inputs: list[DrawingDimensionInput] = []
     for dim in sheet_content.dimensions:
         projection = projection_by_view.get(dim.view_id)
         if projection is None:
             continue  # a dimension on a view not on this sheet — nothing to place
         dimension_inputs.append(
-            DrawingDimensionInput(id=dim.id, view=projection, dimension=dim.dimension)
+            DrawingDimensionInput(
+                id=dim.id,
+                view=projection,
+                view_id=dim.view_id if projection == "section" else None,
+                dimension=dim.dimension,
+            )
         )
 
     layout = SheetLayout(
@@ -525,9 +558,15 @@ def _compose_request(
         projection=sheet.projection,
         title=tree.drawing.name,
         title_block=sheet.title_block,
+        revisions=sheet.revisions,
+        general_tolerance=sheet.general_tolerance,
+        dimension_unit=sheet.dimension_unit,
+        sheet_number=[c.sheet.id for c in tree.sheets].index(sheet.id) + 1,
+        sheet_count=len(tree.sheets),
         views=[
             SheetViewPlacement(
                 projection=v.projection,
+                view_id=v.id if v.projection == "section" else None,
                 position=v.position,
                 scale=v.scale,
                 # Thread the persisted drag-to-place flag: a hand-placed view
@@ -558,6 +597,9 @@ def _compose_request(
         features=features,
         assembly=assembly,
         views=[v.projection for v in views],
+        # Sections share a projection; their ids tell them apart.
+        view_ids=[v.id for v in views] if "section" in projections else [],
+        part_materials=part.materials if part is not None else None,
         # Thread each persisted view's section datum + flip into the per-view
         # `section_params` map (keyed by the view's INDEX into `views`, mirroring the
         # `views` comprehension above), so a stored `section` view actually cuts +
