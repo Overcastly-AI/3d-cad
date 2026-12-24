@@ -26,7 +26,7 @@ class SketchLineAxis(BaseModel):
 
     This variant alone can also CLOSE a half-profile: a three-sided L or
     rectangle whose fourth side is the centerline builds the face the
-    revolution needs (see :func:`geometry.kernel.revolve.build_revolve_profile_face`).
+    revolution needs (see :func:`geometry.kernel.revolve.build_revolve_profile_faces`).
     An :class:`OriginAxis` is not a sketch entity, so it cannot close anything —
     a profile revolved about an origin axis must already be a closed loop.
     """

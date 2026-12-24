@@ -20,7 +20,7 @@ import { FIT_KEY } from "./useSketchFraming";
  *
  * It is not the part rail with buttons hidden: the named
  * snaps and the projection toggle are absent because the sketch rig holds the
- * view normal-on to the plane and in perspective (see `ProjectionRig`), and a
+ * view normal-on to the plane and in parallel (see `ProjectionRig`), and a
  * control that cannot do what it says is chrome that lies (mandate 3a-c). The
  * reference cube already carries orientation here (`AuthoringViewCube`).
  *

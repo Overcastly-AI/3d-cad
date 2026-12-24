@@ -809,12 +809,22 @@ or circle re-finds its edge on the body at the sketch's tree position (the
 active body, as `on_face` and fillet use) through the same picked-edge
 matcher, once per sketch (`resolve_edges_each`, non-raising), and is
 re-projected along the plane normal BEFORE the solve, so what is constrained
-to it follows. Only exact projections: a line (its two ends), and a circle or
-arc whose axis is parallel to the normal (CCW kept by swapping the ends when
-the axis is antiparallel). A tilted circle is an ellipse, and an ellipse or
-B-spline has no exact sketch entity: those are `unsupported_curve`, never a
-fit-point approximation (SKETCH-PROJECT-SPLINE). Rules:
+to it follows. A line (its two ends), and a circle or arc whose axis is
+parallel to the normal (CCW kept by swapping the ends when the axis is
+antiparallel), project exactly. Rules:
 
+- _Any other curve is a FITTED spline (SKETCH-PROJECT-SPLINE)._ A drafted
+  corner round meets a flat rim in an ellipse; a tilted circle and a B-spline
+  are no arc either. They project to a `SketchSpline` with `tangents`: points
+  on the exact projected curve plus its end directions, added until the C2
+  cubic through them (chord-length knots, clamped ends) lies within 1e-7 mm,
+  OCCT's own confusion, so a lip drawn on the rim meets it without a sliver.
+  At 480 points 1e-5 mm is accepted; past that the edge is refused. An ellipse
+  entity was the alternative: exact, but its OFFSET is no ellipse, so the
+  fitted spline was needed anyway. Offsets of one are fitted the same way to
+  the true offset, and join neighbours only where tangent. Point counts change
+  on a rebuild, so constraints name its `start` and `end`. `tangents` is
+  absent on drawn splines, which keep OCCT's free-ended interpolant.
 - _Sick, as in Fusion._ An edge that does not resolve, resolves to several,
   has no body, projects to nothing (`degenerate`) or to another kind
   (`kind_changed`) leaves the entity at its stored coordinates, which are its
@@ -4593,6 +4603,13 @@ refused them as `profile_unsupported`. The decisions:
   feature, so Objects To Cut lists, Boolean operands and body renames, which
   key a body by a feature id, cannot name it yet ("all" still cuts it); a
   features-scope mirror of a New Body multi-region extrude reflects nothing.
+- **Revolve** takes several regions by the same rules (REVOLVE-MULTI-PROFILE:
+  the same Join, New Body and Cut code, ids and refusals). The regions are tested
+  against the axis together: all must lie on one side of it, and regions on
+  opposite sides are refused, as one region crossing it is. Several
+  half-profiles may be closed by one centreline. Golden
+  `revolve-cut-two-grooves-shaft-d30x100`; its volume, area and centroid are
+  derived from the rectangles alone.
 
 ## 31. Extrude end conditions (EXTRUDE-EXTENTS)
 
@@ -4736,6 +4753,7 @@ contains the line and the line of sight, so any offset is allowed; letters
 skip I, O, Q (ASME Y14.3).
 
 **Rules.**
+
 - Number text: `precision: "auto"` (stamped by documents on every new
   dimension) is 2 places (angles 1), half-up, trailing zeros dropped; an
   explicit `precision` keeps its zeros; null (stored before precision
@@ -4990,6 +5008,7 @@ clearance hole from a tapped one.
 circle centre against the fastener's seat circle. One write, one undo step.
 The owner's oldest part with the same specification is reused, so three holes
 are one line of quantity 3.
+
 - Size: the Hole feature's thread if the hole was tapped; else the ISO 273
   range the diameter is in; else the tapping bore range (ISO 965-2). A
   counterbore's mouth stands for the hole at its floor.
@@ -5010,3 +5029,44 @@ is how M8 clearance is drilled. When unsure the answer is a clash: any screw or
 nut in a washer, a nut on a rod that is no library screw (it may be a dowel), a
 head sunk in a block, a screw bottomed out, an M6 in a hole tapped M5, a pair
 whose boolean failed or came back empty.
+
+## 37. Hole patterns find the seed's own hole (ASM-HOLE-PATTERN-SEED)
+
+An "On holes" pattern used to trust the clicked hole as the seed's. Clicking
+any other hole of the set shifted every copy by the difference: the copies
+missed the plate, silently. The hole the seed fills is now read from the solved
+geometry (`assembly/hole_seats.py`), but only to correct that one mistake.
+
+- **Which hole the copies start from**, in order: (1) the stored (clicked) hole
+  if any seed sits in it, never overridden; (2) else, if no seed is in line
+  with it (in another plate of a stack), another hole of the set a seed sits in; (3) seeds in no hole ride along with the seated ones, keeping
+  their offset (dowels, clips); (4) if no seed is seated, the stored hole, with
+  the warning `pattern_seed_not_in_hole`: an offset pattern is valid. If (2)
+  finds several holes, the copies start from the one most seeds share, with the
+  warning `pattern_seed_in_several_holes`. Copies are never dropped over a seat.
+- **"Sits in"**: a round axis of the seed runs through the hole's clearance
+  (hole radius less the seed's, plus 10 % of the radius; up to 5° of lean) and
+  that round part overlaps the hole's depth or touches a rim (0.1 mm). Depth is
+  the whole hole's, so both rims read the same and a bolt through two plates is
+  in both. Only cylinders, cones and circles of more than half a turn count, so
+  a filleted corner does not; a part with none is read by its centre of volume,
+  within 25 % of the hole's radius (a hand-placed square nut).
+- **In line but in another plate** keeps the stored hole, with a warning: a
+  spacer on a washer touches the next tray and not its own, and was right.
+- **A bolt through two driving plates** may start from either, and carries the
+  warning `pattern_several_per_hole`: each hole gets two bolts. The copies then
+  fill the same holes, but on the plate the pattern starts from the heads are
+  at the bolt's own height, and on the other a plate's pitch away.
+- **Patterns already saved** change only in case (2), at every evaluation (view,
+  BOM, drawings, thumbnails, exports), with no migration: one would need the
+  kernel for every stored assembly, which documents must not import. The stored
+  row changes when the pattern is next saved, when the gateway writes the hole
+  geometry found. Checked against the code before the change on 600 random
+  patterns: bit-identical except case (2), where the result equals the old one
+  with the right hole stored; and on 500 stacks whose stored hole is in the
+  seed's column, where nothing changes.
+- **Warnings are shown** in the dialog (OK stays live), on the pattern's row and
+  on the export strip ("Check 1 pattern"). A pattern that places nothing is
+  Partial there.
+- **Preview.** The dialog evaluates the assembly with its unsaved pattern on
+  every change (debounced), so the copies drawn are the server's own.

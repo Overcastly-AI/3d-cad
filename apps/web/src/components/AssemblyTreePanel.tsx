@@ -70,7 +70,9 @@ import {
   type VisibilityMode,
   type VisibilityState,
 } from "../viewport/instanceVisibility";
+import type { SubFaultNote } from "../assembly/subFaults";
 import { FailedPartNotes } from "./FailedPartNote";
+import { SubFaultNotes } from "./SubFaultNote";
 
 export interface AssemblyTreePanelProps {
   graph: AssemblyGraphResponse | undefined;
@@ -133,6 +135,8 @@ export interface AssemblyTreePanelProps {
    * the row says so and links to the part (BIKE2-FAILED-PART-KILLS-PICKS).
    */
   failedByComponent?: ReadonlyMap<string, readonly FailedPart[]>;
+  /** Sub-assemblies whose own mates failed, named (`subFaultNotes`). */
+  subFaults?: readonly SubFaultNote[];
 }
 
 /** A probe's numbers as attributes (full precision; JSON for vectors). */
@@ -195,6 +199,7 @@ export function AssemblyTreePanel({
   busy,
   patternSection,
   failedByComponent,
+  subFaults = [],
 }: AssemblyTreePanelProps) {
   const unit = useDocumentLengthUnit();
   const instances = graph?.instances ?? [];
@@ -371,6 +376,13 @@ export function AssemblyTreePanel({
                     <FailedPartNotes
                       componentId={instance.id}
                       failures={failedByComponent?.get(instance.id)}
+                    />
+                    <SubFaultNotes
+                      notes={subFaults.filter(
+                        (note) => note.componentId === instance.id,
+                      )}
+                      testId={`instance-sub-fault-${instance.id}`}
+                      className="px-2 pb-1.5 pl-8"
                     />
                     {selected ? (
                       // The addressed component's opacity stops. Only one row

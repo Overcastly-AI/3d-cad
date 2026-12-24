@@ -1,0 +1,40 @@
+{
+  "description": "REVOLVE-MULTI-PROFILE (benchmark 2026-12b gap 3): two separate groove rectangles in ONE sketch, cut in ONE revolve from a turned shaft. D30 x 100 shaft about X; a circlip groove 3 wide to D27 at x = 10 and an undercut 6 wide to D24 at x = 60, both drawn past the shaft's surface as a user draws them.",
+  "derivation": [
+    "derive.py, no kernel: every region is a rectangle swept about X, pi (r1^2 - r0^2) w. V = pi (225*100 - 42.75*3 - 81*6) = 21885.75 pi. Centroid x from the same rings.",
+    "topology: 2 ends, 3 lands, and per groove a floor and 2 walls = 11 faces; 10 circles and a seam on each of the 5 cylinders = 15 edges. A revolve that took only one region would leave 8 faces / 10 edges.",
+    "mesh: a full circle is 126 segments (the V-belt pulley golden's rule): 5 cylinders at 254 vertices / 252 triangles, 4 annuli at 252 / 252, 2 discs at 126 / 124 = 2530 / 2516."
+  ],
+  "tolerance": 1e-8,
+  "tolerance_rationale": "The V-belt pulley golden's bound for a turned part of this size (GProp's quadrature on cylinders, machine-precision convergent). Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
+  "properties": {
+    "volume": 68756.11141830283,
+    "surface_area": 11474.66716723672,
+    "centroid": {
+      "x": 49.93692813817209,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": -15.0,
+        "z": -15.0
+      },
+      "max": {
+        "x": 100.0,
+        "y": 15.0,
+        "z": 15.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 11,
+    "edges": 15,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 2530,
+    "triangles": 2516
+  }
+}

@@ -13,7 +13,6 @@ import {
   fitScale,
   fitStandardScale,
   proposeOrientation,
-  reframePinnedCentre,
   sheetDimensions,
   sheetHeaderForNewSheet,
   sheetSizeLabel,
@@ -181,38 +180,6 @@ describe("sheetHeaderForNewSheet (the ONE header every create path uses)", () =>
     });
     expect(header.orientation).toBe("landscape");
     expect(header.scaleValue).toBeNull();
-  });
-});
-
-describe("reframePinnedCentre (a hand-placed view survives the flip)", () => {
-  const landscape = sheetDimensions("A4", "landscape");
-  const portrait = sheetDimensions("A4", "portrait");
-
-  it("keeps a pin ON the paper when the paper narrows", () => {
-    // 270 mm across is 91% of a landscape A4 and OFF a 210 mm-wide portrait one.
-    const moved = reframePinnedCentre(
-      { x_mm: 270, y_mm: 40 },
-      landscape,
-      portrait,
-    );
-    expect(moved.x_mm).toBeLessThan(portrait.width);
-    expect(moved.y_mm).toBeLessThan(portrait.height);
-  });
-
-  it("preserves the composition — a title-block corner stays a corner", () => {
-    const moved = reframePinnedCentre(
-      { x_mm: 270, y_mm: 40 },
-      landscape,
-      portrait,
-    );
-    expect(moved.x_mm / portrait.width).toBeCloseTo(270 / landscape.width, 10);
-    expect(moved.y_mm / portrait.height).toBeCloseTo(40 / landscape.height, 10);
-  });
-
-  it("is a no-op when the paper does not change", () => {
-    expect(
-      reframePinnedCentre({ x_mm: 100, y_mm: 50 }, landscape, landscape),
-    ).toEqual({ x_mm: 100, y_mm: 50 });
   });
 });
 

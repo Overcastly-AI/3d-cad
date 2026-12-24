@@ -17,8 +17,10 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from loft_wire.drawing_house import ComposedMaterialsTable
+from loft_wire.drawing_setup import NOTE_TEXT_MM
 from loft_wire.drawings import (
     BendTableRow,
+    ComposedSheet,
     ComposedTitleBlock,
     ThreadCalloutRow,
 )
@@ -99,7 +101,7 @@ _FONT = "&quot;Fragment Mono&quot;, ui-monospace, monospace"
 #: half (BACKLOG follow-on) adds the matching `drawing.noteTextMm` design token so the
 #: on-screen note and the exported note are the SAME height (the cross-renderer token
 #: duplication the module header notes).
-_NOTE_TEXT_MM = 3.2
+_NOTE_TEXT_MM = NOTE_TEXT_MM
 
 # --- title-block free-text fields (author/date/notes) — AUDIT-ENGINEERING D1 -------
 # The optional TitleBlock free-text is stamped as three secondary labeled rows in the
@@ -213,3 +215,8 @@ def _table_cells(
         else:
             out.append((cell, left + _TABLE_CELL_PAD, "start"))
     return out
+
+
+def has_full_title_block(composed: ComposedSheet) -> bool:
+    """True when the full title block is drawn, so the short one is not."""
+    return any(b.kind == "title_block" for b in composed.blocks)

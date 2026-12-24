@@ -79,6 +79,7 @@ import { placeSized } from "../sketch/placeSized";
 import { planeToWorld, type PlaneBasis, type Point2D } from "../sketch/plane";
 import { useSketchStore, type SketchState } from "../sketch/store";
 import { useDocumentLengthUnit } from "../units/documentUnit";
+import { AngleCallout, angleReferenceName } from "./AngleCallout";
 import {
   bufferDrawKey,
   bufferedText,
@@ -508,100 +509,108 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
       : sizeText(field.measured, unit);
   const spokenUnit = (field: DrawDimensionField) =>
     field.kind === "angle" ? "degrees" : lengthLabel;
+  const reference = fields.find((f) => f.reference !== undefined)?.reference;
   return (
-    <Html
-      position={planeToWorld(basis, to)}
-      zIndexRange={DIMENSION_TAG_Z_RANGE}
-      style={{ pointerEvents: "none" }}
-    >
-      <div style={{ transform: tagTransform(from, to) }}>
-        <div
-          key={draftKey}
-          role={editable ? "group" : undefined}
-          data-testid="draw-dimensions"
-          data-state={armed ? "armed" : typingLive ? "typing" : "live"}
-          style={{ pointerEvents: armed ? "auto" : "none" }}
-          aria-label={
-            armed
-              ? "Size of the shape you just drew"
-              : typingLive
-                ? "Size of the shape you are drawing"
-                : undefined
-          }
-        >
-          <DimensionTag unit={mixedUnits ? undefined : lengthLabel}>
-            {fields.map((field, index) =>
-              editable ? (
-                <ValueField
-                  key={field.key}
-                  tagWidth={6}
-                  kind={field.kind === "angle" ? "angle" : "length"}
-                  {...(mixedUnits ? { tagUnit: unitOf(field) } : {})}
-                  label={field.label}
-                  value={textOf(field.key)}
-                  onValueChange={(text) => {
-                    setTexts((prev) => ({
-                      draft: draftKey,
-                      byKey: {
-                        ...(prev.draft === draftKey ? prev.byKey : {}),
-                        [field.key]: text,
-                      },
-                    }));
-                    // A one-cell box's Tab notice stays up while a second
-                    // number is typed after it; replacing the text ends it.
-                    const tab = tabbed.current;
-                    const afterTab =
-                      tab?.draft === draftKey && text.startsWith(tab.text);
-                    if (tab !== null && !afterTab) tabbed.current = null;
-                    if (cellErrors[field.key] !== undefined && !afterTab) {
-                      setErrors({ draft: "", byKey: {} });
+    <>
+      {reference !== undefined ? (
+        <AngleCallout from={from} to={to} reference={reference} basis={basis} />
+      ) : null}
+      <Html
+        position={planeToWorld(basis, to)}
+        zIndexRange={DIMENSION_TAG_Z_RANGE}
+        style={{ pointerEvents: "none" }}
+      >
+        <div style={{ transform: tagTransform(from, to) }}>
+          <div
+            key={draftKey}
+            role={editable ? "group" : undefined}
+            data-testid="draw-dimensions"
+            data-state={armed ? "armed" : typingLive ? "typing" : "live"}
+            style={{ pointerEvents: armed ? "auto" : "none" }}
+            aria-label={
+              armed
+                ? "Size of the shape you just drew"
+                : typingLive
+                  ? "Size of the shape you are drawing"
+                  : undefined
+            }
+          >
+            <DimensionTag unit={mixedUnits ? undefined : lengthLabel}>
+              {fields.map((field, index) =>
+                editable ? (
+                  <ValueField
+                    key={field.key}
+                    tagWidth={6}
+                    kind={field.kind === "angle" ? "angle" : "length"}
+                    {...(mixedUnits ? { tagUnit: unitOf(field) } : {})}
+                    label={field.label}
+                    value={textOf(field.key)}
+                    onValueChange={(text) => {
+                      setTexts((prev) => ({
+                        draft: draftKey,
+                        byKey: {
+                          ...(prev.draft === draftKey ? prev.byKey : {}),
+                          [field.key]: text,
+                        },
+                      }));
+                      // A one-cell box's Tab notice stays up while a second
+                      // number is typed after it; replacing the text ends it.
+                      const tab = tabbed.current;
+                      const afterTab =
+                        tab?.draft === draftKey && text.startsWith(tab.text);
+                      if (tab !== null && !afterTab) tabbed.current = null;
+                      if (cellErrors[field.key] !== undefined && !afterTab) {
+                        setErrors({ draft: "", byKey: {} });
+                      }
+                    }}
+                    dimensions={dimensions}
+                    error={cellErrors[field.key] ?? null}
+                    placeholder={readoutOf(field)}
+                    aria-label={`${field.name} in ${spokenUnit(field)}`}
+                    data-testid={`draw-dimension-${field.key}`}
+                    inputRef={(node: HTMLInputElement | null) =>
+                      registerCell(field.key, index, node)
                     }
-                  }}
-                  dimensions={dimensions}
-                  error={cellErrors[field.key] ?? null}
-                  placeholder={readoutOf(field)}
-                  aria-label={`${field.name} in ${spokenUnit(field)}`}
-                  data-testid={`draw-dimension-${field.key}`}
-                  inputRef={(node: HTMLInputElement | null) =>
-                    registerCell(field.key, index, node)
-                  }
-                  onFocus={() => focusCell(field.key)}
-                  onBlur={() => focusCell(null)}
-                  onKeyDown={(event) => onKeyDown(event, index)}
-                />
-              ) : (
-                <DimensionTagCell
-                  key={field.key}
-                  label={field.label}
-                  width={6}
-                  readout={readoutOf(field)}
-                  {...(mixedUnits ? { unit: unitOf(field) } : {})}
-                />
-              ),
-            )}
-          </DimensionTag>
-          {firstError !== undefined ? (
-            <p
-              className="mt-1 font-body text-2xs text-flag"
-              role="alert"
-              data-testid="draw-dimensions-error"
-            >
-              {firstError}
-            </p>
-          ) : editable ? (
-            <p className="mt-1 font-body text-2xs text-gauge">
-              {draft?.typed === true
-                ? // Typed points: the keyboard has moved on to the next point.
-                  "Click a size to change it"
-                : fields.length > 1
-                  ? "Number or parameter · Tab switches · Enter applies"
-                  : // One value: say which (a line's box is its LENGTH,
-                    // never an X / Y pair; LINE-LENGTH-TAB).
-                    `${fields[0]?.name ?? "Size"} only · number or parameter · Enter applies`}
-            </p>
-          ) : null}
+                    onFocus={() => focusCell(field.key)}
+                    onBlur={() => focusCell(null)}
+                    onKeyDown={(event) => onKeyDown(event, index)}
+                  />
+                ) : (
+                  <DimensionTagCell
+                    key={field.key}
+                    label={field.label}
+                    width={6}
+                    readout={readoutOf(field)}
+                    {...(mixedUnits ? { unit: unitOf(field) } : {})}
+                  />
+                ),
+              )}
+            </DimensionTag>
+            {firstError !== undefined ? (
+              <p
+                className="mt-1 font-body text-2xs text-flag"
+                role="alert"
+                data-testid="draw-dimensions-error"
+              >
+                {firstError}
+              </p>
+            ) : editable ? (
+              <p className="mt-1 font-body text-2xs text-gauge">
+                {draft?.typed === true
+                  ? // Typed points: the keyboard has moved on to the next point.
+                    "Click a size to change it"
+                  : reference !== undefined
+                    ? `Angle from the ${angleReferenceName(reference)}, toward the pointer · Tab switches · Enter applies`
+                    : fields.length > 1
+                      ? "Number or parameter · Tab switches · Enter applies"
+                      : // One value: say which (a line's box is its LENGTH,
+                        // never an X / Y pair; LINE-LENGTH-TAB).
+                        `${fields[0]?.name ?? "Size"} only · number or parameter · Enter applies`}
+              </p>
+            ) : null}
+          </div>
         </div>
-      </div>
-    </Html>
+      </Html>
+    </>
   );
 }

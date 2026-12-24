@@ -190,6 +190,14 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       feature: Join fuses each, Cut cuts each, New Body makes one body per
       region with stable ids (RESEARCH §30; golden
       `extrude-multi-region-4-bosses-4-ribs-plate-100x80x8`).
+- [x] **REVOLVE-MULTI-PROFILE**: Revolve takes several closed regions as
+      Extrude does, so two grooves are one cut (RESEARCH §30; golden
+      `revolve-cut-two-grooves-shaft-d30x100`).
+- [x] **CENTRE-RECTANGLE**: centre, then corner, with typed sizes; the
+      diagonals keep it centred, and hold the virtual sharp of a rounded
+      corner (`CoincidentConstraint.b_sharp`).
+- [x] **SKETCH-VIEW**: a sketch opens square on, in orthographic, framed on
+      the part and its sketches, and gives the view back on exit.
 - [x] **EXTRUDE-EXTENTS**: Through All and Through All - Both (cut only),
       To Next and To Face (a picked face, datum or origin plane), measured
       at every rebuild (RESEARCH §31; five goldens).
@@ -424,13 +432,18 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-GRID-SOURCES: a pattern's sources are features only; bodies and faces as sources (SolidWorks' Bodies to Pattern / Faces to Pattern) need a kernel tool-recording path first.
 - PATTERN-GRID-GHOSTS: a `features`-scoped grid still ghosts the whole BODY's silhouette at each instance (the CRAFT-11 known limit); the instance marks are right, the outlines are not.
 - PATTERN-GRID-RING-GHOSTS: a circular pattern has marks but no ghosts; a rotated silhouette is the missing piece.
+- DRAWING-PDF-SCRIPTS: the PDF's font covers Latin, Greek and Cyrillic; a title in another script (Chinese, Arabic) still prints boxes. The screen, SVG and DXF show it.
+- DRAWING-RECOMPOSE-BLANK: every edit blanks the sheet to "Composing sheet" until the new one is drawn; keep the old one up (greyed, not editable) as SolidWorks does.
+- DRAWING-SECTION-FULL-SHEET: on a sheet with no free spot at all an automatic section still lands on another view; the sheet check reports it and offers a size or scale that fits.
 - PATTERN-GRID-CYL-SIG: a `cylinder_face` axis ref matches on axis line + radius; editing the bore's diameter re-resolves, moving the bore makes the pattern `subshape_unresolved` (no adjacency tier like edges have).
 - PATTERN-SEED-NOTICE: saved docs with a pattern/mirror of a pattern/mirror now rebuild with the seed added, silently; a one-time notice on open is wanted.
 - PATTERN-SKIP-INDEX: skip is keyed by index, so a skip past the count is ignored and flip/symmetric moves a skipped instance to the other side; the dialog should say so.
 - PATTERN-AXIS-OWNER: a `cylinder_face` axis resolves against the active body, while an edge axis resolves against its owner body.
 - PATTERN-NESTED-CAP: nested features-scope patterns compound their placed tools per level; cap the total placed tools, not only each level's count.
 - DRAFTER-FUSED-NAMING: a rim on a face where a coaxial sketched bore fuses with a boss (not a Hole feature) loses its persistent name after a thickness edit, so its diameter/callout is flagged "reference lost" instead of following.
-- DRAFTER-ONE-SECTION: one section view per sheet (views are keyed by projection; BACKLOG #31); the Section tool is greyed once a sheet has one.
+- DRAWING-INCH-TABLES: the thread schedule and the bend table stay in mm on an inch sheet.
+- FIT-CLASS-GAPS: JS7 and coarser, and K6 and N7 up to 3 mm, are not offered (no second source, or two allowed roundings); such a size prints "(NO TABLE VALUE)".
+- DIMENSION-MOVE-REPLACES: moving a dimension still appends a new one and deletes the old; the new PATCH would keep its id.
 - DRAFTER-ALIGNED-SECTION: slanted (aligned) and stepped section lines are refused as section_plane_not_principal; SolidWorks offers both.
 - DRAFTER-ORDINATE: no ordinate or baseline dimensions yet.
 - DRAFTER-PRECISION-UI: `precision` is on the wire but the web has no field to set it, and there are no tolerances (±, limits) yet.
@@ -453,8 +466,8 @@ One line each. The founder triages weekly; most are closed without work.
 - PLUGIN-UPDATE-OFFLOOP-POOL: each request queued for an expansion thread keeps its DB connection and FOR UPDATE lock, so a burst of 34 waiting or running can exhaust SQLAlchemy's pool (15) and turn ordinary GETs into pool-timeout 500s instead of a clean 503.
 - PLUGIN-UPDATE-OFFLOOP-HOSTS: Update all re-frames a host once per opening it updates (B7's front wall 3 times, with its roof each time), most of B7's 2 s; re-framing each host once after its openings would need the per-opening refusal kept.
 - PLUGIN-UPDATE-OFFLOOP-JOB: an Update all that cannot finish in 8.5 s is refused (503 `documents_over_budget`, nothing written) rather than run as a job with progress; if a real house hits it, make it a polled job as Fusion shows Compute All.
-- REGION-BODY-REFS: a New Body multi-region extrude's bodies after the first are not features, so Objects To Cut lists, Boolean operands and body renames (all keyed by a feature id) cannot name them yet; `cut_bodies: "all"` still cuts them.
-- REGION-BODY-MIRROR: a features-scope mirror of a New Body multi-region extrude reflects nothing (its tool record names one body).
+- REGION-BODY-REFS: a New Body multi-region extrude's or revolve's bodies after the first are not features, so Objects To Cut lists, Boolean operands and body renames (all keyed by a feature id) cannot name them yet; `cut_bodies: "all"` still cuts them.
+- REGION-BODY-MIRROR: a features-scope mirror of a New Body multi-region extrude or revolve reflects nothing (its tool record names one body).
 - REGION-SPLIT: crossing or touching sketch loops are refused for an add; Fusion splits them into their smaller closed areas.
 - EXTRUDE-REGION-SELECT: an extrude cannot pick some of a sketch's regions; every closed region extrudes (Fusion picks profiles one by one).
 - ISLAND-IN-HOLE: a closed loop inside a hole of another region is refused rather than extruded as its own region.
@@ -570,11 +583,14 @@ One line each. The founder triages weekly; most are closed without work.
 - PIPE-PATH-PLANE-SPLINE: a Plane Along Path on a spline or a curved model edge is placed by the server only, so the client does not offer it as a sketch plane until it can place it.
 - PIPE-MATRIX: `pipe` is exempt from the composition matrix (CUT_ROW_EXEMPT / CATALOGUE_EXEMPT, allowlist +3) on the grounds that sweep_cut covers its funnel; a `pipe_cut` row would remove the exemption.
 - ASM-SUB-FLEXIBLE: sub-assemblies are rigid only; SolidWorks' flexible mode (the wheel's own revolute still turning inside the bike) is not built.
-- ASM-SUB-CHILD-ERRORS: a sub-assembly's own dropped or conflicting mates do not show in the parent's solve status (it is solved silently in its own frame).
 - ASM-SUB-BALLOONS: each part inside a sub-assembly draws its component's balloon, so a two-part wheel shows "1" twice; Fusion shows one per component.
 - ASM-PAT-PARAMS: assemblies have no parameter table, so a pattern's count / spacing / angle expressions are arithmetic with units only; Fusion's user parameters drive them.
 - ASM-PAT-HOLE-SET: "On holes" takes every circle of the seed hole's radius on its face, not the holes of one hole feature (two same-size hole features on one face are one set); SolidWorks picks the feature.
-- ASM-PAT-PREVIEW: the pattern dialog shows no copies until OK (Fusion previews them live); a Move preview of a seed leaves its copies in place until the commit.
+- ASM-CLASH-PATTERN-PREVIEW: Check interference while a Pattern or Mirror is pending measures the saved assembly, not the previewed copies (a pending Joint is measured as shown).
+- ASM-MIRROR-EXPORT-STATE: a component mirror that places nothing is flagged on its row only; the export strip still reads Ready (patterns show there).
+- ASM-SUB-PAT-WARNING: a pattern warning inside a sub-assembly (a seed in no hole) does not show in the parent; a failed pattern does.
+- ASM-PAT-SEVERAL-WARNING: "Each hole gets two bolts" overstates when the second plate is turned about one shared hole (only that hole gets two), and is missing when the bolt fills half the second plate or less.
+- ASM-PAT-MOVE-PREVIEW: a Move preview of a pattern's seed leaves its copies in place until the commit.
 - ASM-PAT-RECT: a linear pattern runs in one direction; Fusion's rectangular pattern has a second direction and SolidWorks a sketch-driven pattern.
 - ASM-IC-NESTED-MENU: Edit in Place is offered for top-level parts; a part inside a sub-assembly resolves through its occurrence id (tested), but the tree offers no menu for it.
 - ASM-IC-SUB-CONTEXT: a link resolves only when its own context assembly is evaluated; a link made in the carriage sub-assembly keeps its last values while the stage is evaluated. _Decided 2026-10-16 (delegated by founder to product-manager):_ keep the own-context rule — SolidWorks does this and Fusion updates an assembly context only in the design that made it (sync on demand), so neither re-resolves through every parent; close unless the stage shows a link as out of context without saying where to open it.
@@ -583,7 +599,6 @@ One line each. The founder triages weekly; most are closed without work.
 - ASM-IC-WRITE-RETRY: a failed in-context write-back is only logged (the next committed evaluation rewrites it, since the stored value still differs); it is not retried or flagged to the user.
 - ASM-IC-UNDO: undo/redo can restore an older last-resolved value; it is corrected by the next committed evaluation of the context assembly, not at the undo itself.
 - ASM-PAT-STALE-BOUND: a hole pattern's count is stored at write for the write-time bound of the assemblies above it; when the part later gains holes that stored count is stale until the pattern is rewritten. Geometry refuses any tree that then places more than 500 parts (typed `assembly_too_large`, before per-part work), so the stale count is a late refusal rather than a hang. The gateway could re-count on every write to an ancestor.
-- ASM-PAT-NESTED-STATE: a pattern that fails inside a sub-assembly (stale edge, too large) is reported only when the sub-assembly itself is open, not in the parent's tree.
 - ASM-SUB-TREE: the component tree lists a sub-assembly as one row and cannot be expanded to its parts (Fusion's browser can).
 - ASM-SUB-DRIVE: dragging or driving a joint whose moving side is a sub-assembly is untested (the e2e joins a part onto a grounded sub-assembly).
 - ASM-SUB-LIMIT-RACE (77884a3 review): part inserts take no per-owner advisory lock, so two concurrent inserts into different assemblies of one tree can push it slightly past 500; the top assembly then 422s on evaluate/BOM until an instance is removed (recoverable, nothing lost). Also add a query-count test for an insert into a sub-assembly many assemblies contain.
@@ -672,7 +687,6 @@ One line each. The founder triages weekly; most are closed without work.
   inside-out; our own reader corrects this.
 - A drawing's projection-convention symbol shows on screen but is missing
   from prints.
-- A laid-out drawing sheet's scale cannot be changed (was SHEET-RESCALE-1, 03bb837): the per-view check refuses the first write; `SheetUpdate.scale` could rewrite every view in one transaction.
 - There is no touch Playwright project; touch QA is done by hand.
 - Code comments cite deleted design and QA docs; read them with
   `git show 5b6fd28:<path>`.
@@ -761,7 +775,9 @@ One line each. The founder triages weekly; most are closed without work.
 - BREAK-LINK-ICON: Break link uses CloseIcon, the same as Delete.
 - UNDO-PROJECTION-STATUS: undo/redo doesn't restore `projections`, so a sick mark can be stale until the next solve.
 - SKETCH-FACE-REOPEN-ZOOM: reopening a sketch on a face parks the camera tighter than the face.
-- SKETCH-PROJECT-SPLINE: projecting a spline (or other free-form) body edge into a sketch is not supported (SKETCH-PROJECT-EDGES step 4).
+- PROJECT-ARC-GONE-ELLIPSE: an arc or circle projected from a corner that a LATER edit drafts goes sick (`kind_changed`/`unsupported_curve`); project the edge again. A curve projected as a spline follows either way.
+- OFFSET-SPLINE-CORNER: an offset chain with a projected curve is refused where the curve meets its neighbour at a sharp corner (it is not extended or trimmed); a drawn spline cannot be offset at all.
+- IN-CONTEXT-PROJECT-CURVE: Edit in Place projects only straight and circular edges of another component, not an ellipse or B-spline.
 - CHAINSTART-NOT-CLEARED: `chainStart` is never cleared by setTool, Escape or undo; it is harmless today but fragile.
 - CHAIN-CLOSE-MOVED-START: closing compares against the stored chainStart, so if the solver moved the first vertex, a click there joins it but does not end the chain.
 - CHAIN-PRESS-DRAG: a press-drag mid-chain places only the press point.
@@ -987,7 +1003,6 @@ One line each. The founder triages weekly; most are closed without work.
 - SHELL-OPEN-LOOP: the 120x80 enclosure's volume moves through STEP, and it starts before Shell: drafted and corner-filleted it holds, the R3 foot fillet moves it by 0.75 mm^3, and shelled it moves by 0.28 (6e-6). Shell also leaves the floor's edges overlapping by 0.00076 mm at the corners. The boolean guard allows for that (`properties.common_volumes`); the reported volume does not.
 - RIB-NARROW-BOSS: a web ending on a boss narrower than itself is refused, while one ending short of it runs round it to the wall (`kernel/web_walls.py`).
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.
-- ASM-SUB-MATE-ERRORS: a broken mate inside a sub-assembly is not listed in the parent's `mate_errors`, and the parent reads well constrained (see ASM-SUB-CHILD-ERRORS).
 - WRONG-CAUSE-SPLIT: a cut that leaves the body in pieces is blamed on its profile when a corner of it also touches its own edge off the body (whats_wrong.py `boolean_failed`); keep the "in N pieces" message there.
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
 - FASTENER-RESIZE: a placed fastener's size or length changes only by deleting it and inserting another; Toolbox edits it in place.
@@ -996,3 +1011,15 @@ One line each. The founder triages weekly; most are closed without work.
 - FASTENER-MODELLED-CLASH: a threaded rod modelled by hand under a library nut lists as a clash, since it can't be told from a dowel.
 - FASTENER-CALLOUT-SIZE: a hole's callout is matched by diameter within its part, so a plain hole of the same diameter as a tapped one beside it counts as tapped.
 - FASTENER-CSK-RIM: picking a countersunk or chamfered hole's outer rim reads that rim's diameter, not the bore's; pick the bore's edge or choose the size.
+- SKETCH-OVERDEFINE-LARGE: in a sketch of 50 or more entities, a conflict is named only when its dimensions sit within about 48 entities of the one added; a longer closed chain gets the general message.
+- SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric on one line, where one repeats the other, is not reported as over-defined.
+- SKETCH-LARGE-SOLVE: a 600-line fully dimensioned sketch takes about 86 s to rebuild on a busy machine, nearly all of it the solve; the gateway gives up at 90 s.
+- OVERDEFINE-CARD-GAPS: the over-defined card can miss or misfire: an inch
+  part with `W + 1` typed never gets it (a failed solve never settles); opening
+  sketch B straight from A keeps A's finding (reset on a `featureId` change, not
+  on `bind`); redo of an undone conflict shows neither card nor flags.
+- DIM-REFUSED-LABEL: a dimension formula the server refuses (an angle of 180 or
+  more, a driven dimension sharing a parameter's name) still shows the browser's
+  value beside the error; apply both rules in `sketch/liveReadouts.ts`.
+- DRAW-VIEW-HOME: a hand-placed view stopped by a smaller sheet's border does not return to its exact place on the larger sheet; notes and dimension texts do.
+- DRAW-FIT-UNASKED: the drawing page asks for Fit offers on every version of a sheet with an issue; on a large assembly, ask only when Fit is opened.

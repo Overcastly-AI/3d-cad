@@ -53,12 +53,7 @@ import {
   overrunNeedsRefit,
 } from "./standoff";
 import { handUnderway, instrumentsMounted, proposalBoxOf } from "./instruments";
-import {
-  distanceForOrthoZoom,
-  orthoClipPlanes,
-  orthoFrustum,
-  orthoZoomForDistance,
-} from "./projection";
+import { orthoClipPlanes } from "./projection";
 import { groundShadowTexture } from "./groundShadow";
 import { type BodyHighlight, PreviewableBody } from "./PreviewableBody";
 import {
@@ -70,6 +65,7 @@ import { OriginGeometry } from "./OriginGeometry";
 import { MateColumnStrip } from "./MateColumnStrip";
 import { SelectOtherMenu } from "./SelectOtherMenu";
 import { SelectionBox } from "./SelectionBox";
+import { ProjectionRig } from "./ProjectionRig";
 import { SketchViewBar } from "./SketchViewBar";
 import { startPartBox } from "./boxSelect";
 import { useSelectionFilterKeys } from "./selectionFilter";
@@ -91,7 +87,6 @@ import {
 } from "./viewCommands";
 
 import {
-  CAMERA_FOV_DEG,
   CANVAS_PROPS,
   EMPTY_RADIUS,
   FIT_FACTOR,
@@ -268,6 +263,7 @@ function CameraRig({
    */
   const sketchFitWait = useRef(-1);
   const stillAt = useRef(new Vector3());
+  const stillZoom = useRef(0);
 
   /** Clip planes sized to the framed subject. */
   const setClipPlanes = useCallback(
@@ -856,8 +852,10 @@ function CameraRig({
     }
     const moved =
       waited === 0 ||
-      camera.position.distanceToSquared(stillAt.current) > STILL_EPSILON_SQ;
+      camera.position.distanceToSquared(stillAt.current) > STILL_EPSILON_SQ ||
+      camera.zoom !== stillZoom.current;
     stillAt.current.copy(camera.position);
+    stillZoom.current = camera.zoom;
     if (moved || goal.current !== null) {
       sketchFitWait.current =
         waited + 1 > SKETCH_FIT_MAX_WAIT_FRAMES ? -1 : waited + 1;
@@ -942,138 +940,6 @@ function CameraRig({
 }
 
 /**
- * THE PROJECTION RIG (ORTHO-1) — swaps the scene camera between a perspective
- * and an orthographic one, preserving pose, target and apparent size.
- *
- * Why a swap rather than a flag: three.js models the two projections as two
- * CLASSES, so there is nothing to toggle on one camera. Everything that reads
- * the camera — the pick raycaster, the fit, the reference cube's orientation
- * feed — goes through `state.camera`, so replacing that one object is the only
- * change any of them needs, and none of them has to learn a mode.
- *
- * Two things this has to get right, both invisible until they are wrong:
- *
- *  · APPARENT SIZE. Distance frames a perspective camera; zoom frames a
- *    parallel one. `projection.ts` converts between them so the swap changes
- *    the convergence of the edges and NOTHING else — a subject that filled the
- *    frame still fills it. A swap that also resized would read as the viewport
- *    losing the part, and the user would blame the button.
- *  · THE ORBIT TARGET. drei's `OrbitControls` rebuilds its controls object when
- *    the default camera changes (`useMemo(..., [explCamera])`), and a fresh
- *    OrbitControls targets the WORLD ORIGIN. On a part modelled away from the
- *    origin that silently re-centres the orbit on empty bench. So the target is
- *    carried across the swap by hand and restored once the new controls exist.
- *
- * While the SKETCHER owns the camera the rig holds perspective: the sketch rig
- * frames a plane by parking the camera at a computed DISTANCE
- * (`SketchScene.sketchCameraDistanceMm`), which a parallel camera does not
- * answer to. Only the view RAIL unmounts with `viewNav`, which is what keeps
- * the projection control off screen during authoring; the reference CUBE
- * persists (CRAFT-6 — `components/AuthoringViewCube`), because orientation
- * matters more on a plane in space, not less, and a cube facet pick only
- * orients. The modeller's choice is restored the moment the camera comes back,
- * and `AuthoringViewCube` freezes it meanwhile so a facet pick cannot bank an
- * orthographic it would cash on the way out.
- */
-function ProjectionRig({
-  owns,
-  onProjection,
-}: {
-  owns: boolean;
-  onProjection: (projection: Projection) => void;
-}): null {
-  const camera = useThree((state) => state.camera);
-  const size = useThree((state) => state.size);
-  const set = useThree((state) => state.set);
-  const invalidate = useThree((state) => state.invalidate);
-  const controls = useThree(
-    (state) => state.controls,
-  ) as OrbitControlsImpl | null;
-  const chosen = useViewCommandStore((state) => state.projection);
-  const projection: Projection = owns ? chosen : "perspective";
-
-  /** The camera r3f built for the Canvas — reused, never rebuilt. */
-  const perspective = useRef<PerspectiveCamera | null>(null);
-  if (perspective.current === null && camera instanceof PerspectiveCamera) {
-    perspective.current = camera;
-  }
-  const orthographic = useRef<OrthographicCamera | null>(null);
-  /** The orbit target to restore once drei has rebuilt its controls. */
-  const carriedTarget = useRef<Vector3 | null>(null);
-
-  useEffect(() => {
-    const wantsParallel = projection === "orthographic";
-    if (wantsParallel === camera instanceof OrthographicCamera) return;
-    const target = controls?.target.clone() ?? new Vector3();
-    const offset = camera.position.clone().sub(target);
-    const distance = Math.max(offset.length(), 1e-3);
-    const direction =
-      offset.lengthSq() > 1e-12 ? offset.normalize() : new Vector3(0, 0, 1);
-
-    let next: PerspectiveCamera | OrthographicCamera;
-    if (wantsParallel) {
-      const ortho = (orthographic.current ??= new OrthographicCamera());
-      const frustum = orthoFrustum(size.width, size.height);
-      ortho.left = frustum.left;
-      ortho.right = frustum.right;
-      ortho.top = frustum.top;
-      ortho.bottom = frustum.bottom;
-      const zoom = orthoZoomForDistance(size.height, distance, CAMERA_FOV_DEG);
-      if (zoom > 0) ortho.zoom = zoom;
-      const planes = orthoClipPlanes(distance, distance);
-      ortho.near = planes.near;
-      ortho.far = planes.far;
-      ortho.position.copy(camera.position);
-      ortho.up.copy(camera.up);
-      ortho.quaternion.copy(camera.quaternion);
-      ortho.updateProjectionMatrix();
-      next = ortho;
-    } else {
-      const persp = perspective.current;
-      if (persp === null) return;
-      const zoom = camera instanceof OrthographicCamera ? camera.zoom : 0;
-      const back = distanceForOrthoZoom(size.height, zoom, CAMERA_FOV_DEG);
-      persp.position
-        .copy(target)
-        .add(direction.multiplyScalar(back > 0 ? back : distance));
-      persp.up.copy(camera.up);
-      persp.quaternion.copy(camera.quaternion);
-      persp.aspect = size.width / Math.max(size.height, 1);
-      persp.updateProjectionMatrix();
-      next = persp;
-    }
-    carriedTarget.current = target;
-    set({ camera: next });
-    invalidate();
-  }, [projection, camera, controls, size, set, invalidate]);
-
-  // Give the rebuilt controls their target back (see the doc comment). Guarded
-  // on `controls.object`, so it can only ever write into controls that already
-  // belong to the new camera.
-  useEffect(() => {
-    const target = carriedTarget.current;
-    if (target === null || controls === null || controls.object !== camera) {
-      return;
-    }
-    carriedTarget.current = null;
-    controls.target.copy(target);
-    controls.update();
-    invalidate();
-  }, [controls, camera, invalidate]);
-
-  // The stamp is derived from the CAMERA, never from the store: a readout that
-  // reported the intent would agree with itself even if the swap never
-  // happened, which is the one failure this feature has to be able to fail on.
-  useEffect(() => {
-    onProjection(
-      camera instanceof OrthographicCamera ? "orthographic" : "perspective",
-    );
-  }, [camera, onProjection]);
-
-  return null;
-}
-
-/**
  * Publish the scene camera's orientation for chrome that draws outside this
  * canvas — the reference cube, which needs the camera's rotation and nothing
  * else. See `cameraOrientation.ts` (allocation-free; notifies only on a real
@@ -1142,8 +1008,7 @@ export interface ViewportProps {
    * thing on a plane as in space: Fit, framing the SKETCH (product audit F-11),
    * beside the reference cube, on the rail's key. On only while drawing
    * (`viewNav` is off then); the named snaps and the projection stay with the
-   * part rail, because the sketch rig holds the view normal-on and in
-   * perspective.
+   * part rail, because the sketch rig holds the view normal-on and parallel.
    */
   sketchNav?: boolean;
   /**

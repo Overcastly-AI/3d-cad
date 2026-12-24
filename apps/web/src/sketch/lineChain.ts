@@ -164,7 +164,7 @@ export function withoutRedundantClosing(
   // Walk back from the closing side's start, joint by joint, to its end.
   const joinedTo = (id: string, point: "start" | "end") =>
     constraints.flatMap((c) => {
-      if (c.kind !== "coincident") return [];
+      if (c.kind !== "coincident" || c.b_sharp != null) return [];
       if (c.a.entity === id && c.a.point === point) return [c.b];
       if (c.b.entity === id && c.b.point === point) return [c.a];
       return [];

@@ -25,6 +25,7 @@ import {
 } from "../api/mirrors";
 import { MirrorPanel } from "../components/MirrorPanel";
 import { MirrorTreeSection } from "../components/MirrorTreeSection";
+import type { AssemblyCommand } from "./assemblyCommands";
 import {
   buildMirror,
   formFromMirror,
@@ -32,11 +33,11 @@ import {
   newMirrorForm,
 } from "./mirrors";
 import { usePatternPickStore } from "./patternStore";
-import type { UsePatternsInput } from "./usePatterns";
+import type { CopyToolInput } from "./usePatterns";
 
-export type UseMirrorsInput = Omit<UsePatternsInput, "patterns"> & {
+export interface UseMirrorsInput extends CopyToolInput {
   mirrors: readonly MirrorResponse[];
-};
+}
 
 interface DialogState {
   mirrorId: string | null;
@@ -44,6 +45,8 @@ interface DialogState {
 }
 
 export interface Mirrors {
+  /** The dialog, as the workspace's one-command rule sees it. */
+  command: AssemblyCommand;
   /** A mirror write is in flight. */
   writing: boolean;
   /** The band's Mirror button. */
@@ -169,6 +172,16 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
 
   const blocker = instances.length === 0 ? "Add a part first" : null;
   return {
+    command: {
+      name: "mirror",
+      open: dialog !== null,
+      cancel: close,
+      back: () => {
+        if (picking) arm(null);
+        else if (!writing) close();
+      },
+      ok: submit,
+    },
     writing,
     band: {
       active: dialog !== null,

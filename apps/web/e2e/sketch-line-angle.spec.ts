@@ -254,3 +254,46 @@ test("a chained segment's angle is to the segment before it", async ({
   expect(e2.dy).toBeGreaterThan(0);
   expect(e2.dx).toBeGreaterThan(0);
 });
+
+test("the angle's reference is drawn, and a length typed near level is Horizontal", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const { token, partId, at } = await openSketch(page, "Line reference");
+
+  await page.keyboard.press("l");
+  const origin = at({ x: 0, y: 0 });
+  await click(page, origin);
+  const reference = page.getByTestId("angle-reference");
+  // Under a degree off level (2 px in 300): the aim is pulled onto it.
+  await page.mouse.move(origin.x + 280, origin.y - 2);
+  await page.mouse.move(origin.x + 300, origin.y - 2);
+  await expect(reference).toHaveText("∠ from X axis");
+  await press(page, "62.5");
+  await page.keyboard.press("Enter");
+
+  // The next segment reads from the one just drawn, and the box says so.
+  await page.mouse.move(origin.x + 380, origin.y - 200);
+  await page.mouse.move(origin.x + 400, origin.y - 220);
+  await expect(reference).toHaveText("∠ from last line");
+  await expect(reference).toHaveAttribute("data-reference", "e1");
+  await press(page, "40");
+  await expect(page.getByTestId("draw-dimensions")).toContainText(
+    "Angle from the last line, toward the pointer",
+  );
+  await page.keyboard.press("Tab");
+  await press(page, "120");
+  await expect(reference).toHaveText("∠ from last line");
+  await page.keyboard.press("Enter");
+
+  await save(page);
+  const sketch = await stored(page, token, partId);
+  expect(sketch.constraints).toContainEqual({
+    kind: "horizontal",
+    entity: "e1",
+  });
+  const { lines } = await solved(page, token, partId);
+  const e1 = lineOf(lines, "e1");
+  expect(Math.abs(e1.dy)).toBeLessThan(EXACT);
+  expect(Math.abs(e1.dx - 62.5)).toBeLessThan(EXACT);
+});

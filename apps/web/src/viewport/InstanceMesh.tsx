@@ -11,18 +11,14 @@
  * instantly. The loop stays allocation-free (reused target vectors) and drives
  * `frameloop="demand"` with `invalidate` only while moving.
  */
-import { assembly as assemblyTokens } from "@loft/design/tokens";
+import { assembly as assemblyTokens, viewport } from "@loft/design/tokens";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
-import {
-  type Group,
-  LineBasicMaterial,
-  MeshMatcapMaterial,
-  Quaternion,
-  Vector3,
-} from "three";
+import { type Group, MeshMatcapMaterial, Quaternion, Vector3 } from "three";
 
 import type { SceneTransform } from "../assembly/placement";
+import { EDGE_CLEARANCE } from "./edgeClearance";
+import { EdgeInk } from "./EdgeInk";
 import { studioMatcap } from "./studioMatcap";
 import type { InstanceGeometry } from "./useInstanceGeometries";
 
@@ -81,19 +77,22 @@ export function InstanceMesh({
 
   // The shared studio matcap — same "machined aluminum" as a lone part.
   const surfaceMaterial = useMemo(
-    () => new MeshMatcapMaterial({ matcap: studioMatcap() }),
+    () => new MeshMatcapMaterial({ matcap: studioMatcap(), ...EDGE_CLEARANCE }),
     [],
   );
-  const edgeMaterial = useMemo(() => new LineBasicMaterial(), []);
-  useEffect(
-    () => () => {
-      surfaceMaterial.dispose();
-      edgeMaterial.dispose();
-    },
-    [surfaceMaterial, edgeMaterial],
-  );
+  useEffect(() => () => surfaceMaterial.dispose(), [surfaceMaterial]);
 
-  // Selection cue: brass edges + a warm surface tint (matcaps have no
+  // The part workspace's edge ink (`EdgeInk`): dark at rest and when selected,
+  // so the gold body still reads by its edges.
+  const edgeInk = selected
+    ? assemblyTokens.instanceEdge
+    : clashing
+      ? assemblyTokens.clash
+      : unverified
+        ? assemblyTokens.unverified
+        : assemblyTokens.instanceEdge;
+
+  // Selection cue: a warm surface tint (matcaps have no
   // emissive channel; the tint multiplies the studio sphere toward brass,
   // so the machined read is preserved — boldness stays on the balloon/snap).
   // A MEASURED interference flushes the body red instead — the alarm reads over
@@ -101,13 +100,6 @@ export function InstanceMesh({
   // An UNMEASURABLE pair is COOLED and its edges lifted a step: attention, no
   // assertion (three states, one clash language, three surfaces).
   useEffect(() => {
-    const edge = selected
-      ? assemblyTokens.selected
-      : clashing
-        ? assemblyTokens.clash
-        : unverified
-          ? assemblyTokens.unverified
-          : assemblyTokens.instanceEdge;
     const tint = selected
       ? assemblyTokens.selectedTint
       : clashing
@@ -115,7 +107,6 @@ export function InstanceMesh({
         : unverified
           ? assemblyTokens.unverifiedTint
           : (appearanceTint ?? assemblyTokens.restTint);
-    edgeMaterial.color.set(edge);
     surfaceMaterial.color.set(tint);
     // The opacity stop. `transparent` is part of the material's program key in
     // three, so flipping it needs an explicit recompile — without the
@@ -127,9 +118,6 @@ export function InstanceMesh({
     surfaceMaterial.opacity = ghost ? assemblyTokens.ghost.surfaceOpacity : 1;
     surfaceMaterial.depthWrite = !ghost;
     surfaceMaterial.needsUpdate = true;
-    edgeMaterial.transparent = ghost;
-    edgeMaterial.opacity = ghost ? assemblyTokens.ghost.edgeOpacity : 1;
-    edgeMaterial.needsUpdate = true;
     invalidate();
   }, [
     selected,
@@ -137,7 +125,6 @@ export function InstanceMesh({
     unverified,
     ghost,
     appearanceTint,
-    edgeMaterial,
     surfaceMaterial,
     invalidate,
   ]);
@@ -188,7 +175,12 @@ export function InstanceMesh({
       }
     >
       <mesh geometry={geometry.surface} material={surfaceMaterial} />
-      <lineSegments geometry={geometry.edges} material={edgeMaterial} />
+      <EdgeInk
+        geometry={geometry.edges}
+        color={edgeInk}
+        widthPx={viewport.modelEdgeWidthPx}
+        opacity={ghost ? assemblyTokens.ghost.edgeOpacity : 1}
+      />
     </group>
   );
 }

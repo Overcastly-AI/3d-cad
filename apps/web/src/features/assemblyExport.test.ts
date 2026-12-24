@@ -52,6 +52,56 @@ describe("assemblyExportGate", () => {
     expect(assemblyExporter(raw, gate.partial)).toBe(raw);
   });
 
+  it("is Partial when only a sub-assembly's own mates failed", () => {
+    const gate = assemblyExportGate(
+      facts({ subFaults: [{ path: ["w"], status: "conflicting" }] }),
+      mates,
+    );
+    expect(gate.statusLabel).toBe(
+      "Partial · 1 sub-assembly with failed mates or patterns",
+    );
+  });
+
+  const pattern = (over: object) => ({
+    pattern_id: "p",
+    count: 4,
+    ...over,
+  });
+
+  it("is Partial when a pattern of its own placed nothing", () => {
+    const gate = assemblyExportGate(
+      facts({
+        patternStates: [
+          pattern({ count: null, error_code: "x", error_message: "gone" }),
+        ],
+      }),
+      mates,
+    );
+    expect(gate.partial).toBe(true);
+    expect(gate.statusLabel).toBe("Partial · 1 pattern failed");
+    expect(gate.notice).toContain("would leave out its copies");
+    expect(gate.confirmLabel).toContain("without the pattern's copies");
+  });
+
+  it("asks for a look, but writes the whole file, over a pattern warning", () => {
+    const gate = assemblyExportGate(
+      facts({
+        patternStates: [
+          pattern({
+            warning_code: "pattern_seed_not_in_hole",
+            warning_message: "Clip <1> is not in any of these holes.",
+          }),
+        ],
+      }),
+      mates,
+    );
+    expect(gate.state).toBe("warning");
+    expect(gate.partial).toBe(false);
+    expect(gate.statusLabel).toBe("Check 1 pattern");
+    expect(gate.notice).toBe("Clip <1> is not in any of these holes.");
+    expect(gate.confirmReason).toBeNull();
+  });
+
   it("is Ready for an under-constrained solve with nothing dropped", () => {
     expect(
       assemblyExportGate(facts({ status: "under_constrained" }), mates).state,
@@ -124,6 +174,8 @@ describe("assemblyExportGate", () => {
         },
         mateErrors: [],
         failedRows: [],
+        subFaults: [],
+        patternStates: [],
       }),
       mates,
     );

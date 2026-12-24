@@ -76,6 +76,8 @@ export interface SceneInstance {
    * would bury the part they label.
    */
   patternCopy?: boolean;
+  /** The pattern that placed this copy, if one did. */
+  patternId?: string;
   /** The part's appearance tint (APPEARANCE), or null for the default grey. */
   tint?: string | null;
 }
@@ -119,6 +121,11 @@ export interface AssemblySceneProps {
    * manipulator on top of the model for the same reason).
    */
   bodiesPickable?: boolean;
+  /**
+   * Components a pattern's hole pick looks through: drawn see-through and
+   * offering no rims, so the hole under a seated bolt's head can be clicked.
+   */
+  seeThrough?: ReadonlySet<string>;
   /**
    * A press on a body, offered first to the workspace: a jointed part's press
    * starts a drag along its joint (`JointDragLayer`). True consumes it, so the
@@ -375,6 +382,7 @@ function Balloon({
 }
 
 const NONE_SELECTED: ReadonlySet<number> = new Set();
+const NO_COMPONENTS: ReadonlySet<string> = new Set();
 /** A Concentric side picked by its round face, not by a rim. */
 const isCylinderPick = (pick: Extract<MatePick, { kind: "axis" }>) =>
   pick.signature.subshape_type === "face";
@@ -389,6 +397,7 @@ export function AssemblyScene({
   unverifiedInstanceIds,
   onPoseDrawn,
   bodiesPickable = true,
+  seeThrough = NO_COMPONENTS,
   onBodyPress,
 }: AssemblySceneProps) {
   const { pools, floor } = useInstancePools(instances);
@@ -702,7 +711,9 @@ export function AssemblyScene({
             selected={selectedInstanceId === componentId(inst)}
             clashing={clashingInstanceIds.has(inst.id)}
             unverified={unverifiedInstanceIds.has(inst.id)}
-            ghost={inst.visibility === "ghost"}
+            ghost={
+              inst.visibility === "ghost" || seeThrough.has(componentId(inst))
+            }
             tint={inst.tint ?? null}
             reducedMotion={reducedMotion}
             onSelect={
@@ -760,6 +771,7 @@ export function AssemblyScene({
         ? instances.map((inst) => {
             const overlay = overlaysByInstance.get(inst.id) ?? null;
             if (!inst.geometry || !isDrawn(inst)) return null;
+            if (seeThrough.has(componentId(inst))) return null;
             return (
               <InstanceMateOverlay
                 key={`ov-${inst.id}`}

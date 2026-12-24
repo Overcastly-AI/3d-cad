@@ -125,3 +125,72 @@ export function readoutIn(
   const readout = solved.get(index);
   return readout?.unit === unit ? readout : undefined;
 }
+
+/** The solve, not the user, gives this dimension its number. */
+const solveOwnsValue = (constraint: object): boolean => {
+  const { driving, expression } = constraint as {
+    driving?: boolean | null;
+    expression?: string | null;
+  };
+  return driving === false || (expression ?? null) !== null;
+};
+
+/** A constraint as the user made it, without a number the solve gave it. */
+export function authored(constraint: object): string {
+  const rest: Record<string, unknown> = { ...constraint };
+  if (solveOwnsValue(constraint)) {
+    delete rest.value_mm;
+    delete rest.value_deg;
+  }
+  return JSON.stringify(rest);
+}
+
+/**
+ * The constraints holding the numbers they solved to, as the wire says
+ * `value_mm` does, so a later edit (made driven, a neighbour deleted) and the
+ * next opening start from the true size.
+ */
+export function withSolvedValues<C extends object>(
+  constraints: readonly C[],
+  readouts: ReadonlyMap<number, SolvedReadout>,
+): C[] {
+  return constraints.map((constraint, index) => {
+    const readout = readouts.get(index);
+    if (readout === undefined || !(readout.value > 0)) return constraint;
+    const field = readout.unit === "deg" ? "value_deg" : "value_mm";
+    if (!(field in constraint) || !solveOwnsValue(constraint)) {
+      return constraint;
+    }
+    return { ...constraint, [field]: readout.value };
+  });
+}
+
+/**
+ * The readouts that still describe the constraints on screen. A readout is
+ * lined up by index and is as old as the last solve that worked, so after a
+ * delete it may be a neighbour's, and after a sketch fails it is the number
+ * from before the edit: a dimension typed as 14 went on reading 15.
+ *
+ * `solvedFor` is the list that was solved. The readout's own `expression` will
+ * not do: the server fills in the part's parameters first, so a dimension typed
+ * as `W` comes back under another formula.
+ */
+export function currentReadoutsFor(
+  readouts: ReadonlyMap<number, SolvedReadout>,
+  constraints: readonly object[],
+  solvedFor: readonly object[],
+): Map<number, SolvedReadout> {
+  const current = new Map<number, SolvedReadout>();
+  for (const [index, readout] of readouts) {
+    const constraint = constraints[index];
+    const solved = solvedFor[index];
+    if (constraint === undefined || solved === undefined) continue;
+    // A typed number needs no readout: it is its own value.
+    if (!solveOwnsValue(constraint)) continue;
+    if (constraint !== solved && authored(constraint) !== authored(solved)) {
+      continue;
+    }
+    current.set(index, readout);
+  }
+  return current;
+}

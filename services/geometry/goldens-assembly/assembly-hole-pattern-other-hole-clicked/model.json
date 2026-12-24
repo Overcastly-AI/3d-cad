@@ -1,0 +1,240 @@
+{
+  "assembly_id": "00000000-0000-0000-0000-0000000000fa",
+  "version": 1,
+  "linear_deflection": 0.1,
+  "instances": [
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e1",
+      "part_key": "bracket-4holes@1",
+      "name": "Bracket <1>",
+      "features": [
+        {
+          "id": "00000000-0000-0000-0000-0000000000a1",
+          "feature": {
+            "type": "sketch",
+            "version": 1,
+            "params": {
+              "plane": {
+                "kind": "datum_plane",
+                "plane": "XY"
+              },
+              "entities": [
+                {
+                  "id": "l1",
+                  "kind": "line",
+                  "start": {
+                    "x": 0.0,
+                    "y": 0.0
+                  },
+                  "end": {
+                    "x": 100.0,
+                    "y": 0.0
+                  }
+                },
+                {
+                  "id": "l2",
+                  "kind": "line",
+                  "start": {
+                    "x": 100.0,
+                    "y": 0.0
+                  },
+                  "end": {
+                    "x": 100.0,
+                    "y": 60.0
+                  }
+                },
+                {
+                  "id": "l3",
+                  "kind": "line",
+                  "start": {
+                    "x": 100.0,
+                    "y": 60.0
+                  },
+                  "end": {
+                    "x": 0.0,
+                    "y": 60.0
+                  }
+                },
+                {
+                  "id": "l4",
+                  "kind": "line",
+                  "start": {
+                    "x": 0.0,
+                    "y": 60.0
+                  },
+                  "end": {
+                    "x": 0.0,
+                    "y": 0.0
+                  }
+                },
+                {
+                  "id": "h1",
+                  "kind": "circle",
+                  "center": {
+                    "x": 10.0,
+                    "y": 10.0
+                  },
+                  "radius": 4.5
+                },
+                {
+                  "id": "h2",
+                  "kind": "circle",
+                  "center": {
+                    "x": 90.0,
+                    "y": 10.0
+                  },
+                  "radius": 4.5
+                },
+                {
+                  "id": "h3",
+                  "kind": "circle",
+                  "center": {
+                    "x": 10.0,
+                    "y": 50.0
+                  },
+                  "radius": 4.5
+                },
+                {
+                  "id": "h4",
+                  "kind": "circle",
+                  "center": {
+                    "x": 90.0,
+                    "y": 50.0
+                  },
+                  "radius": 4.5
+                }
+              ],
+              "constraints": []
+            }
+          }
+        },
+        {
+          "id": "00000000-0000-0000-0000-0000000000a2",
+          "feature": {
+            "type": "extrude",
+            "version": 1,
+            "params": {
+              "profile": {
+                "kind": "feature",
+                "feature_id": "00000000-0000-0000-0000-0000000000a1"
+              },
+              "distance_mm": 8.0,
+              "operation": "add",
+              "direction": "normal"
+            }
+          }
+        }
+      ],
+      "placement": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      },
+      "grounded": true
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e2",
+      "part_key": "pin-r4-l20@1",
+      "name": "Pin <1>",
+      "features": [
+        {
+          "id": "00000000-0000-0000-0000-0000000000a3",
+          "feature": {
+            "type": "sketch",
+            "version": 1,
+            "params": {
+              "plane": {
+                "kind": "datum_plane",
+                "plane": "XY"
+              },
+              "entities": [
+                {
+                  "id": "c1",
+                  "kind": "circle",
+                  "center": {
+                    "x": 0.0,
+                    "y": 0.0
+                  },
+                  "radius": 4.0
+                }
+              ],
+              "constraints": []
+            }
+          }
+        },
+        {
+          "id": "00000000-0000-0000-0000-0000000000a4",
+          "feature": {
+            "type": "extrude",
+            "version": 1,
+            "params": {
+              "profile": {
+                "kind": "feature",
+                "feature_id": "00000000-0000-0000-0000-0000000000a3"
+              },
+              "distance_mm": 20.0,
+              "operation": "add",
+              "direction": "normal"
+            }
+          }
+        }
+      ],
+      "placement": {
+        "position": {
+          "x": 90.0,
+          "y": 10.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      },
+      "grounded": true
+    }
+  ],
+  "mates": [],
+  "patterns": [
+    {
+      "pattern_id": "00000000-0000-0000-0000-0000000000f1",
+      "order_index": 0,
+      "pattern": {
+        "type": "hole",
+        "seed_instance_ids": ["00000000-0000-0000-0000-0000000000e2"],
+        "seed_hole": {
+          "instance_id": "00000000-0000-0000-0000-0000000000e1",
+          "signature": {
+            "curve": "circle",
+            "end_a": {
+              "x": 94.5,
+              "y": 50.0,
+              "z": 8.0
+            },
+            "end_b": {
+              "x": 94.5,
+              "y": 50.0,
+              "z": 8.0
+            },
+            "midpoint": {
+              "x": 85.5,
+              "y": 50.0,
+              "z": 8.0
+            },
+            "length_mm": 28.274333882308138
+          }
+        },
+        "also_on": []
+      }
+    }
+  ]
+}

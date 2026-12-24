@@ -1732,7 +1732,7 @@ describe("fillet/chamfer — two-line pick, rewrites in place", () => {
     expect(store().cornerRequest).toBeNull();
     // Re-armed for another corner, still on the tool.
     expect(store().corner).toEqual({ op: "fillet", picks: [] });
-    expect(store().editNote).toBe("Filleted. 2 constraints removed.");
+    expect(store().editNote).toBe("Filleted. 1 constraint removed.");
   });
 
   it("failCorner surfaces the message and keeps the picks for a retry", () => {

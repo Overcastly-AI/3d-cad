@@ -114,7 +114,6 @@ def evaluate_assembly_drawing_views(
     (RESEARCH §9): byte-identical projected edges for the same request.
     """
     solved = solve_assembly(request.assembly)
-    scale_value = request.scale.numerator / request.scale.denominator
 
     # Per-part errors in deterministic order: solve_assembly's occurrence list is
     # request order, sub-assemblies opened depth first (a part inside one is keyed
@@ -148,7 +147,8 @@ def evaluate_assembly_drawing_views(
         )
 
     views: list[DrawingViewResult] = []
-    for view in request.views:
+    for index, view in enumerate(request.views):
+        scale = request.view_scales.get(index, request.scale)
         if view not in _STANDARD_VIEWS:
             # flat_pattern / section are single-part view kinds (§7): an assembly view
             # supports the standard orthographic + iso quartet only. Typed per-view
@@ -156,7 +156,7 @@ def evaluate_assembly_drawing_views(
             views.append(
                 DrawingViewResult(
                     view=view,
-                    scale=request.scale,
+                    scale=scale,
                     edges=[],
                     error=FeatureError(
                         code="assembly_view_unsupported_projection",
@@ -171,13 +171,15 @@ def evaluate_assembly_drawing_views(
             continue
         try:
             projection = project_view(
-                body, cast(ViewDirection, view), scale=scale_value
+                body,
+                cast(ViewDirection, view),
+                scale=scale.numerator / scale.denominator,
             )
         except ViewProjectionError as exc:
             views.append(
                 DrawingViewResult(
                     view=view,
-                    scale=request.scale,
+                    scale=scale,
                     edges=[],
                     error=FeatureError(code="view_projection_failed", message=str(exc)),
                 )
@@ -186,7 +188,7 @@ def evaluate_assembly_drawing_views(
         views.append(
             DrawingViewResult(
                 view=view,
-                scale=request.scale,
+                scale=scale,
                 edges=[projected_edge_dto(e) for e in projection.edges],
                 error=None,
             )
@@ -243,6 +245,7 @@ def compose_drawing_evaluation(
             assembly=request.assembly,
             views=request.views,
             scale=request.scale,
+            view_scales=request.view_scales,
         )
     )
     return EvaluateDrawingViewsResult(

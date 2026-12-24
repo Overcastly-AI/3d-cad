@@ -22,7 +22,6 @@ import {
   evaluateAssembly,
   type EvaluateAssemblyRequest,
   type InstanceResponse,
-  type Placement,
 } from "../api/assemblies";
 import {
   fetchFastenerCatalog,
@@ -33,12 +32,11 @@ import type { OverlayResult } from "../api/measure";
 import { fetchBodyMesh } from "../api/mesh";
 import type { FeatureTreeResponse } from "../api/parts";
 import { FastenerPanel } from "../components/FastenerPanel";
-import { useGlobalKeys } from "../lib/modalGate";
+import { useSettled } from "../lib/useSettled";
 import type { SceneInstance } from "../viewport/AssemblyScene";
-import {
-  type InstanceGeometry,
-  useInstanceGeometries,
-} from "../viewport/useInstanceGeometries";
+import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
+import { useInstanceGeometries } from "../viewport/useInstanceGeometries";
+import type { AssemblyCommand } from "./assemblyCommands";
 import {
   fastenerPreviewRequest,
   holeOrigin,
@@ -64,12 +62,6 @@ const CLASH_MM3 = 0.01;
 
 const NO_MESHES = new Map<string, ArrayBuffer>();
 
-export interface PreviewedFastener {
-  id: string;
-  placement: Placement;
-  geometry: InstanceGeometry;
-}
-
 export interface UseFastenerInsertInput {
   assemblyId: string;
   docVersion: number;
@@ -82,31 +74,18 @@ export interface UseFastenerInsertInput {
   evaluateRequest: EvaluateAssemblyRequest | null;
   nameOf: (instanceId: string) => string;
   refreshGraph: () => Promise<unknown>;
-  /** The dialog opens: disarm whatever else holds the viewport. */
-  onOpen: () => void;
-  /** Another tool took the viewport: the dialog closes. */
-  displaced: boolean;
 }
 
 export interface FastenerInsertApi {
-  open: boolean;
+  /** The dialog, as the workspace's one-command rule sees it. */
+  command: AssemblyCommand;
   writing: boolean;
   band: { active: boolean; blocker: string | null; onToggle: () => void };
   hud: ReactNode;
-  previewed: readonly PreviewedFastener[];
+  previewed: readonly PreviewedPart[];
 }
 
-const NO_FASTENERS: readonly PreviewedFastener[] = [];
-
-/** A value once it has stopped changing. */
-function useSettled<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
+const NO_FASTENERS: readonly PreviewedPart[] = [];
 
 export function useFastenerInsert(
   input: UseFastenerInsertInput,
@@ -236,7 +215,7 @@ export function useFastenerInsert(
     placeholderData: keepPreviousData,
   });
   const { byMeshId } = useInstanceGeometries(meshQuery.data ?? NO_MESHES);
-  const previewed = useMemo<readonly PreviewedFastener[]>(() => {
+  const previewed = useMemo<readonly PreviewedPart[]>(() => {
     if (!open || solved === undefined || meshId === null) return NO_FASTENERS;
     const geometry = byMeshId.get(meshId);
     if (geometry === undefined) return NO_FASTENERS;
@@ -285,17 +264,12 @@ export function useFastenerInsert(
     setError(null);
   }, [setActive]);
   const start = () => {
-    input.onOpen();
     setForm(NEW_FASTENER);
     setError(null);
     setActive(true);
   };
-  // Leaving the workspace, or arming another tool, ends the pick.
+  // Leaving the workspace ends the pick.
   useEffect(() => () => setActive(false), [setActive]);
-  const { displaced } = input;
-  useEffect(() => {
-    if (open && displaced) close();
-  }, [open, displaced, close]);
 
   const canInsert = ready && problem === null && readings.length > 0;
   const submit = useCallback(() => {
@@ -340,24 +314,16 @@ export function useFastenerInsert(
     close,
   ]);
 
-  // Picking leaves focus on the canvas, so Enter and Escape are read here too.
-  useGlobalKeys(
-    "insert-fastener",
-    open
-      ? (event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            if (!writing) close();
-          } else if (event.key === "Enter") {
-            event.preventDefault();
-            submit();
-          }
-        }
-      : null,
-  );
-
   return {
-    open,
+    command: {
+      name: "fastener",
+      open,
+      cancel: close,
+      back: () => {
+        if (!writing) close();
+      },
+      ok: submit,
+    },
     writing,
     band: {
       active: open,

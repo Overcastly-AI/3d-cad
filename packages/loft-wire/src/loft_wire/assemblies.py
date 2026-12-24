@@ -1036,6 +1036,36 @@ class MateEvaluationError(BaseModel):
     error: FeatureError = Field(description="Typed per-mate failure (code + message)")
 
 
+class SubAssemblyFault(BaseModel):
+    """A sub-assembly occurrence whose OWN mates or patterns did not hold.
+
+    A rigid sub-assembly is solved in its own frame, so the containing
+    assembly's ``status``, ``diagnosis`` and ``mate_errors`` speak of its own
+    mates only. Its parts are misplaced all the same when a mate inside it is
+    dropped or cannot be met, so each such sub-assembly is listed, at any depth
+    (ASM-SUB-MATE-ERRORS). A free or redundant one is not a fault.
+    """
+
+    path: list[uuid.UUID] = Field(
+        min_length=1,
+        description="Instance ids from the top-level sub-assembly instance down "
+        "to the faulty one",
+    )
+    status: AssemblySolveStatus = Field(description="That sub-assembly's own solve")
+    conflicting_mates: list[uuid.UUID] = Field(
+        default_factory=list["uuid.UUID"],
+        description="Its mutually-unsatisfiable mates",
+    )
+    mate_errors: list[MateEvaluationError] = Field(
+        default_factory=list["MateEvaluationError"],
+        description="Its mates that did not resolve and were dropped",
+    )
+    pattern_errors: list[PatternCount] = Field(
+        default_factory=list["PatternCount"],
+        description="Its component patterns that placed nothing, and why",
+    )
+
+
 class InstanceEvaluationError(BaseModel):
     """A per-instance evaluation failure inside a 200, keyed by instance (design §4).
 
@@ -1104,6 +1134,15 @@ class EvaluateAssemblyResult(BaseModel):
         json_schema_extra=_drop_schema_default,
         description="Solved pose of each top-level sub-assembly instance; its "
         "parts are in `instances` with a `path`. Omitted while empty.",
+    )
+    sub_assembly_faults: list[SubAssemblyFault] = Field(
+        default_factory=list["SubAssemblyFault"],
+        exclude_if=_is_empty,
+        json_schema_extra=_drop_schema_default,
+        description="Sub-assemblies, at any depth, whose own mates or "
+        "patterns failed: `status` and `mate_errors` cover this assembly's own "
+        "mates only, so a `well_constrained` assembly with an entry here is not "
+        "sound. Omitted while empty.",
     )
     pattern_states: list[PatternCount] = Field(
         default_factory=list["PatternCount"],
@@ -1198,6 +1237,20 @@ class AssemblyExtentsResponse(BaseModel):
         description="Mates the solve could not resolve and dropped, as on "
         "EvaluateAssemblyResult. Omitted while empty, so a solve that honoured "
         "every mate dumps exactly as before either field existed.",
+    )
+    sub_assembly_faults: list[SubAssemblyFault] = Field(
+        default_factory=list["SubAssemblyFault"],
+        exclude_if=_is_empty,
+        json_schema_extra=_drop_schema_default,
+        description="Sub-assemblies whose own mates or patterns failed, as "
+        "on EvaluateAssemblyResult. Omitted while empty.",
+    )
+    pattern_errors: list[PatternCount] = Field(
+        default_factory=list["PatternCount"],
+        exclude_if=_is_empty,
+        json_schema_extra=_drop_schema_default,
+        description="This assembly's component patterns that placed nothing, so "
+        "their copies are in no view. Omitted while empty.",
     )
     omitted: OmittedOccurrences | None = Field(
         default=None,

@@ -11,7 +11,7 @@
  * part's frame for the first draw, and the link stores it in the component's
  * own frame for geometry to follow.
  */
-import { assembly } from "@loft/design/tokens";
+import { assembly, viewport } from "@loft/design/tokens";
 import { useCallback, useState } from "react";
 import { DoubleSide } from "three";
 
@@ -24,6 +24,7 @@ import {
 import type { ContextEdge } from "../sketch/projectActions";
 import { useSketchStore } from "../sketch/store";
 import type { InContextSession } from "../routes/part/useInContext";
+import { EdgeInk } from "./EdgeInk";
 import { InstanceMateOverlay } from "./InstanceMateOverlay";
 import { NO_RAYCAST } from "./pickRaycast";
 
@@ -77,13 +78,12 @@ function ContextComponentGhost({
             side={DoubleSide}
           />
         </mesh>
-        <lineSegments geometry={geometry.edges} raycast={NO_RAYCAST}>
-          <lineBasicMaterial
-            color={assembly.instanceEdge}
-            transparent
-            opacity={assembly.ghost.edgeOpacity}
-          />
-        </lineSegments>
+        <EdgeInk
+          geometry={geometry.edges}
+          color={assembly.instanceEdge}
+          widthPx={viewport.modelEdgeWidthPx}
+          opacity={assembly.ghost.edgeOpacity}
+        />
       </group>
       {projecting && overlay !== null ? (
         <InstanceMateOverlay

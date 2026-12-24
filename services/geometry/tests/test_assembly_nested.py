@@ -207,6 +207,55 @@ def test_a_lock_to_the_sub_assembly_itself_holds_the_whole_unit() -> None:
     assert result.status == "well_constrained"
 
 
+def _break_hinge(hinge: dict[str, Any]) -> uuid.UUID:
+    """Point the hinge's own joint at a part it does not hold: it is dropped."""
+    joint = hinge["mates"][0]
+    joint["mate"]["b"]["instance_id"] = str(uuid.UUID(int=0xDEAD))
+    return uuid.UUID(joint["mate_id"])
+
+
+def test_a_healthy_sub_assembly_reports_no_fault() -> None:
+    result = evaluate_assembly(_NESTED)
+    assert result.sub_assembly_faults == []
+    assert "sub_assembly_faults" not in result.model_dump()
+
+
+def test_a_broken_mate_inside_a_sub_assembly_shows_in_the_parent() -> None:
+    model = _model()
+    # Its own document: W1 stays the healthy hinge.
+    model["instances"][1]["part_key"] = "broken-hinge@1"
+    mate_id = _break_hinge(model["instances"][1]["sub_assembly"])
+    result = evaluate_assembly(EvaluateAssemblyRequest.model_validate(model))
+    # The parent's own mates are fine, which is why the entry has to exist.
+    assert result.status == "well_constrained"
+    assert result.mate_errors == []
+    (fault,) = result.sub_assembly_faults
+    assert fault.path == [W2]
+    assert [e.mate_id for e in fault.mate_errors] == [mate_id]
+
+
+def test_a_conflict_inside_a_sub_assembly_shows_in_the_parent() -> None:
+    """Two grounded plates cannot meet the hinge's joint."""
+    model = _model()
+    model["instances"][1]["part_key"] = "stuck-hinge@1"
+    hinge = model["instances"][1]["sub_assembly"]
+    for instance in hinge["instances"]:
+        instance["grounded"] = True
+    result = evaluate_assembly(EvaluateAssemblyRequest.model_validate(model))
+    (fault,) = result.sub_assembly_faults
+    assert fault.path == [W2]
+    assert fault.status in ("conflicting", "not_converged")
+
+
+def test_a_broken_mate_two_levels_down_carries_its_whole_path() -> None:
+    model = _nest(3)
+    _break_hinge(model["instances"][0]["sub_assembly"]["instances"][0]["sub_assembly"])
+    result = evaluate_assembly(EvaluateAssemblyRequest.model_validate(model))
+    (fault,) = result.sub_assembly_faults
+    assert fault.path == [uuid.UUID(int=0xE001), uuid.UUID(int=0xE000)]
+    assert len(fault.mate_errors) == 1
+
+
 def test_an_empty_sub_assembly_places_nothing_and_does_not_fail() -> None:
     model = _model()
     # A different document, so a different key (one key = one document).

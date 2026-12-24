@@ -150,8 +150,11 @@ export type PlaceTarget =
       mode: "text";
       /** Where the leader starts (the measured feature), composed sheet mm. */
       leaderFrom: Point2D;
-      /** The live text seat (mm, sheet-SVG space) — what `text_pos` will carry. */
+      /** The live text seat (mm, sheet-SVG space). */
       textPos: Point2D;
+      /** What the seat is stored relative to (`text_offset`), so the text follows its
+       * view: the circle's centre, or the corner of an angle. */
+      anchor?: Point2D;
     };
 
 // --- the ghost the sheet draws while you place ----------------------------
@@ -467,6 +470,7 @@ export function offsetPlacementFromComposed(
 export function textPlacementFromComposed(
   lines: readonly { x1: number; y1: number; x2: number; y2: number }[],
   text: { x: number; y: number },
+  anchor?: { x_mm: number; y_mm: number } | null,
 ): Extract<PlaceTarget, { mode: "text" }> {
   const first = lines[0];
   return {
@@ -476,5 +480,19 @@ export function textPlacementFromComposed(
         ? { x: text.x, y: text.y }
         : { x: first.x1, y: first.y1 },
     textPos: { x: text.x, y: text.y },
+    ...(anchor ? { anchor: { x: anchor.x_mm, y: anchor.y_mm } } : {}),
   };
+}
+
+/** Where two lines meet, extended as far as it takes; null when they are parallel. */
+export function meetingPoint(
+  p: { a: Point2D; b: Point2D },
+  q: { a: Point2D; b: Point2D },
+): Point2D | null {
+  const d = sub(p.b, p.a);
+  const e = sub(q.b, q.a);
+  const cross = d.x * e.y - d.y * e.x;
+  if (Math.abs(cross) < 1e-9 * hyp(d) * hyp(e) || cross === 0) return null;
+  const from = sub(q.a, p.a);
+  return add(p.a, mul(d, (from.x * e.y - from.y * e.x) / cross));
 }

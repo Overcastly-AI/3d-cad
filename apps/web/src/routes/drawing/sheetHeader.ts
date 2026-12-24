@@ -1,7 +1,7 @@
 /**
  * The drawing page's sheet-header vocabulary and the reads/writes behind it:
  * the projection convention + paper orientation names, the source-extents
- * query every fit reads, and the sheet re-head PATCH. Split out of
+ * query every fit reads. Split out of
  * `DrawingPage.tsx` (SPLIT-DRAWINGPAGE); behaviour unchanged.
  */
 import {
@@ -9,8 +9,6 @@ import {
   type SheetResponse,
   fetchAssemblyExtents,
 } from "../../api/drawings";
-import { gatewayClient } from "../../api/client";
-import { envelopeMessage } from "../../api/envelope";
 import { evaluatePart } from "../../api/parts";
 import {
   SCALE_OPTIONS,
@@ -108,35 +106,4 @@ export function sourceExtentsQueryOptions(
     queryFn: () => fetchSourceExtents(sourceId, kind),
     staleTime: Infinity,
   };
-}
-
-/**
- * Re-head an existing sheet (`SheetUpdate`) — the wire behind the header cells:
- * flipping the projection convention or the paper orientation re-lays the sheet
- * out server-side (the composer re-derives every auto-placed anchor from the
- * sheet's own convention), so the client computes nothing.
- *
- * NB this belongs beside `createSheet` in `../api/drawings`; it lives with the
- * drawing page only because this batch's territory split gives that file to
- * another builder. Same shape as its siblings — generated client, generated body type, server envelope
- * message on failure (no hand-written API shape; CLAUDE.md DRY rule).
- */
-export async function updateSheetHeader(
-  drawingId: string,
-  sheetId: string,
-  body: { expected_version: number } & (
-    { projection: SheetProjection } | { orientation: SheetOrientation }
-  ),
-): Promise<{ doc_version: number }> {
-  const { data, error } = await gatewayClient.PATCH(
-    "/api/v1/drawings/{drawing_id}/sheets/{sheet_id}",
-    {
-      params: { path: { drawing_id: drawingId, sheet_id: sheetId } },
-      body,
-    },
-  );
-  if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The sheet could not be updated."));
-  }
-  return data;
 }

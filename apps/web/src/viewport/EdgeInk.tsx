@@ -21,14 +21,26 @@ import {
 import { NO_RAYCAST } from "./pickRaycast";
 
 export interface EdgeInkProps {
-  /** A `LineSegments`-style geometry: position pairs, one per segment. */
-  geometry: BufferGeometry;
+  /**
+   * A `LineSegments`-style geometry (position pairs, one per segment), or ink
+   * already built from one ({@link inkSegments}), which its owner shares
+   * between bodies and disposes.
+   */
+  geometry: BufferGeometry | LineSegmentsGeometry;
   color: string;
   widthPx: number;
   /** Below 1, the ink is transparent (a ghosted body). */
   opacity?: number;
   /** The section view's clip plane: ink on the removed side is not drawn. */
   clip?: Plane | null;
+}
+
+/** The screen-space quads for `edges`: one upload for every body sharing it. */
+export function inkSegments(edges: BufferGeometry): LineSegmentsGeometry {
+  const segments = new LineSegmentsGeometry();
+  const position = edges.getAttribute("position");
+  segments.setPositions(Array.from(position.array as ArrayLike<number>));
+  return segments;
 }
 
 export function EdgeInk({
@@ -45,12 +57,17 @@ export function EdgeInk({
     () => new LineMaterial({ toneMapped: false, worldUnits: false }),
     [],
   );
-  const line = useMemo(() => {
-    const segments = new LineSegmentsGeometry();
-    const position = geometry.getAttribute("position");
-    segments.setPositions(Array.from(position.array as ArrayLike<number>));
-    return new LineSegments2(segments, material);
-  }, [geometry, material]);
+  const shared = geometry instanceof LineSegmentsGeometry;
+  const line = useMemo(
+    () =>
+      new LineSegments2(
+        geometry instanceof LineSegmentsGeometry
+          ? geometry
+          : inkSegments(geometry),
+        material,
+      ),
+    [geometry, material],
+  );
 
   useEffect(() => {
     material.color.set(color);
@@ -70,9 +87,9 @@ export function EdgeInk({
 
   useEffect(
     () => () => {
-      line.geometry.dispose();
+      if (!shared) line.geometry.dispose();
     },
-    [line],
+    [line, shared],
   );
   useEffect(() => () => material.dispose(), [material]);
 

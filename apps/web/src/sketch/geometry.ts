@@ -9,7 +9,7 @@ import type { components } from "@loft/ts-client/gateway";
 
 import { planeToWorld, type PlaneBasis, type Point2D } from "./plane";
 import { namedPoints, type SketchPick } from "./pick";
-import { sampleSpline } from "./spline";
+import { splinePolyline } from "./spline";
 import type { SketchEntity } from "./tools";
 
 export type SolvedSketchData = components["schemas"]["SolvedSketchData"];
@@ -116,7 +116,7 @@ export function entityPolylines(entity: SketchEntity): Point2D[][] {
       // of the server-authoritative C2 B-spline (`sampleSpline` docs the split):
       // it renders smooth and honours the fit points; the true profile edge,
       // mesh, and export come from the geometry service.
-      return [sampleSpline(entity.points)];
+      return [splinePolyline(entity)];
   }
 }
 
@@ -142,7 +142,7 @@ export function entityAnchor(entity: SketchEntity): Point2D {
       // The mid-vertex of the sampled curve — a point that lies ON the ink, so
       // an inline editor reads as attached to the spline rather than to a fit
       // point off the curve.
-      const sampled = sampleSpline(entity.points);
+      const sampled = splinePolyline(entity);
       return (
         sampled[Math.floor(sampled.length / 2)] ?? (entity.points[0] as Point2D)
       );
@@ -163,8 +163,11 @@ export function definingPoints(entity: SketchEntity): Point2D[] {
       return [entity.center, entity.start, entity.end];
     case "spline":
       // The fit points ARE the spline's defining points — the same brass dots
-      // a constraint now addresses as `fitN` (see `namedPoints`).
-      return entity.points;
+      // a constraint now addresses as `fitN` (see `namedPoints`). A fitted
+      // spline's are samples of its curve: only its ends show.
+      return entity.tangents
+        ? namedPoints(entity).map((n) => n.at)
+        : entity.points;
   }
 }
 

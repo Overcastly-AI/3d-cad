@@ -580,9 +580,10 @@ def test_an_edge_that_now_projects_to_another_kind_is_sick() -> None:
     assert _by_id(data.entities, "obr") == want
 
 
-def test_seen_end_on_a_line_is_degenerate_and_an_arc_unsupported() -> None:
+def test_seen_end_on_a_line_is_degenerate_and_an_arc_is_a_line() -> None:
     """A sketch on the XZ plane projecting the rim's -X line (it runs along Y,
-    the plane's normal) and a corner arc (its axis lies IN the plane)."""
+    the plane's normal) and a corner arc (its axis lies IN the plane: it is
+    seen edge-on, a straight line, which the arc entity cannot hold)."""
     tree = LIP.authored_tree(LIP.AUTHORED_W)
     rim = next(i for i in tree if i["id"] == str(LIP.RIM_SKETCH_ID))
     picked = [
@@ -603,7 +604,7 @@ def test_seen_end_on_a_line_is_degenerate_and_an_arc_unsupported() -> None:
     }
     data = _solved(LIP.evaluate([*tree[:5], side]), side_id)
     assert _states(data) == {
-        "obr": ("sick", None, "unsupported_curve"),
+        "obr": ("sick", None, "kind_changed"),
         "ol": ("sick", None, "degenerate"),
     }
 

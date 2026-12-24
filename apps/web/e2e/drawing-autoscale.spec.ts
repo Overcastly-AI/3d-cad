@@ -267,8 +267,8 @@ test.describe("Drawings — the layout picks a standard scale that fits", () => 
 
     // Auto is the default, on the default A4 the user has not fixed.
     await layOutDrawing(page, token, "Bike drawing", bike);
-    await expect(page.getByTestId("drawing-size-readout")).toHaveText("A4");
-    await expect(page.getByTestId("drawing-scale-readout")).toHaveText("1:20");
+    await expect(page.getByTestId("drawing-size-select")).toHaveValue("A4");
+    await expect(page.getByTestId("drawing-scale-select")).toHaveValue("1:20");
     await expect(page.getByTestId("title-block-scale")).toHaveText("1:20");
     await expect(page.getByTestId("title-block-kind")).toHaveText(
       "LOFT · ASSEMBLY DRAWING",
@@ -307,7 +307,7 @@ test.describe("Drawings — the layout picks a standard scale that fits", () => 
     const { token } = await seedSession(page);
     const cube = await boxPartViaApi(page, token, "Cube 20", [20, 20, 20]);
     await layOutDrawing(page, token, "Cube drawing", cube);
-    await expect(page.getByTestId("drawing-scale-readout")).toHaveText("2:1");
+    await expect(page.getByTestId("drawing-scale-select")).toHaveValue("2:1");
     await expect(page.getByTestId("title-block-kind")).toHaveText(
       "LOFT · PART DRAWING",
     );

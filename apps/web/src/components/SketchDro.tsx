@@ -41,7 +41,11 @@ import {
 } from "@loft/design";
 
 import { formatDro } from "../lib/format";
-import { formatSolveCell, sketchFullyDefined } from "../sketch/solveFeedback";
+import {
+  useOverDefinition,
+  useSketchFullyDefined,
+} from "../sketch/overDefined";
+import { formatSolveCell } from "../sketch/solveFeedback";
 import { describePlane } from "../sketch/plane";
 import { gridStepOptions } from "../sketch/pointEntry";
 import { useSketchStore } from "../sketch/store";
@@ -88,10 +92,11 @@ export function SketchDro({ solving }: SketchDroProps) {
   const setSnapStep = useSketchStore((state) => state.setSnapStep);
   const lengthUnit = useDocumentLengthUnit();
   const solve = useSketchStore((state) => state.solve);
-  const fullyDefined = useSketchStore(sketchFullyDefined);
+  const over = useOverDefinition();
+  const fullyDefined = useSketchFullyDefined();
 
   if (mode !== "draw") return null;
-  const solveCell = formatSolveCell(solve, solving);
+  const solveCell = formatSolveCell(solve, solving, over?.classification);
   const planeLabel = describePlane(plane);
 
   // The SNAP cell reports the MODE (what is armed); the mark at the cursor

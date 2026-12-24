@@ -3,6 +3,19 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "./fixtures";
 
 import { pickDispatch, waitForSolved } from "./assemblyFlow";
+import {
+  assemblyViaApi,
+  circles,
+  commitPattern,
+  copyPoses,
+  near,
+  openPatternDialog,
+  partViaApi,
+  patternCounts,
+  pickEdge,
+  rectangle,
+  sketchFeature,
+} from "./patternFlow";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
@@ -22,220 +35,6 @@ import { SCREENSHOT_DIR, seedSession } from "./support";
  * Test 2, a bike: a wheel of 32 spokes (a circular pattern in the wheel)
  * inserted twice; the indented BOM reads 32 per wheel, 64 in all.
  */
-
-type Entity =
-  | { id: string; kind: "line"; start: XY; end: XY }
-  | { id: string; kind: "circle"; center: XY; radius: number };
-interface XY {
-  x: number;
-  y: number;
-}
-
-function rectangle(x0: number, y0: number, x1: number, y1: number): Entity[] {
-  const p = [
-    { x: x0, y: y0 },
-    { x: x1, y: y0 },
-    { x: x1, y: y1 },
-    { x: x0, y: y1 },
-  ];
-  return p.map((start, i) => ({
-    id: `e${i + 1}`,
-    kind: "line" as const,
-    start,
-    end: p[(i + 1) % 4] as XY,
-  }));
-}
-
-function circles(radius: number, centres: XY[]): Entity[] {
-  return centres.map((center, i) => ({
-    id: `h${i + 1}`,
-    kind: "circle" as const,
-    center,
-    radius,
-  }));
-}
-
-function sketchFeature(entities: Entity[]) {
-  return {
-    type: "sketch",
-    version: 1,
-    params: {
-      plane: { kind: "datum_plane", plane: "XY" },
-      entities: entities.map((e) => ({ ...e, construction: false })),
-      constraints: [],
-    },
-  };
-}
-
-/** A part from one sketch extruded `depth`, through the real gateway. */
-async function partViaApi(
-  page: Page,
-  token: string,
-  name: string,
-  entities: Entity[],
-  depth: number,
-): Promise<string> {
-  const headers = { Authorization: `Bearer ${token}` };
-  const part = await page.request.post("/api/v1/parts", {
-    data: { name },
-    headers,
-  });
-  expect(part.ok(), await part.text()).toBe(true);
-  const partId = ((await part.json()) as { id: string }).id;
-  const sketch = await page.request.post(`/api/v1/parts/${partId}/features`, {
-    data: {
-      name: "Sketch1",
-      feature: sketchFeature(entities),
-      expected_tree_version: 0,
-    },
-    headers,
-  });
-  expect(sketch.ok(), await sketch.text()).toBe(true);
-  const body = (await sketch.json()) as {
-    feature: { id: string };
-    tree_version: number;
-  };
-  const extrude = await page.request.post(`/api/v1/parts/${partId}/features`, {
-    data: {
-      name: "Extrude1",
-      feature: {
-        type: "extrude",
-        version: 1,
-        params: {
-          profile: { kind: "feature", feature_id: body.feature.id },
-          distance_mm: depth,
-          operation: "add",
-          direction: "normal",
-        },
-      },
-      expected_tree_version: body.tree_version,
-    },
-    headers,
-  });
-  expect(extrude.ok(), await extrude.text()).toBe(true);
-  return partId;
-}
-
-/** An assembly with instances, through the real gateway. */
-async function assemblyViaApi(
-  page: Page,
-  token: string,
-  name: string,
-  instances: {
-    ref: string;
-    kind?: "part" | "assembly";
-    name: string;
-    at: [number, number, number];
-    grounded: boolean;
-  }[],
-): Promise<{ id: string; ids: string[] }> {
-  const headers = { Authorization: `Bearer ${token}` };
-  const created = await page.request.post("/api/v1/assemblies", {
-    data: { name },
-    headers,
-  });
-  expect(created.ok(), await created.text()).toBe(true);
-  const id = ((await created.json()) as { id: string }).id;
-  let version = 0;
-  const ids: string[] = [];
-  for (const instance of instances) {
-    const [x, y, z] = instance.at;
-    const response = await page.request.post(
-      `/api/v1/assemblies/${id}/instances`,
-      {
-        data: {
-          expected_version: version,
-          ref_document_id: instance.ref,
-          ref_document_kind: instance.kind ?? "part",
-          name: instance.name,
-          grounded: instance.grounded,
-          placement: {
-            position: { x, y, z },
-            orientation: { x: 0, y: 0, z: 0, w: 1 },
-          },
-        },
-        headers,
-      },
-    );
-    expect(response.ok(), await response.text()).toBe(true);
-    const body = (await response.json()) as {
-      instance: { id: string };
-      doc_version: number;
-    };
-    version = body.doc_version;
-    ids.push(body.instance.id);
-  }
-  return { id, ids };
-}
-
-/** Click the offered edge of `instanceId` whose midpoint passes `match`. */
-async function pickEdge(
-  page: Page,
-  instanceId: string,
-  curve: "line" | "circle",
-  match: (mid: [number, number, number]) => boolean,
-): Promise<void> {
-  const nodes = page.locator(
-    `[data-testid^="mate-axis-${instanceId}-"][data-edge-curve="${curve}"]`,
-  );
-  await expect(nodes.first()).toBeAttached({ timeout: 20_000 });
-  const mids = await nodes.evaluateAll((all) =>
-    all.map((node) => ({
-      id: node.getAttribute("data-testid") ?? "",
-      mid: (node.getAttribute("data-edge-mid") ?? "")
-        .split(",")
-        .map(Number) as [number, number, number],
-    })),
-  );
-  const hit = mids.find((m) => match(m.mid));
-  if (hit === undefined) throw new Error(`no ${curve} edge matched`);
-  await pickDispatch(page, `[data-testid="${hit.id}"]`);
-}
-
-const near = (a: number, b: number, tol = 1e-3) => Math.abs(a - b) <= tol;
-
-/** Scene poses (x, y-up, z) of the copies a pattern drew for `seedId`. */
-async function copyPoses(page: Page, seedId: string): Promise<number[][]> {
-  return page
-    .locator(`[data-group-id="${seedId}"][data-pattern-copy="true"]`)
-    .evaluateAll((nodes) =>
-      nodes.map((node) =>
-        ["x", "y", "z"].map((k) =>
-          Number(node.getAttribute(`data-solved-${k}`)),
-        ),
-      ),
-    );
-}
-
-async function openPatternDialog(page: Page, seedId: string): Promise<void> {
-  await page.getByTestId("pattern-components").click();
-  await expect(page.getByTestId("pattern-dialog")).toBeVisible();
-  await page.getByTestId(`pattern-seed-${seedId}`).check();
-}
-
-async function commitPattern(page: Page, rows: number): Promise<void> {
-  await page.getByTestId("pattern-ok").click();
-  await expect(page.getByTestId("pattern-dialog")).toBeHidden({
-    timeout: 30_000,
-  });
-  await expect(page.getByTestId("pattern-row")).toHaveCount(rows, {
-    timeout: 30_000,
-  });
-  await waitForSolved(page);
-}
-
-async function patternCounts(page: Page): Promise<Record<string, string>> {
-  await waitForSolved(page);
-  const rows = await page
-    .getByTestId("pattern-row")
-    .evaluateAll((all) =>
-      all.map((row) => [
-        row.getAttribute("data-pattern-type") ?? "",
-        row.getAttribute("data-pattern-count") ?? "",
-      ]),
-    );
-  return Object.fromEntries(rows);
-}
 
 async function bomTotals(page: Page, view: "top" | "parts") {
   await page.getByTestId("inspector-view-bom").click();
@@ -402,8 +201,9 @@ test.describe("Assemblies — component patterns", () => {
 
     await openPatternDialog(page, pin2);
     await page.getByTestId("pattern-count").fill("490");
-    await page.getByTestId("pattern-ok").click();
+    // The preview is refused, so OK is off and says why.
     await expect(page.getByTestId("pattern-error")).toContainText("500");
+    await expect(page.getByTestId("pattern-ok")).toBeDisabled();
     await page.getByTestId("pattern-cancel").click();
     await expect(page.getByTestId("pattern-row")).toHaveCount(3);
 

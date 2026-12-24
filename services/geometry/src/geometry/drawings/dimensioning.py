@@ -15,7 +15,6 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Literal
 
 from loft_wire.drawings import (
     AngularDimensionParams,
@@ -41,6 +40,18 @@ from loft_wire.drawings import (
 )
 from loft_wire.features import EdgeSignature
 
+from geometry.drawings.dim_label import (
+    MM_FORMAT,
+    DimLabel,
+    NumberFormat,
+    basic_box,
+    dimension_label,
+    text_half_extent,
+)
+from geometry.drawings.dim_label import (
+    format_dimension_label as format_dimension_label,
+)
+from geometry.drawings.dim_label import format_hole_callout as format_hole_callout
 from geometry.drawings.dimension_leaders import (
     Segment,
     hits_ink,
@@ -70,6 +81,7 @@ from geometry.drawings.layout import (
     _unit,
     view_bounds,
 )
+from geometry.drawings.text_place import anchored, authored_text, move_text
 
 
 # ---------------------------------------------------------------------------------
@@ -201,81 +213,25 @@ def _number_text(value: float, unit: str | None) -> str:
     return str(Decimal(value).quantize(exp, rounding=ROUND_HALF_UP))
 
 
-#: The drafting default: millimetres to 2 places, degrees to 1, trailing zeros
-#: dropped (ISO 129-1 §5.4; the SolidWorks ISO template's "remove trailing zeros").
-_DEFAULT_PLACES_MM = 2
-_DEFAULT_PLACES_DEG = 1
-
-
-#: A dimension's precision as the wire carries it: places, ISO "auto", or None.
-Precision = int | Literal["auto"] | None
-
-
-def dimension_number_text(value: float, unit: str | None, precision: Precision) -> str:
-    """A dimension's number as the sheet stamps it (DRAWINGS-DRAFTER).
-
-    ``"auto"`` is the drafting default every NEW dimension gets: rounded half-up
-    to 2 places (1 for an angle) and the trailing zeros dropped, so the plate
-    reads ``100`` and the hole ``6.6``. An explicit precision stamps exactly that
-    many places, trailing zeros kept (a toleranced size). ``None`` is a dimension
-    stored before precision existed: it prints exactly what it always printed
-    (:func:`_number_text`, 3 places / 1 for an angle), so opening an old drawing
-    never silently re-rounds 12.345 to 12.35. Half-up on the exact binary value.
-    """
-    if precision is None:
-        return _number_text(value, unit)
-    places = precision
-    if places == "auto":
-        places = _DEFAULT_PLACES_DEG if unit == "deg" else _DEFAULT_PLACES_MM
-    text = str(Decimal(value).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP))
-    if precision == "auto" and "." in text:
-        text = text.rstrip("0").rstrip(".")
-    return "0" if text == "-0" else text
-
-
-def format_dimension_label(
-    dim_type: str, value: float, unit: str | None, precision: Precision = None
-) -> str:
-    """The stamped label with its drafting prefix/suffix (ISO 129-1 / ASME Y14.5)."""
-    n = dimension_number_text(value, unit, precision)
-    if dim_type == "diameter":
-        return f"Ø{n}"  # Ø
-    if dim_type == "radius":
-        return f"R{n}"
-    if dim_type == "angular":
-        return f"{n}°"  # °
-    return n
-
-
-def format_hole_callout(hole: HoleCallout, precision: Precision = None) -> str:
-    """A hole callout's text: ``4X Ø9 THRU`` / ``Ø6.6 x 10 DEEP``, then a Hole
-    feature's recess: ``, CBORE Ø11 x 6.4 DEEP`` / ``, CSK Ø12 x 90°`` (the
-    ASME words, on one line).
-
-    Callouts are newer than precision, so none was stored without one: a null
-    precision means the drafting default here, never three places.
-
-    The count prefix only for more than one hole (SolidWorks / Fusion). The depth
-    is written ``x 10 DEEP`` rather than with the ASME depth glyph, which neither
-    the PDF base-14 font nor a cp1252 DXF can carry; every machinist reads both.
-    """
-    count = f"{hole.count}X " if hole.count > 1 else ""
-    precision = "auto" if precision is None else precision
-    dia = dimension_number_text(hole.diameter_mm, "mm", precision)
-    if hole.thru or hole.depth_mm is None:
-        text = f"{count}Ø{dia} THRU"
-    else:
-        depth = dimension_number_text(hole.depth_mm, "mm", precision)
-        text = f"{count}Ø{dia} x {depth} DEEP"
-    if hole.cbore_diameter_mm is not None and hole.cbore_depth_mm is not None:
-        cbore = dimension_number_text(hole.cbore_diameter_mm, "mm", precision)
-        cdepth = dimension_number_text(hole.cbore_depth_mm, "mm", precision)
-        text += f", CBORE Ø{cbore} x {cdepth} DEEP"
-    if hole.csink_diameter_mm is not None and hole.csink_angle_deg is not None:
-        csink = dimension_number_text(hole.csink_diameter_mm, "mm", precision)
-        angle = dimension_number_text(hole.csink_angle_deg, "deg", precision)
-        text += f", CSK Ø{csink} x {angle}°"
-    return text
+def dimension_text(
+    dimension: DimensionParams,
+    measured: MeasuredDimension,
+    fmt: NumberFormat = MM_FORMAT,
+) -> DimLabel:
+    """The text a measured dimension prints (:mod:`geometry.drawings.dim_label`)."""
+    value = measured.value or 0.0
+    hole = None
+    if isinstance(dimension, HoleCalloutDimensionParams):
+        hole = measured.hole or HoleCallout(count=1, diameter_mm=value, thru=True)
+    return dimension_label(
+        dimension.type,
+        value,
+        measured.unit,
+        dimension,
+        fmt,
+        hole=hole,
+        foreshortened=measured.foreshortened,
+    )
 
 
 #: Plain-language sheet phrase per typed dimension-failure code (audit N1). A machinist
@@ -437,11 +393,6 @@ def _upright_angle(a: Vec2, b: Vec2) -> float:
     return deg
 
 
-def _text_half_extent(label: str) -> Vec2:
-    """Half-extents (SVG mm) of the value's paper halo (dimensions.ts / glyph)."""
-    return Vec2((len(label) * _TXT * 0.62 + 1.8) / 2, (_TXT + 1.4) / 2)
-
-
 def _annotation_bounds(anno: ComposedMeasuredDimension) -> SvgRect:
     """The SVG bounds an annotation occupies (dimensions.ts annotationBounds)."""
     min_x = min_y = math.inf
@@ -460,7 +411,7 @@ def _annotation_bounds(anno: ComposedMeasuredDimension) -> SvgRect:
     for arrow in anno.arrows:
         for p in arrow.points:
             acc(p.x_mm, p.y_mm)
-    half = _text_half_extent(anno.text.value)
+    half = text_half_extent(anno.text.value, anno.text.runs)
     acc(anno.text.x - half.x, anno.text.y - half.y)
     acc(anno.text.x + half.x, anno.text.y + half.y)
     return SvgRect(min_x, min_y, max_x, max_y)
@@ -522,7 +473,7 @@ def _measured(
 def _place_linear_between(
     p: Vec2,
     q: Vec2,
-    label: str,
+    label: DimLabel,
     foreshortened: bool,
     view_center: Vec2,
     to_svg: ToSvg,
@@ -574,14 +525,14 @@ def _place_linear_between(
         lines = [ext_a, ext_b, _svg_line(dim_a, dim_b, "dimension", to_svg)]
         arrows = [_arrow(dim_a, _neg(d), to_svg), _arrow(dim_b, d, to_svg)]
         mid_dim = _mul(_add(dim_a, dim_b), 0.5)
-        anchor = to_svg(_add(mid_dim, _mul(n, _TXT * 0.5 + 0.6)))
+        anchor = to_svg(_add(mid_dim, _mul(n, label.lift)))
         angle = _upright_angle(to_svg(dim_a), to_svg(dim_b))
         return _measured(
             dim_type,
             dim_id,
             lines,
             arrows,
-            ComposedDimText(x=anchor.x, y=anchor.y, angle=angle, value=label),
+            label.at(anchor.x, anchor.y, angle),
             foreshortened,
         )
 
@@ -650,12 +601,15 @@ def _clear_of_ink(
     return _choose_by_penalty(preferred, at(_neg(away), 0.0), obstacles, sheet)
 
 
+def _text_half(anno: ComposedMeasuredDimension) -> Vec2:
+    """Half-extents of a dimension's value (turned with a vertical value)."""
+    half = text_half_extent(anno.text.value, anno.text.runs)
+    return Vec2(half.y, half.x) if abs(anno.text.angle) > 45.0 else half
+
+
 def _annotation_text_rect(anno: ComposedMeasuredDimension) -> SvgRect:
-    """The sheet box a dimension's value occupies (turned with a vertical value)."""
-    half = _text_half_extent(anno.text.value)
-    if abs(anno.text.angle) > 45.0:
-        half = Vec2(half.y, half.x)
-    return text_rect(anno.text.x, anno.text.y, half)
+    """The sheet box a dimension's value occupies."""
+    return text_rect(anno.text.x, anno.text.y, _text_half(anno))
 
 
 def _text_on_ink(anno: ComposedMeasuredDimension, ink: Sequence[Segment]) -> bool:
@@ -675,7 +629,7 @@ def _place_linear_along(
     p: Vec2,
     q: Vec2,
     d: Vec2,
-    label: str,
+    label: DimLabel,
     foreshortened: bool,
     view_center: Vec2,
     to_svg: ToSvg,
@@ -738,14 +692,14 @@ def _place_linear_along(
         along = _unit(_sub(dim_b, dim_a))
         arrows = [_arrow(dim_a, _neg(along), to_svg), _arrow(dim_b, along, to_svg)]
         mid_dim = _mul(_add(dim_a, dim_b), 0.5)
-        anchor = to_svg(_add(mid_dim, _mul(n, _TXT * 0.5 + 0.6)))
+        anchor = to_svg(_add(mid_dim, _mul(n, label.lift)))
         angle = _upright_angle(to_svg(dim_a), to_svg(dim_b))
         return _measured(
             "linear",
             dim_id,
             lines,
             arrows,
-            ComposedDimText(x=anchor.x, y=anchor.y, angle=angle, value=label),
+            label.at(anchor.x, anchor.y, angle),
             foreshortened,
         )
 
@@ -794,7 +748,7 @@ def _signed_angle_between(a: Vec2, b: Vec2) -> float:
 def _place_angular(
     edge_a: ProjectedViewEdge,
     edge_b: ProjectedViewEdge,
-    label: str,
+    label: DimLabel,
     foreshortened: bool,
     to_svg: ToSvg,
     dim_id: object,
@@ -847,15 +801,21 @@ def _place_angular(
     ]
     mid_ang = start_ang + delta / 2
     mid_dir = Vec2(math.cos(mid_ang), math.sin(mid_ang))
-    anchor = to_svg(_add(apex, _mul(mid_dir, _ARC_R + _TXT * 0.7 + 1.8)))
-    return _measured(
+    anchor = to_svg(
+        _add(
+            apex,
+            _mul(mid_dir, _ARC_R + _TXT * 0.7 + 1.8 + label.lift - _TXT * 0.5 - 0.6),
+        )
+    )
+    placed = _measured(
         "angular",
         dim_id,
         lines,
         arrows,
-        ComposedDimText(x=anchor.x, y=anchor.y, angle=0.0, value=label),
+        label.at(anchor.x, anchor.y, 0.0),
         foreshortened,
     )
+    return anchored(placed, to_svg(apex))
 
 
 def _build_dimension_annotation_auto(
@@ -868,6 +828,7 @@ def _build_dimension_annotation_auto(
     sheet: Vec2 | None,
     dim_id: object,
     ink: Sequence[Segment] = (),
+    fmt: NumberFormat = MM_FORMAT,
 ) -> ComposedDimension:
     """Build the drafting annotation for one measured dimension (dimensions.ts).
 
@@ -913,15 +874,7 @@ def _build_dimension_annotation_auto(
         code = measured.error.code if measured.error is not None else "unmeasured"
         return _dimension_error(dim_type, dim_id, marker_at, code)
 
-    value = measured.value
-    if isinstance(dimension, HoleCalloutDimensionParams):
-        hole = measured.hole or HoleCallout(count=1, diameter_mm=value, thru=True)
-        text = format_hole_callout(hole, dimension.precision)
-    else:
-        text = format_dimension_label(
-            dim_type, value, measured.unit, dimension.precision
-        )
-    label = ("~" if measured.foreshortened else "") + text
+    label = dimension_text(dimension, measured, fmt)
 
     if isinstance(dimension, LinearDimensionParams):
         measurement = dimension.measurement
@@ -1145,14 +1098,17 @@ def _build_dimension_annotation_auto(
     if edge.primitive == "arc":
         # Aim at the arc itself, never at the part of the circle that is not there.
         arc_dir = _unit(_sub(_p2(edge.midpoint), c))
-    authored = dimension.placement.text_pos
+    text_at = authored_text(dimension.placement, to_svg(c), label.half, sheet)
 
     def build(
         lines: list[ComposedDimLine],
         arrows: list[ComposedArrow],
         text: ComposedDimText,
     ) -> ComposedMeasuredDimension:
-        return _measured(dim_type, dim_id, lines, arrows, text, measured.foreshortened)
+        placed = _measured(
+            dim_type, dim_id, lines, arrows, text, measured.foreshortened
+        )
+        return anchored(placed, to_svg(c))
 
     return place_leader(
         centre=c,
@@ -1160,13 +1116,12 @@ def _build_dimension_annotation_auto(
         toward_centre=not isinstance(dimension, RadiusDimensionParams),
         fixed_direction=arc_dir,
         label=label,
-        half=_text_half_extent(label),
         view_center=view_center,
         to_svg=to_svg,
         ink=ink,
         obstacles=obstacles,
         sheet=sheet,
-        text_pos=None if authored is None else Vec2(authored.x_mm, authored.y_mm),
+        text_pos=text_at,
         build=build,
     )
 
@@ -1181,6 +1136,7 @@ def build_dimension_annotation(
     sheet: Vec2 | None,
     dim_id: object,
     ink: Sequence[Segment] = (),
+    fmt: NumberFormat = MM_FORMAT,
 ) -> ComposedDimension:
     """Build the drafting annotation for one measured dimension (dimensions.ts).
 
@@ -1190,11 +1146,12 @@ def build_dimension_annotation(
 
     Wraps the auto-placement core (:func:`_build_dimension_annotation_auto`, which
     also honors an authored ``offset_mm`` for linear dims) and applies the authored
-    :class:`DimensionPlacement.text_pos` (design §3.1): when present it OVERRIDES the
+    :class:`DimensionPlacement.text_offset` / ``text_pos`` (design §3.1,
+    :mod:`~geometry.drawings.text_place`): when present it OVERRIDES the
     auto-computed text anchor of a placed dimension of ANY type, verbatim in FINAL
     sheet-SVG space (mm, y-DOWN, top-left origin — the same space a note anchor uses,
-    so no view transform / y-flip is re-applied; a point off the sheet is placed
-    as-authored and the viewer clips it). ``None`` (the default every shipped
+    so no view transform / y-flip is re-applied; an offset stops at the drawing
+    border, a fixed point does not). ``None`` (the default every shipped
     dimension carries) leaves the auto text position untouched — byte-identical. The
     override touches only the text POSITION; the dimension/extension lines, arrows,
     stamped value, and text angle are the auto-placed geometry. A typed
@@ -1202,23 +1159,27 @@ def build_dimension_annotation(
     as-is (its caption sits beside its own marker; there is no measured text to move).
     """
     anno = _build_dimension_annotation_auto(
-        dimension, measured, edges, view_center, to_svg, obstacles, sheet, dim_id, ink
+        dimension,
+        measured,
+        edges,
+        view_center,
+        to_svg,
+        obstacles,
+        sheet,
+        dim_id,
+        ink,
+        fmt,
     )
-    text_pos = dimension.placement.text_pos
     leader = isinstance(
         dimension,
         DiameterDimensionParams | RadiusDimensionParams | HoleCalloutDimensionParams,
     )
-    if (
-        text_pos is not None
-        and not leader
-        and isinstance(anno, ComposedMeasuredDimension)
+    if not leader and isinstance(anno, ComposedMeasuredDimension):
+        anno = move_text(anno, dimension.placement, _text_half(anno), sheet)
+    tolerance = dimension.tolerance
+    if isinstance(anno, ComposedMeasuredDimension) and (
+        tolerance is not None and tolerance.type == "basic"
     ):
-        return anno.model_copy(
-            update={
-                "text": anno.text.model_copy(
-                    update={"x": text_pos.x_mm, "y": text_pos.y_mm}
-                )
-            }
-        )
+        box = basic_box(dimension_text(dimension, measured, fmt), anno.text)
+        anno = anno.model_copy(update={"lines": [*anno.lines, *box]})
     return anno

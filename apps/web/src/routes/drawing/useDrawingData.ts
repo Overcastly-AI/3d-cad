@@ -5,6 +5,7 @@
  * list. Split out of `DrawingPage.tsx` (SPLIT-DRAWINGPAGE); behaviour
  * unchanged.
  */
+import type { components } from "@loft/ts-client/gateway";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -44,11 +45,12 @@ import {
   proposeOrientation,
 } from "../../drawing/layout";
 import { drawingMembers, hasMaterialsView } from "../../drawing/houseSet";
+import { scaleText, sheetScale, viewScales } from "../../drawing/setup";
+import { viewKey, viewRowsByKey } from "../../drawing/views";
 import { drawingSourceKind, drawingSourceOptions } from "../../drawing/source";
 import { drawingRoute } from "../../router";
 import {
   type SheetOrientation,
-  scaleFromValue,
   sourceExtentsQueryOptions,
 } from "./sheetHeader";
 
@@ -86,40 +88,36 @@ export function useDrawingData(drawingId: string) {
     () => tree?.sheets[activeIndex]?.views ?? [],
     [tree, activeIndex],
   );
-  // The projections actually persisted on the sheet — the SET we evaluate (so a
+  // The view rows on the sheet, one per view: what we evaluate (so a
   // flat-pattern sheet evaluates `flat_pattern`, carrying its bend-table +
-  // provenance + any typed failure). Falls back to the standard four before layout.
-  const requestedViews = useMemo<ViewProjection[]>(() => {
-    const seen = new Set<ViewProjection>();
-    const ordered: ViewProjection[] = [];
-    for (const view of views) {
-      if (seen.has(view.projection)) continue;
-      seen.add(view.projection);
-      ordered.push(view.projection);
-    }
-    return ordered.length > 0 ? ordered : [...STANDARD_VIEWS];
-  }, [views]);
+  // provenance + any typed failure).
+  const drawnRows = useMemo(() => [...viewRowsByKey(views).values()], [views]);
+  // Their projections, a section's once per section. Falls back to the standard
+  // four before layout.
+  const requestedViews = useMemo<ViewProjection[]>(
+    () =>
+      drawnRows.length > 0
+        ? drawnRows.map((view) => view.projection)
+        : [...STANDARD_VIEWS],
+    [drawnRows],
+  );
+  const hasSections = requestedViews.includes("section");
   const isFlatPatternSheet = requestedViews.includes("flat_pattern");
   // A house set's materials sheet: its yard order downloads as CSV.
   const isMaterialsSheet = hasMaterialsView(views);
-  // The persisted section view (v1: at most one) and its cutting-plane params.
-  const sectionView = useMemo(
-    () => views.find((view) => view.projection === "section") ?? null,
-    [views],
-  );
   // The evaluate wire keys `section_params` by the INDEX into `views` of each
   // section view (drawings-section.md §1); we send the persisted view's own
   // params so the PICK provenance for the section resolves (compose reads the
   // persisted params directly and needs no body). Empty for a non-section sheet.
   const sectionParamsByIndex = useMemo(() => {
     const map: Record<string, SectionViewParams> = {};
-    requestedViews.forEach((projection, index) => {
-      if (projection === "section" && sectionView?.section_params) {
-        map[String(index)] = sectionView.section_params;
+    drawnRows.forEach((view, index) => {
+      if (view.projection === "section" && view.section_params) {
+        map[String(index)] = view.section_params;
       }
     });
     return map;
-  }, [requestedViews, sectionView]);
+  }, [drawnRows]);
   const dimensions = useMemo<readonly DimensionResponse[]>(
     () => tree?.sheets[activeIndex]?.dimensions ?? [],
     [tree, activeIndex],
@@ -143,7 +141,12 @@ export function useDrawingData(drawingId: string) {
     for (const dim of dimensions) {
       const view = projectionByViewId.get(dim.view_id);
       if (!view) continue;
-      out.push({ id: dim.id, view, dimension: dim.dimension });
+      out.push({
+        id: dim.id,
+        view,
+        ...(view === "section" ? { view_id: dim.view_id } : {}),
+        dimension: dim.dimension,
+      });
     }
     return out;
   }, [dimensions, projectionByViewId]);
@@ -233,7 +236,7 @@ export function useDrawingData(drawingId: string) {
   const effectivePartId =
     effectiveSourceKind === "part" ? effectiveSourceId : null;
   const effectiveScaleValue = hasLayout
-    ? `${views[0]?.scale.numerator ?? 1}:${views[0]?.scale.denominator ?? 1}`
+    ? scaleText(sheetScale(sheet, views))
     : scaleValue;
 
   // The drafted part's feature tree (the projection intent).
@@ -272,16 +275,29 @@ export function useDrawingData(drawingId: string) {
     ),
     enabled: measuredSourceId !== null,
   });
+  // The full title block takes more of the paper: a new drawing of an inch part starts
+  // in inches (documents `default_unit`), and every inch sheet prints that block.
+  const sourceUnit = [...parts, ...assemblies].find(
+    (source) => source.id === measuredSourceId,
+  )?.length_unit;
+  const sheetUnit =
+    sheet?.dimension_unit ??
+    (!hasLayout && (sourceUnit === "in" || sourceUnit === "ft") ? "in" : "mm");
+  const fullTitleBlock =
+    sheetUnit === "in" || sheet?.title_block?.format === "full";
+  const measured = sourceExtentsQuery.data;
+  const sourceExtents = useMemo(
+    () => (measured ? { ...measured, fullTitleBlock } : null),
+    [measured, fullTitleBlock],
+  );
   // Post-layout the sheet SIZE is read from the persisted sheet (mirroring how
   // the scale readout derives from the stored view scale); pre-layout it is the
   // paper the next layout makes: the user's pick, or, while they have not fixed
   // one, the smallest sheet of the series the views fit (`chooseSheetSize`).
-  // Changing it after layout is a re-layout, not a re-size in place (the backend
-  // has no re-flow-on-resize; matches how scale re-selection works).
   const sheetProjection = sheet?.projection ?? "third_angle";
   const effectiveSize: SheetSize = useMemo(() => {
     if (hasLayout) return sheet?.size ?? "A4";
-    const extents = sourceExtentsQuery.data;
+    const extents = sourceExtents;
     if (!extents || sheet) return sizeValue;
     return chooseSheetSize(
       extents,
@@ -297,14 +313,14 @@ export function useDrawingData(drawingId: string) {
     sizeFixed,
     scaleValue,
     sheetProjection,
-    sourceExtentsQuery.data,
+    sourceExtents,
   ]);
   // Fitted against the paper the sheet is ACTUALLY on (`effectiveSize`), not the
   // picker's value: a laid-out A3 sheet whose picker still reads A4 would have
   // had its header cell quote A4's fits. Under the picked scale before layout,
   // so the caption quotes the scale "Lay out" will use.
   const orientationFit = useMemo<OrientationFit | null>(() => {
-    const extents = sourceExtentsQuery.data;
+    const extents = sourceExtents;
     if (!extents) return null;
     return proposeOrientation(
       extents,
@@ -312,13 +328,7 @@ export function useDrawingData(drawingId: string) {
       hasLayout ? AUTO_SCALE : scaleValue,
       sheetProjection,
     );
-  }, [
-    sourceExtentsQuery.data,
-    effectiveSize,
-    hasLayout,
-    scaleValue,
-    sheetProjection,
-  ]);
+  }, [sourceExtents, effectiveSize, hasLayout, scaleValue, sheetProjection]);
   // The user's answer to the proposal, before any sheet exists to hold it. Once
   // a sheet exists the SHEET holds the orientation (and the header cell re-heads
   // it), so this only ever governs the very first create. Cleared whenever the
@@ -359,6 +369,7 @@ export function useDrawingData(drawingId: string) {
       partTree?.tree_version,
       effectiveScaleValue,
       requestedViews.join(","),
+      drawnRows.map((view) => view.id).join(","),
       // Re-measure whenever a dimension is added/removed (any mutation bumps it).
       docVersion,
     ],
@@ -368,8 +379,11 @@ export function useDrawingData(drawingId: string) {
       const request: EvaluateDrawingViewsRequest = {
         part_id: t.part_id,
         tree_version: t.tree_version,
-        scale: scaleFromValue(effectiveScaleValue),
+        scale: sheetScale(sheet, views),
+        view_scales: viewScales(drawnRows, sheetScale(sheet, views)),
         views: requestedViews,
+        // Sections share a projection; their ids tell their results apart.
+        ...(hasSections ? { view_ids: drawnRows.map((view) => view.id) } : {}),
         features: evaluatedFeatures(
           t.features.filter((feature) => !feature.rolled_back),
         ),
@@ -387,9 +401,12 @@ export function useDrawingData(drawingId: string) {
   });
   const evaluation = evalQuery.data;
 
+  // Keyed by `viewKey`: a projection, or a section's own id.
   const resultByProjection = useMemo(() => {
-    const map = new Map<ViewProjection, DrawingViewResult>();
-    for (const result of evaluation?.views ?? []) map.set(result.view, result);
+    const map = new Map<string, DrawingViewResult>();
+    for (const result of evaluation?.views ?? []) {
+      map.set(viewKey(result.view, result.view_id), result);
+    }
     return map;
   }, [evaluation]);
   // Model-true measured value per dimension id (design §3.1).
@@ -458,6 +475,8 @@ export function useDrawingData(drawingId: string) {
         status: solved.status,
         conflictingMates: solved.conflicting_mates ?? [],
         mateErrors: solved.mate_errors ?? [],
+        subFaults: solved.sub_assembly_faults ?? [],
+        patternStates: solved.pattern_errors ?? [],
         // The parts that failed to build: no view can draw them (the check
         // strip names them, ASM-FAILED-PART-API).
         failedParts: solved.omitted?.parts ?? [],
@@ -495,8 +514,22 @@ export function useDrawingData(drawingId: string) {
   // The PLACED views by projection — the reading the Views panel falls back to
   // when there is no client-side evaluation to read (an assembly sheet).
   const composedByProjection = useMemo(() => {
-    const map = new Map<ViewProjection, ComposedView>();
-    for (const view of composed?.views ?? []) map.set(view.projection, view);
+    const map = new Map<string, ComposedView>();
+    for (const view of composed?.views ?? []) {
+      map.set(viewKey(view.projection, view.view_id), view);
+    }
+    return map;
+  }, [composed]);
+  // What the sheet prints for each dimension, tolerance and all.
+  const printedById = useMemo(() => {
+    const map = new Map<string, ComposedDimText>();
+    for (const view of composed?.views ?? []) {
+      for (const dim of view.dimensions ?? []) {
+        if (dim.kind === "measured" && dim.dimension_id) {
+          map.set(dim.dimension_id, dim.text);
+        }
+      }
+    }
     return map;
   }, [composed]);
 
@@ -552,6 +585,7 @@ export function useDrawingData(drawingId: string) {
     partTreeQuery,
     partTree,
     orientationFit,
+    fullTitleBlock,
     orientationOverride,
     setOrientationOverride,
     paperOrientation,
@@ -563,9 +597,12 @@ export function useDrawingData(drawingId: string) {
     sheetQuery,
     composed,
     composedByProjection,
+    printedById,
     bomQuery,
   };
 }
+
+type ComposedDimText = components["schemas"]["ComposedDimText"];
 
 /** The page's read model, as the action hooks receive it. */
 export type DrawingData = ReturnType<typeof useDrawingData>;

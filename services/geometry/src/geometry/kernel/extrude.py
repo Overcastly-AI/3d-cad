@@ -94,6 +94,7 @@ from geometry.kernel.naming import OpHistory
 from geometry.kernel.profile_edges import profile_entities
 from geometry.kernel.removal import removal_reaches_body
 from geometry.kernel.types import BodyShape
+from geometry.sketch.fitted_spline import chord_parameters, unit
 
 #: Wire-assembly tolerance (mm) for chaining profile edges. Solved coincident
 #: endpoints are bitwise identical (solver gate, RESEARCH §2), so this is a
@@ -270,6 +271,20 @@ def entity_edges(plane: Plane, entity: SketchEntity) -> list[Edge]:
                         f"place, at ({prev.x:g}, {prev.y:g}). Move or delete one of "
                         "them."
                     )
+            if entity.tangents is not None:
+                # A FITTED spline (a projected ellipse or B-spline edge, or an
+                # offset of one): the curve geometry.sketch.fitted_spline
+                # defines, clamped to its end directions over its chord length.
+                points = [(p.x, p.y) for p in entity.points]
+                ends = [unit((t.x, t.y)) or (t.x, t.y) for t in entity.tangents]
+                return [
+                    Edge.make_spline(
+                        [_to_world(plane, point) for point in entity.points],
+                        tangents=[plane.x_dir * x + plane.y_dir * y for x, y in ends],
+                        parameters=chord_parameters(points),
+                        scale=False,
+                    )
+                ]
             return [
                 Edge.make_spline([_to_world(plane, point) for point in entity.points])
             ]
@@ -522,16 +537,15 @@ def build_profile_face(plane: Plane, entities: Sequence[SketchEntity]) -> Face:
 def build_profile_faces(plane: Plane, entities: Sequence[SketchEntity]) -> list[Face]:
     """Assemble solved sketch entities into ONE OR MORE disjoint region faces.
 
-    The multi-region sibling of :func:`build_profile_face`, consumed ONLY by the
-    **CUT** extrude path: N disjoint closed loops become N independent removal
+    The multi-region sibling of :func:`build_profile_face`, consumed by extrude
+    and revolve: N disjoint closed loops become N independent removal
     regions (a ring of lightening holes cut in a single feature — showcase F2),
     with **no shared outer boundary required**. A single-region sketch (one
     loop, or one outer boundary + interior holes) returns a one-element list
     whose face is byte-identical to :func:`build_profile_face`, so the
-    plate-with-holes cut path is unchanged. ADD/revolve/loft/sweep still resolve
-    through :func:`build_profile_face`, which rejects disjoint loops as a
-    multi-body sketch — the add-vs-cut distinction lives at the feature layer,
-    which calls this only for ``operation == "cut"``.
+    plate-with-holes cut path is unchanged. Loft and sweep still resolve
+    through :func:`build_profile_face`, which rejects disjoint loops; an add
+    also asks :func:`check_regions_apart`.
 
     Region ordering is deterministic (RESEARCH §9): :func:`_group_regions` sorts
     the regions (and their holes) by :func:`_wire_sort_key`, so the same sketch
@@ -581,7 +595,7 @@ def check_regions_apart(faces: Sequence[Face]) -> None:
                 raise ProfileUnsupportedError(
                     f"Regions {i + 1} and {j + 1} of the {len(faces)} in this "
                     "profile cross or touch. Move them apart, or merge them into "
-                    "one outline."
+                    "one outline (a cut accepts overlapping regions)."
                 )
 
 

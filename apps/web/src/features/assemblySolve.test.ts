@@ -109,6 +109,21 @@ describe("deriveAssemblySolve — a settled solve", () => {
     expect(stale.failedRows).toEqual([]);
   });
 
+  it("never reads constrained over a sub-assembly whose own mates failed", () => {
+    // ASM-SUB-MATE-ERRORS: the parent's own mates are all satisfied.
+    const evaluation = {
+      ...mated,
+      status: "well_constrained",
+      sub_assembly_faults: [{ path: ["wheel"], status: "conflicting" }],
+    } as unknown as EvaluateAssemblyResult;
+    const solve = deriveAssemblySolve(settled({ evaluation }));
+    expect(assemblySolveLabel(solve)).toBe("Sub-assembly error");
+    expect(assemblySolveTone(solve)).toBe("text-flag");
+    const stale = deriveAssemblySolve(settled({ evaluation, writing: true }));
+    expect(stale.subFaults).toEqual([]);
+    expect(assemblySolveLabel(stale)).toBe("Solving…");
+  });
+
   it("says nothing when there is nothing solved yet", () => {
     const solve = deriveAssemblySolve(settled({ evaluation: undefined }));
     expect(solve.status).toBeNull();

@@ -366,6 +366,8 @@ export interface ModelExtents {
   x: number;
   y: number;
   z: number;
+  /** The sheet will carry the full title block, which every inch sheet does. */
+  fullTitleBlock?: boolean;
 }
 
 /**
@@ -392,6 +394,15 @@ const SHEET_MARGIN_MM = 10;
 /** Title block, bottom-right inside the border (server _TITLE_BLOCK_W/_H). */
 const TITLE_BLOCK_W_MM = 96;
 const TITLE_BLOCK_H_MM = 34;
+/** The full title block (server release_blocks `_COLUMNS`, and its height with one
+ * cell broken over two lines). */
+const FULL_BLOCK_W_MM = 180;
+const FULL_BLOCK_H_MM = 45;
+
+const titleBlockSize = (full = false) =>
+  full
+    ? { width: FULL_BLOCK_W_MM, height: FULL_BLOCK_H_MM }
+    : { width: TITLE_BLOCK_W_MM, height: TITLE_BLOCK_H_MM };
 /** Clear space between adjacent views (server VIEW_GUTTER_MM). */
 const VIEW_GUTTER_MM = 24;
 /** Least clearance between a view's ink and the title block (server
@@ -484,9 +495,10 @@ export function standardViewFrames(
     minY: v.at.y + dy - v.half.y - CAPTION_BAND_MM,
     maxY: v.at.y + dy + v.half.y,
   }));
+  const block = titleBlockSize(extents.fullTitleBlock);
   const blockLeft =
-    dims.width - SHEET_MARGIN_MM - TITLE_BLOCK_W_MM - MIN_VIEW_CLEARANCE_MM;
-  const blockTop = SHEET_MARGIN_MM + TITLE_BLOCK_H_MM + MIN_VIEW_CLEARANCE_MM;
+    dims.width - SHEET_MARGIN_MM - block.width - MIN_VIEW_CLEARANCE_MM;
+  const blockTop = SHEET_MARGIN_MM + block.height + MIN_VIEW_CLEARANCE_MM;
   const near = ink.filter((r) => r.maxX > blockLeft && r.minY < blockTop);
   if (near.length > 0) {
     const up = blockTop - Math.min(...near.map((r) => r.minY));
@@ -507,11 +519,15 @@ export function standardViewFrames(
 }
 
 /** The drawing area: inside the border, and the title block it must clear. */
-export function drawingArea(dims: SheetDims): {
+export function drawingArea(
+  dims: SheetDims,
+  fullTitleBlock?: boolean,
+): {
   border: SheetRect;
   titleBlock: SheetRect;
 } {
   const right = dims.width - SHEET_MARGIN_MM;
+  const block = titleBlockSize(fullTitleBlock);
   return {
     border: {
       minX: SHEET_MARGIN_MM,
@@ -520,10 +536,10 @@ export function drawingArea(dims: SheetDims): {
       maxY: dims.height - SHEET_MARGIN_MM,
     },
     titleBlock: {
-      minX: right - TITLE_BLOCK_W_MM,
+      minX: right - block.width,
       minY: SHEET_MARGIN_MM,
       maxX: right,
-      maxY: SHEET_MARGIN_MM + TITLE_BLOCK_H_MM,
+      maxY: SHEET_MARGIN_MM + block.height,
     },
   };
 }
@@ -536,7 +552,7 @@ export function standardViewsFit(
   ratio: number,
   projection: Projection = "third_angle",
 ): boolean {
-  const { border, titleBlock } = drawingArea(dims);
+  const { border, titleBlock } = drawingArea(dims, extents.fullTitleBlock);
   return standardViewFrames(extents, dims, ratio, projection).every(
     (frame) =>
       frame.minX >= border.minX &&
@@ -758,27 +774,5 @@ export function sheetHeaderForNewSheet(input: {
     projection: input.inherit?.projection ?? "third_angle",
     scaleValue:
       standard && input.fit ? input.fit.scaleByOrientation[orientation] : null,
-  };
-}
-
-/**
- * Where a HAND-PLACED view centre lands when the paper it was pinned to changes
- * shape. Proportional in each axis, so the composition the user arranged keeps
- * its relative position — a view pinned beside the title block stays beside the
- * title block — and, crucially, a pin can never fall off the new paper.
- *
- * Auto-placed views need none of this (the server re-derives them from the
- * sheet's own extents); this exists because `auto_place: false` means the
- * composer honours the stored mm verbatim, and 270 mm across is off the edge of
- * a 210 mm-wide portrait sheet.
- */
-export function reframePinnedCentre(
-  centre: { x_mm: number; y_mm: number },
-  from: SheetDims,
-  to: SheetDims,
-): { x_mm: number; y_mm: number } {
-  return {
-    x_mm: (centre.x_mm / from.width) * to.width,
-    y_mm: (centre.y_mm / from.height) * to.height,
   };
 }

@@ -75,6 +75,7 @@ from typing import assert_never
 from geometry.sketch.angles import AngleFrame, angle_frames, oriented_angle_rad
 from geometry.sketch.point_distance import (
     entity_lookups,
+    joined_to,
     named_point,
     point_table_lookups,
 )
@@ -624,7 +625,7 @@ def constraint_residual(
             )
         case CoincidentConstraint():
             a = _point_of(constraint.a, entities_by_id)
-            b = _point_of(constraint.b, entities_by_id)
+            b = joined_to(constraint, entities_by_id)
             if a is None or b is None:
                 return UNRESOLVABLE
             return math.hypot(b[0] - a[0], b[1] - a[1])
