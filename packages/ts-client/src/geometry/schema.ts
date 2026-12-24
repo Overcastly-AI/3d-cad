@@ -67,7 +67,8 @@ export interface paths {
          *     where SOME occurrences produced no body is still a 200, and the file is
          *     short, so ``X-Loft-Omitted-Occurrences`` names them by part with their
          *     counts (ASM-FAILED-PART-API); a file holding every occurrence sends no such
-         *     header. The py-kit
+         *     header. ``X-Loft-Incomplete`` names the parts whose body lacks features that
+         *     failed. Either way the filename ends in ``-partial``. The py-kit
          *     error envelope stays reserved for transport/validation failures of this call.
          */
         post: operations["export_assembly_route_api_v1_assembly_export_post"];
@@ -552,7 +553,7 @@ export interface paths {
          *     produces no body is a clean 422 ``tree_export_failed`` envelope (never a
          *     500); the failing ``FeatureError``, if any, rides in the envelope details.
          *     A body that lacks a failed feature, or one waiting for it, is exported with
-         *     ``-partial`` in its filename.
+         *     ``-partial`` in its filename and an ``X-Loft-Incomplete`` header.
          *     Deterministic: the STEP timestamp is pinned exactly as on the shape path.
          */
         post: operations["export_tree_api_v1_export_tree_post"];
@@ -4827,6 +4828,8 @@ export interface components {
             assembly_id: string;
             /** @description Under/over-constrained diagnosis, or null */
             diagnosis?: components["schemas"]["AssemblySolveDiagnosis"] | null;
+            /** @description The parts drawn without some of their features, which failed or wait for one that did. Omitted when every part is whole. */
+            incomplete?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Instance Errors
              * @description Per-instance body-evaluation failures (a bodyless part is DROPPED from the projection, the rest still project) — typed, never a 500
@@ -12306,6 +12309,8 @@ export interface operations {
                 headers: {
                     /** @description attachment; filename="<shape>.<format>" */
                     "Content-Disposition"?: string;
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     /** @description Present only when the file leaves occurrences out because their part produced no body: `OmittedOccurrences` as ASCII-only compact JSON (non-ASCII as \uXXXX escapes), at most 4096 bytes. */
                     "X-Loft-Omitted-Occurrences"?: string;
                     [name: string]: unknown;
@@ -12542,6 +12547,8 @@ export interface operations {
             /** @description The composed drawing artifact bytes (`image/svg+xml`, `application/pdf`, or `image/vnd.dxf` per `format`). `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes. `X-Loft-Artifact-Cache` reports `hit` (served from the content-addressed store) or `miss` (composed fresh). */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12676,6 +12683,8 @@ export interface operations {
             /** @description The profile-only flat pattern as DXF (`image/vnd.dxf`): the cut outline and fold lines at 1:1 in millimetres, on the `VISIBLE` and `BEND` layers, with no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes. */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12813,6 +12822,8 @@ export interface operations {
                 headers: {
                     /** @description attachment; filename="<shape>.<format>" */
                     "Content-Disposition"?: string;
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {

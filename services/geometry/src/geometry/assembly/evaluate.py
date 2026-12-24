@@ -84,6 +84,7 @@ from loft_wire.geometry import (
     Vec3,
 )
 from loft_wire.in_context import InContextStatus
+from loft_wire.incomplete import incomplete_part
 from loft_wire.joints import JointState
 from loft_wire.omitted_occurrences import (
     OmittedOccurrences,
@@ -125,7 +126,6 @@ from geometry.assembly.solver import RigidBodyAssemblySolver
 from geometry.assembly.transform import Pose, as_vector
 from geometry.features import evaluate_tree
 from geometry.features.evaluate import TreeEvaluation, features_have_twist
-from geometry.features.failures import incomplete_part
 from geometry.kernel.faces import SubshapeAmbiguousError, SubshapeUnresolvedError
 from geometry.kernel.types import BodyShape
 

@@ -30,7 +30,6 @@ from loft_wire.features import (
     DraftFeature,
     EdgeSubshapeRef,
     EvaluatedFeatureInput,
-    EvaluateTreeResult,
     ExtrudeFeature,
     FeatureEnvelope,
     FeatureError,
@@ -438,22 +437,6 @@ def pick_was_lost(error: FeatureError) -> bool:
     return error.code in _PICK_NOT_FOUND | {"no_prior_body", "no_target_body"}
 
 
-def incomplete_part(result: EvaluateTreeResult) -> FeatureError | None:
-    """Why the body of *result* is not the whole part, or ``None`` when it is:
-    what an assembly or a drawing of the part must say about it."""
-    failed = next((f for f in result.features if f.status == "error"), None)
-    if failed is None:
-        return None
-    missing = sum(f.status in ("error", "skipped") for f in result.features)
-    count = "1 feature was" if missing == 1 else f"{missing} features were"
-    why = "" if failed.error is None else f" The first problem: {failed.error.message}"
-    return FeatureError(
-        code="part_incomplete",
-        message=f"{count} not built, so the part is not complete.{why}",
-        upstream_feature_id=failed.feature_id,
-    )
-
-
 def explain_failure(
     item: EvaluatedFeatureInput, error: FeatureError, state: EvaluationState
 ) -> FeatureError:
@@ -517,9 +500,11 @@ def note_failure(
 ) -> None:
     """Record that *item* did not build (*result* says why)."""
     error = result.error
-    waiting = result.status == "skipped" and error is not None
-    root = error.upstream_feature_id if waiting and error is not None else None
-    root = item.id if root is None else root
+    # A failure that names an earlier one passes ITS cause on: that is the one to
+    # fix first, however long the chain.
+    cause = None if error is None else error.upstream_feature_id
+    earlier = None if cause is None else state.failures.get(cause)
+    root = item.id if earlier is None else earlier.root
     state.failures[item.id] = FailedFeature(
         root=root,
         type=item.feature.type,

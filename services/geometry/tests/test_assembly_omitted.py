@@ -147,7 +147,7 @@ def test_occurrences_inside_sub_assemblies_and_pattern_copies_are_counted() -> N
     }
     result = evaluate_assembly(EvaluateAssemblyRequest.model_validate(parent))
     bodiless = [row for row in result.instances if row.part_mesh_glb_id is None]
-    data, omitted = export_assembly_reporting(
+    data, omitted, _incomplete = export_assembly_reporting(
         ExportAssemblyRequest.model_validate({**parent, "format": "step"})
     )
     assert omitted is not None

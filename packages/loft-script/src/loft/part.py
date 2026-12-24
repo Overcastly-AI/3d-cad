@@ -72,6 +72,7 @@ from loft import _operations as ops
 from loft import parameters as table
 from loft.datum import LineLike, ReferenceLike, plane_at_angle_feature
 from loft.errors import FeatureFailed, InvalidRequest, NoBody, StaleDocument
+from loft.incomplete import warn_if_incomplete
 from loft.parameters import Numeric, field_numbers
 from loft.pipe import (
     BodiesToCut,
@@ -941,12 +942,21 @@ class Part:
         the refusal from the server's own verdict is also the safer of the two:
         a client-side pre-check is a second opinion that can disagree with the
         thing it is standing in for.
+
+        Warns (:class:`~loft.incomplete.IncompletePartWarning`) when some features
+        failed, so the file is not the whole part; :meth:`evaluate` says which.
         """
-        return self.session.transport.call_bytes(
+        return self._export(format, f"The {format} export")
+
+    def _export(self, format: ExportFormat, target: str) -> bytes:
+        exported = self.session.transport.call_file(
             ops.POST_PARTS_PART_ID_EXPORT,
             path_params={"part_id": self.id},
             query={"format": format},
         )
+        # The script's own line: its export call, past this and the public method.
+        warn_if_incomplete(exported, target, stacklevel=4)
+        return exported.content
 
     def export(
         self,
@@ -967,7 +977,7 @@ class Part:
                 f"cannot infer an export format from {target.suffix!r}; pass "
                 f"format= explicitly (one of {sorted(set(EXPORT_SUFFIXES.values()))})"
             )
-        target.write_bytes(self.export_bytes(resolved))
+        target.write_bytes(self._export(resolved, target.name))
         return target
 
     # -- named versions ------------------------------------------------------

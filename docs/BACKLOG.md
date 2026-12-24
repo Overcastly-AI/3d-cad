@@ -1018,3 +1018,7 @@ One line each. The founder triages weekly; most are closed without work.
 - SKETCH-LARGE-SOLVE: a 600-line fully dimensioned sketch takes about 86 s to rebuild on a busy machine, nearly all of it the solve; the gateway gives up at 90 s.
 - DRAW-VIEW-HOME: a hand-placed view stopped by a smaller sheet's border does not return to its exact place on the larger sheet; notes and dimension texts do.
 - DRAW-FIT-UNASKED: the drawing page asks for Fit offers on every version of a sheet with an issue; on a large assembly, ask only when Fit is opened.
+- SHELL-SEALED-BYTES: a Shell with no opened face is not byte-reproducible on some bodies: the same sound tree, built twice, differs in the last digits of volume and in the mesh and STEP bytes (seeds 100 and 111 of `test_failed_feature_dependents.py`; older than RESEARCH §38).
+- After a failed body feature in a part of several bodies, a cut of "all" bodies leaves the active body in doubt, so later joins, cuts and shells wait until a feature picks its body.
+- Cut-list and materials CSV files carry no `X-Loft-Incomplete`: the body measurement they come from does not report failed features.
+- A drawing of an assembly prints a line for parts that lack features, but not for components left out because they have no body; only the sheet check in the app says that.

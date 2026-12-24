@@ -55,11 +55,13 @@ from loft_wire.drawings import (
     artifact_filename,
 )
 from loft_wire.features import EvaluatedFeatureInput, EvaluateTreeRequest
+from loft_wire.incomplete import with_incomplete_header
 from py_kit.errors import NotFoundError, ValidationApiError
 
 from gateway.affinity import forward_geometry
 from gateway.assembly_patterns import resolved_counts
 from gateway.auth import CurrentUser
+from gateway.disposition import relayed_incomplete
 from gateway.drawing_house import HouseInputs, has_house_view, house_inputs
 from gateway.parts import forward_documents
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
@@ -850,7 +852,7 @@ _EXPORT_RESPONSES: dict[int | str, dict[str, Any]] = {
 @router.post(
     "/{drawing_id}/export",
     response_class=Response,
-    responses=_EXPORT_RESPONSES,
+    responses=with_incomplete_header(_EXPORT_RESPONSES),
     dependencies=[COMPUTE_RATE_LIMIT],
 )
 async def export_drawing(
@@ -907,7 +909,10 @@ async def export_drawing(
     # would otherwise download under one name (review CR-6). Same slug function
     # (`artifact_filename`) either way, so a single-sheet export is unchanged.
     filename = artifact_filename(plan.download_title, format)
-    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    headers = {
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        **relayed_incomplete(composed),
+    }
     media_type = composed.headers.get("content-type", ARTIFACT_MEDIA_TYPES[format])
     return Response(content=composed.content, media_type=media_type, headers=headers)
 

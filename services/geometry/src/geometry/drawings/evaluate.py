@@ -49,6 +49,7 @@ from loft_wire.features import (
     FeatureError,
     GeomRef,
 )
+from loft_wire.incomplete import incomplete_part
 from loft_wire.materials import (
     MATERIALS_BY_KEY,
     MaterialAssignment,
@@ -85,7 +86,6 @@ from geometry.drawings.section import (
 )
 from geometry.drawings.section_line import line_section
 from geometry.features import TreeEvaluation, evaluate_tree
-from geometry.features.failures import incomplete_part
 from geometry.kernel.datum import DATUM_PLANES
 from geometry.kernel.types import BodyShape
 

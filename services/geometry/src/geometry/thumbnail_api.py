@@ -143,12 +143,12 @@ async def assembly_thumbnail(
             {**request.model_dump(), "format": "glb"}
         )
         try:
-            glb, omitted = export_assembly_reporting(export)
+            glb, omitted, incomplete = export_assembly_reporting(export)
         except AssemblyExportError as exc:
             raise _failed(f"The assembly does not build: {exc}") from exc
         except (MeshExportNotManifoldError, MeshExportTooDenseError) as exc:
             raise _empty(f"The assembly is too large to draw: {exc}") from exc
-        if omitted is not None:
+        if omitted is not None or incomplete is not None:
             raise _failed("A component of the assembly does not rebuild.")
         return render_glb(glb)
 

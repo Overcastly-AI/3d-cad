@@ -5476,6 +5476,17 @@
             ],
             "description": "Under/over-constrained diagnosis, or null"
           },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmittedOccurrences"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parts drawn without some of their features, which failed or wait for one that did. Omitted when every part is whole."
+          },
           "instance_errors": {
             "description": "Per-instance body-evaluation failures (a bodyless part is DROPPED from the projection, the rest still project) \u2014 typed, never a 500",
             "items": {
@@ -17304,7 +17315,7 @@
     },
     "/api/v1/assembly/export": {
       "post": {
-        "description": "Evaluate an assembly and export it as ONE multi-instance CAD download.\n\nStateless (CLAUDE.md): documents sends the assembly graph (the SAME\n``EvaluateAssemblyRequest`` fields the evaluate route takes, plus the export\n``format``), geometry solves it through the identical pipeline\n(``solve_assembly`` \u2014 each unique part evaluated once, the mate graph solved\nto per-instance world placements), and composes every instance that produced\na body into a single file. STEP writes **AP214 product structure**: each\ninstance is a named PRODUCT at its solved placement, so a re-import recovers\neach part traceable to its instance; STL bakes the placements into one\nfaceted compound. Deterministic (RESEARCH \u00a79): the STEP timestamp is pinned\nand the per-occurrence ids canonicalised, so identical requests produce\nbyte-identical files.\n\nAn assembly where NO instance produced a body is a clean 422\n``assembly_export_no_body`` envelope (never a zero-solid file or a 500,\nmirroring ``/export/tree``'s no-body posture, \u00a74.3); a bad part/mate/solve is\nabsorbed by the solve into a best-fit placement, not a failure. An assembly\nwhere SOME occurrences produced no body is still a 200, and the file is\nshort, so ``X-Loft-Omitted-Occurrences`` names them by part with their\ncounts (ASM-FAILED-PART-API); a file holding every occurrence sends no such\nheader. The py-kit\nerror envelope stays reserved for transport/validation failures of this call.",
+        "description": "Evaluate an assembly and export it as ONE multi-instance CAD download.\n\nStateless (CLAUDE.md): documents sends the assembly graph (the SAME\n``EvaluateAssemblyRequest`` fields the evaluate route takes, plus the export\n``format``), geometry solves it through the identical pipeline\n(``solve_assembly`` \u2014 each unique part evaluated once, the mate graph solved\nto per-instance world placements), and composes every instance that produced\na body into a single file. STEP writes **AP214 product structure**: each\ninstance is a named PRODUCT at its solved placement, so a re-import recovers\neach part traceable to its instance; STL bakes the placements into one\nfaceted compound. Deterministic (RESEARCH \u00a79): the STEP timestamp is pinned\nand the per-occurrence ids canonicalised, so identical requests produce\nbyte-identical files.\n\nAn assembly where NO instance produced a body is a clean 422\n``assembly_export_no_body`` envelope (never a zero-solid file or a 500,\nmirroring ``/export/tree``'s no-body posture, \u00a74.3); a bad part/mate/solve is\nabsorbed by the solve into a best-fit placement, not a failure. An assembly\nwhere SOME occurrences produced no body is still a 200, and the file is\nshort, so ``X-Loft-Omitted-Occurrences`` names them by part with their\ncounts (ASM-FAILED-PART-API); a file holding every occurrence sends no such\nheader. ``X-Loft-Incomplete`` names the parts whose body lacks features that\nfailed. Either way the filename ends in ``-partial``. The py-kit\nerror envelope stays reserved for transport/validation failures of this call.",
         "operationId": "export_assembly_route_api_v1_assembly_export_post",
         "requestBody": {
           "content": {
@@ -17348,6 +17359,12 @@
             "headers": {
               "Content-Disposition": {
                 "description": "attachment; filename=\"<shape>.<format>\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
                 "schema": {
                   "type": "string"
                 }
@@ -17669,7 +17686,15 @@
                 }
               }
             },
-            "description": "The composed drawing artifact bytes (`image/svg+xml`, `application/pdf`, or `image/vnd.dxf` per `format`). `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes. `X-Loft-Artifact-Cache` reports `hit` (served from the content-addressed store) or `miss` (composed fresh)."
+            "description": "The composed drawing artifact bytes (`image/svg+xml`, `application/pdf`, or `image/vnd.dxf` per `format`). `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes. `X-Loft-Artifact-Cache` reports `hit` (served from the content-addressed store) or `miss` (composed fresh).",
+            "headers": {
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -17838,7 +17863,15 @@
                 }
               }
             },
-            "description": "The profile-only flat pattern as DXF (`image/vnd.dxf`): the cut outline and fold lines at 1:1 in millimetres, on the `VISIBLE` and `BEND` layers, with no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes."
+            "description": "The profile-only flat pattern as DXF (`image/vnd.dxf`): the cut outline and fold lines at 1:1 in millimetres, on the `VISIBLE` and `BEND` layers, with no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes.",
+            "headers": {
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "description": "The part has no flat pattern to cut \u2014 a `flat_pattern_not_sheet_metal` / `flat_pattern_failed` / `flat_pattern_empty` envelope. NEVER an empty DXF: a shop cannot tell an empty file from a broken export."
@@ -18006,7 +18039,7 @@
     },
     "/api/v1/export/tree": {
       "post": {
-        "description": "Evaluate a feature tree and export its LAST-GOOD body as a CAD file.\n\nReuses the evaluate-tree machinery verbatim (``evaluate_tree`` \u2014 the same\nordered dispatch + strict-prefix rule as ``POST /api/v1/evaluate``, no\nduplicated logic), then exports the resulting kernel body through the\nSAME format dispatch parametric shapes use (``export_solid``). A tree that\nproduces no body is a clean 422 ``tree_export_failed`` envelope (never a\n500); the failing ``FeatureError``, if any, rides in the envelope details.\nA body that lacks a failed feature, or one waiting for it, is exported with\n``-partial`` in its filename.\nDeterministic: the STEP timestamp is pinned exactly as on the shape path.",
+        "description": "Evaluate a feature tree and export its LAST-GOOD body as a CAD file.\n\nReuses the evaluate-tree machinery verbatim (``evaluate_tree`` \u2014 the same\nordered dispatch + strict-prefix rule as ``POST /api/v1/evaluate``, no\nduplicated logic), then exports the resulting kernel body through the\nSAME format dispatch parametric shapes use (``export_solid``). A tree that\nproduces no body is a clean 422 ``tree_export_failed`` envelope (never a\n500); the failing ``FeatureError``, if any, rides in the envelope details.\nA body that lacks a failed feature, or one waiting for it, is exported with\n``-partial`` in its filename and an ``X-Loft-Incomplete`` header.\nDeterministic: the STEP timestamp is pinned exactly as on the shape path.",
         "operationId": "export_tree_api_v1_export_tree_post",
         "requestBody": {
           "content": {
@@ -18050,6 +18083,12 @@
             "headers": {
               "Content-Disposition": {
                 "description": "attachment; filename=\"<shape>.<format>\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
                 "schema": {
                   "type": "string"
                 }

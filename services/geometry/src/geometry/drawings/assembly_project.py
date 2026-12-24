@@ -48,6 +48,8 @@ from loft_wire.drawings import (
     EvaluateDrawingViewsResult,
 )
 from loft_wire.features import FeatureError
+from loft_wire.incomplete import PART_INCOMPLETE
+from loft_wire.omitted_occurrences import OmittedOccurrences
 
 from geometry.assembly.evaluate import PlacedInstance, solve_assembly
 from geometry.assembly.transform import Pose
@@ -203,6 +205,25 @@ def evaluate_assembly_drawing_views(
         instance_errors=instance_errors,
         mate_errors=solved.mate_errors,
         assembly_error=None,
+        incomplete=solved.incomplete(),
+    )
+
+
+#: Part names the sheet's one line lists before "and n more" (it must fit A4).
+_NAMED_PARTS = 2
+
+
+def _assembly_incomplete(parts: OmittedOccurrences | None) -> FeatureError | None:
+    """The one line an assembly's sheet prints about its incomplete parts."""
+    if parts is None:
+        return None
+    names = [part.name[:40] for part in parts.parts[:_NAMED_PARTS]]
+    more = len(parts.parts) - len(names)
+    listed = " and ".join(names) if more == 0 else f"{', '.join(names)} and {more} more"
+    return FeatureError(
+        code=PART_INCOMPLETE,
+        message=f"Features of {listed} were not built, so the assembly is not "
+        "complete.",
     )
 
 
@@ -254,4 +275,5 @@ def compose_drawing_evaluation(
         views=assembly_result.views,
         dimensions=[],
         part_error=assembly_result.assembly_error,
+        part_incomplete=_assembly_incomplete(assembly_result.incomplete),
     )

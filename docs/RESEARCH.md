@@ -5084,8 +5084,8 @@ input in place (§14), so the evaluator does not carry on from the state it
 failed in: it goes back to the last ladder rung (§15), or to the start, and
 replays without the failed feature. That costs at most one rung spacing of
 features per failure. A tree with a failure is then an ordinary cached prefix,
-keyed as before, unless the failure may not repeat (a time limit, or an
-unexpected exception): then nothing from there on is cached. A tree with no
+keyed as before, unless the failure may not repeat (any time limit, a dead child
+process, or an unexpected exception): then nothing from there on is cached. A tree with no
 failure runs exactly the calls it ran before.
 
 **What depends on a failed feature** (or on one that is waiting):
@@ -5100,12 +5100,16 @@ failure runs exactly the calls it ran before.
    `durable` and `adjacent` tiers are best guesses, and the failed feature is
    just what could make them guess wrong. A projected sketch edge that is lost
    counts too: the sketch waits rather than keep its old coordinates.
-4. *It works on "the body", and the failed one would have decided which body
-   that is*: a New Body, import or first body that failed, a Combine, or in a
-   part of several bodies a feature that would have changed the active one.
-   Later features that join, cut or fillet "the active body" wait until one
-   starts a body or names its own. A pick from before history names waits too:
-   nothing says its body is not the missing one.
+4. *It would work on another body than in the sound part.* From the first
+   failure on, the evaluator also follows the bodies the part would have had
+   (`features/intact.py`): those failed features would have started, those a
+   failed Combine would have used up, and which one would be active. A feature
+   that joins, cuts or shells "the active body" waits while that body is not,
+   for certain, the active one. A pick on a body that should have been combined
+   away waits too: its face may be a face of the combined body, seen from the
+   other side. So does a pick from before history names while bodies are missing.
+   When in doubt it waits: a needless wait is a nuisance, a wrong body is wrong
+   geometry.
 5. *It finds its geometry by searching the body*: a pattern or mirror of the
    whole body, or an edge rule ("all edges", "parallel to Z", between features).
    Without the failed feature the search lands somewhere else: a rule would
@@ -5138,7 +5142,10 @@ feature used to look complete; its result now carries `part_incomplete`, which
 the sheet check shows. An assembly says so on the instance (`incomplete`) and,
 folded by part, on its result, which a drawing of the assembly reads. A tree
 whose first body failed may now have a body to export, so the server itself
-puts `-partial` in the filename, for scripts and direct downloads too.
+puts `-partial` in the filename, for scripts and direct downloads too. Every
+export route also sends `X-Loft-Incomplete` naming the parts, which `loft-script`
+turns into a warning, and a drawing prints one line in the margin above its
+border. The drawing store keeps bytes only, so such a drawing is not stored.
 
 **Through All, Shell and Draft build** on the body as it is, as in SolidWorks:
 they do not select anything by searching. The naming backfill (§14) still stops
@@ -5147,6 +5154,7 @@ at the first failure: a name read off an incomplete body is not evidence.
 **Proof.** `tests/test_failed_feature_dependents.py` breaks one feature at a
 time in the goldens and in random trees. Every later feature must build
 exactly as with the broken one suppressed, or name it as the cause. It must
-change the same body as in the unbroken tree, and every pick that still
+change the same body as in the unbroken tree, and leave it at the same volume
+where nothing unbuilt had worked on it. Every pick that still
 resolves must land on the same face or edge as there, judged by history name (a
 broken draft moves a face without making it another one).

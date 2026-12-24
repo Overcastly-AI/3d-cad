@@ -525,6 +525,20 @@ def _place_notes(annotations: Sequence[Annotation]) -> list[ComposedNote]:
     ]
 
 
+def _incomplete_note(evaluation: EvaluateDrawingViewsResult) -> list[ComposedNote]:
+    """The line a drawing of an incomplete part prints (RESEARCH §38), in the
+    margin above the border, where nothing else is ever placed."""
+    error = evaluation.part_incomplete
+    if error is None:
+        return []
+    said = error.message.partition(" The first problem:")[0]
+    return [
+        ComposedNote(
+            x=SHEET_MARGIN_MM, y=SHEET_MARGIN_MM - 3.0, text=f"NOT COMPLETE: {said}"
+        )
+    ]
+
+
 def place_sheet(
     evaluation: EvaluateDrawingViewsResult,
     dimensions: Sequence[DrawingDimensionInput],
@@ -891,7 +905,7 @@ def place_sheet(
         views=composed_views,
         title_block=short_block,
         bend_table=bend_table_block,
-        notes=notes,
+        notes=[*notes, *_incomplete_note(evaluation)],
         layout_issues=issues,
         thread_schedule=schedule,
         materials_table=table,

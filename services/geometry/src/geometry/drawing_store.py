@@ -49,6 +49,12 @@ from loft_wire.drawings import ComposeDrawingRequest
 DRAWING_ARTIFACT_STORE_CAPACITY = 64
 
 
+#: Part of every address. Raise it when the same request must compose to another
+#: file: a store outlives a release. 2: a part with a failed feature draws the
+#: features that still build, and says it is not complete (RESEARCH §38).
+_FORMAT = b"drawing-artifact/2\n"
+
+
 def drawing_artifact_key(request: ComposeDrawingRequest) -> str:
     """The content address of a composed drawing artifact (``sha256:<hex>``).
 
@@ -62,7 +68,7 @@ def drawing_artifact_key(request: ComposeDrawingRequest) -> str:
     is byte-stable in-process and across an interpreter restart — the same posture
     that makes compose itself byte-deterministic (RESEARCH §9).
     """
-    payload = request.model_dump_json().encode("utf-8")
+    payload = _FORMAT + request.model_dump_json().encode("utf-8")
     return f"sha256:{hashlib.sha256(payload).hexdigest()}"
 
 

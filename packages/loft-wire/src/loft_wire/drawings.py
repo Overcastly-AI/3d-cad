@@ -120,6 +120,7 @@ from loft_wire.features import (
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
 from loft_wire.names import DRAWING_NAME_MAX_LENGTH as DRAWING_NAME_MAX_LENGTH
 from loft_wire.names import DrawingName as DrawingName
+from loft_wire.omitted_occurrences import OmittedOccurrences
 from loft_wire.signatures import WritesReferences
 
 # --- Per-request work bounds (engineering audit 2026-07-24 G2) -------------------
@@ -1948,4 +1949,10 @@ class EvaluateAssemblyDrawingViewsResult(BaseModel):
         default=None,
         description="Set when NO instance produced a body (nothing to project); "
         "`views` is then empty (the assembly analogue of the part `part_error`)",
+    )
+    incomplete: OmittedOccurrences | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="The parts drawn without some of their features, which failed or "
+        "wait for one that did. Omitted when every part is whole.",
     )
