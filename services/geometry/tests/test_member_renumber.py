@@ -116,10 +116,10 @@ def derived(name: str) -> dict[str, Any]:
             ),
             "bounding_box": props["bounding_box"],
         },
-        # One cylindrical face, bounded by two circles and its seam.
+        # One cylindrical face, bounded by two circles.
         "topology": {
             "faces": topology["faces"] + 1,
-            "edges": topology["edges"] + 3,
+            "edges": topology["edges"] + 2,
             "shells": topology["shells"],
         },
     }

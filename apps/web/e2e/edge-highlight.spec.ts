@@ -248,9 +248,11 @@ test.describe("SEL-8 — the hovered edge is drawn, not just recorded", () => {
     await openCouplingWithFilletArmed(page);
     const viewport = page.getByTestId("viewport");
 
+    // Two rims for each of the coupling's seven round walls; their seams are no
+    // edges (SEAM-EDGES; they made this 21).
     // The fixture, asserted — if this count moves, the part changed and every
     // number below stops being comparable with the audit's.
-    await expect(page.locator('[data-testid^="edge-pick-"]')).toHaveCount(21);
+    await expect(page.locator('[data-testid^="edge-pick-"]')).toHaveCount(14);
 
     // R-8's own probe: sweep straight down across the hub/flange junction and
     // record which edge each point addresses.

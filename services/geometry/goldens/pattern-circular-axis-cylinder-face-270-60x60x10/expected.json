@@ -9,7 +9,8 @@
     "centroid: x = (36000*30 + 1000 pi*30 - 90 pi*(30 + 12 + 30))/V = (1080000 + 23520 pi)/V = 30.132905019259972; y = (1080000 + 30000 pi - 90 pi*(48 + 30 + 12))/V = 30.0; z = (180000 + 15000 pi - 270 pi*5)/V = 5.820401353456596.",
     "bounding_box = [0,0,0]..[60,60,20].",
     "topology: 11 faces = 6 plate + boss wall + boss top + 3 hole walls; 24 edges = 12 plate + boss (top circle, bottom circle, seam) + 3 x 3 for the holes; 1 shell.",
-    "mesh (the boltcircle rule; r10 at 126 segments sags 0.003 mm, under the 0.1 deflection): boss wall 254 / 252, boss top 126 / 124; plate top 4 + 4*126 = 508 nodes with 4 inner loops -> 514 triangles; plate bottom 4 + 3*126 = 382 with 3 holes -> 386; three hole walls 762 / 756; sides 16 / 8. Totals 2048 vertices, 2040 triangles."
+    "mesh (the boltcircle rule; r10 at 126 segments sags 0.003 mm, under the 0.1 deflection): boss wall 254 / 252, boss top 126 / 124; plate top 4 + 4*126 = 508 nodes with 4 inner loops -> 514 triangles; plate bottom 4 + 3*126 = 382 with 3 holes -> 386; three hole walls 762 / 756; sides 16 / 8. Totals 2048 vertices, 2040 triangles.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 24 edges less 4 seams, the line where a closed face meets itself (4 on cylinders) = 20. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-8,
   "tolerance_rationale": "CURVED + ROTATED-CUT tier, reused verbatim from pattern-cut-6hole-boltcircle-60x60x10. Measured 2026-12-17: volume 1.5e-11, surface_area 0.0, centroid.x 2.5e-14, centroid.z 2e-15, bounds exactly 0. Topology and mesh counts are exact-match.",
@@ -22,6 +23,6 @@
       "max": { "x": 60.0, "y": 60.0, "z": 20.0 }
     }
   },
-  "topology": { "faces": 11, "edges": 24, "shells": 1 },
+  "topology": { "faces": 11, "edges": 20, "shells": 1 },
   "mesh": { "vertices": 2048, "triangles": 2040 }
 }

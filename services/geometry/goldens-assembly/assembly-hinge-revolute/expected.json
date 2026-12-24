@@ -13,7 +13,8 @@
     "combined volume = 2 x 8429.203673205104 = 16858.407346410208 mm^3; surface_area = 2 x 3614.159265358979 = 7228.318530717958 mm^2 (sums; no boolean).",
     "combined centroid: A (20, 12.5, 5); B = R (20, 12.5, 5) + t = (-12.5 + 24.5, 20 + 0.5, 15) = (12, 20.5, 15). Equal volumes, so the mean is (16, 16.5, 10).",
     "combined bounding_box: A [0,0,0]..[40,25,10]; B's local box x 0..40, y 0..25, z 0..10 maps to world x = -y + 24.5 in [-0.5, 24.5], y = x + 0.5 in [0.5, 40.5], z in [10, 20] (a quarter turn, so the corner union is exact). Union [-0.5, 0, 0]..[40, 40.5, 20].",
-    "combined topology 16 / 36 / 2 (summed); distinct_mesh_count 1 (one part_key shared by both instances)."
+    "combined topology 16 / 36 / 2 (summed); distinct_mesh_count 1 (one part_key shared by both instances).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 36 edges over every component, less 4 seams, the line where a closed face meets itself = 32. The model and its faces are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance: a driven joint on a grounded parent is placed by the closed-form snap (no iteration), so the solved pose is the analytic one to float64 round-off. Measured first (2026-10-09, build123d 0.11.1 / OCCT 7.9, numpy BLAS pinned to 1 thread): B position within 3.6e-15 mm of (24.5, 0.5, 10), rotation matrix within 4.5e-16, the far-edge probe within 5.4e-15 mm, combined volume within 1.9e-12 mm^3 (summation order of the two part volumes). 1e-9 is ~500x the worst observation and 1000x tighter than the numeric goldens' 1e-6. Loosening it requires a reviewed justification here and in docs/GEOMETRY-QA.md.",
@@ -66,5 +67,5 @@
       "max": { "x": 40.0, "y": 40.5, "z": 20.0 }
     }
   },
-  "topology": { "faces": 16, "edges": 36, "shells": 2 }
+  "topology": { "faces": 16, "edges": 32, "shells": 2 }
 }

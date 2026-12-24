@@ -13,7 +13,8 @@
     "",
     "topology from the script's B-rep (faces, edges and one shell a solid); the kernel's build of model.json meets every count exactly. MESH counts are recorded, not derived (the piers' cylinders tessellate by the linear deflection).",
     "",
-    "Interference none (test_stair_b1.test_nothing_interferes probes every pair whose boxes overlap, exactly): each stringer stands plumb on the rim's face at Y 144 and level under the last board at Z 29 (test_the_stair_meets_the_deck_face_to_face), each tread on its stringer seats, each riser board on its riser cuts, the handrail on its posts' inside faces at X 78."
+    "Interference none (test_stair_b1.test_nothing_interferes probes every pair whose boxes overlap, exactly): each stringer stands plumb on the rim's face at Y 144 and level under the last board at Z 29 (test_the_stair_meets_the_deck_face_to_face), each tread on its stringer seats, each riser board on its riser cuts, the handrail on its posts' inside faces at X 78.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 768 edges less 3 seams, the line where a closed face meets itself (3 on cylinders) = 765. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-5,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill). The bounds are ABSOLUTE and the part is ~1.24e9 mm^3 summed over 61 bodies: the kernel differs from the script by -1.19e-6 mm^3 on the volume (the summation's ULPs, as plugin-deck-v1.2-b1-footings-16ft's), 3.0e-8 mm^2 on the area, <= 1.4e-12 mm on the centroid and centre of mass and 2.3e-10 g on the mass. 1e-5 is 8x the volume's and the deck goldens' bound; a tread board missed takes 3.2e6 mm^3 and a notch 0.01 in off ~1e3, so either fails by eight orders.",
@@ -48,7 +49,7 @@
   },
   "topology": {
     "faces": 378,
-    "edges": 768,
+    "edges": 765,
     "shells": 61
   },
   "mesh": {

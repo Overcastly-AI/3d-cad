@@ -334,7 +334,7 @@ def _concentric_same_station(candidate: EdgeSignature, target: EdgeSignature) ->
     return True
 
 
-def _translated_circle(
+def translated_circle(
     candidate: EdgeSignature, candidate_edge: Edge, target: EdgeSignature
 ) -> bool:
     """Tier-3 match for a CIRCULAR edge: the same circle, MOVED along its own axis.
@@ -399,7 +399,7 @@ def _translated_circle(
     return True
 
 
-def _durable_match(candidate: EdgeSignature, target: EdgeSignature) -> bool:
+def durable_match(candidate: EdgeSignature, target: EdgeSignature) -> bool:
     """The tier-2 predicate for *target*'s curve kind (see the module docstring)."""
     if candidate.curve != target.curve:
         return False
@@ -511,7 +511,7 @@ def _durable_resolve(
         [
             record
             for record in enumerate_edges(body)
-            if _durable_match(record.signature, target)
+            if durable_match(record.signature, target)
         ],
         target,
         naming,
@@ -561,7 +561,7 @@ def _translated_resolve(
             for record in enumerate_edges(body)
             if record.signature.curve == "circle"
             and any(edge_signatures_match(record.signature, sig) for sig in drawn)
-            and _translated_circle(record.signature, record.edge, target)
+            and translated_circle(record.signature, record.edge, target)
         ],
         target,
         naming,

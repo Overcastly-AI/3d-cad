@@ -13,7 +13,8 @@
     "",
     "topology: b2-walls-door-window's + 1 face (the bore's cylinder) + 3 edges (its two circles and seam), shells unchanged = 385, 771, 64.",
     "",
-    "MESH counts are the kernel's, recorded: the bore is tessellated at linear_deflection 0.1."
+    "MESH counts are the kernel's, recorded: the bore is tessellated at linear_deflection 0.1.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 771 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 770. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "Measured first, then set, as b2-walls-door-window: absolute bounds on a ~4.7e8 mm^3 part whose separate bodies sum with round-off near the ULP. Measured 2026-10-17: 1.2e-7 mm^3 on the volume, 0 on the area, <= 1.6e-12 mm on the centroid and <= 1.9e-12 mm on the centre of mass, 1.2e-10 g on the mass. 1e-6 is 8x the worst; the bore itself is 45 046 mm^3, so a hole in the wrong body or missing fails the mass of the body by orders of magnitude.",
@@ -48,7 +49,7 @@
   },
   "topology": {
     "faces": 385,
-    "edges": 771,
+    "edges": 770,
     "shells": 64
   },
   "mesh": {

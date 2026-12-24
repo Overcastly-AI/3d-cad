@@ -12,7 +12,8 @@
     "combined volume = 2 (24000 - 250 pi) + 500 pi = 48000 mm^3 exactly; surface_area = 2 (7000 + 50 pi) + 250 pi = 14000 + 350 pi = 15099.557428756427 mm^2.",
     "combined centroid: A (40, 15, 5); pin (40, 15, 10); B = R (40, 15, 5) + t = (40, 15, 15). Volume-weighted z = (V_b 5 + V_p 10 + V_b 15) / (2 V_b + V_p) = 10 (the bracket terms average to 10), so (40, 15, 10).",
     "combined bounding_box: A [0,0,0]..[80,30,10]; pin [35,10,0]..[45,20,20]; B's local box x 0..80, y 0..30, z 0..10 maps to world x = -y + 55 in [25, 55], y = x - 25 in [-25, 55], z in [10, 20] (a quarter turn, so the corner union is exact). Union [0, -25, 0]..[80, 55, 20].",
-    "combined topology 7 + 3 + 7 / 15 + 3 + 15 / 1 + 1 + 1 = 17 / 33 / 3; distinct_mesh_count 2 (the two brackets share one part_key)."
+    "combined topology 7 + 3 + 7 / 15 + 3 + 15 / 1 + 1 + 1 = 17 / 33 / 3; distinct_mesh_count 2 (the two brackets share one part_key).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 33 edges over every component, less 3 seams, the line where a closed face meets itself = 30. The model and its faces are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CLOSED-FORM tolerance, the assembly-hinge-revolute posture: both joints are driven on a grounded tree (A -> pin -> B), so the closed-form snap places every part with no iteration and the solved poses are the analytic ones to float64 round-off. Measured first (2026-10-10, build123d 0.11.1 / OCCT 7.9, numpy BLAS pinned to 1 thread): B position within 7.2e-15 mm of (55, -25, 10), J2's rot_deg within 1.5e-14 of 90, combined volume within 1.5e-11 mm^3 of 48000 and surface area within 3.7e-12 mm^2 of 14000 + 350 pi (summation of the three parts), centroid within 7.2e-15 mm. 1e-9 is far above every observation. Loosening it requires a reviewed justification here.",
@@ -90,5 +91,5 @@
       "max": { "x": 80.0, "y": 55.0, "z": 20.0 }
     }
   },
-  "topology": { "faces": 17, "edges": 33, "shells": 3 }
+  "topology": { "faces": 17, "edges": 30, "shells": 3 }
 }

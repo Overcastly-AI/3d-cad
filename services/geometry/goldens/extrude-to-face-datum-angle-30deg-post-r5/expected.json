@@ -8,7 +8,8 @@
     "centroid: x = 0. y = (t * integral y^2 dA) / V = t * (pi 5^4 / 4) / (500 pi) = 0.3125 t = 0.18042195912175804. z = (integral h^2 / 2 dA) / V = (400 * 25 pi + t^2 pi 5^4 / 4) / (2 * 500 pi) = 10 + 0.15625 t^2 = 10 + 0.15625 / 3 = 10.052083333333334",
     "bounding_box: x, y in [-5, 5]; z from 0 to 20 + 5 t = 22.886751345948127",
     "topology: bottom disc, wall, elliptical top = 3 faces; edges: the bottom circle, the top ellipse and the wall's seam = 3; 1 shell.",
-    "mesh: MEASURED (linear deflection 0.1 on the wall and the ellipse): 590 vertices / 584 triangles, identical on every rebuild (determinism gates)."
+    "mesh: MEASURED (linear deflection 0.1 on the wall and the ellipse): 590 vertices / 584 triangles, identical on every rebuild (determinism gates).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 3 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 2. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill), 2026-12-17, build123d 0.11.1 / OCCT 7.9: volume -4.4e-9 mm^3, area -6.8e-8 mm^2, centroid <= 2.8e-11 mm, AABB exactly 0. The error is GProp's integration of the cylinder wall trimmed by the ellipse, not the trim: an independent build123d Cylinder split by the same plane is off by the same -6.79e-8 mm^2 in area (and -2.8e-7 mm^3 in volume). 1e-6 is ~15x the worst observed, as for the other trimmed-quadric goldens.",
@@ -23,6 +24,6 @@
       "max": { "x": 5.0, "y": 5.0, "z": 22.886751345948127 }
     }
   },
-  "topology": { "faces": 3, "edges": 3, "shells": 1 },
+  "topology": { "faces": 3, "edges": 2, "shells": 1 },
   "mesh": { "vertices": 590, "triangles": 584 }
 }

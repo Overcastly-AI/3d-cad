@@ -12,7 +12,8 @@
     "bounding_box: [0,0,0]..[120,80,35], the box itself.",
     "topology: 43 faces = shell 10 (outer bottom, 4 outer sides, rim, 4 inner walls) + the floor in 5 pieces + 4 ribs * 3 (2 sides, top; the ends are in the walls) + 4 bosses * 2 (wall, top) + 8 root fillets. 108 edges = outer box 12 + rim inner loop 4 + inner vertical corners 4 + floor x wall 12 (each long wall's foot in 5 pieces between the roots, each short wall's in 1) + ribs 4 * 8 (2 long top edges, 2 top x wall, 4 side x wall verticals from z 2.5) + fillets 8 * 4 (floor tangent line, rib tangent line, 2 end arcs on the walls) + bosses 4 * 3 (foot circle, top circle, seam). 1 shell. The harness's counts are the same.",
     "Re-resolve after an edit (tests/test_edge_rules.py): a fifth rib at x = 60 in the same sketch makes the SAME stored rule take 10 roots, volume 45072 + 5 * 1094.4 + 1519 pi + 760 A = 55356.85358975738.",
-    "mesh counts are the harness's at linear 0.1 mm (asserted exactly; deterministic within a kernel version). GLB byte size is deliberately not pinned."
+    "mesh counts are the harness's at linear 0.1 mm (asserted exactly; deterministic within a kernel version). GLB byte size is deliberately not pinned.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 108 edges less 4 seams, the line where a closed face meets itself (4 on cylinders) = 104. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Planes, right cylinders and straight quarter-cylinder rounds, measured then set: volume 0, area 1.4e-11 mm^2, centroid 6e-14 mm, AABB exact. 1e-9 is the fillet goldens' bound (fillet-top-edge-40x25x10-r5, fillet-tangent-chain-one-pick-rounded-box-40x25x10-r5-r1), ~70x the worst observed. Loosening it requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -25,6 +26,6 @@
       "max": { "x": 120.0, "y": 80.0, "z": 35.0 }
     }
   },
-  "topology": { "faces": 43, "edges": 108, "shells": 1 },
+  "topology": { "faces": 43, "edges": 104, "shells": 1 },
   "mesh": { "vertices": 3208, "triangles": 3132 }
 }

@@ -19,6 +19,7 @@ from geometry.features import evaluate_tree, tree_no_body_error
 from geometry.features.rib import grow_rib
 from geometry.kernel.healing import shape_volume
 from geometry.kernel.overlay import edge_polyline
+from geometry.kernel.seams import seam_map
 from geometry.kernel.tessellate import ANGULAR_DEFLECTION
 
 
@@ -80,6 +81,11 @@ def _drawn(solids: list[Solid], deflection: float) -> RibPreviewResult:
         for triangle in triangles:
             for corner in triangle:
                 result.triangles.extend(tuple(points[corner]))
-        result.edges.extend(edge_polyline(edge, deflection) for edge in own.edges())
+        seams = seam_map(own)
+        result.edges.extend(
+            edge_polyline(edge, deflection)
+            for edge in own.edges()
+            if not seams.Contains(edge.wrapped)
+        )
         result.volume_mm3 += shape_volume(own)
     return result

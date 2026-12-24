@@ -60,6 +60,7 @@ from geometry.kernel.naming import (
     face_neighbours,
 )
 from geometry.kernel.provenance import explore_faces, surface_key
+from geometry.kernel.seams import seam_map
 from geometry.kernel.types import BodyShape
 from geometry.mesh_store import store_mesh_glb
 
@@ -210,7 +211,11 @@ def _diagnose(
         return False
 
     size = request.size_mm
-    chains = tangent_contours(body, chosen, chamfer=request.chamfer)
+    # The blend passes over a seam beside other edges, so a seam is never to blame
+    # (alone it fails, and the answer would mark a line the user cannot see).
+    seams = seam_map(body)
+    edges = [edge for edge in chosen if not seams.Contains(edge.wrapped)]
+    chains = tangent_contours(body, edges or chosen, chamfer=request.chamfer)
     failing: list[list[Edge]] = []
     together = size_known = False
     try:

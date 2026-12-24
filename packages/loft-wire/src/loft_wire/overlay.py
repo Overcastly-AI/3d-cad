@@ -135,6 +135,13 @@ class OverlayEdge(BaseModel):
         "gate proves it). Echo it into an EdgeSubshapeRef to round THIS edge. "
         "Unlike the transient index, it survives rebuilds (best-effort, stage 1)."
     )
+    seam: bool = Field(
+        default=False,
+        description="This is not an edge of the part but the seam where a closed "
+        "face (a cylinder, a sphere, a closed sweep) meets itself. It holds its "
+        "place in the list so indices do not shift, and it resolves if a saved "
+        "feature names it, but a client must not draw it, count it or offer it.",
+    )
 
 
 class OverlayFace(BaseModel):
@@ -225,8 +232,9 @@ class OverlayResult(BaseModel):
         "one back as a measure PointTarget for an exact point measurement"
     )
     edges: list[OverlayEdge] = Field(
-        description="Pickable edges in body.edges() order — the SAME "
-        "enumeration measure resolves EdgeTarget.index against"
+        description="Edges in body.edges() order — the SAME enumeration "
+        "measure resolves EdgeTarget.index against. Offer the ones that are not "
+        "a `seam`"
     )
     faces: list[OverlayFace] = Field(
         description="Faces in body.faces() order; each planar face carries the "

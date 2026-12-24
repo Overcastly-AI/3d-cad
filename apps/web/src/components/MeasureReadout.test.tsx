@@ -140,6 +140,7 @@ describe("MeasureReadout", () => {
         start: seam,
         end: seam,
         polyline: [seam, { x: cx - 4, y: cy, z: 6 }, seam],
+        seam: false,
         signature: {
           subshape_type: "edge" as const,
           curve: "circle" as const,

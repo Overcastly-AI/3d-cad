@@ -1017,7 +1017,8 @@ def test_nested_mirrors_populate_all_four_quadrants() -> None:
     assert props.volume == pytest.approx(27978.761403405064, abs=CURVED_TOL)
     assert props.centroid.x == pytest.approx(20.0, abs=CURVED_TOL)
     assert props.centroid.y == pytest.approx(20.0, abs=CURVED_TOL)
-    assert props.topology.model_dump() == {"faces": 10, "edges": 24, "shells": 1}
+    # 12 plate edges + 4 bores x 2 circles.
+    assert props.topology.model_dump() == {"faces": 10, "edges": 20, "shells": 1}
 
 
 # =================================================================================

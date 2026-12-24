@@ -10,7 +10,8 @@
     "topology: 7 faces (top + bottom plate faces, 4 outer side walls, 1 cylindrical hole wall), 15 edges (top boundary = 4 rect edges + 1 hole circle = 5; bottom = 5; 4 vertical box corner edges; 1 vertical seam edge on the periodic hole cylinder), 1 shell — i.e. exactly the one-hole plate, with no trace of the construction diagonal.",
     "mesh (linear 0.1 mm / angular 0.1 rad, isRelative=False): the hole circle discretizes to 2*ceil(2*pi/0.1) = 126 segments (a function of the ANGULAR deflection alone, so the same count at any radius). Periodic hole cylinder = (126+1)*2 = 254 nodes, 126*2 = 252 triangles. Each plate cap has a rectangular outer loop (4 nodes) + one 126-gon hole = 130 boundary nodes, triangulated with one hole to 130 - 2 + 2*1 = 130 triangles; two caps = 260 nodes / 260 triangles. Four rectangular side walls = 4 * (4 nodes, 2 tris) = 16 nodes / 8 triangles. Totals = 530 vertices and 520 triangles (per-face faceted normals, no vertex sharing across faces).",
     "no material is assigned, so mass and centre of mass must be reported ABSENT (null) — never 0 g (docs/design/materials.md 6)",
-    "GLB byte size is deliberately NOT pinned: asserted deterministic (byte-identical) by the runner within one kernel version, but the absolute size carries no geometric meaning."
+    "GLB byte size is deliberately NOT pinned: asserted deterministic (byte-identical) by the runner within one kernel version, but the absolute size carries no geometric meaning.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 15 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 14. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "MEASURED first, then set (geometry-gates skill: never copy a bound blindly). A midpoint between two FIXED endpoints is an average of two exact numbers, so — like the diameter golden and unlike the angle one, whose apex is the output of an iterative solve — the solver contributes essentially nothing here and the residual error is the kernel's wire->face->prism path. Measured deviations vs the analytic values (2026-08-26, planegcs 0.8.0 / build123d 0.11.1 / OCCT 7.9): volume exactly 0.0, surface_area 4.5e-13 mm^2, centroid <= 3.6e-15 mm, AABB exactly 0.0 on all six bounds. The documented ceiling 1e-9 is the same posture and the same number as the sketch-extrude and plate-with-holes goldens whose construction path this one shares, and it stays 1e5 x TIGHTER than the standing kernel linear tolerance (1e-7 m = 1e-4 mm). Loosening it is never a fix for a red run: it is a reviewed kernel-level decision recorded here and in docs/GEOMETRY-QA.md.",
@@ -23,6 +24,6 @@
       "max": { "x": 40.0, "y": 25.0, "z": 10.0 }
     }
   },
-  "topology": { "faces": 7, "edges": 15, "shells": 1 },
+  "topology": { "faces": 7, "edges": 14, "shells": 1 },
   "mesh": { "vertices": 530, "triangles": 520 }
 }

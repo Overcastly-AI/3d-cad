@@ -56,7 +56,8 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: 4: tolerances, title blocks and revisions; a value keeps clear of its own box.
 #: 5: a part with a failed feature draws the features that still build, and says it
 #: is not complete (RESEARCH §39); an assembly's sheet names a part with no body.
-ARTIFACT_REVISION = 5
+#: 6: no line down the seam of a closed face (a tube frame's bends).
+ARTIFACT_REVISION = 6
 
 
 def drawing_artifact_key(request: ComposeDrawingRequest) -> str:

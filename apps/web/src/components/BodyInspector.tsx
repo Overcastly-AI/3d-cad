@@ -157,7 +157,7 @@ export function BodyInspector({
           <PanelRow label="Faces" data-testid="prop-faces">
             {props ? formatCount(props.topology.faces) : em}
           </PanelRow>
-          <PanelRow label="Edges">
+          <PanelRow label="Edges" data-testid="prop-edges">
             {props ? formatCount(props.topology.edges) : em}
           </PanelRow>
           <PanelRow label="Shells">

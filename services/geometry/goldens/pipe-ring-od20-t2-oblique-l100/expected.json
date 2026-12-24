@@ -8,7 +8,8 @@
     "centroid = the axis midpoint (30, 0, 40) by symmetry.",
     "bounding_box: a cap circle of radius R normal to u spans R sqrt(1 - u_i^2) along world axis i: x +-8, y +-10, z +-6. So x in [0 - 8, 60 + 8] = [-8, 68], y in [-10, 10], z in [-6, 86].",
     "topology: outer and bore cylinders + 2 ring caps = 4 faces; 4 cap circles + 2 seams = 6 edges; 1 shell.",
-    "mesh (linear 0.1 / angular 0.1): 1012 vertices / 1008 triangles, recorded."
+    "mesh (linear 0.1 / angular 0.1): 1012 vertices / 1008 triangles, recorded.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 6 edges less 2 seams, the line where a closed face meets itself (2 on swept faces) = 4. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "Measured first (2026-10-16): volume 2e-12 and area 2e-12 relative, centroid 1e-17 mm, AABB exact to the printed digits. 1e-6 as for the straight bar; never loosen it to go green.",
@@ -35,7 +36,7 @@
   },
   "topology": {
     "faces": 4,
-    "edges": 6,
+    "edges": 4,
     "shells": 1
   },
   "mesh": {

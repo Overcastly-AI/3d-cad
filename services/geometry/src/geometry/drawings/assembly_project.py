@@ -73,6 +73,7 @@ from geometry.drawings.face_identity import scoped, surface_token
 from geometry.drawings.measure import measure_dimension_dto
 from geometry.drawings.measure_holes import hole_features
 from geometry.drawings.project import ViewDirection, ViewProjectionError, project_view
+from geometry.drawings.seam_lines import measured_by
 from geometry.drawings.section_refs import hole_rims
 from geometry.kernel import place_body
 from geometry.kernel.naming import FaceName
@@ -230,6 +231,7 @@ def _project(
     # The hole callout goes on reading names alone: it counts holes by them.
     naming = replace(body_naming(body, names, described, holes), described_names=names)
     rims = hole_rims(body)
+    keep_seam = measured_by(dimensions)
     views: list[DrawingViewResult] = []
     for index, view in enumerate(request.views):
         scale = request.view_scales.get(index, request.scale)
@@ -259,6 +261,7 @@ def _project(
                 cast(ViewDirection, view),
                 scale=scale.numerator / scale.denominator,
                 edge_signatures=naming.signatures,
+                keep_seam=keep_seam,
             )
         except ViewProjectionError as exc:
             views.append(

@@ -8,7 +8,8 @@
     "bounding_box: z 0..20 widened by the 1e-7 vertex tolerance; x and y are the swept tip corners of the 7 instances (max x = 50 at instance 0, the others the harness's).",
     "topology: 56 faces = 1 hub side, 2 caps, bore, 3 keyway walls, 7 blades x 5 faces (sides r1 and r3, the outer end r2, and the end faces at z = 2 and z = 18; r4 is buried in the hub), 14 blends; 141 edges; 1 shell. Identical to the cleaned cross-check.",
     "mesh counts are the harness's at linear 0.1 mm (asserted exactly; deterministic within a kernel version). GLB byte size is deliberately not pinned. They moved 25360/47436 -> 25388/47492 when the fillet retry's seam placement was fixed (it had counted a shared edge end twice and turned the seam half a turn round): the hub's re-seamed cylinder is tessellated from a different parameter origin. Mass properties, bounds and topology are unchanged (volume within 8e-11).",
-    "STEP round trip: the volume moves +2.5e-7 mm^3, above ROUNDTRIP_TOL; the body before the fillet round-trips within 2.8e-10, so it is the R1 blends (the defect already filed for the full-height golden). The bound is NOT loosened: only the volume/area check is a strict xfail (conftest KNOWN_ROUNDTRIP_DEFECTS, BACKLOG FILLET-BLEND-ROUNDTRIP); centroid (4.1e-11), bounds (6.7e-12) and topology stay at ROUNDTRIP_TOL."
+    "STEP round trip: the volume moves +2.5e-7 mm^3, above ROUNDTRIP_TOL; the body before the fillet round-trips within 2.8e-10, so it is the R1 blends (the defect already filed for the full-height golden). The bound is NOT loosened: only the volume/area check is a strict xfail (conftest KNOWN_ROUNDTRIP_DEFECTS, BACKLOG FILLET-BLEND-ROUNDTRIP); centroid (4.1e-11), bounds (6.7e-12) and topology stay at ROUNDTRIP_TOL.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 141 edges less 1 seam, the line where a closed face meets itself (1 on a swept face) = 140. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "Free-form (B-spline blade sides) plus rolling-ball blends, measured then set, as for revise-hub-d44-blade-root-fillet. The pinned values are the harness's own, so the bound covers only run-to-run and host-to-host variation; loosening it requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -35,7 +36,7 @@
   },
   "topology": {
     "faces": 56,
-    "edges": 141,
+    "edges": 140,
     "shells": 1
   },
   "mesh": {
