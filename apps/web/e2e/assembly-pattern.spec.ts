@@ -201,8 +201,9 @@ test.describe("Assemblies — component patterns", () => {
 
     await openPatternDialog(page, pin2);
     await page.getByTestId("pattern-count").fill("490");
-    await page.getByTestId("pattern-ok").click();
+    // The preview is refused, so OK is off and says why.
     await expect(page.getByTestId("pattern-error")).toContainText("500");
+    await expect(page.getByTestId("pattern-ok")).toBeDisabled();
     await page.getByTestId("pattern-cancel").click();
     await expect(page.getByTestId("pattern-row")).toHaveCount(3);
 
