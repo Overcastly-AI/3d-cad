@@ -256,7 +256,8 @@ test.describe("draft — taper faces for mold release", () => {
     await expect(page.getByTestId("eval-status")).toHaveText("Failed", {
       timeout: 30_000,
     });
-    await expect(page.getByTestId("feature-error-2")).toContainText(
+    await expect(page.getByTestId("feature-error-2")).toHaveAttribute(
+      "data-error-code",
       "draft_failed",
     );
     await page.screenshot({

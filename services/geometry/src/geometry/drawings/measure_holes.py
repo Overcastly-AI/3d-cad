@@ -893,8 +893,8 @@ def _same(a: _Reading, b: _Reading) -> bool:
     if (a.described or not any(a.steps)) and (b.described or not any(b.steps)):
         return a.recess == b.recess
     raise HoleNotReadableError(
-        "Another hole of this size has a step or recess that no Hole feature "
-        "describes, so the count is not certain. Dimension it by hand."
+        "Another hole of this size has a step or recess that does not come from a "
+        "Hole feature, so the count is not certain. Dimension it by hand."
     )
 
 
@@ -954,9 +954,7 @@ def measure_hole(
             "bore). Use a radius dimension."
         )
     raise NotAHoleError(
-        "This circle does not bound a hole (no concave cylindrical wall on its "
-        "axis); a hole callout needs a hole's rim. Use a diameter dimension for "
-        "a boss."
+        "This circle is not the rim of a hole. For a boss, use a diameter dimension."
     )
 
 

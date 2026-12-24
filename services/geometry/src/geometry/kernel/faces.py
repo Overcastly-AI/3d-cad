@@ -1123,16 +1123,13 @@ def resolve_face_plane(
     resilient = tier != "exact"
     if not matches:
         raise SubshapeUnresolvedError(
-            "No planar face of the current body matches the stored face "
-            "signature (normal / centroid / area); the referenced face no longer "
-            "exists after the rebuild. Re-pick the face, or edit the upstream "
-            "feature back to a state where it resolves."
+            "The picked face is no longer on the body: an earlier edit moved or "
+            "removed it. Pick the face again."
         )
     if len(matches) > 1:
         raise SubshapeAmbiguousError(
-            f"{len(matches)} planar faces match the stored face signature within "
-            "tolerance; the reference is ambiguous (a congruent/symmetric face). "
-            "Refusing to guess — pick a face without a congruent twin."
+            f"The picked face matches {len(matches)} faces equally well, because "
+            "the part has identical ones. Pick a face that has no twin."
         )
     if tally is not None:
         tally.note(tier)
@@ -1202,17 +1199,13 @@ def resolve_faces(
         matches, tier = match_face_records_tiered(records, target)
         if not matches:
             raise SubshapeUnresolvedError(
-                "No planar face of the current body matches a picked face "
-                "signature (normal / centroid / area); the referenced face no "
-                "longer exists after the rebuild. Re-pick the face, or edit the "
-                "upstream feature back to a state where it resolves."
+                "A picked face is no longer on the body: an earlier edit moved or "
+                "removed it. Pick the faces again."
             )
         if len(matches) > 1:
             raise SubshapeAmbiguousError(
-                f"{len(matches)} planar faces match a picked face signature "
-                "within tolerance; the reference is ambiguous (a congruent/"
-                "symmetric face). Refusing to guess — pick a face without a "
-                "congruent twin."
+                f"A picked face matches {len(matches)} faces equally well, because "
+                "the part has identical ones. Pick a face that has no twin."
             )
         if tally is not None:
             tally.note(tier)

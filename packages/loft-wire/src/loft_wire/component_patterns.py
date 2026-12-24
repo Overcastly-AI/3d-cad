@@ -41,7 +41,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from loft_wire.expr import MAX_EXPRESSION_LENGTH
 from loft_wire.feature_envelope import drop_schema_default
-from loft_wire.signatures import EdgeSignature
+from loft_wire.signatures import EdgeSignature, WritesReferences
 from loft_wire.twist import is_none
 
 #: Most copies one pattern may place, the seed included. The same number as the
@@ -318,7 +318,7 @@ def pattern_copy_id(
 # --- CRUD DTOs ---------------------------------------------------------------------
 
 
-class PatternCreate(BaseModel):
+class PatternCreate(WritesReferences):
     """Add a component pattern to an assembly."""
 
     expected_version: int = Field(

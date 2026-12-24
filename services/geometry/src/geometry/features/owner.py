@@ -122,9 +122,8 @@ def _ambiguous(bodies: int, upstream: uuid.UUID) -> FeatureError:
     return FeatureError(
         code="subshape_ambiguous",
         message=(
-            f"The picked face or edge matches one on {bodies} different "
-            "bodies equally well, so the body it belongs to is ambiguous. "
-            "Refusing to guess; re-pick it."
+            f"The picked face or edge matches {bodies} different bodies equally "
+            "well, so Loft cannot tell which one you mean. Pick it again."
         ),
         upstream_feature_id=upstream,
     )

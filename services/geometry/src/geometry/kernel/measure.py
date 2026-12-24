@@ -68,14 +68,11 @@ def _resolve_target(
     if body is None:
         # Guarded by MeasureRequest validation (an edge target requires a
         # tree) — belt-and-braces so the kernel never trusts its caller.
-        raise MeasureError("edge target requires a recomputed body")
+        raise MeasureError("There is no body to measure. Pick the edge again.")
 
     edges = body.edges()
     if target.index >= len(edges):
-        raise EdgeIndexError(
-            f"edge index {target.index} out of range: the recomputed body has "
-            f"{len(edges)} edges (valid indices 0..{len(edges) - 1})"
-        )
+        raise EdgeIndexError("The picked edge is no longer on the body. Pick it again.")
     edge = edges[target.index]
     direction = edge.tangent_at(0.0) if edge.geom_type == GeomType.LINE else None
     return edge.wrapped, direction
@@ -120,7 +117,10 @@ def measure_targets(
 
     solver = BRepExtrema_DistShapeShape(shape_a, shape_b)
     if not solver.IsDone():
-        raise MeasureError("nearest-distance computation did not converge")
+        raise MeasureError(
+            "The distance between the two picks could not be "
+            "measured. Pick other edges or points."
+        )
 
     on_a = solver.PointOnShape1(1)
     on_b = solver.PointOnShape2(1)

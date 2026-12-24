@@ -322,8 +322,7 @@ def bore_tool(
             as an untyped ``Standard_ConstructionError``."""
     if diameter_mm <= 0.0:
         raise HoleInvalidDiameterError(
-            f"The hole diameter ({diameter_mm}mm) must be a positive length; a "
-            "non-positive diameter cannot form a drill. Enter a diameter above 0."
+            f"The hole diameter is {diameter_mm:g} mm. Enter a diameter above 0."
         )
     radius = diameter_mm / 2.0
     center, normal, span = _drill_axis(body, face_plane, position)
@@ -402,9 +401,9 @@ def bore_hole_measured(
     )
 
     off_body = HoleOffBodyError(
-        "The hole removed no material: the placement point lies off the face "
-        "(outside the body), or the cut direction points into empty space. "
-        "Re-place the hole on the face."
+        "The hole misses the body, so it removes no material: its point may be off "
+        "the face, or it may drill into empty space. Move the point onto solid "
+        "material."
     )
     volume = float(body.volume) if body_volume is None else body_volume
     result, removed, tolerance = _cut_drill(body, tool, off_body, body_volume=volume)
@@ -417,11 +416,9 @@ def bore_hole_measured(
         area = 2.0 * math.pi * radius * (depth_mm + radius)
         if removed < expected - _pocket_slack(tolerance, area):
             raise HoleTooDeepError(
-                "The blind hole could not form its full depth: the removed "
-                f"material is short of a diameter-{diameter_mm}mm, {depth_mm}mm-deep "
-                "pocket. The depth exceeds the available material (the drill would "
-                "break through), or the bore overhangs the face edge. Use a "
-                "through-all hole, reduce the depth, or move the hole inward."
+                f"The hole does not fit: a {diameter_mm:g} mm hole {depth_mm:g} mm "
+                "deep would break through, or run past the edge of the face. "
+                "Reduce the depth, move the hole inward, or make it Through All."
             )
     if history is not None:
         label_hole_tool(
@@ -451,8 +448,8 @@ def cut_scoped_bore_measured(
         BooleanError: the kernel cut failed or changed the body's lump count.
     """
     off_body = HoleOffBodyError(
-        "The through-all hole does not reach a body in its scope: the bore "
-        "misses it. Remove the body from the hole's scope, or move the hole."
+        "The hole does not reach a body in its Feature Scope. Take that body out "
+        "of the scope, or move the hole."
     )
     volume = float(body.volume) if body_volume is None else body_volume
     result, removed, _ = _cut_drill(body, tool, off_body, body_volume=volume)
@@ -480,9 +477,8 @@ def counterbore_tool(
     radius = cbore_diameter_mm / 2.0
     if radius <= bore_radius:
         raise HoleRecessInvalidError(
-            f"The counterbore diameter ({cbore_diameter_mm}mm) must be larger than "
-            f"the bore diameter ({bore_diameter_mm}mm); a recess no wider than the "
-            "bore seats nothing. Increase the counterbore diameter."
+            f"The counterbore ({cbore_diameter_mm:g} mm) must be wider than the "
+            f"hole ({bore_diameter_mm:g} mm). Increase the counterbore diameter."
         )
     center, normal, span = _drill_axis(body, face_plane, position)
     start = center + normal * span
@@ -558,11 +554,9 @@ def cut_counterbore_measured(
     radius = cbore_diameter_mm / 2.0
 
     too_deep = HoleTooDeepError(
-        "The counterbore recess could not form its full depth: the removed "
-        f"material is short of a {cbore_depth_mm}mm-deep, diameter-"
-        f"{cbore_diameter_mm}mm recess. The depth exceeds the available material "
-        "(the recess would break through), or it overhangs the face edge. "
-        "Reduce the counterbore depth or diameter, or move the hole inward."
+        f"The counterbore does not fit: {cbore_diameter_mm:g} mm wide and "
+        f"{cbore_depth_mm:g} mm deep, it would break through or run past the edge "
+        "of the face. Make it smaller or shallower, or move the hole inward."
     )
     result, removed, tolerance = _cut_drill(
         body, tool, too_deep, body_volume=body_volume
@@ -602,9 +596,8 @@ def countersink_tool(
     radius = csink_diameter_mm / 2.0
     if radius <= bore_radius:
         raise HoleRecessInvalidError(
-            f"The countersink diameter ({csink_diameter_mm}mm) must be larger than "
-            f"the bore diameter ({bore_diameter_mm}mm); a cone no wider than the "
-            "bore seats nothing. Increase the countersink diameter."
+            f"The countersink ({csink_diameter_mm:g} mm) must be wider than the "
+            f"hole ({bore_diameter_mm:g} mm). Increase the countersink diameter."
         )
     slope = math.tan(math.radians(csink_angle_deg / 2.0))
     cone_depth = (radius - bore_radius) / slope
@@ -693,11 +686,9 @@ def cut_countersink_measured(
     cone_depth = (radius - bore_radius) / slope
 
     too_deep = HoleTooDeepError(
-        "The countersink recess could not form its full cone: the removed "
-        f"material is short of a diameter-{csink_diameter_mm}mm, "
-        f"{csink_angle_deg}deg countersink. The implied cone depth exceeds the "
-        "available material (it would break through), or it overhangs the face "
-        "edge. Reduce the countersink diameter/angle, or move the hole inward."
+        f"The countersink does not fit: {csink_diameter_mm:g} mm wide at "
+        f"{csink_angle_deg:g} deg, it would break through or run past the edge of "
+        "the face. Make it smaller, or move the hole inward."
     )
     result, removed, tolerance = _cut_drill(
         body, tool, too_deep, body_volume=body_volume

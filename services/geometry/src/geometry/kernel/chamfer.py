@@ -32,6 +32,7 @@ from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_IndexedDataMapOfShapeListOfShape
 
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.fillet_guard import (
     chain_turns,
     fillet_problem,
@@ -130,29 +131,28 @@ def chamfer_body(
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
         if history is not None:
             history.generated.clear()
+        log_kernel_failure("chamfer", exc)
         if isinstance(exc, BlendTimedOut):
             raise ChamferTimeoutError(
-                f"Chamfer stopped: the kernel ran past its time limit on this "
-                f"distance ({distance_mm} mm) and edge set."
+                f"The {distance_mm:g} mm chamfer took too long to build and was "
+                "stopped. Try fewer edges at a time, or another distance."
             ) from exc
         if isinstance(exc, BlendCrashed):
             raise ChamferError(
-                "Chamfer failed: the kernel crashed on this edge and face "
-                "configuration (it ran isolated, so nothing else was affected). "
-                f"Try another distance ({distance_mm} mm) or edge set."
+                f"The {distance_mm:g} mm chamfer could not be built on these edges. "
+                "Try another distance, or chamfer the edges in separate features."
             ) from exc
         if isinstance(exc, _Rejected):
             raise ChamferError(
-                f"The chamfer built a body Loft refuses: {exc}. The body is "
-                "left as it was."
+                f"The {distance_mm:g} mm chamfer came out wrong: {exc}. Try a "
+                "smaller distance, or fewer edges."
             ) from exc
         turning = chain_turns(body, edges, chamfer=True)
         if turning is not None:
             raise ChamferError(
-                "The tangent chain of the picked "
-                f"edges ({turning} edges) turns from convex to concave, and one "
-                "chamfer cannot bevel through that turn. The body is left as it "
-                "was."
+                f"The picked edges run on smoothly into a chain of {turning} edges "
+                "that turns from an outside corner to an inside one, and one "
+                "chamfer cannot follow that turn. Pick edges on one side of it."
             ) from exc
         raise ChamferSizeError(distance_mm) from exc
     if history is not None:

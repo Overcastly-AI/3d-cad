@@ -341,7 +341,6 @@ def test_closed_path_with_a_corner_is_sweep_path_not_tangent() -> None:
     assert error.code == "sweep_path_not_tangent"
     assert error.upstream_feature_id == PATH_ID
     assert "90 deg" in error.message
-    assert "'p1' and 'p4'" in error.message
     assert "(0, 0)" in error.message
     assert result.mesh_glb_id is None
 

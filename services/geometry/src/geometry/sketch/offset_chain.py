@@ -409,7 +409,8 @@ def measure_offset(
     radii = [_radius(e) for e in (source, copy)]
     if radii[0] is None or radii[1] is None:
         raise SketchDefinitionError(
-            f"Offset {constraint.entities[0]!r} is not a curve of its source's kind"
+            "An offset curve is no longer the same kind as the curve it follows. "
+            "Delete the offset and add it again."
         )
     return abs(radii[1] - radii[0])
 
@@ -442,7 +443,11 @@ def _offset_one(
 ) -> list[SketchEntity]:
     for eid in (*constraint.source, *constraint.entities):
         if eid not in by_id:
-            raise SketchDefinitionError(f"Offset references unknown entity {eid!r}")
+            raise SketchDefinitionError(
+                "An offset names a curve that is no longer "
+                "in the sketch. Delete the offset and add "
+                "it again."
+            )
     curves = [_curve(by_id[eid]) for eid in constraint.source]
     targets = [by_id[eid] for eid in constraint.entities]
     for source, target in zip(curves, targets, strict=True):

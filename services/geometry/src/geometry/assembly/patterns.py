@@ -183,7 +183,10 @@ class PatternError(Exception):
 def _unit(vec: Vector, what: str) -> Vector:
     norm = float(np.linalg.norm(vec))
     if norm == 0.0:
-        raise PatternError("pattern_axis_degenerate", f"the {what} has no direction")
+        raise PatternError(
+            "pattern_axis_degenerate",
+            f"The {what} has no direction. Pick another edge or axis.",
+        )
     return vec / norm
 
 
@@ -194,13 +197,14 @@ def _target(
     if found is None:
         raise PatternError(
             "pattern_reference_missing",
-            f"the pattern reads geometry from {instance_id}, which is not a part "
-            "placed by this assembly",
+            "This pattern was picked on a component that is no longer in the "
+            "assembly. Edit the pattern and pick again.",
         )
     if found.body is None:
         raise PatternError(
             "pattern_reference_missing",
-            f"the part the pattern reads geometry from ({instance_id}) has no body",
+            "This pattern was picked on a component that has no body. Fix that "
+            "part, or pick another component.",
         )
     return found
 
@@ -221,7 +225,7 @@ def _resolve_origin(
             if isinstance(cause, SubshapeAmbiguousError)
             else "subshape_unresolved"
         )
-        raise PatternError(code, f"pattern reference: {exc}") from exc
+        raise PatternError(code, f"Pattern direction or axis: {exc}") from exc
     point = target.placement.apply_point(as_vector(frame.origin))
     z = target.placement.apply_direction(as_vector(frame.z))
     return point, _unit(z, "picked edge")
@@ -458,9 +462,9 @@ def _seed_hole(
             driver.body, pattern.seed_hole.signature, face_names=driver.face_names()
         ).edge
     except SubshapeAmbiguousError as exc:
-        raise PatternError("subshape_ambiguous", f"seed hole: {exc}") from exc
+        raise PatternError("subshape_ambiguous", f"Seed hole: {exc}") from exc
     except SubshapeUnresolvedError as exc:
-        raise PatternError("subshape_unresolved", f"seed hole: {exc}") from exc
+        raise PatternError("subshape_unresolved", f"Seed hole: {exc}") from exc
     if edge.geom_type == GeomType.CIRCLE:
         ancestors = _edge_faces(driver.body)
         for face in _faces_of(edge.wrapped, ancestors):
@@ -477,8 +481,8 @@ def _seed_hole(
                     return hole, holes
     raise PatternError(
         "pattern_hole_not_hole",
-        "the picked edge is not the rim of a hole: pick the full circle where a "
-        "round hole meets a flat face",
+        "The picked edge is not the rim of a hole. Pick the full circle where a "
+        "round hole meets a flat face.",
     )
 
 
@@ -520,8 +524,8 @@ def hole_transforms(
         if other.part_key != driver.part_key:
             raise PatternError(
                 "pattern_driver_mismatch",
-                f"{other_id} is not an instance of the driving part, so it has "
-                "no matching holes",
+                "Every component in this hole pattern must be the same part, and "
+                "one is not. Take it out of the pattern.",
             )
         drivers.append(other)
     picked_index = next(
@@ -597,7 +601,8 @@ def expand_pattern(
             if seed_id not in seeds.parts:
                 raise PatternError(
                     "pattern_seed_missing",
-                    f"seed {seed_id} is not an instance of this assembly",
+                    "A component picked for this pattern is no longer in the "
+                    "assembly. Edit the pattern and pick its components again.",
                 )
         placed = pattern_transforms(evaluated, targets, seeds)
         transforms = placed.transforms
@@ -606,8 +611,8 @@ def expand_pattern(
         if adds > budget:
             raise PatternError(
                 "pattern_too_large",
-                f"the pattern would place {adds} more parts; at most "
-                f"{MAX_ASSEMBLY_INSTANCES} can be evaluated at once",
+                f"This pattern would add {adds} parts, and an assembly can place at "
+                f"most {MAX_ASSEMBLY_INSTANCES}. Reduce the count.",
             )
     except PatternError as exc:
         return [], PatternCount(

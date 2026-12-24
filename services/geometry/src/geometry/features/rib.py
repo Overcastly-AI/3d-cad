@@ -55,6 +55,8 @@ def grow_rib(
         side=params.side,
         depth=params.distance_mm if params.extent == "distance" else None,
         flip=params.flip,
+        draft=params.draft_angle_deg,
+        at_base=params.thickness_at == "base",
     )
     try:
         tool = build_rib(plane, entities, spec, body)

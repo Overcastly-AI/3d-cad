@@ -11258,6 +11258,14 @@
             "title": "Distance Mm",
             "type": "number"
           },
+          "draft_angle_deg": {
+            "default": 0.0,
+            "description": "Lean of each flank (degrees): the rib widens from its line toward the wall or floor it lands on. 0 is a plain rib.",
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Draft Angle Deg",
+            "type": "number"
+          },
           "extent": {
             "default": "to_next",
             "description": "`to_next` fills down to the body; `distance` stops `distance_mm` from the line (or at the body, when that is nearer).",
@@ -11287,6 +11295,16 @@
               "other_side"
             ],
             "title": "Side",
+            "type": "string"
+          },
+          "thickness_at": {
+            "default": "top",
+            "description": "Where `thickness_mm` is measured when there is a draft: `top`, at the sketch line; `base`, at the deepest point of the rib. Kept but unused without a draft.",
+            "enum": [
+              "top",
+              "base"
+            ],
+            "title": "Thickness At",
             "type": "string"
           },
           "thickness_mm": {

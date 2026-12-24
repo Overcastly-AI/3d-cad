@@ -213,6 +213,30 @@ def test_seeds_opposite_hands_and_planes_must_belong(client: TestClient) -> None
     _add(client, bike, _mirror([right], face_on=right))
 
 
+def test_an_edit_is_refused_only_for_a_face_it_brings(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    arm = _part(client, "Crank arm")
+    bike = _assembly(client, "Bike")
+    right = _instance(client, bike, arm, "Crank arm <1>")
+    far = _mirror([right], face_on=right)
+    far["plane"]["signature"] = {**FACE, "centroid": {"x": 1e300, "y": 0.0, "z": 0.0}}
+    near = _add(client, bike, _mirror([right]))
+    with monkeypatch.context() as before_the_check:
+        before_the_check.setattr("loft_wire.signatures._MAX_COORDINATE_MM", 1e301)
+        stored = _add(client, bike, far)
+
+    def edit(mirror_id: str) -> int:
+        body = {
+            "expected_version": _version(client, bike),
+            "mirror": {**far, "opposite_hand_instance_ids": [right]},
+        }
+        path = f"/api/v1/assemblies/{bike}/mirrors/{mirror_id}"
+        return client.patch(path, json=body, headers=HEADERS).status_code
+
+    assert (edit(near), edit(stored)) == (422, 200)
+
+
 def test_the_crank_arms_bill_as_two_or_one_plus_one_opposite_hand(
     client: TestClient,
 ) -> None:

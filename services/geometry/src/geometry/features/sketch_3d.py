@@ -45,9 +45,8 @@ def _sketch_point(
     unresolved = FeatureError(
         code="reference_unresolved",
         message=(
-            f"3D sketch point '{point_id}' is attached to point '{snap.point}' of "
-            f"'{snap.entity}' in an earlier sketch, which is missing, later, "
-            "suppressed or failed. Attach it again."
+            "A point of this 3D sketch is attached to a point in a sketch that is "
+            "missing, suppressed, failed, or later in the tree. Attach it again."
         ),
         upstream_feature_id=sketch_id,
     )
@@ -82,8 +81,9 @@ def _vertex(
         return FeatureError(
             code="subshape_unresolved",
             message=(
-                f"3D sketch point '{point_id}' is attached to a model vertex, but "
-                "no body precedes this sketch."
+                "A point of this 3D sketch is attached to a model corner, but "
+                "there is no body before the sketch. Move the sketch after the "
+                "feature that makes the body."
             ),
             upstream_feature_id=snap.edge.feature_id,
         )
@@ -100,7 +100,10 @@ def _vertex(
         )
         return FeatureError(
             code=code,
-            message=f"3D sketch point '{point_id}': {exc}",
+            message=(
+                "A point of this 3D sketch lost the model corner it was "
+                f"attached to. {exc}"
+            ),
             upstream_feature_id=snap.edge.feature_id,
         )
     # The end AS PICKED: whichever end of the edge today is nearer the
@@ -154,12 +157,15 @@ def _evaluate_sketch_3d(
         return FeatureError(code="sketch_conflicting", message=str(exc))
     except Sketch3DTooLargeError as exc:
         return FeatureError(code="sketch_too_large", message=str(exc))
-    for line, (a, b) in lines.items():
+    for a, b in lines.values():
         pa, pb = Vector(*solved.points[a]), Vector(*solved.points[b])
         if (pb - pa).length <= 1e-9:
             return FeatureError(
                 code="sketch_conflicting",
-                message=f"3D sketch line '{line}' has zero length after the solve.",
+                message=(
+                    "A line of this 3D sketch has shrunk to zero length. Open "
+                    "the sketch and move one of its ends."
+                ),
             )
     data = SolvedSketch3DData(
         points=[

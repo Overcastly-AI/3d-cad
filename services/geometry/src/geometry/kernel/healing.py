@@ -581,19 +581,15 @@ def conform_solid(solid: Solid) -> Solid:
         explorer.Next()
     if len(solids) != 1:
         raise HealingError(
-            f"Healing a non-conformal body produced {len(solids)} solids; "
-            "expected exactly one."
+            f"Repairing the body split it into {len(solids)} pieces instead of one."
         )
     result = solids[0]
     if not BRepCheck_Analyzer(result.wrapped).IsValid():
-        raise HealingError(
-            "The body is not a valid solid and the kernel could not heal it."
-        )
+        raise HealingError("The body has faulty faces that could not be repaired.")
     moved = abs(_volume(result.wrapped) - before)
     if moved > CONFORM_VOLUME_TOL_MM3:
         raise HealingError(
-            f"Healing moved the volume by {moved} mm^3 (bound "
-            f"{CONFORM_VOLUME_TOL_MM3} mm^3); refusing a heal that changes "
-            "material."
+            f"Repairing the body would change its volume by {moved:.3g} mm^3, so it "
+            "was refused."
         )
     return result

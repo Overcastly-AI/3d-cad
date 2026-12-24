@@ -185,15 +185,15 @@ def resolve_iso_metric_thread(
     if pitches is None:
         known = ", ".join(f"M{_num(d)}" for d in ISO_METRIC_PITCHES)
         raise ThreadUnsupportedError(
-            f"M{_num(nominal_diameter_mm)} is not an ISO 261 metric thread size. "
-            f"Supported nominal diameters: {known}."
+            f"M{_num(nominal_diameter_mm)} is not a standard ISO metric thread "
+            f"size. Pick one of: {known}."
         )
     if not any(abs(pitch - pitch_mm) <= _DESIGNATION_TOL for pitch in pitches):
         offered = ", ".join(_num(pitch) for pitch in pitches)
         raise ThreadUnsupportedError(
-            f"{format_designation(nominal_diameter_mm, pitch_mm)} is not an ISO 261 "
-            f"combination: M{_num(nominal_diameter_mm)} is standardised at pitch "
-            f"{offered} mm (coarse first). Choose one of those pitches."
+            f"{format_designation(nominal_diameter_mm, pitch_mm)} is not a standard "
+            f"ISO thread. M{_num(nominal_diameter_mm)} comes with a pitch of "
+            f"{offered} mm (coarse first): pick one of those."
         )
     return ResolvedThread(
         nominal_diameter_mm=nominal_diameter_mm,
@@ -225,9 +225,7 @@ def check_tap_drill_bore(thread: ResolvedThread, bore_diameter_mm: float) -> Non
     ):
         raise ThreadBoreMismatchError(
             f"A {thread.designation} thread cannot be tapped in a "
-            f"{_num(bore_diameter_mm)}mm bore: the drilled hole must be at least "
-            f"the minor diameter {thread.minor_diameter_mm:.4f}mm and smaller than "
-            f"the nominal diameter {_num(thread.nominal_diameter_mm)}mm. Use the "
-            f"tap drill {_num(thread.tap_drill_diameter_mm)}mm "
-            f"(nominal - pitch), or change the thread."
+            f"{_num(bore_diameter_mm)} mm hole. Use the "
+            f"{_num(thread.tap_drill_diameter_mm)} mm tap drill, or change the "
+            "thread."
         )

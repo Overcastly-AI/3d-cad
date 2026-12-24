@@ -143,22 +143,22 @@ def add_tangent(
             if entity_id in table:
                 return name
         raise SketchDefinitionError(
-            f"Constraint 'tangent' references {entity_id!r}, which is not a known "
-            "line, circle, or arc entity"
+            "A tangent constraint needs a line, a circle or an arc, and what it "
+            "names is not one in this sketch. Delete it and add it again."
         )
 
     a_id, b_id = constraint.a, constraint.b
     pair = (kind(a_id), kind(b_id))
     if pair == ("line", "line"):
         raise SketchDefinitionError(
-            "Constraint 'tangent' relates a line and a curve, or two curves; "
-            f"{pair} is not a tangency-capable pair"
+            "A tangent constraint needs a line and a curve, or two curves. Delete "
+            "it, then pick a pair like that."
         )
     if constraint.a_point is not None and constraint.b_point is not None:
         if "circle" in pair:
             raise SketchDefinitionError(
-                "An endpoint 'tangent' joins two curves with ends (a line or an "
-                f"arc); {pair} has a circle"
+                "A tangent constraint at an endpoint needs two curves with ends, "
+                "and a circle has none. Pick a line or an arc."
             )
         handle: dict[str, LineId | ArcId] = {**lines, **arcs}
         entity, end = join_point(constraint, submitted)

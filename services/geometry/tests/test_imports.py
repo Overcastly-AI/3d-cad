@@ -153,7 +153,7 @@ def test_import_step_rejects_zero_solid_with_stats() -> None:
     assert export_step(Face.make_rect(10, 10), buffer)
     with pytest.raises(ImportNoSolidError) as excinfo:
         import_step_solid(buffer.getvalue().decode("utf-8"))
-    assert "no solids" in str(excinfo.value)
+    assert "no solid body" in str(excinfo.value)
 
 
 # --- hard wall-clock bound (design §6, BACKLOG P1) ------------------------------

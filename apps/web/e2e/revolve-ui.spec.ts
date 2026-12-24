@@ -285,7 +285,10 @@ test.describe("revolve authoring", () => {
     });
     const error = page.getByTestId("feature-error-1");
     await expect(error).toBeVisible();
-    await expect(error).toContainText("axis_intersects_profile");
+    await expect(error).toHaveAttribute(
+      "data-error-code",
+      "axis_intersects_profile",
+    );
     await expect(page.getByTestId("body-inspector")).toBeHidden({
       timeout: 30_000,
     });
@@ -303,7 +306,10 @@ test.describe("revolve authoring", () => {
     });
     const error = page.getByTestId("feature-error-1");
     await expect(error).toBeVisible();
-    await expect(error).toContainText("profile_not_closed");
+    await expect(error).toHaveAttribute(
+      "data-error-code",
+      "profile_not_closed",
+    );
   });
 
   test("founder screenshot: revolved body + revolve editor (desktop)", async ({

@@ -228,7 +228,6 @@ def test_a_kink_of_a_hundredth_of_a_degree_is_named() -> None:
         check_closed_path_tangent(Plane.XY, _entities(raw))
     message = str(refused.value)
     assert "0.01 deg" in message
-    assert "'top' and 'bottom'" in message
     assert "(50, 0)" in message
 
 
@@ -253,7 +252,7 @@ def test_a_section_lying_along_the_path_is_refused() -> None:
     profile["plane"]["plane"] = "XY"
     [(code, message)] = _errors(model)
     assert code == "sweep_failed"
-    assert "lies along the path" in message
+    assert "same plane as its profile" in message
 
 
 def test_a_twist_on_a_closed_path_is_twist_path_unsupported() -> None:
@@ -359,7 +358,7 @@ def test_a_self_crossing_closed_path_is_refused() -> None:
     path["constraints"] = []
     [(code, message)] = _errors(model)
     assert code == "sweep_self_intersecting"
-    assert "passes through itself" in message
+    assert "path crosses itself" in message
 
 
 def test_a_self_crossing_open_path_is_refused() -> None:

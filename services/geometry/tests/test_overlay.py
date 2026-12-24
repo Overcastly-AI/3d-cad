@@ -265,5 +265,5 @@ def test_unexpected_kernel_raise_is_sanitized_422(
     error = excinfo.value
     assert error.code == "overlay_failed"
     assert error.status_code == 422
-    assert "RuntimeError" in error.message
+    assert "RuntimeError" not in error.message  # logged instead
     assert "GCPnts internals" not in error.message

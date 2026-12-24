@@ -572,7 +572,7 @@ def test_a_hole_in_a_folded_back_leg_is_refused_not_guessed() -> None:
     )
     with pytest.raises(UnfoldCutoutError) as excinfo:
         _pattern(tree)
-    assert "fold back onto each other" in str(excinfo.value)
+    assert "folds back on itself" in str(excinfo.value)
 
     result = flat_pattern_view_result(
         evaluate_tree(tree), ViewScale(numerator=1, denominator=1)
@@ -610,7 +610,7 @@ def test_a_blind_pocket_is_refused_by_name() -> None:
     tree = _with_extra_feature(_blind_pocket())
     with pytest.raises(UnfoldCutoutError) as excinfo:
         _pattern(tree)
-    assert "BLIND" in str(excinfo.value)
+    assert "does not go through the sheet" in str(excinfo.value)
 
 
 def _cut_through_the_bend(radius_mm: float = 1.0) -> EvaluateTreeRequest:
@@ -696,7 +696,7 @@ def test_a_cut_through_the_bend_is_refused_not_silently_dropped() -> None:
 
     with pytest.raises(UnfoldCutoutError) as excinfo:
         _pattern(tree)
-    assert "CURVED" in str(excinfo.value)
+    assert "passes through a bend" in str(excinfo.value)
 
     result = flat_pattern_view_result(evaluation, ViewScale(numerator=1, denominator=1))
     assert result.error is not None
@@ -730,7 +730,7 @@ def test_a_cut_on_an_undevelopable_layout_is_refused_not_dropped() -> None:
     assert evaluation.body is not None
     with pytest.raises(UnfoldCutoutError) as excinfo:
         develop_cutouts(evaluation.body, ())
-    assert "refused" in str(excinfo.value)
+    assert "Loft cannot lay flat yet" in str(excinfo.value)
 
 
 def test_a_hole_free_bracket_is_untouched() -> None:

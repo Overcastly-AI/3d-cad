@@ -190,9 +190,9 @@ def test_the_working_copy_carries_the_picked_faces_over() -> None:
     foreign = _cone_hub(0.0).faces()[0]
     with pytest.raises(NotABodyFaceError):
         working_copy_faces(body, [foreign])
-    with pytest.raises(DraftError, match="not a face of the body"):
+    with pytest.raises(DraftError, match="not on this body"):
         draft_body(body, [foreign], Plane.XY.offset(10), 3.0)
-    with pytest.raises(ShellError, match="not a face of the body"):
+    with pytest.raises(ShellError, match="not on this body"):
         shell_body(body, [foreign], 1.0)
 
 

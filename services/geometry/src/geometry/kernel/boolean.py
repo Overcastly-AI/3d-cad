@@ -48,6 +48,7 @@ from geometry.kernel.boolean_guard import (
     fuzzy_boolean_solids,
     guarded_boolean,
 )
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import (
     BodyReading,
     clean_and_read,
@@ -79,6 +80,14 @@ class BooleanEmptyError(BooleanError):
     Distinct from :class:`BooleanError` (a genuine kernel failure) and
     :class:`BooleanDisjointError` (a >1-solid result).
     """
+
+
+#: What the Combine dialog calls each operation.
+_COMBINE: dict[str, str] = {
+    "union": "Union",
+    "subtract": "Subtract",
+    "intersect": "Intersect",
+}
 
 
 def boolean_bodies(
@@ -172,24 +181,28 @@ def _attempt(
         else:
             solids = _plain_solids(target, tool, operation)
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("combine", exc)
         raise BooleanError(
-            f"Boolean {operation} failed in the kernel ({type(exc).__name__}); "
-            "the bodies may share only a degenerate contact."
+            f"{_COMBINE[operation]} failed: the two bodies may only touch along an "
+            "edge or a face. Move one so that they clearly overlap."
         ) from exc
 
     if len(solids) == 0:
         if operation == "union":
             # A union never removes material, so an empty result is a kernel
             # failure, not a meaningful empty.
-            raise BooleanError("Boolean union produced no solid.")
+            raise BooleanError(
+                "Union failed: joining the two bodies left nothing. "
+                "Move one so that they clearly overlap."
+            )
         if operation == "subtract":
             raise BooleanEmptyError(
-                "Boolean subtract removed the entire target body — nothing "
-                "remains. The tool fully contains the target; nothing to keep."
+                "The tool body covers the whole target, so the subtract leaves "
+                "nothing. Make the tool smaller, or swap target and tool."
             )
         raise BooleanEmptyError(
-            "Boolean intersect produced no solid — the two bodies do not "
-            "overlap, so their common volume is empty."
+            "The two bodies do not overlap, so the intersect leaves nothing. Move "
+            "one so that they overlap."
         )
     if len(solids) > 1:
         if allow_disjoint:
@@ -199,22 +212,21 @@ def _attempt(
             return _lumps([finish(solid) for solid in solids])
         if operation == "subtract":
             detail = (
-                f"severed the target into {len(solids)} disconnected pieces — the "
-                "tool splits the target in two"
+                f"The subtract splits the target into {len(solids)} separate pieces."
             )
         elif operation == "intersect":
             detail = (
-                f"produced {len(solids)} disconnected pieces — the bodies meet in "
-                "two separate regions"
+                f"The two bodies overlap in {len(solids)} separate places, so the "
+                "intersect leaves separate pieces."
             )
         else:
             detail = (
-                f"produced {len(solids)} disjoint solids — the two bodies do not "
-                "touch, so their union is not one connected solid"
+                f"The two bodies do not touch, so the union leaves {len(solids)} "
+                "separate pieces."
             )
         raise BooleanDisjointError(
-            f"Boolean {operation} {detail}. Set 'allow_disjoint' to keep the "
-            "result as one multi-lump body (design §MB-4)."
+            f"{detail} Move the bodies so the result stays in one piece, or turn on "
+            "'Keep as one body'."
         )
     return finish(solids[0])
 

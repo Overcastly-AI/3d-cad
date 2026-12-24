@@ -45,7 +45,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-from loft_wire.signatures import PlanarFaceSignature
+from loft_wire.signatures import PlanarFaceSignature, WritesReferences
 
 #: Most seed instances one mirror reflects.
 MAX_MIRROR_SEEDS = 50
@@ -154,7 +154,7 @@ def mirror_copy_id(mirror_id: uuid.UUID, seed_instance_id: uuid.UUID) -> uuid.UU
 # --- CRUD DTOs ---------------------------------------------------------------------
 
 
-class MirrorCreate(BaseModel):
+class MirrorCreate(WritesReferences):
     """Add a component mirror to an assembly."""
 
     expected_version: int = Field(
