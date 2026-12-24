@@ -479,12 +479,12 @@ def test_honest_refusals_never_a_number() -> None:
     assert not_a_hole.error.code == "dimension_wrong_type"
 
 
-def test_iso_view_measures_in_plane_and_flags_foreshortening() -> None:
-    """The iso frame is not a model plane: the in-plane value is drawn length,
-    so it is flagged (design §3.2), never passed off as a model distance."""
+def test_iso_view_refuses_a_distance_off_the_model_axes() -> None:
+    """An isometric view draws no plane true, so only a distance along a model axis
+    means one thing there; a slanted one is refused, never the drawn length."""
     dims = {str(d["id"]): d["dimension"]["measurement"] for d in _dimensions()}
     iso = _measure_one("iso", dims[_ALIGNED])
-    assert iso.error is None and iso.foreshortened is True
+    assert iso.error is not None and iso.error.code == "dimension_not_placeable"
     top = _measure_one("top", dims[_ALIGNED])
     assert top.foreshortened is False
     assert top.value == pytest.approx(math.hypot(60, 10), abs=_TOL)

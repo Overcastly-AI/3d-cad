@@ -41,3 +41,16 @@ it("commits a typed offset, including one over a metre", () => {
   fireEvent.blur(field);
   expect(onOffset).toHaveBeenCalledWith(-1234.5);
 });
+
+it("Enter commits and hands the keyboard back; text that is no length keeps it", () => {
+  const { onOffset, field } = open(0);
+  field.focus();
+  fireEvent.change(field, { target: { value: "deep" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(field).toHaveFocus();
+  expect(onOffset).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: "15 mm" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(onOffset).toHaveBeenLastCalledWith(15);
+  expect(field).not.toHaveFocus();
+});

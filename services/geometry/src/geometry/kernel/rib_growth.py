@@ -188,6 +188,21 @@ def past_landing(
     return [s for s in cut.solids if s.distance_to(kept) > KERNEL_LINEAR_TOL_MM]
 
 
+def close_corner(
+    holding: Growth, onto: Slab, stem: Slab, stopped: Growth, along: Slab, arm: Slab
+) -> None:
+    """Two webs that end on each other (*stem* carried on by *onto*, *arm* by
+    *along*, both pulled back clear of the other): the *holding* one is cut off
+    at the other's far side, and the *stopped* one at its near side."""
+    past = cut_slab(onto.solid, [arm.solid, along.solid])
+    near = carried_on(past, onto.seam, [Solid(stem.solid)])
+    for index, solid in enumerate(past.solids):
+        if index not in near:
+            holding.cut(solid.wrapped)
+    stopped.cut(stem.solid)
+    stopped.cut(onto.solid)
+
+
 def _owns(solid: Solid, face: Face) -> bool:
     return any(f.wrapped.IsSame(face.wrapped) for f in solid.faces())
 

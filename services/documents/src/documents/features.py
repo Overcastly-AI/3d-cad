@@ -66,6 +66,7 @@ from py_kit import (
     get_logger,
 )
 from py_kit.db import SessionDep
+from pydantic import ValidationError
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -96,6 +97,7 @@ from documents.feature_expressions import (
     load_feature,
     resolve_for_write,
 )
+from documents.hole_points import with_point_ids
 from documents.in_context import check_links
 from documents.offer_cache import publish_effects, staged_effects
 from documents.parts import Principal, get_owned_part, section_view_feature_refs
@@ -318,6 +320,14 @@ async def _reframe_hosts(
     if any(host is not None for host in hosts):
         rows = await _ordered_features(session, part.id)
         await off_loop(reexpand_hosts, part, rows, hosts)
+
+
+def _stored_envelope(row: db.Feature) -> AuthoredEnvelope | None:
+    """The stored feature, or ``None`` when it no longer loads."""
+    try:
+        return load_feature(row)[0]
+    except ValidationError:
+        return None
 
 
 def _bar_index(part: db.Part, features: Sequence[db.Feature]) -> int | None:
@@ -613,7 +623,7 @@ async def create_feature(
             prepare_custom_write, part, envelope, feature_id, position, features
         )
     else:
-        envelope = resolve_for_write(part, envelope)
+        envelope = with_point_ids(resolve_for_write(part, envelope), new=True)
     reject_import_with_prior_body(envelope, position, features)
     reject_new_extrude_twist(envelope)
     target_ids = validate_references(envelope, position, features_by_id)
@@ -694,7 +704,9 @@ async def update_feature(
                 feature,
             )
         else:
-            envelope = resolve_for_write(part, envelope)
+            envelope = with_point_ids(
+                resolve_for_write(part, envelope), _stored_envelope(feature)
+            )
         reject_new_extrude_twist(envelope, feature)
         target_ids = validate_references(envelope, feature.order_index, features_by_id)
         await check_links(session, owner_id, part, envelope, feature)

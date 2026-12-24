@@ -29,7 +29,6 @@ import {
 } from "../api/assemblies";
 import type { ExportFormat } from "../api/exportPart";
 import { fetchAssemblyBom } from "../api/bom";
-import { MeshNotFoundError, fetchBodyMesh } from "../api/mesh";
 import type { FeatureTreeResponse } from "../api/parts";
 import { AddInstancePanel } from "../components/AddInstancePanel";
 import { AssemblyCommandBand } from "../components/AssemblyCommandBand";
@@ -64,6 +63,7 @@ import {
   useMateAuthoringStore,
 } from "../assembly/mateStore";
 import { useShortScrews } from "../assembly/fastenerReach";
+import { useAssemblyMeshes } from "../assembly/useAssemblyMeshes";
 import { useFastenerPickStore } from "../assembly/fastenerStore";
 import { usePatternPickStore } from "../assembly/patternStore";
 import {
@@ -275,48 +275,7 @@ export function AssemblyPage() {
         ? undefined
         : "No body";
 
-  // Fetch each UNIQUE solved mesh once (dedup by content address); shared
-  // instances reuse the one fetch. Keyed on the sorted id set so it only
-  // refetches when the mesh set actually changes.
-  const meshIds = useMemo(() => {
-    const set = new Set<string>();
-    for (const inst of evaluation?.instances ?? []) {
-      if (inst.part_mesh_glb_id) set.add(inst.part_mesh_glb_id);
-    }
-    return [...set].sort();
-  }, [evaluation]);
-  const meshKey = meshIds.join("|");
-
-  const meshesQuery = useQuery({
-    queryKey: ["assembly-meshes", meshKey],
-    enabled: meshIds.length > 0,
-    queryFn: async () => {
-      const entries = await Promise.all(
-        meshIds.map(async (id) => [id, await fetchBodyMesh(id)] as const),
-      );
-      return new Map<string, ArrayBuffer>(entries);
-    },
-    staleTime: Infinity,
-    retry: (count, error) => !(error instanceof MeshNotFoundError) && count < 2,
-  });
-
-  // A mesh evicted from the store (§7.8) → regenerate by re-evaluating, then
-  // refetch. Guarded per mesh-set so an unservable mesh surfaces, never loops.
-  const regeneratedFor = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    if (!(meshesQuery.error instanceof MeshNotFoundError)) return;
-    if (regeneratedFor.current.has(meshKey)) return;
-    regeneratedFor.current.add(meshKey);
-    void queryClient.invalidateQueries({
-      queryKey: ["assembly-eval", assemblyId],
-    });
-    void queryClient.invalidateQueries({ queryKey: ["assembly-meshes"] });
-  }, [meshesQuery.error, meshKey, assemblyId, queryClient]);
-
-  const meshes = useMemo(
-    () => meshesQuery.data ?? new Map<string, ArrayBuffer>(),
-    [meshesQuery.data],
-  );
+  const meshes = useAssemblyMeshes(assemblyId, evaluation);
   const { byMeshId } = useInstanceGeometries(meshes);
 
   // ---------------------------------------------------------------------
@@ -1034,6 +993,11 @@ export function AssemblyPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [historyLockReason, triggerUndo, triggerRedo]);
 
+  const onInstance =
+    (act: (instance: InstanceResponse) => unknown) => (id: string) => {
+      const instance = instances.find((i) => i.id === id);
+      if (instance !== undefined) void act(instance);
+    };
   const editInPlace = useEditInPlace(assemblyId);
   // The component row's right-click menu (`components/instanceMenu`).
   const [instanceMenu, setInstanceMenu] = useState<{
@@ -1215,6 +1179,19 @@ export function AssemblyPage() {
               exporter={gatedExporter}
               exportDisabledReason={exportBlockedReason}
               exportGate={exportGate}
+              search={{
+                selectedId: selectedInstanceId,
+                anyHidden: hiddenCount > 0,
+                busy: busy || historyStep !== null,
+                toggleVisibility,
+                isolate,
+                showAll,
+                toggleGrounded: onInstance(handleToggleGrounded),
+                remove: onInstance(handleDeleteInstance),
+                drawing: openDrawing,
+                drawingBlocked:
+                  graph === undefined || drawingBusy ? "not ready yet" : null,
+              }}
             />
             {/* The way OUT of the assembly and onto paper. It sits on the band
                 rather than in a menu because drafting is what a solved

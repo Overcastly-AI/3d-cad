@@ -3,12 +3,12 @@
  * stored reference (topological-naming §11; audit N1 frontend half).
  *
  * When a part is edited, a dimension's stored stage-1 edge signature may no
- * longer match verbatim. Geometry then re-anchors it on the curve-kind rebuild
- * invariant and reports `anchor.tier === "durable"` plus the CURRENT signatures
- * of the edges the dimension now names. The value on the sheet is model-true
- * either way — but "your reference moved and we guessed which edge you meant"
- * is a thing the user should be told, and the returned signature is exactly what
- * is needed to make the guess permanent.
+ * longer match verbatim. Geometry then finds the edge again and reports the
+ * CURRENT signatures of the edges the dimension now names. Most of the time
+ * nothing a reader would check is different and nothing is said. `anchor.changed`
+ * is the exception: the value is not the one the dimension was stored with, or
+ * the edge was found by where it lies alone. That a person should look at, and the
+ * returned signature is what stores their answer.
  *
  * This module is the pure half of that: is a measured dimension re-anchored, and
  * what would its params look like with the reference healed. Persisting the
@@ -27,13 +27,13 @@ import type {
 /**
  * The re-anchor result for a measured dimension, or null when there is nothing
  * to confirm: no anchor at all (an unresolved dimension, or a caller-synthesised
- * value) or an `exact` match, which is the everyday case and says nothing.
+ * value) or an unchanged one, which is the everyday case and says nothing.
  */
 export function reanchoredAnchor(
   measured: MeasuredDimension | undefined,
 ): DimensionAnchor | null {
   const anchor = measured?.anchor ?? null;
-  if (anchor === null || anchor.tier !== "durable") return null;
+  if (!anchor?.changed) return null;
   return anchor;
 }
 

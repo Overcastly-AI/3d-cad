@@ -5794,7 +5794,7 @@
         "properties": {
           "edge": {
             "$ref": "#/components/schemas/EdgeSignature",
-            "description": "Circular model edge (curve == 'circle')"
+            "description": "Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore)"
           },
           "placement": {
             "$ref": "#/components/schemas/DimensionPlacement",
@@ -5900,8 +5900,14 @@
         "type": "object"
       },
       "DimensionAnchor": {
-        "description": "Where a measured dimension's reference(s) landed on the CURRENT body (\u00a711).\n\nThe re-anchoring result: ``tier`` says whether the stored stage-1 signature\nmatched verbatim (``exact``) or had to be re-anchored on its curve-kind\ninvariant (``durable``), and ``primary``/``secondary`` carry the CURRENT\nsignatures of the edges the dimension now names \u2014 the primary being the\ndimension's main edge (the measured edge / the circle / ``edge_a`` / the first\npoint-to-point endpoint's edge) and the secondary the second one where the\ndimension type has one (``edge_b``, the second endpoint's edge).\n\nThey are what the composer matches against the PROJECTED edges, so an annotation\nlands on the geometry that is actually there after a rebuild rather than on the\nstale authored signature (which is exactly why a re-measured dimension used to\nstill vanish from the sheet). A client may also persist them to heal the stored\nref, and ``tier == \"durable\"`` is the honest signal that the reference moved.",
+        "description": "Where a measured dimension's reference(s) landed on the CURRENT body (\u00a711).\n\nThe re-anchoring result: ``tier`` says whether the stored stage-1 signature\nmatched verbatim (``exact``) or had to be re-anchored on its curve-kind\ninvariant (``durable``), and ``primary``/``secondary`` carry the CURRENT\nsignatures of the edges the dimension now names \u2014 the primary being the\ndimension's main edge (the measured edge / the circle / ``edge_a`` / the first\npoint-to-point endpoint's edge) and the secondary the second one where the\ndimension type has one (``edge_b``, the second endpoint's edge).\n\nThe composer places the annotation by them. A client may store them to heal the\nreference; ``changed`` says when a person should look first.",
         "properties": {
+          "changed": {
+            "default": false,
+            "description": "Reads differently than stored",
+            "title": "Changed",
+            "type": "boolean"
+          },
           "primary": {
             "anyOf": [
               {
@@ -6970,6 +6976,18 @@
       "DrawingTreeResponse": {
         "description": "A drawing plus its full sheet \u2192 view/dimension/annotation tree + OCC token.\n\nThe read model a client renders (design \u00a72.2): the drawing header, its sheets\nin ``order_index`` order (each with its views/dimensions/annotations in\n``order_index`` order), and the ``doc_version`` the client echoes as its next\n``expected_version``.",
         "properties": {
+          "can_redo": {
+            "default": false,
+            "description": "True when a later history snapshot exists to restore",
+            "title": "Can Redo",
+            "type": "boolean"
+          },
+          "can_undo": {
+            "default": false,
+            "description": "True when an earlier history snapshot exists to restore",
+            "title": "Can Undo",
+            "type": "boolean"
+          },
           "doc_version": {
             "description": "Echoed OCC token (== drawing.doc_version)",
             "title": "Doc Version",
@@ -6994,6 +7012,22 @@
           "sheets"
         ],
         "title": "DrawingTreeResponse",
+        "type": "object"
+      },
+      "DrawingUndoRedoRequest": {
+        "description": "Restore the adjacent drawing history snapshot.\n\nUndo/redo ARE document edits: each bumps ``doc_version`` under the same\nguard as every other drawing write (stale \u2192 422 ``stale_drawing_version``),\nand the response is the restored tree with every id preserved verbatim. At\na boundary the op is a clean no-op: 200 with the current tree.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a72.1)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "DrawingUndoRedoRequest",
         "type": "object"
       },
       "DrawingUpdate": {
@@ -7184,6 +7218,91 @@
           "material"
         ],
         "title": "EdgeBanding",
+        "type": "object"
+      },
+      "EdgeHolder": {
+        "description": "Which face beside a drawing's edge is meant, where its name does not say.\n\nA history name says how a face was made. A hole's place in its feature's list of\npoints is a NUMBER in it, and removing or reordering a point renumbers the others,\nso this carries the points' ids beside the name; and what an unnamed copy of a cut\nis a copy of (docs/RESEARCH.md section 33). Only drawings read it: fillets and\nmates resolve by the name.",
+        "properties": {
+          "face": {
+            "description": "Which of the edge's two faces this describes: its place in `topo_name`, or in this list when the edge has none",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Face",
+            "type": "integer"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a name that holds a digest of other names: digest of every Hole feature's list of points",
+            "title": "Hidden"
+          },
+          "numbering": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For points saved without ids: digest of how their list was laid out, the same while it only moves as a whole. Null when ids say it all",
+            "title": "Numbering"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ids of the Hole points the face's name numbers, in order (`p<n>` for the n-th point of a feature saved without ids)",
+            "title": "Points"
+          },
+          "radius_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cylinder's radius; null for any other face",
+            "title": "Radius Mm"
+          },
+          "topo_name": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the face is a copy of, when the edge has no `topo_name`",
+            "title": "Topo Name"
+          }
+        },
+        "required": [
+          "face"
+        ],
+        "title": "EdgeHolder",
         "type": "object"
       },
       "EdgeLengthMeasurement": {
@@ -7394,6 +7513,22 @@
           "end_b": {
             "$ref": "#/components/schemas/Vec3",
             "description": "The other endpoint, world mm; the lexicographically LARGER. Equals end_a for a closed edge (a full circle's coincident seam)."
+          },
+          "holders": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EdgeHolder"
+                },
+                "maxItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on an edge picked in a drawing: what tells its faces apart from their siblings (empty when their names do). Null on edges picked elsewhere, and on dimensions made before distances were measured in the view plane.",
+            "title": "Holders"
           },
           "length_mm": {
             "description": "Edge arc length (mm), full precision",
@@ -12133,7 +12268,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/Vec3"
+                  "$ref": "#/components/schemas/HolePoint"
                 },
                 "maxItems": 63,
                 "type": "array"
@@ -12174,7 +12309,7 @@
             "title": "Face Y Mm"
           },
           "position": {
-            "$ref": "#/components/schemas/Vec3",
+            "$ref": "#/components/schemas/HolePoint",
             "description": "World-space placement point, projected onto the face plane to fix the drill axis (mm)"
           },
           "scope_bodies": {
@@ -12234,6 +12369,43 @@
           "depth"
         ],
         "title": "HoleParamsV1",
+        "type": "object"
+      },
+      "HolePoint": {
+        "description": "One drill point: a world point (mm) and, once saved, its own id.\n\nThe id is what a drawing's dimension follows: a point's place in the list changes\nwhen another is removed, inserted or reordered, its id never does. Omitted from a\ndump while null, so a hole saved before ids keeps its bytes; such a point answers\nto :func:`implied_point_id` until the feature is next saved.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The point's own id, kept while it is moved or the list around it changes. Omit it for a new point: saving fills it in",
+            "title": "Id"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "HolePoint",
         "type": "object"
       },
       "HoleRef": {
@@ -19233,6 +19405,18 @@
             "$ref": "#/components/schemas/ProjectedPoint",
             "description": "Canonical second endpoint"
           },
+          "hole_rim": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a CIRCULAR dimensionable edge: True when it is a rim of a hole (the cylinder it bounds is hollow), False when it is the rim of a boss or shaft, which has no hole to call out. A client offers a hole callout only when this is not False. Null when there is no cylinder to read (a flat pattern, a non-circular edge).",
+            "title": "Hole Rim"
+          },
           "midpoint": {
             "$ref": "#/components/schemas/ProjectedPoint",
             "description": "A point ON the edge (orientation-independent)"
@@ -19268,6 +19452,12 @@
             "description": "Circle/arc radius, mm x scale (null otherwise)",
             "title": "Radius"
           },
+          "round_wall": {
+            "default": false,
+            "description": "True for a STRAIGHT section edge where the cut runs along a cylinder's axis: the wall of a sectioned bore or boss. A diameter dimension may name it (`DiameterDimensionParams.edge`) and reads the true diameter across the cut (DRAW-SECTION-DIM).",
+            "title": "Round Wall",
+            "type": "boolean"
+          },
           "source_edge": {
             "anyOf": [
               {
@@ -19299,6 +19489,28 @@
             "description": "True = solid (visible); False = dashed (hidden/occluded)",
             "title": "Visible",
             "type": "boolean"
+          },
+          "whole_end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectedPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "See `whole_start`."
+          },
+          "whole_start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectedPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set with `whole_end` on a hidden line that is only part of its model edge (a visible line covers the rest): the ends of the WHOLE edge, which is what a dimension on it measures and spans."
           }
         },
         "required": [
@@ -28429,6 +28641,18 @@
               "description": "Which sheet to compose (a sheet id from the drawing tree); omit to compose the FIRST sheet (back-compat). An unknown/foreign id is a `sheet_not_found` 404.",
               "title": "Sheet"
             }
+          },
+          {
+            "description": "Export although a dimension or view on the sheet cannot be drawn, leaving it off. By default such an export is refused with a `drawing_incomplete` 422 whose `details.left_off` lists what would be missing: error text is never printed, and nothing goes missing unsaid.",
+            "in": "query",
+            "name": "allow_incomplete",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Export although a dimension or view on the sheet cannot be drawn, leaving it off. By default such an export is refused with a `drawing_incomplete` 422 whose `details.left_off` lists what would be missing: error text is never printed, and nothing goes missing unsaid.",
+              "title": "Allow Incomplete",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -28604,6 +28828,65 @@
         ]
       }
     },
+    "/api/v1/drawings/{drawing_id}/redo": {
+      "post": {
+        "description": "Redo one drawing step; a clean no-op at the newest.",
+        "operationId": "redo_drawing_api_v1_drawings__drawing_id__redo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingUndoRedoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingTreeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Redo Drawing",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
     "/api/v1/drawings/{drawing_id}/sheet": {
       "post": {
         "description": "Compose the drawing into the placed ``ComposedSheet`` MODEL (design \u00a74.2, DE-1b).\n\nThe JSON-model twin of ``/{drawing_id}/export``: the SAME auth-gated,\nrate-limited two-hop aggregation (drawing tree + referenced part's\nevaluation-ready feature prefix from documents, principal attached; the compose\nhop is identity-free), but it calls geometry's ``/drawing/compose/sheet`` and\nreturns the typed :class:`ComposedSheet` (placed views/edges/dimensions/title\nblock in sheet-mm) instead of serialized bytes. This is the single placement\nsource the DE-1c frontend cutover renders from \u2014 deleting the browser's\nduplicate placement engine. Deterministic (RESEARCH \u00a79); the gateway just relays.",
@@ -28754,6 +29037,18 @@
               "title": "Drawing Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -28891,6 +29186,18 @@
               "format": "uuid",
               "title": "Sheet Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
             }
           }
         ],
@@ -29030,6 +29337,18 @@
               "title": "Sheet Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -29128,6 +29447,65 @@
         ]
       }
     },
+    "/api/v1/drawings/{drawing_id}/undo": {
+      "post": {
+        "description": "Undo one drawing step; a clean no-op at the first.",
+        "operationId": "undo_drawing_api_v1_drawings__drawing_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingUndoRedoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingTreeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Undo Drawing",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
     "/api/v1/drawings/{drawing_id}/views/{view_id}": {
       "delete": {
         "description": "Delete a view (cascades the dimensions it carries); returns the tree.",
@@ -29220,6 +29598,18 @@
               "format": "uuid",
               "title": "View Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
             }
           }
         ],

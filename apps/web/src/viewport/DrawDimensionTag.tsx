@@ -54,6 +54,7 @@ import { Html } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -131,6 +132,22 @@ function dragSizing(
   const from = state.pending[0];
   if (shape === null || from === undefined) return null;
   return `live:${shape}:${from.x},${from.y}`;
+}
+
+/** The size box's typed text, put in force; null when nothing is typed. */
+let typedSize: (() => "placed" | "sized" | "refused" | null) | null = null;
+
+/**
+ * A canvas click that places a point, with a size typed and no Enter yet: the
+ * typed size is applied first, as in Fusion, never dropped. Mid-shape it IS the
+ * placement (the click only says which way); a size that does not read holds
+ * the click and says why.
+ */
+export function placeDrawn(point: Point2D, chain?: boolean): void {
+  const typed = typedSize?.() ?? null;
+  if (typed === null || typed === "sized") {
+    useSketchStore.getState().placeAt(point, chain);
+  }
 }
 
 interface TagState {
@@ -412,6 +429,26 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
     { capture: true },
   );
 
+  // Read by `placeDrawn` at the click, so it always sees the latest text.
+  useEffect(() => {
+    if (state === null || draftKey === null) return;
+    typedSize = () => {
+      if (liveDraftKey() !== draftKey) return null;
+      const held = buffered.current;
+      const read =
+        cellsDraft.current === draftKey
+          ? readCells(state.fields)
+          : (index: number) =>
+              held?.draftId === draftKey ? bufferedText(held, index) : "";
+      if (state.fields.every((_, i) => read(i).trim() === "")) return null;
+      if (!applyTexts(draftKey, state.fields, read)) return "refused";
+      return state.armed ? "sized" : "placed";
+    };
+    return () => {
+      typedSize = null;
+    };
+  });
+
   if (state === null) return null;
 
   const { from, to, fields } = state;
@@ -462,12 +499,12 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
       // drag), hand the canvas back with the tool still armed.
       event.stopPropagation();
       event.preventDefault();
-      event.currentTarget.blur();
       buffered.current = null;
       tabbed.current = null;
       setErrors({ draft: "", byKey: {} });
       if (armed) dismiss();
       else setTypingIn(null);
+      event.currentTarget.blur();
       invalidate();
       return;
     }
@@ -493,6 +530,20 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
     if (next === undefined) return;
     event.preventDefault();
     inputs.current.get(next.key)?.focus();
+  };
+
+  /**
+   * The keyboard left a drawn shape's cells for something else on the page (a
+   * tool, Save): what was typed is kept, as Enter would. Another window taking
+   * the focus is not leaving.
+   */
+  const leaveCells = (next: EventTarget | null) => {
+    if (!armed || draftKey === null || !document.hasFocus()) return;
+    if ([...inputs.current.values()].some((node) => node === next)) return;
+    if (liveDraftKey() !== draftKey) return;
+    const read = readCells(fields);
+    if (fields.every((_, i) => read(i).trim() === "")) return;
+    applyTexts(draftKey, fields, read);
   };
 
   const textOf = (key: DrawDimensionKey) =>
@@ -572,7 +623,10 @@ export function DrawDimensionTag({ basis }: { basis: PlaneBasis }) {
                       registerCell(field.key, index, node)
                     }
                     onFocus={() => focusCell(field.key)}
-                    onBlur={() => focusCell(null)}
+                    onBlur={(event) => {
+                      focusCell(null);
+                      leaveCells(event.relatedTarget);
+                    }}
                     onKeyDown={(event) => onKeyDown(event, index)}
                   />
                 ) : (

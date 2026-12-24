@@ -513,7 +513,7 @@ test.describe("orthographic projection (ORTHO-1)", () => {
     test("the keyboard reaches it too", async ({ page }) => {
       await openPart(page);
       const viewport = page.getByTestId("viewport");
-      await page.keyboard.press("5");
+      await page.keyboard.press("Shift+5");
       await expect(viewport).toHaveAttribute(
         "data-projection",
         "orthographic",
@@ -521,7 +521,7 @@ test.describe("orthographic projection (ORTHO-1)", () => {
           timeout: 10_000,
         },
       );
-      await page.keyboard.press("5");
+      await page.keyboard.press("Shift+5");
       await expect(viewport).toHaveAttribute("data-projection", "perspective", {
         timeout: 10_000,
       });

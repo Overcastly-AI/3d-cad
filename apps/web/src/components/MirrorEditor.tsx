@@ -113,7 +113,6 @@ export function MirrorEditor({
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
       if (event.key === "Enter") {
-        if (event.target instanceof HTMLButtonElement) return;
         event.preventDefault();
         if (canSubmit) submit();
       }

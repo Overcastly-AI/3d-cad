@@ -95,6 +95,17 @@ export interface CutListPanelProps {
    * current one. `undefined` while it loads.
    */
   revision: number | string | undefined;
+  /**
+   * Show nothing unless something is cut from stock: a drawing of a machined
+   * part has no cut list, and a priced one beside it is noise. Off where the
+   * user opened the list themselves.
+   */
+  onlyWithStock?: boolean;
+}
+
+/** Is anything in the list cut from known stock (not just measured)? */
+function hasStock(lines: readonly CutListLine[] | undefined): boolean {
+  return lines?.some((line) => line.classification !== "unclassified") ?? false;
 }
 
 const HEAD_BASE =
@@ -490,6 +501,7 @@ export function CutListPanel({
   kind,
   documentId,
   revision,
+  onlyWithStock = false,
 }: CutListPanelProps) {
   const cutList = useQuery({
     queryKey: ["cut-list", kind, documentId, revision],
@@ -543,6 +555,8 @@ export function CutListPanel({
       setExporting(false);
     }
   }
+
+  if (onlyWithStock && !cutList.error && !hasStock(data?.lines)) return null;
 
   const lines = data?.lines ?? [];
   // The gateway orders the lines by system; each run is one group.

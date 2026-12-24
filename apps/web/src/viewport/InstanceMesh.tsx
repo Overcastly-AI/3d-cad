@@ -18,7 +18,7 @@ import { type Group, MeshMatcapMaterial, Quaternion, Vector3 } from "three";
 
 import type { SceneTransform } from "../assembly/placement";
 import { EDGE_CLEARANCE } from "./edgeClearance";
-import { EdgeInk } from "./EdgeInk";
+import { InstanceInk } from "./InstanceInk";
 import { studioMatcap } from "./studioMatcap";
 import type { InstanceGeometry } from "./useInstanceGeometries";
 
@@ -175,8 +175,8 @@ export function InstanceMesh({
       }
     >
       <mesh geometry={geometry.surface} material={surfaceMaterial} />
-      <EdgeInk
-        geometry={geometry.edges}
+      <InstanceInk
+        geometry={geometry}
         color={edgeInk}
         widthPx={viewport.modelEdgeWidthPx}
         opacity={ghost ? assemblyTokens.ghost.edgeOpacity : 1}

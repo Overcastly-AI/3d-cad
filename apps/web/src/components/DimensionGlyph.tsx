@@ -1,44 +1,14 @@
 /** A placed dimension as the composer drew it: lines, arrowheads and its value. */
 import { drawing, font } from "@loft/design";
 
-import type {
-  ComposedDimension,
-  ComposedMeasuredDimension,
-  DimensionParams,
-} from "../api/drawings";
+import type { ComposedDimension, DimensionParams } from "../api/drawings";
+import { valueBreak, valueStampBox } from "../drawing/textBreak";
 
 /** The three vertices of a composed arrowhead as an SVG `points` string. */
 export function arrowPoints(arrow: {
   points: readonly { x_mm: number; y_mm: number }[];
 }): string {
   return arrow.points.map((p) => `${p.x_mm},${p.y_mm}`).join(" ");
-}
-
-/** Value-stamp halo size (mm) for `text` — the seat the stamp paints on. */
-export function valueStampBox(text: ComposedMeasuredDimension["text"]): {
-  w: number;
-  h: number;
-} {
-  // Stacked text (deviations, limits) is as large as its outermost pieces.
-  if (text.runs !== undefined && text.runs.length > 0) {
-    const reach = (at: number, half: number) => Math.abs(at) + half;
-    return {
-      w:
-        2 *
-          Math.max(
-            ...text.runs.map((r) =>
-              reach(r.dx, (r.text.length * r.size_mm * 0.62) / 2),
-            ),
-          ) +
-        1.8,
-      h:
-        2 * Math.max(...text.runs.map((r) => reach(r.dy, r.size_mm / 2))) + 1.4,
-    };
-  }
-  return {
-    w: text.value.length * drawing.dimensionTextMm * 0.62 + 1.8,
-    h: drawing.dimensionTextMm + 1.4,
-  };
 }
 
 /** A placed dimension — extension + dimension lines, arrowheads, value stamp.
@@ -48,12 +18,8 @@ export function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
   const dimensionId = dim.dimension_id ?? undefined;
   if (dim.kind === "error") {
     const { at, code } = dim;
-    // The WORDS the composer already carries (`message`/`text`, `7fde5d2`) —
-    // "DIAMETER DIM: REFERENCE LOST - RE-PICK THE EDGE". Every exporter stamps
-    // them beside the marker; this sheet drew a bare `!` and nothing else, so
-    // the engineer at the screen was told less than the machinist holding the
-    // PDF (QA-4b). The phrase is the SERVER's — there is deliberately no second
-    // phrase table on this side of the wire.
+    // The words are the server's ("DIAMETER DIM: REFERENCE LOST - RE-PICK THE
+    // EDGE"): there is deliberately no second phrase table on this side.
     const caption = dim.message === "" ? null : dim.message;
     return (
       <g
@@ -61,6 +27,10 @@ export function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
         data-dimension-id={dimensionId}
         data-dimension-type={dimensionType}
         data-dimension-error={code}
+        // The app's words about a broken reference are for the person editing
+        // the sheet. They never print (DRAW-ERROR-PRINTS): the export strips
+        // this node and warns about the dimension instead.
+        data-placement-chrome="dimension-error"
         // DRAFTING INK NEVER TAKES A PICK — see `DimensionGrab` for the one
         // element of a dimension that does.
         pointerEvents="none"
@@ -104,30 +74,7 @@ export function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
   }
 
   const { lines, arrows, text, foreshortened } = dim;
-  // A paper halo behind the value so lines never cross the digits (keeps the
-  // AA contrast the vellum gives — text sits on paper, not on a graphite rule).
-  const { w: haloW, h: haloH } = valueStampBox(text);
   const runs = text.runs ?? [];
-  const ruled = (l: (typeof lines)[number], i: number) => (
-    <line
-      key={i}
-      // The composer's own role, exposed so a test (and anyone inspecting
-      // the sheet) can tell the dimension line from its witness lines —
-      // which is what "the dimension landed HERE" is measured against.
-      data-dim-line-role={l.role}
-      x1={l.x1}
-      y1={l.y1}
-      x2={l.x2}
-      y2={l.y2}
-      stroke={drawing.dimensionInk}
-      strokeWidth={
-        l.role === "extension"
-          ? drawing.extensionWeightMm
-          : drawing.dimensionWeightMm
-      }
-      strokeLinecap="round"
-    />
-  );
   return (
     <g
       data-testid="drawing-dimension"
@@ -152,7 +99,32 @@ export function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
           ? `${text.value} — foreshortened; dimension in a true-size view for the drawn length`
           : text.value}
       </title>
-      {lines.map((l, i) => (l.role === "box" ? null : ruled(l, i)))}
+      {lines.map((l, i) => {
+        // Broken for the value, so the part's outline never has to be. The frame
+        // of a basic dimension stands round the value and is drawn whole.
+        const gap = l.role === "box" ? undefined : valueBreak(l, text);
+        return (
+          <line
+            key={i}
+            // The composer's own role, exposed so a test (and anyone inspecting
+            // the sheet) can tell the dimension line from its witness lines —
+            // which is what "the dimension landed HERE" is measured against.
+            data-dim-line-role={l.role}
+            x1={l.x1}
+            y1={l.y1}
+            x2={l.x2}
+            y2={l.y2}
+            stroke={drawing.dimensionInk}
+            strokeWidth={
+              l.role === "extension"
+                ? drawing.extensionWeightMm
+                : drawing.dimensionWeightMm
+            }
+            strokeLinecap={gap === undefined ? "round" : "butt"}
+            strokeDasharray={gap}
+          />
+        );
+      })}
       {arrows.map((arrow, i) => (
         <polygon
           key={i}
@@ -161,14 +133,6 @@ export function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
         />
       ))}
       <g transform={`rotate(${text.angle} ${text.x} ${text.y})`}>
-        <rect
-          x={text.x - haloW / 2}
-          y={text.y - haloH / 2}
-          width={haloW}
-          height={haloH}
-          fill={drawing.paper}
-          opacity={0.92}
-        />
         {runs.map((run, i) => (
           <text
             key={i}
@@ -199,7 +163,32 @@ export function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
           </text>
         )}
       </g>
-      {lines.map((l, i) => (l.role === "box" ? ruled(l, i) : null))}
     </g>
   );
+}
+
+/** Paper behind each value, over a section's hatching and under its outlines:
+ * hatching is interrupted for a figure, an object line never is. */
+export function HatchClearings({
+  dims,
+}: {
+  dims: readonly ComposedDimension[];
+}) {
+  return dims.map((dim, i) => {
+    if (dim.kind === "error") return null;
+    const { w, h } = valueStampBox(dim.text);
+    return (
+      <rect
+        key={dim.dimension_id ?? i}
+        data-testid="drawing-hatch-clearing"
+        x={dim.text.x - w / 2}
+        y={dim.text.y - h / 2}
+        width={w}
+        height={h}
+        transform={`rotate(${dim.text.angle} ${dim.text.x} ${dim.text.y})`}
+        fill={drawing.paper}
+        pointerEvents="none"
+      />
+    );
+  });
 }

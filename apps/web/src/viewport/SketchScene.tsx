@@ -52,7 +52,7 @@ import {
   parkedFrameHalfHeightMm,
   SKETCH_CAMERA_FOV_DEG,
 } from "../sketch/origin";
-import { DrawDimensionTag } from "./DrawDimensionTag";
+import { DrawDimensionTag, placeDrawn } from "./DrawDimensionTag";
 import {
   type SketchFitLayer,
   sketchLayersBox,
@@ -589,7 +589,7 @@ function PointerCatcher({ basis }: { basis: PlaneBasis }) {
         }
         // Mid-chain a press only places the next vertex (LINE-CHAIN).
         const opens = store.pending.length === 0;
-        store.placeAt(aimAt(e));
+        placeDrawn(aimAt(e));
         strokeOpen.current =
           opens && useSketchStore.getState().pending.length > 0;
         invalidate();
@@ -619,7 +619,7 @@ function PointerCatcher({ basis }: { basis: PlaneBasis }) {
             useSketchStore.getState().pending.length > 0
           ) {
             const at = aimAt(e);
-            store.placeAt(at, false); // a drag is ONE line: no chain
+            placeDrawn(at, false); // a drag is ONE line: no chain
             invalidate();
           }
           return;

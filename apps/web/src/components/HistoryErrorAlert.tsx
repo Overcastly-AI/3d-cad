@@ -49,7 +49,7 @@ export interface HistoryStepError {
  */
 export function historyResyncNotice(
   step: HistoryStep,
-  subject: "part" | "assembly",
+  subject: "part" | "assembly" | "drawing",
 ): HistoryStepError {
   return {
     step,

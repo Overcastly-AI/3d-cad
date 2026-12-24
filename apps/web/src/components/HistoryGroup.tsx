@@ -1,7 +1,7 @@
 /**
- * The History tool group — undo/redo, identical in ALL THREE command bands
- * (part + assembly + sketcher) so muscle memory transfers between workspaces.
- * One rendering, three consumers (the DRY rule applied to chrome): icon-only at
+ * The History tool group — undo/redo, identical in ALL FOUR command bands
+ * (part + assembly + drawing + sketcher) so muscle memory transfers between workspaces.
+ * One rendering, four consumers (the DRY rule applied to chrome): icon-only at
  * every width (Fusion ships undo/redo unlabeled; the two most self-evident
  * glyphs in software), platform-aware chord chips, and honest aria-disabled
  * gating from whatever state actually backs the stack — the server's

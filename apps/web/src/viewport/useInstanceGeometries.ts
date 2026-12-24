@@ -20,6 +20,8 @@ export interface InstanceGeometry {
   surface: BufferGeometry;
   /** Every B-rep face boundary, as in the part workspace, ready to ink. */
   edges: LineSegmentsGeometry;
+  /** The same edges as plain line segments, for a component drawn small. */
+  hairlines: BufferGeometry;
 }
 
 export interface InstanceGeometries {
@@ -57,8 +59,8 @@ export function useInstanceGeometries(
             built.set(meshId, {
               surface: geometry,
               edges: inkSegments(lines),
+              hairlines: lines,
             });
-            lines.dispose();
           },
           onError: (cause) => {
             error = error ?? cause.message;
@@ -69,6 +71,7 @@ export function useInstanceGeometries(
         for (const g of built.values()) {
           g.surface.dispose();
           g.edges.dispose();
+          g.hairlines.dispose();
         }
         return;
       }
@@ -80,6 +83,7 @@ export function useInstanceGeometries(
       for (const g of built.values()) {
         g.surface.dispose();
         g.edges.dispose();
+        g.hairlines.dispose();
       }
     };
   }, [meshes]);

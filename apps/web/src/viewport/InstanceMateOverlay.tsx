@@ -292,6 +292,7 @@ export function InstanceMateOverlay({
               ? {}
               : {
                   exclusive: true,
+                  acceptsFace: (face: number) => cylinderFaces.has(face),
                   onFaceHover: (face: number | null) =>
                     cylinders.onHover(
                       face !== null && cylinderFaces.has(face) ? face : null,

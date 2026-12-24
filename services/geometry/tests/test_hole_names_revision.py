@@ -509,3 +509,29 @@ def test_hole_names_are_identical_across_two_cold_rebuilds_and_a_resumed_one() -
     resumed = _eval(tree, 14)
     assert resumed.face_names() == cold
     assert _eval(tree, 15).face_names() == cold  # a frontier hit
+
+
+def test_a_points_id_changes_neither_the_solid_nor_a_face_name() -> None:
+    """The ids are for a drawing's references alone: fillets and mates resolve by the
+    names, which stay ``hole:<n>``, and a hole saved without ids dumps without them."""
+
+    def tree(*ids: str | None) -> list[dict[str, Any]]:
+        hole = _simple(6.0)
+        points = [
+            {"x": x, "y": 12.5, "z": H} | ({} if i is None else {"id": i})
+            for x, i in zip((10.0, 30.0), ids, strict=True)
+        ]
+        hole["feature"]["params"]["position"] = points[0]
+        hole["feature"]["params"]["extra_positions"] = points[1:]
+        return [*_plate(), hole]
+
+    plain, given = tree(None, None), tree("p1", "a7c0")
+    reset_rebuild_cache()
+    names = _eval(plain).face_names()
+    reset_rebuild_cache()
+    assert _eval(given, 2).face_names() == names
+    assert f"{HOLE}:hole:1:wall" in names
+    assert _artifact(plain)[0] == _artifact(given)[0]
+    dumped = EvaluateTreeRequest.model_validate(_request(plain)).model_dump(mode="json")
+    params = dumped["features"][-1]["feature"]["params"]
+    assert all("id" not in p for p in (params["position"], *params["extra_positions"]))

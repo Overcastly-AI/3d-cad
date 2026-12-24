@@ -340,13 +340,13 @@ def test_resizing_the_hole_re_measures_its_diameter_dimension() -> None:
     assert _measured(after, "diameter").text.value == "Ø14.000"
 
 
-def test_a_moved_hole_is_an_honest_error_with_WORDS_on_the_sheet(
+def test_a_moved_hole_is_an_honest_error_with_WORDS_on_screen_only(
     read_dxf: Callable[[bytes], Drawing],
 ) -> None:
     """The refusal side of the contract: a hole that MOVED breaks the centre invariant,
     so its dimension must NOT re-anchor onto the hole at its new place. It fails
-    honestly — and the sheet now says so in words beside the marker, in all three
-    formats (the bare `!` was the whole diagnostic before)."""
+    honestly, and the sheet model says so in words for the screen. None of those words
+    reach a printed format (DRAW-ERROR-PRINTS)."""
     sheet = _compose(
         _request(width=100.0, dim_width=100.0, hole_x=60.0, dim_hole_x=_HOLE_X)
     )
@@ -359,12 +359,12 @@ def test_a_moved_hole_is_an_honest_error_with_WORDS_on_the_sheet(
     assert error.text is not None
 
     svg = serialize_svg(sheet)
-    assert 'data-testid="drawing-dimension-error"' in svg
-    assert "DIAMETER DIM: REFERENCE LOST - RE-PICK THE EDGE" in svg
-    assert b"DIAMETER DIM: REFERENCE LOST" in serialize_pdf(sheet)
+    assert "REFERENCE LOST" not in svg
+    assert "data-dimension-error" not in svg
+    assert b"REFERENCE LOST" not in serialize_pdf(sheet)
     doc = read_dxf(serialize_dxf(sheet))
     texts = {e.dxf.text for e in doc.modelspace() if e.dxftype() == "TEXT"}
-    assert "DIAMETER DIM: REFERENCE LOST - RE-PICK THE EDGE" in texts
+    assert not [t for t in texts if "REFERENCE LOST" in t or t == "!"]
     assert not doc.audit().errors
 
 

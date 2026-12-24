@@ -31,19 +31,8 @@ export function claimGaugeDigit(
     return false;
   }
   event.preventDefault();
-  // STOP IT HERE. `0`-`4` are the VIEW SHORTCUTS (front/top/right/iso
-  // and fit) and `5` toggles the projection, registered by
-  // `useViewHotkeys` as a raw window listener that predates the seam —
-  // so it does not read `defaultPrevented` and would steer the camera
-  // as well as take the digit. MEASURED before this line: a `2` pressed
-  // on the focused grip arrived at window capture unprevented and left
-  // window bubble prevented, and the view jumped to TOP.
-  //
-  // The live gauge wins, which is the cancel cascade's rule applied to
-  // a different key: the innermost surface owns it. A number typed
-  // while a dimension is on screen is that dimension — and the view
-  // vocabulary is still one click away in the rail and on the cube,
-  // whereas the depth would have nowhere else to be typed.
+  // STOP IT HERE. The digit is this gauge's alone: the open command's own field
+  // (`useValueTyping` in `lib/commandKeys`) must not take it as well.
   event.stopPropagation();
   return true;
 }

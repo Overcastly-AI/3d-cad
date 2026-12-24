@@ -1,11 +1,27 @@
-"""The columns of a sheet's own scale and of a view's alignment (migration 0035).
+"""The columns a releasable, re-laid-out sheet adds (migrations 0034 and 0035).
 
 Mixins, so :mod:`documents.db` stays under the file-size limit.
 """
 
+from typing import Any
+
 import sqlalchemy as sa
 from loft_wire.drawings import ViewScale
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Mapped, mapped_column
+
+_JSON = sa.JSON().with_variant(postgresql.JSONB(), "postgresql")
+
+
+class SheetReleaseColumns:
+    """Revision rows, the general tolerance and the dimensions' unit. NULL is a sheet
+    that states none, and prints in millimetres."""
+
+    revisions: Mapped[list[dict[str, Any]] | None] = mapped_column(_JSON, nullable=True)
+    general_tolerance: Mapped[dict[str, Any] | None] = mapped_column(
+        _JSON, nullable=True
+    )
+    dimension_unit: Mapped[str | None] = mapped_column(sa.String(8), nullable=True)
 
 
 class SheetScaleColumns:

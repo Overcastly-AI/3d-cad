@@ -308,7 +308,7 @@ test.describe("SKETCH-PROJECT-EDGES — a lip that follows its rim", () => {
       .poll(() => distinctCanvasColors(page), { timeout: 30_000 })
       .toBeGreaterThan(16);
     // Fit (0) frames the whole rim: the 130 mm lip under its purple loops.
-    await page.keyboard.press("0");
+    await page.keyboard.press("Shift+0");
     await waitForCameraStill(page);
     await page.screenshot({
       path: `${SCREENSHOT_DIR}/sketch-project-lip-130.png`,

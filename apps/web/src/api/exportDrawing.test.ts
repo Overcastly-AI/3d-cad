@@ -1,7 +1,7 @@
 import { createGatewayClient } from "@loft/ts-client/gateway";
 import { describe, expect, it } from "vitest";
 
-import { exportDrawing } from "./exportDrawing";
+import { DrawingIncompleteError, exportDrawing } from "./exportDrawing";
 
 const DRAWING_ID = "22222222-2222-2222-2222-222222222222";
 
@@ -98,6 +98,33 @@ describe("exportDrawing", () => {
     await exportDrawing(DRAWING_ID, "pdf", undefined, client);
     expect(seenUrl).toContain("format=pdf");
     expect(seenUrl).not.toContain("sheet=");
+  });
+
+  it("names a sheet with something missing, and exports it when told to", async () => {
+    const refused = clientReturning(
+      new Response(
+        JSON.stringify({
+          error: { code: "drawing_incomplete", message: "1 dimension …" },
+        }),
+        { status: 422, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    await expect(
+      exportDrawing(DRAWING_ID, "pdf", undefined, refused),
+    ).rejects.toThrow(DrawingIncompleteError);
+
+    let seenUrl = "";
+    const allowed = createGatewayClient({
+      baseUrl: "http://gateway.test",
+      fetch: (request: Request) => {
+        seenUrl = request.url;
+        return Promise.resolve(new Response(PDF_BYTES, { status: 200 }));
+      },
+    });
+    await exportDrawing(DRAWING_ID, "pdf", undefined, allowed, {
+      allowIncomplete: true,
+    });
+    expect(seenUrl).toContain("allow_incomplete=true");
   });
 
   it("throws a labelled error when the gateway rejects the export", async () => {

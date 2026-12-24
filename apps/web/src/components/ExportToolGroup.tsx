@@ -1,7 +1,12 @@
 import { ToolButton, ToolGroup } from "@loft/design";
+import { useEffect } from "react";
 
 import type { ExportedFile, ExportFormat } from "../api/exportPart";
-import { EXPORT_FORMATS, useExportAction } from "../features/exportAction";
+import {
+  EXPORT_FORMATS,
+  useExportAction,
+  useExportRequestStore,
+} from "../features/exportAction";
 import { ExportConfirm } from "./ExportConfirm";
 
 export interface ExportToolGroupProps {
@@ -82,6 +87,14 @@ export function ExportToolGroup({
   const { busy, failed, failure, request, armed, confirm, cancel } =
     useExportAction(exporter, confirmReason !== null);
   const blocked = disabledReason !== undefined;
+
+  // An export asked for by the `/` search runs exactly as its button would.
+  const asked = useExportRequestStore((s) => s.format);
+  useEffect(() => {
+    if (asked === null) return;
+    useExportRequestStore.getState().ask(null);
+    if (!blocked && busy === null) request(asked);
+  }, [asked, blocked, busy, request]);
   /** The clause every cell carries: why it is inert, or what the file will be. */
   const qualifier =
     disabledReason ??

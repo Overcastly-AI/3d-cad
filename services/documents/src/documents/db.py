@@ -60,7 +60,11 @@ from loft_wire.versions import (
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from documents.db_drawing_setup import SheetScaleColumns, ViewAlignedColumn
+from documents.db_drawing_setup import (
+    SheetReleaseColumns,
+    SheetScaleColumns,
+    ViewAlignedColumn,
+)
 
 
 def _utcnow() -> datetime:
@@ -1057,6 +1061,8 @@ class Drawing(Base):
     doc_version: Mapped[int] = mapped_column(
         sa.BigInteger(), nullable=False, default=0, server_default=sa.text("0")
     )
+    #: The undo/redo cursor (migration 0036), as :class:`Assembly`'s.
+    history_cursor: Mapped[int | None] = mapped_column(sa.BigInteger(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True),
         nullable=False,
@@ -1079,7 +1085,7 @@ class Drawing(Base):
         )
 
 
-class Sheet(SheetScaleColumns, Base):
+class Sheet(SheetReleaseColumns, SheetScaleColumns, Base):
     """One sheet of a drawing (design §2.2).
 
     ``title_block`` is the free-text TitleBlock DTO as JSONB (nullable — a sheet
@@ -1108,15 +1114,6 @@ class Sheet(SheetScaleColumns, Base):
     title_block: Mapped[dict[str, Any] | None] = mapped_column(
         _JSON_VARIANT, nullable=True
     )
-    #: Revision rows, the general tolerance and the dimensions' unit; migration
-    #: 0034. NULL is a sheet that states none, and prints in millimetres.
-    revisions: Mapped[list[dict[str, Any]] | None] = mapped_column(
-        _JSON_VARIANT, nullable=True
-    )
-    general_tolerance: Mapped[dict[str, Any] | None] = mapped_column(
-        _JSON_VARIANT, nullable=True
-    )
-    dimension_unit: Mapped[str | None] = mapped_column(sa.String(8), nullable=True)
     #: The parts list's BOM structure (``PartsListStructure``); migration 0024.
     parts_list_structure: Mapped[str] = mapped_column(
         sa.String(16),
@@ -1497,3 +1494,7 @@ class PriceBookEntryRow(Base):
             f"PriceBookEntryRow(id={self.id!r}, material={self.material!r}, "
             f"profile={self.profile!r}, unit={self.unit!r})"
         )
+
+
+# Registered on Base.metadata too; its own module, this one is at the size limit.
+from documents.db_drawing_history import DrawingSnapshot as DrawingSnapshot  # noqa: E402, I001

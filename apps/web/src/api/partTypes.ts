@@ -141,6 +141,9 @@ export type EdgeSignature = components["schemas"]["EdgeSignature"];
 export type HoleFeature = components["schemas"]["HoleFeature"];
 /** A face-placed cylindrical hole — through-all or blind (slice 1). */
 export type HoleParams = components["schemas"]["HoleParamsV1"];
+
+/** One drill point of a hole: where it is, and its own id once saved. */
+export type HolePoint = components["schemas"]["HolePoint"];
 /** The hole `depth` slot on the wire: through-all, or a blind pocket depth. */
 export type HoleDepth = HoleParams["depth"];
 /**

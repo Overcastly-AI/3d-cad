@@ -1585,8 +1585,14 @@
         "type": "object"
       },
       "ComposeDrawingRequest": {
-        "description": "Compose a drawing into a placed sheet + serialized artifact (design \u00a74.2).\n\nExtends :class:`EvaluateDrawingViewsRequest` (the evaluate INPUTS \u2014 ``part_id``\n/ ``tree_version`` / ``features`` / ``views`` / ``scale`` / ``dimensions`` are\ninherited VERBATIM, so composition reuses ``evaluate_drawing_views`` as its\nsole geometry source, no re-projection) with the ``layout`` (sheet + placed\nviews) and the requested ``format``. The geometry service evaluates the part\nONCE, places the sheet (``place_sheet``), and serializes to the requested\nartifact \u2014 deterministic (RESEARCH \u00a79): same request \u21d2 byte-identical artifact.\n\n**Assembly source (design \u00a77, Drawings #4).** A view referencing an ASSEMBLY\n(not a single part) carries the resolved assembly graph in ``assembly`` \u2014 the\nreused :class:`~loft_wire.assemblies.EvaluateAssemblyRequest` (instances +\nmates + version) documents resolves for the referenced assembly document. When\n``assembly`` is set the geometry service projects the SOLVED assembly compound\n(``evaluate_assembly_drawing_views`` \u2014 the ``/drawing/assembly/evaluate``\nmachinery) INSTEAD of a single part body, then folds the resulting per-view HLR\nedges into the sheet exactly as a part view (the SAME ``place_sheet``); the\ninherited part fields (``part_id`` / ``tree_version`` / ``features``) then carry\nthe assembly's echoed id/version + an empty feature list and are not evaluated.\n``None`` (the default) is a PART compose, byte-identical to the pre-assembly\ncontract \u2014 the additive posture the ``section_params`` / notes fields carry.",
+        "description": "Compose a drawing into a placed sheet + serialized artifact (design \u00a74.2).\n\nExtends :class:`EvaluateDrawingViewsRequest` (the evaluate INPUTS \u2014 ``part_id``\n/ ``tree_version`` / ``features`` / ``views`` / ``scale`` / ``dimensions`` are\ninherited VERBATIM, so composition reuses ``evaluate_drawing_views`` as its\nsole geometry source, no re-projection) with the ``layout`` (sheet + placed\nviews) and the requested ``format``. The geometry service evaluates the part\nONCE, places the sheet (``place_sheet``), and serializes to the requested\nartifact \u2014 deterministic (RESEARCH \u00a79): same request \u21d2 byte-identical artifact.\n\n**Assembly source (design \u00a77, Drawings #4).** A view referencing an ASSEMBLY\n(not a single part) carries the resolved assembly graph in ``assembly`` \u2014 the\nreused :class:`~loft_wire.assemblies.EvaluateAssemblyRequest` (instances +\nmates + version) documents resolves for the referenced assembly document. When\n``assembly`` is set the geometry service projects the SOLVED assembly compound\nINSTEAD of a single part body and places it exactly as a part view; the inherited\npart fields (``part_id`` / ``tree_version`` / ``features``) then carry the\nassembly's echoed id/version + an empty feature list and are not evaluated.\n``None`` (the default) is a PART compose.",
         "properties": {
+          "allow_incomplete": {
+            "default": false,
+            "description": "Export even though a dimension or view on the sheet cannot be drawn: it is left off. False (default) refuses with `drawing_incomplete`, so nothing goes missing from a print unannounced.",
+            "title": "Allow Incomplete",
+            "type": "boolean"
+          },
           "annotations": {
             "description": "Sheet annotations (v1: free-text notes) placed at their authored sheet positions; empty by default, bounded by MAX_DRAWING_ANNOTATIONS (work bound, audit G2). Composed onto the sheet + serialized in all three formats. Part of the content-addressed artifact cache key (DE-4), so a note edit misses the cache and recomposes.",
             "items": {
@@ -4198,7 +4204,7 @@
         "properties": {
           "edge": {
             "$ref": "#/components/schemas/EdgeSignature",
-            "description": "Circular model edge (curve == 'circle')"
+            "description": "Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore)"
           },
           "placement": {
             "$ref": "#/components/schemas/DimensionPlacement",
@@ -4304,8 +4310,14 @@
         "type": "object"
       },
       "DimensionAnchor": {
-        "description": "Where a measured dimension's reference(s) landed on the CURRENT body (\u00a711).\n\nThe re-anchoring result: ``tier`` says whether the stored stage-1 signature\nmatched verbatim (``exact``) or had to be re-anchored on its curve-kind\ninvariant (``durable``), and ``primary``/``secondary`` carry the CURRENT\nsignatures of the edges the dimension now names \u2014 the primary being the\ndimension's main edge (the measured edge / the circle / ``edge_a`` / the first\npoint-to-point endpoint's edge) and the secondary the second one where the\ndimension type has one (``edge_b``, the second endpoint's edge).\n\nThey are what the composer matches against the PROJECTED edges, so an annotation\nlands on the geometry that is actually there after a rebuild rather than on the\nstale authored signature (which is exactly why a re-measured dimension used to\nstill vanish from the sheet). A client may also persist them to heal the stored\nref, and ``tier == \"durable\"`` is the honest signal that the reference moved.",
+        "description": "Where a measured dimension's reference(s) landed on the CURRENT body (\u00a711).\n\nThe re-anchoring result: ``tier`` says whether the stored stage-1 signature\nmatched verbatim (``exact``) or had to be re-anchored on its curve-kind\ninvariant (``durable``), and ``primary``/``secondary`` carry the CURRENT\nsignatures of the edges the dimension now names \u2014 the primary being the\ndimension's main edge (the measured edge / the circle / ``edge_a`` / the first\npoint-to-point endpoint's edge) and the secondary the second one where the\ndimension type has one (``edge_b``, the second endpoint's edge).\n\nThe composer places the annotation by them. A client may store them to heal the\nreference; ``changed`` says when a person should look first.",
         "properties": {
+          "changed": {
+            "default": false,
+            "description": "Reads differently than stored",
+            "title": "Changed",
+            "type": "boolean"
+          },
           "primary": {
             "anyOf": [
               {
@@ -4974,6 +4986,91 @@
         "title": "EdgeAxisRef",
         "type": "object"
       },
+      "EdgeHolder": {
+        "description": "Which face beside a drawing's edge is meant, where its name does not say.\n\nA history name says how a face was made. A hole's place in its feature's list of\npoints is a NUMBER in it, and removing or reordering a point renumbers the others,\nso this carries the points' ids beside the name; and what an unnamed copy of a cut\nis a copy of (docs/RESEARCH.md section 33). Only drawings read it: fillets and\nmates resolve by the name.",
+        "properties": {
+          "face": {
+            "description": "Which of the edge's two faces this describes: its place in `topo_name`, or in this list when the edge has none",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Face",
+            "type": "integer"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a name that holds a digest of other names: digest of every Hole feature's list of points",
+            "title": "Hidden"
+          },
+          "numbering": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For points saved without ids: digest of how their list was laid out, the same while it only moves as a whole. Null when ids say it all",
+            "title": "Numbering"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ids of the Hole points the face's name numbers, in order (`p<n>` for the n-th point of a feature saved without ids)",
+            "title": "Points"
+          },
+          "radius_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A cylinder's radius; null for any other face",
+            "title": "Radius Mm"
+          },
+          "topo_name": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the face is a copy of, when the edge has no `topo_name`",
+            "title": "Topo Name"
+          }
+        },
+        "required": [
+          "face"
+        ],
+        "title": "EdgeHolder",
+        "type": "object"
+      },
       "EdgeLengthMeasurement": {
         "description": "Measure the length of a single model edge (design \u00a73.1 linear).",
         "properties": {
@@ -5182,6 +5279,22 @@
           "end_b": {
             "$ref": "#/components/schemas/Vec3",
             "description": "The other endpoint, world mm; the lexicographically LARGER. Equals end_a for a closed edge (a full circle's coincident seam)."
+          },
+          "holders": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EdgeHolder"
+                },
+                "maxItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on an edge picked in a drawing: what tells its faces apart from their siblings (empty when their names do). Null on edges picked elsewhere, and on dimensions made before distances were measured in the view plane.",
+            "title": "Holders"
           },
           "length_mm": {
             "description": "Edge arc length (mm), full precision",
@@ -7933,7 +8046,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/Vec3"
+                  "$ref": "#/components/schemas/HolePoint"
                 },
                 "maxItems": 63,
                 "type": "array"
@@ -7974,7 +8087,7 @@
             "title": "Face Y Mm"
           },
           "position": {
-            "$ref": "#/components/schemas/Vec3",
+            "$ref": "#/components/schemas/HolePoint",
             "description": "World-space placement point, projected onto the face plane to fix the drill axis (mm)"
           },
           "scope_bodies": {
@@ -8034,6 +8147,43 @@
           "depth"
         ],
         "title": "HoleParamsV1",
+        "type": "object"
+      },
+      "HolePoint": {
+        "description": "One drill point: a world point (mm) and, once saved, its own id.\n\nThe id is what a drawing's dimension follows: a point's place in the list changes\nwhen another is removed, inserted or reordered, its id never does. Omitted from a\ndump while null, so a hole saved before ids keeps its bytes; such a point answers\nto :func:`implied_point_id` until the feature is next saved.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The point's own id, kept while it is moved or the list around it changes. Omit it for a new point: saving fills it in",
+            "title": "Id"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "HolePoint",
         "type": "object"
       },
       "HoleRef": {
@@ -11786,6 +11936,18 @@
             "$ref": "#/components/schemas/ProjectedPoint",
             "description": "Canonical second endpoint"
           },
+          "hole_rim": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a CIRCULAR dimensionable edge: True when it is a rim of a hole (the cylinder it bounds is hollow), False when it is the rim of a boss or shaft, which has no hole to call out. A client offers a hole callout only when this is not False. Null when there is no cylinder to read (a flat pattern, a non-circular edge).",
+            "title": "Hole Rim"
+          },
           "midpoint": {
             "$ref": "#/components/schemas/ProjectedPoint",
             "description": "A point ON the edge (orientation-independent)"
@@ -11821,6 +11983,12 @@
             "description": "Circle/arc radius, mm x scale (null otherwise)",
             "title": "Radius"
           },
+          "round_wall": {
+            "default": false,
+            "description": "True for a STRAIGHT section edge where the cut runs along a cylinder's axis: the wall of a sectioned bore or boss. A diameter dimension may name it (`DiameterDimensionParams.edge`) and reads the true diameter across the cut (DRAW-SECTION-DIM).",
+            "title": "Round Wall",
+            "type": "boolean"
+          },
           "source_edge": {
             "anyOf": [
               {
@@ -11852,6 +12020,28 @@
             "description": "True = solid (visible); False = dashed (hidden/occluded)",
             "title": "Visible",
             "type": "boolean"
+          },
+          "whole_end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectedPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "See `whole_start`."
+          },
+          "whole_start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectedPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set with `whole_end` on a hidden line that is only part of its model edge (a visible line covers the rest): the ends of the WHOLE edge, which is what a dimension on it measures and spans."
           }
         },
         "required": [
@@ -17641,7 +17831,7 @@
     },
     "/api/v1/drawing/compose": {
       "post": {
-        "description": "Compose a drawing into a placed sheet + serialized artifact (design \u00a74.2).\n\nApproach C's server-composed export: geometry OWNS drafting placement. Reuses\n``evaluate_drawing_views`` VERBATIM for the projected geometry + measured values\n(no re-projection; an ASSEMBLY compose \u2014 ``request.assembly`` set \u2014 projects the\nsolved compound via ``evaluate_assembly_drawing_views`` instead, design \u00a77),\nplaces the sheet (``place_sheet`` \u2014 bounds-aware view\nanchoring, dimension lines/arrowheads/angular arcs, sibling-collision flip),\nthen serializes to the requested ``format``: ``svg`` (dependency-free),\n``pdf`` (reportlab base-14) or ``dxf`` (ezdxf, real model-space entities) \u2014 all\ndeterministic. Identity-free \u2014 the gateway owns auth (same posture as\n``/export``). Deterministic (RESEARCH \u00a79): same request \u21d2 identical bytes.\n\n**Content-addressed cache (DE-4, drawing-export.md \u00a78.3).** The composed bytes\nare stored keyed on a content address of the WHOLE request\n(:func:`~geometry.drawing_store.drawing_artifact_key`), so a repeat export of an\nunchanged drawing is served byte-identically from storage WITHOUT re-composing\n(``X-Loft-Artifact-Cache: hit``). Any edit \u2014 views/dimensions/title-block/sheet\nor the ``format`` \u2014 changes the key, misses (``miss``), and recomposes; a stale\nartifact is never served. The store is a cache, not state: a miss just composes.",
+        "description": "Compose a drawing into a placed sheet + serialized artifact (design \u00a74.2).\n\nApproach C's server-composed export: geometry OWNS drafting placement. Reuses\n``evaluate_drawing_views`` VERBATIM for the projected geometry + measured values\n(no re-projection; an ASSEMBLY compose \u2014 ``request.assembly`` set \u2014 projects the\nsolved compound via ``evaluate_assembly_drawing_views`` instead, design \u00a77),\nplaces the sheet (``place_sheet`` \u2014 bounds-aware view\nanchoring, dimension lines/arrowheads/angular arcs, sibling-collision flip),\nthen serializes to the requested ``format``: ``svg`` (dependency-free),\n``pdf`` (reportlab base-14) or ``dxf`` (ezdxf, real model-space entities) \u2014 all\ndeterministic. Identity-free \u2014 the gateway owns auth (same posture as\n``/export``). Deterministic (RESEARCH \u00a79): same request \u21d2 identical bytes.\n\n**Content-addressed cache (DE-4, drawing-export.md \u00a78.3).** The composed bytes\nare stored keyed on a content address of the WHOLE request\n(:func:`~geometry.drawing_store.drawing_artifact_key`), so a repeat export of an\nunchanged drawing is served byte-identically from storage WITHOUT re-composing\n(``X-Loft-Artifact-Cache: hit``). Any edit \u2014 views/dimensions/title-block/sheet\nor the ``format`` \u2014 changes the key, misses (``miss``), and recomposes; a stale\nartifact is never served. The store is a cache, not state: a miss just composes.\n\nA sheet with a dimension or view that cannot be drawn is refused\n(``drawing_incomplete``) unless ``allow_incomplete`` is set, and then prints\nwithout it: the app's error text never reaches the artifact.",
         "operationId": "compose_drawing_route_api_v1_drawing_compose_post",
         "requestBody": {
           "content": {

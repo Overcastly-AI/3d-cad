@@ -9,6 +9,11 @@ import { useEffect } from "react";
 import { Vector3 } from "three";
 import { create } from "zustand";
 
+import {
+  isValueCharacter,
+  isValueField,
+  openCommandField,
+} from "../lib/commandKeys";
 import { isTypingTarget } from "../lib/isTypingTarget";
 
 /**
@@ -181,7 +186,11 @@ export function safeUp(dir: Vector3, up: Vector3): Vector3 {
 }
 
 /**
- * Keyboard accelerators for the view rail (one numeric vocabulary).
+ * Keyboard accelerators for the view rail: Shift and a digit, Onshape's chord.
+ *
+ * NEVER A BARE DIGIT (benchmark 2026-12b, gap 10). A digit is a value: opening
+ * Fillet focuses its radius, and `4` for the isometric view set the radius to
+ * 4. The rule for the whole app is in `lib/commandKeys`.
  *
  * `restore` is excluded with `direction` because neither is a view a user ASKS
  * for by name — both carry an argument no key could supply, and both are issued
@@ -191,11 +200,11 @@ export const VIEW_SHORTCUTS: Record<
   string,
   Exclude<ViewCommand["kind"], "direction" | "restore">
 > = {
-  "1": "front",
-  "2": "top",
-  "3": "right",
-  "4": "iso",
-  "0": "fit",
+  "Shift+1": "front",
+  "Shift+2": "top",
+  "Shift+3": "right",
+  "Shift+4": "iso",
+  "Shift+0": "fit",
   Home: "home",
 };
 
@@ -203,12 +212,43 @@ export const VIEW_SHORTCUTS: Record<
  * The projection toggle's accelerator — the next free digit after the four
  * named views, so the whole view vocabulary stays numeric and adjacent.
  */
-export const PROJECTION_SHORTCUT = "5";
+export const PROJECTION_SHORTCUT = "Shift+5";
+
+/** The chord that asks for `kind`, as the key card prints it. */
+export function viewShortcut(
+  kind: (typeof VIEW_SHORTCUTS)[string],
+): string | undefined {
+  return Object.entries(VIEW_SHORTCUTS).find(([, k]) => k === kind)?.[0];
+}
 
 /**
- * Global view accelerators. Numeric on purpose: the letter vocabulary belongs
- * to the sketch/feature verbs, and digits are free in every workspace. Only
- * armed while the view rig owns the camera (`enabled` = not sketching).
+ * The view chord `event` is, or null.
+ *
+ * Read off the physical digit (`code`), because Shift+4 is `$`, `€` or `4`
+ * depending on the keyboard. Two cases are a value instead, and stay typed:
+ *  · in a focused field, a chord whose character can be part of a value (`)`
+ *    of a formula on Shift+0; every digit of an AZERTY keyboard). A field that
+ *    holds words keeps them all.
+ *  · with a command open, a digit an AZERTY keyboard types with Shift.
+ */
+export function viewChordOf(event: KeyboardEvent): string | null {
+  if (event.metaKey || event.ctrlKey || event.altKey) return null;
+  const typing = isTypingTarget(event.target);
+  if (event.key === "Home") return typing || event.shiftKey ? null : "Home";
+  if (!event.shiftKey) return null;
+  const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
+  if (digit === undefined) return null;
+  if (typing) {
+    if (!isValueField(event.target) || isValueCharacter(event.key)) return null;
+  } else if (/^[0-9]$/.test(event.key) && openCommandField() !== null) {
+    return null;
+  }
+  return `Shift+${digit}`;
+}
+
+/**
+ * Global view accelerators. Only armed while the view rig owns the camera
+ * (`enabled` = not sketching).
  */
 export function useViewHotkeys(enabled: boolean): void {
   const request = useViewCommandStore((state) => state.request);
@@ -218,15 +258,15 @@ export function useViewHotkeys(enabled: boolean): void {
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
-        return;
-      if (isTypingTarget(event.target)) return;
-      if (event.key === PROJECTION_SHORTCUT) {
+      if (event.defaultPrevented) return;
+      const chord = viewChordOf(event);
+      if (chord === null) return;
+      if (chord === PROJECTION_SHORTCUT) {
         event.preventDefault();
         toggleProjection();
         return;
       }
-      const kind = VIEW_SHORTCUTS[event.key];
+      const kind = VIEW_SHORTCUTS[chord];
       if (kind === undefined) return;
       event.preventDefault();
       request(kind);

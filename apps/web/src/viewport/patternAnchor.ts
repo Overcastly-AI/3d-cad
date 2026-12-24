@@ -76,14 +76,8 @@ export const MAX_SPACING_MM = 10_000;
  */
 export const MIN_PATTERN_COUNT = 2;
 
-/**
- * Ceiling, and it is the SERVER'S number (`MAX_PATTERN_COUNT = 500`, the audit
- * G2 work bound) rather than a comfortable-looking one of our own. A gauge that
- * stopped at some smaller round number would be a second opinion about what a
- * pattern may be, and the first thing anyone would notice is the drag refusing
- * a count the field accepts.
- */
-export const MAX_PATTERN_COUNT = 500;
+/** The gauge stops where the field does, at the server's number. */
+export { MAX_PATTERN_COUNT } from "../features/patternGrid";
 
 /**
  * Clearance from the body's surface to the first rail, as a fraction of the
