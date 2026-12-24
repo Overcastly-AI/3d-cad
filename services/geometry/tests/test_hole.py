@@ -889,8 +889,7 @@ def test_hole_axis_follows_nonaxis_aligned_face_normal() -> None:
     )
     removed = before - float(drilled.volume)
     assert removed == _kvol(math.pi * RADIUS * RADIUS * 10.0)
-    # A clean through-bore, as the axis-aligned golden: 14 edges and the bore's
-    # seam, 1 lump.
+    # A clean through-bore as the aligned golden: 14 edges + the seam, 1 lump.
     assert (
         len(drilled.faces()),
         len(drilled.edges()),

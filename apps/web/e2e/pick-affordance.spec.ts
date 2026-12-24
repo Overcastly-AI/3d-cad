@@ -660,9 +660,8 @@ test.describe("SEL-4 — the armed pick addresses the geometry", () => {
     await armFilletPick(page);
 
     // A 60 mm plate with seven Ø6 bores: 12 box edges + 7 × two circular
-    // mouths = 26. Each bore's SEAM, where its wall meets itself, is no edge and
-    // is not offered (SEAM-EDGES; it used to make this 33). If this count ever
-    // changes the fixture changed, and the numbers below stop being comparable.
+    // mouths = 26 (a bore's SEAM is no edge: SEAM-EDGES). If this count changes
+    // the fixture changed, and the numbers below stop being comparable.
     const marks = await edgeMarks(page);
     expect(marks.length, "every edge of the plate is pickable").toBe(26);
 
