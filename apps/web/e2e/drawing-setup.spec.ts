@@ -185,3 +185,67 @@ test("move the finished bracket drawing from A4 to A3", async ({ page }) => {
   await page.reload();
   await expect(sheet).toHaveAttribute("aria-label", name!, { timeout: 30_000 });
 });
+
+test("a note goes with the paper to a smaller sheet and back", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { token } = await seedSession(page);
+  const part = await createPlate(page, token);
+  await page.goto("/drawings");
+  await page.getByTestId("create-drawing-name").fill("Bracket plate");
+  await page.getByTestId("create-drawing-submit").click();
+  await page
+    .getByTestId("drawing-row")
+    .first()
+    .getByTestId("drawing-open")
+    .click();
+  await page.getByTestId("drawing-part-select").selectOption(part.id);
+  await page.getByTestId("drawing-size-select").selectOption("A3");
+  await page.getByTestId("drawing-autolayout").click();
+  const sheet = page.getByTestId("drawing-sheet");
+  await expect(sheet).toBeVisible({ timeout: 30_000 });
+
+  // A note in the lower right of A3, a place A4 does not have.
+  const drawing = `/api/v1/drawings/${page.url().split("/").pop()!}`;
+  const headers = { Authorization: `Bearer ${token}` };
+  const tree = await (await page.request.get(drawing, { headers })).json();
+  const added = await page.request.post(
+    `${drawing}/sheets/${tree.sheets[0].sheet.id}/annotations`,
+    {
+      headers,
+      data: {
+        annotation: {
+          type: "note",
+          text: "HEAT TREAT 58-62 HRC",
+          position: { x_mm: 330, y_mm: 230 },
+        },
+        expected_version: tree.doc_version,
+      },
+    },
+  );
+  expect(added.ok(), await added.text()).toBe(true);
+  await page.reload();
+  const note = page.getByTestId("drawing-note");
+  await expect(note).toHaveAttribute("x", "330", { timeout: 30_000 });
+
+  const size = page.getByTestId("drawing-size-select");
+  await size.selectOption("A4");
+  await expect(sheet).toHaveAttribute("viewBox", "0 0 297 210", {
+    timeout: 30_000,
+  });
+  const edge = await note.evaluate((node) => {
+    const box = (node as SVGTextElement).getBBox();
+    return box.x + box.width;
+  });
+  expect(edge).toBeLessThanOrEqual(287);
+  // It lands on A4's title block, and the sheet says so.
+  await expect(page.getByTestId("sheet-issue-strip")).toContainText(
+    'NOTE "HEAT TREAT 58-62 HRC" RUNS INTO THE TITLE BLOCK',
+  );
+
+  await size.selectOption("A3");
+  await expect(note).toHaveAttribute("x", "330", { timeout: 30_000 });
+  await expect(note).toHaveAttribute("y", "230");
+  await expect(page.getByTestId("sheet-issue-strip")).toHaveCount(0);
+});

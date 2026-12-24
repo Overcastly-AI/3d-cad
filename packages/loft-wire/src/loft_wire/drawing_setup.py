@@ -54,14 +54,15 @@ Reach = tuple[float, float, float, float]
 
 _POINT: Reach = (0.0, 0.0, 0.0, 0.0)
 
-#: Height of a note's text (mm), and the advance of a character in text heights.
+#: Height of a note's text (mm), and the advance of a character: 0.62 of the height
+#: and the 0.1 mm of letter spacing a note is set with.
 NOTE_TEXT_MM = 3.2
-_NOTE_ADVANCE = 0.62
+_NOTE_ADVANCE_MM = NOTE_TEXT_MM * 0.62 + 0.1
 
 
 def note_reach(text: str) -> Reach:
     """The box a note's text takes round its position (the start of its baseline)."""
-    wide = len(text) * NOTE_TEXT_MM * _NOTE_ADVANCE
+    wide = len(text) * _NOTE_ADVANCE_MM
     return (0.0, NOTE_TEXT_MM, wide, NOTE_TEXT_MM / 2)
 
 
