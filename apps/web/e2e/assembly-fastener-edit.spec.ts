@@ -1,4 +1,3 @@
-import { waitForSolved } from "./assemblyFlow";
 import {
   billed,
   get,
@@ -7,6 +6,7 @@ import {
   plate,
   post,
   previewed,
+  solved,
   stackParts,
 } from "./fastenerFlow";
 import { expect, type Page, test } from "./fixtures";
@@ -101,7 +101,7 @@ test("changes placed stacks in place, one or all like it", async ({ page }) => {
   });
   const before = await read();
   await page.goto(`/assemblies/${assemblyId}`);
-  await waitForSolved(page);
+  await solved(page);
   await billed(page, {
     "ISO 4762 M5 x 30": 3,
     "ISO 7089 M5": 6,
@@ -126,7 +126,7 @@ test("changes placed stacks in place, one or all like it", async ({ page }) => {
   await page.screenshot({ path: `${SHOTS}/edit-all-like-it.png` });
   await page.getByTestId("fastener-ok").click();
   await expect(dialog).toBeHidden({ timeout: 90_000 });
-  await waitForSolved(page);
+  await solved(page);
   await billed(page, {
     "ISO 4762 M6 x 30": 3,
     "ISO 7089 M6": 6,
@@ -151,7 +151,7 @@ test("changes placed stacks in place, one or all like it", async ({ page }) => {
   await previewed(page, 6);
   await page.getByTestId("fastener-ok").click();
   await expect(dialog).toBeHidden({ timeout: 90_000 });
-  await waitForSolved(page);
+  await solved(page);
   await billed(page, {
     "ISO 4017 M6 x 40": 2,
     "ISO 4762 M6 x 30": 1,
@@ -173,5 +173,5 @@ test("changes placed stacks in place, one or all like it", async ({ page }) => {
 
 async function undo(page: Page) {
   await page.keyboard.press("Control+z");
-  await waitForSolved(page);
+  await solved(page);
 }

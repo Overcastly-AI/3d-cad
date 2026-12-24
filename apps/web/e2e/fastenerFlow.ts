@@ -154,8 +154,12 @@ export async function billed(page: Page, lines: Record<string, number>) {
       timeout: 20_000,
     });
   }
-  // Back to the solve, whose status `waitForSolved` reads.
+}
+
+/** Solved, from any inspector view: `waitForSolved` reads the Solve view's. */
+export async function solved(page: Page) {
   await page.getByTestId("inspector-view-solve").click();
+  await waitForSolved(page);
 }
 
 export interface Graph {
