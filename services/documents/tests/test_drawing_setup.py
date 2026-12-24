@@ -13,6 +13,7 @@ import pytest
 import sqlalchemy as sa
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
+from loft_wire.drawing_setup import note_reach
 from loft_wire.parts import PRINCIPAL_HEADER
 from py_kit.db import async_dsn
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -257,3 +258,73 @@ def test_a_copy_keeps_the_scales_and_the_alignment(sheet: Sheet) -> None:
     assert setup(content) == setup(sheet.tree())
     assert ("right", _scale(1, 5), True) in setup(content)
     assert ("top", _scale(1, 2), False) in setup(content)
+
+
+def test_a_note_goes_with_the_paper_and_comes_back(sheet: Sheet) -> None:
+    sheet.patch(size="A3")
+    for x, y in ((330.0, 230.0), (200.0, 100.0)):
+        note = {
+            "type": "note",
+            "text": "HEAT TREAT 58-62 HRC",
+            "position": {"x_mm": x, "y_mm": y},
+        }
+        sheet.edit("POST", f"/sheets/{sheet.id}/annotations", annotation=note)
+
+    def notes() -> list[dict[str, Any]]:
+        return [a["annotation"] for a in sheet.tree()["annotations"]]
+
+    before = notes()
+    sheet.patch(size="A4")
+    held, moved = notes()
+    # The whole text stays inside A4's border.
+    end = held["position"]["x_mm"] + note_reach("HEAT TREAT 58-62 HRC")[2]
+    assert end == pytest.approx(287.0)
+    assert held["position"]["y_mm"] == 186.5
+    assert moved["position"] == {"x_mm": 138.5, "y_mm": 56.5}
+    assert "home" not in moved
+    # By way of a smaller sheet still, and the same size again.
+    sheet.patch(orientation="portrait")
+    sheet.patch(orientation="portrait")
+    sheet.patch(orientation="landscape")
+    sheet.patch(size="A3")
+    assert notes() == before
+
+
+def test_a_fixed_text_held_at_the_border_comes_back(sheet: Sheet) -> None:
+    sheet.patch(size="A3")
+    at = {"x_mm": 400.0, "y_mm": 150.0}
+    placement = {"offset_mm": 0.0, "text_pos": at}
+    _dimension(sheet, {"type": "diameter", "edge": _CIRCLE, "placement": placement})
+    sheet.patch(size="A4")
+
+    def stored() -> dict[str, Any]:
+        found: dict[str, Any] = sheet.tree()["dimensions"][0]["dimension"]["placement"]
+        return found
+
+    assert stored()["text_pos"] == {"x_mm": 287.0, "y_mm": 106.5}
+    sheet.patch(size="A3")
+    assert stored()["text_pos"] == at and "text_home" not in stored()
+
+
+def test_a_sheet_emptied_of_its_views_is_not_relabelled(
+    client: TestClient, sheet: Sheet
+) -> None:
+    """Millimetres it printed, millimetres it stays, whatever part comes next."""
+    assert "dimension_unit" not in sheet.tree()["sheet"]
+    deleted = client.delete(
+        f"/api/v1/drawings/{sheet.drawing}/views/{sheet.front}",
+        params={"expected_version": sheet.version},
+        headers=_HEADERS,
+    )
+    assert deleted.is_success, deleted.text
+    sheet.version = deleted.json()["doc_version"]
+    made = sheet.call("POST", "/parts", {"name": "Plate", "length_unit": "in"})
+    sheet.edit(
+        "POST",
+        f"/sheets/{sheet.id}/views",
+        ref_document_id=made["id"],
+        ref_document_kind="part",
+        projection="front",
+        position={"x_mm": 50.0, "y_mm": 50.0},
+    )
+    assert sheet.tree()["sheet"]["dimension_unit"] == "mm"

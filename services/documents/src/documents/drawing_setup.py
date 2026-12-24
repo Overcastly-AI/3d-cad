@@ -14,10 +14,17 @@ from loft_wire.drawing_setup import (
     SheetSize,
     ViewEdit,
     ViewScale,
+    moved_with_paper,
+    note_reach,
     point_on_new_paper,
     sheet_size_mm,
 )
-from loft_wire.drawings import DimensionPlacement, SheetPoint, SheetUpdate
+from loft_wire.drawings import (
+    Annotation,
+    DimensionPlacement,
+    SheetPoint,
+    SheetUpdate,
+)
 from py_kit import NotFoundError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -74,11 +81,13 @@ def _resize(
     sheet: db.Sheet,
     views: Sequence[db.View],
     dimensions: Sequence[db.Dimension],
+    annotations: Sequence[db.Annotation],
     size: SheetSize,
     orientation: SheetOrientation,
 ) -> None:
-    """New paper under the same arrangement: views placed by hand, and texts stored as
-    a point of the sheet, keep their place about its middle."""
+    """New paper under the same arrangement: views placed by hand, notes, and texts
+    stored as a point of the sheet keep their place about its middle, and stop at the
+    border. A note or text held there goes back when the sheet grows."""
     was = sheet_size_mm(sheet.size, sheet.orientation)  # type: ignore[arg-type]
     now = sheet_size_mm(size, orientation)
     sheet.size, sheet.orientation = size, orientation
@@ -91,8 +100,16 @@ def _resize(
         placement = _placement(dimension)
         point = placement.text_pos
         if point is not None:
-            moved = point_on_new_paper(point, was, now)
-            _place_text(dimension, placement.model_copy(update={"text_pos": moved}))
+            at, home = moved_with_paper(point, placement.text_home, was, now)
+            update = {"text_pos": at, "text_home": home}
+            _place_text(dimension, placement.model_copy(update=update))
+    for row in annotations:
+        note = Annotation.model_validate(row.params)
+        at, home = moved_with_paper(
+            note.position, note.home, was, now, note_reach(note.text)
+        )
+        note = note.model_copy(update={"position": at, "home": home})
+        row.params = note.model_dump(mode="json")
 
 
 def _placement(dimension: db.Dimension) -> DimensionPlacement:
@@ -129,7 +146,11 @@ def _attach_texts(
         dimension = by_id.get(edit.dimension_id)
         if dimension is None:
             raise NotFoundError("Dimension not found.", code="dimension_not_found")
-        update = {"text_pos": None, "text_offset": edit.text_offset}
+        update = {
+            "text_pos": None,
+            "text_home": None,
+            "text_offset": edit.text_offset,
+        }
         _place_text(dimension, _placement(dimension).model_copy(update=update))
 
 
@@ -137,6 +158,7 @@ def apply_setup(
     sheet: db.Sheet,
     views: Sequence[db.View],
     dimensions: Sequence[db.Dimension],
+    annotations: Sequence[db.Annotation],
     request: SheetUpdate,
 ) -> None:
     """Everything a sheet update says about its layout, as one edit."""
@@ -146,6 +168,7 @@ def apply_setup(
             sheet,
             views,
             dimensions,
+            annotations,
             request.size or sheet.size,  # type: ignore[arg-type]
             request.orientation or sheet.orientation,  # type: ignore[arg-type]
         )

@@ -955,7 +955,8 @@ async def update_sheet(
     if is_setup_edit(request):
         views = await _sheet_views(session, sheet.id)
         dimensions = await _by_sheet(session, db.Dimension, [sheet.id])
-        apply_setup(sheet, views, dimensions[sheet.id], request)
+        annotations = await _by_sheet(session, db.Annotation, [sheet.id])
+        apply_setup(sheet, views, dimensions[sheet.id], annotations[sheet.id], request)
     if request.title_block is not None:
         sheet.title_block = request.title_block.model_dump(mode="json")
     if request.parts_list_structure is not None:
@@ -1215,9 +1216,9 @@ async def delete_view(
     await _store_section_letters(session, drawing)
     view, sheet = await _get_view_and_sheet(session, drawing, view_id)
 
-    await session.delete(view)
     # It has printed in millimetres: the next first view does not relabel it.
     sheet.dimension_unit = sheet.dimension_unit or "mm"
+    await session.delete(view)
     await session.flush()
     await _renumber_dense(session, db.View, db.View.sheet_id, sheet.id)
     await _renumber_dense(session, db.Dimension, db.Dimension.sheet_id, sheet.id)

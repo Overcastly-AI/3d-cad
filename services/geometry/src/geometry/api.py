@@ -29,7 +29,7 @@ part of the design:
   bound to fix, not this one's.)
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from typing import Any
 
@@ -52,8 +52,10 @@ from loft_wire.component_patterns import PatternCountsResult
 from loft_wire.cut_list import BodyExtentsResult
 from loft_wire.drawings import (
     ARTIFACT_MEDIA_TYPES,
+    Annotation,
     ComposeDrawingRequest,
     ComposedSheet,
+    DrawingDimensionInput,
     EvaluateAssemblyDrawingViewsRequest,
     EvaluateAssemblyDrawingViewsResult,
     EvaluateDrawingViewsRequest,
@@ -617,15 +619,24 @@ def compose_sheet(request: ComposeDrawingRequest) -> ComposedSheet:
     none; passing the request's authored inputs would desynchronise the strict
     input/measured pairing and 500 — never-500 posture instead: they are ignored).
     """
-    return _place(request, compose_drawing_evaluation(request), request.layout)
+    return _place(
+        request,
+        compose_drawing_evaluation(request),
+        request.layout,
+        request.annotations,
+        request.dimensions,
+    )
 
 
 def _place(
     request: ComposeDrawingRequest,
     evaluation: EvaluateDrawingViewsResult,
     layout: SheetLayout,
+    annotations: Sequence[Annotation],
+    dimensions: Sequence[DrawingDimensionInput],
 ) -> ComposedSheet:
-    dimensions = request.dimensions if request.assembly is None else []
+    if request.assembly is not None:
+        dimensions = []
     # Tapped-hole callouts are DERIVED from the part's feature params on every
     # compose (BACKLOG #50) — never stored, so a re-tapped hole cannot leave a stale
     # thread on the next print. An ASSEMBLY compose has no single feature tree (its
@@ -636,7 +647,7 @@ def _place(
         evaluation,
         dimensions,
         layout,
-        request.annotations,
+        annotations,
         threads=threads,
         kind="part" if request.assembly is None else "assembly",
         materials=request.materials,

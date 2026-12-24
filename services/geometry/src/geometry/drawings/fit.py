@@ -10,7 +10,7 @@ here: the user picks one of the two answers, or neither.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from loft_wire.drawing_setup import (
     SHEET_MM_LANDSCAPE,
@@ -19,18 +19,24 @@ from loft_wire.drawing_setup import (
     SheetFitResult,
     SheetSize,
     ViewScale,
+    moved_with_paper,
+    note_reach,
     point_on_new_paper,
 )
 from loft_wire.drawings import (
+    Annotation,
+    ComposedMeasuredDimension,
     ComposeDrawingRequest,
     ComposedSheet,
     ComposedView,
+    DrawingDimensionInput,
     DrawingViewResult,
     EvaluateDrawingViewsResult,
     ProjectedPoint,
     ProjectedViewEdge,
     SectionFaceLoop,
     SheetLayout,
+    SheetPoint,
 )
 
 from geometry.drawings.layout import (
@@ -38,14 +44,21 @@ from geometry.drawings.layout import (
     SvgRect,
     sheet_dimensions,
 )
-from geometry.drawings.section_compose import table_rects
+from geometry.drawings.section_compose import note_rect, table_rects
 from geometry.drawings.section_line import at_parent_scale
 from geometry.drawings.section_place import annotation_ink, overlap, segment_hits
-from geometry.drawings.sheet_style import _NOTE_TEXT_MM
 
-#: Composes the evaluated drawing on a layout (``geometry.api.compose_sheet``'s half
-#: after the evaluation).
-Composer = Callable[[EvaluateDrawingViewsResult, SheetLayout], ComposedSheet]
+#: Composes the evaluated drawing on a layout, with these notes and dimensions
+#: (``geometry.api.compose_sheet``'s half after the evaluation).
+Composer = Callable[
+    [
+        EvaluateDrawingViewsResult,
+        SheetLayout,
+        Sequence[Annotation],
+        Sequence[DrawingDimensionInput],
+    ],
+    ComposedSheet,
+]
 
 
 def _scale_point(p: ProjectedPoint, k: float) -> ProjectedPoint:
@@ -124,7 +137,7 @@ def _geometry_box(view: ComposedView) -> SvgRect | None:
 def is_clear(sheet: ComposedSheet) -> bool:
     """True when nothing overlaps and nothing leaves the border: no layout issue, no
     view on a table, and no dimension or cutting-line mark on another view, on a table
-    or outside the border. (Notes are the user's to place.)"""
+    or outside the border. (What a note covers is :func:`_notes_over`.)"""
     if sheet.layout_issues:
         return False
     m = sheet.margin_mm - _BORDER_FIT_TOL_MM
@@ -136,7 +149,6 @@ def is_clear(sheet: ComposedSheet) -> bool:
             sheet.bend_table,
         ],
         [],
-        _NOTE_TEXT_MM,
     )
 
     def outside(box: SvgRect) -> bool:
@@ -169,6 +181,65 @@ def _apart(sheet: ComposedSheet) -> bool:
     return not sheet.layout_issues
 
 
+def _notes_over(sheet: ComposedSheet) -> set[tuple[int, str]]:
+    """What each note is printed over: a view, a dimension or mark, another note."""
+    out: set[tuple[int, str]] = set()
+    rects = [note_rect(note) for note in sheet.notes]
+    ink = annotation_ink(sheet.views)
+    for i, rect in enumerate(rects):
+        for view in sheet.views:
+            box = _geometry_box(view)
+            if box is not None and overlap(rect, box):
+                out.add((i, f"view {view.projection} {view.view_id}"))
+        if ink.hits(rect):
+            out.add((i, "dimension"))
+        out |= {(i, f"note {j}") for j in range(i) if overlap(rect, rects[j])}
+    return out
+
+
+def _attached(
+    sheet: ComposedSheet, dimensions: Sequence[DrawingDimensionInput]
+) -> list[DrawingDimensionInput]:
+    """The dimensions with every text stored as a point of the sheet turned into a
+    distance from what it measures, as taking the fit stores them."""
+    anchors = {
+        d.dimension_id: d.text_anchor
+        for view in sheet.views
+        for d in view.dimensions
+        if isinstance(d, ComposedMeasuredDimension) and d.text_anchor is not None
+    }
+
+    def attach(inp: DrawingDimensionInput) -> DrawingDimensionInput:
+        placement, anchor = inp.dimension.placement, anchors.get(inp.id)
+        at = placement.text_pos
+        if at is None or placement.text_offset is not None or anchor is None:
+            return inp
+        offset = SheetPoint(x_mm=at.x_mm - anchor.x_mm, y_mm=at.y_mm - anchor.y_mm)
+        placement = placement.model_copy(
+            update={"text_pos": None, "text_offset": offset}
+        )
+        dimension = inp.dimension.model_copy(update={"placement": placement})
+        return inp.model_copy(update={"dimension": dimension})
+
+    return [attach(inp) for inp in dimensions]
+
+
+def _notes_at(
+    notes: Sequence[Annotation], layout: SheetLayout, size: SheetSize
+) -> list[Annotation]:
+    """The notes on another sheet, as documents will store them."""
+    was = sheet_dimensions(layout.size, layout.orientation)
+    now = sheet_dimensions(size, layout.orientation)
+
+    def moved(note: Annotation) -> Annotation:
+        at, home = moved_with_paper(
+            note.position, note.home, was, now, note_reach(note.text)
+        )
+        return note.model_copy(update={"position": at, "home": home})
+
+    return [moved(note) for note in notes]
+
+
 def fit_sheet(
     request: ComposeDrawingRequest,
     evaluation: EvaluateDrawingViewsResult,
@@ -176,10 +247,15 @@ def fit_sheet(
 ) -> SheetFitResult:
     """The smallest sheet that holds the views at their scale, and the largest
     standard scale at which this sheet holds them. Each keeps the views where they
-    are when it can, and lays them out again only when that is what it takes."""
+    are when it can, and lays them out again only when that is what it takes. Notes
+    and dimensions count: an offered sheet holds them inside its border, off the title
+    block, and prints no note over something it is clear of now."""
     layout = request.layout
     scale = layout.scale or request.scale
-    fits = is_clear(compose(evaluation, layout))
+    drawn = compose(evaluation, layout, request.annotations, request.dimensions)
+    fits = is_clear(drawn)
+    covered = _notes_over(drawn)
+    dimensions = _attached(drawn, request.dimensions)
     series = layout.size.startswith("ANSI")
     sizes: list[SheetSize] = sorted(
         (s for s in SHEET_MM_LANDSCAPE if s.startswith("ANSI") == series),
@@ -194,7 +270,12 @@ def fit_sheet(
         composed = [
             (
                 SheetFitOption(size=size, scale=to, relayout=relayout),
-                compose(views, _layout_at(layout, size, to, relayout)),
+                compose(
+                    views,
+                    _layout_at(layout, size, to, relayout),
+                    _notes_at(request.annotations, layout, size),
+                    dimensions,
+                ),
             )
             for relayout in (False, True)
             for size, to, views in scaled
@@ -203,7 +284,7 @@ def fit_sheet(
         # every sheet from being clear altogether.
         for clear in (is_clear, _apart):
             for option, sheet in composed:
-                if clear(sheet):
+                if clear(sheet) and _notes_over(sheet) <= covered:
                     return option
         return None
 

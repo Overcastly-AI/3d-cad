@@ -146,7 +146,10 @@ def _raw(
 def _compose(raw: dict[str, Any]) -> ComposedSheet:
     request = ComposeDrawingRequest.model_validate(raw)
     return place_sheet(
-        evaluate_drawing_views(request), request.dimensions, request.layout
+        evaluate_drawing_views(request),
+        request.dimensions,
+        request.layout,
+        request.annotations,
     )
 
 
@@ -363,8 +366,8 @@ def test_section_letters_and_arrows_clear_the_view_and_its_dimensions(
 def _fit(raw: dict[str, Any]) -> tuple[Any, ComposeDrawingRequest]:
     request = ComposeDrawingRequest.model_validate(raw)
 
-    def compose(evaluation: Any, layout: Any) -> ComposedSheet:
-        return place_sheet(evaluation, request.dimensions, layout)
+    def compose(evaluation: Any, layout: Any, notes: Any, dims: Any) -> ComposedSheet:
+        return place_sheet(evaluation, dims, layout, notes)
 
     return fit_sheet(request, evaluate_drawing_views(request), compose), request
 
@@ -382,6 +385,79 @@ def test_an_offered_fit_really_fits() -> None:
         assert is_clear(_compose(taken))
     assert fit.by_size is not None and fit.by_size.scale.numerator == 2
     assert fit.by_scale is not None and fit.by_scale.size == "A4"
+
+
+def _note(raw: dict[str, Any], x: float, y: float) -> None:
+    position = {"x_mm": x, "y_mm": y}
+    raw["annotations"] = [
+        {"type": "note", "text": "HEAT TREAT 58-62 HRC", "position": position}
+    ]
+
+
+def _far_bore(dx: float, dy: float) -> dict[str, Any]:
+    offset = {"x_mm": dx, "y_mm": dy}
+    edge = _rim(50, 30, 7.0)
+    placement = {"text_offset": offset}
+    return _dim(1, {"type": "diameter", "edge": edge, "placement": placement})
+
+
+def test_a_fit_never_puts_a_note_off_the_sheet_or_over_the_title_block() -> None:
+    """At 1:2 the bracket fits A4; a note in A3's lower right corner does not."""
+    raw = _raw([], scale=(1, 2))
+    fit, _ = _fit(raw)
+    assert fit.by_size is not None and fit.by_size.size == "A4"
+    _note(raw, 330.0, 230.0)
+    fit, _ = _fit(raw)
+    assert fit.fits
+    assert fit.by_size is None or fit.by_size.size == "A3"
+    # Beside the views it goes along.
+    _note(raw, 75.0, 60.0)
+    fit, _ = _fit(raw)
+    assert fit.by_size is not None and fit.by_size.size == "A4"
+
+
+def test_a_far_text_stops_at_the_border_and_is_back_on_larger_paper() -> None:
+    dims = [_far_bore(195.0, 0.0)]
+    large = _measured(_compose(_raw(dims, size="A1", scale=(1, 2))))[1]
+    assert large.text_anchor is not None
+    assert large.text.x - large.text_anchor.x_mm == pytest.approx(195.0)
+    small = _compose(_raw(dims, size="A4", scale=(1, 2)))
+    text = _annotation_text_rect(_measured(small)[1])
+    assert text.max_x == pytest.approx(small.width_mm - small.margin_mm)
+    assert "off_sheet" not in [i.code for i in small.layout_issues]
+
+
+@pytest.mark.parametrize(
+    ("at", "code", "says"),
+    [
+        ((380.0, 100.0), "off_sheet", "PAST THE RIGHT BORDER"),
+        ((100.0, 11.0), "off_sheet", "PAST THE TOP BORDER"),
+        ((345.0, 270.0), "views_overlap", "RUNS INTO THE TITLE BLOCK"),
+    ],
+)
+def test_a_note_off_the_border_or_on_the_title_block_is_reported(
+    at: tuple[float, float], code: str, says: str
+) -> None:
+    raw = _raw([], scale=(1, 2))
+    assert _compose(raw).layout_issues == []
+    _note(raw, *at)
+    [issue] = _compose(raw).layout_issues
+    assert (issue.code, issue.views) == (code, [])
+    assert issue.message.startswith('NOTE "HEAT TREAT 58-62 HRC" RUNS')
+    assert says in issue.message
+
+
+def test_a_dimension_or_section_mark_off_the_sheet_is_reported() -> None:
+    old = _far_bore(0.0, 0.0)
+    old["dimension"]["placement"] = {"text_pos": {"x_mm": 415.0, "y_mm": 60.0}}
+    [issue] = _compose(_raw([old], scale=(1, 2))).layout_issues
+    assert (issue.code, issue.views) == ("off_sheet", ["top"])
+    assert issue.message.startswith("DIMENSION Ø14 RUNS")
+    raw = _raw([], scale=(1, 2))
+    # The front view by the left border: the top view's cutting line ends past it.
+    _pin(raw, 0, 36.0, 120.0)
+    messages = [i.message for i in _compose(raw).layout_issues]
+    assert any(m.startswith("SECTION MARK A RUNS") for m in messages), messages
 
 
 def test_a_sheet_that_fits_is_left_alone() -> None:

@@ -601,12 +601,15 @@ def _clear_of_ink(
     return _choose_by_penalty(preferred, at(_neg(away), 0.0), obstacles, sheet)
 
 
-def _annotation_text_rect(anno: ComposedMeasuredDimension) -> SvgRect:
-    """The sheet box a dimension's value occupies (turned with a vertical value)."""
+def _text_half(anno: ComposedMeasuredDimension) -> Vec2:
+    """Half-extents of a dimension's value (turned with a vertical value)."""
     half = text_half_extent(anno.text.value, anno.text.runs)
-    if abs(anno.text.angle) > 45.0:
-        half = Vec2(half.y, half.x)
-    return text_rect(anno.text.x, anno.text.y, half)
+    return Vec2(half.y, half.x) if abs(anno.text.angle) > 45.0 else half
+
+
+def _annotation_text_rect(anno: ComposedMeasuredDimension) -> SvgRect:
+    """The sheet box a dimension's value occupies."""
+    return text_rect(anno.text.x, anno.text.y, _text_half(anno))
 
 
 def _text_on_ink(anno: ComposedMeasuredDimension, ink: Sequence[Segment]) -> bool:
@@ -1095,7 +1098,7 @@ def _build_dimension_annotation_auto(
     if edge.primitive == "arc":
         # Aim at the arc itself, never at the part of the circle that is not there.
         arc_dir = _unit(_sub(_p2(edge.midpoint), c))
-    text_at = authored_text(dimension.placement, to_svg(c))
+    text_at = authored_text(dimension.placement, to_svg(c), label.half, sheet)
 
     def build(
         lines: list[ComposedDimLine],
@@ -1147,8 +1150,8 @@ def build_dimension_annotation(
     :mod:`~geometry.drawings.text_place`): when present it OVERRIDES the
     auto-computed text anchor of a placed dimension of ANY type, verbatim in FINAL
     sheet-SVG space (mm, y-DOWN, top-left origin — the same space a note anchor uses,
-    so no view transform / y-flip is re-applied; a point off the sheet is placed
-    as-authored and the viewer clips it). ``None`` (the default every shipped
+    so no view transform / y-flip is re-applied; an offset stops at the drawing
+    border, a fixed point does not). ``None`` (the default every shipped
     dimension carries) leaves the auto text position untouched — byte-identical. The
     override touches only the text POSITION; the dimension/extension lines, arrows,
     stamped value, and text angle are the auto-placed geometry. A typed
@@ -1172,7 +1175,7 @@ def build_dimension_annotation(
         DiameterDimensionParams | RadiusDimensionParams | HoleCalloutDimensionParams,
     )
     if not leader and isinstance(anno, ComposedMeasuredDimension):
-        anno = move_text(anno, dimension.placement)
+        anno = move_text(anno, dimension.placement, _text_half(anno), sheet)
     tolerance = dimension.tolerance
     if isinstance(anno, ComposedMeasuredDimension) and (
         tolerance is not None and tolerance.type == "basic"

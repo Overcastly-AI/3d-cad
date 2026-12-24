@@ -64,6 +64,11 @@ from loft_wire.drawing_dims import (
 )
 from loft_wire.drawing_dims import SheetPoint as SheetPoint
 from loft_wire.drawing_dims import ThreadCalloutRow as ThreadCalloutRow
+from loft_wire.drawing_notes import NOTE_TEXT_MAX_LENGTH as NOTE_TEXT_MAX_LENGTH
+from loft_wire.drawing_notes import Annotation as Annotation
+from loft_wire.drawing_notes import AnnotationParams as AnnotationParams
+from loft_wire.drawing_notes import NoteAnnotationParams as NoteAnnotationParams
+from loft_wire.drawing_notes import NoteText as NoteText
 from loft_wire.drawing_release import (
     PartMassInput,
     PartMassResult,
@@ -150,22 +155,11 @@ MAX_DRAWING_SHEETS = 100
 SHEET_NAME_MAX_LENGTH = 200
 
 
-#: Upper bound for a note annotation's text body.
-NOTE_TEXT_MAX_LENGTH = 5000
-
 #: Non-empty (post-strip), bounded sheet name.
 SheetName = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=SHEET_NAME_MAX_LENGTH
-    ),
-]
-
-#: Non-empty (post-strip), bounded note text.
-NoteText = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=NOTE_TEXT_MAX_LENGTH
     ),
 ]
 
@@ -489,31 +483,6 @@ class MeasuredDimension(BaseModel):
     hole: HoleCallout | None = Field(
         default=None, description="A hole callout's measured facts; null otherwise"
     )
-
-
-# --- annotations (design §2.2 — v1 minimal) -------------------------------------
-
-
-class NoteAnnotationParams(BaseModel):
-    """A free text note placed on the sheet (design §2.2 v1 minimal).
-
-    v1 ships the ``note`` kind only (text + sheet position); a ``leader`` (a note
-    with a pointer) joins additively later — hence :data:`Annotation` is a plain
-    alias today (pydantic forbids a single-member discriminated union), promoted
-    to a ``type``-discriminated union when the second kind lands.
-    """
-
-    type: Literal["note"] = "note"
-    text: NoteText = Field(description="The note body")
-    position: SheetPoint = Field(description="Anchor position on the sheet (mm)")
-
-
-#: v1 annotation union — one member (``note``), so a plain alias (the same idiom
-#: as :data:`~loft_wire.features.Selector`).
-Annotation = NoteAnnotationParams
-
-#: Plain alias for annotating validated values (symmetry with DimensionParams).
-AnnotationParams = NoteAnnotationParams
 
 
 # --- CRUD / response DTOs (documents API + gateway aggregation) ------------------
@@ -1747,10 +1716,10 @@ class ComposedLayoutIssue(BaseModel):
     )
     severity: LayoutIssueSeverity = Field(description="error | warning")
     views: list[ViewProjection] = Field(
-        min_length=1,
         max_length=2,
         description="The two colliding/crowded projections in canonical order, or "
-        "the one view whose ink leaves the drafting border (off_sheet)",
+        "the one view (or the view of the one dimension or section mark) that is off "
+        "the border or on the title block; empty for a note",
     )
     overlap_x_mm: float = Field(
         description="Signed X-axis overlap (mm): positive = the boxes overlap in X "

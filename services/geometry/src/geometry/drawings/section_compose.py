@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
+from loft_wire.drawing_setup import note_reach
 from loft_wire.drawings import (
     ComposedNote,
     ComposedSectionLine,
@@ -289,7 +290,7 @@ class _Table(Protocol):
 
 
 def table_rects(
-    tables: Sequence[_Table | None], notes: Sequence[ComposedNote], text_mm: float
+    tables: Sequence[_Table | None], notes: Sequence[ComposedNote]
 ) -> list[SvgRect]:
     """The sheet's tables and notes, as boxes nothing may be placed on."""
     out = [
@@ -297,9 +298,10 @@ def table_rects(
         for t in tables
         if t is not None
     ]
-    for note in notes:
-        wide = len(note.text) * text_mm * 0.62
-        out.append(
-            SvgRect(note.x, note.y - text_mm, note.x + wide, note.y + text_mm / 2)
-        )
-    return out
+    return out + [note_rect(note) for note in notes]
+
+
+def note_rect(note: ComposedNote) -> SvgRect:
+    """The box a note's text takes on the sheet."""
+    left, up, right, down = note_reach(note.text)
+    return SvgRect(note.x - left, note.y - up, note.x + right, note.y + down)

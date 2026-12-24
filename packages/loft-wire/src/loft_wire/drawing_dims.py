@@ -82,6 +82,12 @@ class DimensionPlacement(BaseModel):
         "or changes scale, and wins over `text_pos`, which is a fixed point of the "
         "sheet.",
     )
+    text_home: SheetPoint | None = Field(
+        default=None,
+        **ADDITIVE,
+        description="Where `text_pos` would be if the sheet were large enough; set "
+        "while a smaller sheet holds it at the border, so a larger one puts it back.",
+    )
 
 
 #: Decimal places a dimension stamps (0-4): the SolidWorks / Fusion precision list.

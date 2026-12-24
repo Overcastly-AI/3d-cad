@@ -2662,7 +2662,7 @@ export interface components {
             severity: "error" | "warning";
             /**
              * Views
-             * @description The two colliding/crowded projections in canonical order, or the one view whose ink leaves the drafting border (off_sheet)
+             * @description The two colliding/crowded projections in canonical order, or the one view (or the view of the one dimension or section mark) that is off the border or on the title block; empty for a note
              */
             views: ("front" | "top" | "right" | "iso" | "flat_pattern" | "section" | "plan" | "elevation_front" | "elevation_back" | "elevation_left" | "elevation_right" | "materials")[];
         };
@@ -3986,6 +3986,8 @@ export interface components {
              * @default 0
              */
             offset_mm: number;
+            /** @description Where `text_pos` would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back. */
+            text_home?: components["schemas"]["SheetPoint"] | null;
             /** @description Where the text sits from what it measures: millimetres of paper (x right, y down) from the circle's centre, from an angle's corner, or from where a linear value sits by itself. It follows the view when the view moves or changes scale, and wins over `text_pos`, which is a fixed point of the sheet. */
             text_offset?: components["schemas"]["SheetPoint"] | null;
             /** @description Optional text-position override (sheet mm) */
@@ -7804,6 +7806,8 @@ export interface components {
          *     to a ``type``-discriminated union when the second kind lands.
          */
         NoteAnnotationParams: {
+            /** @description Where the note would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back. */
+            home?: components["schemas"]["SheetPoint"] | null;
             /** @description Anchor position on the sheet (mm) */
             position: components["schemas"]["SheetPoint"];
             /**

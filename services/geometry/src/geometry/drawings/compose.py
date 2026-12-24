@@ -164,8 +164,8 @@ from geometry.drawings.section_compose import (
 )
 from geometry.drawings.section_line import compose_section_line
 from geometry.drawings.section_place import Paper
+from geometry.drawings.sheet_check import annotation_issues
 from geometry.drawings.sheet_style import (
-    _NOTE_TEXT_MM,
     TitleBlockFieldRow,
     _fit,
 )
@@ -726,7 +726,6 @@ def place_sheet(
             table_rects(
                 [full or short_block, revisions, schedule, bend_table_block],
                 notes,
-                _NOTE_TEXT_MM,
             ),
         ),
     )
@@ -833,8 +832,8 @@ def place_sheet(
             layout.length_unit,
             # A toleranced size of an imperial house reads in decimal inches: no
             # feet-inch fraction can carry it.
-            issued=vp.aligned is None,
             fmt._replace(unit="in") if architectural(layout.length_unit) else fmt,
+            issued=vp.aligned is None,
         )
         if (
             house_result is not None
@@ -872,6 +871,10 @@ def place_sheet(
             if view.view_id is not None:
                 names[key] = view.label
 
+    keep_off = [*blocks, *short_block_area(short_block, full)]
+    issues = sheet_issues(ink_rects, dims, keep_off, names)
+    issues += annotation_issues(composed_views, notes, dims, keep_off, len(issues))
+
     # The sheet's scale label is the sheet's own scale, and every view whose geometry
     # WAS DRAWN AT another one (`DrawingViewResult.scale`, echoed from the evaluate
     # request) says so in its caption, so no view is mislabelled. A sheet without a
@@ -889,9 +892,7 @@ def place_sheet(
         title_block=short_block,
         bend_table=bend_table_block,
         notes=notes,
-        layout_issues=sheet_issues(
-            ink_rects, dims, [*blocks, *short_block_area(short_block, full)], names
-        ),
+        layout_issues=issues,
         thread_schedule=schedule,
         materials_table=table,
         blocks=blocks,

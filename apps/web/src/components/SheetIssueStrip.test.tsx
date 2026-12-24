@@ -276,4 +276,18 @@ describe("SheetIssueStrip — parts that failed to build (ASM-FAILED-PART-API)",
     );
     expect(screen.queryByTestId("sheet-issue-strip")).toBeNull();
   });
+
+  it("lists a note off the sheet, which belongs to no view", () => {
+    const message =
+      'NOTE "HEAT TREAT 58-62 HRC" RUNS 14.00 MM PAST THE RIGHT BORDER - REPOSITION OR USE A LARGER SHEET BEFORE RELEASE';
+    render(
+      <SheetIssueStrip
+        issues={[{ ...offSheet(), views: [], message }]}
+        handPlaced={new Set<ViewProjection>(["front"])}
+        onAutoPlace={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("sheet-issue-message").textContent).toBe(message);
+    expect(screen.queryByTestId("sheet-issue-autoplace")).toBeNull();
+  });
 });

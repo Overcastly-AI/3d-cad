@@ -49,17 +49,69 @@ def sheet_size_mm(
     return (short, long) if orientation == "portrait" else (long, short)
 
 
+#: A box round a point of the sheet: how far it reaches left, up, right and down (mm).
+Reach = tuple[float, float, float, float]
+
+_POINT: Reach = (0.0, 0.0, 0.0, 0.0)
+
+#: Height of a note's text (mm), and the advance of a character in text heights.
+NOTE_TEXT_MM = 3.2
+_NOTE_ADVANCE = 0.62
+
+
+def note_reach(text: str) -> Reach:
+    """The box a note's text takes round its position (the start of its baseline)."""
+    wide = len(text) * NOTE_TEXT_MM * _NOTE_ADVANCE
+    return (0.0, NOTE_TEXT_MM, wide, NOTE_TEXT_MM / 2)
+
+
+def held_on_paper(
+    x: float, y: float, paper: tuple[float, float], reach: Reach
+) -> tuple[float, float]:
+    """The nearest point to ``x, y`` at which its box is inside the drawing border; a
+    box too long for the sheet starts at the border."""
+
+    def along(at: float, before: float, after: float, length: float) -> float:
+        return max(min(at, length - BORDER_MM - after), BORDER_MM + before)
+
+    left, up, right, down = reach
+    return along(x, left, right, paper[0]), along(y, up, down, paper[1])
+
+
 def point_on_new_paper(
-    point: SheetPoint, was: tuple[float, float], now: tuple[float, float]
+    point: SheetPoint,
+    was: tuple[float, float],
+    now: tuple[float, float],
+    reach: Reach = _POINT,
 ) -> SheetPoint:
     """Where a point of the sheet goes when the paper changes size: it keeps its place
-    about the middle, but never leaves the drawing border."""
+    about the middle, but stops at the drawing border."""
+    if was == now:
+        return point
+    x = point.x_mm + (now[0] - was[0]) / 2
+    y = point.y_mm + (now[1] - was[1]) / 2
+    x, y = held_on_paper(x, y, now, reach)
+    return SheetPoint(x_mm=x, y_mm=y)
 
-    def along(at: float, i: int) -> float:
-        moved = at + (now[i] - was[i]) / 2
-        return min(max(moved, BORDER_MM), now[i] - BORDER_MM)
 
-    return SheetPoint(x_mm=along(point.x_mm, 0), y_mm=along(point.y_mm, 1))
+def moved_with_paper(
+    point: SheetPoint,
+    home: SheetPoint | None,
+    was: tuple[float, float],
+    now: tuple[float, float],
+    reach: Reach = _POINT,
+) -> tuple[SheetPoint, SheetPoint | None]:
+    """:func:`point_on_new_paper`, remembering the place the border kept it from
+    (``home``), so a larger sheet puts it back exactly."""
+    if was == now:
+        return point, home
+    start = home or point
+    wanted = SheetPoint(
+        x_mm=start.x_mm + (now[0] - was[0]) / 2,
+        y_mm=start.y_mm + (now[1] - was[1]) / 2,
+    )
+    held = point_on_new_paper(start, was, now, reach)
+    return held, None if held == wanted else wanted
 
 
 class ViewScale(BaseModel):

@@ -2317,7 +2317,7 @@
             "type": "string"
           },
           "views": {
-            "description": "The two colliding/crowded projections in canonical order, or the one view whose ink leaves the drafting border (off_sheet)",
+            "description": "The two colliding/crowded projections in canonical order, or the one view (or the view of the one dimension or section mark) that is off the border or on the title block; empty for a note",
             "items": {
               "enum": [
                 "front",
@@ -2336,7 +2336,6 @@
               "type": "string"
             },
             "maxItems": 2,
-            "minItems": 1,
             "title": "Views",
             "type": "array"
           }
@@ -4363,6 +4362,17 @@
             "description": "Signed offset of the dimension line from the geometry (mm)",
             "title": "Offset Mm",
             "type": "number"
+          },
+          "text_home": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where `text_pos` would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back."
           },
           "text_offset": {
             "anyOf": [
@@ -10297,6 +10307,17 @@
       "NoteAnnotationParams": {
         "description": "A free text note placed on the sheet (design \u00a72.2 v1 minimal).\n\nv1 ships the ``note`` kind only (text + sheet position); a ``leader`` (a note\nwith a pointer) joins additively later \u2014 hence :data:`Annotation` is a plain\nalias today (pydantic forbids a single-member discriminated union), promoted\nto a ``type``-discriminated union when the second kind lands.",
         "properties": {
+          "home": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the note would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back."
+          },
           "position": {
             "$ref": "#/components/schemas/SheetPoint",
             "description": "Anchor position on the sheet (mm)"
