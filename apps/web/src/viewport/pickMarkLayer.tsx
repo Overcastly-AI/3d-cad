@@ -258,16 +258,17 @@ export class PickMarkLayer {
     this.pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
     this.updateFar();
     // A finger gets the whole disc: it covers what it points at.
-    if (event.pointerType !== "touch") this.updateYield();
+    if (event.pointerType !== "touch" && this.updateYield())
+      this.moveOnModel(event);
   };
   /**
-   * The browser takes the pointer off a mark that just yielded without telling
-   * the canvas under it, so a resting mouse would light nothing. Pass the move
-   * on, and the model pre-highlights what the click takes.
+   * Give a move over a yielded mark to the canvas under it, so a resting mouse
+   * pre-highlights what the click takes. The browser does not: it takes the
+   * pointer off the mark a moment later (or, for a style change alone, not
+   * until the next real move) and tells the canvas nothing. So this runs both
+   * as the mark yields and as the pointer leaves it, which clears its hover.
    */
-  private readonly onPointerOut = (event: PointerEvent) => {
-    if (!(event.target instanceof Element)) return;
-    if (event.target.closest('[data-pick-yield="true"]') === null) return;
+  private moveOnModel(event: PointerEvent): void {
     const { clientX, clientY, pointerId, pointerType } = event;
     this.store.getState().gl.domElement.dispatchEvent(
       new PointerEvent("pointermove", {
@@ -278,6 +279,11 @@ export class PickMarkLayer {
         pointerType,
       }),
     );
+  }
+  private readonly onPointerOut = (event: PointerEvent) => {
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest('[data-pick-yield="true"]') === null) return;
+    this.moveOnModel(event);
   };
   private readonly onPointerLeave = () => {
     this.pointer = null;
@@ -412,7 +418,8 @@ export class PickMarkLayer {
    * drawn at that pixel is the better pick (`pickAim.ts`). Only marks whose
    * disc holds the pointer are asked, so a move over open model costs a scan.
    */
-  private updateYield(): void {
+  private updateYield(): boolean {
+    let yielded = false;
     const { pointer } = this;
     let aim: PickAim | null | undefined;
     const state = this.store.getState();
@@ -452,9 +459,11 @@ export class PickMarkLayer {
       }
       if (yields === slot.yields) continue;
       slot.yields = yields;
+      yielded ||= yields;
       if (yields) el.dataset["pickYield"] = "true";
       else delete el.dataset["pickYield"];
     }
+    return yielded;
   }
 
   /**
