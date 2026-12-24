@@ -18,9 +18,17 @@ import { type Group, MeshMatcapMaterial, Quaternion, Vector3 } from "three";
 
 import type { SceneTransform } from "../assembly/placement";
 import { EDGE_CLEARANCE } from "./edgeClearance";
+import { colouredSurface } from "./faceColours";
+import { faceCount } from "./glbGeometry";
 import { InstanceInk } from "./InstanceInk";
 import { studioMatcap } from "./studioMatcap";
 import type { InstanceGeometry } from "./useInstanceGeometries";
+
+/** The tints of a part's coloured faces, and how many faces it has. */
+export interface InstanceFaceTints {
+  count: number;
+  tints: ReadonlyMap<number, string>;
+}
 
 export interface InstanceMeshProps {
   geometry: InstanceGeometry;
@@ -47,6 +55,8 @@ export interface InstanceMeshProps {
   ghost?: boolean;
   /** The part's appearance tint (APPEARANCE); null draws the default grey. */
   tint?: string | null;
+  /** The part's coloured faces; over `tint`, which such a part has none of. */
+  faceTints?: InstanceFaceTints | null;
   reducedMotion: boolean;
   /** A press on the body; the event carries the ray (a joint drag reads it). */
   onSelect?: (event: ThreeEvent<PointerEvent>) => void;
@@ -63,6 +73,7 @@ export function InstanceMesh({
   unverified = false,
   ghost = false,
   tint: appearanceTint = null,
+  faceTints = null,
   reducedMotion,
   onSelect,
 }: InstanceMeshProps) {
@@ -81,6 +92,15 @@ export function InstanceMesh({
     [],
   );
   useEffect(() => () => surfaceMaterial.dispose(), [surfaceMaterial]);
+
+  // Tints numbered for another mesh of the part colour nothing.
+  const surface = useMemo(
+    () =>
+      faceTints !== null && faceCount(geometry.surface) === faceTints.count
+        ? colouredSurface(geometry.surface, faceTints.tints)
+        : geometry.surface,
+    [geometry, faceTints],
+  );
 
   // The part workspace's edge ink (`EdgeInk`): dark at rest and when selected,
   // so the gold body still reads by its edges.
@@ -108,6 +128,9 @@ export function InstanceMesh({
           ? assemblyTokens.unverifiedTint
           : (appearanceTint ?? assemblyTokens.restTint);
     surfaceMaterial.color.set(tint);
+    // A cue colours the whole part, as it does over a single tint.
+    surfaceMaterial.vertexColors =
+      surface !== geometry.surface && !selected && !clashing && !unverified;
     // The opacity stop. `transparent` is part of the material's program key in
     // three, so flipping it needs an explicit recompile — without the
     // `needsUpdate` the first ghost renders opaque and the toggle looks broken.
@@ -125,6 +148,8 @@ export function InstanceMesh({
     unverified,
     ghost,
     appearanceTint,
+    surface,
+    geometry,
     surfaceMaterial,
     invalidate,
   ]);
@@ -174,7 +199,7 @@ export function InstanceMesh({
           : undefined
       }
     >
-      <mesh geometry={geometry.surface} material={surfaceMaterial} />
+      <mesh geometry={surface} material={surfaceMaterial} />
       <InstanceInk
         geometry={geometry}
         color={edgeInk}

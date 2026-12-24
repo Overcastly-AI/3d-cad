@@ -98,6 +98,7 @@ import { InContextLayer } from "../viewport/InContextLayer";
 import { FacePickOverlay } from "../viewport/FacePickOverlay";
 import { useSectionView } from "./part/useSectionView";
 import { useAppearances } from "./part/useAppearances";
+import { AppearanceFaces } from "./part/AppearanceFaces";
 
 /**
  * The part workspace: feature tree left, viewport hero, sketch mode inside
@@ -387,6 +388,7 @@ export function PartPage() {
     datumPickRefusal,
     facePickRefusal,
     noteFaceHover,
+    hoveredFaceOrdinal,
     proposalContext,
     proposedFace,
     pickAnchorFeatureId,
@@ -860,7 +862,18 @@ export function PartPage() {
     datums: featureCatalog.datumPlaneOptions,
     bodyProperties,
   });
-  const appearancePanel = useAppearances({ partId, part, queryClient });
+  const appearancePanel = useAppearances({
+    partId,
+    part,
+    queryClient,
+    viewMeshGlbId,
+    meshGlbId,
+    body,
+    editor,
+    bodyCount: bodies.length,
+    preselected: preselectedFaceIndices,
+    idle: mode === "off" && editor === null && !measureActive,
+  });
   const partParameters = usePartParameters({
     partId,
     queryClient,
@@ -1013,6 +1026,10 @@ export function PartPage() {
           sectionActive: sectionView.active,
           toggleSection: sectionView.toggle,
           openAppearance: appearancePanel.toggle,
+          openFaceAppearance:
+            hoveredFaceOrdinal === null
+              ? undefined
+              : () => appearancePanel.openOnFace(hoveredFaceOrdinal),
           toggleSuppress,
           requestDeleteFeature,
         });
@@ -1118,12 +1135,16 @@ export function PartPage() {
               viewNav={mode === "off"}
               sketchNav={mode === "draw"}
               bodyInteractive={
-                mode === "off" && editor === null && !measureActive
+                mode === "off" &&
+                editor === null &&
+                !measureActive &&
+                !appearancePanel.picking
               }
               onFaceHover={noteFaceHover}
               bodySelected={
                 mode === "off" &&
                 !measureActive &&
+                !appearancePanel.picking &&
                 (highlightFeatureIds.length > 0 ||
                   preselectedFaceIndices !== null)
               }
@@ -1257,6 +1278,12 @@ export function PartPage() {
                   pendingIndex={null}
                 />
               ) : null}
+              <AppearanceFaces
+                appearances={appearancePanel}
+                partId={partId}
+                treeVersion={treeVersion}
+                meshGlbId={meshGlbId}
+              />
               <PartViewportLayers
                 partDocument={partDocument}
                 partBody={partBody}

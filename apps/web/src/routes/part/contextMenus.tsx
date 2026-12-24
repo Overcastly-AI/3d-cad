@@ -98,6 +98,7 @@ export function viewportMenuSections({
   sectionActive = false,
   toggleSection,
   openAppearance,
+  openFaceAppearance,
   toggleSuppress,
   requestDeleteFeature,
 }: {
@@ -113,6 +114,8 @@ export function viewportMenuSections({
   sectionActive?: boolean;
   toggleSection?: () => void;
   openAppearance?: () => void;
+  /** Colour the face under the pointer; undefined when there is none. */
+  openFaceAppearance?: (() => void) | undefined;
   toggleSuppress: (feature: FeatureResponse) => void;
   requestDeleteFeature: (feature: FeatureResponse) => void;
 }): ContextMenuSection[] {
@@ -225,6 +228,18 @@ export function viewportMenuSections({
                 disabled: !hasBody,
                 onSelect: openAppearance,
                 "data-testid": "ctx-appearance",
+              },
+            ]),
+        ...(openFaceAppearance === undefined
+          ? []
+          : [
+              {
+                key: "face-appearance",
+                label: "Colour this face…",
+                icon: <AppearanceIcon />,
+                disabled: !hasBody,
+                onSelect: openFaceAppearance,
+                "data-testid": "ctx-face-appearance",
               },
             ]),
       ],

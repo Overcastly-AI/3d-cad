@@ -108,7 +108,12 @@ export function useTimelineHistory({
               noteWrittenTreeVersion(restored.tree_version);
               useMeasureStore.getState().deactivate();
               setSelectedFeatureId(null);
-              await refreshTreeAndBody();
+              // The part's row goes back with its tree: its colours (APPEARANCE)
+              // are steps of the same history.
+              await Promise.all([
+                refreshTreeAndBody(),
+                queryClient.invalidateQueries({ queryKey: ["part", partId] }),
+              ]);
             },
             isStale: (error) => error instanceof StaleTreeVersionError,
             // Someone else moved the tree: the design doc's soft reload —

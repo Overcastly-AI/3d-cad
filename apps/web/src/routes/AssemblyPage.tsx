@@ -80,6 +80,7 @@ import {
 import { componentClashIds, componentName } from "../assembly/subAssemblies";
 import { subFaultNotes } from "../assembly/subFaults";
 import { useNestedSolve, useSubAssemblies } from "../assembly/useSubAssemblies";
+import { usePartColours } from "../assembly/usePartColours";
 import {
   useJointDialog,
   useReleaseJointHold,
@@ -196,7 +197,6 @@ export function AssemblyPage() {
   const partTrees =
     partDocIds.length === 0 ? NO_PART_TREES : partDocsQuery.data?.trees;
   const partMaterials = partDocsQuery.data?.materials;
-  const partTints = partDocsQuery.data?.tints;
   const partStamp = partDocsQuery.data?.stamp ?? "";
   const subs = useSubAssemblies(assemblyId, graph);
 
@@ -243,6 +243,12 @@ export function AssemblyPage() {
     [graph, partTrees, partMaterials, subs.ready, subs.requests],
   );
   const { nested, subPoses } = useNestedSolve(evaluation, evaluateRequest);
+  const partColours = usePartColours({
+    assemblyId,
+    colours: partDocsQuery.data?.colours,
+    trees: partTrees,
+    nested,
+  });
 
   // Export the WHOLE solved assembly as one STEP/STL file. Bound to the shared
   // ExportRow (the same strip the part page exports from). Disabled until a
@@ -434,7 +440,7 @@ export function AssemblyPage() {
         preview: jointPreview,
         byMeshId,
         visibility,
-        tintOf: (partId) => partTints?.get(partId) ?? null,
+        colours: partColours,
       }),
     [
       instances,
@@ -443,7 +449,7 @@ export function AssemblyPage() {
       subPoses,
       byMeshId,
       visibility,
-      partTints,
+      partColours,
       moveOverride,
       driveOverride,
       jointPreview,

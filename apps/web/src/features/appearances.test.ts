@@ -9,7 +9,6 @@ import {
   bodyTints,
   customChoice,
   finishChoice,
-  instanceTint,
   NAMED_FINISHES,
   sameAppearances,
   withAppearance,
@@ -114,20 +113,5 @@ describe("tints for the scene", () => {
     ]);
     expect([...tints]).toEqual([[`body:${A}`, "#ffffff"]]);
     expect(bodyTints(undefined).size).toBe(0);
-  });
-
-  it("colours an assembly instance only when its part has one colour", () => {
-    expect(instanceTint([])).toBeNull();
-    expect(
-      instanceTint([
-        { base_feature_id: A, finish: "custom", color: "#ffffff" },
-      ]),
-    ).toBe("#ffffff");
-    expect(
-      instanceTint([
-        { base_feature_id: A, finish: "custom", color: "#ffffff" },
-        { base_feature_id: B, finish: "rubber", color: "#2a2d31" },
-      ]),
-    ).toBeNull();
   });
 });
