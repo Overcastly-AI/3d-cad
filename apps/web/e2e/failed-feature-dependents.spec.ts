@@ -194,6 +194,12 @@ test("an assembly and its drawing say the part is not complete", async ({
   );
   await expect(row).toHaveCount(1, { timeout: 30_000 });
   await expect(row).toContainText("Bracket: 2 features were not built");
+  // The paper says so too: a print outlives the screen.
+  await expect(
+    page.getByText(
+      "NOT COMPLETE: Features of Bracket were not built, so the assembly is not complete.",
+    ),
+  ).toBeVisible();
   await withStableSessionEmail(page, () =>
     page.screenshot({ path: `${SHOTS}/drawing-1440.png` }),
   );
