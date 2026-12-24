@@ -44,6 +44,7 @@ from geometry.kernel.cylinder_axis import cylinder_face_signature
 from geometry.kernel.edges import annotated_edge_signatures
 from geometry.kernel.faces import face_signature_dto
 from geometry.kernel.naming import EdgeEnds
+from geometry.kernel.seams import seam_map
 from geometry.kernel.types import BodyShape
 
 #: OCCT ``GeomType`` → overlay edge kind (a rendering hint only). Anything not a
@@ -142,6 +143,7 @@ def selection_overlay(
     signatures = annotated_edge_signatures(body, face_names, face_signatures)
     ends = EdgeEnds(body, face_names) if face_names is not None else None
 
+    seams = seam_map(body)
     edges: list[OverlayEdge] = []
     for index, edge in enumerate(body.edges()):
         polyline = _edge_polyline(edge, linear_deflection)
@@ -164,6 +166,7 @@ def selection_overlay(
                 # an edge without two distinct planar neighbours, and the tiers
                 # above it do not read it.
                 signature=_with_end_anchor(signatures[index], edge, ends),
+                seam=bool(seams.Contains(edge.wrapped)),
             )
         )
 

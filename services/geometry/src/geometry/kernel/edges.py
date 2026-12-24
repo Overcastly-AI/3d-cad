@@ -117,6 +117,7 @@ from geometry.kernel.fillet_guard import tangent_chain
 from geometry.kernel.naming import edge_name, edge_names
 from geometry.kernel.provenance import explore_faces
 from geometry.kernel.resolution import ResolutionTally
+from geometry.kernel.seams import seam_map
 
 # The two subshape-resolution errors are generic (defined alongside the face
 # resolver); edge resolution reuses them rather than minting a parallel taxonomy.
@@ -1344,7 +1345,8 @@ def select_edges(
     picks the chamfer builder's), picks first, as the blend itself orders them.
 
     Raises:
-        NoEdgesSelectedError: a predicate matched no edge (nothing to modify).
+        NoEdgesSelectedError: a predicate matched no edge, or nothing but seams
+            (:mod:`geometry.kernel.seams`): nothing to modify.
         SubshapeUnresolvedError: a picked signature matches no current edge.
         SubshapeAmbiguousError: a picked signature matches a congruent twin.
     """
@@ -1370,7 +1372,12 @@ def select_edges(
                 body, selector, owners, face_names=face_names, tally=tally
             )
 
-    if not edges:
+    # A predicate's edges are handed over WITH their seams: OCCT puts a seam in no
+    # contour, so it changes nothing, and a saved feature builds exactly as it did.
+    # Seams ALONE are no edges at all ("parallel to Z" on a plain cylinder): the
+    # blend always failed on them, blaming the size of a radius no size mends.
+    seams = seam_map(body)
+    if all(seams.Contains(edge.wrapped) for edge in edges):
         raise NoEdgesSelectedError(
             "The selection matches no edge of this body, so there is nothing to "
             "change. Pick the edges again."

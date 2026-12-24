@@ -399,7 +399,7 @@ def _translated_circle(
     return True
 
 
-def _durable_match(candidate: EdgeSignature, target: EdgeSignature) -> bool:
+def durable_match(candidate: EdgeSignature, target: EdgeSignature) -> bool:
     """The tier-2 predicate for *target*'s curve kind (see the module docstring)."""
     if candidate.curve != target.curve:
         return False
@@ -511,7 +511,7 @@ def _durable_resolve(
         [
             record
             for record in enumerate_edges(body)
-            if _durable_match(record.signature, target)
+            if durable_match(record.signature, target)
         ],
         target,
         naming,

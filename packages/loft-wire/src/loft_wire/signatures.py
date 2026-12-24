@@ -463,6 +463,11 @@ def _flat_signatures(value: Any) -> Iterator[EdgeSignature | PlanarFaceSignature
             yield from _flat_signatures(item)
 
 
+def edge_signatures_in(value: Any) -> list[EdgeSignature]:
+    """Every edge a model tree *value* refers to, in field order."""
+    return [s for s in _flat_signatures(value) if isinstance(s, EdgeSignature)]
+
+
 def _identity(signature: EdgeSignature | PlanarFaceSignature) -> str:
     """The signature's numbers as text (NaN equals NaN; names are left out: a
     stored one may have gained a history name the client has not read)."""
