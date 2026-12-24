@@ -7,7 +7,8 @@
     "solid_volume = the hole-free bracket's 3451.3274122871826 mm^3 (../l-bracket-edge-flange, itself hand-derived analytically) minus 4*pi*2.75^2*2 = 190.0663555421825 mm^3 (each hole is through 2 mm of sheet) = 3261.261056745 mm^3; measured residual 2.7e-12. Asserted so the golden cannot pass with the holes absent from the SOLID either — that gap is the audit's own falsification, which saw the holes in the body and not in the blank. Its tolerance is ../l-bracket-edge-flange's volume_tolerance (1e-6), the same arc-fit noise scaled by the 20 mm width.",
     "A developed circle's start/end/midpoint are DERIVED from its centre and radius, not read from wherever OCCT parked the seam vertex, and a segment's endpoints are stored in lexicographic order — the two skins of one through cut bound opposite-facing faces, so OCCT walks their loops in opposite directions and raw endpoints would fail to pair (a correct rectangular cutout would be reported as a blind pocket). Both canonicalisations are visible in this hash.",
     "content_hash is the sha256 of the flat_pattern DrawingViewResult.model_dump_json() at scale 1:1 — the same determinism pin, and version-pinned the same way, as ../l-bracket-flat-pattern-view/expected.json: the arc-fit inner radius is OCCT/build123d-version-specific FP, so a kernel bump regenerates it and a change WITHOUT a kernel bump is a determinism regression (P0), never a retry.",
-    "content_hash was re-pinned once without a kernel bump, when DrawingViewResult gained the optional section_line and section_label (both null here): the same JSON without those two keys still hashes to the previous pin, a561d00f61fe60a35fda2d35d32adc4141f7566a4c2fb674bcb958937c6feef5, so no value in the view changed."
+    "content_hash was re-pinned once without a kernel bump, when DrawingViewResult gained the optional section_line and section_label (both null here): the same JSON without those two keys still hashes to the previous pin, a561d00f61fe60a35fda2d35d32adc4141f7566a4c2fb674bcb958937c6feef5, so no value in the view changed.",
+    "content_hash was re-pinned without a kernel bump, when ProjectedViewEdge gained hole_rim, round_wall, whole_start and whole_end (all null or false here): the same JSON without those four keys still hashes to the previous pin, b76f8af2c6a7c4fe3d3cb2ac193d1419fd138630f09face2060ecc5454bf092c, so no value in the view changed."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill), and inherited unchanged from ../l-bracket-flat-pattern-view: the bend-table residual is ~1.2e-13 (the arc-fit inner radius 2.9999999999999933 propagating into BA). The developed hole centres and radii are EXACT here — every one of the eight coordinates reproduces its hand-derived value to the last printed digit, because the map is a rigid transform of exact axis-aligned inputs — so 1e-9 leaves ~4 orders of headroom over the worst observed residual anywhere in the model while staying tighter than the standing kernel linear tolerance (1e-7 m).",
@@ -34,5 +35,5 @@
       "bend_allowance_mm": 6.094689747964199
     }
   ],
-  "content_hash": "b76f8af2c6a7c4fe3d3cb2ac193d1419fd138630f09face2060ecc5454bf092c"
+  "content_hash": "de0b5714498d630cc7c93b485ff4acfcccb1bdb9264cb9dbe298f4a61c88e8ce"
 }

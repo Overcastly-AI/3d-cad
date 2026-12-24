@@ -93,21 +93,38 @@ describe("checkableConstraints", () => {
 
 describe("currentReadoutsFor", () => {
   it("drops a readout the constraints have moved on from", () => {
+    const solvedFor = [
+      length("e1", 15),
+      length("e2", 7, { expression: "w/2" }),
+      length("e3", 10),
+      length("e4", 7, { expression: "w" }),
+      { ...length("e5", 3), driving: false },
+    ];
     const constraints = [
       length("e1", 14),
       length("e2", 7, { expression: "h/2" }),
       { ...length("e3", 10), driving: false },
       length("e4", 7, { expression: "w" }),
+      { ...length("e5", 3), driving: false },
     ];
     const readouts = new Map([
       readout(0, 15, null),
       readout(1, 99, "w/2"),
       readout(2, 10, null),
       readout(3, 8, "w"),
+      readout(4, 5, null),
       readout(9, 1, null),
     ]);
-    // Index 2 was driving when it was last solved.
-    expect([...currentReadoutsFor(readouts, constraints).keys()]).toEqual([3]);
+    const current = currentReadoutsFor(readouts, constraints, solvedFor);
+    expect([...current.keys()]).toEqual([3, 4]);
+  });
+
+  it("keeps a part parameter's readout, whatever formula comes back", () => {
+    const constraints = [length("e1", 20, { expression: "W" })];
+    const readouts = new Map([readout(0, 30, "30")]);
+    expect(
+      currentReadoutsFor(readouts, constraints, [...constraints]).get(0)?.value,
+    ).toBe(30);
   });
 });
 

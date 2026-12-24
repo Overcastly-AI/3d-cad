@@ -31,6 +31,7 @@ from documents.assembly_patterns import router as assembly_patterns_router
 from documents.body_names import router as body_names_router
 from documents.custom_features import router as plugins_router
 from documents.cut_list import router as cut_list_router
+from documents.drawing_undo import router as drawing_undo_router
 from documents.drawings import router as drawings_router
 from documents.duplicate import assemblies_router as duplicate_assemblies_router
 from documents.duplicate import drawings_router as duplicate_drawings_router
@@ -125,6 +126,7 @@ def build_app(settings: DocumentsSettings | None = None) -> FastAPI:
     app.include_router(instance_copy_router)
     app.include_router(fasteners_router)
     app.include_router(drawings_router)
+    app.include_router(drawing_undo_router)
     app.include_router(step_import_router)
     app.include_router(loft_file_router)
     app.include_router(versions_router)

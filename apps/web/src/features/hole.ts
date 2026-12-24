@@ -19,7 +19,12 @@
  */
 import { formatLength, isPartialLength, type LengthUnit } from "@loft/design";
 
-import type { HoleParams, PlanarFaceSignature, Vec3 } from "../api/parts";
+import type {
+  HoleParams,
+  HolePoint,
+  PlanarFaceSignature,
+  Vec3,
+} from "../api/parts";
 import { faceSubshapeRef } from "./face";
 import {
   type FaceFrame,
@@ -137,15 +142,18 @@ export interface HoleForm {
    * last complete value while a coordinate is mid-keystroke, so the readout and
    * the viewport marker never flicker on a deleted digit; the submit gate is
    * what refuses to write a stale point (see {@link buildHoleParams}).
+   * Its `id` stays with it however it is moved: a drawing's dimension on this
+   * hole follows the id, never the place.
    */
-  position: Vec3 | null;
+  position: HolePoint | null;
   /**
    * Further drill points on the same face (world mm), each drilled with the
    * same size, depth, type and thread: SolidWorks Hole Wizard positions. The
    * first point is `position`; these are the rest, in the order they were
    * placed. Empty for a one-point hole, which then stores no `extra_positions`.
+   * Each keeps its `id`; a new one has none until the save gives it one.
    */
-  extraPositions: Vec3[];
+  extraPositions: HolePoint[];
   /** Drill X in the face frame (see `./facePlacement`), as typed. */
   xInput: string;
   /** Drill Y in the face frame, as typed. */
@@ -344,8 +352,10 @@ export function formFromHoleParams(
       signature,
       anchorId: params.face.feature_id,
     },
-    position: params.position,
-    extraPositions: [...(params.extra_positions ?? [])],
+    position: withPointId(params.position, 0),
+    extraPositions: (params.extra_positions ?? []).map((p, i) =>
+      withPointId(p, i + 1),
+    ),
     xInput: faceLocal
       ? storedLengthInput(faceX, unit)
       : lengthInputValue(point.x, unit),
@@ -423,9 +433,12 @@ export function applyHoleFace(
     previous === null
       ? form.extraPositions
       : form.extraPositions.map((p) =>
-          toWorldPoint(
-            faceFrame(face.signature),
-            toFacePoint(faceFrame(previous.signature), p),
+          movedTo(
+            p,
+            toWorldPoint(
+              faceFrame(face.signature),
+              toFacePoint(faceFrame(previous.signature), p),
+            ),
           ),
         );
   const next: HoleForm = { ...form, face, extraPositions };
@@ -436,7 +449,10 @@ export function applyHoleFace(
     const point = toFacePoint(faceFrame(previous.signature), form.position);
     return {
       ...next,
-      position: toWorldPoint(faceFrame(face.signature), point),
+      position: movedTo(
+        form.position,
+        toWorldPoint(faceFrame(face.signature), point),
+      ),
       xInput: lengthInputValue(point.x, unit),
       yInput: lengthInputValue(point.y, unit),
     };
@@ -457,6 +473,44 @@ export function applyHolePosition(
     position,
     unit,
   );
+}
+
+/** Drill point `from` at `to`: the same hole, so the same id. */
+function movedTo(from: HolePoint | null, to: Vec3): HolePoint {
+  const at = { x: to.x, y: to.y, z: to.z };
+  return from?.id == null ? at : { ...at, id: from.id };
+}
+
+/**
+ * Drill point `index` with its id. One saved before points had ids answers to
+ * `p<index>` (`implied_point_id` in loft_wire), so an edit that inserts, removes
+ * or reorders points still says which is which.
+ */
+function withPointId(point: HolePoint, index: number): HolePoint {
+  return point.id == null ? { ...point, id: `p${index}` } : point;
+}
+
+/** The form's points as the save writes them. Points that were saved without
+ * ids and are all where they were go back as they came: a Save that changes
+ * nothing else changes nothing. */
+function savedPoints(
+  form: HoleForm,
+  position: HolePoint,
+): [HolePoint, ...HolePoint[]] {
+  const { stored } = form;
+  const before = stored
+    ? [stored.position, ...(stored.extra_positions ?? [])]
+    : [];
+  const points = [position, ...form.extraPositions];
+  const untouched =
+    before.length === points.length &&
+    points.every((p, i) => {
+      const was = before[i];
+      return was?.id == null && p.id === `p${i}` && samePoint(was ?? null, p);
+    });
+  const plain = ({ x, y, z, id }: HolePoint): HolePoint =>
+    untouched || id == null ? { x, y, z } : { x, y, z, id };
+  return [plain(position), ...form.extraPositions.map(plain)];
 }
 
 /** Add another drill point (the `add` pick). A repeat of a point is ignored. */
@@ -498,7 +552,8 @@ export function holePointLabel(
  * cells, so a viewport pick and a typed coordinate are the same placement in
  * two notations — pick a bore centre and its coordinates are there to dial from.
  */
-function placeHole(form: HoleForm, position: Vec3, unit: LengthUnit): HoleForm {
+function placeHole(form: HoleForm, at: Vec3, unit: LengthUnit): HoleForm {
+  const position = movedTo(form.position, at);
   if (form.face === null) return { ...form, position };
   const point = toFacePoint(faceFrame(form.face.signature), position);
   return {
@@ -541,7 +596,10 @@ export function applyHoleCoordinate(
   if (x === null || y === null) return next;
   return {
     ...next,
-    position: toWorldPoint(faceFrame(next.face.signature), { x, y }),
+    position: movedTo(
+      form.position,
+      toWorldPoint(faceFrame(next.face.signature), { x, y }),
+    ),
   };
 }
 
@@ -888,18 +946,17 @@ export function buildHoleParams(
     };
   }
 
+  const [first, ...rest] = savedPoints(form, form.position);
   const params: HoleParams = {
     face: faceSubshapeRef(form.face.anchorId, form.face.signature),
-    position: form.position,
+    position: first,
     diameter_mm: diameter,
     depth,
   };
   if (type !== undefined) params.type = type;
   if (thread !== undefined) params.thread = thread;
   // Omitted for a one-point hole, so its bytes are what they always were.
-  if (form.extraPositions.length > 0) {
-    params.extra_positions = form.extraPositions.map((p) => ({ ...p }));
-  }
+  if (rest.length > 0) params.extra_positions = rest;
   if (form.faceLocal) {
     const exact = toFacePoint(faceFrame(form.face.signature), form.position);
     params.face_x_mm = faceCoordinate(

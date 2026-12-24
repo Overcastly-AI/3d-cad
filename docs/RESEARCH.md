@@ -4820,6 +4820,93 @@ skip I, O, Q (ASME Y14.3).
   deleting a section never re-letters an issued sheet.
 - An auto-placed section avoids the title block like any view.
 
+**What an export prints (2026-12-24, DRAW-ERROR-PRINTS).** SolidWorks shows a
+dimension that lost its reference in the dangling colour and prints it with its
+last value; we never print a number we cannot measure. So a lost dimension and a
+failed view are flagged on screen (red, with the reason) and in the Dimensions
+list, and no exporter draws them or a word about them. Leaving one off quietly
+would make a print that looks complete, so the export is refused first
+(`drawing_incomplete`, 422, `details.left_off`), in the app and in the API
+alike; "Export without them" (`allow_incomplete=true`) writes the file with the
+gaps. (Rejected: printing the error, which a shop read as drawing content;
+printing the last value, which may be wrong.) A value breaks its own dimension
+line and a section's hatching, never the part's outline.
+
+**Picking on the sheet (2026-12-24, DRAW-CONCENTRIC-PICK).** The pointer picks
+the nearest curve within 1.3 mm of paper, whatever is painted last; a visible
+edge wins the same spot over a hidden one. A disc is not a target: only its rim
+(and, separately, its centre mark) is.
+
+**References to section edges (2026-12-24, DRAW-SECTION-DIM).** SolidWorks,
+Fusion and Onshape dimension a section like any other view. An edge seen whole
+behind the cut is the part's own edge and carries its reference. An edge the
+plane made is named, never located: the part's face it was cut from, which side
+of that face's axis it is on, and a digest of the faces the outline turns onto at
+each end (`section_refs.py`). So it follows a model edit and a moved line. What
+must match depends on the size: a distance or an angle needs only the line, a
+length needs both ends, a point needs its end; anything else is lost, or
+ambiguous, and says so. A face with no history name (a pattern's copy) is named
+by the surface it lies on, so it is lost, not guessed, when it moves. An edge the
+plane shortened cannot be dimensioned. A bore's or boss's Ø is picked on one wall
+and is the cylinder's own diameter, refused once the plane leaves the axis (the
+walls are then closer together than the Ø). (Rejected: signatures of the cut
+body, which any edit breaks; following by position, which can land on another
+hole.) An exact geometric match is also refused now when the part names that edge
+as another feature's.
+
+**A reference follows an identity, never a place (2026-12-24, DRAW-SECTION-DIM,
+HOLE-POINT-IDS).** Move a row of holes by one pitch and every hole stands where its
+neighbour did, so "the edge standing there now" prints a wrong number that looks
+right. A drawing reference therefore follows what a face IS: a pattern or mirror
+copy's index, a sketch circle's entity id, a part's instance in an assembly (judged in
+the part's own frame), and a Hole feature's point by its own `id`
+(`HolePoint.id`). A copy skipped or dropped, a circle redrawn and a point removed are
+lost. A face's stored name is unchanged (`hole:<n>`: fillets and mates use it); the id
+goes beside it, in the reference only (`EdgeSignature.holders`, `face_identity.py`).
+- The editor keeps a point's id through a move, reorder, insert and delete; documents
+  fills in missing ones when a hole is saved (`hole_points.py`). A copy, an undo and a
+  `.loft` file keep them. A feature nobody saves keeps its bytes.
+- A point saved before ids answers to `p<n>`, its number, which the first edit in the
+  app writes out. Between two lists without ids the number is believed only when the
+  count is the same and every hole moved by one vector. A script that sends no ids is
+  held to the same rule, or its points are new ones.
+- A copy the names cannot tell (a body-scope pattern's) is described beside them.
+- A reference stored with no evidence is believed only for the same number in the
+  same place. (Rejected twice: following the number, and following the place. Each
+  printed a neighbour's distance.)
+Hole callouts, a section line through a hole and centre distances use the same rule;
+centre marks store nothing.
+
+**A half-hidden edge (2026-12-24).** A hidden edge partly covered by a visible line is
+drawn as the piece that shows; its dimension measures and spans the whole edge
+(`ProjectedViewEdge.whole_start` / `whole_end`).
+
+**What a distance means in a view (2026-12-24, DRAW-SECTION-DIM).** On every
+standard, projected and section view a distance, a length and an angle are the
+ones the view draws, as SolidWorks, Fusion and Onshape measure them: never the
+3D distance between edges at different depths, and so never "~". What a view
+draws as a point, or two edges it draws on one line, is `dimension_not_placeable`.
+An isometric view draws nothing true: an edge there reads its own length, and a
+distance is accepted only along a model axis (as every size on an isometric
+drawing runs) and reads the model's; any other is refused.
+
+**"Changed: check it" (2026-12-24).** An edge found again after an edit is news
+only if a reader would see a difference. `DimensionAnchor.changed` compares the
+value with what the stored references measured when they were saved (by the rule
+of that time), and is also set when an edge without a name was found by position.
+So a dimension saved when a distance was 3D asks once; confirming stores the
+current references.
+
+**Assembly and flat-pattern sheets (2026-12-24).** A dimension on an assembly view
+is measured on the solved assembly, its faces named per occurrence, and printed
+like any other; a hole is called out off its own part. A flat pattern has no model
+edge to measure, so a dimension there is lost, and the export says so.
+
+**Undo in drawings (2026-12-24, DRAW-NO-UNDO).** Server-side snapshots, as
+parts and assemblies: one step per gesture (`same_step` folds the writes of
+one gesture together), 409 when a step would bring back a view whose part has
+since been deleted.
+
 ## 34. Rib and Web (RIB-WEB, benchmark 2026-12 enclosure step 8)
 
 One feature, `rib`, with two directions, as SolidWorks' Rib has them and
@@ -4854,13 +4941,51 @@ Code: `geometry.kernel.rib`.
   web) is the same case with no curve to consult: the run-on fills the short
   side, and a corner of the square end that comes out behind the first metal
   the line meets is dropped with what would grow from it
-  (`geometry.kernel.web_walls`). An end on something narrower than the web is
+  (`geometry.kernel.web_walls`).
+  Such a wall also hides what is behind it: an arm on the far side of a divider
+  whose square end reaches through (it is thinner than the web, or the arms are
+  drawn to its centre line) is no web to land on, so each arm lands on its own
+  face of the divider. Nor does a drafted foot that comes out behind the wall
+  stop anything there, since it is not built.
+  An end on something narrower than the web is
   refused. A corner drawn on a wall keeps square ends, which join it to the
   wall.
   What cannot close (an end on the corner of another web, a line shorter than
   its joint, two webs meeting along an edge) is refused: the JOINED body
   must have no more edges with other than two faces than the body had, or it is
   `rib_line_contact` (a corner tip on a wall, a web tangent to a boss).
+- **An end headed for another web's tip** (`geometry.kernel.web_tips`). Part of
+  its width used to miss the tip and run on as a wall across the next
+  compartment. The arm's LINE decides, in the sketch plane:
+  - all of the arm's width lands on the other web, or its line meets that web's
+    drawn metal: a tee. The arm stops there, and the other web runs on from its
+    own tip, exactly as if the arm had been drawn onto it.
+  - its line grazes the tip (level with it, for a square symmetric arm) or
+    passes it, while part of its width still catches; or each end catches the
+    other: an L corner. Each goes as far as the other's far side, trimmed to
+    a mitre, and neither runs on.
+  - nothing catches: both run on, and cross.
+  An L needs two ends: with arms on both sides of one tip they stop at the web,
+  which runs on. Two lines within 30 degrees of the same direction would close
+  in a long point, so one stops at the other instead. An arm drawn to the web's
+  line but up to half a thickness past its tip used to run through; it is now an
+  L too.
+  Any other three or more ends within two thicknesses of one place meet as
+  drawn, each running on to the first wall or web in its way. Resolving them as
+  chains (one stops at an end that stops elsewhere) was built and measured: it
+  left holes between the ends and refused layouts that were right. As it is, an
+  end only ever stops at one that runs on, so no order or ring has to be solved.
+  Ends are settled by where they are, never by which line was drawn first or
+  from which end: a saved part must not change with the sketch's history.
+- **Two ends that face each other** within 30 degrees of straight are one wall
+  with a gap or a bend (`geometry.kernel.web_bends`), decided in the sketch. Run
+  on, they passed each other as a fork. If their lines meet between them, both
+  are drawn on to that point and mitred like any corner; if they are set off
+  sideways, one is drawn on to the other's square end and neither runs on, which
+  leaves the jog that was drawn. Not joined: with another line within two
+  thicknesses, with a wall between, or when less than 0.05 mm of their widths
+  faces (two one-sided webs either side of upright, whose thicknesses lie on
+  opposite sides).
 - **Cost.** An end is cut by the body, then by the other webs nearest first,
   each only if its box reaches what is left. CPU for a lattice in a tray, before
   and after: 15 lines 23 s and 1.9 s, 25 lines 135 s and 3.5 s, 50 lines over

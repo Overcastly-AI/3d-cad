@@ -12,6 +12,7 @@ import {
   type DimensionParams,
   createDimension,
   deleteDimension,
+  updateDimension,
 } from "../../api/drawings";
 import {
   type DimensionGrabEvent,
@@ -59,7 +60,8 @@ import {
 } from "../../drawing/placement";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
-/** A press that travels less than this on the paper (mm) is a click. */
+/** A press on a dimension that travels less than this on the paper (mm, about four
+ * pixels) is a click: the dimension stays where it is. */
 const CLICK_SLOP_MM = 1;
 
 export function useDimensionAuthoring(
@@ -119,6 +121,8 @@ export function useDimensionAuthoring(
         viewId: event.viewId,
         sourceEdge: event.sourceEdge,
         primitive: event.primitive,
+        holeRim: event.holeRim,
+        roundWall: event.roundWall,
         clientX: event.clientX,
         clientY: event.clientY,
         geometry: event.geometry,
@@ -209,8 +213,17 @@ export function useDimensionAuthoring(
     [authoring, dimBusy, persistDimension],
   );
 
+  /** The press on a dimension's value that is still down, and how far it has gone:
+   * one that goes nowhere is a click, which opens the dimension's properties. */
+  const sheetGrab = useRef<{
+    from: { x: number; y: number } | null;
+    travelMm: number;
+  } | null>(null);
+
   /** Track the pointer across the paper while a placement is live. */
   const handlePlacePointer = useCallback((at: { x: number; y: number }) => {
+    // A hand is never perfectly still. Until the pointer has really left the
+    // point the dimension was pressed at, the dimension has not been moved.
     const grab = sheetGrab.current;
     if (grab !== null) {
       grab.from ??= at;
@@ -219,16 +232,10 @@ export function useDimensionAuthoring(
         grab.travelMm,
         Math.hypot(at.x - from.x, at.y - from.y),
       );
+      if (grab.travelMm < CLICK_SLOP_MM) return;
     }
     setAuthoring((state) => movePlacement(state, at));
   }, []);
-
-  /** The press on a dimension's value that is still down, and how far it has gone:
-   * one that goes nowhere is a click, which opens the dimension's properties. */
-  const sheetGrab = useRef<{
-    from: { x: number; y: number } | null;
-    travelMm: number;
-  } | null>(null);
 
   /** Set when a grab begins from the sheet — see {@link handlePlaceClick}. */
   const grabClickGuard = useRef(false);
@@ -266,7 +273,9 @@ export function useDimensionAuthoring(
               along,
               drawing.dimensionGapMm,
             )
-          : event.dim.dimension_type === "linear"
+          : event.dim.dimension_type === "linear" ||
+              // A diameter across a sectioned bore has a dimension line too.
+              (params.type === "diameter" && params.edge.curve === "line")
             ? offsetPlacementFromComposed(event.dim.lines, event.viewAnchor)
             : textPlacementFromComposed(
                 event.dim.lines,
@@ -304,19 +313,14 @@ export function useDimensionAuthoring(
       persistDimension(commit.viewId, commit.params);
       return;
     }
-    // No PATCH route for a dimension, so: APPEND the moved copy, then DELETE
-    // the original. That order is deliberate and matches `handleHealDimension`
-    // — a failure between the two leaves a visible duplicate the user can
-    // remove, never a lost dimension.
     setDimBusy(true);
     setActionError(null);
     void (async () => {
       try {
-        const created = await createDimension(drawingId, commit.viewId, {
+        await updateDimension(drawingId, replaces, {
           dimension: commit.params,
           expected_version: docVersion,
         });
-        await deleteDimension(drawingId, replaces, created.doc_version);
         await queryClient.invalidateQueries({
           queryKey: ["drawing", drawingId],
         });
@@ -380,7 +384,7 @@ export function useDimensionAuthoring(
   const handleGrabFromSheet = useCallback(
     (event: DimensionGrabEvent) => {
       grabClickGuard.current = true;
-      sheetGrab.current = { from: null, travelMm: 0 };
+      sheetGrab.current = { from: event.press ?? null, travelMm: 0 };
       handleGrabDimension(event);
     },
     [handleGrabDimension],
@@ -478,11 +482,6 @@ export function useDimensionAuthoring(
   // geometry re-anchored the dimension on its rebuild invariant — reporting
   // `tier: "durable"` plus the signature of the edge it landed on. One click
   // stores that signature, so the reference stops being a re-derived guess.
-  //
-  // There is no PATCH route for a dimension, so the write is an APPEND of the
-  // healed dimension followed by a DELETE of the stale one. That order matters:
-  // a failure between the two leaves a visible duplicate the user can remove,
-  // never a lost dimension.
   const handleHealDimension = useCallback(
     (dimensionId: string) => {
       if (dimBusy) return;
@@ -495,11 +494,10 @@ export function useDimensionAuthoring(
       setActionError(null);
       void (async () => {
         try {
-          const created = await createDimension(drawingId, dim.view_id, {
+          await updateDimension(drawingId, dim.id, {
             dimension: healed,
             expected_version: docVersion,
           });
-          await deleteDimension(drawingId, dim.id, created.doc_version);
           await queryClient.invalidateQueries({
             queryKey: ["drawing", drawingId],
           });

@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 
-import type { ExportFormat } from "../api/exportPart";
 import { PARTIAL_POSE_CLAUSE } from "../features/assemblyExport";
 
 /** The confirm's own words, on the button and as its accessible name. */
@@ -27,7 +26,8 @@ export function ExportConfirm({
   onCancel,
   className,
 }: {
-  format: ExportFormat;
+  /** The file format, as the user picked it. */
+  format: string;
   /** What is wrong, in a sentence ("1 joint unresolved."). */
   reason: string;
   /**

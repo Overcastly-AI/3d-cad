@@ -517,6 +517,20 @@ def test_pdf_export_aggregates_and_streams_bytes(db_url: str) -> None:
     assert [v.projection for v in relayed.layout.views] == ["front", "top"]
 
 
+def test_export_says_whether_an_incomplete_sheet_may_print(db_url: str) -> None:
+    """`allow_incomplete` reaches geometry, off unless the caller sets it."""
+    geometry_seen: list[httpx.Request] = []
+    with make_client(db_url, _documents_ok([]), _geometry_pdf(geometry_seen)) as client:
+        _, bearer = _register(client)
+        for query in ("format=pdf", "format=pdf&allow_incomplete=true"):
+            response = client.post(
+                f"/api/v1/drawings/{DRAWING}/export?{query}", headers=bearer
+            )
+            assert response.status_code == 200, response.text
+    sent = [json.loads(r.content)["allow_incomplete"] for r in geometry_seen]
+    assert sent == [False, True]
+
+
 def test_format_defaults_to_svg(db_url: str) -> None:
     documents_seen: list[httpx.Request] = []
     geometry_seen: list[httpx.Request] = []

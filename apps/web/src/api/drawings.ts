@@ -140,6 +140,50 @@ export class DrawingNameTakenError extends Error {
   }
 }
 
+/**
+ * The write raced another edit (422 `stale_drawing_version`). Typed so undo and
+ * redo can resync quietly, as `StaleAssemblyVersionError` does.
+ */
+export class StaleDrawingVersionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StaleDrawingVersionError";
+  }
+}
+
+/**
+ * Step the drawing's history back or forward (DRAW-NO-UNDO): the restored tree
+ * with every id kept, or the current tree unchanged at either end.
+ */
+export async function stepDrawingHistory(
+  drawingId: string,
+  step: "undo" | "redo",
+  expectedVersion: number,
+  client: GatewayClient = gatewayClient,
+): Promise<DrawingTreeResponse> {
+  const { data, error } = await client.POST(
+    step === "undo"
+      ? "/api/v1/drawings/{drawing_id}/undo"
+      : "/api/v1/drawings/{drawing_id}/redo",
+    {
+      params: { path: { drawing_id: drawingId } },
+      body: { expected_version: expectedVersion },
+    },
+  );
+  if (error !== undefined) {
+    const message = envelopeMessage(
+      error,
+      step === "undo"
+        ? "The last edit could not be undone."
+        : "The edit could not be redone.",
+    );
+    throw envelopeCode(error) === "stale_drawing_version"
+      ? new StaleDrawingVersionError(message)
+      : new Error(message);
+  }
+  return data;
+}
+
 /** The caller's drawings, oldest first (register order). */
 export async function fetchDrawings(
   client: GatewayClient = gatewayClient,
@@ -273,15 +317,30 @@ export async function fetchDrawing(
   return data;
 }
 
+/**
+ * `sameStep` marks the second and later writes of ONE gesture (laying out four
+ * views, turning the paper): the server folds them into the gesture's undo
+ * step, so one Ctrl+Z takes the whole gesture back.
+ */
+export interface GestureWrite {
+  sameStep?: boolean;
+}
+
+const stepQuery = (sameStep: boolean | undefined) =>
+  sameStep === true ? { same_step: true } : undefined;
+
 /** Append a sheet to a drawing (201; 422 on a stale version). */
 export async function createSheet(
   drawingId: string,
-  body: SheetCreate,
+  { sameStep, ...body }: SheetCreate & GestureWrite,
   client: GatewayClient = gatewayClient,
 ): Promise<components["schemas"]["SheetMutationResponse"]> {
   const { data, error } = await client.POST(
     "/api/v1/drawings/{drawing_id}/sheets",
-    { params: { path: { drawing_id: drawingId } }, body },
+    {
+      params: { path: { drawing_id: drawingId }, query: stepQuery(sameStep) },
+      body,
+    },
   );
   if (error !== undefined) {
     throw new Error(envelopeMessage(error, "The sheet could not be added."));
@@ -296,12 +355,18 @@ export async function createSheet(
 export async function updateSheet(
   drawingId: string,
   sheetId: string,
-  body: SheetUpdate,
+  { sameStep, ...body }: SheetUpdate & GestureWrite,
   client: GatewayClient = gatewayClient,
 ): Promise<components["schemas"]["SheetMutationResponse"]> {
   const { data, error } = await client.PATCH(
     "/api/v1/drawings/{drawing_id}/sheets/{sheet_id}",
-    { params: { path: { drawing_id: drawingId, sheet_id: sheetId } }, body },
+    {
+      params: {
+        path: { drawing_id: drawingId, sheet_id: sheetId },
+        query: stepQuery(sameStep),
+      },
+      body,
+    },
   );
   if (error !== undefined) {
     throw new Error(envelopeMessage(error, "The sheet could not be updated."));
@@ -313,13 +378,16 @@ export async function updateSheet(
 export async function createView(
   drawingId: string,
   sheetId: string,
-  body: ViewCreate,
+  { sameStep, ...body }: ViewCreate & GestureWrite,
   client: GatewayClient = gatewayClient,
 ): Promise<components["schemas"]["ViewMutationResponse"]> {
   const { data, error } = await client.POST(
     "/api/v1/drawings/{drawing_id}/sheets/{sheet_id}/views",
     {
-      params: { path: { drawing_id: drawingId, sheet_id: sheetId } },
+      params: {
+        path: { drawing_id: drawingId, sheet_id: sheetId },
+        query: stepQuery(sameStep),
+      },
       body,
     },
   );
@@ -379,8 +447,8 @@ export async function createDimension(
 }
 
 /**
- * Replace a dimension's whole definition (tolerance, places, text, placement); its
- * type stays. Sending the replaced one back undoes the edit.
+ * Replace a dimension's whole definition in place (tolerance, places, text,
+ * placement, reference), keeping its id, type and order, as one undo step.
  */
 export async function updateDimension(
   drawingId: string,

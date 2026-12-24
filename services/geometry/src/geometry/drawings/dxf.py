@@ -51,9 +51,6 @@ from loft_wire.drawings import (
     ViewScale,
 )
 
-from geometry.drawings.dimensioning import (
-    _DIM_ERROR_TEXT_MM,
-)
 from geometry.drawings.layout import (
     _BEND_COL_DX,
     _BEND_TABLE_CAPTION_MM,
@@ -78,7 +75,6 @@ from geometry.drawings.sheet_style import (
     _TB_FIELD_VAL_DX,
     _TB_FIELD_VAL_MM,
     _bend_row_cells,
-    _fit,
     _table_cells,
     _tb_fields,
     _thread_row_cells,
@@ -405,39 +401,7 @@ def _dxf_edge(msp: Modelspace, edge: ComposedEdge, frame: _DxfFrame) -> None:
 
 def _dxf_dimension(msp: Modelspace, dim: ComposedDimension, frame: _DxfFrame) -> None:
     if isinstance(dim, ComposedDimensionError):
-        # The error marker's radius is a GLYPH size (like a text height), not a
-        # measurement, so it is not passed through `frame.scaled` — only its position
-        # rides the frame. Contrast `_dxf_edge`, where a circle IS geometry.
-        msp.add_circle(
-            frame.xy(dim.at.x_mm, dim.at.y_mm),
-            2.6,
-            dxfattribs={"layer": _LYR_DIMENSION},
-        )
-        _dxf_text_entity(
-            msp,
-            frame,
-            "!",
-            dim.at.x_mm,
-            dim.at.y_mm,
-            3.0,
-            0.0,
-            _LYR_DIMENSION,
-            centred=True,
-        )
-        # The words (audit N1) — real, editable CAD text, not a bare glyph.
-        if dim.message and dim.text is not None:
-            _dxf_text_entity(
-                msp,
-                frame,
-                dim.message,
-                dim.text.x_mm,
-                dim.text.y_mm,
-                _DIM_ERROR_TEXT_MM,
-                0.0,
-                _LYR_DIMENSION,
-                centred=False,
-            )
-        return
+        return  # the app's words about a lost reference never print
     for line in dim.lines:
         _dxf_line(msp, frame, line.x1, line.y1, line.x2, line.y2, _LYR_DIMENSION)
     for arrow in dim.arrows:
@@ -531,40 +495,15 @@ def _dxf_view(msp: Modelspace, view: ComposedView, frame: _DxfFrame) -> None:
     model-scale-corrected flat pattern keeps its annotations on the edges they
     measure — the correction is a property of the view, never of one entity kind."""
     if view.failed:
-        ax = view.anchor.x_mm
-        ay = view.anchor.y_mm
-        corners = [
-            frame.xy(ax - 26, ay - 14),
-            frame.xy(ax + 26, ay - 14),
-            frame.xy(ax + 26, ay + 14),
-            frame.xy(ax - 26, ay + 14),
-        ]
-        msp.add_lwpolyline(corners, close=True, dxfattribs={"layer": _LYR_HIDDEN})
-        _dxf_text_entity(
-            msp, frame, "VIEW FAILED", ax, ay - 1, 3.0, 0.0, _LYR_TITLE, centred=True
-        )
-        # The typed reason on the print (FINDINGS #15).
-        if view.error is not None:
-            _dxf_text_entity(
-                msp,
-                frame,
-                _fit(view.error.message, 40),
-                ax,
-                ay + 4,
-                2.1,
-                0.0,
-                _LYR_TITLE,
-                centred=True,
-            )
-    else:
-        if view.hatch is not None:
-            _dxf_hatch(msp, view.hatch, frame)
-        for edge in view.edges:
-            _dxf_edge(msp, edge, frame)
-        _dxf_centre_marks(msp, view.centre_marks, frame)
-        _dxf_section_lines(msp, view.section_lines, frame)
-        for dim in view.dimensions:
-            _dxf_dimension(msp, dim, frame)
+        return  # nothing was drawn, and why is not drafting content
+    if view.hatch is not None:
+        _dxf_hatch(msp, view.hatch, frame)
+    for edge in view.edges:
+        _dxf_edge(msp, edge, frame)
+    _dxf_centre_marks(msp, view.centre_marks, frame)
+    _dxf_section_lines(msp, view.section_lines, frame)
+    for dim in view.dimensions:
+        _dxf_dimension(msp, dim, frame)
     _dxf_text_entity(
         msp,
         frame,

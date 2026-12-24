@@ -53,6 +53,18 @@ export async function exportDrawingMaterialsCsv(
 }
 
 /**
+ * The sheet has a dimension or view that cannot be drawn, so the export would
+ * leave it off (422 `drawing_incomplete`). Asked again with `allowIncomplete`,
+ * the server writes the file without it.
+ */
+export class DrawingIncompleteError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DrawingIncompleteError";
+  }
+}
+
+/**
  * Export a laid-out drawing via the gateway
  * (`POST /api/v1/drawings/{id}/export?format=&sheet=`). The server composes the
  * sheet from the SAME persisted placement the on-screen sheet shows —
@@ -66,18 +78,31 @@ export async function exportDrawing(
   format: DrawingExportFormat,
   sheetId?: string | null,
   client: GatewayClient = gatewayClient,
+  { allowIncomplete = false }: { allowIncomplete?: boolean } = {},
 ): Promise<ExportedFile> {
   const { data, error, response } = await client.POST(
     "/api/v1/drawings/{drawing_id}/export",
     {
       params: {
         path: { drawing_id: drawingId },
-        query: sheetId ? { format, sheet: sheetId } : { format },
+        query: {
+          format,
+          ...(sheetId ? { sheet: sheetId } : {}),
+          ...(allowIncomplete ? { allow_incomplete: true } : {}),
+        },
       },
       parseAs: "blob",
     },
   );
   if (error !== undefined) {
+    const envelope = (
+      error as { error?: { code?: string; message?: string } } | undefined
+    )?.error;
+    if (envelope?.code === "drawing_incomplete") {
+      throw new DrawingIncompleteError(
+        envelope.message ?? "Part of this sheet cannot be drawn.",
+      );
+    }
     throw new Error(
       `The drawing service rejected the ${format.toUpperCase()} export`,
     );

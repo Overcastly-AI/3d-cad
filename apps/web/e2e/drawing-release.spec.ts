@@ -183,11 +183,14 @@ test("make a bracket drawing releasable on the sheet itself", async ({
   await page.mouse.move(20, 980);
   // Both sections found clear paper.
   await expect(page.getByTestId("sheet-issue-strip")).toHaveCount(0);
-  await mkdir(SHOTS, { recursive: true });
-  await page.screenshot({ path: `${SHOTS}/releasable-sheet-app.png` });
-  await page
-    .getByTestId("drawing-sheet")
-    .screenshot({ path: `${SHOTS}/releasable-sheet.png` });
+  // The fixture gates `page.screenshot`, not a locator's, so gate both here.
+  if (process.env.UPDATE_SCREENSHOTS) {
+    await mkdir(SHOTS, { recursive: true });
+    await page.screenshot({ path: `${SHOTS}/releasable-sheet-app.png` });
+    await page
+      .getByTestId("drawing-sheet")
+      .screenshot({ path: `${SHOTS}/releasable-sheet.png` });
+  }
 
   // 7) The browser's own SVG and the server's say the same, and carry no
   //    click targets.

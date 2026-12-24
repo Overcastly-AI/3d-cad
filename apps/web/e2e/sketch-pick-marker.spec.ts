@@ -230,11 +230,10 @@ test.describe("SEL-2 — a sketch pick names itself before the click", () => {
     // own state rather than from the marker restating itself.
     await clickPlane(page, at, { x: 26, y: 12.5 });
     await expect(page.getByTestId("selection-readout")).toContainText("1 ent");
-    const circleVerbs = (
-      await page.getByTestId("dimension-hint").innerText()
-    ).toLowerCase();
-    expect(circleVerbs).toMatch(/radius|diameter/);
-    expect(circleVerbs).not.toContain("dimension");
+    // By identity, not by word: at this width the band sheds the rail's words
+    // and keeps its keycaps.
+    await expect(page.getByTestId("verb-hint-radius")).toBeVisible();
+    await expect(page.getByTestId("verb-hint-distance")).toHaveCount(0);
   });
 
   test("points reuse the drawing vocabulary — endpoint and centre, by name", async ({
