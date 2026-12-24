@@ -59,6 +59,9 @@ export function AssemblyClashPanel({
   const clashes = result?.clashes ?? [];
   const unit = useDocumentLengthUnit();
   const rows = clashRows(clashes, unit);
+  // Library fasteners in their threads (ASM-FASTENER-CLASH): real metal, not a
+  // fault, so they are listed apart and nothing is marked red for them.
+  const engagements = clashRows(result?.engagements ?? [], unit);
   const hasUnresolved = rows.some((row) => row.unresolved);
 
   const label = (id: string) => ({
@@ -104,8 +107,9 @@ export function AssemblyClashPanel({
               className="px-3 py-3 font-body text-xs text-mist"
               aria-live="polite"
             >
-              No interferences found. No two parts overlap in their solved
-              positions.
+              {engagements.length > 0
+                ? "No interferences found. Nothing overlaps but the threads below."
+                : "No interferences found. No two parts overlap in their solved positions."}
             </p>
           ) : (
             <>
@@ -182,6 +186,38 @@ export function AssemblyClashPanel({
             </>
           )}
         </PanelSection>
+        {!busy && error === null && engagements.length > 0 ? (
+          <PanelSection
+            eyebrow={`Threaded engagements · ${engagements.length}`}
+          >
+            <ul className="py-1" data-testid="engagement-list">
+              {engagements.map((row) => {
+                const a = label(row.instanceA);
+                const b = label(row.instanceB);
+                return (
+                  <li
+                    key={row.key}
+                    data-testid="engagement-row"
+                    data-instance-a={row.instanceA}
+                    data-instance-b={row.instanceB}
+                    className="flex items-baseline gap-2 border-l-2 border-etch px-3 py-1.5"
+                  >
+                    <span className="shrink-0 font-data text-2xs tabular-nums text-gauge">
+                      ①{a.balloon} ✕ ②{b.balloon}
+                    </span>
+                    <span className="min-w-0 truncate font-body text-xs text-gauge">
+                      {a.name} · {b.name}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mx-3 mb-2 border-t border-hairline pt-2 font-body text-xs text-gauge">
+              A fastener screwed into its own thread. The shank is drawn at full
+              diameter, so the two overlap by design.
+            </p>
+          </PanelSection>
+        ) : null}
       </Panel>
     </aside>
   );

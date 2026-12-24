@@ -901,7 +901,8 @@
               "western_red_cedar",
               "asphalt_shingle",
               "polypropylene",
-              "aluminium_3105"
+              "aluminium_3105",
+              "steel_fastener"
             ],
             "title": "Material",
             "type": "string"
@@ -4297,6 +4298,17 @@
       "EvaluatedInstance": {
         "description": "One assembly instance as the evaluator sees it (design \u00a74).\n\n``part_key`` is the DEDUP key \u2014 ``f\"{ref_document_id}@{version-or-tip}\"`` \u2014\nso two instances of the SAME part evaluate once and share one\ncontent-addressed mesh (the central perf win, design \u00a74 step 1). ``features``\nis the part's ordered feature prefix (reuses the feature-tree \u00a74 contract\nVERBATIM), so geometry stays the sole evaluator and documents sends intent,\nnever a kernel body. ``placement`` is the authored seed pose the solver\nstarts from; ``grounded`` fixes it at that pose (0 DOF \u2014 the solver anchor).",
         "properties": {
+          "fastener": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FastenerInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the part is a library fastener (FASTENER-LIBRARY): its designation and thread. Omitted otherwise."
+          },
           "features": {
             "description": "The part's ordered feature prefix (feature-tree \u00a74 contract), bounded by MAX_TREE_FEATURES (work bound, audit G2)",
             "items": {
@@ -4880,6 +4892,417 @@
           "kind"
         ],
         "title": "FaceSelector",
+        "type": "object"
+      },
+      "FastenerCatalog": {
+        "description": "The library (``GET /api/v1/fasteners``): served so no client holds a\nsecond copy of the table.",
+        "properties": {
+          "holes": {
+            "items": {
+              "$ref": "#/components/schemas/FastenerHoleSizes"
+            },
+            "title": "Holes",
+            "type": "array"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/FastenerTypeInfo"
+            },
+            "title": "Types",
+            "type": "array"
+          }
+        },
+        "required": [
+          "types",
+          "holes"
+        ],
+        "title": "FastenerCatalog",
+        "type": "object"
+      },
+      "FastenerHole": {
+        "description": "One hole to put a fastener in.",
+        "properties": {
+          "origin": {
+            "$ref": "#/components/schemas/JointOrigin",
+            "description": "The hole's rim (`circle_centre`): the fastener seats on the face around it, its head on the side that face looks to. `flip` puts the head on the other side."
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Placement"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the preview solved the fastener, so it does not jump; the joint decides in any case."
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "title": "FastenerHole",
+        "type": "object"
+      },
+      "FastenerHoleSizes": {
+        "description": "The holes made for one thread size: what the dialog reads a picked\nhole's diameter against.",
+        "properties": {
+          "clearance_coarse_mm": {
+            "description": "ISO 273, coarse",
+            "title": "Clearance Coarse Mm",
+            "type": "number"
+          },
+          "clearance_fine_mm": {
+            "description": "ISO 273, fine",
+            "title": "Clearance Fine Mm",
+            "type": "number"
+          },
+          "clearance_medium_mm": {
+            "description": "ISO 273, medium",
+            "title": "Clearance Medium Mm",
+            "type": "number"
+          },
+          "nominal_diameter_mm": {
+            "title": "Nominal Diameter Mm",
+            "type": "number"
+          },
+          "pitch_mm": {
+            "title": "Pitch Mm",
+            "type": "number"
+          },
+          "size": {
+            "enum": [
+              "m3",
+              "m4",
+              "m5",
+              "m6",
+              "m8",
+              "m10",
+              "m12"
+            ],
+            "title": "Size",
+            "type": "string"
+          },
+          "tapped_max_mm": {
+            "description": "Largest 6H bore (ISO 965-2)",
+            "title": "Tapped Max Mm",
+            "type": "number"
+          },
+          "tapped_min_mm": {
+            "description": "Smallest 6H bore (ISO 965-2)",
+            "title": "Tapped Min Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "size",
+          "nominal_diameter_mm",
+          "pitch_mm",
+          "clearance_fine_mm",
+          "clearance_medium_mm",
+          "clearance_coarse_mm",
+          "tapped_min_mm",
+          "tapped_max_mm"
+        ],
+        "title": "FastenerHoleSizes",
+        "type": "object"
+      },
+      "FastenerInfo": {
+        "description": "What a library fastener part is: read from its feature tree, never\nstored beside it, so it cannot disagree with the body.",
+        "properties": {
+          "designation": {
+            "title": "Designation",
+            "type": "string"
+          },
+          "spec": {
+            "$ref": "#/components/schemas/FastenerSpec"
+          },
+          "thread": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FastenerThread"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a washer, which has none."
+          }
+        },
+        "required": [
+          "spec",
+          "designation"
+        ],
+        "title": "FastenerInfo",
+        "type": "object"
+      },
+      "FastenerInsert": {
+        "description": "``POST /api/v1/assemblies/{id}/fasteners``.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard on the assembly's doc_version",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "fastener": {
+            "$ref": "#/components/schemas/FastenerSpec"
+          },
+          "holes": {
+            "items": {
+              "$ref": "#/components/schemas/FastenerHole"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Holes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expected_version",
+          "fastener",
+          "holes"
+        ],
+        "title": "FastenerInsert",
+        "type": "object"
+      },
+      "FastenerInsertResponse": {
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/AssemblyGraphResponse"
+          },
+          "instance_ids": {
+            "description": "The new instances, per hole",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Instance Ids",
+            "type": "array"
+          },
+          "part_created": {
+            "description": "False when a part of this size already existed and was reused",
+            "title": "Part Created",
+            "type": "boolean"
+          },
+          "part_id": {
+            "description": "The library part every hole instances",
+            "format": "uuid",
+            "title": "Part Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "part_id",
+          "part_created",
+          "instance_ids",
+          "graph"
+        ],
+        "title": "FastenerInsertResponse",
+        "type": "object"
+      },
+      "FastenerPreview": {
+        "description": "A fastener that is not stored yet, ready to append to an evaluation.",
+        "properties": {
+          "designation": {
+            "title": "Designation",
+            "type": "string"
+          },
+          "instance": {
+            "$ref": "#/components/schemas/EvaluatedInstance",
+            "description": "The fastener as an evaluation carries it. The caller copies it once per hole under ids of its own."
+          },
+          "seat": {
+            "$ref": "#/components/schemas/JointOrigin",
+            "description": "The fastener's side of its joint. `instance_id` is `instance`'s; the caller replaces it with each copy's."
+          }
+        },
+        "required": [
+          "designation",
+          "instance",
+          "seat"
+        ],
+        "title": "FastenerPreview",
+        "type": "object"
+      },
+      "FastenerSizeInfo": {
+        "description": "One size of one fastener type, as the insert dialog offers it.",
+        "properties": {
+          "height_mm": {
+            "description": "Height above the seat: the head, the nut or the washer.",
+            "title": "Height Mm",
+            "type": "number"
+          },
+          "label": {
+            "description": "'M6'",
+            "title": "Label",
+            "type": "string"
+          },
+          "lengths_mm": {
+            "description": "The standard's lengths; empty for a nut or washer.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Lengths Mm",
+            "type": "array"
+          },
+          "size": {
+            "enum": [
+              "m3",
+              "m4",
+              "m5",
+              "m6",
+              "m8",
+              "m10",
+              "m12"
+            ],
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "size",
+          "label",
+          "lengths_mm",
+          "height_mm"
+        ],
+        "title": "FastenerSizeInfo",
+        "type": "object"
+      },
+      "FastenerSpec": {
+        "description": "One fastener of the library: a type, a size and, for a screw or bolt, a\nlength its standard lists.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "socket_head_cap_screw",
+              "hex_bolt",
+              "hex_nut",
+              "plain_washer"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "length_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.",
+            "title": "Length Mm"
+          },
+          "size": {
+            "enum": [
+              "m3",
+              "m4",
+              "m5",
+              "m6",
+              "m8",
+              "m10",
+              "m12"
+            ],
+            "title": "Size",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "size"
+        ],
+        "title": "FastenerSpec",
+        "type": "object"
+      },
+      "FastenerThread": {
+        "description": "A library fastener's thread, in its part's own frame (axis Z through the\norigin): what the clash check needs to tell a threaded engagement from a\ncollision (ASM-FASTENER-CLASH).",
+        "properties": {
+          "external": {
+            "description": "True on a screw's shank, false in a nut.",
+            "title": "External",
+            "type": "boolean"
+          },
+          "minor_max_mm": {
+            "description": "Largest 6H bore (ISO 965-2).",
+            "exclusiveMinimum": 0.0,
+            "title": "Minor Max Mm",
+            "type": "number"
+          },
+          "minor_min_mm": {
+            "description": "Smallest 6H bore (ISO 965-2).",
+            "exclusiveMinimum": 0.0,
+            "title": "Minor Min Mm",
+            "type": "number"
+          },
+          "nominal_diameter_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Nominal Diameter Mm",
+            "type": "number"
+          },
+          "pitch_mm": {
+            "exclusiveMinimum": 0.0,
+            "title": "Pitch Mm",
+            "type": "number"
+          },
+          "z_max_mm": {
+            "description": "Where the thread ends along Z.",
+            "title": "Z Max Mm",
+            "type": "number"
+          },
+          "z_min_mm": {
+            "description": "Where the thread starts along Z.",
+            "title": "Z Min Mm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "external",
+          "nominal_diameter_mm",
+          "pitch_mm",
+          "minor_min_mm",
+          "minor_max_mm",
+          "z_min_mm",
+          "z_max_mm"
+        ],
+        "title": "FastenerThread",
+        "type": "object"
+      },
+      "FastenerTypeInfo": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "socket_head_cap_screw",
+              "hex_bolt",
+              "hex_nut",
+              "plain_washer"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "sizes": {
+            "items": {
+              "$ref": "#/components/schemas/FastenerSizeInfo"
+            },
+            "title": "Sizes",
+            "type": "array"
+          },
+          "standard": {
+            "title": "Standard",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "standard",
+          "sizes"
+        ],
+        "title": "FastenerTypeInfo",
         "type": "object"
       },
       "FeatureCreate": {
@@ -5658,14 +6081,25 @@
         "description": "The ordered feature tree of a part plus its concurrency token.",
         "properties": {
           "can_redo": {
-            "description": "True when a later history snapshot exists to restore (the history cursor is below the ring's top)",
+            "description": "A later history snapshot exists",
             "title": "Can Redo",
             "type": "boolean"
           },
           "can_undo": {
-            "description": "True when an earlier history snapshot exists to restore (docs/design/undo-redo.md) \u2014 lets the toolbar disable undo without a second call",
+            "description": "An earlier history snapshot exists (docs/design/undo-redo.md)",
             "title": "Can Undo",
             "type": "boolean"
+          },
+          "fastener": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FastenerInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the part is a library fastener (FASTENER-LIBRARY): its designation and thread. Omitted otherwise."
           },
           "features": {
             "items": {
@@ -9239,7 +9673,8 @@
               "western_red_cedar",
               "asphalt_shingle",
               "polypropylene",
-              "aluminium_3105"
+              "aluminium_3105",
+              "steel_fastener"
             ],
             "title": "Key",
             "type": "string"
@@ -9307,7 +9742,8 @@
                   "western_red_cedar",
                   "asphalt_shingle",
                   "polypropylene",
-                  "aluminium_3105"
+                  "aluminium_3105",
+                  "steel_fastener"
                 ],
                 "type": "string"
               },
@@ -9357,7 +9793,8 @@
                   "western_red_cedar",
                   "asphalt_shingle",
                   "polypropylene",
-                  "aluminium_3105"
+                  "aluminium_3105",
+                  "steel_fastener"
                 ],
                 "type": "string"
               },
@@ -9640,7 +10077,8 @@
                   "western_red_cedar",
                   "asphalt_shingle",
                   "polypropylene",
-                  "aluminium_3105"
+                  "aluminium_3105",
+                  "steel_fastener"
                 ],
                 "type": "string"
               },
@@ -11733,9 +12171,12 @@
             "type": "string"
           },
           "group": {
-            "const": "build",
             "default": "build",
-            "description": "Toolbar group the tool sits in.",
+            "description": "Where the tool is offered: `build` in a part's Build toolbar, `fastener` in an assembly's Insert fastener only (FASTENER-LIBRARY).",
+            "enum": [
+              "build",
+              "fastener"
+            ],
             "title": "Group",
             "type": "string"
           },
@@ -11972,14 +12413,25 @@
         "description": "The tree after an update, and what Update all left out of date.",
         "properties": {
           "can_redo": {
-            "description": "True when a later history snapshot exists to restore (the history cursor is below the ring's top)",
+            "description": "A later history snapshot exists",
             "title": "Can Redo",
             "type": "boolean"
           },
           "can_undo": {
-            "description": "True when an earlier history snapshot exists to restore (docs/design/undo-redo.md) \u2014 lets the toolbar disable undo without a second call",
+            "description": "An earlier history snapshot exists (docs/design/undo-redo.md)",
             "title": "Can Undo",
             "type": "boolean"
+          },
+          "fastener": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FastenerInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the part is a library fastener (FASTENER-LIBRARY): its designation and thread. Omitted otherwise."
           },
           "features": {
             "items": {
@@ -12339,7 +12791,8 @@
               "western_red_cedar",
               "asphalt_shingle",
               "polypropylene",
-              "aluminium_3105"
+              "aluminium_3105",
+              "steel_fastener"
             ],
             "title": "Material",
             "type": "string"
@@ -17505,6 +17958,78 @@
         ]
       }
     },
+    "/api/v1/assemblies/{assembly_id}/fasteners": {
+      "post": {
+        "description": "Put one fastener in each hole, seated on the face around its rim.",
+        "operationId": "insert_fasteners_api_v1_assemblies__assembly_id__fasteners_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assembly_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assembly Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FastenerInsert"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FastenerInsertResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Insert Fasteners",
+        "tags": [
+          "fasteners"
+        ]
+      }
+    },
     "/api/v1/assemblies/{assembly_id}/instances": {
       "post": {
         "description": "Add an instance referencing a part / sub-assembly (append at the tip).\n\nEnforces cross-document integrity (\u00a71.2): the referenced document must exist\nand belong to the caller (else ``ref_document_not_found`` 422), and a\nsub-assembly reference must not create a cycle (``assembly_cycle`` 422 \u2014\nwalked here, never a stack overflow at eval).",
@@ -20131,6 +20656,120 @@
         "summary": "Create Dimension",
         "tags": [
           "drawings"
+        ]
+      }
+    },
+    "/api/v1/fasteners": {
+      "get": {
+        "description": "The library: types, sizes, lengths, and the holes made for each size.",
+        "operationId": "get_fasteners_api_v1_fasteners_get",
+        "parameters": [
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FastenerCatalog"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Fasteners",
+        "tags": [
+          "fasteners"
+        ]
+      }
+    },
+    "/api/v1/fasteners/preview": {
+      "post": {
+        "description": "The fastener as an evaluation carries it, before it is stored.",
+        "operationId": "preview_fastener_api_v1_fasteners_preview_post",
+        "parameters": [
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FastenerSpec"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FastenerPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Fastener",
+        "tags": [
+          "fasteners"
         ]
       }
     },

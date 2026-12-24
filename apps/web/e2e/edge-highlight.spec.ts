@@ -355,8 +355,17 @@ test.describe("SEL-8 — the hovered edge is drawn, not just recorded", () => {
       "1 edge picked",
     );
 
-    // A picked edge draws in selection brass, which is a different statement
-    // from the hover one — same primitive, second colour.
+    // The shaded preview shows the pick as its new round face, which covers the
+    // edge itself.
+    await expect(viewport).toHaveAttribute("data-blend-preview", "shown", {
+      timeout: 60_000,
+    });
+    await expect(viewport).toHaveAttribute("data-blend-preview-faces", "1");
+
+    // With the preview off, a picked edge draws in selection brass, which is a
+    // different statement from the hover one — same primitive, second colour.
+    await page.getByRole("checkbox", { name: "Preview" }).uncheck();
+    await expect(viewport).not.toHaveAttribute("data-blend-preview", /.*/);
     await hoverAt(page, 5, 5);
     const picked = await brassPixels(page);
     console.log(

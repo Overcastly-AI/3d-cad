@@ -1,0 +1,67 @@
+/**
+ * Fastener library data layer (FASTENER-LIBRARY): the catalogue, the preview of
+ * one fastener, and the one write that puts a fastener in every picked hole.
+ * Every type is the generated contract's.
+ */
+import type { components, GatewayClient } from "@loft/ts-client/gateway";
+
+import { gatewayClient } from "./client";
+import { envelopeMessage } from "./envelope";
+
+export type FastenerCatalog = components["schemas"]["FastenerCatalog"];
+export type FastenerSpec = components["schemas"]["FastenerSpec"];
+export type FastenerKind = FastenerSpec["kind"];
+export type FastenerSize = FastenerSpec["size"];
+export type FastenerPreview = components["schemas"]["FastenerPreview"];
+export type FastenerHole = components["schemas"]["FastenerHole"];
+export type FastenerInsertResponse =
+  components["schemas"]["FastenerInsertResponse"];
+
+export async function fetchFastenerCatalog(
+  client: GatewayClient = gatewayClient,
+): Promise<FastenerCatalog> {
+  const { data, error } = await client.GET("/api/v1/fasteners");
+  if (error !== undefined) {
+    throw new Error(
+      envelopeMessage(error, "The fastener library could not be loaded."),
+    );
+  }
+  return data;
+}
+
+export async function previewFastener(
+  fastener: FastenerSpec,
+  client: GatewayClient = gatewayClient,
+): Promise<FastenerPreview> {
+  const { data, error } = await client.POST("/api/v1/fasteners/preview", {
+    body: fastener,
+  });
+  if (error !== undefined) {
+    throw new Error(
+      envelopeMessage(error, "The fastener could not be previewed."),
+    );
+  }
+  return data;
+}
+
+export async function insertFasteners(
+  assemblyId: string,
+  fastener: FastenerSpec,
+  holes: FastenerHole[],
+  expectedVersion: number,
+  client: GatewayClient = gatewayClient,
+): Promise<FastenerInsertResponse> {
+  const { data, error } = await client.POST(
+    "/api/v1/assemblies/{assembly_id}/fasteners",
+    {
+      params: { path: { assembly_id: assemblyId } },
+      body: { expected_version: expectedVersion, fastener, holes },
+    },
+  );
+  if (error !== undefined) {
+    throw new Error(
+      envelopeMessage(error, "The fasteners could not be inserted."),
+    );
+  }
+  return data;
+}

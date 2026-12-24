@@ -68,6 +68,7 @@ MaterialKey = Literal[
     "asphalt_shingle",
     "polypropylene",
     "aluminium_3105",
+    "steel_fastener",
 ]
 
 
@@ -313,6 +314,16 @@ _LIBRARY: tuple[Material, ...] = (
         name="Aluminium 3105",
         density_kg_m3=2720.0,
         source="Aluminum Association, Aluminum Standards and Data: 3105, 2.72 g/cm^3",
+    ),
+    # Library fasteners (FASTENER-LIBRARY, RESEARCH §36): carbon and alloy
+    # steel of the ISO 898-1 and 898-2 property classes, at the 7.85 kg/dm^3
+    # fastener weight tables are computed with.
+    Material(
+        key="steel_fastener",
+        name="Fastener steel (ISO 898)",
+        density_kg_m3=7850.0,
+        source=f"AISC Steel Construction Manual, 490 {_PCF}; the 7.85 kg/dm^3 "
+        "of the published ISO 4762 weight tables",
     ),
 )
 

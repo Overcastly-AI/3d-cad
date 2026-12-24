@@ -14,6 +14,7 @@ import {
   ConcentricIcon,
   DistanceIcon,
   DuplicateIcon,
+  FastenerIcon,
   FixedIcon,
   Flyout,
   formatChord,
@@ -55,6 +56,8 @@ export interface AssemblyCommandBandProps {
   onRedo: () => void;
   canAddPart: boolean;
   onAddPart: () => void;
+  /** Insert fastener (FASTENER-LIBRARY): the dialog's toggle. */
+  fastener?: { active: boolean; blocker: string | null; onToggle: () => void };
   /** A Move session is open (the button reads armed; a press ends it). */
   moveActive: boolean;
   /** Why Move is unavailable (nothing selected / grounded), or null. */
@@ -139,6 +142,7 @@ export function AssemblyCommandBand({
   onRedo,
   canAddPart,
   onAddPart,
+  fastener,
   moveActive,
   moveBlocker,
   onMove,
@@ -178,6 +182,20 @@ export function AssemblyCommandBand({
           data-testid="add-instance"
           onClick={onAddPart}
         />
+        {fastener !== undefined ? (
+          <ToolButton
+            icon={<FastenerIcon />}
+            label="Fastener"
+            showLabel
+            active={fastener.active}
+            disabled={!fastener.active && fastener.blocker !== null}
+            caption={
+              fastener.active ? undefined : (fastener.blocker ?? undefined)
+            }
+            data-testid="insert-fastener"
+            onClick={fastener.onToggle}
+          />
+        ) : null}
         <ToolButton
           icon={<MoveIcon />}
           label="Move"

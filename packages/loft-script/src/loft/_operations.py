@@ -137,6 +137,16 @@ GET_ASSEMBLIES_ASSEMBLY_ID_EXTENTS: Final = Operation(
     required_query=(),
 )
 
+POST_ASSEMBLIES_ASSEMBLY_ID_FASTENERS: Final = Operation(
+    operation_id="insert_fasteners_api_v1_assemblies__assembly_id__fasteners_post",
+    method="POST",
+    path="/api/v1/assemblies/{assembly_id}/fasteners",
+    request_model="FastenerInsert",
+    response_model="FastenerInsertResponse",
+    path_params=("assembly_id",),
+    required_query=(),
+)
+
 POST_ASSEMBLIES_ASSEMBLY_ID_INSTANCES: Final = Operation(
     operation_id="create_instance_api_v1_assemblies__assembly_id__instances_post",
     method="POST",
@@ -574,6 +584,26 @@ POST_DRAWINGS_DRAWING_ID_VIEWS_VIEW_ID_DIMENSIONS: Final = Operation(
     request_model="DimensionCreate",
     response_model="DimensionMutationResponse",
     path_params=("drawing_id", "view_id",),
+    required_query=(),
+)
+
+GET_FASTENERS: Final = Operation(
+    operation_id="get_fasteners_api_v1_fasteners_get",
+    method="GET",
+    path="/api/v1/fasteners",
+    request_model=None,
+    response_model="FastenerCatalog",
+    path_params=(),
+    required_query=(),
+)
+
+POST_FASTENERS_PREVIEW: Final = Operation(
+    operation_id="preview_fastener_api_v1_fasteners_preview_post",
+    method="POST",
+    path="/api/v1/fasteners/preview",
+    request_model="FastenerSpec",
+    response_model="FastenerPreview",
+    path_params=(),
     required_query=(),
 )
 
@@ -1244,6 +1274,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "duplicate_assembly_api_v1_assemblies__assembly_id__duplicate_post": POST_ASSEMBLIES_ASSEMBLY_ID_DUPLICATE,
         "get_assembly_evaluation_request_api_v1_assemblies__assembly_id__evaluation_request_get": GET_ASSEMBLIES_ASSEMBLY_ID_EVALUATION_REQUEST,
         "get_assembly_extents_api_v1_assemblies__assembly_id__extents_get": GET_ASSEMBLIES_ASSEMBLY_ID_EXTENTS,
+        "insert_fasteners_api_v1_assemblies__assembly_id__fasteners_post": POST_ASSEMBLIES_ASSEMBLY_ID_FASTENERS,
         "create_instance_api_v1_assemblies__assembly_id__instances_post": POST_ASSEMBLIES_ASSEMBLY_ID_INSTANCES,
         "delete_instance_api_v1_assemblies__assembly_id__instances__instance_id__delete": DELETE_ASSEMBLIES_ASSEMBLY_ID_INSTANCES_INSTANCE_ID,
         "update_instance_api_v1_assemblies__assembly_id__instances__instance_id__patch": PATCH_ASSEMBLIES_ASSEMBLY_ID_INSTANCES_INSTANCE_ID,
@@ -1288,6 +1319,8 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "delete_view_api_v1_drawings__drawing_id__views__view_id__delete": DELETE_DRAWINGS_DRAWING_ID_VIEWS_VIEW_ID,
         "update_view_api_v1_drawings__drawing_id__views__view_id__patch": PATCH_DRAWINGS_DRAWING_ID_VIEWS_VIEW_ID,
         "create_dimension_api_v1_drawings__drawing_id__views__view_id__dimensions_post": POST_DRAWINGS_DRAWING_ID_VIEWS_VIEW_ID_DIMENSIONS,
+        "get_fasteners_api_v1_fasteners_get": GET_FASTENERS,
+        "preview_fastener_api_v1_fasteners_preview_post": POST_FASTENERS_PREVIEW,
         "list_folders_api_v1_folders_get": GET_FOLDERS,
         "create_folder_api_v1_folders_post": POST_FOLDERS,
         "delete_folder_api_v1_folders__folder_id__delete": DELETE_FOLDERS_FOLDER_ID,

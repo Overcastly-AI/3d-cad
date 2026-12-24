@@ -1,0 +1,287 @@
+{
+  "part_id": "00000000-0000-0000-0000-00000000fa57",
+  "tree_version": 1,
+  "features": [
+    {
+      "id": "7a2144b1-3c5b-535f-8cd4-9395366aba7d",
+      "feature": {
+        "suppressed": false,
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "entities": [
+            {
+              "id": "h1",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 5.773502691896258,
+                "y": 0.0
+              },
+              "end": {
+                "x": 2.8867513459481295,
+                "y": 5.0
+              }
+            },
+            {
+              "id": "h2",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 2.8867513459481295,
+                "y": 5.0
+              },
+              "end": {
+                "x": -2.8867513459481278,
+                "y": 5.000000000000001
+              }
+            },
+            {
+              "id": "h3",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": -2.8867513459481278,
+                "y": 5.000000000000001
+              },
+              "end": {
+                "x": -5.773502691896258,
+                "y": 7.07050159149938e-16
+              }
+            },
+            {
+              "id": "h4",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": -5.773502691896258,
+                "y": 7.07050159149938e-16
+              },
+              "end": {
+                "x": -2.8867513459481318,
+                "y": -4.999999999999999
+              }
+            },
+            {
+              "id": "h5",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": -2.8867513459481318,
+                "y": -4.999999999999999
+              },
+              "end": {
+                "x": 2.8867513459481295,
+                "y": -5.0
+              }
+            },
+            {
+              "id": "h6",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 2.8867513459481295,
+                "y": -5.0
+              },
+              "end": {
+                "x": 5.773502691896258,
+                "y": 0.0
+              }
+            },
+            {
+              "id": "c1",
+              "construction": false,
+              "kind": "circle",
+              "center": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "radius": 2.4585
+            }
+          ],
+          "constraints": [],
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          }
+        }
+      }
+    },
+    {
+      "id": "1c1ff9ba-394e-5a2a-b634-2fee2548ddf9",
+      "feature": {
+        "suppressed": false,
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "7a2144b1-3c5b-535f-8cd4-9395366aba7d"
+          },
+          "distance_mm": 5.2,
+          "operation": "add",
+          "direction": "normal",
+          "merge": true
+        }
+      }
+    },
+    {
+      "id": "ffcad345-e4f9-5258-a043-0b3063a632c0",
+      "feature": {
+        "suppressed": false,
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "entities": [
+            {
+              "id": "t1",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 4.75,
+                "y": 5.2
+              },
+              "end": {
+                "x": 6.0,
+                "y": 4.478312163512968
+              }
+            },
+            {
+              "id": "t2",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 6.0,
+                "y": 4.478312163512968
+              },
+              "end": {
+                "x": 6.0,
+                "y": 5.2
+              }
+            },
+            {
+              "id": "t3",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 6.0,
+                "y": 5.2
+              },
+              "end": {
+                "x": 4.75,
+                "y": 5.2
+              }
+            }
+          ],
+          "constraints": [],
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XZ"
+          }
+        }
+      }
+    },
+    {
+      "id": "a88ff628-28a2-5985-8b4f-4e47af251ca5",
+      "feature": {
+        "suppressed": false,
+        "type": "revolve",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "ffcad345-e4f9-5258-a043-0b3063a632c0"
+          },
+          "axis": {
+            "kind": "origin_axis",
+            "axis": "Z"
+          },
+          "angle_deg": 360.0,
+          "operation": "cut",
+          "direction": "normal",
+          "merge": true
+        }
+      }
+    },
+    {
+      "id": "d46b679b-8d6a-5a2a-bc92-c10b77658be2",
+      "feature": {
+        "suppressed": false,
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "entities": [
+            {
+              "id": "t1",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 4.75,
+                "y": 0.0
+              },
+              "end": {
+                "x": 6.0,
+                "y": 0.7216878364870322
+              }
+            },
+            {
+              "id": "t2",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 6.0,
+                "y": 0.7216878364870322
+              },
+              "end": {
+                "x": 6.0,
+                "y": 0.0
+              }
+            },
+            {
+              "id": "t3",
+              "construction": false,
+              "kind": "line",
+              "start": {
+                "x": 6.0,
+                "y": 0.0
+              },
+              "end": {
+                "x": 4.75,
+                "y": 0.0
+              }
+            }
+          ],
+          "constraints": [],
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XZ"
+          }
+        }
+      }
+    },
+    {
+      "id": "6b32293d-ac30-594c-9ee1-0e4aacb001a8",
+      "feature": {
+        "suppressed": false,
+        "type": "revolve",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "d46b679b-8d6a-5a2a-bc92-c10b77658be2"
+          },
+          "axis": {
+            "kind": "origin_axis",
+            "axis": "Z"
+          },
+          "angle_deg": 360.0,
+          "operation": "cut",
+          "direction": "normal",
+          "merge": true
+        }
+      }
+    }
+  ],
+  "linear_deflection": 0.1,
+  "materials": null
+}

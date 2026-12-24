@@ -31,7 +31,8 @@ import {
   useMateColumnStore,
   type MateColumnEntry,
 } from "../assembly/mateColumn";
-import { useMateAuthoringStore } from "../assembly/mateStore";
+import { type MatePick, useMateAuthoringStore } from "../assembly/mateStore";
+import { useFastenerPickStore } from "../assembly/fastenerStore";
 import { usePatternPickStore } from "../assembly/patternStore";
 import { faceLabel, isPickableFace } from "../features/face";
 import { groundShadowTexture } from "./groundShadow";
@@ -373,6 +374,11 @@ function Balloon({
   );
 }
 
+const NONE_SELECTED: ReadonlySet<number> = new Set();
+/** A Concentric side picked by its round face, not by a rim. */
+const isCylinderPick = (pick: Extract<MatePick, { kind: "axis" }>) =>
+  pick.signature.subshape_type === "face";
+
 export function AssemblyScene({
   instances,
   reducedMotion,
@@ -397,6 +403,10 @@ export function AssemblyScene({
   const patternPick = usePatternPickStore((s) => s.picking);
   const pickPatternEdge = usePatternPickStore((s) => s.pickEdge);
   const pickMirrorFace = usePatternPickStore((s) => s.pickFace);
+  // Insert fastener picks round rims, any number of them.
+  const fastening = useFastenerPickStore((s) => s.active);
+  const fastenerHoles = useFastenerPickStore((s) => s.holes);
+  const toggleHole = useFastenerPickStore((s) => s.toggleHole);
   const pickFace = useCallback(
     (instanceId: string, index: number, signature: PlanarFaceSignature) =>
       patternPick === "plane"
@@ -410,7 +420,7 @@ export function AssemblyScene({
   const overlayTool: "coincident" | "concentric" | null =
     patternPick === "plane"
       ? "coincident"
-      : patternPick !== null || tool === "concentric"
+      : patternPick !== null || fastening || tool === "concentric"
         ? "concentric"
         : tool !== null && tool !== "lock" && tool !== "joint"
           ? "coincident"
@@ -630,19 +640,26 @@ export function AssemblyScene({
         ? "unverified"
         : "none";
 
-  /** The face/edge index picked on a given instance (overlay highlight). */
-  const selectedPickIndex = (
-    instanceId: string,
-    cylinder = false,
-  ): number | null => {
+  /** The face/edge indices picked, by instance (overlay highlight). */
+  const selectedPicks = useMemo(() => {
+    const byInstance = new Map<string, Set<number>>();
+    const add = (instanceId: string, index: number) => {
+      const set = byInstance.get(instanceId) ?? new Set<number>();
+      byInstance.set(instanceId, set.add(index));
+    };
+    for (const pick of picks) {
+      if (pick.kind === "face") add(pick.instanceId, pick.faceIndex);
+      else if (pick.kind === "axis" && !isCylinderPick(pick))
+        add(pick.instanceId, pick.index);
+    }
+    for (const hole of fastenerHoles) add(hole.instanceId, hole.index);
+    return byInstance;
+  }, [picks, fastenerHoles]);
+  /** The cylindrical face picked on an instance: a face index, kept apart from
+   * the edges'. */
+  const selectedCylinder = (instanceId: string): number | null => {
     const pick = picks.find((p) => p.instanceId === instanceId);
-    if (pick === undefined) return null;
-    if (pick.kind === "axis")
-      return (pick.signature.subshape_type === "face") === cylinder
-        ? pick.index
-        : null;
-    if (pick.kind === "face" && !cylinder) return pick.faceIndex;
-    return null;
+    return pick?.kind === "axis" && isCylinderPick(pick) ? pick.index : null;
   };
 
   return (
@@ -754,7 +771,7 @@ export function AssemblyScene({
                 geometry={inst.geometry.surface}
                 tool={overlayTool}
                 overlay={overlay}
-                selectedIndex={selectedPickIndex(inst.id)}
+                selected={selectedPicks.get(inst.id) ?? NONE_SELECTED}
                 hovered={hoveredIndex(inst.id, false)}
                 onHover={(index) => hoverMate(inst.id, index)}
                 onPickFace={(index, signature) =>
@@ -763,14 +780,18 @@ export function AssemblyScene({
                 onPickAxis={(index, signature) =>
                   patternPick !== null
                     ? pickPatternEdge(inst.id, signature)
-                    : pickAxis(inst.id, index, signature)
+                    : fastening
+                      ? toggleHole(inst.id, index, signature)
+                      : pickAxis(inst.id, index, signature)
                 }
                 straightEdges={patternPick === "axis"}
-                {...(patternPick === null && tool === "concentric"
+                // Only Concentric takes a round face; picking holes for fasteners
+                // and pattern edges is about the rims.
+                {...(patternPick === null && !fastening && tool === "concentric"
                   ? {
                       cylinders: {
                         hovered: hoveredIndex(inst.id, true),
-                        selected: selectedPickIndex(inst.id, true),
+                        selected: selectedCylinder(inst.id),
                         onHover: (index: number | null) =>
                           hoverMate(inst.id, index, true),
                         onPick: (index: number, signature: AxisCylinder) =>
