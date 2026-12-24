@@ -247,14 +247,20 @@ def _symbol(draft: _Draft, x: float, y: float, *, third_angle: bool) -> None:
 
 
 def _columns(
-    layout: SheetLayout, scale_label: str, material: str | None, mass_g: float | None
+    layout: SheetLayout,
+    scale_label: str,
+    material: str | None,
+    mass_g: float | None,
+    printed_in: str | None,
 ) -> list[list[list[_Cell]]]:
     """The block's cells: per column, its rows, each a list of cells side by side."""
     tb = layout.title_block or TitleBlock()
-    unit = layout.dimension_unit or "mm"
-    general = general_tolerance_lines(layout.general_tolerance, unit)
-    units = "INCHES" if unit == "in" else "MILLIMETRES"
-    stated = (f"DIMENSIONS ARE IN {units}",)
+    unit = "mm" if printed_in == "MILLIMETRES" else "in"
+    # Where the lengths have no one unit, neither does a bare tolerance.
+    general = general_tolerance_lines(
+        layout.general_tolerance, unit if printed_in is not None else ""
+    )
+    stated = () if printed_in is None else (f"DIMENSIONS ARE IN {printed_in}",)
     if general:
         stated += ("UNLESS OTHERWISE SPECIFIED, TOLERANCES:", *general)
     rev = layout.revisions[-1].revision if layout.revisions else ""
@@ -352,9 +358,11 @@ def title_block(
     scale_label: str,
     material: str | None,
     mass_g: float | None,
+    printed_in: str | None = "MILLIMETRES",
 ) -> ComposedSheetBlock:
-    """The full title block, bottom right inside the border."""
-    columns = _columns(layout, scale_label, material, mass_g)
+    """The full title block, bottom right inside the border. ``printed_in`` is the
+    unit every length on the sheet reads in; None when they do not share one."""
+    columns = _columns(layout, scale_label, material, mass_g, printed_in)
     heights = [
         [max(c.height(width * c.share) for c in row) for row in rows]
         for rows, width in zip(columns, _COLUMNS, strict=True)

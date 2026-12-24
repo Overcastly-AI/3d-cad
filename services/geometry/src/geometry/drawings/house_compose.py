@@ -27,6 +27,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Literal
 
+from loft_wire.drawing_dims import DimensionStyle
 from loft_wire.drawing_house import (
     YARD_ORDER_COLUMNS,
     ComposedMaterialsTable,
@@ -41,6 +42,7 @@ from loft_wire.drawings import (
     ComposedDimLine,
     ComposedDimText,
     ComposedMeasuredDimension,
+    DrawingDimensionInput,
     DrawingViewResult,
     MeasuredDimension,
     SheetLayout,
@@ -51,7 +53,12 @@ from loft_wire.units import LengthUnit
 
 from geometry.drawings.dimension_leaders import svg_line as _svg_line
 from geometry.drawings.dimensioning import _number_text
-from geometry.drawings.house import ELEVATION_DIRECTIONS, MATERIALS_VIEW, PLAN_VIEW
+from geometry.drawings.house import (
+    ELEVATION_DIRECTIONS,
+    MATERIALS_VIEW,
+    PLAN_VIEW,
+    house_view_kind,
+)
 from geometry.drawings.layout import (
     _GAP,
     _OVER,
@@ -67,6 +74,7 @@ from geometry.drawings.layout import (
     ViewBounds,
     _title_block_shift,
     _view_half,
+    view_key,
 )
 from geometry.drawings.sheet_style import _fit
 
@@ -104,14 +112,18 @@ def relabel_dimension(
     dim: ComposedDimension,
     measured: MeasuredDimension,
     length_unit: LengthUnit | None,
+    style: DimensionStyle | None = None,
 ) -> ComposedDimension:
     """An authored length dimension of an imperial document, in feet-inch.
 
     The placement is unchanged (the text is centred on its anchor); only the
-    stamped value is re-written, with its ``~`` (foreshortened) and its Ø / R
-    prefix kept. Angles and metric documents are left as they are."""
+    stamped value is re-written, with its ``~`` (foreshortened), its Ø / R and the
+    user's own text before and after it ("2X", "TYP") kept. Angles, hole callouts,
+    toleranced sizes and metric documents are left as they are."""
     if (
         not architectural(length_unit)
+        or dim.dimension_type == "hole_callout"
+        or (style is not None and style.tolerance is not None)
         or not isinstance(dim, ComposedMeasuredDimension)
         or measured.value is None
         or measured.unit != "mm"
@@ -119,7 +131,9 @@ def relabel_dimension(
         return dim
     prefix = {"diameter": "Ø", "radius": "R"}.get(dim.dimension_type, "")
     tilde = "~" if measured.foreshortened else ""
-    value = f"{tilde}{prefix}{feet_inches(measured.value)}"
+    before = f"{style.prefix} " if style is not None and style.prefix else ""
+    after = f" {style.suffix}" if style is not None and style.suffix else ""
+    value = f"{tilde}{before}{prefix}{feet_inches(measured.value)}{after}"
     return dim.model_copy(update={"text": dim.text.model_copy(update={"value": value})})
 
 
@@ -409,6 +423,47 @@ def materials_table(order: YardOrder, dims: Vec2) -> ComposedMaterialsTable:
         align=list(_ALIGN),
         blocks=blocks,
     )
+
+
+def printed_length_unit(
+    layout: SheetLayout,
+    results: Mapping[str, DrawingViewResult],
+    dims_by_view: Mapping[
+        str, Sequence[tuple[DrawingDimensionInput, MeasuredDimension]]
+    ],
+) -> str | None:
+    """The one unit every length on the sheet is printed in ("INCHES"), which is what
+    the title block states; None when the sheet prints lengths in more than one."""
+    sheet = _UNIT_WORDS[layout.dimension_unit or "mm"]
+    imperial = architectural(layout.length_unit)
+    house = "FEET AND INCHES" if imperial else sheet
+    printed: set[str] = set()
+    on_house = False
+    for vp in layout.views:
+        kind = house_view_kind(vp.projection)
+        if kind == "materials":
+            continue
+        key = view_key(vp.projection, vp.view_id)
+        on_house = on_house or kind is not None
+        result = results.get(key)
+        if kind is not None and result is not None and result.auto_dimensions:
+            printed.add(house if imperial else "MILLIMETRES")
+        for inp, measured in dims_by_view.get(key, ()):
+            if measured.value is None or measured.unit != "mm":
+                continue
+            decimal = inp.dimension.tolerance is not None or (
+                inp.dimension.type == "hole_callout"
+            )
+            if kind is None:
+                printed.add(sheet)
+            else:
+                printed.add("INCHES" if imperial and decimal else house)
+    if not printed:
+        return house if on_house else sheet
+    return printed.pop() if len(printed) == 1 else None
+
+
+_UNIT_WORDS = {"mm": "MILLIMETRES", "in": "INCHES"}
 
 
 def is_house_sheet(layout: SheetLayout) -> bool:

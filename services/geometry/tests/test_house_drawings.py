@@ -43,17 +43,22 @@ from geometry.drawings.house import (
     plan_cut,
     plan_dimensions,
 )
-from geometry.drawings.house_compose import materials_table
+from geometry.drawings.house_compose import materials_table, relabel_dimension
 from geometry.drawings.layout import Vec2
 from geometry.drawings.project import Point2D, project_view
 from geometry.features import TreeEvaluation, evaluate_tree
 from loft_wire.drawing_house import DrawingMember, YardOrder, YardOrderLine
 from loft_wire.drawings import (
+    ComposedDimText,
+    ComposedMeasuredDimension,
+    DrawingDimensionInput,
     EvaluateDrawingViewsRequest,
     EvaluateDrawingViewsResult,
+    MeasuredDimensionResult,
     SheetLayout,
     SheetPoint,
     SheetViewPlacement,
+    TitleBlock,
     ViewScale,
 )
 from loft_wire.features import EvaluateTreeRequest
@@ -238,6 +243,87 @@ def test_the_plan_sheet_prints_feet_inch_strings(
     assert "7315.200" in {
         d.text.value for d in metric.views[0].dimensions if d.kind == "measured"
     }
+
+
+def _authored(
+    value_mm: float, **style: object
+) -> tuple[DrawingDimensionInput, MeasuredDimensionResult]:
+    """A dimension across the plan, as authored and as measured."""
+    end = {"x": value_mm, "y": 0.0, "z": 1000.0}
+    edge = {
+        "curve": "line",
+        "end_a": {"x": 0.0, "y": 0.0, "z": 1000.0},
+        "end_b": end,
+        "midpoint": {"x": value_mm / 2, "y": 0.0, "z": 1000.0},
+        "length_mm": value_mm,
+    }
+    return (
+        DrawingDimensionInput.model_validate(
+            {
+                "view": "plan",
+                "dimension": {
+                    "type": "linear",
+                    "measurement": {"mode": "edge_length", "edge": edge},
+                    **style,
+                },
+            }
+        ),
+        MeasuredDimensionResult.model_validate(
+            {
+                "view": "plan",
+                "measured": {"value": value_mm, "unit": "mm", "foreshortened": False},
+            }
+        ),
+    )
+
+
+def test_feet_and_inches_keep_the_users_text() -> None:
+    given, measured = _authored(1219.2, prefix="2X", suffix="TYP")
+    placed = ComposedMeasuredDimension(
+        dimension_type="linear",
+        lines=[],
+        arrows=[],
+        text=ComposedDimText(x=0, y=0, angle=0, value="2X 48.000 TYP"),
+    )
+    printed = relabel_dimension(placed, measured.measured, "in", given.dimension)
+    assert isinstance(printed, ComposedMeasuredDimension)
+    assert printed.text.value == "2X 4'-0\" TYP"
+
+
+@pytest.mark.parametrize(
+    ("unit", "sheet_unit", "tolerance", "stated"),
+    [
+        ("in", None, None, "DIMENSIONS ARE IN FEET AND INCHES"),
+        (None, None, None, "DIMENSIONS ARE IN MILLIMETRES"),
+        # The toleranced size prints in decimal inches beside feet and inches.
+        ("in", None, {"type": "symmetric", "plus_minus": 1, "unit": "in"}, None),
+        # Millimetre strings beside the user's inches.
+        (None, "in", None, None),
+    ],
+)
+def test_the_title_block_states_the_unit_the_views_print_in(
+    drawn: EvaluateDrawingViewsResult,
+    unit: str | None,
+    sheet_unit: str | None,
+    tolerance: object,
+    stated: str | None,
+) -> None:
+    style = {} if tolerance is None else {"tolerance": tolerance}
+    given, measured = _authored(1219.2, **style)
+    plan = drawn.model_copy(
+        update={"views": [drawn.views[0]], "dimensions": [measured]}
+    )
+    layout = _layout(["plan"], unit=unit).model_copy(
+        update={
+            "title_block": TitleBlock(company="Loft"),
+            "dimension_unit": sheet_unit,
+        }
+    )
+    sheet = place_sheet(plan, [given], layout)
+    lines = [t.text for b in sheet.blocks for t in b.texts]
+    assert [t for t in lines if t.startswith("DIMENSIONS")] == (
+        [stated] if stated else []
+    )
 
 
 def test_the_elevation_sheet_is_a_clean_grid(

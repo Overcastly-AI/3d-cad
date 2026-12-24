@@ -97,6 +97,7 @@ from geometry.drawings.house_compose import (
     house_anchors,
     is_house_sheet,
     materials_table,
+    printed_length_unit,
     relabel_dimension,
 )
 from geometry.drawings.layout import (
@@ -298,8 +299,7 @@ def _compose_view(
                 fmt,
             )
             # An imperial document prints feet-inch (QA-DRAWING-DECIMALS).
-            if inp.dimension.tolerance is None:
-                dim = relabel_dimension(dim, measured, length_unit)
+            dim = relabel_dimension(dim, measured, length_unit, inp.dimension)
             dims.append(dim)
             if isinstance(dim, ComposedMeasuredDimension):
                 # Its value is an obstacle, its lines are ink: the next dimension
@@ -528,10 +528,34 @@ def place_sheet(
         else (layout.views[0].scale if layout.views else DEFAULT_VIEW_SCALE)
     )
     scale_label = format_scale(drawn_scale)
+    dims_by_view: dict[
+        ViewKey, list[tuple[DrawingDimensionInput, MeasuredDimension]]
+    ] = {}
+    # Pair each authored input with its measured result. `evaluate_drawing_views`
+    # emits results 1:1 in request order, so `strict=True` (equal length) plus the
+    # id-equality guard catches a caller that passes a `dimensions` list that does
+    # not correspond to the `evaluation` — a placement can never silently attach to
+    # the wrong dimension. (Transient/library dims may omit the id; those pair
+    # positionally, which is correct by construction.)
+    for inp, mres in zip(dimensions, evaluation.dimensions, strict=True):
+        if inp.id is not None and mres.id is not None and inp.id != mres.id:
+            raise ValueError(
+                "place_sheet: dimension inputs do not correspond to the evaluation "
+                f"(input id {inp.id} != measured id {mres.id})"
+            )
+        key = view_key(inp.view, inp.view_id)
+        dims_by_view.setdefault(key, []).append((inp, mres.measured))
     # A releasable sheet's title block and revision table (release_blocks): placed
     # first, because the views keep clear of their real size.
     full = (
-        title_block(layout, dims, scale_label, evaluation.material, evaluation.mass_g)
+        title_block(
+            layout,
+            dims,
+            scale_label,
+            evaluation.material,
+            evaluation.mass_g,
+            printed_length_unit(layout, result_by_proj, dims_by_view),
+        )
         if wants_full_block(layout)
         else None
     )
@@ -578,24 +602,6 @@ def place_sheet(
 
     layout_projs = {vp.projection for vp in layout.views}
     placed: list[ViewProjection] = [p for p in STANDARD_VIEWS if p in layout_projs]
-
-    dims_by_view: dict[
-        ViewKey, list[tuple[DrawingDimensionInput, MeasuredDimension]]
-    ] = {}
-    # Pair each authored input with its measured result. `evaluate_drawing_views`
-    # emits results 1:1 in request order, so `strict=True` (equal length) plus the
-    # id-equality guard catches a caller that passes a `dimensions` list that does
-    # not correspond to the `evaluation` — a placement can never silently attach to
-    # the wrong dimension. (Transient/library dims may omit the id; those pair
-    # positionally, which is correct by construction.)
-    for inp, mres in zip(dimensions, evaluation.dimensions, strict=True):
-        if inp.id is not None and mres.id is not None and inp.id != mres.id:
-            raise ValueError(
-                "place_sheet: dimension inputs do not correspond to the evaluation "
-                f"(input id {inp.id} != measured id {mres.id})"
-            )
-        key = view_key(inp.view, inp.view_id)
-        dims_by_view.setdefault(key, []).append((inp, mres.measured))
 
     composed_views: list[ComposedView] = []
     for proj in placed:
