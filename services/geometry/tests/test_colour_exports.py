@@ -41,12 +41,13 @@ def _load_builder() -> ModuleType:
 
 B = _load_builder()
 RED, BLUE, GREEN = "#c0392b", "#1f6feb", "#2e8b57"
-SPOT = "0" * 32
 IDENTITY = {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0}
 
 
 def _face(name: str, color: str) -> dict[str, str]:
-    return {"topo_name": name, "spot": SPOT, "finish": "custom", "color": color}
+    """A face a body's own base feature made."""
+    face = {"base_feature_id": name.split(":")[0], "topo_name": name}
+    return {**face, "finish": "custom", "color": color}
 
 
 def _body(n: int, color: str) -> dict[str, str]:

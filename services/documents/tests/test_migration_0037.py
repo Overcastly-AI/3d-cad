@@ -22,7 +22,8 @@ from sqlalchemy.ext.asyncio import create_async_engine
 _OWNER = "6f3f6b64-0000-4000-8000-0000000370cc"
 _PART = "6f3f6b64-0000-4000-8000-0000000370aa"
 _FACE = (
-    '[{"topo_name": "6f3f6b64-0000-4000-8000-0000000370bb:end", '
+    '[{"base_feature_id": "6f3f6b64-0000-4000-8000-0000000370bb", '
+    '"topo_name": "6f3f6b64-0000-4000-8000-0000000370bb:end", '
     '"finish": "custom", "color": "#c2552e"}]'
 )
 

@@ -31,6 +31,7 @@ BODY: dict[str, Any] = {
     "appearances": [],
     "face_appearances": [
         {
+            "base_feature_id": "00000000-0000-0000-0000-0000000000fc",
             "topo_name": "00000000-0000-0000-0000-0000000000fc:end",
             "finish": "custom",
             "color": "#c0392b",

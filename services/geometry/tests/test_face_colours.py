@@ -29,7 +29,11 @@ from loft_wire.appearance_resolve import (
     ResolvedAppearances,
 )
 from loft_wire.appearances import BodyAppearance
-from loft_wire.face_appearances import FaceAppearance, remap_face_appearances
+from loft_wire.face_appearances import (
+    AppearanceFace,
+    FaceAppearance,
+    remap_face_appearances,
+)
 
 _BUILDER = Path(__file__).resolve().parent / "_colour_builder.py"
 
@@ -53,8 +57,20 @@ BOTTOM = f"{fid(2)}:start"
 Point = tuple[float, float, float]
 
 
-def _entry(name: str, color: str = RED, **more: Any) -> FaceAppearance:
-    return FaceAppearance(topo_name=name, finish="custom", color=color, **more)
+def _entry(name: str, color: str = RED, body: int = 2) -> FaceAppearance:
+    """The face *name* of the body that feature *body* started."""
+    return FaceAppearance(
+        base_feature_id=uuid.UUID(fid(body)),
+        topo_name=name,
+        finish="custom",
+        color=color,
+    )
+
+
+def _stored(face: AppearanceFace | None, color: str = RED) -> FaceAppearance:
+    """What the panel stores for a face geometry gave the reference *face*."""
+    assert face is not None
+    return FaceAppearance(**face.model_dump(), finish="custom", color=color)
 
 
 def _centres(evaluation: TreeEvaluation) -> list[Point]:
@@ -92,8 +108,7 @@ def _picked(features: list[dict[str, Any]], centre: Point) -> FaceAppearance:
     face = _resolve(features, with_faces=True).faces[
         _centres(evaluate(features)).index(centre)
     ]
-    assert face is not None
-    return _entry(face.topo_name, digests=face.digests)
+    return _stored(face)
 
 
 def test_a_face_colour_follows_the_face_through_a_resize() -> None:
@@ -274,12 +289,7 @@ def test_every_face_keeps_its_colour_through_a_copy() -> None:
         _feature(40, "mirror", {"plane": YZ}),
     ]
     faces = _resolve(features, with_faces=True).faces
-    entries = [
-        _entry(face.topo_name, f"#{index:06x}", digests=face.digests)
-        for index, face in enumerate(faces)
-        if face is not None
-    ]
-    assert len(entries) == len(faces)
+    entries = [_stored(face, f"#{index:06x}") for index, face in enumerate(faces)]
     before = place(evaluate(features), [], entries).faces
     twin, moved = _copy(features, *entries)
     assert place(evaluate(twin), [], moved).faces == before
@@ -353,6 +363,83 @@ def test_a_body_in_anothers_place_does_not_take_its_colour() -> None:
     assert _shown(evaluate([*_sweep(50, 10), *_sweep(60, 40)]), side) == {}
 
 
+def _two(*after: dict[str, Any], merged: bool = False) -> list[dict[str, Any]]:
+    """Two blocks (bodies 2 and 11), a slot through the bottoms of both, and
+    *after*. They touch when they are to be *merged*."""
+    x = 40 if merged else 60
+    return [
+        *block(),
+        rect(10, x, 0, x + 40, 30),
+        extrude(11, 10, 10.0, merge=False),
+        rect(20, -5, 10, 105, 15),
+        extrude(21, 20, 5, "cut", cut_bodies="all"),
+        *after,
+    ]
+
+
+def _join(n: int) -> dict[str, Any]:
+    return _feature(
+        n,
+        "boolean",
+        {
+            "operation": "union",
+            "allow_disjoint": True,
+            "target": {"kind": "feature", "feature_id": fid(2)},
+            "tool": {"kind": "feature", "feature_id": fid(11)},
+        },
+    )
+
+
+def test_a_cut_through_two_bodies_gives_each_its_own_faces() -> None:
+    """Its faces have the same names in both; a colour is on one body's."""
+    features = _two()
+    evaluation = evaluate(features)
+    faces = _resolve(features, with_faces=True).faces
+    names = [face.topo_name for face in faces if face is not None]
+    assert len(names) == len(faces) and len(set(names)) < len(names)
+    entries = [_stored(face, f"#{index:06x}") for index, face in enumerate(faces)]
+    for index, entry in enumerate(entries):
+        [found] = place(evaluation, [], [entry]).entries
+        assert found.faces == [index]
+    # Stored together, and in a copy, each still colours its own face alone.
+    own = [entry.color for entry in entries]
+    assert place(evaluation, [], entries).faces == own
+    twin, moved = _copy(features, *entries)
+    assert place(evaluate(twin), [], moved).faces == own
+
+
+def test_a_colour_follows_its_face_when_bodies_are_joined() -> None:
+    """The slot's ceiling in each body, before and after the two are one."""
+    apart = _two(merged=True)
+    ceilings = [c for c in _centres(evaluate(apart)) if c[1:] == (12.5, 5.0)]
+    assert ceilings == [(20.0, 12.5, 5.0), (60.0, 12.5, 5.0)]
+    # Two that never met: the bodies stand clear of each other.
+    clear = _two()
+    joined = evaluate([*clear, _join(29)])
+    for centre in [(20.0, 12.5, 5.0), (80.0, 12.5, 5.0)]:
+        assert set(_shown(joined, _picked(clear, centre))) == {centre}
+    # The two ceilings met and are one face, which is neither body's; a later cut
+    # does not hand it to either. It takes a colour of its own.
+    after = [*apart, _join(29)]
+    for features in (after, [*after, *pocket(40, 38, 5, 42, 20)]):
+        evaluation = evaluate(features)
+        for centre in ceilings:
+            assert _state(evaluation, _picked(apart, centre)) != "shown"
+        for centre in [c for c in _centres(evaluation) if c[1:] == (12.5, 5.0)]:
+            assert set(_shown(evaluation, _picked(features, centre))) == {centre}
+
+
+def test_a_join_before_a_cut_does_not_hand_a_colour_to_the_other_block() -> None:
+    """The slot's ceiling in block 2 is red. The blocks are joined before the slot
+    is cut, and block 2 moves clear: the slot's one ceiling is block 11's."""
+    entry = _picked(_two(), (20.0, 12.5, 5.0))
+    blocks, cut = _two()[2:4], _two()[4:]
+    moved = [rect(1, -90, 0, -50, 30), extrude(2, 1, 10), *blocks, _join(29), *cut]
+    evaluation = evaluate(moved)
+    assert (80.0, 12.5, 5.0) in _centres(evaluation)
+    assert _state(evaluation, entry) == "ambiguous"
+
+
 def test_every_face_has_a_reference_that_finds_it_alone() -> None:
     for features in (
         block(),
@@ -361,8 +448,7 @@ def test_every_face_has_a_reference_that_finds_it_alone() -> None:
     ):
         evaluation = evaluate(features)
         for index, face in enumerate(_resolve(features, with_faces=True).faces):
-            assert face is not None
-            [found] = place(evaluation, [], [_entry(face.topo_name)]).entries
+            [found] = place(evaluation, [], [_stored(face)]).entries
             assert found.faces == [index]
 
 

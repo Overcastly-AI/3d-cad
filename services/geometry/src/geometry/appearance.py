@@ -6,7 +6,9 @@ disagree. It reads an evaluation that already exists and changes nothing in it.
 
 A face entry colours a face only when it certainly is the stored one:
 
-1. the face that holds the stored name;
+1. the face that holds the stored name, given on the stored body (a cut through
+   two bodies names a face of each alike; bodies joined later keep telling whose
+   face each was);
 2. else the faces that held it before (:mod:`geometry.kernel.face_lineage`): the
    pieces an edit has cut that face into, all of them.
 
@@ -34,6 +36,7 @@ from geometry.faults import unexpected_query_failure
 from geometry.features import TreeEvaluation, evaluate_tree, tree_no_body_error
 from geometry.kernel.colours import BodyColours
 from geometry.kernel.face_lineage import spelled_out
+from geometry.kernel.naming import HeldName
 from geometry.kernel.provenance import explore_faces
 
 #: What tells one of several alike faces apart, at the end of its name: a digest
@@ -45,7 +48,13 @@ _PIECE = re.compile(r"[/~][0-9a-f]{32}$")
 class _Face:
     body: uuid.UUID | None
     name: str | None
-    past: frozenset[str]
+    past: frozenset[HeldName]
+
+    @property
+    def held(self) -> HeldName | None:
+        """Its name now with the body that name was given on, when certain."""
+        found = [held for held in self.past if held[1] == self.name]
+        return found[0] if len(found) == 1 else None
 
 
 @dataclass(frozen=True)
@@ -88,7 +97,7 @@ def _faces(evaluation: TreeEvaluation) -> list[_Face]:
         )
         names = None if body_id is None else evaluation.topo_names.get(body_id)
         name, past = (
-            (None, frozenset[str]()) if names is None else names.lineage_of(face)
+            (None, frozenset[HeldName]()) if names is None else names.lineage_of(face)
         )
         out.append(_Face(body_id, name, past))
     return out
@@ -98,27 +107,30 @@ class _Index:
     """The faces by each name they have or had."""
 
     def __init__(self, faces: Sequence[_Face]) -> None:
-        self.names: dict[str, list[int]] = defaultdict(list)
-        self.past: dict[str, list[int]] = defaultdict(list)
+        self.names: dict[HeldName, list[int]] = defaultdict(list)
+        self.past: dict[HeldName, list[int]] = defaultdict(list)
         self.joined: set[str] = set()
         for index, face in enumerate(faces):
-            if face.name is not None:
-                self.names[face.name].append(index)
-                self.joined.update(getattr(face.name, "aliases", ()))
-            for name in face.past:
-                self.past[name].append(index)
+            if (held := face.held) is not None:
+                self.names[held].append(index)
+            self.joined.update(getattr(face.name, "aliases", ()))
+            for held in face.past:
+                self.past[held].append(index)
 
     def find(self, entry: AppearanceFace) -> ResolvedFaceAppearance:
-        name = entry.topo_name
-        found = self.names.get(name) or self.past.get(name)
+        body, name = str(entry.base_feature_id), entry.topo_name
+        found = self.names.get((body, name)) or self.past.get((body, name))
         if found:
             return ResolvedFaceAppearance(state="shown", faces=list(found))
         if name in self.joined:
             return ResolvedFaceAppearance(state="merged")
+        if self.past.get((body, f"{name}+")):
+            # The body has been joined to another since, and the face with it.
+            return ResolvedFaceAppearance(state="ambiguous")
         while (piece := _PIECE.search(name)) is not None:
             # The face it was a piece of is here, but not certainly the piece.
             name = name[: piece.start()]
-            if self.past.get(name):
+            if self.past.get((body, name)):
                 return ResolvedFaceAppearance(state="ambiguous")
         return ResolvedFaceAppearance(state="gone")
 
@@ -158,20 +170,25 @@ def place(
 
 def _references(evaluation: TreeEvaluation) -> list[AppearanceFace | None]:
     """What to store for each face: its name, else a name from its past that is
-    now its alone. ``None`` for a face nothing tells apart from another."""
+    now its alone, with the body the name was given on. ``None`` for a face
+    nothing tells apart from another."""
     faces = _faces(evaluation)
     index = _Index(faces)
     out: list[AppearanceFace | None] = []
-    for face in faces:
-        name = None if face.name is None else str(face.name)
-        if name is None:
-            alone = [past for past in face.past if len(index.past[past]) == 1]
+    for at, face in enumerate(faces):
+        held = face.held
+        if held is None or index.names[held] != [at]:
+            alone = [past for past in face.past if index.past[past] == [at]]
             # The longest is the most particular; the text settles a tie.
-            name = max(alone, key=lambda past: (len(past), past), default=None)
+            held = max(alone, key=lambda past: (len(past[1]), past), default=None)
         out.append(
             None
-            if name is None
-            else AppearanceFace(topo_name=name, digests=spelled_out(name))
+            if held is None
+            else AppearanceFace(
+                base_feature_id=uuid.UUID(held[0]),
+                topo_name=held[1],
+                digests=spelled_out(held[1]),
+            )
         )
     return out
 

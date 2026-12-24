@@ -18,36 +18,42 @@ import {
 } from "../../api/parts";
 import type { AppearanceChoice } from "../../features/appearances";
 import {
+  faceAppearanceOf,
+  faceKeyOf,
   sameFaceAppearances,
+  winningEntries,
   withFaceAppearance,
 } from "../../features/faceAppearances";
+
+/** What to write, and what the user should know once it is written. */
+export interface PlannedChange {
+  change: AppearanceChange;
+  notice?: string;
+}
 
 /** The change to make to the part as it is now; null when there is none. */
 export type AppearancePlan = (
   part: PartResponse,
-) => AppearanceChange | null | Promise<AppearanceChange | null>;
+) => PlannedChange | null | Promise<PlannedChange | null>;
 
-/** Plan and write, once more if the part changed in between. */
+/** Plan and write, once more if the part changed in between. Returns what the
+ * user should know about it, if anything. */
 export async function saveAppearances(
   partId: string,
   plan: AppearancePlan,
-): Promise<void> {
+): Promise<string | null> {
   const attempt = async () => {
     const part = await fetchPart(partId);
-    const change = await plan(part);
-    return change === null
-      ? null
-      : () => updatePartAppearances(partId, change, part.tree_version);
+    const planned = await plan(part);
+    if (planned === null) return null;
+    await updatePartAppearances(partId, planned.change, part.tree_version);
+    return planned.notice ?? null;
   };
   try {
-    await (
-      await attempt()
-    )?.();
+    return await attempt();
   } catch (failure) {
     if (failure instanceof AppearanceRefusedError) throw failure;
-    await (
-      await attempt()
-    )?.();
+    return await attempt();
   }
 }
 
@@ -64,6 +70,8 @@ export interface PickedFaces {
   before: string | undefined;
   picked: readonly number[];
   references: readonly (AppearanceFace | null)[];
+  /** The colours on screen. */
+  stored: readonly FaceAppearance[];
   entries: ResolvedAppearances["entries"];
 }
 
@@ -107,20 +115,50 @@ export function faceColourPlan(
       shown.picked,
       choice,
     );
-    return sameFaceAppearances(next, stored)
-      ? null
-      : { face_appearances: next };
+    if (sameFaceAppearances(next, stored)) return null;
+    const change = { face_appearances: next };
+    const replaced = replacedNewer(shown, stored, entries, choice);
+    if (replaced === 0) return { change };
+    return {
+      change,
+      notice:
+        replaced === 1
+          ? "This replaced a newer colour that another window had put on the face. Undo brings it back."
+          : `This replaced newer colours that another window had put on ${replaced} of the faces. Undo brings them back.`,
+    };
   };
+}
+
+/** How many picked faces had a colour that this window never showed. */
+function replacedNewer(
+  shown: PickedFaces,
+  stored: readonly FaceAppearance[],
+  entries: ResolvedAppearances["entries"],
+  choice: AppearanceChoice | null,
+): number {
+  const [then, now] = [winningEntries(shown.entries), winningEntries(entries)];
+  const said = (look: AppearanceChoice | null) =>
+    look === null ? "" : `${look.finish} ${look.color.toLowerCase()}`;
+  return shown.picked.filter((face) => {
+    const newer = said(faceAppearanceOf(stored, now, face));
+    return (
+      newer !== "" &&
+      newer !== said(choice) &&
+      newer !== said(faceAppearanceOf(shown.stored, then, face))
+    );
+  }).length;
 }
 
 /** Forget the colours of these stored entries, whatever else was coloured. */
 export function dropFaceColoursPlan(
   dropped: readonly FaceAppearance[],
 ): AppearancePlan {
-  const gone = new Set(dropped.map((entry) => entry.topo_name));
+  const gone = new Set(dropped.map(faceKeyOf));
   return (part) => {
     const stored = part.face_appearances ?? [];
-    const next = stored.filter((entry) => !gone.has(entry.topo_name));
-    return next.length === stored.length ? null : { face_appearances: next };
+    const next = stored.filter((entry) => !gone.has(faceKeyOf(entry)));
+    return next.length === stored.length
+      ? null
+      : { change: { face_appearances: next } };
   };
 }

@@ -89,6 +89,7 @@ class _Part:
 
     def face(self, color: str = "#c2552e", label: str = "end") -> dict[str, Any]:
         return {
+            "base_feature_id": self.extrude,
             "topo_name": f"{self.extrude}:{label}",
             "finish": "custom",
             "color": color,
@@ -300,6 +301,11 @@ def test_copies_and_loft_files_keep_face_colours(client: TestClient) -> None:
             "#333333": f"{extrude}:end/{_digest(listed)}",
             "#444444": f"{extrude}:#{_digest(both)}",
             "#555555": lost["topo_name"],
+        }
+        # Each on the copy's own body.
+        assert {look["base_feature_id"] for look in looks.values()} == {
+            extrude,
+            lost["base_feature_id"],
         }
         # So that a copy of the copy can be renamed again.
         assert looks["#333333"]["digests"] == {_digest(listed): listed}

@@ -68,9 +68,10 @@ def test_empty_appearances_leave_the_stored_bytes_alone() -> None:
     assert ExportAssemblyRequest.model_fields["part_appearances"].exclude_if is not None
 
 
-def _face(name: str, **digests: str) -> dict[str, object]:
+def _face(name: str, body: str = str(A), **digests: str) -> dict[str, object]:
     more = {"digests": digests} if digests else {}
-    return {"topo_name": name, **more, "finish": "steel", "color": "#6e7680"}
+    look = {"finish": "steel", "color": "#6e7680"}
+    return {"base_feature_id": body, "topo_name": name, **more, **look}
 
 
 def test_a_face_takes_one_colour() -> None:
@@ -81,7 +82,12 @@ def test_a_face_takes_one_colour() -> None:
     PartUpdate.model_validate(
         {
             "expected_tree_version": 0,
-            "face_appearances": [_face("a:end"), _face("a:start")],
+            # A cut through two bodies names a face of each alike.
+            "face_appearances": [
+                _face("a:end"),
+                _face("a:start"),
+                _face("a:end", str(B)),
+            ],
         }
     )
 
@@ -110,9 +116,9 @@ def test_a_copy_renames_every_id_in_a_face_name() -> None:
     mark = "0123456789abcdef0123456789abcdef"
     stored = [_face(name, **digests), _face(f"{old[1]}:~{mark}")]
     assert remap_face_appearances(stored, mapping) == [
-        _face(renamed, **theirs),
+        _face(renamed, new[0], **theirs),
         # A mark is of places only, which a copy keeps.
-        _face(f"{new[1]}:~{mark}"),
+        _face(f"{new[1]}:~{mark}", new[0]),
     ]
     # A digest that is not known, or not of its text, is not renamed by guess.
     for wrong in ({}, dict.fromkeys(digests, "other")):

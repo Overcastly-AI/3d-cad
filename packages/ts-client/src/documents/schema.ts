@@ -5295,6 +5295,12 @@ export interface components {
          */
         FaceAppearance: {
             /**
+             * Base Feature Id
+             * Format: uuid
+             * @description The body the face was named on, by the id of the feature or plugin member that created it, as in a body's appearance. It stays the same when that body is later joined to another
+             */
+            base_feature_id: string;
+            /**
              * Color
              * @description The face's sRGB colour, '#rrggbb'
              */

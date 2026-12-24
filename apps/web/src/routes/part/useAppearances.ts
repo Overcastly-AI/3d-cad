@@ -84,6 +84,7 @@ export function useAppearances({
   const [scope, setScope] = useState<AppearanceScope>("bodies");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   // Face numbers mean nothing on another mesh, so a pick is kept with its own.
   const [picks, setPicks] = useState<{
     mesh: string | null;
@@ -190,9 +191,10 @@ export function useAppearances({
     (plan: AppearancePlan) => {
       setBusy(true);
       setError(null);
+      setNotice(null);
       void (async () => {
         try {
-          await saveAppearances(partId, plan);
+          setNotice(await saveAppearances(partId, plan));
         } catch (failure) {
           setError(
             failure instanceof Error
@@ -217,7 +219,9 @@ export function useAppearances({
       write((now) => {
         const stored = now.appearances ?? [];
         const next = withAppearance(stored, bodyIds, choice);
-        return sameAppearances(next, stored) ? null : { appearances: next };
+        return sameAppearances(next, stored)
+          ? null
+          : { change: { appearances: next } };
       }),
     [write],
   );
@@ -238,6 +242,7 @@ export function useAppearances({
             before,
             picked,
             references: faceReferences,
+            stored: faceAppearances,
             entries,
           },
           choice,
@@ -249,6 +254,7 @@ export function useAppearances({
       viewMeshGlbId,
       treeVersion,
       before,
+      faceAppearances,
       entries,
       faceReferences,
       facesReady,
@@ -272,6 +278,7 @@ export function useAppearances({
       setScope(some ? "faces" : "bodies");
       setPicked(some ? faces : NO_FACES);
       setError(null);
+      setNotice(null);
       setOpen(true);
     },
     [setPicked],
@@ -327,6 +334,7 @@ export function useAppearances({
       apply: applyToFaces,
       hidden,
       drop: dropFaceColours,
+      notice,
       failure:
         faceAppearances.length > 0 && placed.isError
           ? "The face colours could not be placed on this part, so they are not shown."

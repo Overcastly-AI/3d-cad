@@ -501,6 +501,7 @@ def test_an_export_carries_the_stored_colours_of_its_parts(
     request = _request(fmt).model_copy(update={"name": "Bike"})
     coloured, foreign = (i.part_key for i in request.instances)
     face = {
+        "base_feature_id": str(uuid.uuid4()),
         "topo_name": f"{uuid.uuid4()}:end",
         "finish": "custom",
         "color": "#c0392b",
@@ -543,8 +544,9 @@ def test_a_pinned_occurrence_exports_its_versions_colours(db_url: str) -> None:
     part_id = str(uuid.uuid4())
 
     def face(color: str) -> dict[str, Any]:
-        name = f"{uuid.UUID(int=5)}:end"
-        return {"topo_name": name, "finish": "custom", "color": color}
+        body = str(uuid.UUID(int=5))
+        face = {"base_feature_id": body, "topo_name": f"{body}:end"}
+        return {**face, "finish": "custom", "color": color}
 
     def saved(seq: int, color: str) -> dict[str, Any]:
         return {

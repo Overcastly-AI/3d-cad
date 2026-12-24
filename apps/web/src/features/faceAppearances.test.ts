@@ -13,7 +13,12 @@ import {
   withFaceAppearance,
 } from "./faceAppearances";
 
-const reference = (name: string): AppearanceFace => ({ topo_name: name });
+const BODY = "00000000-0000-0000-0000-000000000002";
+const OTHER_BODY = "00000000-0000-0000-0000-00000000000b";
+const reference = (name: string, body = BODY): AppearanceFace => ({
+  base_feature_id: body,
+  topo_name: name,
+});
 /** Five faces: the two pieces of a face a slot has cut (one name with a digest
  * of its neighbours), two sides, and one nothing tells from another. */
 const REFS = [
@@ -43,6 +48,17 @@ describe("withFaceAppearance", () => {
     expect(
       withFaceAppearance(two, [shown(2), shown(3)], REFS, [2, 3], null),
     ).toEqual([]);
+  });
+
+  it("keeps two bodies' faces of one name apart", () => {
+    const refs = [reference("cut:end"), reference("cut:end", OTHER_BODY)];
+    const one = withFaceAppearance([], [], refs, [0], RED);
+    expect(one).toEqual([{ ...refs[0], ...RED }]);
+    const shown = [{ state: "shown" as const, faces: [0] }];
+    expect(withFaceAppearance(one, shown, refs, [1], BLUE)).toEqual([
+      { ...refs[0], ...RED },
+      { ...refs[1], ...BLUE },
+    ]);
   });
 
   it("puts no colour on a face nothing tells from another", () => {

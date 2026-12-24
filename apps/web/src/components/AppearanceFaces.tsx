@@ -51,7 +51,12 @@ export function FaceColourNotes({
 }) {
   const shown = winningEntries(faces.entries).size;
   const overBodies = faces.scope === "bodies" && shown > 0;
-  if (!overBodies && faces.hidden.length === 0 && faces.failure === null) {
+  if (
+    !overBodies &&
+    faces.hidden.length === 0 &&
+    faces.failure === null &&
+    faces.notice === null
+  ) {
     return null;
   }
   return (
@@ -101,6 +106,11 @@ export function FaceColourNotes({
             </button>
           </li>
         ))}
+        {faces.notice !== null ? (
+          <li role="status" className={TEXT}>
+            {faces.notice}
+          </li>
+        ) : null}
         {faces.failure !== null ? (
           <li role="alert" className="font-body text-xs text-flag">
             {faces.failure}

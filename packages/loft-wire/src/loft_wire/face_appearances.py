@@ -5,8 +5,9 @@ SolidWorks, a face's colour overrides its body's, and clearing it shows the
 body's again.
 
 - A face is stored by its persistent name, the name a feature's own face
-  reference stores (``geometry.kernel.naming``), so the colour follows the face
-  through edits. The name can hold digests of other names, feature ids and all;
+  reference stores (``geometry.kernel.naming``), and the body that name was given
+  on: a cut through two bodies names a face of each alike. So the colour follows
+  the face through edits. The name can hold digests of other names, ids and all;
   :attr:`FaceAppearance.digests` says what each stands for, so that a copy of
   the part, whose features have new ids, can rename those too.
 - Geometry alone decides which faces an entry colours
@@ -19,6 +20,7 @@ body's again.
 import hashlib
 import json
 import re
+import uuid
 from typing import Annotated, Any, cast
 
 from pydantic import (
@@ -47,6 +49,11 @@ FaceDigestText = Annotated[str, StringConstraints(max_length=8192)]
 class AppearanceFace(BaseModel):
     """Which face an appearance is for."""
 
+    base_feature_id: uuid.UUID = Field(
+        description="The body the face was named on, by the id of the feature or "
+        "plugin member that created it, as in a body's appearance. It stays the "
+        "same when that body is later joined to another"
+    )
     topo_name: FaceName = Field(
         description="The face's persistent name, as geometry reports it"
     )
@@ -71,7 +78,7 @@ class FaceAppearance(AppearanceFace):
 
 def _one_per_face(entries: list[FaceAppearance]) -> list[FaceAppearance]:
     """Refuse two appearances for one face, as for one body."""
-    if len({entry.topo_name for entry in entries}) != len(entries):
+    if len({(e.base_feature_id, e.topo_name) for e in entries}) != len(entries):
         raise ValueError("duplicate appearance for a face")
     return entries
 
@@ -194,6 +201,8 @@ def remap_face_appearances(
         renamer = _Renamer(mapping, entry.get("digests") or {})
         try:
             rest["topo_name"] = renamer.name(entry["topo_name"])
+            body = str(entry["base_feature_id"])
+            rest["base_feature_id"] = mapping.get(body, body)
         except (_NotKnownError, RecursionError):
             out.append(dict(entry))
             continue

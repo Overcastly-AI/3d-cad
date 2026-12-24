@@ -5370,6 +5370,12 @@
       "FaceAppearance": {
         "description": "One face's appearance. It overrides its body's.",
         "properties": {
+          "base_feature_id": {
+            "description": "The body the face was named on, by the id of the feature or plugin member that created it, as in a body's appearance. It stays the same when that body is later joined to another",
+            "format": "uuid",
+            "title": "Base Feature Id",
+            "type": "string"
+          },
           "color": {
             "description": "The face's sRGB colour, '#rrggbb'",
             "pattern": "^#[0-9a-fA-F]{6}$",
@@ -5409,6 +5415,7 @@
           }
         },
         "required": [
+          "base_feature_id",
           "topo_name",
           "finish",
           "color"

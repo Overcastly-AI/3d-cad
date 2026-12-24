@@ -23,9 +23,13 @@ vi.mock("../../api/parts");
 
 const RED = customChoice("#c0392b")!;
 const BLUE = customChoice("#1f6feb")!;
-const REFS = [{ topo_name: "f:start" }, { topo_name: "f:end" }, null];
-const entry = (name: string, look = RED): FaceAppearance => ({
+const reference = (name: string, body = "body") => ({
+  base_feature_id: body,
   topo_name: name,
+});
+const REFS = [reference("f:start"), reference("f:end"), null];
+const entry = (name: string, look = RED): FaceAppearance => ({
+  ...reference(name),
   ...look,
 });
 /** The part on the server, which another window can change at any time. */
@@ -66,6 +70,7 @@ const picks = (...picked: number[]): PickedFaces => ({
   before: undefined,
   picked,
   references: REFS,
+  stored: [],
   entries: [],
 });
 
@@ -101,6 +106,18 @@ describe("a face colour written from a window that is behind", () => {
   });
 });
 
+it("says when it replaced a colour the window had not shown", async () => {
+  serve(2, [entry("f:end", BLUE)]);
+  const change = faceColourPlan(picks(1), RED);
+  expect(await saveAppearances("part", change)).toMatch(/newer colour/);
+  expect(server.face_appearances).toEqual([entry("f:end", RED)]);
+  // Another face's newer colour is not replaced, so nothing is said.
+  serve(2, [entry("f:end", BLUE)]);
+  expect(await saveAppearances("part", faceColourPlan(picks(0), RED))).toBe(
+    null,
+  );
+});
+
 it("asks for no placing when the window is up to date", async () => {
   serve(1, []);
   await saveAppearances("part", faceColourPlan(picks(1), RED));
@@ -122,4 +139,9 @@ it("drops the named colours and no other window's", async () => {
   expect(server.face_appearances).toEqual([entry("f:end", BLUE)]);
   await saveAppearances("part", dropFaceColoursPlan([entry("f:start")]));
   expect(updatePartAppearances).toHaveBeenCalledTimes(1);
+  // The other body's face of the same name keeps its colour.
+  const other = { ...reference("f:end", "other"), ...RED };
+  serve(6, [entry("f:end"), other]);
+  await saveAppearances("part", dropFaceColoursPlan([entry("f:end")]));
+  expect(server.face_appearances).toEqual([other]);
 });

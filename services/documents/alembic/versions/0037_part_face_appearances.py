@@ -1,7 +1,7 @@
 """parts: the appearances of single faces
 
 APPEARANCE-PER-FACE. ``parts.face_appearances`` JSONB NULL holds the part's
-``[{topo_name, digests, finish, color}]`` coloured faces
+``[{base_feature_id, topo_name, digests, finish, color}]`` coloured faces
 (:class:`loft_wire.face_appearances.FaceAppearance`). NULL is "no face has a
 colour of its own", which every existing part reads as, so no row is rewritten.
 

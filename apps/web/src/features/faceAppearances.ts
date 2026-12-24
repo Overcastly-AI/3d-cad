@@ -54,7 +54,10 @@ export function faceAppearanceOf(
     : { finish: entry.finish, color: entry.color.toLowerCase() };
 }
 
-const keyOf = (face: AppearanceFace): string => face.topo_name;
+/** What makes two references the same face: a cut through two bodies names a
+ * face of each alike, so the body counts too. */
+export const faceKeyOf = (face: AppearanceFace): string =>
+  `${face.base_feature_id} ${face.topo_name}`;
 
 /**
  * The part's face appearances with the *picked* faces set to *choice* (null
@@ -77,7 +80,7 @@ export function withFaceAppearance(
   const write = (face: number, look: AppearanceChoice) => {
     const reference = references[face];
     if (reference === undefined || reference === null) return;
-    written.set(keyOf(reference), {
+    written.set(faceKeyOf(reference), {
       ...reference,
       finish: look.finish,
       color: look.color,
@@ -96,7 +99,7 @@ export function withFaceAppearance(
   });
   if (choice !== null) for (const face of targets) write(face, choice);
   return [
-    ...kept.filter((entry) => !written.has(keyOf(entry))),
+    ...kept.filter((entry) => !written.has(faceKeyOf(entry))),
     ...written.values(),
   ];
 }
@@ -120,7 +123,7 @@ export function sameFaceAppearances(
   b: readonly FaceAppearance[],
 ): boolean {
   const said = (entry: FaceAppearance) =>
-    `${keyOf(entry)} ${entry.finish} ${entry.color.toLowerCase()}`;
+    `${faceKeyOf(entry)} ${entry.finish} ${entry.color.toLowerCase()}`;
   const theirs = new Set(b.map(said));
   return a.length === b.length && a.every((entry) => theirs.has(said(entry)));
 }

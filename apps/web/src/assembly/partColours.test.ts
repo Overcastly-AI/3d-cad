@@ -51,6 +51,7 @@ describe("plainColours", () => {
     ).toBeNull();
     expect(plainColours(stored, undefined)).toBeNull();
     const face = {
+      base_feature_id: "f1",
       topo_name: "f1:end",
       finish: "custom" as const,
       color: "#1f6feb",
