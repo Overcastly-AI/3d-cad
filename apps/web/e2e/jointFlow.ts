@@ -78,10 +78,10 @@ export interface JointReadout {
   axis: V3;
 }
 
-/** The settled solve's joint readout off its tree row. */
-export async function readJoint(page: Page): Promise<JointReadout> {
+/** The settled solve's joint readout off its tree row (the first, or `nth`). */
+export async function readJoint(page: Page, nth = 0): Promise<JointReadout> {
   await waitForSolved(page);
-  const row = page.getByTestId("mate-row").first();
+  const row = page.getByTestId("mate-row").nth(nth);
   await expect(row).toHaveAttribute("data-joint-rot", /.+/);
   const attr = async (name: string) => (await row.getAttribute(name)) ?? "";
   const lin = await attr("data-joint-lin");
@@ -97,6 +97,43 @@ export async function readJoint(page: Page): Promise<JointReadout> {
 
 export const gap = (a: V3, b: V3) =>
   Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/**
+ * Move the real pointer around a pick mark until the viewport's stamp reads
+ * `wanted`, and leave it there. The mark itself is a DOM node above the canvas,
+ * so its own pixels are skipped.
+ */
+export async function hoverUntil(
+  page: Page,
+  mark: string,
+  stamp: "data-joint-pick-hover" | "data-mate-pick-hover",
+  wanted: RegExp,
+): Promise<{ x: number; y: number }> {
+  const node = page.locator(mark).first();
+  await expect(node).toHaveCount(1, { timeout: 20_000 });
+  const box = await node.boundingBox();
+  if (box === null) throw new Error(`no box for ${mark}`);
+  const viewport = page.getByTestId("viewport");
+  const seen = new Set<string>();
+  for (let radius = 14; radius <= 60; radius += 4) {
+    for (let turn = 0; turn < 24; turn += 1) {
+      const angle = (turn / 24) * 2 * Math.PI;
+      const point = {
+        x: box.x + box.width / 2 + radius * Math.cos(angle),
+        y: box.y + box.height / 2 + radius * Math.sin(angle),
+      };
+      await page.mouse.move(point.x, point.y);
+      await page.waitForTimeout(40);
+      const got = (await viewport.getAttribute(stamp)) ?? "none";
+      seen.add(got);
+      if (!wanted.test(got)) continue;
+      // Hold: the stamp follows a move by a frame.
+      await page.waitForTimeout(200);
+      if (wanted.test((await viewport.getAttribute(stamp)) ?? "")) return point;
+    }
+  }
+  throw new Error(`never hovered ${wanted}; saw ${[...seen].join(" ")}`);
+}
 
 export async function openEditor(page: Page) {
   await page.getByTestId("mate-row").first().dblclick();

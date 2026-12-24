@@ -1388,6 +1388,18 @@ export const JointIcon = (p: IconProps) => (
 );
 
 /**
+ * Fastener — a socket head cap screw from the side: the head, the shank, and
+ * the thread crossing it.
+ */
+export const FastenerIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7 3.5 L17 3.5 L17 9 L7 9 Z" />
+    <path d="M9.5 9 L9.5 19 L12 21 L14.5 19 L14.5 9" />
+    <path d="M9.5 13 L14.5 11.5 M9.5 16 L14.5 14.5 M9.5 19 L14.5 17.5" />
+  </Icon>
+);
+
+/**
  * Grounded — a push-pin through the part into the bench (Fusion's glyph for a
  * fixed component): the head, the collar, and the point driven home.
  */

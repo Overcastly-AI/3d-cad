@@ -71,8 +71,9 @@ export interface InstanceMateOverlayProps {
   tool: "coincident" | "concentric";
   /** The part's pickable overlay (faces + edges), or null while it loads. */
   overlay: OverlayResult | null;
-  /** The face/edge index already picked on THIS instance (selected cue), or null. */
-  selectedIndex: number | null;
+  /** The face/edge indices already picked on THIS instance (selected cue): one
+   * for a mate, any number while picking holes for fasteners. */
+  selected: ReadonlySet<number>;
   /**
    * The entity of THIS instance the pointer is addressing, or null.
    *
@@ -109,7 +110,7 @@ export function InstanceMateOverlay({
   geometry,
   tool,
   overlay,
-  selectedIndex,
+  selected,
   hovered,
   onHover,
   onPickFace,
@@ -123,7 +124,7 @@ export function InstanceMateOverlay({
     invalidate();
   }, [
     overlay,
-    selectedIndex,
+    selected,
     tool,
     hovered,
     cylinders?.hovered,
@@ -160,16 +161,22 @@ export function InstanceMateOverlay({
   /** Hover / selected highlights for the offered axes — one brass palette. */
   const hoveredCirclePositions = useMemo(() => {
     const circle = circles.find(({ index }) => index === hovered);
-    return circle === undefined || circle.index === selectedIndex
+    return circle === undefined || selected.has(circle.index)
       ? new Float32Array(0)
       : polylineSegments(circle.polyline);
-  }, [circles, hovered, selectedIndex]);
+  }, [circles, hovered, selected]);
   const selectedCirclePositions = useMemo(() => {
-    const circle = circles.find(({ index }) => index === selectedIndex);
-    return circle === undefined
-      ? new Float32Array(0)
-      : polylineSegments(circle.polyline);
-  }, [circles, selectedIndex]);
+    const parts = circles
+      .filter(({ index }) => selected.has(index))
+      .map(({ polyline }) => polylineSegments(polyline));
+    const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const part of parts) {
+      out.set(part, at);
+      at += part.length;
+    }
+    return out;
+  }, [circles, selected]);
 
   /** The cylindrical faces on offer, by overlay face index. */
   const offersCylinders = cylinders !== undefined;
@@ -215,13 +222,13 @@ export function InstanceMateOverlay({
    * stronger claim wins, the same precedence `ModelMesh` applies.
    */
   const selectedOrdinals = useMemo<ReadonlySet<number> | null>(
-    () => (selectedIndex === null ? null : new Set([selectedIndex])),
-    [selectedIndex],
+    () => (selected.size === 0 ? null : selected),
+    [selected],
   );
   const hoveredOrdinals = useMemo<ReadonlySet<number> | null>(
     () =>
-      hovered === null || hovered === selectedIndex ? null : new Set([hovered]),
-    [hovered, selectedIndex],
+      hovered === null || selected.has(hovered) ? null : new Set([hovered]),
+    [hovered, selected],
   );
 
   if (overlay === null) return null;
@@ -260,7 +267,7 @@ export function InstanceMateOverlay({
                     // A7's recession: the instance's drawn surface is this
                     // pick's primary hit-test now.
                     recede
-                    selected={selectedIndex === face.index}
+                    selected={selected.has(face.index)}
                     data-testid={`mate-face-${instanceId}-${face.index}`}
                     aria-label={faceLabel(face.index, face.signature)}
                     onClick={() => onPickFace(face.index, face.signature)}
@@ -323,7 +330,7 @@ export function InstanceMateOverlay({
                 shape="edge"
                 // A7's recession: the circular edge itself is the hit-test now.
                 recede
-                selected={selectedIndex === index}
+                selected={selected.has(index)}
                 data-testid={`mate-axis-${instanceId}-${index}`}
                 data-edge-curve={signature.curve}
                 data-edge-mid={`${signature.midpoint.x},${signature.midpoint.y},${signature.midpoint.z}`}

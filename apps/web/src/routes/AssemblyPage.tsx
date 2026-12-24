@@ -12,7 +12,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  checkInterference,
   createInstance,
   createMate,
   deleteInstance,
@@ -21,7 +20,6 @@ import {
   exportAssembly,
   fetchAssemblyGraph,
   type InstanceResponse,
-  type InterferenceResult,
   type LengthUnit,
   type Mate,
   type MateResponse,
@@ -67,6 +65,7 @@ import {
   type MateTool,
   useMateAuthoringStore,
 } from "../assembly/mateStore";
+import { useFastenerPickStore } from "../assembly/fastenerStore";
 import { usePatternPickStore } from "../assembly/patternStore";
 import {
   failedDocumentIds,
@@ -84,6 +83,7 @@ import {
 } from "../assembly/useJointDialog";
 import * as jointDrive from "../assembly/useJointDrive";
 import { useJointHandles } from "../assembly/useJointHandles";
+import { FastenerPreviewLayer } from "../viewport/FastenerPreviewLayer";
 import { JointDragLayer } from "../viewport/JointDragLayer";
 import {
   useMoveSession,
@@ -91,6 +91,8 @@ import {
 } from "../assembly/useMoveSession";
 import { copyBlocker, useCopyComponent } from "../assembly/useCopyComponent";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
+import { useFastenerInsert } from "../assembly/useFastenerInsert";
+import { useInterference } from "../assembly/useInterference";
 import { useMirrors } from "../assembly/useMirrors";
 import { usePatterns } from "../assembly/usePatterns";
 import {
@@ -252,38 +254,12 @@ export function AssemblyPage() {
   // overlapping instance pairs. Held on the workspace so the result also drives
   // the tree badge + viewport highlight, not just the CLASH panel.
   // ---------------------------------------------------------------------
-  const [clashResult, setClashResult] = useState<InterferenceResult | null>(
-    null,
-  );
-  const [clashBusy, setClashBusy] = useState(false);
-  const [clashError, setClashError] = useState<string | null>(null);
-
-  // Any graph edit re-solves the assembly, so a prior clash report (and its
-  // highlight) is stale — drop it on every doc_version change.
-  useEffect(() => {
-    setClashResult(null);
-    setClashError(null);
-  }, [docVersion]);
-
-  const runInterference = useCallback(() => {
-    if (evaluateRequest === null || clashBusy) return;
-    setInspectorView("clash");
-    setClashBusy(true);
-    setClashError(null);
-    void (async () => {
-      try {
-        setClashResult(await checkInterference(evaluateRequest));
-      } catch (error) {
-        setClashError(
-          error instanceof Error
-            ? error.message
-            : "The interference check could not be run.",
-        );
-      } finally {
-        setClashBusy(false);
-      }
-    })();
-  }, [evaluateRequest, clashBusy]);
+  const {
+    result: clashResult,
+    busy: clashBusy,
+    error: clashError,
+    run: runInterference,
+  } = useInterference(evaluateRequest, docVersion, setInspectorView);
 
   // The instances the last check flagged, split by how much the kernel actually
   // knows (`assembly/clash`): a MEASURED clash badges red, a pair whose exact
@@ -529,7 +505,9 @@ export function AssemblyPage() {
   // face/axis mate tool is armed; mapped to each instance sharing that part.
   // Every mate but lock picks part geometry (faces for coincident / distance /
   // angle, axes for concentric), so all of them want the overlay fetched.
-  const overlayActive = (tool !== null && tool !== "lock") || patternPicking;
+  const fastening = useFastenerPickStore((s) => s.active);
+  const overlayActive =
+    (tool !== null && tool !== "lock") || patternPicking || fastening;
   // Each part's overlay settles on its own: a part that failed to build has
   // none, and every other part stays pickable (BIKE2-FAILED-PART-KILLS-PICKS).
   const pickOverlays = usePickOverlays({
@@ -749,6 +727,27 @@ export function AssemblyPage() {
     patterns: graph?.patterns ?? [],
   });
   const mirrors = useMirrors({ ...copyTools, mirrors: graph?.mirrors ?? [] });
+  // Insert fastener (FASTENER-LIBRARY): the dialog, its preview, its write.
+  const cancelMove = move.cancel;
+  const fasteners = useFastenerInsert({
+    assemblyId,
+    docVersion,
+    instances,
+    sceneInstances,
+    overlaysByInstance,
+    partTrees,
+    nested,
+    evaluateRequest,
+    nameOf: copyTools.nameOf,
+    refreshGraph,
+    onOpen: () => {
+      setTool(null);
+      setAddOpen(false);
+      cancelMove();
+      jointDialog.cancel();
+    },
+    displaced: tool !== null || addOpen || move.session !== null,
+  });
   const canUndo = graph?.can_undo ?? false;
   const canRedo = graph?.can_redo ?? false;
   /** Any graph mutation in flight — history must never race its version. */
@@ -756,6 +755,7 @@ export function AssemblyPage() {
     busy ||
     patterns.writing ||
     mirrors.writing ||
+    fasteners.writing ||
     copying ||
     submitting ||
     unitBusy ||
@@ -889,7 +889,6 @@ export function AssemblyPage() {
   const movingMated =
     movingId !== null &&
     mates.some((m) => mateInstanceIds(m.mate).includes(movingId));
-  const cancelMove = move.cancel;
   // Copy the component, then select the copy and open Move on it.
   const copyWriting = mutationInFlight || historyStep !== null;
   const copyComponent = useCallback(
@@ -1033,7 +1032,9 @@ export function AssemblyPage() {
           ? `Finish the ${mateToolLabel(tool)} mate first`
           : addOpen
             ? "Close the part picker first"
-            : null;
+            : fasteners.open
+              ? "Finish the fastener first"
+              : null;
 
   // Undo/redo keyboard grammar: Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y — assembly
   // idle only. An armed mate tool owns the session (a mid-pick Ctrl+Z must
@@ -1198,6 +1199,7 @@ export function AssemblyPage() {
               onRedo={triggerRedo}
               canAddPart={graph !== undefined}
               onAddPart={() => setAddOpen((open) => !open)}
+              fastener={fasteners.band}
               moveActive={movingId !== null || drive.armed !== null}
               moveBlocker={moveBlocker(selectedInstance)}
               onMove={() =>
@@ -1303,6 +1305,7 @@ export function AssemblyPage() {
                 ) : null}
                 {patterns.hud}
                 {mirrors.hud}
+                {fasteners.hud}
                 {addOpen ? (
                   <AddInstancePanel
                     addingPartId={addingPartId}
@@ -1380,9 +1383,10 @@ export function AssemblyPage() {
               clashingInstanceIds={clashIds.measured}
               unverifiedInstanceIds={clashIds.unverifiedOnly}
               onPoseDrawn={onPoseDrawn}
-              bodiesPickable={movingId === null}
+              bodiesPickable={movingId === null && !fastening}
               onBodyPress={handles.onBodyPress}
             />
+            <FastenerPreviewLayer fasteners={fasteners.previewed} />
             <JointDragLayer
               target={driveTarget}
               showHandle={drive.armed !== null}

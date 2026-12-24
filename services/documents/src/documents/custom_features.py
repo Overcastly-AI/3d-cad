@@ -55,6 +55,7 @@ from loft_plugins.builtin.stair import STAIR, stair_notes
 from loft_plugins.builtin.wall_finish import finish_notes
 from loft_plugins.updates import UpdateEffect, update_effect
 from loft_wire.expr import Quantity
+from loft_wire.fasteners import FASTENER_PLUGIN_ID, FASTENER_READ_ONLY
 from loft_wire.feature_input import PARAMETER_VALUE_INVALID
 from loft_wire.feature_resolve import (
     FeatureExpressionError,
@@ -518,7 +519,20 @@ def prepare_custom_write(
     """The custom feature as it is stored: canonical inputs, resolved
     formulas and its expansion against the features before *position*. 422
     with the plugin's code on any refusal; a feature whose plugin this server
-    lacks may only be saved unchanged (``plugin_read_only``)."""
+    lacks may only be saved unchanged (``plugin_read_only``), and so may a
+    library fastener (``fastener_read_only``): its part is named by its size
+    and shared by every hole of that size."""
+    if (
+        stored is not None
+        and envelope.params.plugin_id == FASTENER_PLUGIN_ID
+        and (envelope.expressions or not _same_pin_and_inputs(stored, envelope))
+    ):
+        raise ValidationApiError(
+            "A library fastener's size cannot be edited: every hole of this size "
+            "uses this part. Insert the size you need from the assembly's "
+            "Fastener tool.",
+            code=FASTENER_READ_ONLY,
+        )
     try:
         plugin = PLUGINS.get(envelope.params.plugin_id, envelope.params.plugin_version)
     except PluginError as exc:

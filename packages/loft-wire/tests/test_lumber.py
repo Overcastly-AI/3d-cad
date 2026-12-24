@@ -89,6 +89,7 @@ EXPECTED_DENSITIES: dict[str, float] = {
     "asphalt_shingle": 1300.0,
     "polypropylene": 905.0,
     "aluminium_3105": 2720.0,
+    "steel_fastener": 7850.0,
 }
 
 KG_M3_PER_PCF = 16.018463373960138  # 0.45359237 kg / 0.3048^3 m^3
