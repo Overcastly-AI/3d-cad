@@ -236,3 +236,24 @@ def test_an_old_sheet_takes_its_scale_and_alignment_with_its_first_edit(
     views = _views(sheet)
     assert views["top"]["scale"] == views["front"]["scale"] == _scale(1, 2)
     assert views["top"]["aligned"] is True
+
+
+def test_a_copy_keeps_the_scales_and_the_alignment(sheet: Sheet) -> None:
+    top, right = sheet.view("top"), sheet.view("right")
+    sheet.patch(
+        scale=_scale(1, 2),
+        views=[
+            {"view_id": right["id"], "scale": _scale(1, 5)},
+            {"view_id": top["id"], "aligned": False},
+        ],
+    )
+    copy = sheet.call("POST", f"/drawings/{sheet.drawing}/duplicate", {})
+    [content] = sheet.call("GET", f"/drawings/{copy['id']}")["sheets"]
+
+    def setup(tree: dict[str, Any]) -> list[Any]:
+        views = [(v["projection"], v["scale"], v["aligned"]) for v in tree["views"]]
+        return [tree["sheet"]["scale"], *views]
+
+    assert setup(content) == setup(sheet.tree())
+    assert ("right", _scale(1, 5), True) in setup(content)
+    assert ("top", _scale(1, 2), False) in setup(content)
