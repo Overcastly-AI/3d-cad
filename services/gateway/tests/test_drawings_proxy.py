@@ -8,6 +8,7 @@ re-surfaced verbatim.
 """
 
 import asyncio
+import json
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -22,6 +23,9 @@ from gateway.main import GatewaySettings, build_app
 from loft_wire.drawings import (
     AnnotationMutationResponse,
     AnnotationResponse,
+    DimensionCreate,
+    DimensionMutationResponse,
+    DimensionResponse,
     DrawingBomLine,
     DrawingBomResponse,
     DrawingCreate,
@@ -208,7 +212,23 @@ def _echo_documents(seen: list[httpx.Request]) -> Handler:
                 return httpx.Response(204)
             # sheet / view / dimension / annotation delete → the updated tree
             return httpx.Response(200, content=_tree(owner_id).model_dump_json())
+        if request.method == "PUT":
+            body_d = DimensionMutationResponse(
+                dimension=DimensionResponse(
+                    id=DIMENSION,
+                    sheet_id=SHEET,
+                    view_id=VIEW,
+                    order_index=0,
+                    dimension=DimensionCreate.model_validate_json(
+                        request.content
+                    ).dimension,
+                ),
+                doc_version=4,
+            )
+            return httpx.Response(200, content=body_d.model_dump_json())
         if request.method == "POST":
+            if path.endswith(("/undo", "/redo")):
+                return httpx.Response(200, content=_tree(owner_id).model_dump_json())
             if path.endswith("/views"):
                 body_v = ViewMutationResponse(view=_view(), doc_version=2)
                 return httpx.Response(201, content=body_v.model_dump_json())
@@ -286,6 +306,9 @@ def _envelope(body: dict[str, Any]) -> dict[str, Any]:
             "DELETE",
             f"/api/v1/drawings/{DRAWING}/dimensions/{DIMENSION}?expected_version=0",
         ),
+        ("PUT", f"/api/v1/drawings/{DRAWING}/dimensions/{DIMENSION}"),
+        ("POST", f"/api/v1/drawings/{DRAWING}/undo"),
+        ("POST", f"/api/v1/drawings/{DRAWING}/redo"),
         ("POST", f"/api/v1/drawings/{DRAWING}/sheets/{SHEET}/annotations"),
         (
             "DELETE",
@@ -535,6 +558,65 @@ def test_delete_view_forwards_expected_version(
     DrawingTreeResponse.model_validate(response.json())
     [upstream] = seen
     assert upstream.url.params["expected_version"] == "3"
+
+
+@pytest.mark.parametrize("step", ["undo", "redo"])
+def test_a_history_step_forwards_the_version_and_returns_the_tree(
+    db_url: str, seen: list[httpx.Request], step: str
+) -> None:
+    with make_client(db_url, _echo_documents(seen)) as client:
+        _, bearer = _register(client)
+        response = client.post(
+            f"/api/v1/drawings/{DRAWING}/{step}",
+            json={"expected_version": 3},
+            headers=bearer,
+        )
+    assert response.status_code == 200, response.text
+    DrawingTreeResponse.model_validate(response.json())
+    [upstream] = seen
+    assert upstream.url.path == f"/api/v1/drawings/{DRAWING}/{step}"
+    assert json.loads(upstream.content) == {"expected_version": 3}
+
+
+def test_moving_a_dimension_replaces_it_in_place(
+    db_url: str, seen: list[httpx.Request]
+) -> None:
+    edge = {
+        "curve": "circle",
+        "end_a": {"x": 5.0, "y": 0.0, "z": 0.0},
+        "end_b": {"x": 5.0, "y": 0.0, "z": 0.0},
+        "midpoint": {"x": -5.0, "y": 0.0, "z": 0.0},
+        "length_mm": 31.4,
+    }
+    body = {"expected_version": 3, "dimension": {"type": "diameter", "edge": edge}}
+    with make_client(db_url, _echo_documents(seen)) as client:
+        _, bearer = _register(client)
+        response = client.put(
+            f"/api/v1/drawings/{DRAWING}/dimensions/{DIMENSION}",
+            json=body,
+            headers=bearer,
+        )
+    assert response.status_code == 200, response.text
+    assert response.json()["dimension"]["id"] == str(DIMENSION)
+    [upstream] = seen
+    assert upstream.method == "PUT"
+
+
+@pytest.mark.parametrize("same_step", [True, False])
+def test_a_gestures_later_writes_forward_same_step(
+    db_url: str, seen: list[httpx.Request], same_step: bool
+) -> None:
+    with make_client(db_url, _echo_documents(seen)) as client:
+        _, bearer = _register(client)
+        response = client.patch(
+            f"/api/v1/drawings/{DRAWING}/views/{VIEW}",
+            params={"same_step": "true"} if same_step else {},
+            json={"expected_version": 3, "auto_place": True},
+            headers=bearer,
+        )
+    assert response.status_code == 200, response.text
+    [upstream] = seen
+    assert upstream.url.params.get("same_step") == ("true" if same_step else None)
 
 
 # --- upstream error surfaces (documents 422 / 409 / 404 re-surfaced) ------------

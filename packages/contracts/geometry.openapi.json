@@ -3632,7 +3632,7 @@
         "properties": {
           "edge": {
             "$ref": "#/components/schemas/EdgeSignature",
-            "description": "Circular model edge (curve == 'circle')"
+            "description": "Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore)"
           },
           "placement": {
             "$ref": "#/components/schemas/DimensionPlacement",
@@ -10645,6 +10645,18 @@
             "$ref": "#/components/schemas/ProjectedPoint",
             "description": "Canonical second endpoint"
           },
+          "hole_rim": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a CIRCULAR dimensionable edge: True when it is a rim of a hole (the cylinder it bounds is hollow), False when it is the rim of a boss or shaft, which has no hole to call out. A client offers a hole callout only when this is not False. Null when there is no cylinder to read (a flat pattern, a non-circular edge).",
+            "title": "Hole Rim"
+          },
           "midpoint": {
             "$ref": "#/components/schemas/ProjectedPoint",
             "description": "A point ON the edge (orientation-independent)"
@@ -10679,6 +10691,12 @@
             ],
             "description": "Circle/arc radius, mm x scale (null otherwise)",
             "title": "Radius"
+          },
+          "round_wall": {
+            "default": false,
+            "description": "True for a STRAIGHT section edge where the cut runs along a cylinder's axis: the wall of a sectioned bore or boss. A diameter dimension may name it (`DiameterDimensionParams.edge`) and reads the true diameter across the cut (DRAW-SECTION-DIM).",
+            "title": "Round Wall",
+            "type": "boolean"
           },
           "source_edge": {
             "anyOf": [

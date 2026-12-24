@@ -593,7 +593,13 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Replace Dimension
+         * @description Replace a dimension in place: move it, or re-anchor it (bumps version).
+         *
+         *     It keeps its id, view and order, so a move is one undo step.
+         */
+        put: operations["replace_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__put"];
         post?: never;
         /**
          * Delete Dimension
@@ -642,6 +648,26 @@ export interface paths {
          * @description File a drawing into a folder, or un-file it (200) — see :func:`move_part`.
          */
         post: operations["move_drawing_api_v1_drawings__drawing_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/{drawing_id}/redo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redo
+         * @description Restore the next history snapshot verbatim; a no-op at the top.
+         */
+        post: operations["redo_api_v1_drawings__drawing_id__redo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -740,6 +766,26 @@ export interface paths {
          *     at the first view's scale, i.e. a wrong drawing a shop would cut from.
          */
         post: operations["create_view_api_v1_drawings__drawing_id__sheets__sheet_id__views_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/{drawing_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo
+         * @description Restore the previous history snapshot verbatim; a no-op at the baseline.
+         */
+        post: operations["undo_api_v1_drawings__drawing_id__undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3706,7 +3752,7 @@ export interface components {
          *     (2·radius) is computed geometry-side.
          */
         DiameterDimensionParams: {
-            /** @description Circular model edge (curve == 'circle') */
+            /** @description Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore) */
             edge: components["schemas"]["EdgeSignature"];
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
@@ -4286,6 +4332,18 @@ export interface components {
          */
         DrawingTreeResponse: {
             /**
+             * Can Redo
+             * @description True when a later history snapshot exists to restore
+             * @default false
+             */
+            can_redo: boolean;
+            /**
+             * Can Undo
+             * @description True when an earlier history snapshot exists to restore
+             * @default false
+             */
+            can_undo: boolean;
+            /**
              * Doc Version
              * @description Echoed OCC token (== drawing.doc_version)
              */
@@ -4296,6 +4354,22 @@ export interface components {
              * @description The drawing's sheets in order_index order, bounded by MAX_DRAWING_SHEETS (work bound, audit H5 — every drawing read serializes the whole tree). documents refuses to persist past the ceiling (`sheet_limit_exceeded` 422), so the bound can never make a stored drawing unreadable.
              */
             sheets: components["schemas"]["SheetContent"][];
+        };
+        /**
+         * DrawingUndoRedoRequest
+         * @description Restore the adjacent drawing history snapshot.
+         *
+         *     Undo/redo ARE document edits: each bumps ``doc_version`` under the same
+         *     guard as every other drawing write (stale → 422 ``stale_drawing_version``),
+         *     and the response is the restored tree with every id preserved verbatim. At
+         *     a boundary the op is a clean no-op: 200 with the current tree.
+         */
+        DrawingUndoRedoRequest: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §2.1)
+             */
+            expected_version: number;
         };
         /**
          * DrawingUpdate
@@ -13724,6 +13798,45 @@ export interface operations {
             };
         };
     };
+    replace_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                drawing_id: string;
+                dimension_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DimensionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DimensionMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__delete: {
         parameters: {
             query: {
@@ -13834,9 +13947,50 @@ export interface operations {
             };
         };
     };
-    create_sheet_api_v1_drawings__drawing_id__sheets_post: {
+    redo_api_v1_drawings__drawing_id__redo_post: {
         parameters: {
             query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingUndoRedoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingTreeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sheet_api_v1_drawings__drawing_id__sheets_post: {
+        parameters: {
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: {
                 /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
                 "X-Loft-User"?: string | null;
@@ -13912,7 +14066,10 @@ export interface operations {
     };
     update_sheet_api_v1_drawings__drawing_id__sheets__sheet_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: {
                 /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
                 "X-Loft-User"?: string | null;
@@ -13990,7 +14147,10 @@ export interface operations {
     };
     create_view_api_v1_drawings__drawing_id__sheets__sheet_id__views_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: {
                 /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
                 "X-Loft-User"?: string | null;
@@ -14014,6 +14174,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_api_v1_drawings__drawing_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingUndoRedoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingTreeResponse"];
                 };
             };
             /** @description Validation Error */
@@ -14067,7 +14265,10 @@ export interface operations {
     };
     update_view_api_v1_drawings__drawing_id__views__view_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: {
                 /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
                 "X-Loft-User"?: string | null;

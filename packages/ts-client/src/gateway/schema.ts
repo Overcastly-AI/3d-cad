@@ -812,7 +812,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Replace Dimension
+         * @description Replace a dimension in place, keeping its id: move or re-anchor it.
+         */
+        put: operations["replace_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__put"];
         post?: never;
         /**
          * Delete Dimension
@@ -919,6 +923,26 @@ export interface paths {
          * @description File a drawing into a folder, or un-file it — see :func:`move_part`.
          */
         post: operations["move_drawing_api_v1_drawings__drawing_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/{drawing_id}/redo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redo Drawing
+         * @description Redo one drawing step; a clean no-op at the newest.
+         */
+        post: operations["redo_drawing_api_v1_drawings__drawing_id__redo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1056,6 +1080,26 @@ export interface paths {
         get: operations["drawing_thumbnail_api_v1_drawings__drawing_id__thumbnail_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/drawings/{drawing_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Drawing
+         * @description Undo one drawing step; a clean no-op at the first.
+         */
+        post: operations["undo_drawing_api_v1_drawings__drawing_id__undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5973,7 +6017,7 @@ export interface components {
          *     (2·radius) is computed geometry-side.
          */
         DiameterDimensionParams: {
-            /** @description Circular model edge (curve == 'circle') */
+            /** @description Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore) */
             edge: components["schemas"]["EdgeSignature"];
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
@@ -6687,6 +6731,18 @@ export interface components {
          */
         DrawingTreeResponse: {
             /**
+             * Can Redo
+             * @description True when a later history snapshot exists to restore
+             * @default false
+             */
+            can_redo: boolean;
+            /**
+             * Can Undo
+             * @description True when an earlier history snapshot exists to restore
+             * @default false
+             */
+            can_undo: boolean;
+            /**
              * Doc Version
              * @description Echoed OCC token (== drawing.doc_version)
              */
@@ -6697,6 +6753,22 @@ export interface components {
              * @description The drawing's sheets in order_index order, bounded by MAX_DRAWING_SHEETS (work bound, audit H5 — every drawing read serializes the whole tree). documents refuses to persist past the ceiling (`sheet_limit_exceeded` 422), so the bound can never make a stored drawing unreadable.
              */
             sheets: components["schemas"]["SheetContent"][];
+        };
+        /**
+         * DrawingUndoRedoRequest
+         * @description Restore the adjacent drawing history snapshot.
+         *
+         *     Undo/redo ARE document edits: each bumps ``doc_version`` under the same
+         *     guard as every other drawing write (stale → 422 ``stale_drawing_version``),
+         *     and the response is the restored tree with every id preserved verbatim. At
+         *     a boundary the op is a clean no-op: 200 with the current tree.
+         */
+        DrawingUndoRedoRequest: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §2.1)
+             */
+            expected_version: number;
         };
         /**
          * DrawingUpdate
@@ -13484,6 +13556,11 @@ export interface components {
             edge_role: "body" | "bend";
             /** @description Canonical second endpoint */
             end: components["schemas"]["ProjectedPoint"];
+            /**
+             * Hole Rim
+             * @description For a CIRCULAR dimensionable edge: True when it is a rim of a hole (the cylinder it bounds is hollow), False when it is the rim of a boss or shaft, which has no hole to call out. A client offers a hole callout only when this is not False. Null when there is no cylinder to read (a flat pattern, a non-circular edge).
+             */
+            hole_rim?: boolean | null;
             /** @description A point ON the edge (orientation-independent) */
             midpoint: components["schemas"]["ProjectedPoint"];
             /**
@@ -13502,6 +13579,12 @@ export interface components {
              * @description Circle/arc radius, mm x scale (null otherwise)
              */
             radius?: number | null;
+            /**
+             * Round Wall
+             * @description True for a STRAIGHT section edge where the cut runs along a cylinder's axis: the wall of a sectioned bore or boss. A diameter dimension may name it (`DiameterDimensionParams.edge`) and reads the true diameter across the cut (DRAW-SECTION-DIM).
+             * @default false
+             */
+            round_wall: boolean;
             /** @description The MODEL edge this projected edge provenance-maps to (design §3.3) — the shipped EdgeSignature a dimension names (the SAME fingerprint a `concentric` mate and a picked-edge fillet use). Null when the edge has no single clean model source: a silhouette/outline edge (§1.5), a genuinely free-form projection, or an ambiguous coincident projection. A pick on a dimensionable edge yields this ref directly (design §3.3 / §5 form 1). */
             source_edge?: components["schemas"]["EdgeSignature"] | null;
             /** @description Canonical first endpoint */
@@ -18340,6 +18423,42 @@ export interface operations {
             };
         };
     };
+    replace_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing_id: string;
+                dimension_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DimensionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DimensionMutationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__delete: {
         parameters: {
             query: {
@@ -18513,6 +18632,41 @@ export interface operations {
             };
         };
     };
+    redo_drawing_api_v1_drawings__drawing_id__redo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingUndoRedoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingTreeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     compose_drawing_sheet_api_v1_drawings__drawing_id__sheet_post: {
         parameters: {
             query?: {
@@ -18549,7 +18703,10 @@ export interface operations {
     };
     create_sheet_api_v1_drawings__drawing_id__sheets_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: never;
             path: {
                 drawing_id: string;
@@ -18619,7 +18776,10 @@ export interface operations {
     };
     update_sheet_api_v1_drawings__drawing_id__sheets__sheet_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: never;
             path: {
                 drawing_id: string;
@@ -18691,7 +18851,10 @@ export interface operations {
     };
     create_view_api_v1_drawings__drawing_id__sheets__sheet_id__views_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: never;
             path: {
                 drawing_id: string;
@@ -18763,6 +18926,41 @@ export interface operations {
             };
         };
     };
+    undo_drawing_api_v1_drawings__drawing_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                drawing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawingUndoRedoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawingTreeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_view_api_v1_drawings__drawing_id__views__view_id__delete: {
         parameters: {
             query: {
@@ -18800,7 +18998,10 @@ export interface operations {
     };
     update_view_api_v1_drawings__drawing_id__views__view_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views). */
+                same_step?: boolean;
+            };
             header?: never;
             path: {
                 drawing_id: string;

@@ -3601,7 +3601,7 @@ export interface components {
          *     (2·radius) is computed geometry-side.
          */
         DiameterDimensionParams: {
-            /** @description Circular model edge (curve == 'circle') */
+            /** @description Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore) */
             edge: components["schemas"]["EdgeSignature"];
             /** @description Authored 2D placement */
             placement?: components["schemas"]["DimensionPlacement"];
@@ -8376,6 +8376,11 @@ export interface components {
             edge_role: "body" | "bend";
             /** @description Canonical second endpoint */
             end: components["schemas"]["ProjectedPoint"];
+            /**
+             * Hole Rim
+             * @description For a CIRCULAR dimensionable edge: True when it is a rim of a hole (the cylinder it bounds is hollow), False when it is the rim of a boss or shaft, which has no hole to call out. A client offers a hole callout only when this is not False. Null when there is no cylinder to read (a flat pattern, a non-circular edge).
+             */
+            hole_rim?: boolean | null;
             /** @description A point ON the edge (orientation-independent) */
             midpoint: components["schemas"]["ProjectedPoint"];
             /**
@@ -8394,6 +8399,12 @@ export interface components {
              * @description Circle/arc radius, mm x scale (null otherwise)
              */
             radius?: number | null;
+            /**
+             * Round Wall
+             * @description True for a STRAIGHT section edge where the cut runs along a cylinder's axis: the wall of a sectioned bore or boss. A diameter dimension may name it (`DiameterDimensionParams.edge`) and reads the true diameter across the cut (DRAW-SECTION-DIM).
+             * @default false
+             */
+            round_wall: boolean;
             /** @description The MODEL edge this projected edge provenance-maps to (design §3.3) — the shipped EdgeSignature a dimension names (the SAME fingerprint a `concentric` mate and a picked-edge fillet use). Null when the edge has no single clean model source: a silhouette/outline edge (§1.5), a genuinely free-form projection, or an ambiguous coincident projection. A pick on a dimensionable edge yields this ref directly (design §3.3 / §5 form 1). */
             source_edge?: components["schemas"]["EdgeSignature"] | null;
             /** @description Canonical first endpoint */

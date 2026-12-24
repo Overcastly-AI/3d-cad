@@ -1055,6 +1055,8 @@ class Drawing(Base):
     doc_version: Mapped[int] = mapped_column(
         sa.BigInteger(), nullable=False, default=0, server_default=sa.text("0")
     )
+    #: The undo/redo cursor (migration 0034), as :class:`Assembly`'s.
+    history_cursor: Mapped[int | None] = mapped_column(sa.BigInteger(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True),
         nullable=False,
@@ -1483,3 +1485,8 @@ class PriceBookEntryRow(Base):
             f"PriceBookEntryRow(id={self.id!r}, material={self.material!r}, "
             f"profile={self.profile!r}, unit={self.unit!r})"
         )
+
+
+# Registered on Base.metadata with every other table; its own module because
+# this one is at the file-size limit.
+from documents.db_drawing_history import DrawingSnapshot as DrawingSnapshot  # noqa: E402, I001

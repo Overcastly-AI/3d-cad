@@ -2847,7 +2847,7 @@
         "properties": {
           "edge": {
             "$ref": "#/components/schemas/EdgeSignature",
-            "description": "Circular model edge (curve == 'circle')"
+            "description": "Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore)"
           },
           "placement": {
             "$ref": "#/components/schemas/DimensionPlacement",
@@ -3649,6 +3649,18 @@
       "DrawingTreeResponse": {
         "description": "A drawing plus its full sheet \u2192 view/dimension/annotation tree + OCC token.\n\nThe read model a client renders (design \u00a72.2): the drawing header, its sheets\nin ``order_index`` order (each with its views/dimensions/annotations in\n``order_index`` order), and the ``doc_version`` the client echoes as its next\n``expected_version``.",
         "properties": {
+          "can_redo": {
+            "default": false,
+            "description": "True when a later history snapshot exists to restore",
+            "title": "Can Redo",
+            "type": "boolean"
+          },
+          "can_undo": {
+            "default": false,
+            "description": "True when an earlier history snapshot exists to restore",
+            "title": "Can Undo",
+            "type": "boolean"
+          },
           "doc_version": {
             "description": "Echoed OCC token (== drawing.doc_version)",
             "title": "Doc Version",
@@ -3673,6 +3685,22 @@
           "sheets"
         ],
         "title": "DrawingTreeResponse",
+        "type": "object"
+      },
+      "DrawingUndoRedoRequest": {
+        "description": "Restore the adjacent drawing history snapshot.\n\nUndo/redo ARE document edits: each bumps ``doc_version`` under the same\nguard as every other drawing write (stale \u2192 422 ``stale_drawing_version``),\nand the response is the restored tree with every id preserved verbatim. At\na boundary the op is a clean no-op: 200 with the current tree.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a72.1)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "DrawingUndoRedoRequest",
         "type": "object"
       },
       "DrawingUpdate": {
@@ -19877,6 +19905,86 @@
         "tags": [
           "drawings"
         ]
+      },
+      "put": {
+        "description": "Replace a dimension in place: move it, or re-anchor it (bumps version).\n\nIt keeps its id, view and order, so a move is one undo step.",
+        "operationId": "replace_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dimension_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dimension Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DimensionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DimensionMutationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Dimension",
+        "tags": [
+          "drawings"
+        ]
       }
     },
     "/api/v1/drawings/{drawing_id}/duplicate": {
@@ -20013,6 +20121,78 @@
         ]
       }
     },
+    "/api/v1/drawings/{drawing_id}/redo": {
+      "post": {
+        "description": "Restore the next history snapshot verbatim; a no-op at the top.",
+        "operationId": "redo_api_v1_drawings__drawing_id__redo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingUndoRedoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingTreeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Redo",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
     "/api/v1/drawings/{drawing_id}/sheets": {
       "post": {
         "description": "Add a sheet to a drawing (append at the tip).",
@@ -20026,6 +20206,18 @@
               "format": "uuid",
               "title": "Drawing Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
             }
           },
           {
@@ -20193,6 +20385,18 @@
             }
           },
           {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
             "in": "header",
             "name": "X-Loft-User",
@@ -20357,6 +20561,18 @@
             }
           },
           {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
             "in": "header",
             "name": "X-Loft-User",
@@ -20408,6 +20624,78 @@
           }
         },
         "summary": "Create View",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
+    "/api/v1/drawings/{drawing_id}/undo": {
+      "post": {
+        "description": "Restore the previous history snapshot verbatim; a no-op at the baseline.",
+        "operationId": "undo_api_v1_drawings__drawing_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingUndoRedoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingTreeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Undo",
         "tags": [
           "drawings"
         ]
@@ -20518,6 +20806,18 @@
               "format": "uuid",
               "title": "View Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
             }
           },
           {

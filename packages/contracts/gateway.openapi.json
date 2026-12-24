@@ -5241,7 +5241,7 @@
         "properties": {
           "edge": {
             "$ref": "#/components/schemas/EdgeSignature",
-            "description": "Circular model edge (curve == 'circle')"
+            "description": "Circular model edge (curve == 'circle'), or a section view's straight `round_wall` edge (the diameter across a cut bore)"
           },
           "placement": {
             "$ref": "#/components/schemas/DimensionPlacement",
@@ -6246,6 +6246,18 @@
       "DrawingTreeResponse": {
         "description": "A drawing plus its full sheet \u2192 view/dimension/annotation tree + OCC token.\n\nThe read model a client renders (design \u00a72.2): the drawing header, its sheets\nin ``order_index`` order (each with its views/dimensions/annotations in\n``order_index`` order), and the ``doc_version`` the client echoes as its next\n``expected_version``.",
         "properties": {
+          "can_redo": {
+            "default": false,
+            "description": "True when a later history snapshot exists to restore",
+            "title": "Can Redo",
+            "type": "boolean"
+          },
+          "can_undo": {
+            "default": false,
+            "description": "True when an earlier history snapshot exists to restore",
+            "title": "Can Undo",
+            "type": "boolean"
+          },
           "doc_version": {
             "description": "Echoed OCC token (== drawing.doc_version)",
             "title": "Doc Version",
@@ -6270,6 +6282,22 @@
           "sheets"
         ],
         "title": "DrawingTreeResponse",
+        "type": "object"
+      },
+      "DrawingUndoRedoRequest": {
+        "description": "Restore the adjacent drawing history snapshot.\n\nUndo/redo ARE document edits: each bumps ``doc_version`` under the same\nguard as every other drawing write (stale \u2192 422 ``stale_drawing_version``),\nand the response is the restored tree with every id preserved verbatim. At\na boundary the op is a clean no-op: 200 with the current tree.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a72.1)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "DrawingUndoRedoRequest",
         "type": "object"
       },
       "DrawingUpdate": {
@@ -17817,6 +17845,18 @@
             "$ref": "#/components/schemas/ProjectedPoint",
             "description": "Canonical second endpoint"
           },
+          "hole_rim": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a CIRCULAR dimensionable edge: True when it is a rim of a hole (the cylinder it bounds is hollow), False when it is the rim of a boss or shaft, which has no hole to call out. A client offers a hole callout only when this is not False. Null when there is no cylinder to read (a flat pattern, a non-circular edge).",
+            "title": "Hole Rim"
+          },
           "midpoint": {
             "$ref": "#/components/schemas/ProjectedPoint",
             "description": "A point ON the edge (orientation-independent)"
@@ -17851,6 +17891,12 @@
             ],
             "description": "Circle/arc radius, mm x scale (null otherwise)",
             "title": "Radius"
+          },
+          "round_wall": {
+            "default": false,
+            "description": "True for a STRAIGHT section edge where the cut runs along a cylinder's axis: the wall of a sectioned bore or boss. A diameter dimension may name it (`DiameterDimensionParams.edge`) and reads the true diameter across the cut (DRAW-SECTION-DIM).",
+            "title": "Round Wall",
+            "type": "boolean"
           },
           "source_edge": {
             "anyOf": [
@@ -25732,6 +25778,73 @@
         "tags": [
           "drawings"
         ]
+      },
+      "put": {
+        "description": "Replace a dimension in place, keeping its id: move or re-anchor it.",
+        "operationId": "replace_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "dimension_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Dimension Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DimensionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DimensionMutationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Replace Dimension",
+        "tags": [
+          "drawings"
+        ]
       }
     },
     "/api/v1/drawings/{drawing_id}/duplicate": {
@@ -26008,6 +26121,65 @@
         ]
       }
     },
+    "/api/v1/drawings/{drawing_id}/redo": {
+      "post": {
+        "description": "Redo one drawing step; a clean no-op at the newest.",
+        "operationId": "redo_drawing_api_v1_drawings__drawing_id__redo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingUndoRedoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingTreeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Redo Drawing",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
     "/api/v1/drawings/{drawing_id}/sheet": {
       "post": {
         "description": "Compose the drawing into the placed ``ComposedSheet`` MODEL (design \u00a74.2, DE-1b).\n\nThe JSON-model twin of ``/{drawing_id}/export``: the SAME auth-gated,\nrate-limited two-hop aggregation (drawing tree + referenced part's\nevaluation-ready feature prefix from documents, principal attached; the compose\nhop is identity-free), but it calls geometry's ``/drawing/compose/sheet`` and\nreturns the typed :class:`ComposedSheet` (placed views/edges/dimensions/title\nblock in sheet-mm) instead of serialized bytes. This is the single placement\nsource the DE-1c frontend cutover renders from \u2014 deleting the browser's\nduplicate placement engine. Deterministic (RESEARCH \u00a79); the gateway just relays.",
@@ -26089,6 +26261,18 @@
               "format": "uuid",
               "title": "Drawing Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
             }
           }
         ],
@@ -26228,6 +26412,18 @@
               "title": "Sheet Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -26366,6 +26562,18 @@
               "title": "Sheet Id",
               "type": "string"
             }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -26464,6 +26672,65 @@
         ]
       }
     },
+    "/api/v1/drawings/{drawing_id}/undo": {
+      "post": {
+        "description": "Undo one drawing step; a clean no-op at the first.",
+        "operationId": "undo_drawing_api_v1_drawings__drawing_id__undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawingUndoRedoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawingTreeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Undo Drawing",
+        "tags": [
+          "drawings"
+        ]
+      }
+    },
     "/api/v1/drawings/{drawing_id}/views/{view_id}": {
       "delete": {
         "description": "Delete a view (cascades the dimensions it carries); returns the tree.",
@@ -26556,6 +26823,18 @@
               "format": "uuid",
               "title": "View Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+            "in": "query",
+            "name": "same_step",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Fold this write into the previous undo step: the second and later writes of one gesture (laying out several views).",
+              "title": "Same Step",
+              "type": "boolean"
             }
           }
         ],

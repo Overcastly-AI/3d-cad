@@ -29,6 +29,18 @@ SectionParentView = Literal["front", "top", "right"]
 SectionLabel = Annotated[str, StringConstraints(pattern=r"^[A-Z]{1,2}$")]
 
 
+#: Marks the section half of a cut edge's ``topo_name`` (DRAW-SECTION-DIM). An edge
+#: the cutting plane makes has one model face beside it and the cut on the other
+#: side, so its name pairs that face's name with a ``section:...`` token. No model
+#: face can have such a name, so it never resolves to an edge of the whole part.
+SECTION_CUT_TOKEN = "section:"
+
+
+def is_section_cut_edge(edge: EdgeSignature) -> bool:
+    """Whether *edge* is one the cutting plane made (named by a section token)."""
+    return SECTION_CUT_TOKEN in (edge.topo_name or "")
+
+
 class SectionLinePoint(BaseModel):
     """A point in a parent view's plane, in MODEL millimetres (scale 1:1).
 
