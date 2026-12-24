@@ -1,5 +1,5 @@
 {
-  "description": "A FAILED FEATURE STOPS ONLY WHAT NEEDS IT (FAIL-STOPS-ALL, RESEARCH section 38). An 80 x 60 x 10 plate; a boss whose sketch is open (two lines), so it fails; a 20 x 10 slot cut through the plate; and a 4 mm fillet of every edge parallel to Z. The slot needs only the plate, so it is cut. The fillet finds its edges by searching the body, which the boss would have changed, so it waits for the boss. Locks: which features fail, wait and build, and the body they leave.",
+  "description": "A FAILED FEATURE STOPS ONLY WHAT NEEDS IT (FAIL-STOPS-ALL, RESEARCH section 39). An 80 x 60 x 10 plate; a boss whose sketch is open (two lines), so it fails; a 20 x 10 slot cut through the plate; and a 4 mm fillet of every edge parallel to Z. The slot needs only the plate, so it is cut. The fillet finds its edges by searching the body, which the boss would have changed, so it waits for the boss. Locks: which features fail, wait and build, and the body they leave.",
   "derivation": [
     "All values by hand. Plate x 0..80, y 0..60, z 0..10; slot x 50..70, y 25..35, through.",
     "volume: 80*60*10 - 20*10*10 = 48000 - 2000 = 46000 mm^3.",
