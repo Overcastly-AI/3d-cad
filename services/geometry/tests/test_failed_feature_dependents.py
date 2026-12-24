@@ -544,7 +544,7 @@ def _plate_then(*later: tuple[str, Payload]) -> Payload:
                 "pattern": {
                     "kind": "linear",
                     "direction": {"x": 1.0, "y": 0.0, "z": 0.0},
-                    "spacing_mm": 90.0,
+                    "spacing_mm": 70.0,
                     "count": 2,
                 }
             },
