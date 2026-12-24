@@ -259,7 +259,8 @@ def test_a_feature_that_FAILED_to_resolve_carries_no_summary() -> None:
         ("ok", None, None),
         ("ok", None, None),
         ("error", "subshape_unresolved", None),
-        ("skipped", None, None),
+        # The shell's top face is still there, so it is built (RESEARCH §38).
+        ("ok", None, None),
     ]
 
 

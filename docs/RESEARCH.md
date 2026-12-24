@@ -5144,6 +5144,7 @@ at the first failure: a name read off an incomplete body is not evidence.
 
 **Proof.** `tests/test_failed_feature_dependents.py` breaks one feature at a
 time in the goldens and in random trees. Every later feature must build
-exactly as with the broken one suppressed, or name it as the cause; and every
-pick that still resolves must land on the same named face or edge, on the same
-surface, as in the unbroken tree.
+exactly as with the broken one suppressed, or name it as the cause. It must
+change the same body as in the unbroken tree, and every pick that still
+resolves must land on the same face or edge as there, judged by history name (a
+broken draft moves a face without making it another one).

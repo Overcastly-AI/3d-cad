@@ -9,9 +9,11 @@ feature:
   STEP) the part with the broken feature, and all that waits for it, SUPPRESSED;
 * or it is not, and names the broken feature as the cause.
 
-And no pick lands on another face or edge: each one that resolved did so on the
-exact signature or the history name, on the face or edge (same name, same plane
-or curve) it resolves to in the unbroken tree.
+And nothing lands elsewhere: a later feature changes the body it changes in the
+unbroken tree, and no pick lands on another face or edge: each one that resolved
+did so on the exact signature or the history name, on the face or edge it resolves
+to in the unbroken tree. That is judged by history name, since the broken feature
+may be what moved it (a draft), and by position where the body has no name for it.
 """
 
 # reportPrivateUsage: the breakage is injected at the evaluator's own dispatch
@@ -21,6 +23,7 @@ or curve) it resolves to in the unbroken tree.
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import random
 import uuid
@@ -44,6 +47,7 @@ from geometry.kernel import faces as faces_module
 from geometry.kernel.export import export_step_bytes
 from geometry.kernel.faces import base_face_name
 from geometry.overlay import evaluate_overlay
+from geometry.rebuild_cache import RUNG_SPACING
 from loft_wire.features import (
     EvaluatedFeatureInput,
     EvaluateTreeRequest,
@@ -58,6 +62,8 @@ GOLDENS = Path(__file__).resolve().parent.parent / "goldens"
 Payload = dict[str, Any]
 #: Per feature and stored signature: every certain answer the matchers gave.
 Picks = dict[tuple[uuid.UUID, str], set[tuple[str, ...]]]
+#: Per feature: the bodies (by the feature that started each) it changed or made.
+Acted = dict[uuid.UUID, set[uuid.UUID]]
 
 
 def _request(payload: Payload) -> EvaluateTreeRequest:
@@ -123,8 +129,9 @@ def _rounded(*values: float) -> tuple[str, ...]:
 
 
 @contextmanager
-def _watched(picks: Picks) -> Generator[None]:
-    """Record what every certain match of a feature's own refs landed on."""
+def _watched(picks: Picks, acted: Acted) -> Generator[None]:
+    """Record what every certain match of a feature's own refs landed on, and
+    which bodies the feature then changed."""
     dispatch = tree_module._dispatch
     match_faces = faces_module._match_planar_faces
     match_records = faces_module.match_face_records_tiered
@@ -142,35 +149,38 @@ def _watched(picks: Picks) -> Generator[None]:
             normal, at = records[0].signature.normal, records[0].signature.centroid
             offset = normal.x * at.x + normal.y * at.y + normal.z * at.z
             name = records[0].name
-            base = "" if name is None else base_face_name(str(name))
-            note(target, (base, *_rounded(normal.x, normal.y, normal.z, offset)))
+            if name is not None:
+                note(target, ("name", base_face_name(str(name))))
+            else:
+                note(target, ("at", *_rounded(normal.x, normal.y, normal.z, offset)))
         return found
 
-    def note_edge(target: Any, found: Any) -> Any:
+    def note_edge(body: Any, names: Any, target: Any, found: Any) -> Any:
         records, tier = found
         if len(records) == 1 and tier in ("exact", "named"):
-            signature = records[0].signature
-            a, b = signature.end_a, signature.end_b
-            d = (b.x - a.x, b.y - a.y, b.z - a.z)
-            length = sum(c * c for c in d) ** 0.5
-            if signature.curve != "line" or length == 0.0:
-                note(target, (signature.curve,))
-                return found
-            # The supporting line: its direction and its foot from the origin.
-            u = tuple(c / length for c in d)
-            if u < (0.0, 0.0, 0.0):
-                u = tuple(-c for c in u)
-            t = a.x * u[0] + a.y * u[1] + a.z * u[2]
-            foot = (a.x - t * u[0], a.y - t * u[1], a.z - t * u[2])
-            note(target, ("line", *_rounded(*u, *foot)))
+            edge = records[0].edge
+            pair = edges_module._face_pairs(body, [edge], names or [])[0]
+            if pair is not None:
+                note(target, ("name", *sorted(base_face_name(n) for n in pair)))
+            else:
+                at = records[0].signature.midpoint
+                note(target, ("at", *_rounded(at.x, at.y, at.z)))
         return found
 
     def watching(
         item: EvaluatedFeatureInput, state: EvaluationState
     ) -> FeatureError | None:
         current.append(item.id)
+        before = dict(state.bodies)
         try:
-            return dispatch(item, state)
+            error = dispatch(item, state)
+            if error is None:
+                acted[item.id] = {
+                    body_id
+                    for body_id, body in state.bodies.items()
+                    if before.get(body_id) is not body
+                }
+            return error
         finally:
             current.pop()
 
@@ -182,7 +192,7 @@ def _watched(picks: Picks) -> Generator[None]:
         t, match_records(r, t)
     )
     edges_module._match_edge_records = lambda b, r, t, n=None: note_edge(
-        t, match_edges(b, r, t, n)
+        b, n, t, match_edges(b, r, t, n)
     )
     try:
         yield
@@ -208,12 +218,15 @@ def _names_the_cause(result: FeatureResult, broken: uuid.UUID) -> bool:
     return result.error is not None and result.error.upstream_feature_id == broken
 
 
-def _check_breaking(payload: Payload, index: int, intact: Picks) -> tuple[int, int]:
+def _check_breaking(
+    payload: Payload, index: int, intact: Picks, intact_acted: Acted
+) -> tuple[int, int]:
     """Break feature *index* of *payload*; returns (later built, later waiting)."""
     broken = uuid.UUID(payload["features"][index]["id"])
     picks: Picks = {}
+    acted: Acted = {}
     tries: list[uuid.UUID] = []
-    with _watched(picks), _broken(broken, tries):
+    with _watched(picks, acted), _broken(broken, tries):
         evaluation = _cold(payload)
     results = {r.feature_id: r for r in evaluation.result.features}
     assert [r.feature_id for r in evaluation.result.features] == [
@@ -252,6 +265,10 @@ def _check_breaking(payload: Payload, index: int, intact: Picks) -> tuple[int, i
         if key[0] in ok and key in intact:
             assert answers <= intact[key], (key, answers, intact[key])
 
+    # Nor did a feature land on another BODY than the one it works on.
+    for feature_id in ok:
+        assert acted.get(feature_id) == intact_acted.get(feature_id), feature_id
+
     # The cache agrees with the cold pass: resumed whole, and grown from a warm.
     with _broken(broken):
         again = evaluate_tree(_request(payload))
@@ -268,14 +285,15 @@ def _check_breaking(payload: Payload, index: int, intact: Picks) -> tuple[int, i
 
 def _check_tree(payload: Payload, indices: list[int] | None = None) -> tuple[int, int]:
     intact: Picks = {}
-    with _watched(intact):
+    acted: Acted = {}
+    with _watched(intact, acted):
         whole = _cold(payload)
     assert {r.status for r in whole.result.features} <= {"ok", "suppressed"}
     built = waiting = 0
     for index in range(len(payload["features"]) - 1) if indices is None else indices:
         if payload["features"][index]["feature"].get("suppressed"):
             continue
-        counts = _check_breaking(payload, index, intact)
+        counts = _check_breaking(payload, index, intact, acted)
         built, waiting = built + counts[0], waiting + counts[1]
     return built, waiting
 
@@ -500,3 +518,122 @@ def test_breaking_any_feature_of_a_random_tree(seed: int) -> None:
     built, _waiting = _check_tree(payload)
     # Not vacuous: the old rule built nothing after a failure.
     assert built > 0
+
+
+# --- features that search the body -------------------------------------------------
+
+
+def _plate_then(*later: tuple[str, Payload]) -> Payload:
+    """An 80 x 60 x 10 plate, a boss on it, then *later* features."""
+    tree = _Random(0)
+    tree.extrude(tree.sketch({"kind": "datum_plane", "plane": "XY"}, 10, 0, 20, 20), 25)
+    for kind, params in later:
+        assert tree.add(kind, params), kind
+    return tree.payload()
+
+
+@pytest.mark.parametrize(
+    ("kind", "params"),
+    [
+        ("fillet", {"radius_mm": 1.0, "edges": {"kind": "all_edges"}}),
+        ("fillet", {"radius_mm": 1.0, "edges": {"kind": "axis_parallel", "axis": "Z"}}),
+        ("chamfer", {"distance_mm": 1.0, "edges": {"kind": "all_edges"}}),
+        (
+            "pattern",
+            {
+                "pattern": {
+                    "kind": "linear",
+                    "direction": {"x": 1.0, "y": 0.0, "z": 0.0},
+                    "spacing_mm": 90.0,
+                    "count": 2,
+                }
+            },
+        ),
+    ],
+)
+def test_a_feature_that_searches_the_body_waits(kind: str, params: Payload) -> None:
+    """A rule or a whole-body copy would find other edges or another shape on a
+    body the boss is missing from, and nothing about it would look wrong."""
+    payload = _plate_then((kind, params))
+    boss = uuid.UUID(payload["features"][3]["id"])
+    with _broken(boss):
+        result = _cold(payload).result
+    waiting = result.features[-1]
+    assert waiting.status == "skipped"
+    assert waiting.error is not None
+    assert waiting.error.code == "waiting_for_feature"
+    assert waiting.error.upstream_feature_id == boss
+    # The plate alone: 80 x 60 x 10, by hand.
+    assert result.properties is not None
+    assert result.properties.volume == pytest.approx(48_000.0, abs=1e-6)
+    reset_rebuild_cache()
+
+
+def test_a_cut_does_not_fall_on_the_body_left_active() -> None:
+    """Plate, then a separate block that fails, then a cut of "the active body",
+    which was the block: it must not cut the plate instead."""
+    tree = _Random(0)
+    xy = {"kind": "datum_plane", "plane": "XY"}
+    block = tree.extrude(tree.sketch(xy, 30, 0, 40, 40), 30, merge=False)
+    tree.extrude(tree.sketch(xy, 30, 0, 5, 5), 40, operation="cut")
+    payload = tree.payload()
+    with _broken(uuid.UUID(block)):
+        result = _cold(payload).result
+    cut = result.features[-1]
+    assert cut.status == "skipped"
+    assert cut.error is not None
+    assert str(cut.error.upstream_feature_id) == block
+    assert result.properties is not None
+    assert result.properties.volume == pytest.approx(48_000.0, abs=1e-6)
+    reset_rebuild_cache()
+
+
+# --- a long tree: the replay starts from a ladder rung ----------------------------
+
+
+def test_a_failure_past_a_rung_replays_from_it() -> None:
+    """In a tree longer than the rung spacing the clean state is a cached fork,
+    not a rebuild from nothing. The part must not be able to tell."""
+    path = Path(__file__).resolve().parent / "_big_part_builders.py"
+    spec = importlib.util.spec_from_file_location("_big_part_builders", path)
+    assert spec is not None and spec.loader is not None
+    builders = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builders)
+    payload = builders.housing_tree(2 * RUNG_SPACING + 6)
+    cuts = [
+        i
+        for i, item in enumerate(payload["features"])
+        if i > RUNG_SPACING and item["feature"]["type"] in ("extrude", "hole")
+    ]
+    built, _ = _check_tree(payload, [cuts[0], cuts[-2]])
+    assert built > 0
+
+
+def test_a_failure_that_may_not_repeat_is_not_cached() -> None:
+    """A time limit is not a property of the tree: built again, it is tried again."""
+    payload = _random_payload(3, 6)
+    broken = uuid.UUID(payload["features"][1]["id"])
+    dispatch = tree_module._dispatch
+    seen: list[uuid.UUID] = []
+
+    def timing_out(
+        item: EvaluatedFeatureInput, state: EvaluationState
+    ) -> FeatureError | None:
+        seen.append(item.id)
+        if item.id == broken:
+            state.failure_may_not_repeat = True
+            return FeatureError(code="fillet_failed", message="Too slow.")
+        return dispatch(item, state)
+
+    reset_rebuild_cache()
+    tree_module._dispatch = timing_out
+    try:
+        first = evaluate_tree(_request(payload)).result
+        again = evaluate_tree(_request(payload)).result
+    finally:
+        tree_module._dispatch = dispatch
+    assert first == again
+    assert seen.count(broken) == 2
+    healed = evaluate_tree(_request(payload)).result
+    assert {f.status for f in healed.features} == {"ok"}
+    reset_rebuild_cache()

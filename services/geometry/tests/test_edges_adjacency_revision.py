@@ -244,11 +244,12 @@ def _statuses(evaluation: Any) -> list[tuple[str, str, str | None]]:
 # --- the finding, reproduced ------------------------------------------------------
 
 
-def test_THE_DEFECT_one_width_edit_destroys_every_feature_below_the_fillet() -> None:
+def test_THE_DEFECT_one_width_edit_loses_the_fillet() -> None:
     """THE REPRODUCTION, on a selector authored the way every selector in the
     database was authored before §14. The whole point is that it fails for the
     RIGHT reason: ``subshape_unresolved`` on the FILLET (not on the sketch, not a
-    kernel modeling failure), with everything below it strict-prefix ``skipped``.
+    kernel modeling failure), and since RESEARCH §38 the shell below it, whose
+    face is still there, is built without the rounds.
 
     This test is the negative control for the entire file. If it ever passes, the
     reproduction is wrong and nothing else here means anything."""
@@ -259,7 +260,7 @@ def test_THE_DEFECT_one_width_edit_destroys_every_feature_below_the_fillet() -> 
         ("ad01", "ok", None),
         ("ad02", "ok", None),
         ("ad03", "error", "subshape_unresolved"),
-        ("ad04", "skipped", None),
+        ("ad04", "ok", None),
     ]
 
 

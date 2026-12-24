@@ -323,11 +323,11 @@ def test_a_resumed_prefix_carries_the_complete_history() -> None:
 # --- What must NOT be cached ---------------------------------------------------
 
 
-def test_a_failed_tree_is_not_a_resume_point() -> None:
+def test_a_failed_tree_answers_the_same_from_the_cache() -> None:
     """A feature that fails may have left OCCT's boolean rewriting its ARGUMENT
-    in place (CM-6b), so the last-good state of a failed tree is not something to
-    build on. The failure must reproduce identically on the next call rather than
-    being papered over (or, worse, cached) — asserted by comparing to cold."""
+    in place (CM-6b), so the pass steps over it from a clean state (RESEARCH §38)
+    and THAT state is the resume point. The failure must reproduce identically on
+    the next call — asserted by comparing to cold."""
     payload = _payload()
     index = _last_extrude_index(payload)
     payload["features"][index]["feature"]["params"]["profile"] = {
@@ -905,6 +905,7 @@ def test_thinning_only_touches_its_own_chain() -> None:
 #: Every EvaluationState field, by how ``fork`` treats it: a new one must join a set.
 _FORKED_FIELDS = frozenset(
     {
+        "failures",
         "bodies",
         "sheet_metal_unfold_body",
         "last_cut_tools",
@@ -933,6 +934,8 @@ _SHARED_IMMUTABLE_FIELDS = frozenset(
         "last_cut_names",
         "last_cut_body_id",
         "tool_scope_ids",
+        "active_body_lost",
+        "failure_may_not_repeat",
     }
 )
 #: Scratch ``_dispatch_one`` replaces before each feature, so a fork may share it.

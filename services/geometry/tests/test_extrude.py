@@ -262,13 +262,13 @@ def test_evaluate_response_with_body_is_byte_deterministic() -> None:
     assert first.content == second.content
 
 
-# --- Broken profile: the strict-prefix rule end-to-end (§4.3, §6 failure flavour) ----
+# --- Broken profile: what fails and what still builds (§4.3, §6 failure flavour) ----
 
 
-def test_broken_profile_strict_prefix_at_api_level() -> None:
+def test_broken_profile_fails_alone_at_api_level() -> None:
     """Unclosed profile → the sketch itself is ok, the extrude errors with
-    ``profile_not_closed`` pinned to the sketch as upstream, everything
-    downstream is skipped, and last-good semantics hold: the artifact fields
+    ``profile_not_closed`` pinned to the sketch as upstream, a
+    sketch after it is still solved (RESEARCH §38), and the artifact fields
     honestly reflect that no body exists (§6 failure flavour, verbatim)."""
     result = _post(
         _request(
@@ -283,14 +283,14 @@ def test_broken_profile_strict_prefix_at_api_level() -> None:
     assert [(r.feature_id, r.status) for r in result.features] == [
         (SKETCH_ID, "ok"),
         (EXTRUDE_ID, "error"),
-        (TAIL_ID, "skipped"),
+        (TAIL_ID, "ok"),
     ]
     error = result.features[1].error
     assert error is not None
     assert error.code == "profile_not_closed"
     assert error.upstream_feature_id == SKETCH_ID
-    assert result.features[2].error is None  # skipped carries no error
-    assert result.last_good_feature_id == SKETCH_ID
+    assert result.features[2].error is None
+    assert result.last_good_feature_id == TAIL_ID
     assert result.mesh_glb_id is None
     assert result.properties is None
 

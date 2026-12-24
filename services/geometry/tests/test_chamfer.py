@@ -246,7 +246,8 @@ def test_all_edges_bevels_every_edge() -> None:
 
 def test_chamfer_with_no_prior_body_is_no_target_body() -> None:
     """Chamfer needs a body-affecting feature before it (single body chain,
-    §7.6): a sketch-only prefix → ``no_target_body``, downstream skipped."""
+    §7.6): a sketch-only prefix → ``no_target_body``, the sketch after it still
+    solved."""
     result = _post(
         _request(
             [
@@ -257,7 +258,8 @@ def test_chamfer_with_no_prior_body_is_no_target_body() -> None:
         )
     )
 
-    assert [r.status for r in result.features] == ["ok", "error", "skipped"]
+    # The last sketch does not need the failed feature, so it is solved (§38).
+    assert [r.status for r in result.features] == ["ok", "error", "ok"]
     error = result.features[1].error
     assert error is not None
     assert error.code == "no_target_body"
