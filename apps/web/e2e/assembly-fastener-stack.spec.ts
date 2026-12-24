@@ -10,9 +10,10 @@ import {
   pickRim,
   plate,
   previewed,
+  resize,
   stackParts,
 } from "./fastenerFlow";
-import { expect, test, type Page } from "./fixtures";
+import { expect, test } from "./fixtures";
 import { installSceneProbe } from "./invariants";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 
@@ -153,8 +154,8 @@ test("bolts two plates together at every hole in one command", async ({
     -12,
     `${SHOTS}/bolted-joint-section.png`,
   );
-  await thicken(page, token, cover, 9);
-  await thicken(page, token, base, 13, "reverse");
+  await resize(page, token, cover, "extrude", { distance_mm: 9 });
+  await resize(page, token, base, "extrude", { distance_mm: 13 });
   expect(await heights(page, token, assemblyId)).toEqual({
     "Base plate <1>": [0],
     "Cover plate <1>": [0],
@@ -164,40 +165,6 @@ test("bolts two plates together at every hole in one command", async ({
     "ISO 4032 M6 <1>": four(-14.6),
   });
 });
-
-/** Give a plate's one extrude another depth (and direction). */
-async function thicken(
-  page: Page,
-  token: string,
-  partId: string,
-  distance: number,
-  direction = "normal",
-) {
-  const tree = await get<{
-    tree_version: number;
-    features: { id: string; feature: { type: string; params: object } }[];
-  }>(page, token, `/api/v1/parts/${partId}/features`);
-  const extrude = tree.features.find((f) => f.feature.type === "extrude");
-  if (extrude === undefined) throw new Error("no extrude");
-  const response = await page.request.patch(
-    `/api/v1/parts/${partId}/features/${extrude.id}`,
-    {
-      headers: { Authorization: `Bearer ${token}` },
-      data: {
-        expected_tree_version: tree.tree_version,
-        feature: {
-          ...extrude.feature,
-          params: {
-            ...extrude.feature.params,
-            distance_mm: distance,
-            direction,
-          },
-        },
-      },
-    },
-  );
-  expect(response.ok(), await response.text()).toBe(true);
-}
 
 test("screws into a tapped block with a length from its thread", async ({
   page,

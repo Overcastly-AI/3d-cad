@@ -184,6 +184,55 @@ export async function get<T>(
   return (await response.json()) as T;
 }
 
+/** Change numbers of a part's first `type` feature. */
+export async function resize(
+  page: Page,
+  token: string,
+  partId: string,
+  type: string,
+  params: object,
+) {
+  const path = `/api/v1/parts/${partId}/features`;
+  const tree = await get<{
+    tree_version: number;
+    features: { id: string; feature: { type: string; params: object } }[];
+  }>(page, token, path);
+  const found = tree.features.find((f) => f.feature.type === type);
+  if (found === undefined) throw new Error(`no ${type}`);
+  const response = await page.request.patch(`${path}/${found.id}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      expected_tree_version: tree.tree_version,
+      feature: {
+        ...found.feature,
+        params: { ...found.feature.params, ...params },
+      },
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+/** A hole's rim on a plate, as a joint names it. */
+export const rim = (
+  instance: string,
+  [x = 0, y = 0]: number[],
+  z: number,
+  diameter = 6.6,
+) => {
+  const seam = { x: x + diameter / 2, y, z };
+  return {
+    instance_id: instance,
+    kind: "circle_centre",
+    signature: {
+      curve: "circle",
+      end_a: seam,
+      end_b: seam,
+      midpoint: { x: x - diameter / 2, y, z },
+      length_mm: Math.PI * diameter,
+    },
+  };
+};
+
 /** The solved height of every placed part, by the name of its component. */
 export async function heights(page: Page, token: string, assemblyId: string) {
   const request = await get<{ instances: { instance_id: string }[] }>(

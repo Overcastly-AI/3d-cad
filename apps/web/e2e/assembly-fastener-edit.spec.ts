@@ -6,6 +6,7 @@ import {
   plate,
   post,
   previewed,
+  rim,
   solved,
   stackParts,
 } from "./fastenerFlow";
@@ -29,21 +30,6 @@ const FOUR = [
   [68, 38],
 ];
 const MIDDLE = [40, 25];
-
-const rim = (instance: string, [x = 0, y = 0]: number[], z: number) => {
-  const seam = { x: x + 3.3, y, z };
-  return {
-    instance_id: instance,
-    kind: "circle_centre",
-    signature: {
-      curve: "circle",
-      end_a: seam,
-      end_b: seam,
-      midpoint: { x: x - 3.3, y, z },
-      length_mm: 2 * Math.PI * 3.3,
-    },
-  };
-};
 
 test("changes placed stacks in place, one or all like it", async ({ page }) => {
   test.setTimeout(480_000);
