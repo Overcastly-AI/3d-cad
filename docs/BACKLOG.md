@@ -379,8 +379,6 @@ One line each. The founder triages weekly; most are closed without work.
 - JOINT-ROW-STALE-ORIGIN: a joint row's origin readout (`useJointDrive`) comes from the stored pick, so an edit that moves the origin leaves it behind; the solve is right.
 - JOINT-THREAD-FLIP-HINT: the joint preview says "B passes through A" for a thread in its tap drill (see ASM-FASTENER-CLASH).
 - UNDO-REDO-E2E-60S: `assembly-undo-redo.spec.ts` runs out its default 60 s on a loaded box (load 11), with or without this change.
-- APPEARANCE-RESTORE-UNDO: undoing a version restore brings back the old tree but keeps the restored colours (appearances are outside the history ring), and entries for bodies the old tree lacks stay listed (`versions.py:330`).
-- APPEARANCE-PRE-COLOUR-VERSION: restoring a version saved before appearances existed resets every body to grey; say so in the restore confirm.
 - FLAT-DXF-E2E: no e2e spec clicks Flat DXF (`export-flat-dxf`, now in Sheet metal ▾).
 - FILLET-LOOP-RULE: a double-clicked loop is stored as its picked edges; it should be stored as a loop rule, as Fusion does, so a loop that gains an edge upstream is re-taken (next wave).
 - FILLET-RULE-PLANE-GAP: a picked face stands for every coplanar face on the body, even across a gap, which is more than Fusion takes.
@@ -988,12 +986,11 @@ One line each. The founder triages weekly; most are closed without work.
 - PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a cancelled pen press can still open Select Other.
 - SKETCH-BOX-POINTS: a sketch box takes curves only; a standalone point inside it is skipped.
 - PICK-TOUCH-HYBRID: a faded pick mark lets a tap through only where the primary input has no hover; on a touch laptop a tap can still land on an unseen mark.
-- APPEARANCE-PER-FACE (benchmark 2026-12): appearances are per body only; per-face colour (Fusion's face override) needs a face-name-keyed list on the wire and a face colour in the STEP writer.
+- APPEARANCE-FACE-COPIES: a body copied by a mirror or a pattern starts uncoloured; Fusion's copies take the seed's face colours.
+- APPEARANCE-FACE-KEYBOARD: the Appearance panel's face pick gives flat faces a keyboard mark; curved faces take the pointer only.
+- APPEARANCE-NESTED-TWIN: an opposite-hand twin placed by a mirror INSIDE a sub-assembly draws grey (its row names no part); exports colour it.
 - APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.
-- APPEARANCE-ASSEMBLY-MIXED: an assembly instance takes a part's appearance only when its coloured bodies share one colour; mixed-colour multi-body parts and parts inside nested sub-assemblies draw grey, and assembly STEP export carries no colours.
-- APPEARANCE-UNDO: an appearance edit is outside the part history ring, so undo/redo neither reverts a colour nor restores one after undoing a version restore.
 - APPEARANCE-ORPHANS: an appearance whose body's creating feature is deleted stays stored (harmless, never drawn); nothing prunes it.
-- APPEARANCE-MULTIBODY-GREY: in the part viewport a multi-body part whose GLB cannot be partitioned per body draws every body grey rather than guess.
 - E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.
 - FACE-SEAT-FRAMES: face marks (`useSurfaceMarkBurial.ts`) still place their seats inside rendered frames, asking for one per slice; edge marks do it between frames.
 - SEAT-OFFER-SWAP: when the offered edges change to a different set of the same count, edge marks keep the old set's seats until the next pass, which now waits for a moving camera to stop (`useEdgeMarkAnchors.ts:819`); return `fallback` until the current set is published.
