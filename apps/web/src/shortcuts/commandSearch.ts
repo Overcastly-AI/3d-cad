@@ -30,18 +30,21 @@ export function commandScore(entry: CommandEntry, query: string): number {
   if (q === "") return 1;
   const label = entry.label.toLowerCase();
   if (label === q) return 100;
+  const names = (entry.keywords ?? []).map((k) => k.toLowerCase());
+  // Another tool's exact name for it ("boss") beats a label that only starts
+  // the same way ("cut" is Extrude's cut before it is "Cut list").
+  if (names.includes(q)) return 90;
   if (label.startsWith(q)) return 80;
-  const words = [
-    ...label.split(/[^a-z0-9]+/),
-    ...(entry.keywords ?? []).map((k) => k.toLowerCase()),
-  ].filter((w) => w !== "");
+  // Every word of a multi-word name counts, so "wizard hole" still finds it.
+  const words = [label, ...names]
+    .flatMap((name) => name.split(/[^a-z0-9]+/))
+    .filter((w) => w !== "");
   const tokens = q.split(/\s+/);
-  if (tokens.every((t) => words.some((w) => w.startsWith(t)))) return 60;
-  if (label.includes(q)) return 40;
-  if ((entry.keywords ?? []).some((k) => k.toLowerCase().includes(q))) {
-    return 20;
+  if (tokens.every((t) => words.some((w) => w.startsWith(t)))) {
+    // A whole name that starts with the query beats words picked from several.
+    return names.some((name) => name.startsWith(q)) ? 60 : 50;
   }
-  return 0;
+  return label.includes(q) || names.some((name) => name.includes(q)) ? 20 : 0;
 }
 
 /**

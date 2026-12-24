@@ -2,10 +2,6 @@ import { ContextMenu } from "@loft/design";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { useMeasureStore } from "../measure/store";
-import { CommandSearchHost } from "../components/CommandSearch";
-import { partCommands } from "./part/partCommands";
-import { useShortcutSheetStore } from "../shortcuts/sheetStore";
-import { useViewCommandStore } from "../viewport/viewCommands";
 import { MeasureReadout } from "../components/MeasureReadout";
 import { AuthoringViewCube } from "../components/AuthoringViewCube";
 import { type FeatureResponse } from "../api/parts";
@@ -314,14 +310,8 @@ export function PartPage() {
     part,
     datumById,
   });
-  const {
-    hasOpenSketch,
-    features,
-    sketchProfiles,
-    closedProfiles,
-    bodies,
-    specFromPlaneRef,
-  } = featureCatalog;
+  const { features, sketchProfiles, closedProfiles, bodies, specFromPlaneRef } =
+    featureCatalog;
   const editorSeat = useEditorSeat({ setEditorState, features });
   const editorFormulas = useEditorFormulas({
     partId,
@@ -524,7 +514,6 @@ export function PartPage() {
     openCreateDraft,
     openCreateHole,
     openCreateMirror,
-    openCreateRib,
     openScopedVerb,
   } = featureOpeners;
   const flatPatternExport = useFlatPatternExport({
@@ -947,75 +936,22 @@ export function PartPage() {
     createOpeners,
   });
 
-  // COMMAND SEARCH (benchmark 2026-12, item 14): the same openers and the
-  // same gates as the accelerators above, and locked the same way while a
-  // command is open or a sketch is being drawn.
-  const searchCommands = useMemo(
-    () =>
-      mode !== "off" || editor !== null
-        ? null
-        : partCommands({
-            hasBody: hasVerbBody,
-            hasSolvedSketch,
-            canSweep,
-            canLoft,
-            bodyCount: bodies.length,
-            rib: { ready: hasVerbBody && hasOpenSketch, run: openCreateRib },
-            openers: {
-              sketch: startSketch,
-              extrude: openCreateExtrude,
-              revolve: openCreateRevolve,
-              sweep: openCreateSweep,
-              loft: openCreateLoft,
-              fillet: openCreateFillet,
-              chamfer: openCreateChamfer,
-              pattern: openCreatePattern,
-              shell: openCreateShell,
-              draft: openCreateDraft,
-              hole: openCreateHole,
-              mirror: openCreateMirror,
-              combine: openCreateCombine,
-            },
-            measure: toggleMeasure,
-            section: sectionView.toggle,
-            appearance: appearancePanel.toggle,
-            parameters: partParameters.togglePanel,
-            saveVersion: partVersions.openSave,
-            view: (kind) => useViewCommandStore.getState().request(kind),
-            toggleProjection: () =>
-              useViewCommandStore.getState().toggleProjection(),
-            shortcutSheet: () => useShortcutSheetStore.getState().setOpen(true),
-          }),
-    [
-      mode,
-      editor,
-      hasVerbBody,
-      hasSolvedSketch,
-      canSweep,
-      canLoft,
-      bodies.length,
-      hasOpenSketch,
-      openCreateRib,
-      startSketch,
-      openCreateExtrude,
-      openCreateRevolve,
-      openCreateSweep,
-      openCreateLoft,
-      openCreateFillet,
-      openCreateChamfer,
-      openCreatePattern,
-      openCreateShell,
-      openCreateDraft,
-      openCreateHole,
-      openCreateMirror,
-      openCreateCombine,
-      toggleMeasure,
-      sectionView.toggle,
-      appearancePanel.toggle,
-      partParameters.togglePanel,
-      partVersions.openSave,
-    ],
-  );
+  // The `/` search runs what the band runs, plus the tree's own verbs; it is
+  // locked, like the accelerators above, while a command is open.
+  const commandSearch =
+    editor !== null
+      ? undefined
+      : {
+          selected: features.find((f) => f.id === selectedFeatureId) ?? null,
+          editFeature: selectFeature,
+          renameFeature: (feature: FeatureResponse) =>
+            setRenamingId(feature.id),
+          suppressFeature: toggleSuppress,
+          deleteFeature: deleteFeatureFromKey,
+          saveVersion: partVersions.openSave,
+          plugins: pluginCatalog,
+          openPlugin: pluginFeature.openCreatePlugin,
+        };
 
   // Undo/redo keyboard grammar: Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y — model idle
   // only. Sketch mode owns its own buffer (sketch-internal undo is a later,
@@ -1150,6 +1086,7 @@ export function PartPage() {
             pluginCatalog={pluginCatalog}
             openCreatePlugin={pluginFeature.openCreatePlugin}
             partDrawing={partDrawing}
+            search={commandSearch}
           />
         </TopToolbar>
         {/* Full-bleed scene: the canvas owns the frame; the tree + inspector
@@ -1211,7 +1148,6 @@ export function PartPage() {
                     (FLOW-B1). It proposes; the click, the letter or Enter
                     disposes — and at most one note is ever on screen, with the
                     pointer-addressed one winning. */}
-                  <CommandSearchHost commands={searchCommands} />
                   <ProposalNote
                     enabled={proposalContext}
                     face={proposedFace}
