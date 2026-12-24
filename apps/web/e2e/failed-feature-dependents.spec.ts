@@ -3,7 +3,7 @@ import { expect, test, type Page } from "./fixtures";
 import { createFeature, rectangleSketch } from "./partSeed";
 import {
   createPartViaApi,
-  expectRenderedModel,
+  distinctCanvasColors,
   SCREENSHOT_DIR,
   seedSession,
   withStableSessionEmail,
@@ -23,6 +23,16 @@ import {
 const SHOTS = `${SCREENSHOT_DIR}/failed-feature-dependents`;
 
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+// Several evaluations and a drawing: 60 s is no headroom on a loaded machine.
+test.setTimeout(240_000);
+
+/** The body is on the canvas. Not `expectRenderedModel`: that one waits for "Up
+ * to date", which a part with a failed feature must never say. */
+async function expectDrawn(page: Page): Promise<void> {
+  await expect
+    .poll(() => distinctCanvasColors(page), { timeout: 60_000 })
+    .toBeGreaterThan(20);
+}
 
 async function seedPlate(page: Page, token: string): Promise<string> {
   const part = await createPartViaApi(page, token, "Bracket");
@@ -125,7 +135,7 @@ test("the tree marks what failed, what waits for it, and builds the rest", async
   const body = (await response.json()) as { properties: { volume: number } };
   expect(body.properties.volume).toBeCloseTo(46_000, 6);
 
-  await expectRenderedModel(page);
+  await expectDrawn(page);
   await page.mouse.move(1000, 860);
   await withStableSessionEmail(page, () =>
     page.screenshot({ path: `${SHOTS}/part-tree-1440.png` }),
@@ -166,7 +176,7 @@ test("an assembly and its drawing say the part is not complete", async ({
   await expect(
     page.getByText("Partial · Bracket not complete").first(),
   ).toBeVisible();
-  await expectRenderedModel(page);
+  await expectDrawn(page);
   await withStableSessionEmail(page, () =>
     page.screenshot({ path: `${SHOTS}/assembly-1440.png` }),
   );
