@@ -447,6 +447,16 @@ DELETE_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID: Final = Operation(
     required_query=("expected_version",),
 )
 
+PATCH_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID: Final = Operation(
+    operation_id="update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch",
+    method="PATCH",
+    path="/api/v1/drawings/{drawing_id}/dimensions/{dimension_id}",
+    request_model="DimensionUpdate",
+    response_model="DimensionMutationResponse",
+    path_params=("drawing_id", "dimension_id",),
+    required_query=(),
+)
+
 POST_DRAWINGS_DRAWING_ID_DUPLICATE: Final = Operation(
     operation_id="duplicate_drawing_api_v1_drawings__drawing_id__duplicate_post",
     method="POST",
@@ -1305,6 +1315,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "delete_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__delete": DELETE_DRAWINGS_DRAWING_ID_ANNOTATIONS_ANNOTATION_ID,
         "get_drawing_bom_api_v1_drawings__drawing_id__bom_get": GET_DRAWINGS_DRAWING_ID_BOM,
         "delete_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__delete": DELETE_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID,
+        "update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch": PATCH_DRAWINGS_DRAWING_ID_DIMENSIONS_DIMENSION_ID,
         "duplicate_drawing_api_v1_drawings__drawing_id__duplicate_post": POST_DRAWINGS_DRAWING_ID_DUPLICATE,
         "export_drawing_api_v1_drawings__drawing_id__export_post": POST_DRAWINGS_DRAWING_ID_EXPORT,
         "get_drawing_materials_csv_api_v1_drawings__drawing_id__materials_csv_get": GET_DRAWINGS_DRAWING_ID_MATERIALS_CSV,

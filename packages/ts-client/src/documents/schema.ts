@@ -602,7 +602,15 @@ export interface paths {
         delete: operations["delete_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Dimension
+         * @description Replace a dimension's definition: its tolerance, places, text or placement.
+         *
+         *     The whole definition is replaced, so sending back the one it replaced undoes the
+         *     edit. A dimension keeps its type; to measure something else, delete it and add
+         *     another.
+         */
+        patch: operations["update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch"];
         trace?: never;
     };
     "/api/v1/drawings/{drawing_id}/duplicate": {
@@ -1997,6 +2005,21 @@ export interface components {
              */
             precision?: number | "auto" | null;
             /**
+             * Prefix
+             * @description Text before the value ('2X')
+             */
+            prefix?: string | null;
+            /**
+             * Suffix
+             * @description Text after the value ('TYP')
+             */
+            suffix?: string | null;
+            /**
+             * Tolerance
+             * @description The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.
+             */
+            tolerance?: (components["schemas"]["SymmetricTolerance"] | components["schemas"]["DeviationTolerance"] | components["schemas"]["LimitsTolerance"] | components["schemas"]["BasicTolerance"] | components["schemas"]["ReferenceTolerance"] | components["schemas"]["FitTolerance"]) | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -2330,6 +2353,17 @@ export interface components {
              * @enum {string}
              */
             kind: "axis_parallel";
+        };
+        /**
+         * BasicTolerance
+         * @description A basic (theoretically exact) dimension: the value in a box.
+         */
+        BasicTolerance: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "basic";
         };
         /**
          * BetweenEdgesSelector
@@ -3649,6 +3683,72 @@ export interface components {
             sketch: components["schemas"]["FeatureRef"];
         };
         /**
+         * DecimalPlaceRow
+         * @description ``.XX ±.01``: the tolerance of sizes printed with ``places`` decimals.
+         */
+        DecimalPlaceRow: {
+            /**
+             * Places
+             * @description Decimal places printed
+             */
+            places: number;
+            /** Plus Minus */
+            plus_minus: number;
+        };
+        /**
+         * DecimalPlaceTolerance
+         * @description Tolerances by decimal places, as inch drawings state them (ASME Y14.5).
+         */
+        DecimalPlaceTolerance: {
+            /**
+             * Angle Deg
+             * @description ± on angles (degrees), or none stated
+             */
+            angle_deg?: number | null;
+            /** Rows */
+            rows: components["schemas"]["DecimalPlaceRow"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "decimal_places";
+            /**
+             * Unit
+             * @description Unit of the ± values
+             * @default in
+             * @enum {string}
+             */
+            unit: "mm" | "in";
+        };
+        /**
+         * DeviationTolerance
+         * @description ``40 +0.1/-0.05``: two signed deviations.
+         */
+        DeviationTolerance: {
+            /**
+             * Lower
+             * @description Lower deviation from the size (signed)
+             */
+            lower: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "deviation";
+            /**
+             * Unit
+             * @description The unit the numbers were typed in ('deg' on an angle)
+             * @default mm
+             * @enum {string}
+             */
+            unit: "mm" | "in" | "deg";
+            /**
+             * Upper
+             * @description Upper deviation from the size (signed)
+             */
+            upper: number;
+        };
+        /**
          * DiameterConstraint
          * @description Dimension: the DIAMETER of a circle or arc (mm).
          *
@@ -3715,6 +3815,21 @@ export interface components {
              * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
             precision?: number | "auto" | null;
+            /**
+             * Prefix
+             * @description Text before the value ('2X')
+             */
+            prefix?: string | null;
+            /**
+             * Suffix
+             * @description Text after the value ('TYP')
+             */
+            suffix?: string | null;
+            /**
+             * Tolerance
+             * @description The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.
+             */
+            tolerance?: (components["schemas"]["SymmetricTolerance"] | components["schemas"]["DeviationTolerance"] | components["schemas"]["LimitsTolerance"] | components["schemas"]["BasicTolerance"] | components["schemas"]["ReferenceTolerance"] | components["schemas"]["FitTolerance"]) | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -3848,6 +3963,23 @@ export interface components {
              * Format: uuid
              */
             view_id: string;
+        };
+        /**
+         * DimensionUpdate
+         * @description Replace a dimension's definition: the whole of it, so that sending back the
+         *     one it replaced undoes the edit. Its type and view stay as they are.
+         */
+        DimensionUpdate: {
+            /**
+             * Dimension
+             * @description The dimension (discriminated on `type`)
+             */
+            dimension: components["schemas"]["LinearDimensionParams"] | components["schemas"]["DiameterDimensionParams"] | components["schemas"]["RadiusDimensionParams"] | components["schemas"]["AngularDimensionParams"] | components["schemas"]["HoleCalloutDimensionParams"];
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard (design §2.1)
+             */
+            expected_version: number;
         };
         /**
          * DistanceConstraint
@@ -5692,6 +5824,30 @@ export interface components {
             radius_mm: number;
         };
         /**
+         * FitTolerance
+         * @description ``Ø10 H7``: an ISO 286 class, alone or with its deviations or limits.
+         */
+        FitTolerance: {
+            /**
+             * Fit
+             * @description Tolerance class: capital for a hole ('H7')
+             * @enum {string}
+             */
+            fit: "D9" | "D10" | "E8" | "E9" | "F7" | "F8" | "G6" | "G7" | "H6" | "H7" | "H8" | "H9" | "H10" | "H11" | "JS6" | "K6" | "K7" | "M7" | "N7" | "N9" | "P7" | "P9" | "R7" | "S7" | "c11" | "d9" | "d10" | "e8" | "f6" | "f7" | "g5" | "g6" | "h5" | "h6" | "h7" | "h8" | "h9" | "h10" | "h11" | "js6" | "k5" | "k6" | "m5" | "m6" | "n6" | "p6" | "r6" | "s6" | "u6";
+            /**
+             * Show
+             * @description Print the class alone ('Ø10 H7'), with its deviations ('Ø10 H7 (+0.015/0)') or with its limits ('Ø10 H7 (10.015/10)')
+             * @default class
+             * @enum {string}
+             */
+            show: "class" | "deviations" | "limits";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "fit";
+        };
+        /**
          * FixedConstraint
          * @description Anchor a named point at its current (input) coordinates.
          *
@@ -6003,6 +6159,21 @@ export interface components {
              * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
             precision?: number | "auto" | null;
+            /**
+             * Prefix
+             * @description Text before the value ('2X')
+             */
+            prefix?: string | null;
+            /**
+             * Suffix
+             * @description Text after the value ('TYP')
+             */
+            suffix?: string | null;
+            /**
+             * Tolerance
+             * @description The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.
+             */
+            tolerance?: (components["schemas"]["SymmetricTolerance"] | components["schemas"]["DeviationTolerance"] | components["schemas"]["LimitsTolerance"] | components["schemas"]["BasicTolerance"] | components["schemas"]["ReferenceTolerance"] | components["schemas"]["FitTolerance"]) | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -6819,6 +6990,28 @@ export interface components {
             placement?: components["schemas"]["Placement"] | null;
         };
         /**
+         * Iso2768Tolerance
+         * @description ``ISO 2768-mK``: the general tolerance classes of ISO 2768-1 and -2.
+         */
+        Iso2768Tolerance: {
+            /**
+             * Geometric
+             * @description ISO 2768-2 geometrical class, or none
+             */
+            geometric?: ("H" | "K" | "L") | null;
+            /**
+             * Linear
+             * @description ISO 2768-1 class: fine, medium, coarse, very coarse
+             * @enum {string}
+             */
+            linear: "f" | "m" | "c" | "v";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "iso2768";
+        };
+        /**
          * IsoMetricThread
          * @description An ISO 261 metric thread callout on a hole (``standard: "iso_metric"``).
          *
@@ -7047,6 +7240,36 @@ export interface components {
             unit: "mm";
         };
         /**
+         * LimitsTolerance
+         * @description ``40.1/39.95``: the largest and smallest size, from two signed deviations.
+         *
+         *     The deviations are stored, not the sizes, so the limits follow the model.
+         */
+        LimitsTolerance: {
+            /**
+             * Lower
+             * @description Lower deviation from the size (signed)
+             */
+            lower: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "limits";
+            /**
+             * Unit
+             * @description The unit the numbers were typed in ('deg' on an angle)
+             * @default mm
+             * @enum {string}
+             */
+            unit: "mm" | "in" | "deg";
+            /**
+             * Upper
+             * @description Upper deviation from the size (signed)
+             */
+            upper: number;
+        };
+        /**
          * LinearComponentPattern
          * @description ``count`` copies, ``spacing_mm`` apart along ``direction``.
          */
@@ -7111,6 +7334,21 @@ export interface components {
              * @description Decimal places to stamp (0-4), or 'auto' for the drafting default (ISO 129-1): up to 2 places with trailing zeros dropped ('100', '6.6'); new dimensions get 'auto'. An explicit value stamps exactly that many places ('100.00'). Null is a dimension stored before precision existed: 3 places for a length, 1 for an angle, as it always printed.
              */
             precision?: number | "auto" | null;
+            /**
+             * Prefix
+             * @description Text before the value ('2X')
+             */
+            prefix?: string | null;
+            /**
+             * Suffix
+             * @description Text after the value ('TYP')
+             */
+            suffix?: string | null;
+            /**
+             * Tolerance
+             * @description The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.
+             */
+            tolerance?: (components["schemas"]["SymmetricTolerance"] | components["schemas"]["DeviationTolerance"] | components["schemas"]["LimitsTolerance"] | components["schemas"]["BasicTolerance"] | components["schemas"]["ReferenceTolerance"] | components["schemas"]["FitTolerance"]) | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -9835,6 +10073,21 @@ export interface components {
              */
             precision?: number | "auto" | null;
             /**
+             * Prefix
+             * @description Text before the value ('2X')
+             */
+            prefix?: string | null;
+            /**
+             * Suffix
+             * @description Text after the value ('TYP')
+             */
+            suffix?: string | null;
+            /**
+             * Tolerance
+             * @description The tolerance the user set on this dimension; null = none, so the sheet's general tolerance (when it states one) applies.
+             */
+            tolerance?: (components["schemas"]["SymmetricTolerance"] | components["schemas"]["DeviationTolerance"] | components["schemas"]["LimitsTolerance"] | components["schemas"]["BasicTolerance"] | components["schemas"]["ReferenceTolerance"] | components["schemas"]["FitTolerance"]) | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -10075,6 +10328,46 @@ export interface components {
             result: "reverted" | "nothing_to_revert" | "refused";
             /** Tree Version */
             tree_version: number;
+        };
+        /**
+         * ReferenceTolerance
+         * @description A reference dimension: the value in brackets, for information only.
+         */
+        ReferenceTolerance: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "reference";
+        };
+        /**
+         * Revision
+         * @description One row of the revision table, in the user's words.
+         */
+        Revision: {
+            /**
+             * By
+             * @description Who approved it
+             * @default
+             */
+            by: string;
+            /**
+             * Date
+             * @description Free-text date
+             * @default
+             */
+            date: string;
+            /**
+             * Description
+             * @description What changed
+             * @default
+             */
+            description: string;
+            /**
+             * Revision
+             * @description Revision ('A', '02')
+             */
+            revision: string;
         };
         /**
          * RevolveFeature
@@ -10580,10 +10873,20 @@ export interface components {
          */
         SheetCreate: {
             /**
+             * Dimension Unit
+             * @description The unit dimensions print in; null = millimetres
+             */
+            dimension_unit?: ("mm" | "in") | null;
+            /**
              * Expected Version
              * @description Optimistic-concurrency guard (design §2.1)
              */
             expected_version: number;
+            /**
+             * General Tolerance
+             * @description The tolerance of every dimension that carries none, printed in the title block; null = the sheet states none
+             */
+            general_tolerance?: (components["schemas"]["Iso2768Tolerance"] | components["schemas"]["DecimalPlaceTolerance"] | components["schemas"]["TextTolerance"]) | null;
             /**
              * Name
              * @description Sheet name ("Sheet 1")
@@ -10603,6 +10906,11 @@ export interface components {
              * @enum {string}
              */
             projection: "third_angle" | "first_angle";
+            /**
+             * Revisions
+             * @description Revision table rows, oldest first; empty = no table
+             */
+            revisions?: components["schemas"]["Revision"][];
             /**
              * Size
              * @description Sheet size (ISO / ANSI)
@@ -11061,10 +11369,20 @@ export interface components {
              */
             created_at: string;
             /**
+             * Dimension Unit
+             * @description The unit dimensions print in; null = millimetres
+             */
+            dimension_unit?: ("mm" | "in") | null;
+            /**
              * Drawing Id
              * Format: uuid
              */
             drawing_id: string;
+            /**
+             * General Tolerance
+             * @description The tolerance of every dimension that carries none, printed in the title block; null = the sheet states none
+             */
+            general_tolerance?: (components["schemas"]["Iso2768Tolerance"] | components["schemas"]["DecimalPlaceTolerance"] | components["schemas"]["TextTolerance"]) | null;
             /**
              * Id
              * Format: uuid
@@ -11093,6 +11411,11 @@ export interface components {
              * @enum {string}
              */
             projection: "third_angle" | "first_angle";
+            /**
+             * Revisions
+             * @description Revision table rows, oldest first; empty = no table
+             */
+            revisions?: components["schemas"]["Revision"][];
             /**
              * Size
              * @enum {string}
@@ -11132,10 +11455,20 @@ export interface components {
          */
         SheetUpdate: {
             /**
+             * Dimension Unit
+             * @description The unit dimensions print in; omitted leaves it
+             */
+            dimension_unit?: ("mm" | "in") | null;
+            /**
              * Expected Version
              * @description Optimistic-concurrency guard (design §2.1)
              */
             expected_version: number;
+            /**
+             * General Tolerance
+             * @description Replacement general tolerance; an explicit null removes it, omitted leaves it
+             */
+            general_tolerance?: (components["schemas"]["Iso2768Tolerance"] | components["schemas"]["DecimalPlaceTolerance"] | components["schemas"]["TextTolerance"]) | null;
             /** Name */
             name?: string | null;
             /** Orientation */
@@ -11147,6 +11480,11 @@ export interface components {
             parts_list_structure?: ("top_level" | "indented" | "parts_only") | null;
             /** Projection */
             projection?: ("third_angle" | "first_angle") | null;
+            /**
+             * Revisions
+             * @description Replacement revision rows, all of them (empty removes the table; omitted leaves it)
+             */
+            revisions?: components["schemas"]["Revision"][] | null;
             /** Size */
             size?: ("A4" | "A3" | "A2" | "A1" | "A0" | "ANSI_A" | "ANSI_B" | "ANSI_C" | "ANSI_D") | null;
             /** @description Replacement title block (None leaves it unchanged; clear via an empty TitleBlock) */
@@ -12207,6 +12545,29 @@ export interface components {
             line: string;
         };
         /**
+         * SymmetricTolerance
+         * @description ``40 ±0.1``: the same deviation either way.
+         */
+        SymmetricTolerance: {
+            /**
+             * Plus Minus
+             * @description The ± value
+             */
+            plus_minus: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "symmetric";
+            /**
+             * Unit
+             * @description The unit the numbers were typed in ('deg' on an angle)
+             * @default mm
+             * @enum {string}
+             */
+            unit: "mm" | "in" | "deg";
+        };
+        /**
          * TangentConstraint
          * @description Two curves touch with a common tangent at the contact point.
          *
@@ -12252,29 +12613,79 @@ export interface components {
             kind: "tangent";
         };
         /**
+         * TextTolerance
+         * @description Any other general tolerance, in the user's own words.
+         */
+        TextTolerance: {
+            /** Text */
+            text: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "text";
+        };
+        /**
          * TitleBlock
-         * @description Free-text title-block fields (design §9 open-q 6 — v1 holds free text).
+         * @description The title-block fields, every one optional and in the user's words.
          *
-         *     Every field is optional; a structured/field-mapped title block auto-filled
-         *     from the referenced part is a fast-follow. The composed artifact stamps these
-         *     geometry-side (design §4.2).
+         *     ``title``, ``author``, ``date`` and ``notes`` came first; a sheet with only
+         *     those prints the short title block it always printed. ``format`` "full", or any
+         *     field below it, prints the full one. There a null ``material``, ``mass`` or
+         *     ``revision`` is read from the part and the last revision row; text overrides it.
          */
         TitleBlock: {
+            /** Approved By */
+            approved_by?: string | null;
+            /** Approved Date */
+            approved_date?: string | null;
             /**
              * Author
              * @description Author / drafter
              */
             author?: string | null;
+            /** Checked By */
+            checked_by?: string | null;
+            /** Checked Date */
+            checked_date?: string | null;
+            /** Company */
+            company?: string | null;
             /**
              * Date
              * @description Free-text date
              */
             date?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Finish */
+            finish?: string | null;
+            /**
+             * Format
+             * @description 'full' prints the full title block
+             */
+            format?: "full" | null;
+            /**
+             * Mass
+             * @description Null = the part's measured mass
+             */
+            mass?: string | null;
+            /**
+             * Material
+             * @description Null = the part's own material
+             */
+            material?: string | null;
             /**
              * Notes
              * @description Free-text notes
              */
             notes?: string | null;
+            /** Part Number */
+            part_number?: string | null;
+            /**
+             * Revision
+             * @description Null = the last revision row's
+             */
+            revision?: string | null;
             /**
              * Title
              * @description Drawing title
@@ -13749,6 +14160,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawingTreeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_dimension_api_v1_drawings__drawing_id__dimensions__dimension_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Authenticated user id, forwarded by the gateway (documents is internal and trusts this header). */
+                "X-Loft-User"?: string | null;
+            };
+            path: {
+                drawing_id: string;
+                dimension_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DimensionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DimensionMutationResponse"];
                 };
             };
             /** @description Validation Error */
