@@ -93,6 +93,7 @@ export function PartCommandBand({
     | "openCreateRevolve"
     | "openCreateSweep"
     | "openCreatePipe"
+    | "openCreateRib"
     | "openCreateSketch3D"
     | "openCreateLoft"
     | "openCreateFillet"
@@ -115,6 +116,7 @@ export function PartCommandBand({
   featureCatalog: Pick<
     FeatureCatalog,
     | "isSheetMetal"
+    | "hasOpenSketch"
     | "canCornerRelief"
     | "bodies"
     | "nextStep"
@@ -167,6 +169,7 @@ export function PartCommandBand({
     openCreateRevolve,
     openCreateSweep,
     openCreatePipe,
+    openCreateRib,
     openCreateSketch3D,
     openCreateLoft,
     openCreateFillet,
@@ -184,8 +187,14 @@ export function PartCommandBand({
   const { hasSolvedSketch, hasSolvedSketch3D, canSweep, canLoft } =
     rebuildNotices;
   const { hasBody } = partBody;
-  const { isSheetMetal, canCornerRelief, bodies, nextStep, datumPlaneOptions } =
-    featureCatalog;
+  const {
+    hasOpenSketch,
+    isSheetMetal,
+    canCornerRelief,
+    bodies,
+    nextStep,
+    datumPlaneOptions,
+  } = featureCatalog;
   const { openFlatPattern, exportFlatDxf } = flatPatternExport;
   const { measureActive } = measureSession;
   const { activeCommand, partExport } = viewportState;
@@ -218,6 +227,8 @@ export function PartCommandBand({
           onNewSweep={openCreateSweep}
           canPipe={hasSolvedSketch || hasSolvedSketch3D || hasBody}
           onNewPipe={openCreatePipe}
+          canRib={hasBody && hasOpenSketch}
+          onNewRib={openCreateRib}
           onNewSketch3D={openCreateSketch3D}
           canLoft={canLoft}
           onNewLoft={openCreateLoft}

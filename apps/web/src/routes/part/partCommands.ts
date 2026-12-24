@@ -27,6 +27,8 @@ export interface PartCommandInput {
   canSweep: boolean;
   canLoft: boolean;
   bodyCount: number;
+  /** The Rib command (RIB-WEB), a menu verb with no letter of its own. */
+  rib?: { ready: boolean; run: () => void };
   openers: Partial<Record<PartVerbId, () => void>>;
   measure: () => void;
   /** Toggle the section view (benchmark 2026-12, item 11). */
@@ -100,6 +102,16 @@ export function partCommands(input: PartCommandInput): CommandEntry[] {
       keywords: KEYWORDS.combine,
       unavailable: input.bodyCount >= 2 ? null : "needs two bodies",
       run: combine,
+    });
+  }
+  if (input.rib !== undefined) {
+    verbs.push({
+      id: "rib",
+      label: "Rib",
+      group: "Model",
+      keywords: ["web", "gusset", "stiffener", "thin wall"],
+      unavailable: input.rib.ready ? null : "needs a body and an open sketch",
+      run: input.rib.run,
     });
   }
   const views: CommandEntry[] = Object.entries(VIEW_SHORTCUTS).map(

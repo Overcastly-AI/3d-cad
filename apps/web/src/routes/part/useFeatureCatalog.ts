@@ -11,6 +11,7 @@ import { useNextStepAfterBuild } from "../../components/useNextStep";
 import { profileOptions } from "../../features/extrude";
 import { type AxisOption, axisOptions } from "../../features/revolve";
 import { pathOptions, type ProfileOption } from "../../features/sweep";
+import { ribSketchOptions } from "../../features/rib";
 import { partBodies } from "../../features/bodies";
 import {
   canAuthorCornerRelief,
@@ -201,8 +202,14 @@ export function useFeatureCatalog({
     }
     return map;
   }, [sketchProfiles, features]);
+  // A rib grows from open lines (RIB-WEB); a closed profile is an extrude.
+  const hasOpenSketch = useMemo(
+    () => ribSketchOptions(features).some((option) => option.open),
+    [features],
+  );
   return {
     features,
+    hasOpenSketch,
     sketchProfiles,
     closedProfiles,
     nextStep,

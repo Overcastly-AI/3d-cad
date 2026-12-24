@@ -199,6 +199,7 @@
     "revolve-origin-axis.spec.ts": 9.4,
     "revolve-ui.spec.ts": 84.2,
     "rib-root-picking.spec.ts": 432,
+    "rib.spec.ts": 100.0,
     "roof-b2.spec.ts": 34.4,
     "roof-hip-b3.spec.ts": 44.2,
     "roof-member-renumber.spec.ts": 33.2,

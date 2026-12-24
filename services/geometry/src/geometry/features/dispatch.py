@@ -42,6 +42,7 @@ from geometry.features.pattern_mirror import (
     _evaluate_pattern,
 )
 from geometry.features.pipe import _evaluate_pipe
+from geometry.features.rib import _evaluate_rib
 from geometry.features.sheet_metal_features import (
     _evaluate_sheet_metal_base_flange,
     _evaluate_sheet_metal_corner_relief,
@@ -74,6 +75,7 @@ BODY_AFFECTING_TYPES: frozenset[str] = frozenset(
         "sweep",
         "pipe",
         "loft",
+        "rib",
         "fillet",
         "chamfer",
         "shell",
@@ -103,6 +105,7 @@ FEATURE_HANDLERS: dict[str, FeatureHandler] = {
     "sweep": _evaluate_sweep,
     "pipe": _evaluate_pipe,
     "loft": _evaluate_loft,
+    "rib": _evaluate_rib,
     "fillet": _evaluate_fillet,
     "chamfer": _evaluate_chamfer,
     "shell": _evaluate_shell,

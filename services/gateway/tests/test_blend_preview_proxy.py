@@ -23,6 +23,7 @@ from loft_wire.edge_preview import (
     BlendPreviewResult,
 )
 from loft_wire.parts import PRINCIPAL_HEADER
+from loft_wire.rib_preview import RibPreviewRequest, RibPreviewResult
 from py_kit.admission import ADMISSION_CONTROL
 from py_kit.app import create_app
 from py_kit.config import BaseServiceSettings
@@ -30,6 +31,8 @@ from py_kit.loopback import LoopbackServer
 from test_edge_preview_proxy import REQUEST as EDGES
 from test_edge_preview_proxy import register
 from test_overlay_proxy import TEST_JWT_SECRET, db_url, make_client
+from test_rib_preview_proxy import REQUEST as RIB_REQUEST
+from test_rib_preview_proxy import RESULT as RIB_RESULT
 
 __all__ = ["db_url"]
 
@@ -95,8 +98,9 @@ def test_unauthenticated_401_and_nothing_forwarded(db_url: str) -> None:
     assert seen == []
 
 
+@pytest.mark.parametrize("preview", ["blend", "rib"])
 def test_an_abandoned_preview_never_runs_in_geometry(
-    db_url: str, monkeypatch: pytest.MonkeyPatch
+    db_url: str, monkeypatch: pytest.MonkeyPatch, preview: str
 ) -> None:
     """Browser -> gateway -> geometry over real sockets: the browser of a QUEUED
     preview hangs up, the gateway drops its call, and geometry skips the job."""
@@ -110,6 +114,13 @@ def test_an_abandoned_preview_never_runs_in_geometry(
         started.set()
         assert release.wait(20)
         return RESULT
+
+    @geometry.post("/api/v1/rib-preview", dependencies=[ADMISSION_CONTROL])
+    def rib(request: RibPreviewRequest) -> RibPreviewResult:
+        ran.append(request.params.thickness_mm)
+        started.set()
+        assert release.wait(20)
+        return RIB_RESULT
 
     monkeypatch.setattr(proxy, "_GONE_POLL_S", 0.02)
     upstream = LoopbackServer(geometry)
@@ -134,8 +145,12 @@ def test_an_abandoned_preview_never_runs_in_geometry(
 
         def ask(size_mm: float) -> http.client.HTTPConnection:
             connection = http.client.HTTPConnection("127.0.0.1", front.port, timeout=20)
-            body = json.dumps({**REQUEST, "size_mm": size_mm})
-            connection.request("POST", PATH, body=body, headers=headers)
+            body: dict[str, Any] = {**REQUEST, "size_mm": size_mm}
+            if preview == "rib":
+                params = {**RIB_REQUEST["params"], "thickness_mm": size_mm}
+                body = {**RIB_REQUEST, "params": params}
+            path = f"/api/v1/geometry/{preview}-preview"
+            connection.request("POST", path, body=json.dumps(body), headers=headers)
             return connection
 
         def queued(count: int) -> None:

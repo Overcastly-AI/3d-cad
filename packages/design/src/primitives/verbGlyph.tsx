@@ -43,6 +43,7 @@ import {
   ParametersIcon,
   PatternIcon,
   RevolveIcon,
+  RibIcon,
   SectionIcon,
   ShellIcon,
   SketchIcon,
@@ -62,6 +63,8 @@ export const VERB_GLYPHS: Readonly<Record<string, ComponentType<IconProps>>> = {
   sweep: SweepIcon,
   // A pipe is a sweep of a round section (Fusion draws them alike).
   pipe: SweepIcon,
+  // A web is a rib normal to its sketch: one wire feature, one glyph.
+  rib: RibIcon,
   loft: LoftIcon,
   fillet: FilletIcon,
   chamfer: ChamferIcon,

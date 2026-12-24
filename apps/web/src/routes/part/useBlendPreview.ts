@@ -19,11 +19,6 @@ import {
   type BlendPreviewResult,
   fetchBlendPreview,
 } from "../../api/blendPreview";
-import {
-  busyBackoffMs,
-  GeometryBusyError,
-  PREVIEW_NO_ANSWER_TRIES,
-} from "../../api/geometryBusy";
 import { fetchEvaluationRequest } from "../../api/measure";
 import { fetchBodyMesh, MeshNotFoundError } from "../../api/mesh";
 import { useBlendPreviewStore } from "../../features/blendPreviewStore";
@@ -33,6 +28,7 @@ import {
 } from "../../features/edgePreviewStore";
 import { latestOnly } from "../../features/latestOnly";
 import { watchPointerHeld } from "../../features/pointerHeld";
+import { whenFree } from "../../features/whenFree";
 
 /** How long the value must rest before the server is asked. */
 export const PREVIEW_QUIET_MS = 200;
@@ -50,47 +46,6 @@ interface Draft extends EdgePreviewRequest {
 interface Built {
   answer: BlendPreviewResult;
   glb: ArrayBuffer | null;
-}
-
-/** Resolve after `ms`; reject at once when `signal` aborts. */
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const stop = () => {
-      clearTimeout(timer);
-      reject(new DOMException("Superseded.", "AbortError"));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", stop);
-      resolve();
-    }, ms);
-    if (signal.aborted) stop();
-    else signal.addEventListener("abort", stop, { once: true });
-  });
-}
-
-/**
- * `ask`, again and again while the server is too busy to answer: that says
- * nothing about the fillet, so the dialog says "busy" and the last good
- * preview stays. Ends with the draft it is for (`signal`), or when the server
- * keeps running out of time on it.
- */
-async function whenFree<T>(
-  ask: () => Promise<T>,
-  signal: AbortSignal,
-): Promise<T> {
-  let noAnswers = 0;
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await ask();
-    } catch (error) {
-      if (!(error instanceof GeometryBusyError) || signal.aborted) throw error;
-      if (error.noAnswer && (noAnswers += 1) >= PREVIEW_NO_ANSWER_TRIES) {
-        throw error;
-      }
-      useBlendPreviewStore.getState().setBusy();
-      await pause(busyBackoffMs(attempt, error), signal);
-    }
-  }
 }
 
 async function build(
@@ -169,6 +124,7 @@ export function useBlendPreview(
               signal,
             ),
           signal,
+          () => preview.getState().setBusy(),
         ),
       onResult: ({ answer, glb }, draft) => {
         if (glb !== null) {

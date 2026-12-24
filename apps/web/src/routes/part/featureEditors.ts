@@ -12,6 +12,7 @@ import { formFromRevolveParams } from "../../features/revolve";
 import { formFromPatternParams } from "../../features/pattern";
 import { formFromSweepParams } from "../../features/sweep";
 import { formFromPipeParams } from "../../features/pipe";
+import { formFromRibParams } from "../../features/rib";
 import { formFromSketch3DParams } from "../../features/sketch3d";
 import { formFromLoftParams } from "../../features/loft";
 import {
@@ -85,6 +86,14 @@ export function editorForFeature(
       mode: "edit",
       featureId: feature.id,
       initial: formFromPipeParams(feature.feature.params, lengthUnit),
+    };
+  }
+  if (feature.feature.type === "rib") {
+    return {
+      kind: "rib",
+      mode: "edit",
+      featureId: feature.id,
+      initial: formFromRibParams(feature.feature.params, lengthUnit),
     };
   }
   if (feature.feature.type === "loft") {

@@ -31,6 +31,11 @@ import {
 } from "../../features/sweep";
 import { defaultLoftForm, defaultLoftSections } from "../../features/loft";
 import { defaultPipeForm } from "../../features/pipe";
+import {
+  defaultRibForm,
+  defaultRibSketchId,
+  ribSketchOptions,
+} from "../../features/rib";
 import { emptySketch3DForm } from "../../features/sketch3d";
 import {
   defaultBaseFlangeForm,
@@ -186,6 +191,20 @@ export function useFeatureOpeners({
       initial: defaultPipeForm(edges),
     });
   }, [bodyFeatureId]);
+
+  // A rib (RIB-WEB) grows from the open lines of a sketch, the last one drawn
+  // unless the user picks another.
+  const openCreateRib = useCallback(() => {
+    const options = ribSketchOptions(tree.data?.features ?? []);
+    useMeasureStore.getState().deactivate();
+    setEditorError(null);
+    setSelectedFeatureId(null);
+    setEditor({
+      kind: "rib",
+      mode: "create",
+      initial: defaultRibForm(defaultRibSketchId(options)),
+    });
+  }, [tree.data]);
 
   // A 3D sketch (SKETCH-3D): points and lines in model space, typed or
   // snapped in the viewport; it needs nothing before it.
@@ -532,6 +551,7 @@ export function useFeatureOpeners({
     openCreateRevolve,
     openCreateSweep,
     openCreatePipe,
+    openCreateRib,
     openCreateSketch3D,
     openCreateLoft,
     openCreatePattern,

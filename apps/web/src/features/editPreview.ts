@@ -1,6 +1,6 @@
 /**
  * EDIT FEATURE SHOWS THE INPUT BODY (FILLET-EDIT-REPICK), as Fusion 360's Edit
- * Feature does: while a fillet, chamfer, shell or draft is being edited, the
+ * Feature does: while a fillet, chamfer, shell, draft or rib is being edited, the
  * viewport shows the body the feature is BUILT ON, which is the body its picks
  * live on, and the timeline shows its stop just before the feature. At the tip
  * the edges a fillet rounded are gone, so its picks had nothing to sit on.
@@ -24,6 +24,7 @@ export const PREVIEW_BEFORE_KINDS: ReadonlySet<string> = new Set([
   "chamfer",
   "shell",
   "draft",
+  "rib",
 ]);
 
 /**
