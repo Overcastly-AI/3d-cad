@@ -289,7 +289,8 @@ test.describe("SKETCH-OFFSET-CHAIN — a lip from the projected rim, offset", ()
           timeout: 30_000,
         },
       );
-      await page.keyboard.press("Shift+0");
+      // As a US keyboard sends it: with a panel open, the character 0 is a value.
+      await page.keyboard.press("Shift+)");
       await settle(page);
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/${housing.shots}-2-offset-preview.png`,
