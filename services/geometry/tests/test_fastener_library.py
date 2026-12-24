@@ -1,7 +1,7 @@
 """Every size of the fastener library, against closed forms (FASTENER-LIBRARY).
 
 ``fixtures/fastener_sizes.json.gz`` holds the ``loft.fastener`` 1.0.0 expansion
-of each type in each size, and four goldens hold one of each type
+of each type in each size, and five goldens hold one of each type
 (``packages/loft-plugins/tests/test_fastener.py`` pins all of them to the
 plugin; geometry never imports plugins). Volume, area and centroid are derived
 here by hand from the dimension table alone, never recorded from the kernel.
@@ -21,6 +21,7 @@ from build123d import Solid
 from geometry.assembly.joint_origins import resolve_joint_origin
 from geometry.harness import build_model_solid
 from loft_wire.fasteners import (
+    COUNTERSUNK,
     HEX_BOLT,
     HEX_NUT,
     PLAIN_WASHER,
@@ -46,6 +47,9 @@ SPECS = [FastenerSpec.model_validate(row["spec"]) for row in ROWS]
 GOLDEN_SPECS = {
     "fastener-iso4762-m6x20": FastenerSpec(
         kind="socket_head_cap_screw", size="m6", length_mm=20.0
+    ),
+    "fastener-iso10642-m6x20": FastenerSpec(
+        kind="countersunk_screw", size="m6", length_mm=20.0
     ),
     "fastener-iso4017-m8x30": FastenerSpec(kind="hex_bolt", size="m8", length_mm=30.0),
     "fastener-iso4032-m6": FastenerSpec(kind="hex_nut", size="m6"),
@@ -126,6 +130,27 @@ def truth(spec: FastenerSpec) -> Truth:
             + math.pi * (q.dk * q.k + thread.d * length)
             + 2 * math.sqrt(3.0) * q.s * q.t
         )
+    elif spec.kind == "countersunk_screw":
+        c, r = COUNTERSUNK[spec.size], thread.d / 2.0
+        big = c.dk / 2.0
+        # A cone from radius R at z = 0 down to r at z = -k, its centroid
+        # (R^2 + 2Rr + 3r^2) / 4(R^2 + Rr + r^2) of its height below the top.
+        cone = big * big + big * r + r * r
+        low = c.k * (big * big + 2 * big * r + 3 * r * r) / (4 * cone)
+        parts = [
+            (math.pi * c.k * cone / 3, -low),
+            (_disc(thread.d) * (length - c.k), -(length + c.k) / 2),
+            (-_hex_area(c.s) * c.t, -c.t / 2),
+        ]
+        # The top (the socket's floor stands in for its mouth), the cone's
+        # side, the shank and its end, and the socket's six walls.
+        area = (
+            _disc(c.dk)
+            + math.pi * (big + r) * math.hypot(big - r, c.k)
+            + math.pi * thread.d * (length - c.k)
+            + _disc(thread.d)
+            + 2 * math.sqrt(3.0) * c.s * c.t
+        )
     elif spec.kind == "hex_bolt":
         b, cut = HEX_BOLT[spec.size], _corners(HEX_BOLT[spec.size].s)
         parts = [
@@ -185,8 +210,8 @@ def test_every_size_is_the_solid_its_table_row_describes(
     )
 
 
-def test_all_28_are_covered() -> None:
-    assert len({designation(spec).split(" x")[0] for spec in SPECS}) == 28
+def test_all_35_are_covered() -> None:
+    assert len({designation(spec).split(" x")[0] for spec in SPECS}) == 35
 
 
 @pytest.mark.parametrize("name", GOLDEN_SPECS)

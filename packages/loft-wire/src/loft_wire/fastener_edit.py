@@ -14,7 +14,10 @@ from pydantic import BaseModel, Field, model_validator
 
 from loft_wire.assemblies import AssemblyGraphResponse, EvaluateAssemblyRequest
 from loft_wire.fastener_insert import MAX_FASTENER_HOLES
-from loft_wire.fastener_stack import FastenerStack
+from loft_wire.fastener_stack import (
+    FastenerStack,
+    reject_washer_under_countersunk,
+)
 from loft_wire.fasteners import FastenerSpec, standard_lengths
 from loft_wire.joints import JointOrigin
 from loft_wire.signatures import WritesReferences
@@ -68,6 +71,7 @@ class FastenerEdit(WritesReferences):
         ids = [target.instance_id for target in self.targets]
         if len(set(ids)) != len(ids):
             raise ValueError("a fastener is named twice")
+        reject_washer_under_countersunk(self.fastener, self.stack)
         if self.stack is not None and not standard_lengths(
             self.fastener.kind, self.fastener.size
         ):

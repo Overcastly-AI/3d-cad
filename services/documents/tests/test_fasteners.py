@@ -4,6 +4,7 @@ instance and one rigid joint per hole, in one write and one undo step.
 Runs against SQLite and the real migrated scratch PostgreSQL (conftest.py).
 """
 
+import math
 from collections.abc import Iterator
 from typing import Any
 
@@ -15,6 +16,7 @@ from loft_wire.parts import PRINCIPAL_HEADER
 OWNER = "6f3f6b64-0000-4000-8000-0000000000f1"
 INTRUDER = "6f3f6b64-0000-4000-8000-0000000000f2"
 CAP_SCREW = {"kind": "socket_head_cap_screw", "size": "m6", "length_mm": 20.0}
+COUNTERSUNK = {"kind": "countersunk_screw", "size": "m6", "length_mm": 20.0}
 
 
 @pytest.fixture
@@ -457,6 +459,7 @@ def test_a_repeated_stack_past_the_instance_limit_is_refused(
         ({"nut": True}, {}),  # no far side given
         ({"nut_washer": True}, {}),  # nothing to hold it
         ({"head_washer": True}, {"fastener": {"kind": "hex_nut", "size": "m6"}}),
+        ({"head_washer": True}, {"fastener": COUNTERSUNK}),  # bears on its cone
     ],
 )
 def test_a_stack_that_cannot_be_built_is_refused(
@@ -505,6 +508,7 @@ def test_the_catalogue(client: TestClient) -> None:
     catalog = _get(client, "/fasteners")
     assert [t["standard"] for t in catalog["types"]] == [
         "ISO 4762",
+        "ISO 10642",
         "ISO 4017",
         "ISO 4032",
         "ISO 7089",
@@ -727,6 +731,52 @@ def test_the_edit_keeps_what_the_user_set(client: TestClient) -> None:
         "ISO 7089 M8 <2>",
     ]
     assert [m["mate"]["offset_mm"] for m in graph["mates"]] == [2.1, 1.6, 0.0, 0.0]
+
+
+def _csk_rim(instance: str, x: float, diameter: float) -> dict[str, Any]:
+    rim = _rim(instance, x)
+    seam = {"x": x + diameter / 2, "y": 0.0, "z": 10.0}
+    rim["signature"] |= {
+        "end_a": seam,
+        "end_b": seam,
+        "midpoint": {"x": x - diameter / 2, "y": 0.0, "z": 10.0},
+        "length_mm": math.pi * diameter,
+    }
+    return rim
+
+
+def _seats(graph: Any) -> list[tuple[float, bool]]:
+    joints = [row["mate"] for row in graph["mates"]]
+    return [(round(j["offset_mm"], 9), j["b"]["flip"]) for j in joints]
+
+
+def test_a_countersunk_head_sits_as_deep_as_its_countersink(
+    client: TestClient,
+) -> None:
+    """An M6 head is a 90 degree cone, 13.44 across its top: flush in a
+    countersink that wide, 0.5 proud of one 1 mm narrower. Its seat circle is
+    the edge of its top, which faces up, so that side of the joint is turned."""
+    assembly, plate = _plate(client)
+    holes = [_csk_rim(plate, 0.0, 13.44), _csk_rim(plate, 30.0, 12.44)]
+    graph = _insert(client, assembly, holes, COUNTERSUNK)["graph"]
+    assert _seats(graph) == [(0.0, True), (0.5, True)]
+
+    # As a cap screw each stands on the face; back again, each in its cone.
+    targets = [{"instance_id": row["id"]} for row in graph["instances"][1:]]
+    capped = _edit(client, assembly, targets, CAP_SCREW, {"head_washer": True})
+    screws = [row for row in _seats(capped["graph"]) if row != (0.0, False)]
+    assert screws == [(1.6, False), (1.6, False)]
+    again = _edit(client, assembly, targets, COUNTERSUNK)["graph"]
+    assert _seats(again) == [(0.0, True), (0.5, True)]
+    assert [row["id"] for row in again["instances"]] == [
+        row["id"] for row in graph["instances"]
+    ]
+    # Another size of the same type: M5 is 11.2 across, so it sinks.
+    small = {"kind": "countersunk_screw", "size": "m5", "length_mm": 20.0}
+    assert _seats(_edit(client, assembly, targets, small)["graph"]) == [
+        (-1.12, True),
+        (-0.62, True),
+    ]
 
 
 def test_an_edit_preview_stores_nothing(client: TestClient) -> None:

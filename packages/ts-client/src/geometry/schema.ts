@@ -5670,10 +5670,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            kind: "socket_head_cap_screw" | "countersunk_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
             /**
              * Length Mm
-             * @description Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
+             * @description Nominal length under the head (mm), or of the whole screw when its head is countersunk: one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
              */
             length_mm?: number | null;
             /**

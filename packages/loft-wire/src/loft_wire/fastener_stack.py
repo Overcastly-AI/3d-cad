@@ -13,13 +13,21 @@ off by the washer between them. Deleting the washer, or resizing it, then never
 sets the screw loose.
 """
 
+import math
 from collections.abc import Iterator
 from typing import Self
 
 from pydantic import BaseModel, Field, model_validator
 
 from loft_wire.fastener_member import FastenerRole
-from loft_wire.fasteners import FastenerKind, FastenerSpec, height_above_seat
+from loft_wire.fasteners import (
+    FastenerKind,
+    FastenerSpec,
+    countersunk_stand_off,
+    height_above_seat,
+)
+from loft_wire.joints import JointOrigin
+from loft_wire.signatures import EdgeSignature
 
 #: The roles seated where the hole comes out, not on the picked face.
 FAR_ROLES: frozenset[FastenerRole] = frozenset({"nut_washer", "nut"})
@@ -59,21 +67,33 @@ class StackMember(BaseModel):
     offset_mm: float
 
 
+def reject_washer_under_countersunk(
+    fastener: FastenerSpec, stack: FastenerStack | None
+) -> None:
+    """A countersunk head bears on its cone, so no flat washer goes under it."""
+    if fastener.kind == "countersunk_screw" and stack and stack.head_washer:
+        raise ValueError("a countersunk head takes no washer under it")
+
+
 def stack_members(
-    fastener: FastenerSpec, stack: FastenerStack
+    fastener: FastenerSpec, stack: FastenerStack | None, near: JointOrigin | None
 ) -> Iterator[StackMember]:
-    """The members of *stack* on the screw *fastener*, the screw first."""
+    """The members of *stack* on *fastener*, the screw (or lone fastener)
+    first. *near* is the rim the head side seats on: how far a countersunk head
+    goes into it depends on how wide it is."""
+    stack = stack or FastenerStack()
     washer = height_above_seat("plain_washer", fastener.size)
 
     def member(role: FastenerRole, offset: float) -> StackMember:
         spec = FastenerSpec(kind=_KINDS[role], size=fastener.size)
         return StackMember(role=role, fastener=spec, offset_mm=offset)
 
-    yield StackMember(
-        role="screw",
-        fastener=fastener,
-        offset_mm=washer if stack.head_washer else 0.0,
-    )
+    stand_off = washer if stack.head_washer else 0.0
+    if fastener.kind == "countersunk_screw" and near is not None:
+        assert isinstance(near.signature, EdgeSignature)  # a circle_centre's
+        rim = near.signature.length_mm / math.pi
+        stand_off = countersunk_stand_off(fastener.size, rim)
+    yield StackMember(role="screw", fastener=fastener, offset_mm=stand_off)
     if stack.head_washer:
         yield member("head_washer", 0.0)
     if stack.nut_washer:

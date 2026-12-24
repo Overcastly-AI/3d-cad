@@ -9,7 +9,8 @@ The part's frame is the seat: the face that bears on the clamped part lies on
 XY at the origin, facing -Z, and the axis is Z. A shank runs from 0 down to
 -L; the head, nut or washer fills 0 up to its height. The circle on the seat
 plane (the shank under the head, or the bore) is what a hole's rim is jointed
-to.
+to. A countersunk screw's seat plane is the flat top of its head instead, whose
+edge is its seat circle: the head hangs below it, and L is measured from it.
 
 Threads are cosmetic, as both reference tools draw them by default: a plain
 shank at the nominal diameter, and a nut bored to the thread's minor diameter.
@@ -17,6 +18,7 @@ Heads leave out what the standard gives as a range or a tolerance: the fillet
 under the head, the socket's cone and the washer face.
 
 * a socket head cap screw is one revolve and a hexagon socket cut from the top;
+* a countersunk screw is the same with a 90 degree cone for a head;
 * a hex bolt is a hexagon, its corners turned off at 30 degrees, and a shank;
 * a hex nut is a bored hexagon turned off at both ends;
 * a washer is a ring.
@@ -26,6 +28,7 @@ import math
 from collections.abc import Iterable, Sequence
 
 from loft_wire.fasteners import (
+    COUNTERSUNK,
     FASTENER_PLUGIN_ID,
     FASTENER_PLUGIN_VERSION,
     HEX_BOLT,
@@ -191,6 +194,24 @@ def _socket_head(ref: ExpandInputs, spec: FastenerSpec) -> Iterable[Member]:
     )
 
 
+def _countersunk(ref: ExpandInputs, spec: FastenerSpec) -> Iterable[Member]:
+    dims, r = COUNTERSUNK[spec.size], THREADS[spec.size].d / 2.0
+    length = spec.length_mm or 0.0
+    half = [
+        (0.0, -length),
+        (r, -length),
+        (r, -dims.k),
+        (dims.dk / 2.0, 0.0),
+        (0.0, 0.0),
+    ]
+    yield Member("profile", 0, _sketch(XZ, _polygon(half, "p")))
+    yield Member("body", 0, _revolve(ref.ref("profile", 0)))
+    yield Member("profile", 1, _sketch(XY, _hexagon(dims.s)))
+    yield Member(
+        "socket", 0, _extrude(ref.ref("profile", 1), dims.t, cut=True, reverse=True)
+    )
+
+
 def _hex_bolt(ref: ExpandInputs, spec: FastenerSpec) -> Iterable[Member]:
     dims = HEX_BOLT[spec.size]
     yield Member("profile", 0, _sketch(XY, _hexagon(dims.s)))
@@ -225,6 +246,7 @@ def _washer(ref: ExpandInputs, spec: FastenerSpec) -> Iterable[Member]:
 
 _BUILD = {
     "socket_head_cap_screw": _socket_head,
+    "countersunk_screw": _countersunk,
     "hex_bolt": _hex_bolt,
     "hex_nut": _hex_nut,
     "plain_washer": _washer,
@@ -244,7 +266,7 @@ MANIFEST_V1 = PluginManifest(
     version=FASTENER_PLUGIN_VERSION,
     title="Fastener",
     description="A standard metric coarse fastener, M3 to M12: socket head cap "
-    "screw, hex bolt, hex nut or plain washer.",
+    "screw, countersunk screw, hex bolt, hex nut or plain washer.",
     group="fastener",
     inputs=[
         ChoiceInput(
@@ -268,8 +290,8 @@ MANIFEST_V1 = PluginManifest(
             kind="length",
             name="length_mm",
             label="Length",
-            description="Length under the head, from the standard's list. Unused "
-            "by a nut or washer.",
+            description="Length under the head (over all, for a countersunk "
+            "screw), from the standard's list. Unused by a nut or washer.",
             default=20.0,
             minimum=0.0,
         ),

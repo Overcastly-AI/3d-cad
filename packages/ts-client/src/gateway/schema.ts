@@ -8633,7 +8633,7 @@ export interface components {
         FastenerSizeInfo: {
             /**
              * Height Mm
-             * @description Height above the seat: the head, the nut or the washer.
+             * @description Height above the seat: the head, the nut or the washer. 0 for a countersunk head.
              */
             height_mm: number;
             /**
@@ -8651,6 +8651,16 @@ export interface components {
              * @enum {string}
              */
             size: "m3" | "m4" | "m5" | "m6" | "m8" | "m10" | "m12";
+            /**
+             * Width Min Mm
+             * @description As `width_mm`, for the narrowest head the standard allows a countersunk screw; the same as `width_mm` for the rest.
+             */
+            width_min_mm: number;
+            /**
+             * Width Mm
+             * @description How wide a recess the head, nut or washer needs; a countersunk head's theoretical diameter.
+             */
+            width_mm: number;
         };
         /**
          * FastenerSpec
@@ -8662,10 +8672,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            kind: "socket_head_cap_screw" | "countersunk_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
             /**
              * Length Mm
-             * @description Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
+             * @description Nominal length under the head (mm), or of the whole screw when its head is countersunk: one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
              */
             length_mm?: number | null;
             /**
@@ -8738,10 +8748,15 @@ export interface components {
         /** FastenerTypeInfo */
         FastenerTypeInfo: {
             /**
+             * Countersunk Angle Deg
+             * @description The cone of a head that sits in a countersink, whose length includes it; null for a head that bears on a flat face.
+             */
+            countersunk_angle_deg: number | null;
+            /**
              * Kind
              * @enum {string}
              */
-            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            kind: "socket_head_cap_screw" | "countersunk_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
             /** Sizes */
             sizes: components["schemas"]["FastenerSizeInfo"][];
             /** Standard */

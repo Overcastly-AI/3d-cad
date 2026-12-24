@@ -319,11 +319,12 @@ async def insert_fasteners(
     pre_op = await ASSEMBLY_HISTORY.baseline_state(session, assembly)
     instances = list(await ordered_instances(session, assembly_id))
     mates = await ordered_mates(session, assembly_id)
-    members = (
-        [StackMember(role="screw", fastener=request.fastener, offset_mm=0.0)]
-        if request.stack is None
-        else list(stack_members(request.fastener, request.stack))
-    )
+    # The same members in every hole; only a countersunk head's depth differs.
+    by_hole = [
+        list(stack_members(request.fastener, request.stack, hole.origin))
+        for hole in request.holes
+    ]
+    members = by_hole[0]
     reject_over_limit(instances, mates, len(request.holes) * len(members))
 
     try:
@@ -336,9 +337,9 @@ async def insert_fasteners(
 
         names = {row.name for row in instances}
         added: list[tuple[FastenerHole, uuid.UUID, StackMember, db.Instance]] = []
-        for hole in request.holes:
+        for hole, in_hole in zip(request.holes, by_hole, strict=True):
             stack_id = uuid.uuid4()
-            for member in members:
+            for member in in_hole:
                 name = copy_instance_name(parts[member.role].name, names)
                 names.add(name)
                 placed = (

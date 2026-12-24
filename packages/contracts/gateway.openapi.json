@@ -9617,7 +9617,7 @@
         "description": "One size of one fastener type, as the insert dialog offers it.",
         "properties": {
           "height_mm": {
-            "description": "Height above the seat: the head, the nut or the washer.",
+            "description": "Height above the seat: the head, the nut or the washer. 0 for a countersunk head.",
             "title": "Height Mm",
             "type": "number"
           },
@@ -9646,13 +9646,25 @@
             ],
             "title": "Size",
             "type": "string"
+          },
+          "width_min_mm": {
+            "description": "As `width_mm`, for the narrowest head the standard allows a countersunk screw; the same as `width_mm` for the rest.",
+            "title": "Width Min Mm",
+            "type": "number"
+          },
+          "width_mm": {
+            "description": "How wide a recess the head, nut or washer needs; a countersunk head's theoretical diameter.",
+            "title": "Width Mm",
+            "type": "number"
           }
         },
         "required": [
           "size",
           "label",
           "lengths_mm",
-          "height_mm"
+          "height_mm",
+          "width_mm",
+          "width_min_mm"
         ],
         "title": "FastenerSizeInfo",
         "type": "object"
@@ -9663,6 +9675,7 @@
           "kind": {
             "enum": [
               "socket_head_cap_screw",
+              "countersunk_screw",
               "hex_bolt",
               "hex_nut",
               "plain_washer"
@@ -9679,7 +9692,7 @@
                 "type": "null"
               }
             ],
-            "description": "Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.",
+            "description": "Nominal length under the head (mm), or of the whole screw when its head is countersunk: one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.",
             "title": "Length Mm"
           },
           "size": {
@@ -9783,9 +9796,22 @@
       },
       "FastenerTypeInfo": {
         "properties": {
+          "countersunk_angle_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cone of a head that sits in a countersink, whose length includes it; null for a head that bears on a flat face.",
+            "title": "Countersunk Angle Deg"
+          },
           "kind": {
             "enum": [
               "socket_head_cap_screw",
+              "countersunk_screw",
               "hex_bolt",
               "hex_nut",
               "plain_washer"
@@ -9813,6 +9839,7 @@
           "kind",
           "title",
           "standard",
+          "countersunk_angle_deg",
           "sizes"
         ],
         "title": "FastenerTypeInfo",

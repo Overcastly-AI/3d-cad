@@ -19,7 +19,10 @@ from loft_wire.assemblies import (
 )
 from loft_wire.component_patterns import MAX_PATTERN_COUNT
 from loft_wire.fastener_member import FastenerRole
-from loft_wire.fastener_stack import FastenerStack
+from loft_wire.fastener_stack import (
+    FastenerStack,
+    reject_washer_under_countersunk,
+)
 from loft_wire.fasteners import FastenerSpec, standard_lengths
 from loft_wire.joints import JointOrigin
 from loft_wire.signatures import WritesReferences
@@ -102,6 +105,7 @@ class FastenerInsert(WritesReferences):
 
     @model_validator(mode="after")
     def _a_stack_is_built_on_a_screw(self) -> Self:
+        reject_washer_under_countersunk(self.fastener, self.stack)
         if self.stack is not None:
             if not standard_lengths(self.fastener.kind, self.fastener.size):
                 raise ValueError("a washer or nut goes with a screw or bolt")

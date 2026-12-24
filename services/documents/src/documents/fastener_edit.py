@@ -122,8 +122,13 @@ def _onto_new_part(
             for key, item in entry.items()
         }
     if _is_seat(entry.get("signature"), old):
-        seat = seat_origin(new, instance_id).model_dump(mode="json")
-        return {**entry, "signature": seat["signature"]}
+        was = seat_origin(old, instance_id)
+        seat = seat_origin(new, instance_id)
+        moved = {**entry, "signature": seat.signature.model_dump(mode="json")}
+        if was.flip != seat.flip and "flip" in entry:
+            # Another type's seat circle may face the other way up.
+            moved["flip"] = not entry["flip"]
+        return moved
     return remap_ids(entry, dict(ids))
 
 
@@ -159,13 +164,8 @@ class _Editor:
         self.changed: list[uuid.UUID] = []
 
     async def run(self, request: FastenerEdit) -> None:
-        members = (
-            [StackMember(role="screw", fastener=request.fastener, offset_mm=0.0)]
-            if request.stack is None
-            else list(stack_members(request.fastener, request.stack))
-        )
         for target in request.targets:
-            await self._edit(target, members)
+            await self._edit(target, request)
         await reject_oversize(self.session, self.owner_id, self.assembly.id)
 
     async def _stack_of(
@@ -233,11 +233,12 @@ class _Editor:
                 placed.setdefault(member.role, _Placed(instance, info, row, joint))
         return placed, tag.stack_id
 
-    async def _edit(
-        self, target: FastenerEditTarget, members: list[StackMember]
-    ) -> None:
+    async def _edit(self, target: FastenerEditTarget, request: FastenerEdit) -> None:
         placed, stack_id = await self._stack_of(target.instance_id)
         screw = placed["screw"]
+        seated = screw.joint.a if screw.joint else None
+        near = target.origin or seated
+        members = list(stack_members(request.fastener, request.stack, near))
         before = {
             member.role: member.offset_mm
             for member in stack_members(
@@ -247,6 +248,7 @@ class _Editor:
                     nut="nut" in placed,
                     nut_washer={"nut", "nut_washer"} <= placed.keys(),
                 ),
+                seated,
             )
         }
         wanted = {member.role for member in members}
@@ -263,7 +265,6 @@ class _Editor:
                 code="fastener_edit_not_seated",
                 details={"instance_id": str(target.instance_id)},
             )
-        near = target.origin or (screw.joint.a if screw.joint else None)
         beyond = next(
             (
                 row.joint.a
