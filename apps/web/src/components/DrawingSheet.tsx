@@ -32,7 +32,6 @@ import { drawing, font, viewport } from "@loft/design";
 import type {
   ComposedBendTable,
   ComposedDimension,
-  ComposedEdge,
   ComposedMeasuredDimension,
   ComposedNote,
   ComposedPoint,
@@ -43,47 +42,38 @@ import type {
   DrawingViewResult,
   EdgeSignature,
   FeatureError,
-  ProjectedViewEdge,
   ViewProjection,
   ViewResponse,
 } from "../api/drawings";
-import type { PickGeometry } from "../drawing/authoring";
-import { edgeSignatureKey } from "../drawing/dimensions";
 import {
   VIEW_LABEL,
   endpointHandlesForEdge,
   vertexGrabMm,
   vertexPaintMm,
   type Point2D,
-  type SvgEdge,
 } from "../drawing/layout";
 import {
   GHOST_FIGURE_MM,
   GHOST_TARGET_MM,
   type PlacementGhost,
 } from "../drawing/placement";
+import { valueBreak, valueStampBox } from "../drawing/textBreak";
 import { KIND_CAPTION, titleBlockFields } from "../drawing/titleBlock";
 import { viewRowsByProjection } from "../drawing/views";
+import { clientPointToSvg, nearestEdge } from "../drawing/edgePick";
 import { CentreMarks, type CentrePickEvent } from "./CentreMarks";
 import { MaterialsTable } from "./MaterialsTable";
 import { SectionHatch, SectionLines } from "./SectionMarks";
+import {
+  PickableEdge,
+  edgeKey,
+  edgePickEvent,
+  toSvgEdge,
+  type EdgePickEvent,
+} from "./PickableEdge";
 import { PlacementFrame } from "./PlacementFrame";
 
-/** A pick on a dimensionable projected edge — the seed of an authored dimension. */
-export interface EdgePickEvent {
-  projection: ViewProjection;
-  viewId: string;
-  /** The MODEL edge the dimension will name (design §3.3). */
-  sourceEdge: EdgeSignature;
-  /** The projected primitive — gates the valid dimension types. */
-  primitive: ProjectedViewEdge["primitive"];
-  /** Pointer position (viewport px) so the author menu opens by the edge. */
-  clientX: number;
-  clientY: number;
-  /** Where this edge sits on the COMPOSED sheet (mm) — the PLACE stage measures
-   * the authored `offset_mm` / `text_pos` against these coordinates. */
-  geometry: PickGeometry;
-}
+export { edgeKey, type EdgePickEvent };
 
 /** A pick on a straight edge's endpoint handle — the seed of a point-to-point
  * dimension (design §3.3 names a vertex THROUGH an edge + a canonical end). */
@@ -129,14 +119,14 @@ export interface DimensionGrabEvent {
   dim: ComposedMeasuredDimension;
   /** The view's composed centre (mm) — the placement's outward reference. */
   viewAnchor: Point2D;
+  /** Where the press landed (sheet mm); absent for a keyboard or panel grab. */
+  press?: Point2D;
 }
 
-/** A stable key for a projected edge — `projection:signature`. */
-export function edgeKey(
-  projection: ViewProjection,
-  sig: EdgeSignature,
-): string {
-  return `${projection}:${edgeSignatureKey(sig)}`;
+/** A press on the sheet in sheet mm, or undefined off an `<svg>`. */
+function pressPoint(event: ReactPointerEvent<SVGElement>): Point2D | undefined {
+  const svg = event.currentTarget.ownerSVGElement;
+  return svg ? clientPointToSvg(svg, event.clientX, event.clientY) : undefined;
 }
 
 /** A stable key for an edge endpoint — `projection:signature:end_a|end_b`. */
@@ -212,385 +202,6 @@ export interface DrawingSheetProps {
 interface CentrePicks {
   selectedKeys: readonly string[];
   onPick: (event: CentrePickEvent) => void;
-}
-
-/** Stroke props by outline role (sheet-metal.md §6): a `bend` fold line draws as
- * a distinct dashed-blue stroke — the sheet-metal signature, orthogonal to
- * `visible` — while a `body` edge keeps the solid (visible) / dashed (hidden)
- * object-line styling every drawing view uses. */
-function strokeFor(visible: boolean, edgeRole: SvgEdge["edgeRole"]) {
-  if (edgeRole === "bend") {
-    return {
-      stroke: drawing.bend,
-      strokeWidth: drawing.bendWeightMm,
-      strokeDasharray: `${drawing.bendDashMm} ${drawing.bendGapMm}`,
-    };
-  }
-  return visible
-    ? { stroke: drawing.edgeVisible, strokeWidth: drawing.visibleWeightMm }
-    : {
-        stroke: drawing.edgeHidden,
-        strokeWidth: drawing.hiddenWeightMm,
-        strokeDasharray: `${drawing.hiddenDashMm} ${drawing.hiddenGapMm}`,
-      };
-}
-
-/**
- * The pick provenance carried alongside a composed primitive so the sheet can
- * make a dimensionable edge interactive: it comes from the ALIGNED evaluate
- * `ProjectedViewEdge` (same canonical order), never re-derived from geometry.
- */
-function pickInfo(
-  evalEdge: ProjectedViewEdge | undefined,
-  kind: ComposedEdge["kind"],
-) {
-  const fallback: ProjectedViewEdge["primitive"] =
-    kind === "circle" ? "circle" : kind === "line" ? "line" : "polyline";
-  return {
-    dimensionable: evalEdge?.dimensionable ?? false,
-    sourceEdge: evalEdge?.source_edge ?? null,
-    edgePrimitive: evalEdge?.primitive ?? fallback,
-  };
-}
-
-/**
- * A composed placed edge (final SVG space) fused with its aligned evaluate
- * provenance → the `SvgEdge` the interactive layer draws + hit-tests. The
- * geometry is drawn VERBATIM; only the pick metadata comes from `evalEdge`.
- */
-function toSvgEdge(
-  composed: ComposedEdge,
-  evalEdge: ProjectedViewEdge | undefined,
-): SvgEdge {
-  const info = pickInfo(evalEdge, composed.kind);
-  const edgeRole = composed.edge_role;
-  if (composed.kind === "line") {
-    return {
-      kind: "line",
-      x1: composed.x1,
-      y1: composed.y1,
-      x2: composed.x2,
-      y2: composed.y2,
-      visible: composed.visible,
-      edgeRole,
-      ...info,
-    };
-  }
-  if (composed.kind === "circle") {
-    return {
-      kind: "circle",
-      cx: composed.cx,
-      cy: composed.cy,
-      r: composed.r,
-      visible: composed.visible,
-      edgeRole,
-      ...info,
-    };
-  }
-  return {
-    kind: "polyline",
-    points: composed.points.map((p) => ({ x: p.x_mm, y: p.y_mm })),
-    visible: composed.visible,
-    edgeRole,
-    ...info,
-  };
-}
-
-/** Render one SVG primitive for `edge` with the given stroke props. */
-function edgePrimitive(
-  edge: SvgEdge,
-  props: Record<string, unknown>,
-  key?: string,
-) {
-  if (edge.kind === "line") {
-    return (
-      <line
-        key={key}
-        x1={edge.x1}
-        y1={edge.y1}
-        x2={edge.x2}
-        y2={edge.y2}
-        {...props}
-      />
-    );
-  }
-  if (edge.kind === "circle") {
-    return <circle key={key} cx={edge.cx} cy={edge.cy} r={edge.r} {...props} />;
-  }
-  return (
-    <polyline
-      key={key}
-      points={edge.points.map((p) => `${p.x},${p.y}`).join(" ")}
-      {...props}
-    />
-  );
-}
-
-function EdgeShape({
-  edge,
-  hover,
-  focus,
-  selected,
-  bendIndex = -1,
-}: {
-  edge: SvgEdge;
-  hover: boolean;
-  focus: boolean;
-  selected: boolean;
-  /** 0-based index of this fold line among the view's `bend` edges — the
-   * POSITIONAL key to its bend-table row (sheet-metal.md §6); -1 for a body edge. */
-  bendIndex?: number;
-}) {
-  // Keyboard focus MUST read differently from mouse hover (WCAG 2.4.7): hover
-  // recolors the edge blueprint-blue; focus adds a deep-blue RING under it (a
-  // distinct shape, not a colour-only cue) and brightens the core.
-  const coreColor = selected
-    ? drawing.pickSelected
-    : focus || hover
-      ? drawing.pickHover
-      : null;
-  const stroke = coreColor
-    ? { stroke: coreColor, strokeWidth: 0.8 }
-    : strokeFor(edge.visible, edge.edgeRole);
-  const common = {
-    ...stroke,
-    fill: "none" as const,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    // DRAWN INK NEVER TAKES A PICK (frontend-QA 2026-08-27, P3-D). An SVG
-    // stroke is `visiblePainted` by default, so every outline painted after a
-    // neighbour's transparent hit band sat ON TOP of it — and a view's own
-    // polyline outline sat on top of its own 40 mm edge target, exactly at the
-    // midpoint a user aims for. Measured on the FRONT view before this line:
-    // 9 of 18 points along the edge resolved to the pick target, the central
-    // run resolved to `polyline` inside `drawing-view`, and a real
-    // `page.mouse.click` at the midpoint did nothing at all. The specs did not
-    // see it because they picked with `click({ force: true })`.
-    pointerEvents: "none" as const,
-    "data-edge": edge.kind,
-    "data-edge-role": edge.edgeRole,
-    ...(bendIndex >= 0 ? { "data-bend-index": String(bendIndex) } : {}),
-    "data-visible": edge.visible ? "true" : "false",
-    "data-dimensionable": edge.dimensionable ? "true" : "false",
-    "data-focused": focus ? "true" : "false",
-  };
-  return (
-    <>
-      {focus
-        ? edgePrimitive(
-            edge,
-            {
-              stroke: drawing.pickSelected,
-              strokeWidth: drawing.pickFocusRingMm,
-              fill: "none",
-              strokeLinecap: "round",
-              strokeLinejoin: "round",
-              opacity: 0.5,
-              pointerEvents: "none",
-              "data-testid": "drawing-edge-focus-ring",
-            },
-            "ring",
-          )
-        : null}
-      {edgePrimitive(edge, common, "core")}
-    </>
-  );
-}
-
-/**
- * One transparent band of pick width swept along the segment `a`→`b`.
- *
- * A stroked `<line>` would be the obvious way to write this and it is the wrong
- * one: Chrome's `getBoundingClientRect` on an SVG `<line>` reports the GEOMETRY
- * box and ignores the stroke, so a horizontal 40 mm edge measured **118.1 x
- * 0.0 px** — a control of zero area. The pointer still hit it (hit-testing does
- * honour the stroke), so the app "worked", but every consumer that reasons
- * about BOUNDS saw nothing there: assistive technology, any touch-target audit,
- * and Playwright, whose actionability check calls a zero-area element invisible
- * and refuses to click it. That is why the drawing specs had all acquired
- * `click({ force: true })` — the force flag was papering over a real geometric
- * defect in the control (frontend-QA 2026-08-27, P3-D).
- *
- * A rotated `<rect>` carries the SAME band (`pickHitMm` wide, centred on the
- * line, so no pick moves) with real area, so the box a machine measures and the
- * band a finger hits are finally the same thing.
- */
-function HitBand({ a, b }: { a: Point2D; b: Point2D }) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len = Math.hypot(dx, dy);
-  if (len < 1e-9) return null;
-  const half = drawing.pickHitMm / 2;
-  return (
-    <rect
-      x={a.x}
-      y={a.y - half}
-      width={len}
-      height={drawing.pickHitMm}
-      transform={`rotate(${(Math.atan2(dy, dx) * 180) / Math.PI} ${a.x} ${a.y})`}
-      fill="transparent"
-    />
-  );
-}
-
-/** A transparent, generously-wide hit region over one shape. */
-function HitShape({ edge }: { edge: SvgEdge }) {
-  if (edge.kind === "line") {
-    return (
-      <HitBand a={{ x: edge.x1, y: edge.y1 }} b={{ x: edge.x2, y: edge.y2 }} />
-    );
-  }
-  if (edge.kind === "circle") {
-    // A hole reads as a target — the whole disc is pickable (`all` captures the
-    // transparent interior too), so clicking the hole dimensions it.
-    return (
-      <circle
-        cx={edge.cx}
-        cy={edge.cy}
-        r={edge.r}
-        fill="transparent"
-        pointerEvents="all"
-      />
-    );
-  }
-  // One band per segment: a polyline's own stroke has the same zero-area box.
-  return (
-    <>
-      {edge.points.slice(1).map((p, i) => (
-        <HitBand key={i} a={edge.points[i]!} b={p} />
-      ))}
-    </>
-  );
-}
-
-/**
- * The composed sheet-mm geometry a pick carries into the PLACE stage. Read
- * straight off the drawn primitive, so the placement is measured against the
- * pixels the user is pointing at rather than a re-derivation of them.
- */
-function composedGeometry(edge: SvgEdge, viewAnchor: Point2D): PickGeometry {
-  return {
-    line:
-      edge.kind === "line"
-        ? { a: { x: edge.x1, y: edge.y1 }, b: { x: edge.x2, y: edge.y2 } }
-        : null,
-    circle:
-      edge.kind === "circle"
-        ? { center: { x: edge.cx, y: edge.cy }, radius: edge.r }
-        : null,
-    viewAnchor,
-  };
-}
-
-/** One projected edge — solid/dashed, and interactive when dimensionable.
- * Hover/focus of a dimensionable straight edge REVEALS its endpoint handles
- * (via `onReveal`, keyed on the edge) — the Fusion/Plasticity proximity idiom,
- * so the sheet stays uncluttered until the vertex snap is actually wanted. */
-function PickableEdge({
-  edge,
-  projection,
-  viewId,
-  viewAnchor,
-  selected,
-  bendIndex = -1,
-  onReveal,
-  onPickEdge,
-}: {
-  edge: SvgEdge;
-  projection: ViewProjection;
-  viewId: string | null;
-  /** This view's composed centre (sheet mm) — carried on the pick for placement. */
-  viewAnchor: Point2D;
-  selected: boolean;
-  /** Positional bend-table key for a fold line (-1 for a body edge). */
-  bendIndex?: number;
-  /** Report this edge as the reveal target on hover/focus (null clears on leave). */
-  onReveal?: (key: string | null) => void;
-  onPickEdge?: (event: EdgePickEvent) => void;
-}) {
-  const [hover, setHover] = useState(false);
-  const [focus, setFocus] = useState(false);
-  const interactive =
-    edge.dimensionable &&
-    edge.sourceEdge !== null &&
-    viewId !== null &&
-    onPickEdge !== undefined;
-
-  if (!interactive)
-    return (
-      <EdgeShape
-        edge={edge}
-        hover={false}
-        focus={false}
-        selected={selected}
-        bendIndex={bendIndex}
-      />
-    );
-
-  const revealKey =
-    edge.sourceEdge !== null ? edgeKey(projection, edge.sourceEdge) : null;
-  const fire = (clientX: number, clientY: number) => {
-    if (edge.sourceEdge === null || viewId === null) return;
-    onPickEdge?.({
-      projection,
-      viewId,
-      sourceEdge: edge.sourceEdge,
-      primitive: edge.edgePrimitive,
-      clientX,
-      clientY,
-      geometry: composedGeometry(edge, viewAnchor),
-    });
-  };
-
-  return (
-    <g>
-      <EdgeShape
-        edge={edge}
-        hover={hover}
-        focus={focus}
-        selected={selected}
-        bendIndex={bendIndex}
-      />
-      <g
-        role="button"
-        tabIndex={0}
-        aria-label={`Dimension this ${edge.edgePrimitive} edge in the ${VIEW_LABEL[projection]} view`}
-        data-testid="drawing-pick-edge"
-        data-view={projection}
-        data-primitive={edge.edgePrimitive}
-        data-selected={selected ? "true" : "false"}
-        data-focused={focus ? "true" : "false"}
-        // A custom SVG focus ring (in `EdgeShape`) is the visible focus
-        // affordance, so the default box outline on this hit-group is suppressed.
-        style={{ cursor: "pointer", outline: "none" }}
-        onMouseEnter={() => {
-          setHover(true);
-          onReveal?.(revealKey);
-        }}
-        onMouseLeave={() => {
-          setHover(false);
-          onReveal?.(null);
-        }}
-        onFocus={() => {
-          setFocus(true);
-          // Focus latches the reveal (no clear on blur) so a keyboard user can
-          // tab onward and still reach the now-revealed endpoint handles.
-          onReveal?.(revealKey);
-        }}
-        onBlur={() => setFocus(false)}
-        onClick={(event) => fire(event.clientX, event.clientY)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            const rect = event.currentTarget.getBoundingClientRect();
-            fire(rect.left + rect.width / 2, rect.top + rect.height / 2);
-          }
-        }}
-      >
-        <HitShape edge={edge} />
-      </g>
-    </g>
-  );
 }
 
 /** One endpoint handle on a straight edge — the vertex pick for point-to-point.
@@ -738,14 +349,6 @@ function arrowPoints(arrow: {
   return arrow.points.map((p) => `${p.x_mm},${p.y_mm}`).join(" ");
 }
 
-/** Value-stamp halo size (mm) for `value` — the seat the stamp paints on. */
-function valueStampBox(value: string): { w: number; h: number } {
-  return {
-    w: value.length * drawing.dimensionTextMm * 0.62 + 1.8,
-    h: drawing.dimensionTextMm + 1.4,
-  };
-}
-
 /**
  * The ONE part of a placed dimension a pointer can touch: its value stamp,
  * which is what a draughtsman reaches for in every tool that has ever let you
@@ -788,8 +391,15 @@ function DimensionGrab({
   if (dim.kind === "error" || id === null || id === undefined) return null;
   const { w, h } = valueStampBox(dim.text.value);
   const pad = drawing.pickHitMm / 2;
-  const fire = () =>
-    onGrab({ dimensionId: id, viewId, projection, dim, viewAnchor });
+  const fire = (press?: Point2D) =>
+    onGrab({
+      dimensionId: id,
+      viewId,
+      projection,
+      dim,
+      viewAnchor,
+      ...(press !== undefined ? { press } : {}),
+    });
   return (
     <g
       role="button"
@@ -811,7 +421,7 @@ function DimensionGrab({
       // same two-step the authoring flow already teaches.
       onPointerDown={(event) => {
         event.preventDefault();
-        fire();
+        fire(pressPoint(event));
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -853,12 +463,8 @@ function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
   const dimensionId = dim.dimension_id ?? undefined;
   if (dim.kind === "error") {
     const { at, code } = dim;
-    // The WORDS the composer already carries (`message`/`text`, `7fde5d2`) —
-    // "DIAMETER DIM: REFERENCE LOST - RE-PICK THE EDGE". Every exporter stamps
-    // them beside the marker; this sheet drew a bare `!` and nothing else, so
-    // the engineer at the screen was told less than the machinist holding the
-    // PDF (QA-4b). The phrase is the SERVER's — there is deliberately no second
-    // phrase table on this side of the wire.
+    // The words are the server's ("DIAMETER DIM: REFERENCE LOST - RE-PICK THE
+    // EDGE"): there is deliberately no second phrase table on this side.
     const caption = dim.message === "" ? null : dim.message;
     return (
       <g
@@ -866,6 +472,10 @@ function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
         data-dimension-id={dimensionId}
         data-dimension-type={dimensionType}
         data-dimension-error={code}
+        // The app's words about a broken reference are for the person editing
+        // the sheet. They never print (DRAW-ERROR-PRINTS): the export strips
+        // this node and warns about the dimension instead.
+        data-placement-chrome="dimension-error"
         // DRAFTING INK NEVER TAKES A PICK — see `DimensionGrab` for the one
         // element of a dimension that does.
         pointerEvents="none"
@@ -909,10 +519,6 @@ function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
   }
 
   const { lines, arrows, text, foreshortened } = dim;
-  // A paper halo behind the value so lines never cross the digits (keeps the
-  // AA contrast the vellum gives — text sits on paper, not on a graphite rule).
-  const haloW = text.value.length * drawing.dimensionTextMm * 0.62 + 1.8;
-  const haloH = drawing.dimensionTextMm + 1.4;
   return (
     <g
       data-testid="drawing-dimension"
@@ -954,7 +560,9 @@ function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
               ? drawing.extensionWeightMm
               : drawing.dimensionWeightMm
           }
-          strokeLinecap="round"
+          // Broken for the value, so the part's outline never has to be.
+          strokeLinecap={valueBreak(l, text) ? "butt" : "round"}
+          strokeDasharray={valueBreak(l, text)}
         />
       ))}
       {arrows.map((arrow, i) => (
@@ -965,14 +573,6 @@ function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
         />
       ))}
       <g transform={`rotate(${text.angle} ${text.x} ${text.y})`}>
-        <rect
-          x={text.x - haloW / 2}
-          y={text.y - haloH / 2}
-          width={haloW}
-          height={haloH}
-          fill={drawing.paper}
-          opacity={0.92}
-        />
         <text
           data-testid="drawing-dimension-value"
           x={text.x}
@@ -989,6 +589,28 @@ function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
       </g>
     </g>
   );
+}
+
+/** Paper behind each value, over a section's hatching and under its outlines:
+ * hatching is interrupted for a figure, an object line never is. */
+function HatchClearings({ dims }: { dims: readonly ComposedDimension[] }) {
+  return dims.map((dim, i) => {
+    if (dim.kind === "error") return null;
+    const { w, h } = valueStampBox(dim.text.value);
+    return (
+      <rect
+        key={dim.dimension_id ?? i}
+        data-testid="drawing-hatch-clearing"
+        x={dim.text.x - w / 2}
+        y={dim.text.y - h / 2}
+        width={w}
+        height={h}
+        transform={`rotate(${dim.text.angle} ${dim.text.x} ${dim.text.y})`}
+        fill={drawing.paper}
+        pointerEvents="none"
+      />
+    );
+  });
 }
 
 /** Wrap `text` into lines of at most `maxChars`, at word boundaries (SVG `<text>`
@@ -1071,6 +693,8 @@ function FailedView({
   return (
     <g
       data-testid="drawing-view-error"
+      // On-screen guidance, not drafting content: never exported.
+      data-placement-chrome="view-error"
       data-error-code={error?.code ?? "unknown"}
     >
       <rect
@@ -1156,27 +780,6 @@ function viewGeometryBounds(view: ComposedView): ViewExtents {
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
-/** Map a client (screen px) point into the SVG's own user space (sheet mm),
- * inverting the on-screen fit transform. Uses `createSVGPoint`/`getScreenCTM`
- * (present in every browser that runs the viewport); returns the raw client
- * point in the rare env where the CTM is unavailable so a drag is a no-op, never
- * a throw. */
-function clientPointToSvg(
-  svg: SVGSVGElement,
-  clientX: number,
-  clientY: number,
-): { x: number; y: number } {
-  const ctm = svg.getScreenCTM ? svg.getScreenCTM() : null;
-  if (!ctm || typeof svg.createSVGPoint !== "function") {
-    return { x: clientX, y: clientY };
-  }
-  const pt = svg.createSVGPoint();
-  pt.x = clientX;
-  pt.y = clientY;
-  const mapped = pt.matrixTransform(ctm.inverse());
-  return { x: mapped.x, y: mapped.y };
-}
-
 /** A pickable vertex handle resolved to final SVG space + its canonical label. */
 interface VertexHandleSpec {
   key: string;
@@ -1238,7 +841,7 @@ function SheetView({
   onResetView?: (viewId: string) => void;
   /** Hand a press that landed on a dimension grab to that dimension instead of
    * dragging this view. Returns true when the dimension took it. */
-  onGrabDimensionId?: (dimensionId: string) => boolean;
+  onGrabDimensionId?: (dimensionId: string, press?: Point2D) => boolean;
   /** Report the dimension grab under the pointer (null = none) so it can show
    * its affordance through this plate. */
   onHoverGrabId?: (dimensionId: string | null) => void;
@@ -1311,7 +914,10 @@ function SheetView({
     // this a press on a dimension's value stamp would drag the VIEW. Asking
     // the DOM what is really under the pointer is the missing tier.
     const grabbed = grabUnderPointer(event.clientX, event.clientY);
-    if (grabbed !== null && onGrabDimensionId?.(grabbed) === true) {
+    if (
+      grabbed !== null &&
+      onGrabDimensionId?.(grabbed, pressPoint(event)) === true
+    ) {
       event.stopPropagation();
       return;
     }
@@ -1401,6 +1007,36 @@ function SheetView({
   const svgEdges = composedEdges.map((composed, i) =>
     toSvgEdge(composed, evalEdges[i]),
   );
+
+  // The edge the pointer means right now: the nearest curve, not the topmost
+  // (DRAW-CONCENTRIC-PICK).
+  const [pointedEdge, setPointedEdge] = useState<number | null>(null);
+  const viewGroup = useRef<SVGGElement | null>(null);
+  const edgeAt = (clientX: number, clientY: number): number | null => {
+    const svg = viewGroup.current?.ownerSVGElement;
+    return svg
+      ? nearestEdge(svgEdges, clientPointToSvg(svg, clientX, clientY))
+      : null;
+  };
+  const pointEdge = (at: { clientX: number; clientY: number } | null) => {
+    const next = at === null ? null : edgeAt(at.clientX, at.clientY);
+    setPointedEdge(next);
+    const sig = next === null ? null : (svgEdges[next]?.sourceEdge ?? null);
+    if (onPickEndpoint) {
+      setRevealKey(sig === null ? null : edgeKey(projection, sig));
+    }
+  };
+  const pickEdgeAt = (clientX: number, clientY: number): boolean => {
+    const i = edgeAt(clientX, clientY);
+    const edge = i === null ? undefined : svgEdges[i];
+    if (edge === undefined) return false;
+    const event = edgePickEvent(edge, projection, viewId, viewAnchorPoint, {
+      clientX,
+      clientY,
+    });
+    if (event !== null) onPickEdge?.(event);
+    return event !== null;
+  };
 
   // Positional bend key (sheet-metal.md §6): the i-th `bend` edge (in edge-list
   // order) pairs with the i-th bend-table row — never an id join. Number the fold
@@ -1498,6 +1134,7 @@ function SheetView({
 
   return (
     <g
+      ref={viewGroup}
       data-testid="drawing-view"
       data-view={projection}
       data-view-error={failed ? "true" : "false"}
@@ -1542,7 +1179,10 @@ function SheetView({
           {/* Section cut-face fill UNDER the edges (a non-section view has no
               `hatch`, so this is a no-op there — the `bend_table` additive rule). */}
           {composedView.hatch ? (
-            <SectionHatch hatch={composedView.hatch} />
+            <>
+              <SectionHatch hatch={composedView.hatch} />
+              <HatchClearings dims={composedDims} />
+            </>
           ) : null}
           {svgEdges.map((edge, i) => {
             const key =
@@ -1561,7 +1201,10 @@ function SheetView({
                   key !== null &&
                   (key === selectedEdgeKey || armedEdgeKeys.includes(key))
                 }
+                hover={pointedEdge === i}
                 onReveal={onPickEndpoint ? setRevealKey : undefined}
+                onPoint={pointEdge}
+                onPickAt={pickEdgeAt}
                 onPickEdge={onPickEdge}
               />
             );
@@ -1609,6 +1252,8 @@ function SheetView({
       )}
       <text
         data-testid="drawing-view-label"
+        // A view that failed prints nothing, so not its caption either.
+        data-placement-chrome={failed ? "view-error" : undefined}
         // Sits in the gutter BETWEEN views, painted after this view's geometry
         // — so it lands on a neighbour's pick band. Ink, not a control.
         pointerEvents="none"
@@ -2013,7 +1658,7 @@ export function DrawingSheet({
    * lookup lives here because the plate belongs to one view and the dimension
    * under it may belong to another.
    */
-  const grabDimensionById = (dimensionId: string): boolean => {
+  const grabDimensionById = (dimensionId: string, press?: Point2D): boolean => {
     if (!onGrabDimension || dimensionId === movingDimensionId) return false;
     for (const composedView of composedViews) {
       const row = viewByProjection.get(composedView.projection) ?? null;
@@ -2031,6 +1676,7 @@ export function DrawingSheet({
             x: composedView.anchor.x_mm,
             y: composedView.anchor.y_mm,
           },
+          ...(press !== undefined ? { press } : {}),
         });
         return true;
       }

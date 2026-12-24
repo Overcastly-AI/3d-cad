@@ -60,6 +60,10 @@ import {
 } from "../../drawing/placement";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
+/** How far (sheet mm, about four pixels) a pressed dimension is dragged before
+ * it moves. */
+const GRAB_SLOP_MM = 1;
+
 export function useDimensionAuthoring(
   {
     docVersion,
@@ -205,8 +209,19 @@ export function useDimensionAuthoring(
     [authoring, dimBusy, persistDimension],
   );
 
+  /** Where the current grab was pressed (sheet mm) until it is dragged away. */
+  const grabPress = useRef<{ x: number; y: number } | null>(null);
+
   /** Track the pointer across the paper while a placement is live. */
   const handlePlacePointer = useCallback((at: { x: number; y: number }) => {
+    // A hand is never perfectly still. Until the pointer has really left the
+    // point the dimension was pressed at, the dimension has not been moved: so
+    // a click, or a double-click, puts it back exactly where it was.
+    const press = grabPress.current;
+    if (press !== null) {
+      if (Math.hypot(at.x - press.x, at.y - press.y) < GRAB_SLOP_MM) return;
+      grabPress.current = null;
+    }
     setAuthoring((state) => movePlacement(state, at));
   }, []);
 
@@ -343,6 +358,7 @@ export function useDimensionAuthoring(
   const handleGrabFromSheet = useCallback(
     (event: DimensionGrabEvent) => {
       grabClickGuard.current = true;
+      grabPress.current = event.press ?? null;
       handleGrabDimension(event);
     },
     [handleGrabDimension],
@@ -386,6 +402,7 @@ export function useDimensionAuthoring(
       setOffsetDraft(null);
       // Never leak a swallowed click into a later gesture.
       grabClickGuard.current = false;
+      grabPress.current = null;
     }
   }, [authoring.kind]);
 
