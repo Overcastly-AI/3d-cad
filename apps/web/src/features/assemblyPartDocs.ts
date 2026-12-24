@@ -4,14 +4,14 @@ import {
   fetchPart,
   type FeatureTreeResponse,
 } from "../api/parts";
-import { instanceTint } from "./appearances";
+import { type StoredColours, storedColours } from "../assembly/usePartColours";
 
 /** What the assembly page reads from each part document it instances. */
 export interface AssemblyPartDocs {
   trees: Map<string, FeatureTreeResponse>;
   materials: Map<string, MaterialAssignment | null>;
-  /** APPEARANCE: each part draws in its own colour, as in Fusion. */
-  tints: Map<string, string | null>;
+  /** APPEARANCE: each part draws in its own colours, as in Fusion. */
+  colours: Map<string, StoredColours>;
   /** `id@tree_version` per part: the evaluation's cache key. */
   stamp: string;
 }
@@ -32,9 +32,7 @@ export async function fetchAssemblyPartDocs(
     materials: new Map(
       entries.map(([id, , part]) => [id, part.materials ?? null]),
     ),
-    tints: new Map(
-      entries.map(([id, , part]) => [id, instanceTint(part.appearances)]),
-    ),
+    colours: new Map(entries.map(([id, , part]) => [id, storedColours(part)])),
     stamp: entries
       .map(([id, , part]) => `${id}@${part.tree_version}`)
       .join("|"),

@@ -12,6 +12,12 @@ export type BodyName = components["schemas"]["BodyName"];
 /** A body's appearance (APPEARANCE): a named finish and its sRGB colour,
  * keyed like a body rename. */
 export type BodyAppearance = components["schemas"]["BodyAppearance"];
+/** One coloured face (APPEARANCE-PER-FACE); it overrides its body's. */
+export type FaceAppearance = components["schemas"]["FaceAppearance"];
+/** Which face a face appearance is for: what to store for it. */
+export type AppearanceFace = components["schemas"]["AppearanceFace"];
+/** The colour of every face of a part's mesh, as geometry places them. */
+export type ResolvedAppearances = components["schemas"]["ResolvedAppearances"];
 /** The named finishes, plus "custom". */
 export type AppearanceFinish = BodyAppearance["finish"];
 /** Document display unit — the single source is the generated contract. */

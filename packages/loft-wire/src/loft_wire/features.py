@@ -30,6 +30,7 @@ from pydantic import (
 )
 
 from loft_wire import extrude_extent as extents
+from loft_wire import face_appearances as faces
 from loft_wire.appearances import BodyAppearance, BodyAppearanceList
 from loft_wire.body_names import BodyName, BodyNameList
 from loft_wire.body_types import (
@@ -2954,10 +2955,9 @@ class ExportTreeRequest(EvaluateTreeRequest):
         default_factory=list[BodyAppearance],
         exclude_if=lambda entries: not entries,
         description="The part's body appearances (APPEARANCE): each colours the "
-        "STEP solids of the body its id created. A body left out carries no "
-        "colour. EXPORT-only, like `body_names`: a colour is never an input to "
-        "geometry.",
+        "body its id created. EXPORT-only: a colour is never an input to geometry.",
     )
+    face_appearances: faces.FaceAppearanceList = faces.OPTIONAL_FACE_APPEARANCES
 
 
 # CONSTRUCTING A ``FeatureError`` IS INSTRUMENTED (see ``model_post_init`` below:

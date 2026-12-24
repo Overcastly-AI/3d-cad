@@ -129,6 +129,7 @@ def test_create_part_returns_full_dto(client: TestClient) -> None:
         # The user's body colours (APPEARANCE) — always a list, empty (default
         # grey) until a body is coloured.
         "appearances",
+        "face_appearances",
         "tree_version",
         "eval_state",
         # ...and HOW MUCH of the tree that state speaks for (audit J3): a
