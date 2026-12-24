@@ -218,8 +218,13 @@ def test_the_printed_line_fits_an_a4_sheet() -> None:
     tree = _json(PLATE / "model.json")
     body = _drawing(tree, "svg", assembly=True)
     body["assembly"] = _with_a_failed_pin(tree)
-    for instance in body["assembly"]["instances"]:
-        instance["name"] = "A very long component name " * 3
+    bracket, pin = body["assembly"]["instances"]
+    bracket["name"], pin["name"] = "Front bracket <1>", "Hinge pin M8 <1>"
+    [note] = _post("/drawing/compose/sheet", body).json()["notes"]
+    assert note["text"] == (
+        "NOT COMPLETE: Front bracket lacks features and Hinge pin M8 has no body."
+    )
+    bracket["name"] = pin["name"] = "A very long component name " * 3
     [note] = _post("/drawing/compose/sheet", body).json()["notes"]
     assert note["text"] == (
         "NOT COMPLETE: 1 part lacks features and 1 part has no body, so the assembly "

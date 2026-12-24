@@ -322,7 +322,8 @@ def _assembly_incomplete(
     incomplete: OmittedOccurrences | None, omitted: OmittedOccurrences | None
 ) -> FeatureError | None:
     """The one line an assembly's sheet prints about its *incomplete* parts and
-    those *omitted* for want of a body: by name while the names fit, else counted."""
+    those *omitted* for want of a body: by name while the names fit, even without the
+    closing words (the line opens with NOT COMPLETE), else counted."""
     if incomplete is None and omitted is None:
         return None
     said = ""
@@ -340,6 +341,8 @@ def _assembly_incomplete(
             have = "has" if len(omitted.parts) == 1 else "have"
             faults.append(f"{_listed(omitted, named)} {have} no body")
         said = f"{' and '.join(faults)}, so the assembly is not complete."
+        if len(said) > _LINE_LENGTH and named > 0:
+            said = f"{' and '.join(faults)}."
         if len(said) <= _LINE_LENGTH:
             break
     return FeatureError(code=PART_INCOMPLETE, message=said[:1].upper() + said[1:])
