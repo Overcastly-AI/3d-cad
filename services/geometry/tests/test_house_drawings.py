@@ -53,6 +53,7 @@ from loft_wire.drawings import (
     ComposedDimText,
     ComposedMeasuredDimension,
     DrawingDimensionInput,
+    EdgeLengthMeasurement,
     EvaluateDrawingViewsRequest,
     EvaluateDrawingViewsResult,
     MeasuredDimensionResult,
@@ -310,6 +311,37 @@ def test_a_house_sheet_already_issued_keeps_its_callout() -> None:
 
     assert printed(False) == "Ø12.000 THRU"
     assert printed(True) == "1'-0\""
+
+
+def test_a_metric_house_sheet_turned_to_inches_prints_inches(
+    drawn: EvaluateDrawingViewsResult,
+) -> None:
+    given, measured = _authored(1219.2)
+    edge = next(
+        e.source_edge
+        for e in drawn.views[1].edges
+        if e.primitive == "line" and e.source_edge is not None
+    )
+    dimension = given.dimension.model_copy(
+        update={"measurement": EdgeLengthMeasurement(edge=edge)}
+    )
+    measured = measured.model_copy(update={"view": "elevation_front"})
+    front = drawn.model_copy(
+        update={"views": [drawn.views[1]], "dimensions": [measured]}
+    )
+    layout = _layout(["elevation_front"], unit=None)
+    assert layout.views[0].aligned is None
+    sheet = place_sheet(
+        front,
+        [given.model_copy(update={"dimension": dimension, "view": "elevation_front"})],
+        layout.model_copy(update={"dimension_unit": "in"}),
+    )
+    printed = [
+        d.text.value
+        for d in sheet.views[0].dimensions
+        if isinstance(d, ComposedMeasuredDimension)
+    ]
+    assert "48.000" in printed
 
 
 @pytest.mark.parametrize(

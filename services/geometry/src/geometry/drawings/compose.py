@@ -298,8 +298,8 @@ def _compose_view(
         ink = ink_segments(edges, to_svg)
         taken = list(obstacles)
         for inp, measured in view_dims:
-            # ``issued``: a house sheet from before inches and tolerances, whose
-            # values were seated by their millimetres.
+            # ``issued``: an imperial house sheet from before inches and tolerances,
+            # whose values were seated by their millimetres.
             as_was = issued and inp.dimension.tolerance is None
             dim = build_dimension_annotation(
                 inp.dimension,
@@ -833,7 +833,7 @@ def place_sheet(
             # A toleranced size of an imperial house reads in decimal inches: no
             # feet-inch fraction can carry it.
             fmt._replace(unit="in") if architectural(layout.length_unit) else fmt,
-            issued=vp.aligned is None,
+            issued=vp.aligned is None and architectural(layout.length_unit),
         )
         if (
             house_result is not None
