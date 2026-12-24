@@ -409,9 +409,9 @@ def assembly_interference_route(
     )
     if placed_parts > MAX_INTERFERENCE_INSTANCES:
         raise ValidationApiError(
-            f"Interference checking is limited to {MAX_INTERFERENCE_INSTANCES} "
-            f"instances per request (the pairwise clash scan is quadratic in "
-            f"instance count), got {placed_parts}.",
+            f"Interference can be checked on at most {MAX_INTERFERENCE_INSTANCES} "
+            f"parts at once, and this assembly places {placed_parts}. Suppress some "
+            "components, or check a sub-assembly on its own.",
             code="interference_too_many_instances",
         )
     return check_interference(request)

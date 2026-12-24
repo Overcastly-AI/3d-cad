@@ -852,7 +852,7 @@ test.describe("D — one story about a broken part", () => {
     // 3) The TREE names the cause in words a modeler can act on (the friendly
     //    copy lives in the sibling error row, keyed on the typed code).
     const holeError = page.getByTestId("feature-error-2");
-    await expect(holeError).toContainText("hole_off_body");
+    await expect(holeError).toHaveAttribute("data-error-code", "hole_off_body");
     await expect(holeError).toContainText("no material is removed");
     // 4) The EXPORT gate offers the last good body and MARKS it (EXPORT-3).
     //    It used to refuse, which said nothing about what the file would have
@@ -1144,9 +1144,12 @@ test.describe("F — the shell refusal reaches the user", () => {
     // THE PROBE: the refusal has to be readable. A modeler must be told what to
     // change ("thickness") and which way, not handed a code.
     const shellError = page.getByTestId("feature-error-5");
-    await expect(shellError).toContainText("shell_thickness_too_large");
-    await expect(shellError).toContainText(/thickness/i);
-    await expect(shellError).toContainText("2.0 mm");
+    await expect(shellError).toHaveAttribute(
+      "data-error-code",
+      "shell_thickness_too_large",
+    );
+    await expect(shellError).toContainText(/\bwall\b/i);
+    await expect(shellError).toContainText("2 mm");
     // ...and it must name a move the modeler can make, not just the symptom.
     await expect(shellError).toContainText(
       /thinner|reduce|change the thickness/i,

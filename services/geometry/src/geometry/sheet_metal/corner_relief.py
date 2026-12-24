@@ -40,6 +40,7 @@ DTOs at the boundary keep it honest.
 from build123d import Box, Part, Solid, Vector
 from build123d.geometry import BoundBox
 
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.types import BodyShape
 from geometry.sheet_metal.resolve import (
@@ -100,8 +101,8 @@ def _world_axis(v: Vector) -> tuple[int, int]:
     for i in range(3):
         if i != idx and abs(comps[i]) > _AXIS_ALIGN_TOL:
             raise CornerReliefError(
-                "A corner-relief direction is not axis-aligned; v1 rectangular relief "
-                "scopes to axis-aligned perpendicular edge flanges (§4.4)."
+                "A corner relief works between flanges that fold square to the "
+                "base, and one of these does not. Pick two square flanges."
             )
     return idx, 1 if comps[idx] > 0 else -1
 
@@ -136,8 +137,8 @@ def _flange_notch_box(
     outward = delta_perp - normal * vertical  # outboard horizontal (toward the wall)
     if outward.length < _AXIS_ALIGN_TOL:
         raise CornerReliefError(
-            "A corner-relief flange has no resolvable outboard direction; v1 scopes "
-            "to axis-aligned perpendicular edge flanges (§4.4)."
+            "A corner relief works between flanges that fold square to the base, "
+            "and one of these does not. Pick two square flanges."
         )
     outward = outward.normalized()
     sd, _sds = _world_axis(d)
@@ -145,8 +146,8 @@ def _flange_notch_box(
     sr, srs = _world_axis(rise)
     if len({sd, sw, sr}) != 3:
         raise CornerReliefError(
-            "A corner relief's bend axis, wall, and fold-up directions do not form a "
-            "world-axis frame; v1 scopes to axis-aligned perpendicular flanges (§4.4)."
+            "A corner relief works between flanges that fold square to the base, "
+            "and one of these does not. Pick two square flanges."
         )
     center = (bbox.min + bbox.max) * 0.5
     lo = [float(bbox.min.X) - 1.0, float(bbox.min.Y) - 1.0, float(bbox.min.Z) - 1.0]
@@ -208,8 +209,8 @@ def corner_relief_tools(
     d_b = inner_b.axis_dir.normalized()
     if abs(d_a.dot(d_b)) > _PERP_TOL:
         raise CornerReliefError(
-            "A corner relief's two bends are not perpendicular; v1 rectangular relief "
-            "applies at the intersection of two PERPENDICULAR edge flanges (§4.4)."
+            "The two flanges of this corner relief do not meet at a square corner. "
+            "Pick two flanges on neighbouring sides."
         )
     corner = _closest_point_between_lines(
         inner_a.axis_origin, d_a, inner_b.axis_origin, d_b
@@ -247,14 +248,16 @@ def cut_relief_tools(body: BodyShape, tools: list[tuple[Part, Part]]) -> Solid:
             cut = cut - tool_a - tool_b
         cut = clean_shape(cut)
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("corner relief", exc)
         raise CornerReliefError(
-            f"Corner-relief boolean failed in the kernel ({type(exc).__name__})."
+            "The corner relief could not be cut: its notch may only graze an edge "
+            "of the sheet. Change the relief size slightly."
         ) from exc
     solids = cut.solids()
     if len(solids) != 1:
         raise CornerReliefError(
-            f"Corner relief produced {len(solids)} solids; a sheet-metal part stays "
-            "one connected body (the notch must not sever the sheet, §4.4)."
+            f"The corner relief cuts the sheet into {len(solids)} pieces. Use a "
+            "smaller relief."
         )
     return solids[0]
 

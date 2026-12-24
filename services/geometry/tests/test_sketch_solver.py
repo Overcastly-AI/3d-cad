@@ -569,7 +569,9 @@ def test_tangent_between_two_lines_rejected() -> None:
         ],
         constraints=[TangentConstraint(kind="tangent", a="e1", b="e2")],
     )
-    with pytest.raises(SketchDefinitionError, match="tangency-capable"):
+    with pytest.raises(
+        SketchDefinitionError, match="a line and a curve, or two curves"
+    ):
         SOLVER.solve(definition)
 
 
@@ -585,7 +587,7 @@ def test_parallel_requires_line_entities() -> None:
         ],
         constraints=[ParallelConstraint(kind="parallel", a="e1", b="c1")],
     )
-    with pytest.raises(SketchDefinitionError, match="requires a line"):
+    with pytest.raises(SketchDefinitionError, match="needs a line"):
         SOLVER.solve(definition)
 
 
@@ -830,7 +832,9 @@ def test_equal_between_line_and_circle_rejected() -> None:
         ],
         constraints=[EqualConstraint(kind="equal", a="e1", b="c1")],
     )
-    with pytest.raises(SketchDefinitionError, match="equal-capable"):
+    with pytest.raises(
+        SketchDefinitionError, match="needs two lines, or two circles or arcs"
+    ):
         SOLVER.solve(definition)
 
 
@@ -845,5 +849,5 @@ def test_concentric_with_a_line_rejected() -> None:
         ],
         constraints=[ConcentricConstraint(kind="concentric", a="e1", b="c1")],
     )
-    with pytest.raises(SketchDefinitionError, match="no center"):
+    with pytest.raises(SketchDefinitionError, match="has no centre"):
         SOLVER.solve(definition)

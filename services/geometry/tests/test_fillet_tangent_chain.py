@@ -335,7 +335,7 @@ def test_the_impeller_blade_top_chain_is_refused_for_its_turn() -> None:
     last = refused.result.features[-1]
     assert last.status == "error"
     assert last.error is not None and last.error.code == "fillet_failed"
-    assert "turns from convex to concave" in last.error.message
+    assert "turns from an outside corner to an inside one" in last.error.message
     assert "radius" not in last.error.message
     # Plain OCCT on the same edge of the same body fails as well.
     body = refused.body
@@ -347,5 +347,7 @@ def test_the_impeller_blade_top_chain_is_refused_for_its_turn() -> None:
     ]
     with pytest.raises(Exception):  # noqa: B017 - OCCT's failure type is not stable
         body.fillet(0.5, [edge])
-    with pytest.raises(FilletError, match="turns from convex to concave"):
+    with pytest.raises(
+        FilletError, match="turns from an outside corner to an inside one"
+    ):
         fillet_body(body, [edge], 0.5)

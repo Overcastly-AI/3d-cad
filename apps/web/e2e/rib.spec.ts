@@ -12,6 +12,9 @@
  *            triangle with the wall and the floor: 13 * 18 / 2 = 117 mm^2
  *   grid     three lines across (76 long) and one along (116 long, less the
  *            three it crosses), 1.2 thick, z = 14 down to the floor at 2
+ *   draft    the same grid, w = 1.2 + 2h tan(2 deg) wide at a depth h: its
+ *            section w (3 * 76 + 116) - 3 w^2 is quadratic in h, so Simpson's
+ *            rule over the 12 mm is exact
  */
 import { installSceneProbe, waitForCameraStill } from "./invariants";
 import { expect, test, type Page } from "./fixtures";
@@ -24,6 +27,16 @@ const SHOTS = `${SCREENSHOT_DIR}/rib`;
 const SHELL = 120 * 80 * 35 - 116 * 76 * 33;
 const GUSSET_AREA = (13 * 18) / 2;
 const GRID = 1.2 * 12 * (3 * 76 + 116 - 3 * 1.2);
+
+/** The drafted grid's volume, from its width at the top and at the floor. */
+function draftedGrid(top: number, foot: number): number {
+  const section = (w: number) => w * (3 * 76 + 116) - 3 * w * w;
+  return (
+    (12 * (section(top) + 4 * section((top + foot) / 2) + section(foot))) / 6
+  );
+}
+/** What 2 degrees on both sides adds to the width over the 12 mm. */
+const SPREAD = 2 * 12 * Math.tan((2 * Math.PI) / 180);
 
 const line = (id: string, a: [number, number], b: [number, number]) => ({
   id,
@@ -293,4 +306,60 @@ test("in an inch document a rib is typed, drawn, built and reopened in inches", 
   await expect(page.getByTestId("rib-error")).toBeVisible({ timeout: 30_000 });
   await expect(editor).toBeVisible();
   expect(await apiVolume(page, part)).toBeCloseTo(SHELL + gusset + web, 3);
+});
+
+test("a web for a moulded part takes its draft in the same dialog", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const part = await seedEnclosure(page);
+  await page.goto(`/parts/${part.id}`);
+  await waitSolved(page);
+  await page.getByTestId("create-more").click();
+  await page.getByTestId("new-rib").click();
+  const editor = page.getByTestId("rib-editor");
+  await page.getByTestId("rib-sketch").selectOption({ label: "Grid" });
+  await page.getByTestId("rib-direction-normal").click();
+  await page.getByTestId("rib-thickness").fill("1.2");
+  // Without a draft there is one thickness, so nothing to choose.
+  await expect(page.getByTestId("rib-draft")).toHaveValue("0");
+  await expect(page.getByTestId("rib-thickness-at-top")).toHaveCount(0);
+  await expectPreview(page, GRID);
+
+  await page.getByTestId("rib-draft").fill("2");
+  await expectPreview(page, draftedGrid(1.2, 1.2 + SPREAD));
+  await page.getByTestId("rib-thickness-at-base").click();
+  await expectPreview(page, draftedGrid(1.2 - SPREAD, 1.2));
+
+  // 5 degrees leaves no top: refused, with what to change.
+  await page.getByTestId("rib-draft").fill("5");
+  await expect(page.getByTestId("rib-error")).toContainText(
+    "Use a draft under 2.86 degrees",
+    { timeout: 30_000 },
+  );
+  await expect(page.getByTestId("rib-submit")).toBeDisabled();
+  await page.getByTestId("rib-draft").fill("2");
+  await page.getByTestId("rib-thickness-at-top").click();
+  await expectPreview(page, draftedGrid(1.2, 1.2 + SPREAD));
+  await lookInside(page);
+  await page.screenshot({ path: `${SHOTS}/web-draft-editor-1280.png` });
+
+  await page.getByTestId("rib-draft").press("Enter");
+  await expect(editor).toHaveCount(0);
+  await waitSolved(page);
+  expect(await apiVolume(page, part)).toBeCloseTo(
+    SHELL + draftedGrid(1.2, 1.2 + SPREAD),
+    3,
+  );
+  await waitForCameraStill(page);
+  await page.screenshot({ path: `${SHOTS}/web-draft-finished-1280.png` });
+
+  // Reopened, the draft and where the thickness is measured come back.
+  await page.getByTestId("feature-row").last().dblclick();
+  await expect(editor).toContainText("Edit web");
+  await expect(page.getByTestId("rib-draft")).toHaveValue("2");
+  await expect(page.getByTestId("rib-thickness-at-top")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });

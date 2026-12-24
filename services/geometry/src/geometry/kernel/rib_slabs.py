@@ -31,7 +31,9 @@ class Slab:
     ``drawn`` are the faces under the user's line (keeping a piece means it
     owns one), ``extended`` the tops of its extensions, ``far_ends`` /
     ``far_floor`` the limits a closed-off piece never owns, ``seam`` the end
-    face an extension grows from."""
+    face an extension grows from. With draft, ``vanishing`` is where the rib
+    would have no thickness left and ``folded`` where a tight curve or corner
+    would fold over itself: no kept piece owns those either."""
 
     solid: TopoDS_Shape
     drawn: list[Face] = field(default_factory=list[Face])
@@ -39,6 +41,10 @@ class Slab:
     far_ends: list[Face] = field(default_factory=list[Face])
     far_floor: list[Face] = field(default_factory=list[Face])
     seam: list[Face] = field(default_factory=list[Face])
+    vanishing: list[Face] = field(default_factory=list[Face])
+    folded: list[Face] = field(default_factory=list[Face])
+    #: A drafted band's side faces, by the outline edge they come from.
+    by_side: dict[int, list[Face]] = field(default_factory=dict[int, list[Face]])
     names: list[tuple[Face, str | None]] = field(
         default_factory=list[tuple[Face, str | None]]
     )

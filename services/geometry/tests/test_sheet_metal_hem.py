@@ -454,9 +454,9 @@ def test_hem_radius_rule_is_type_and_gauge_driven() -> None:
         # SYMMETRIC refusal. CLAUDE.md's own lesson from the staging tool: a guard
         # written against one failure tends to encode that failure's DIRECTION, so
         # both mislabellings are refused, not just the one HEM-1 reported.
-        with pytest.raises(HemRadiusError, match="OPEN hem"):
+        with pytest.raises(HemRadiusError, match="choose an open hem"):
             resolve_hem_bend_radius_mm("closed", t, boundary * 1.001)
-        with pytest.raises(HemRadiusError, match="CLOSED hem"):
+        with pytest.raises(HemRadiusError, match="choose a closed hem"):
             resolve_hem_bend_radius_mm("open", t, boundary * 0.999)
 
 
@@ -466,8 +466,8 @@ def test_hem_radius_rule_refuses_the_shipped_defect_verbatim() -> None:
     with pytest.raises(HemRadiusError) as exc:
         resolve_hem_bend_radius_mm("closed", 2.0, 3.0)
     text = str(exc.value)
-    assert "6 mm air gap" in text
-    assert "hem_type='open'" in text
+    assert "6 mm gap" in text
+    assert "choose an open hem" in text
 
 
 def test_zero_radius_is_typed_rejection_not_degenerate_solid() -> None:
@@ -672,7 +672,7 @@ def test_hem_type_radius_conflict_is_a_typed_refusal_not_a_mislabelled_body() ->
     assert [f.status for f in evaluation.result.features] == ["ok", "ok", "error"]
     err = evaluation.result.features[2].error
     assert err is not None and err.code == "hem_type_radius_conflict"
-    assert "hem_type='open'" in err.message
+    assert "choose an open hem" in err.message
     # Refused, so no mislabelled body reached the caller: the last good body is
     # the plain plate (50 x 20 x 2), not a plate with a 6 mm-gapped "closed" hem.
     assert evaluation.body is not None
@@ -700,7 +700,7 @@ def test_open_hem_with_a_closed_hem_radius_is_refused_too() -> None:
     assert [f.status for f in evaluation.result.features] == ["ok", "ok", "error"]
     err = evaluation.result.features[2].error
     assert err is not None and err.code == "hem_type_radius_conflict"
-    assert "hem_type='closed'" in err.message
+    assert "choose a closed hem" in err.message
 
 
 def test_hem_without_base_flange_is_honest_error() -> None:
@@ -741,7 +741,7 @@ def test_hem_kernel_failure_maps_to_typed_edge_flange_failed(
     from geometry.sheet_metal import EdgeFlangeError
 
     def _boom(*_args: object, **_kwargs: object) -> object:
-        raise EdgeFlangeError("forced kernel fold failure (test)")
+        raise EdgeFlangeError("forced fold failure (test)")
 
     monkeypatch.setattr(ev_mod, "build_edge_flange", _boom)
     request = _tree(

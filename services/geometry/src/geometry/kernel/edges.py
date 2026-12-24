@@ -473,9 +473,8 @@ def resolve_edge(body: BodyShape, target: EdgeSignature) -> Edge:
         raise SubshapeUnresolvedError(_UNRESOLVED_MESSAGE)
     if len(matches) > 1:
         raise SubshapeAmbiguousError(
-            f"{len(matches)} edges match the stored edge signature within "
-            "tolerance; the reference is ambiguous (a congruent/symmetric edge). "
-            "Refusing to guess — pick an edge without a congruent twin."
+            f"The picked edge matches {len(matches)} edges equally well, because "
+            "the part has identical ones. Pick an edge that has no twin."
         )
     return matches[0].edge
 
@@ -528,13 +527,8 @@ _V = tuple[float, float, float]
 #: The single "this edge is gone" message, shared by every resolver in this module
 #: so the four call sites cannot drift apart (CLAUDE.md DRY).
 _UNRESOLVED_MESSAGE = (
-    "No edge of the current body matches the stored edge signature (curve / "
-    "endpoints / midpoint / length), none shares its rebuild invariant (a "
-    "straight edge's supporting line and span, a circle's centre, radius and "
-    "angular station), and the two faces the edge bounded do not meet at a single edge "
-    "on the rebuilt body; the referenced edge no longer exists after the "
-    "rebuild. Re-pick the edge, or edit the upstream feature back to a state "
-    "where it resolves."
+    "The picked edge is no longer on the body: an earlier edit moved or removed "
+    "it. Pick the edge again."
 )
 
 #: Which tier of :func:`resolve_edge_durable` found the edge. The first two words
@@ -1136,22 +1130,17 @@ def _ambiguous(count: int, *, tier: EdgeMatchTier) -> SubshapeAmbiguousError:
     """The typed >1-match refusal, worded for the tier that produced it."""
     if tier == "adjacent":
         return SubshapeAmbiguousError(
-            f"{count} edges of the current body are shared by BOTH faces the "
-            "stored edge reference names, so they are equally valid re-anchors "
-            "(the two faces meet along more than one run). Refusing to guess "
-            "which one the feature meant — re-pick the edge."
+            f"The two faces beside the picked edge now meet along {count} edges, so "
+            "Loft cannot tell which one you mean. Pick the edge again."
         )
     if tier == "durable":
         return SubshapeAmbiguousError(
-            f"{count} edges of the current body are equally valid re-anchors for "
-            "the stored edge signature (collinear segments of one line overlapping "
-            "its span, or coincident circles at the same angular station). "
-            "Refusing to guess which one the feature meant — re-pick the edge."
+            f"The picked edge is now split into, or matched by, {count} edges, so "
+            "Loft cannot tell which one you mean. Pick the edge again."
         )
     return SubshapeAmbiguousError(
-        f"{count} edges match the stored edge signature within tolerance; the "
-        "reference is ambiguous (a congruent/symmetric edge). Refusing to guess — "
-        "pick an edge without a congruent twin."
+        f"The picked edge matches {count} edges equally well, because the part has "
+        "identical ones. Pick an edge that has no twin."
     )
 
 
@@ -1383,8 +1372,7 @@ def select_edges(
 
     if not edges:
         raise NoEdgesSelectedError(
-            "The edge selector matched no edge of the body; nothing to modify "
-            "(the predicate selectors re-select edges geometrically — design "
-            "§2.4)."
+            "The selection matches no edge of this body, so there is nothing to "
+            "change. Pick the edges again."
         )
     return edges

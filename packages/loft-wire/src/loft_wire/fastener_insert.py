@@ -17,6 +17,7 @@ from loft_wire.assemblies import (
 )
 from loft_wire.fasteners import FastenerSpec
 from loft_wire.joints import JointOrigin
+from loft_wire.signatures import WritesReferences
 
 #: Most holes of one insert.
 MAX_FASTENER_HOLES = 100
@@ -57,7 +58,7 @@ class FastenerHole(BaseModel):
         return self
 
 
-class FastenerInsert(BaseModel):
+class FastenerInsert(WritesReferences):
     """``POST /api/v1/assemblies/{id}/fasteners``."""
 
     expected_version: int = Field(

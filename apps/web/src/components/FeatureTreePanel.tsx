@@ -971,11 +971,9 @@ export function FeatureTreePanel({
                           className="border-l-2 border-flag py-1 pr-3 pl-[26px]"
                           role="alert"
                           data-testid={`feature-error-${index}`}
+                          data-error-code={result.error.code}
                         >
-                          <span className="block font-display text-2xs uppercase tracking-[0.14em] text-flag">
-                            {result.error.code}
-                          </span>
-                          <span className="mt-0.5 block font-body text-xs text-mist">
+                          <span className="block font-body text-xs text-mist">
                             {friendlyFeatureError(
                               result.error.code,
                               result.error.message,

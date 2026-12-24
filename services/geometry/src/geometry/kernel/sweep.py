@@ -45,6 +45,7 @@ from geometry.kernel.extrude import (
     PROFILE_WIRE_TOLERANCE,
     entity_edges,
 )
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.path_chain import PathNotConnectedError, branch_point
 from geometry.kernel.sweep_check import check_not_self_intersecting
@@ -92,22 +93,22 @@ def build_path_wire(plane: Plane, entities: Sequence[SketchEntity]) -> Wire:
     ]
     if not edges:
         raise PathEmptyError(
-            "Path sketch contains no curve entities (only construction geometry "
-            "and/or points); there is no trajectory to sweep along."
+            "The path sketch has no curve to sweep along, only points or "
+            "construction lines. Draw a line, an arc or a spline."
         )
 
     branch = branch_point(edges)
     if branch is not None:
         raise PathNotConnectedError(
-            f"Path sketch branches at ({branch.X:.4g}, {branch.Y:.4g}, "
-            f"{branch.Z:.4g}): three or more curves meet there. A sweep path is "
-            "a single unbranched chain; use a Pipe to pick one branch."
+            f"The path branches at ({branch.X:.4g}, {branch.Y:.4g}, "
+            f"{branch.Z:.4g}), where three or more curves meet. Delete a branch, or "
+            "use a Pipe and pick one."
         )
     wires = Wire.combine(edges, tol=PROFILE_WIRE_TOLERANCE)
     if len(wires) > 1:
         raise PathNotConnectedError(
-            f"Path sketch forms {len(wires)} separate wires; a sweep path is a "
-            "single connected chain."
+            f"The path is in {len(wires)} separate pieces, and a sweep needs one "
+            "connected path. Join the ends, or delete the extra curves."
         )
     wire = wires[0]
     if wire.is_closed:
@@ -154,15 +155,16 @@ def sweep_profile(face: Face, path: Wire, path_plane: Plane) -> Solid:
         result = Solid.sweep(face, path, transition=transition)
         solids = result.solids()
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("sweep", exc)
         raise SweepError(
-            f"Sweep failed in the kernel ({type(exc).__name__}); the path may "
-            "self-intersect or turn tighter than the profile can follow."
+            "The sweep could not follow this path: it may cross itself, or turn "
+            "too tightly for the profile. Enlarge the bends, or shrink the profile."
         ) from exc
 
     if len(solids) != 1:
         raise SweepError(
-            f"Sweep produced {len(solids)} solids; parts are a single body in "
-            "v1 (design §7.6)."
+            f"The sweep came out in {len(solids)} pieces instead of one. Straighten "
+            "the path where it turns, or shrink the profile."
         )
     check_not_self_intersecting(solids[0])
     return clean_shape(solids[0])

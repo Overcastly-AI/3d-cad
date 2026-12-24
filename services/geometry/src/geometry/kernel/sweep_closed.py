@@ -58,6 +58,7 @@ from OCP.TopAbs import TopAbs_Orientation
 from OCP.TopoDS import TopoDS, TopoDS_Edge
 
 from geometry.kernel.extrude import PROFILE_WIRE_TOLERANCE, entity_edges
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.sweep_check import check_not_self_intersecting
 
@@ -145,26 +146,25 @@ def check_closed_path_tangent(plane: Plane, entities: Sequence[SketchEntity]) ->
         if len(partners) != 1:
             # A closed wire meets each end exactly once; a branch is no loop.
             raise PathCornerError(
-                f"The path branches at {_sketch_point(plane, here.point)} "
-                f"({len(partners) + 1} ends meet there); a closed sweep path is "
-                "one loop."
+                f"The path branches at {_sketch_point(plane, here.point)}, where "
+                f"{len(partners) + 1} ends meet. A closed sweep needs one loop: "
+                "delete the extra curves."
             )
         there = partners[0]
         turn = _turn_rad(here.inward, there.inward)
         if turn > G1_ANGLE_TOLERANCE_RAD:
             raise PathCornerError(
-                f"The closed path has a sharp corner of {math.degrees(turn):.3g} "
-                f"deg where {_joint_name(here, there)} meet at "
-                f"{_sketch_point(plane, here.point)}. A closed sweep path must be "
-                "tangent-continuous: add a tangent constraint or a fillet at that "
-                "joint."
+                f"The closed path has a sharp {math.degrees(turn):.3g} deg corner "
+                f"where {_joint_name(here, there)} meet, at "
+                f"{_sketch_point(plane, here.point)}. Add a tangent constraint or a "
+                "fillet there."
             )
 
 
 def _joint_name(a: _EdgeEnd, b: _EdgeEnd) -> str:
     if a.entity_id == b.entity_id:
-        return f"the two ends of '{a.entity_id}'"
-    return f"'{a.entity_id}' and '{b.entity_id}'"
+        return "the two ends of one curve"
+    return "two curves"
 
 
 def _sketch_point(plane: Plane, point: Vector) -> str:
@@ -224,7 +224,9 @@ def _seat_frame(path: Wire, target: Vector) -> tuple[Vector, Vector]:
                 )
         explorer.Next()
     if best is None:
-        raise ClosedSweepError("The closed path has no edge to seat the profile on.")
+        raise ClosedSweepError(
+            "The closed path has no curve to start the sweep on. Draw the path again."
+        )
     return best[1], best[2]
 
 
@@ -319,8 +321,8 @@ def _seat_profile(face: Face, path: Wire, normal: Vector) -> Face:
     seat, seat_tangent = _seat_frame(path, face.center())
     if abs(face.normal_at().dot(seat_tangent)) < _EDGE_ON_TOLERANCE:
         raise ClosedSweepError(
-            "The profile lies along the path where it meets it; draw the profile "
-            "on a plane that crosses the path."
+            "The profile lies along the path instead of across it. Draw the "
+            "profile on a plane that crosses the path."
         )
     lateral = normal.cross(_in_plane(seat_tangent, normal))
     _check_bends(face, path, normal, seat, lateral)
@@ -341,7 +343,11 @@ def _pipe(section: Wire, path: Wire, normal: Vector) -> Solid:
     builder.Add(section.wrapped, False, False)
     builder.Build()
     if not builder.IsDone() or not builder.MakeSolid():
-        raise ClosedSweepError("The closed sweep could not close into a solid.")
+        raise ClosedSweepError(
+            "The sweep did not close into a solid around this "
+            "path. Enlarge the tightest bend, or shrink the "
+            "profile."
+        )
     return Solid(builder.Shape())
 
 
@@ -367,20 +373,23 @@ def sweep_closed_profile(face: Face, path: Wire, normal: Vector) -> Solid:
     except ClosedSweepError:
         raise
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("closed sweep", exc)
         raise ClosedSweepError(
-            f"Closed sweep failed in the kernel ({type(exc).__name__}); the path "
-            "may self-intersect or turn tighter than the profile can follow."
+            "The sweep could not follow this closed path: a bend may be too tight "
+            "for the profile, or the path may cross itself. Enlarge the bends, or "
+            "shrink the profile."
         ) from exc
     if len(solids) != 1:
         raise ClosedSweepError(
-            f"Closed sweep produced {len(solids)} solids; parts are a single body "
-            "in v1 (design §7.6)."
+            f"The sweep came out in {len(solids)} pieces instead of one. Enlarge "
+            "the bends of the path, or shrink the profile."
         )
     solid = solids[0]
     if not BRepCheck_Analyzer(solid.wrapped).IsValid() or solid.volume <= 0:
         raise ClosedSweepError(
-            "Closed sweep produced an invalid solid; the path may turn tighter "
-            "than the profile can follow, or cross itself."
+            "The sweep around this closed path came out wrong: a bend may be too "
+            "tight for the profile, or the path may cross itself. Enlarge the "
+            "bends, or shrink the profile."
         )
     check_not_self_intersecting(solid)
     return clean_shape(solid)

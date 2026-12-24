@@ -566,8 +566,9 @@ def test_rigid_joint_and_a_disagreeing_coincident_are_named_by_kind() -> None:
     assert result.diagnosis is not None
     assert result.diagnosis.conflicting_mates == [iid(7001), iid(7002)]
     message = result.diagnosis.message
-    assert f"rigid joint {iid(7001)}" in message
-    assert f"coincident mate {iid(7002)}" in message
+    assert "rigid joint" in message
+    assert "coincident mate" in message
+    assert str(iid(7001)) not in message
 
 
 def test_rigid_joint_and_an_agreeing_coincident_is_redundant() -> None:

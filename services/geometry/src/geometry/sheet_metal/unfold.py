@@ -154,8 +154,8 @@ def unfold_l_bracket(
     bends = resolve_bends(body, thickness_mm)
     if len(bends) != 1:
         raise UnfoldScopeError(
-            f"SPIKE 0 unfolds a single-bend L-bracket; found {len(bends)} bends. "
-            "Multi-bend depth-1 stars are the feature slice (§4.3)."
+            f"This part has {len(bends)} bends, and only one can be laid flat here. "
+            "Lay out one flange at a time."
         )
     bend = bends[0]
     base, edge = bend.flanges  # base = longer developed leg (deterministic, §resolve)
@@ -365,7 +365,10 @@ def _develop_flat_pattern(
     """Resolve + dispatch + lay out (the pre-WF-1 ``unfold_sheet_metal`` verbatim,
     so every committed golden stays byte-identical); see the public wrapper."""
     if not bends:
-        raise UnfoldStarError("An unfold needs at least one bend (edge flange).")
+        raise UnfoldStarError(
+            "This part has no bend, so there is nothing to lay "
+            "flat. Add an edge flange."
+        )
 
     # Resolve each bend ONCE by provenance: cylindrical face → geometry + flanges,
     # then separate the shared base from the moving flange by the base signature.
@@ -418,12 +421,9 @@ def _develop_flat_pattern(
             partitioned = _partition_arm_returns(resolved, base_sig)
             if partitioned is None:
                 raise UnfoldStarError(
-                    "Corner relief applies to a depth-1 adjacent-flange tray "
-                    "corner, plus axis-parallel returns (hems) folded off those "
-                    "flanges' rims; the body has a deeper or perpendicular-axis "
-                    "flange-off-flange fold. A rectangular notch does not make a "
-                    "fully-welded box corner developable — that needs miter / "
-                    "closed-corner geometry (§4.4.4)."
+                    "The flat pattern cannot be made: corner reliefs work with one "
+                    "ring of flanges and their hems, and this part has flanges on "
+                    "flanges. Remove the relief, or the outer flange."
                 )
             star, returns = partitioned
             return _Development(
@@ -555,9 +555,9 @@ def _check_live_fold_back(
         )
         if gi is None:  # unreachable: every BendLine radius comes from a provenance
             raise UnfoldFoldBackError(
-                f"Developed fold {bl.bend_id} (radius {bl.radius_mm:g} mm) matches "
-                "no authored bend radius; the development disagrees with the "
-                "part's folds."
+                f"The flat pattern cannot be made: a bend of {bl.radius_mm:g} mm "
+                "radius matches no flange of this part. Check for a feature that "
+                "changed the bend."
             )
         developed[gi].append((bl.width_mm, bl.bend_id))
     for gi, radius in enumerate(radii):
@@ -565,26 +565,17 @@ def _check_live_fold_back(
         dev = sorted(developed[gi])
         if len(live) != len(dev):
             raise UnfoldFoldBackError(
-                f"The flat pattern would not fold back to the current body: "
-                f"{len(dev)} fold line(s) at bend radius {radius:g} mm were "
-                f"developed, but the body has {len(live)} cylindrical bend "
-                f"face(s) on those bend axes. A feature after the fold (e.g. a "
-                "cut) removed or split a bend, and developing the original fold "
-                "would produce a wrong blank — refusing instead (sheet-metal §5). "
-                "Trimmed-fold development is a planned follow-on; until then, "
-                "model the flange at its final extent."
+                "The flat pattern cannot be made: a cut or another feature removed "
+                f"or split a {radius:g} mm bend after it was folded. Give the "
+                "flange its final width instead of cutting it."
             )
-        for (dev_w, bend_id), live_w in zip(dev, live, strict=True):
+        for (dev_w, _bend_id), live_w in zip(dev, live, strict=True):
             if abs(dev_w - live_w) > _FOLD_BACK_WIDTH_TOL_MM:
                 raise UnfoldFoldBackError(
-                    f"The flat pattern would not fold back to the current body: "
-                    f"fold {bend_id} (bend radius {radius:g} mm) develops "
-                    f"{dev_w:.6g} mm wide, but the body's cylindrical bend face "
-                    f"is {live_w:.6g} mm wide. A feature after the fold (e.g. a "
-                    "cut) trimmed the bend, and the development would emit the "
-                    "untrimmed blank — refusing instead (sheet-metal §5). "
-                    "Trimmed-fold development is a planned follow-on; until "
-                    "then, model the flange at its final width."
+                    "The flat pattern cannot be made: a cut or another feature "
+                    f"trimmed a {radius:g} mm bend from {dev_w:.6g} mm to "
+                    f"{live_w:.6g} mm wide after it was folded. Give the flange its "
+                    "final width instead of cutting it."
                 )
 
 
@@ -677,8 +668,8 @@ def _split_base_moving(
     if planar_signatures_match(b.signature, base_sig):
         return b, a
     raise UnfoldStarError(
-        "Neither flanking face of a bend matches the stored base-flange face "
-        "signature; the bend is not a depth-1 flange off the recorded base (§4.3)."
+        "The flat pattern cannot be made: a flange no longer folds off the base "
+        "flange's flat face. Check for a feature that changed that face."
     )
 
 
@@ -874,16 +865,16 @@ def _base_frame(base_rec: FlangeFaceRecord) -> _BaseFrame:
             dirs.append(d)
     if len(dirs) != 2:
         raise UnfoldStarError(
-            f"The non-parallel unfold requires a RECTANGULAR base flange; its face "
-            f"has {len(dirs)} distinct edge directions. A non-rectangular / angled "
-            "base is a documented next increment (§4.3)."
+            "The flat pattern cannot be made: flanges on sides that are not "
+            "parallel need a rectangular base, and this base has edges in "
+            f"{len(dirs)} directions. Use a rectangular base flange."
         )
     dirs.sort(key=lambda d: (round(d.X, 9), round(d.Y, 9), round(d.Z, 9)))
     x2, y2 = dirs[0], dirs[1]
     if abs(x2.dot(y2)) > _ALIGN_TOL:
         raise UnfoldStarError(
-            "The base flange's edge directions are not perpendicular; v1's "
-            "non-parallel unfold scopes to a rectangular base (§4.3)."
+            "The flat pattern cannot be made: the base flange's sides are not "
+            "square to each other. Use a rectangular base flange."
         )
     verts = [Vector(v.X, v.Y, v.Z) for v in base_rec.face.vertices()]
     px = [v.dot(x2) for v in verts]
@@ -954,10 +945,8 @@ def _build_arms(
         # `.normalized()` leak a raw kernel `Standard_ConstructionError` (§5).
         if abs(e.dot(frame.normal)) > _ALIGN_TOL:
             raise UnfoldStarError(
-                "A bend axis is not perpendicular to the base flange normal (a flange "
-                "folded off another flange — depth >= 2, a box corner). v1's "
-                "non-parallel unfold scopes to depth-1 bends off the shared base "
-                "(§4.3); depth-2 graph relaxation is deferred (§2.2 / §7)."
+                "The flat pattern cannot be made: a flange is folded off another "
+                "flange at a corner, which is not supported. Fold it off the base."
             )
         # Outward direction in the base plane, pointing away from the base interior.
         outward = e.cross(frame.normal).normalized()
@@ -972,9 +961,8 @@ def _build_arms(
             edge_dir = frame.x2
         else:
             raise UnfoldStarError(
-                "A bend axis is not aligned to the base rectangle (an angled "
-                "flange); v1's non-parallel unfold scopes to axis-aligned bends "
-                "off a rectangular base (§4.3)."
+                "The flat pattern cannot be made: a flange folds at an angle to "
+                "the sides of the base. Fold every flange off a side of it."
             )
         # The arm's extent along the fold edge, from the moving flange's own
         # vertices (fold about the bend axis preserves the along-axis coordinate).
@@ -1158,9 +1146,8 @@ def _emit_plus_pattern(
     # here (§5) rather than emit a silently non-closed blank a shop would mis-cut.
     if not _body_outline_is_closed_loop(outline):
         raise UnfoldStarError(
-            "The developed outline is not a single closed loop — a flange does not "
-            "span its full base edge (a partial / offset flange). v1's non-parallel "
-            "unfold assumes full-width edge flanges (§4.3 / §7 deferred)."
+            "The flat pattern cannot be made: a flange does not run the full "
+            "length of its edge, so the outline does not close. Make it full width."
         )
 
     bend_lines: list[BendLine] = []
@@ -1224,9 +1211,8 @@ def _arm_index_for_bend(arms: list[_Arm], centroid: Vec3f) -> int:
     ]
     if len(hits) != 1:
         raise UnfoldStarError(
-            f"A corner relief names a bend that matches {len(hits)} of the body's "
-            "edge flanges by centroid; the relieved corner is unresolved (§4.4). "
-            "Each relief must name two distinct depth-1 flanges of THIS tray."
+            "The flat pattern cannot be made: a corner relief no longer matches "
+            "two flanges of this part. Edit the relief and pick its flanges again."
         )
     return hits[0]
 
@@ -1391,8 +1377,9 @@ def _unfold_nonparallel_relieved(
         side_extent = wy if a.axis == 0 else wx
         if a.span0 > _LOOP_TOL_MM or a.span1 < side_extent - _LOOP_TOL_MM:
             raise UnfoldStarError(
-                "A corner relief names a tray with a PARTIAL-width flange; corner "
-                "relief scopes to full-width tray arms (§4.4.4 / §4.5.3)."
+                "The flat pattern cannot be made: a corner relief needs flanges "
+                "that run the full length of their edges. Give those flanges the "
+                "full width, or remove the relief."
             )
 
     # Returns (hems / lips) as per-arm extensions, keyed by their parent arm index
@@ -1404,8 +1391,8 @@ def _unfold_nonparallel_relieved(
     for parent_idx, (parent_rec, moving_rec, _axis, angle_rad, prov) in returns or []:
         if parent_idx in extensions:
             raise UnfoldStarError(
-                "Two returns (hems) fold off the same tray flange; one return per "
-                "flange rim is the supported development (§4.4.4)."
+                "The flat pattern cannot be made: two hems fold off the same edge "
+                "of a flange. Remove one of them."
             )
         arm = arms[parent_idx]
         radius = prov.cyl_signature.radius_mm
@@ -1439,8 +1426,8 @@ def _unfold_nonparallel_relieved(
         ai, aj = arms[i], arms[j]
         if ai.axis == aj.axis:
             raise UnfoldStarError(
-                "A corner relief names two flanges on parallel edges; a corner is a "
-                "bend INTERSECTION of two PERPENDICULAR flanges (§4.4)."
+                "The flat pattern cannot be made: a corner relief names two "
+                "flanges on opposite sides. Pick two that meet at a corner."
             )
         size = relief.size_mm
         # The shared base corner: each arm's fold is a base side (0 or wx/wy) on the
@@ -1749,8 +1736,8 @@ def _resolve_chain(
             parent, child = b, a
         else:
             raise UnfoldStarError(
-                "A bend's recorded base-face signature matches neither flanking flat; "
-                "the bend cannot be oriented parent → child by provenance (§5)."
+                "The flat pattern cannot be made: a bend no longer touches the "
+                "face it was folded from. Check for a feature that changed it."
             )
         out.append(
             _ChainBend(
@@ -1778,9 +1765,9 @@ def _find_root(chain: list[_ChainBend]) -> tuple[float, ...]:
     roots = parents - children
     if len(roots) != 1:
         raise UnfoldStarError(
-            f"The bends do not form a single tree rooted at one base flange "
-            f"(found {len(roots)} root candidates). The unfold handles a connected "
-            "bend tree off one base (docs/design/sheet-metal.md §4.3)."
+            "The flat pattern cannot be made: the bends do not all lead back to "
+            "one base flange. Fold every flange off the base, or off a flange that "
+            "is."
         )
     return next(iter(roots))
 
@@ -1883,9 +1870,8 @@ def _flange_dev_rect(rec: FlangeFaceRecord, pl: _Placement) -> _Rect:
         )
         if not (on_x and on_y):
             raise UnfoldStarError(
-                "A developed flange is not an axis-aligned rectangle in the flat "
-                "frame (a non-axis-aligned intermediate flange). The shipped depth-≥2 "
-                "emitter lays out axis-aligned rectangles only (§4.3 follow-on)."
+                "The flat pattern cannot be made: a flange folds at an angle to "
+                "the sides of the base. Fold every flange square to the base."
             )
     return (min_x, min_y, max_x, max_y)
 
@@ -1980,13 +1966,17 @@ def _rectilinear_union_loop(rects: list[_Rect]) -> list[Vec2]:
         for s, e in edges:
             if s in adj:
                 raise UnfoldStarError(
-                    "The developed outline is non-manifold (a boundary vertex has two "
-                    "outgoing edges); the flange layout does not tile a single blank."
+                    "The flat pattern cannot be made: two flanges only touch at a "
+                    "corner when laid flat. Change the width or offset of one of "
+                    "them."
                 )
             adj[s] = e
 
     if not adj:
-        raise UnfoldStarError("The developed outline is empty (no flange regions).")
+        raise UnfoldStarError(
+            "The flat pattern has no outline. Check that the "
+            "base flange has a closed profile."
+        )
 
     start = min(adj)
     loop: list[Vec2] = [start]
@@ -1995,12 +1985,16 @@ def _rectilinear_union_loop(rects: list[_Rect]) -> list[Vec2]:
         loop.append(cur)
         nxt = adj.get(cur)
         if nxt is None:
-            raise UnfoldStarError("The developed outline is not a closed loop (a gap).")
+            raise UnfoldStarError(
+                "The flat pattern cannot be made: its outline "
+                "has a gap. Change the width or offset of the "
+                "flanges so that they meet the base."
+            )
         cur = nxt
     if len(loop) != len(adj):
         raise UnfoldStarError(
-            "The developed outline is more than one closed loop (a hole / detached "
-            "region) — the flange layout does not tile a single blank (§4.3 / §7)."
+            "The flat pattern cannot be made: laid flat, the flanges leave more "
+            "than one outline. Change the width or offset of the flanges."
         )
     return _merge_collinear(loop)
 
@@ -2062,8 +2056,9 @@ def _unfold_bend_tree(
         guard += 1
         if guard > len(chain) + 1:
             raise UnfoldStarError(
-                "The bend tree is disconnected or cyclic — a child was never reached "
-                "from the base flange (docs/design/sheet-metal.md §4.3)."
+                "The flat pattern cannot be made: a flange does not lead back to "
+                "the base flange. Fold every flange off the base, or off a flange "
+                "that is."
             )
         progressed = False
         for bend in list(pending):
@@ -2076,8 +2071,9 @@ def _unfold_bend_tree(
                 progressed = True
         if not progressed:
             raise UnfoldStarError(
-                "The bend tree is disconnected — a flange never chains back to the "
-                "base (docs/design/sheet-metal.md §4.3)."
+                "The flat pattern cannot be made: a flange does not lead back to "
+                "the base flange. Fold every flange off the base, or off a flange "
+                "that is."
             )
 
     # Every flange record, keyed, base first.
@@ -2095,9 +2091,8 @@ def _unfold_bend_tree(
                 flange_rects[ordered_keys[i]], flange_rects[ordered_keys[j]]
             ):
                 raise UnfoldOverlapError(
-                    "The developed flat pattern self-overlaps: two flange regions "
-                    "collide in 2D. This shape needs corner relief (§7, deferred); "
-                    "the unfold refuses rather than emit an overlapping blank (§5)."
+                    "The flat pattern cannot be made: two flanges overlap when "
+                    "laid flat. Shorten one of them, or add a corner relief."
                 )
 
     # BA-strip rectangles (one per bend), then snap flange+strip coords onto a shared
@@ -2242,8 +2237,9 @@ def _base_outline_segments_2d(
     for edge in base_rec.face.outer_wire().edges():
         if edge.geom_type != GeomType.LINE:
             raise UnfoldStarError(
-                "The base flat's outline has a non-straight edge; partial-width "
-                "development scopes to a rectilinear base outline (§4.5.3)."
+                "The flat pattern cannot be made: a partial-width flange needs a "
+                "base with straight sides only. Straighten the base flange's "
+                "outline, or give the flange the full width."
             )
         a = edge @ 0.0
         b = edge @ 1.0
@@ -2253,13 +2249,17 @@ def _base_outline_segments_2d(
             continue  # degenerate sliver edge
         if abs(pa[0] - pb[0]) > _LOOP_TOL_MM and abs(pa[1] - pb[1]) > _LOOP_TOL_MM:
             raise UnfoldStarError(
-                "The base flat's outline has an edge not aligned to the base "
-                "rectangle frame; partial-width development scopes to an "
-                "axis-aligned rectilinear base outline (§4.5.3)."
+                "The flat pattern cannot be made: a partial-width flange needs a "
+                "base whose sides are all square to each other. Square the base "
+                "flange's outline, or give the flange the full width."
             )
         segs.append((pa, pb))
     if not segs:
-        raise UnfoldStarError("The base flat has an empty outline (§4.5.3).")
+        raise UnfoldStarError(
+            "The flat pattern cannot be made: the base flange's "
+            "flat face has no outline. Check for a feature that "
+            "removed it."
+        )
     return segs
 
 
@@ -2294,8 +2294,8 @@ def _polygon_cells(segs: list[tuple[Vec2, Vec2]]) -> list[_Rect]:
                 cells.append((xs[i], ys[j], xs[i + 1], ys[j + 1]))
     if not cells:
         raise UnfoldStarError(
-            "The base flat's outline encloses no area in the developed frame "
-            "(§4.5.3) — the outline segments do not bound a polygon."
+            "The flat pattern cannot be made: the base flange's outline encloses "
+            "no area. Check the base flange's profile."
         )
     return cells
 
@@ -2325,9 +2325,9 @@ def _build_partial_arms(
         # a depth-1 bend axis lies in the base plane.
         if abs(e.dot(frame.normal)) > _ALIGN_TOL:
             raise UnfoldStarError(
-                "A bend axis is not perpendicular to the base flange normal (a "
-                "flange folded off another flange — depth >= 2); partial-width "
-                "development scopes to depth-1 bends off the shared base (§4.5.3)."
+                "The flat pattern cannot be made: a partial-width flange is folded "
+                "off another flange, which Loft cannot lay flat yet. Fold it off "
+                "the base, or give it the full width."
             )
         outward = e.cross(frame.normal).normalized()
         if (Vector(*moving_rec.centroid) - base_c).dot(outward) < 0.0:
@@ -2341,9 +2341,8 @@ def _build_partial_arms(
             edge_dir = frame.x2
         else:
             raise UnfoldStarError(
-                "A bend axis is not aligned to the base rectangle frame (an angled "
-                "flange); partial-width development scopes to axis-aligned bends "
-                "(§4.5.3)."
+                "The flat pattern cannot be made: a partial-width flange folds at "
+                "an angle to the sides of the base. Fold it off a square side."
             )
         # Fold coordinate: the bend axis (recorded at construction, §5) projected
         # onto the base plane is the fold's tangent line; its perpendicular frame
@@ -2406,9 +2405,9 @@ def _unfold_partial_star(
     frame = _base_frame(base_rec)
     if base_rec.face.inner_wires():
         raise UnfoldStarError(
-            "The base flat has interior holes; partial-width development of a "
-            "holed base is a documented follow-on (§4.5.3 — the blank outline "
-            "machinery develops the OUTER outline only)."
+            "The flat pattern cannot be made: a partial-width flange on a base "
+            "with holes cannot be laid flat yet. Give the flange the full width, "
+            "or remove the holes."
         )
     segs = _base_outline_segments_2d(base_rec, frame)
     arms = _build_partial_arms(resolved, base_rec, frame, thickness_mm)

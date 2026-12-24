@@ -887,19 +887,22 @@ def _flat_pattern_view(composed: ComposedSheet) -> ComposedView:
                 error.code if error is not None else "flat_pattern_failed",
                 error.message
                 if error is not None
-                else "The flat pattern could not be developed for this part.",
+                else (
+                    "The flat pattern could not be worked out for this part. "
+                    "Check the part's bends and cuts."
+                ),
             )
         if not view.edges:
             raise FlatPatternExportError(
                 "flat_pattern_empty",
-                "The flat pattern developed no cut geometry, so there is nothing to "
-                "export.",
+                "The flat pattern has no outline to cut, so there is nothing to "
+                "export. Check that the part has a base flange.",
             )
         return view
     raise FlatPatternExportError(
         "flat_pattern_not_sheet_metal",
-        "A flat-pattern DXF requires a sheet-metal body (a base flange + edge "
-        "flanges); this part has no sheet-metal feature.",
+        "This part has no sheet metal, so it has no flat pattern to export. Start "
+        "it with a base flange.",
     )
 
 

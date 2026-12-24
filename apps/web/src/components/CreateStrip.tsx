@@ -819,7 +819,7 @@ export function CreateStrip({
       icon: <VerbGlyph verb="boolean" />,
       label: "Combine",
       "data-testid": "new-combine",
-      "aria-label": "Combine — fuse two bodies into one (boolean union)",
+      "aria-label": "Combine — fuse two bodies into one",
       available: combineReady,
       requires: "two bodies",
       disabled: locked || !combineReady,

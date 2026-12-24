@@ -93,6 +93,7 @@ from loft_wire.features import (
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
 from loft_wire.names import DRAWING_NAME_MAX_LENGTH as DRAWING_NAME_MAX_LENGTH
 from loft_wire.names import DrawingName as DrawingName
+from loft_wire.signatures import WritesReferences
 
 # --- Per-request work bounds (engineering audit 2026-07-24 G2) -------------------
 #
@@ -106,9 +107,8 @@ from loft_wire.names import DrawingName as DrawingName
 #: is far beyond legitimate use while bounding the per-request HLR fan-out.
 MAX_DRAWING_VIEWS = 32
 
-#: Ceiling on dimensions in one drawing evaluate/compose request. Each is an
-#: exact B-rep measurement + a placement pass; a dense production sheet runs
-#: tens of dimensions, so 500 is generous.
+#: Ceiling on dimensions in one drawing request. Each is an exact B-rep
+#: measurement + a placement; a dense sheet runs tens, so 500 is generous.
 MAX_DRAWING_DIMENSIONS = 500
 
 #: Ceiling on note annotations in one compose request — placement/serialization
@@ -627,7 +627,7 @@ class SheetResponse(SheetPartsList):
     updated_at: datetime
 
 
-class ViewCreate(BaseModel):
+class ViewCreate(WritesReferences):
     """Add a view referencing a part / assembly at a projection (design §2.2).
 
     ``ref_document_id`` is a cross-document reference, NOT an FK (design §2.2,
@@ -746,7 +746,7 @@ class ViewResponse(BaseModel):
     updated_at: datetime
 
 
-class DimensionCreate(BaseModel):
+class DimensionCreate(WritesReferences):
     """Add a dimension to a view (append at the tip; design §3).
 
     ``dimension`` is the discriminated :data:`Dimension` union; its geometry

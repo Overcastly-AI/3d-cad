@@ -41,6 +41,7 @@ from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.BRepLProp import BRepLProp_CLProps
 from OCP.GeomAbs import GeomAbs_CurveType
 
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.path_chain import ChainedPath
@@ -165,14 +166,15 @@ def build_pipe(
         swept = Solid.sweep(section, chained.wire, transition=Transition.RIGHT)
         solids = swept.solids()
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("pipe", exc)
         raise PipeError(
-            f"Pipe failed in the kernel ({type(exc).__name__}); the path may "
-            "turn back on itself too sharply for the tube to follow."
+            "The pipe could not follow this path: it may turn back on itself too "
+            "sharply. Round the corners of the path, or reduce the diameter."
         ) from exc
     if len(solids) != 1 or not solids[0].is_valid or solids[0].volume <= 0:
         raise PipeError(
-            "The pipe did not sweep into one valid solid; the path may turn "
-            "back on itself too sharply for the tube to follow."
+            "The pipe came out wrong along this path: it may turn back on itself "
+            "too sharply. Round the corners of the path, or reduce the diameter."
         )
     check_not_self_intersecting(solids[0])
     tool = clean_shape(solids[0])

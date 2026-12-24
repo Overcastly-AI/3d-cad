@@ -199,10 +199,8 @@ def resolve_section_frame(plane: Plane, flip: bool) -> tuple[ViewDirection, int,
     axis = max(range(3), key=lambda i: comps[i])
     if comps[axis] < 1.0 - _AXIS_PARALLEL_TOL:
         raise SectionPlaneNotPrincipalError(
-            "The section cutting plane's normal is not aligned with a principal axis "
-            f"(|N.axis| = {comps[axis]:.6f} < 1). v1 supports a section whose normal "
-            "is X, Y, or Z (a principal or axis-aligned offset datum); an oblique "
-            "cutting plane is deferred (drawings-section.md §11)."
+            "The section's cutting plane is slanted. Pick an origin plane, or a "
+            "plane parallel to one."
         )
     view = _AXIS_TO_VIEW[axis]
     eye_sign = 1 if view_normal(view)[axis] >= 0.0 else -1
@@ -428,7 +426,9 @@ def section_cut_by_line(
     dx, dy = b.x - a.x, b.y - a.y
     length = math.hypot(dx, dy)
     if length < _LINE_MIN_MM:
-        raise SectionPlaneNotPrincipalError("The cutting line has no length.")
+        raise SectionPlaneNotPrincipalError(
+            "The section line has no length. Draw it again across the view."
+        )
     ux, uy = dx / length, dy / length
     horizontal = abs(ux) >= abs(uy)
     # The line's normal in the parent plane, signed to the default sight.
@@ -442,8 +442,8 @@ def section_cut_by_line(
     axis = max(range(3), key=lambda i: abs(sight[i]))
     if abs(sight[axis]) < 1.0 - _AXIS_PARALLEL_TOL:
         raise SectionPlaneNotPrincipalError(
-            "The cutting line is slanted. A section line runs horizontally or "
-            "vertically across its parent view; redraw it square to the view."
+            "The section line is slanted. Draw it horizontally or vertically "
+            "across the view."
         )
     sign = 1 if sight[axis] > 0 else -1
     origin = tuple(a.x * x_dir[i] + a.y * y_dir[i] for i in range(3))
@@ -482,8 +482,8 @@ def _cut(
     if tool is None:
         # The removed half never reaches the body — the plane is offset past it (§7).
         raise SectionMissesBodyError(
-            "The section plane does not intersect the solid (it is offset past the "
-            "body); there is no cross-section."
+            "The section plane misses the part. Move the plane so that it passes "
+            "through the body."
         )
     try:
         remaining = boolean_bodies(body, tool, "subtract", allow_disjoint=True)

@@ -218,8 +218,7 @@ class CompiledMate:
 def _face(geom: ResolvedMateGeometry, mate_type: str, slot: str) -> ResolvedFace:
     if not isinstance(geom, ResolvedFace):
         raise AssemblyDefinitionError(
-            f"{mate_type} mate slot {slot!r} requires a resolved planar face, "
-            f"got {geom.kind!r}"
+            f"This {mate_type} mate needs a flat face on both sides. Pick a flat face."
         )
     return geom
 
@@ -227,8 +226,7 @@ def _face(geom: ResolvedMateGeometry, mate_type: str, slot: str) -> ResolvedFace
 def _axis(geom: ResolvedMateGeometry, mate_type: str, slot: str) -> ResolvedAxis:
     if not isinstance(geom, ResolvedAxis):
         raise AssemblyDefinitionError(
-            f"{mate_type} mate slot {slot!r} requires a resolved axis, "
-            f"got {geom.kind!r}"
+            f"This {mate_type} mate needs a round edge or face on both sides. Pick one."
         )
     return geom
 
@@ -236,7 +234,7 @@ def _axis(geom: ResolvedMateGeometry, mate_type: str, slot: str) -> ResolvedAxis
 def _local_frame(geom: ResolvedMateGeometry, motion: str, slot: str) -> LocalFrame:
     if not isinstance(geom, ResolvedFrame):
         raise AssemblyDefinitionError(
-            f"{motion} joint slot {slot!r} requires a resolved frame, got {geom.kind!r}"
+            f"This {motion} joint needs a joint origin on both sides. Pick them again."
         )
     # Columns [x, z x x, z]: X is re-orthogonalised against Z so a synthetic
     # frame that is not exactly orthonormal still gives a proper rotation.
@@ -245,8 +243,8 @@ def _local_frame(geom: ResolvedMateGeometry, motion: str, slot: str) -> LocalFra
     x = x_raw - float(np.dot(x_raw, z)) * z
     if float(np.linalg.norm(z)) == 0.0 or float(np.linalg.norm(x)) < 1e-9:
         raise AssemblyDefinitionError(
-            f"{motion} joint slot {slot!r} has a degenerate frame (zero or "
-            "parallel axes)"
+            f"This {motion} joint has an origin with no clear direction. Pick its "
+            "origins again."
         )
     x = normalize(x)
     return LocalFrame(
@@ -269,8 +267,8 @@ def _require_geometry(
     geometry = solver_mate.geometry
     if geometry is None:
         raise AssemblyDefinitionError(
-            f"{solver_mate.mate.type} mate {solver_mate.mate_id} requires resolved "
-            "geometry for both slots"
+            f"This {solver_mate.mate.type} mate is missing one of its picks. Edit "
+            "it and pick both sides again."
         )
     return geometry
 
@@ -292,13 +290,15 @@ def compile_mate(
     for inst_id in ids:
         if inst_id not in index_of:
             raise AssemblyDefinitionError(
-                f"mate {solver_mate.mate_id} references unknown instance {inst_id}"
+                "This mate names a component that is no longer in the assembly. "
+                "Edit it and pick again, or delete it."
             )
     idx_a = index_of[ids[0]]
     idx_b = index_of[ids[1]]
     if idx_a == idx_b:
         raise AssemblyDefinitionError(
-            f"mate {solver_mate.mate_id} constrains an instance to itself"
+            "This mate joins a component to itself. Edit it, and pick two "
+            "different components."
         )
 
     kind: CompiledMateKind

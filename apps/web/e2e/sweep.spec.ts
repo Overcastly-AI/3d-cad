@@ -172,9 +172,13 @@ test.describe("sweep authoring", () => {
     });
     const error = page.getByTestId("feature-error-2");
     await expect(error).toBeVisible();
-    await expect(error).toContainText("sweep_path_not_tangent");
-    // The message names the joint: the two sketch lines and where they meet.
-    await expect(error).toContainText("'p1' and 'p4'");
+    await expect(error).toHaveAttribute(
+      "data-error-code",
+      "sweep_path_not_tangent",
+    );
+    // The message says which joint, by where it is in the sketch.
+    await expect(error).toContainText("sharp 90 deg corner");
+    await expect(error).toContainText("(0, 0)");
     await expect(page.getByTestId("body-inspector")).toBeHidden({
       timeout: 30_000,
     });

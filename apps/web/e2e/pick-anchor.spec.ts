@@ -477,7 +477,10 @@ test.describe("PICK-1 — a subshape pick is anchored to its own body, not the t
       timeout: 60_000,
     });
     const errorRow = page.getByTestId("feature-error-2");
-    await expect(errorRow).toContainText("subshape_unresolved");
+    await expect(errorRow).toHaveAttribute(
+      "data-error-code",
+      "subshape_unresolved",
+    );
 
     // The one-click repair opens the hole editor with its face pick re-armed.
     await page.getByTestId("feature-repick-face-2").click();

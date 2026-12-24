@@ -90,7 +90,7 @@ from OCP.BRep import BRep_Builder
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepTools import BRepTools
 from OCP.GProp import GProp_GProps
-from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_FACE, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Shape
 from OCP.TopTools import TopTools_FormatVersion
@@ -384,18 +384,16 @@ def run_bounded_parse_worker(
         except subprocess.TimeoutExpired as exc:
             outcome = "wall_timeout"
             raise ImportParseTimeoutError(
-                "STEP import exceeded its "
-                f"{wall_timeout_s:g}s wall-clock liveness limit and was aborted; "
-                "the parse appears wedged. Simplify or repair the part and try "
-                "again."
+                f"The STEP file took longer than {wall_timeout_s:g} s to read, so "
+                "the import was stopped. Simplify the part in the program it came "
+                "from, and export it again."
             ) from exc
         if completed.returncode in _CPU_LIMIT_SIGNALS:
             outcome = "cpu_timeout"
             raise ImportParseTimeoutError(
-                "STEP import exceeded its "
-                f"{cpu_timeout_s:g}s CPU-time limit and was aborted; the file may "
-                "be pathologically large or geometrically degenerate. Simplify "
-                "or repair the part and try again."
+                f"The STEP file took longer than {cpu_timeout_s:g} s to read, so "
+                "the import was stopped. Simplify the part in the program it came "
+                "from, and export it again."
             )
         # The assembly worker aborts the walk with this code once the
         # leaf-occurrence count exceeds the import ceiling — a rejection inside the
@@ -408,17 +406,16 @@ def run_bounded_parse_worker(
         if completed.returncode == EXIT_TOO_MANY_PRODUCTS:
             outcome = "too_many_products"
             raise ImportTooManyProductsError(
-                "The assembly STEP contains more part occurrences than the import "
-                "limit allows. Split it into smaller sub-assemblies and try again."
+                "The STEP file places more parts than one import allows. Split it "
+                "into smaller sub-assemblies, and import each one."
             )
         if completed.returncode != 0:
             # EXIT_PARSE_FAILED, a crash, or any non-timeout non-zero exit: the
             # untrusted bytes could not be read/transferred. Never a 500.
             outcome = "parse_failed"
             raise ImportParseError(
-                "The STEP payload could not be parsed or transferred (worker "
-                f"exit {completed.returncode}); it may be malformed, truncated, "
-                "or not a STEP file."
+                "The STEP file could not be read: it may be damaged, cut short, or "
+                "not a STEP file. Export it again as STEP AP214 or AP242."
             )
         outcome = "ok"
     finally:
@@ -497,18 +494,16 @@ def import_step_solid(
 
     if shape is None or shape.IsNull():
         raise ImportNoSolidError(
-            "The STEP file transferred no geometry (found 0 solids); it may "
-            "contain only surfaces, wireframe, or annotations."
+            "The STEP file has no solid body: it may hold only surfaces, wireframe "
+            "or notes. Export it again as a solid."
         )
 
     solid_count = _count(shape, TopAbs_SOLID)
     if solid_count == 0:
-        shells = _count(shape, TopAbs_SHELL)
         faces = _count(shape, TopAbs_FACE)
         raise ImportNoSolidError(
-            f"STEP import found no solids (shells={shells}, faces={faces}). "
-            "Open shells and surface/wireframe geometry are not supported; "
-            "provide a closed solid (or a file of several closed solids)."
+            f"The STEP file has no solid body, only {faces} loose face(s). Close "
+            "the surfaces into a solid, and export it again."
         )
 
     # One or more solids: preserve each as a lump AS AUTHORED (no fusing) and let

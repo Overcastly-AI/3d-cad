@@ -35,16 +35,22 @@ describe("friendlyFeatureError", () => {
     expect(mismatch).not.toMatch(/20mm bore/);
   });
 
-  it("humanises the mirror rebuild codes", () => {
-    expect(friendlyFeatureError("no_target_body", "raw")).toMatch(
-      /no body to mirror/i,
-    );
-    expect(friendlyFeatureError("reference_unresolved", "raw")).toMatch(
-      /mirror plane can no longer be found/i,
-    );
-    expect(friendlyFeatureError("mirror_failed", "raw")).toMatch(
-      /reflection couldn't be joined/i,
-    );
+  it("shows the server's own message for a code with several causes", () => {
+    // One string per code would hide which cause it was, or name another
+    // feature: these codes come from many kinds of feature.
+    for (const code of [
+      "mirror_failed",
+      "cut_removed_nothing",
+      "no_target_body",
+      "reference_unresolved",
+      "subshape_unresolved",
+      "subshape_ambiguous",
+      "twist_failed",
+      "join_off_body",
+    ])
+      expect(friendlyFeatureError(code, "server msg", "loft")).toBe(
+        "server msg",
+      );
   });
 
   it("humanises the revolve rebuild codes", () => {
@@ -59,29 +65,7 @@ describe("friendlyFeatureError", () => {
     );
   });
 
-  it("humanises the twisted-extrude refusal, naming the controls that fix it", () => {
-    // The kernel's message carries the numbers and the invariant it broke;
-    // the copy drops the jargon and names the two controls that cure it.
-    const copy = friendlyFeatureError(
-      "twist_failed",
-      "A 3600 deg twist over 30 mm did not sweep cleanly (its volume is not profile area x distance); reduce the twist angle or lengthen the extrusion.",
-      "extrude",
-    );
-    expect(copy).not.toMatch(/deg twist over|profile area x distance/);
-    expect(copy).toMatch(/smaller twist/i);
-    // A legacy extrude twist is not editable there any more (TWIST-TO-SWEEP),
-    // so its copy points at the Sweep, where twists live now.
-    expect(copy).toMatch(/Sweep/);
-    // The server's message is the fallback only for codes with no copy.
-    expect(friendlyFeatureError("twist_failed", "raw")).toMatch(
-      /reduce the twist/i,
-    );
-  });
-
-  it("tells a twisted SWEEP how to cure both of its refusals (TWIST-TO-SWEEP)", () => {
-    const failed = friendlyFeatureError("twist_failed", "raw", "sweep");
-    expect(failed).toMatch(/open the sweep and reduce the twist/i);
-    expect(failed).toMatch(/fewer edges/i);
+  it("tells a sweep how to cure a path that cannot carry a twist (TWIST-TO-SWEEP)", () => {
     const path = friendlyFeatureError("twist_path_unsupported", "raw", "sweep");
     expect(path).toMatch(/straight path/i);
     expect(path).toMatch(/perpendicular/i);
@@ -96,18 +80,6 @@ describe("friendlyFeatureError", () => {
     expect(friendlyFeatureError("sweep_path_not_tangent", named, "sweep")).toBe(
       named,
     );
-  });
-
-  it("advises what cures the kernel's cost refusal: fewer turns or fewer edges (F4)", () => {
-    // Since 4c49218 the commonest twist_failed is the pre-sweep cost guard
-    // ("...too many turns for this profile to build in reasonable time...;
-    // reduce the twist angle or give the profile fewer edges"). Its cost is in
-    // turns and edges and "distance barely moves the cost" (design note §6.1),
-    // so the copy must not send the user to lengthen the extrude.
-    const copy = friendlyFeatureError("twist_failed", "raw", "extrude");
-    expect(copy).toMatch(/fewer edges/i);
-    expect(copy).toMatch(/too many turns/i);
-    expect(copy).not.toMatch(/lengthen/i);
   });
 
   it("keys profile_not_closed copy on the feature type (FINDINGS #13)", () => {
@@ -133,41 +105,6 @@ describe("friendlyFeatureError", () => {
     expect(friendlyFeatureError("profile_not_closed", "raw", "loft")).toMatch(
       /section/i,
     );
-  });
-
-  it("keys cut_removed_nothing copy on the feature type (CM-3)", () => {
-    // The everyday trigger is the SAME pocket cut twice — the extrude copy has
-    // to name it, and must never send a modeler after a revolve axis.
-    const extrude = friendlyFeatureError(
-      "cut_removed_nothing",
-      "raw",
-      "extrude",
-    );
-    expect(extrude).toMatch(/nothing was removed/i);
-    expect(extrude).toMatch(/already cut once|duplicate/i);
-    expect(extrude).not.toMatch(/axis|path|sections/i);
-    // Each other subtractive verb names its OWN geometry, never the sketch.
-    const revolve = friendlyFeatureError(
-      "cut_removed_nothing",
-      "raw",
-      "revolve",
-    );
-    expect(revolve).toMatch(/axis/i);
-    expect(revolve).not.toMatch(/pocket|path/i);
-    expect(friendlyFeatureError("cut_removed_nothing", "raw", "sweep")).toMatch(
-      /path/i,
-    );
-    expect(friendlyFeatureError("cut_removed_nothing", "raw", "loft")).toMatch(
-      /sections/i,
-    );
-  });
-
-  it("gives a generic cut_removed_nothing message without a feature type", () => {
-    const generic = friendlyFeatureError("cut_removed_nothing", "raw kernel");
-    expect(generic).toMatch(/nothing was removed/i);
-    expect(generic).not.toBe("raw kernel");
-    // No verb-specific idiom leaks into the shared string.
-    expect(generic).not.toMatch(/axis|pocket|sections/i);
   });
 
   it("uses the generic profile copy when no feature type is given", () => {

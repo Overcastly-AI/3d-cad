@@ -159,8 +159,8 @@ def _fold_flange_off_edge(
         return FeatureError(
             code="no_prior_body",
             message=(
-                f"{subject} requires an existing sheet body, but no "
-                "body-affecting feature precedes it; add a base flange first."
+                f"{subject} folds off a sheet, and there is none yet. Add a base "
+                "flange first."
             ),
         )
     defaults = state.sheet_metal_defaults.get(state.active_body_id)
@@ -168,9 +168,8 @@ def _fold_flange_off_edge(
         return FeatureError(
             code="no_base_flange",
             message=(
-                f"{subject} needs the part's sheet-metal gauge/K (from a base "
-                "flange) to compute its bend allowance, but the active body is not "
-                "a sheet-metal base flange."
+                f"{subject} takes its thickness from a base flange, and the active "
+                "body is not one. Start the part with a base flange."
             ),
         )
 
@@ -318,10 +317,9 @@ def _offset_end(
     if len(hits) == 1:
         return hits[0]
     return (
-        "the edge was found after an edit that moved it, and the end its "
-        "offset and width are measured from can no longer be told from the "
-        "other. Refusing to place the flange at a guessed end: re-pick the "
-        "edge, or set the offset again."
+        "the picked edge moved in an earlier edit, and its two ends can no longer "
+        "be told apart, so the offset could be measured from the wrong end. Pick "
+        "the edge again, or set the offset again."
     )
 
 
@@ -406,13 +404,10 @@ def _evaluate_sheet_metal_hem(
             return FeatureError(
                 code="hem_gap_degenerate",
                 message=(
-                    f"A {radius:g} mm hem radius folds the return to within "
-                    f"{2 * radius:g} mm of the parent face, which is at or below "
-                    f"this kernel's {KERNEL_LINEAR_TOL_MM:g} mm linear tolerance — "
-                    f"the two layers would be one degenerate, zero-width slit "
-                    f"rather than a hem. Use a larger bend radius (a closed hem on "
+                    f"A {radius:g} mm bend radius leaves no gap between the hem's "
+                    "two layers. Use a larger radius: a closed hem on "
                     f"{defaults.thickness_mm:g} mm sheet folds at "
-                    f"{HEM_CLOSED_RADIUS_RATIO * defaults.thickness_mm:g} mm)."
+                    f"{HEM_CLOSED_RADIUS_RATIO * defaults.thickness_mm:g} mm."
                 ),
             )
         return radius
@@ -431,7 +426,7 @@ def _evaluate_sheet_metal_hem(
 
 
 def _resolve_relief_bend(
-    ref: FeatureRef, state: EvaluationState, *, slot: str
+    ref: FeatureRef, state: EvaluationState, *, side: str
 ) -> BendProvenance | FeatureError:
     """Resolve a corner-relief bend FeatureRef to its recorded bend provenance (§5).
 
@@ -440,7 +435,7 @@ def _resolve_relief_bend(
     geometry re-checks because it must not trust callers). The provenance dict holds
     only edge flanges evaluated ``ok`` in this prefix, so a self / forward / rolled-
     back / non-edge-flange ref all MISS the same way — one honest
-    ``reference_unresolved`` pinned to the referenced id (§4.3). *slot* names the
+    ``reference_unresolved`` pinned to the referenced id (§4.3). *side* names the
     failing bend in the message.
     """
     prov = state.bend_provenance.get(ref.feature_id)
@@ -448,9 +443,8 @@ def _resolve_relief_bend(
         return FeatureError(
             code="reference_unresolved",
             message=(
-                f"Corner-relief {slot} must reference an earlier edge-flange feature "
-                "of this tree whose bend was built successfully; the referenced "
-                "feature is not a resolved sheet-metal bend."
+                f"The corner relief's {side} bend is missing, suppressed or failed. "
+                "Pick an edge flange that comes before the relief."
             ),
             upstream_feature_id=ref.feature_id,
         )
@@ -506,9 +500,9 @@ def _evaluate_sheet_metal_corner_relief(
         return FeatureError(
             code="no_prior_body",
             message=(
-                "A corner relief requires an existing sheet body, but no "
-                "body-affecting feature precedes it; add a base flange and edge "
-                "flanges first."
+                "A corner relief notches the corner between two edge flanges, and "
+                "there is no sheet yet. Add a base flange and two edge flanges "
+                "first."
             ),
         )
     defaults = state.sheet_metal_defaults.get(state.active_body_id)
@@ -516,16 +510,15 @@ def _evaluate_sheet_metal_corner_relief(
         return FeatureError(
             code="no_base_flange",
             message=(
-                "A corner relief needs the part's sheet-metal gauge (from a base "
-                "flange) to size its notch, but the active body is not a sheet-metal "
-                "base flange."
+                "A corner relief takes its size from a base flange, and the active "
+                "body is not one. Start the part with a base flange."
             ),
         )
 
-    prov_a = _resolve_relief_bend(params.bend_a, state, slot="bend_a")
+    prov_a = _resolve_relief_bend(params.bend_a, state, side="first")
     if isinstance(prov_a, FeatureError):
         return prov_a
-    prov_b = _resolve_relief_bend(params.bend_b, state, slot="bend_b")
+    prov_b = _resolve_relief_bend(params.bend_b, state, side="second")
     if isinstance(prov_b, FeatureError):
         return prov_b
 
@@ -550,9 +543,8 @@ def _evaluate_sheet_metal_corner_relief(
         return FeatureError(
             code="no_prior_body",
             message=(
-                "A corner relief needs the sheet body's bends (from edge flanges) to "
-                "resolve its named corner, but no bend has been folded yet; add edge "
-                "flanges first."
+                "A corner relief notches the corner between two bends, and nothing "
+                "is bent yet. Add the edge flanges first."
             ),
         )
     try:

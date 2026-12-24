@@ -49,12 +49,14 @@ from geometry.sketch import (
     SolvedSketch,
 )
 
-#: What :class:`InvalidBodyError` says, on a feature and on a blend preview.
-INVALID_BODY_MESSAGE = (
-    "This feature produced a body OCCT rejects as an invalid solid "
-    "(BRepCheck), so its volume, mesh and STEP export cannot be "
-    "trusted. The part is left at the last valid feature."
-)
+
+def invalid_body_message(noun: str) -> str:
+    """What an ``invalid_body`` feature says, *noun* being its plain name."""
+    return (
+        f"The {noun} came out with faulty faces, so it was not applied: some of "
+        "its faces may cross, or only graze each other. Change one of its sizes "
+        "slightly."
+    )
 
 
 class InvalidBodyError(RuntimeError):
@@ -209,6 +211,9 @@ class EvaluationState:
     #: PERF-REAL-3 (see :func:`evaluate_tree`, "ONE LINEAGE"), bounded by
     #: :data:`~loft_wire.overlay.MAX_PROVENANCE_FACES`.
     provenance: FaceProvenanceRecorder = field(default_factory=FaceProvenanceRecorder)
+    #: The bodies and tools of the last cut that removed nothing, for its message
+    #: (:mod:`geometry.features.whats_wrong`, which clears it).
+    missed_cut: tuple[Sequence[BodyShape], Sequence[BodyShape]] = ((), ())
     #: The part's sheet-metal defaults (gauge/K/bend-radius) keyed by the
     #: base-flange feature id that created the sheet body (docs/design/
     #: sheet-metal.md §4.1/§5). Recorded only on an ok base flange; the
@@ -498,7 +503,7 @@ class EvaluationState:
                 this method has NOT overwritten — is what the viewport shows.
         """
         if not new_geometry_is_valid(shape, consumed):
-            raise InvalidBodyError(INVALID_BODY_MESSAGE)
+            raise InvalidBodyError("BRepCheck rejects the body")
         return shape
 
     def set_active_body(
@@ -854,6 +859,7 @@ def _cut_active(
         )
         state.set_active_body(cut.shape, generated, volume=cut.volume)
     except CutRemovedNothingError as exc:
+        state.missed_cut = ([active], [tool])
         return FeatureError(code="cut_removed_nothing", message=str(exc))
     except BooleanError as exc:
         return FeatureError(code="boolean_failed", message=str(exc))
