@@ -354,6 +354,8 @@ export interface SketchState {
    * expression `width/2` shows as its resolved `10`.
    */
   solvedDimensions: SolvedDimension[];
+  /** The constraints those readouts were solved from. */
+  solvedFor: readonly SketchConstraint[];
   /**
    * The ANGULAR half of the same readout, in DEGREES, on the same
    * `constraint_index` space — the solver reports the two separately so that no
@@ -699,6 +701,7 @@ const INITIAL = {
   solve: null,
   solveRevision: null,
   solvedDimensions: [],
+  solvedFor: [],
   solvedAngles: [],
   projections: [],
   hint: null,
@@ -1819,7 +1822,7 @@ const createSketchState = (
     const dims = {
       ...(dimensions === undefined
         ? {}
-        : { solvedDimensions: [...dimensions] }),
+        : { solvedDimensions: [...dimensions], solvedFor: get().constraints }),
       // An evaluate with no angle constraints sends an EMPTY list, not a
       // missing one, so `[]` must clear the previous degrees rather than be
       // mistaken for "no report" — deleting the last angle would otherwise
@@ -1828,11 +1831,8 @@ const createSketchState = (
       ...(projections === undefined ? {} : { projections: [...projections] }),
     };
     // THE seam where the solve report becomes something the user is shown.
-    // Sanitised once, here, rather than at each of the three readers (the DRO
-    // cell, the diagnostic banner, the flagged-glyph set) — one filter cannot
-    // disagree with itself, and a fourth reader gets it for free. The buffer is
-    // clean whenever this runs (PartPage adopts only then), so these indices
-    // and `state.constraints` describe the same sketch.
+    // Sanitised once, here. PartPage adopts only while the buffer is clean, so
+    // these indices and `state.constraints` describe the same sketch.
     const safe = (state: SketchState): SolveInfo | null =>
       solve === null ? null : datumSafeSolve(solve, state.constraints);
     if (entities === null) {

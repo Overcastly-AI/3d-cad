@@ -218,10 +218,11 @@ export function makeDriven(index: number): void {
 
 /** The live readouts, outside React. */
 export function currentReadouts(): ReadonlyMap<number, SolvedReadout> {
-  const { solvedDimensions, solvedAngles, constraints } =
+  const { solvedDimensions, solvedAngles, solvedFor, constraints } =
     useSketchStore.getState();
   return currentReadoutsFor(
     solvedReadouts(solvedDimensions, solvedAngles),
     constraints,
+    solvedFor,
   );
 }

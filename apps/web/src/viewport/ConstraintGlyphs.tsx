@@ -97,9 +97,15 @@ function useSolvedReadouts(): ReadonlyMap<number, SolvedReadout> {
   const dimensions = useSketchStore((state) => state.solvedDimensions);
   const angles = useSketchStore((state) => state.solvedAngles);
   const constraints = useSketchStore((state) => state.constraints);
+  const solvedFor = useSketchStore((state) => state.solvedFor);
   return useMemo(
-    () => currentReadoutsFor(solvedReadouts(dimensions, angles), constraints),
-    [dimensions, angles, constraints],
+    () =>
+      currentReadoutsFor(
+        solvedReadouts(dimensions, angles),
+        constraints,
+        solvedFor,
+      ),
+    [dimensions, angles, constraints, solvedFor],
   );
 }
 
