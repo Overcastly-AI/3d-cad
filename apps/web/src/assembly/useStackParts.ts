@@ -10,10 +10,10 @@ import type {
   InstanceResponse,
   MateResponse,
 } from "../api/assemblies";
-import type { OverlayResult } from "../api/measure";
 import type { FeatureTreeResponse } from "../api/parts";
 import type { SceneInstance } from "../viewport/AssemblyScene";
 import { calloutsOf, readRims, type StackPart } from "./fasteners";
+import type { PickOverlays } from "./pickOverlays";
 import { sceneToPlacement } from "./placement";
 import type { NestedPart } from "./subAssemblies";
 
@@ -24,7 +24,7 @@ export interface FastenerToolInput {
   mates: readonly MateResponse[];
   /** Every placed part as drawn, sub-assembly parts included. */
   sceneInstances: readonly SceneInstance[];
-  overlaysByInstance: ReadonlyMap<string, OverlayResult>;
+  overlays: PickOverlays;
   partTrees: ReadonlyMap<string, FeatureTreeResponse> | undefined;
   nested: ReadonlyMap<string, NestedPart>;
   evaluateRequest: EvaluateAssemblyRequest | null;
@@ -36,8 +36,8 @@ export function useStackParts(
   open: boolean,
   input: FastenerToolInput,
 ): StackPart[] {
-  const { instances, sceneInstances, overlaysByInstance, partTrees, nested } =
-    input;
+  const { instances, sceneInstances, partTrees, nested } = input;
+  const overlaysByInstance = input.overlays.byInstance;
   return useMemo<StackPart[]>(() => {
     if (!open) return [];
     const documentOf = new Map(instances.map((i) => [i.id, i.ref_document_id]));

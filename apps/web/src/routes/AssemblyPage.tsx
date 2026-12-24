@@ -486,7 +486,7 @@ export function AssemblyPage() {
   // face/axis mate tool is armed; mapped to each instance sharing that part.
   // Every mate but lock picks part geometry (faces for coincident / distance /
   // angle, axes for concentric), so all of them want the overlay fetched.
-  const fastening = useFastenerPickStore((s) => s.active);
+  const fastening = useFastenerPickStore((s) => s.active || s.editing !== null);
   const overlayActive =
     (tool !== null && tool !== "lock") || patternPicking || fastening;
   // Each part's overlay settles on its own: a part that failed to build has
@@ -705,7 +705,7 @@ export function AssemblyPage() {
     instances,
     mates,
     sceneInstances,
-    overlaysByInstance,
+    overlays: pickOverlays,
     partTrees,
     nested,
     evaluateRequest,

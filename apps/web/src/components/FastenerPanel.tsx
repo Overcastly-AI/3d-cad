@@ -101,12 +101,18 @@ const SAME_MM = 1e-3;
 export function lengthNote(
   plan: FastenerPlan,
   unit: LengthUnit,
+  /** The fastener is being changed, not inserted. */
+  placed = false,
 ): { text: string; short: boolean } {
   const { stack, needed, spec } = plan;
   const say = (text: string, short = false) => ({ text, short });
   const show = (mm: number) => formatLength(mm, unit);
   if (plan.readings.length === 0) {
-    return say("Set from the parts once you pick.");
+    return say(
+      placed
+        ? "It is not seated in a hole that can be read, so choose a length."
+        : "Set from the parts once you pick.",
+    );
   }
   if (stack === null || needed === null) {
     return say("The clamped thickness is not known here.");
@@ -207,7 +213,8 @@ export function FastenerPanel({
   const type = catalog?.types.find((t) => t.kind === kind);
   const countersunk = type?.countersunk_angle_deg != null;
   const holes = plan?.readings ?? [];
-  const note = plan === null ? null : lengthNote(plan, unit);
+  const note =
+    plan === null ? null : lengthNote(plan, unit, editing !== undefined);
   const isScrew = (type?.sizes[0]?.lengths_mm.length ?? 0) > 0;
   const title = editing === undefined ? "Insert fastener" : "Edit fastener";
   const alert = error ?? catalogError ?? problem;

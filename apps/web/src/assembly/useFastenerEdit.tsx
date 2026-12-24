@@ -36,6 +36,7 @@ import {
   placedFastener,
 } from "./fastenerEdits";
 import { type FastenerForm, NEW_FASTENER, planFastener } from "./fasteners";
+import { useFastenerPickStore } from "./fastenerStore";
 import { PREVIEW_DEBOUNCE_MS, useFastenerSolve } from "./useFastenerSolve";
 import { type FastenerToolInput, useStackParts } from "./useStackParts";
 
@@ -63,7 +64,10 @@ const ownerOf = (row: InstancePlacementResult) =>
 
 export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
   const { assemblyId, docVersion, instances, mates, partTrees } = input;
-  const [editing, setEditing] = useState<string | null>(null);
+  const editing = useFastenerPickStore((s) => s.editing);
+  const setEditing = useFastenerPickStore((s) => s.setEditing);
+  // Leaving the workspace ends the edit.
+  useEffect(() => () => setEditing(null), [setEditing]);
   const [scope, setScope] = useState<FastenerScope>("this");
   const [form, setForm] = useState<FastenerForm>(NEW_FASTENER);
   const [writing, setWriting] = useState(false);
@@ -97,8 +101,10 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
 
   const parts = useStackParts(open, input);
   const { sceneInstances } = input;
+  const { loading } = input.overlays;
   const reading = useMemo(() => {
-    if (catalog === undefined || !open) return null;
+    // Until the parts can be read, the hole says nothing: not a length to offer.
+    if (catalog === undefined || !open || loading) return null;
     const seeds = new Map(sceneInstances.map((s) => [s.id, s.groupId]));
     const holes = placed.map((row) => holeUnder(row, parts));
     const plan = planFastener(
@@ -108,7 +114,7 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
       catalog,
     );
     return { plan, body: editBody(placed, holes, plan, form.flip) };
-  }, [catalog, open, form, placed, parts, sceneInstances]);
+  }, [catalog, open, loading, form, placed, parts, sceneInstances]);
 
   // Opened on the fastener as it is: nothing to preview until it differs.
   const unchanged =
