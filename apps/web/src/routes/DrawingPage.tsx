@@ -236,6 +236,7 @@ export function DrawingPage() {
     sectionLineBusy,
     toggleSectionLine,
     handleDrawSection,
+    handleDeleteSection,
   } = useSectionLine(data, ctx);
 
   const { noteBusy, handleAddNote, handleDeleteNote } = useDrawingNotes(
@@ -703,6 +704,8 @@ export function DrawingPage() {
                 projecting={projecting}
                 projections={requestedViews}
                 viewKeys={viewKeys}
+                busy={sectionLineBusy}
+                onDeleteSection={handleDeleteSection}
                 resultByProjection={resultByProjection}
                 composedByProjection={composedByProjection}
               />

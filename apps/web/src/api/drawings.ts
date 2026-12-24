@@ -359,6 +359,27 @@ export async function updateView(
   return data;
 }
 
+/** Take a view off its sheet, with the dimensions drawn on it. */
+export async function deleteView(
+  drawingId: string,
+  viewId: string,
+  expectedVersion: number,
+  client: GatewayClient = gatewayClient,
+): Promise<void> {
+  const { error } = await client.DELETE(
+    "/api/v1/drawings/{drawing_id}/views/{view_id}",
+    {
+      params: {
+        path: { drawing_id: drawingId, view_id: viewId },
+        query: { expected_version: expectedVersion },
+      },
+    },
+  );
+  if (error !== undefined) {
+    throw new Error(envelopeMessage(error, "The view could not be deleted."));
+  }
+}
+
 /**
  * Author a dimension against a view (201; 422 on a stale version, on a wrong
  * edge/type combo the documents write-time check rejects — e.g. a diameter on a

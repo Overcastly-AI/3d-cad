@@ -46,8 +46,13 @@ export function ViewsPanel({
   viewKeys,
   resultByProjection,
   composedByProjection,
+  busy,
+  onDeleteSection,
 }: {
   projecting: boolean;
+  busy: boolean;
+  /** Take a section off the sheet; a section's `viewKey` is its view id. */
+  onDeleteSection: (viewId: string) => void;
   projections: readonly ViewProjection[];
   /** Each view's `viewKey`, beside its projection. */
   viewKeys: readonly string[];
@@ -107,6 +112,19 @@ export function ViewsPanel({
                   ? placed.label
                   : VIEW_LABEL[projection]}
               </span>
+              <span className="grow" />
+              {projection === "section" ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  data-testid="section-delete"
+                  aria-label={`Delete ${placed?.label ?? "the section view"}`}
+                  onClick={() => onDeleteSection(key)}
+                  className="mr-2 shrink-0 rounded-sm px-1.5 py-0.5 font-display text-2xs uppercase tracking-[0.14em] text-gauge transition-colors duration-fast hover:text-flag focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40"
+                >
+                  Delete
+                </button>
+              ) : null}
               <span
                 className={`font-data text-2xs tabular-nums ${
                   failed ? "text-flag" : "text-gauge"
