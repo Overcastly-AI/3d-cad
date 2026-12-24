@@ -54,7 +54,7 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: 2: errors never print, and a value no longer blanks the outline behind it.
 #: 3: distances are measured in the view plane; no dimension is left out unsaid.
 #: 4: tolerances, title blocks and revisions; a value keeps clear of its own box.
-#: 5: no line down the seam of a closed face (a pipe elbow).
+#: 5: no line down the seam of a closed face (a tube frame's bends).
 ARTIFACT_REVISION = 5
 
 

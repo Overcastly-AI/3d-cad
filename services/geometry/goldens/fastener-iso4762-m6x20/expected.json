@@ -7,7 +7,8 @@
     "centroid z = sum(V_i z_i) / V with z -10 (shank), 3 (head), 4.5 (socket)",
     "topology: seat, head wall, head top, shank wall, shank end, 6 socket walls, socket floor = 12 faces; 2 head circles, 2 shank circles, 2 seams, 18 socket edges = 24",
     "bounding_box: x +-5, y +-5 (a hexagon has a corner on +X), z -20..6",
-    "Mesh counts are recorded, not derived: a determinism tripwire at 0.1 mm linear deflection."
+    "Mesh counts are recorded, not derived: a determinism tripwire at 0.1 mm linear deflection.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 24 edges less 2 seams, the line where a closed face meets itself (2 on cylinders) = 22. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-7,
   "tolerance_rationale": "The standing 1e-7 kernel bound. Measured first: every property lies within 1e-12 of the closed form.",
@@ -34,7 +35,7 @@
   },
   "topology": {
     "faces": 12,
-    "edges": 24,
+    "edges": 22,
     "shells": 1
   },
   "mesh": {

@@ -9,7 +9,8 @@
     "centroid = P + 5 t = (31.81980515339464, 38.890872965260115, 0).",
     "bounding_box: a cap circle of radius 5 normal to t spans 5 sqrt(1 - t_i^2) = 5 sin 45 = 3.5355339059327378 along x and y and 5 along z: x in [28.2843 - 3.5355, 35.3553 + 3.5355], y in [35.3553 - 3.5355, 42.4264 + 3.5355], z in [-5, 5].",
     "topology: a cylinder: 3 faces, 3 edges, 1 shell.",
-    "mesh (linear 0.1 / angular 0.1): 506 vertices / 500 triangles, recorded (the straight bar's count: same face kinds, angular-dominated)."
+    "mesh (linear 0.1 / angular 0.1): 506 vertices / 500 triangles, recorded (the straight bar's count: same face kinds, angular-dominated).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 3 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 2. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "Measured first (2026-10-16): volume, area and centroid within 2e-13 of the closed forms, AABB within 4e-15 mm. 1e-6 as for the pipe goldens; never loosen it to go green.",
@@ -36,7 +37,7 @@
   },
   "topology": {
     "faces": 3,
-    "edges": 3,
+    "edges": 2,
     "shells": 1
   },
   "mesh": {

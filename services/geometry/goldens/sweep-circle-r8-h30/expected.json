@@ -10,7 +10,8 @@
     "topology: OCCT models the closed swept cylinder identically to a built cylinder — 3 faces (1 cylindrical lateral + 2 planar caps), 3 edges (2 cap circles + 1 straight SEAM edge where the periodic cylindrical surface's parametrization closes), 1 closed shell. Vertices = 2 (the two endpoints of the seam edge).",
     "mesh (linear 0.1 mm / angular 0.1 rad, isRelative=False): the circular boundary discretizes to 126 segments (angular-dominated: 2*ceil(2*pi/0.1)=126, the same rule the cylinder and revolve goldens exhibit; radius r=8 does not raise the linear estimate above this). Lateral = 2 rows * 127 nodes (127 = 126 segments + 1, the seam column duplicated in the parametric unwrap) = 254 nodes, 126*2 = 252 triangles. Each cap triangulates its 126-gon boundary with no interior vertex = 126 nodes, 126-2 = 124 triangles. Two caps -> 252 nodes / 248 triangles.",
     "mesh totals = 254 + 252 = 506 vertices and 252 + 248 = 500 triangles (per-face faceted normals, no vertex sharing across faces — same convention as the box, cylinder, revolve, and fillet goldens). Identical to the cylinder-r10-h25 golden (both are the canonical seamed cylinder at this deflection), which is the intended cross-check: Solid.sweep reproduces the same B-rep + mesh as build_cylinder.",
-    "GLB byte size is deliberately NOT pinned here: it is asserted deterministic (byte-identical) by the runner within one kernel version, but pinning the absolute size would break on every glTF-writer upgrade without geometric meaning."
+    "GLB byte size is deliberately NOT pinned here: it is asserted deterministic (byte-identical) by the runner within one kernel version, but pinning the absolute size would break on every glTF-writer upgrade without geometric meaning.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 3 edges less 1 seam, the line where a closed face meets itself (1 on a swept face) = 2. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CURVED-GEOMETRY tolerance, measured first, then set (geometry-gates skill: never copy a bound blindly). The swept cylindrical surface goes through OCCT's Gauss-quadrature surface/volume integration in GProp — converging to machine precision but not exact zero. Measured deviations vs the analytic values (2026-07-12, build123d 0.11.1 / OCCT 7.9, planegcs 0.8.0): volume 0.0 mm^3, surface_area 0.0 mm^2, centroid <= 1.44e-15 mm (x/y on the axis; z exactly 15 to one ulp, i.e. 14.999999999999998), AABB exactly 0.0 on all six bounds. Documented ceiling 1e-9 = ~7e5x the observed worst case (1.44e-15), headroom for libm/platform variation in the quadrature's transcendental evaluations across CI hosts — while staying 100x TIGHTER than the standing planar 1e-7 bound, matching the cylinder/revolve/fillet goldens' curved posture. The solver contributes zero error by construction (zero-residual start, solved == input bitwise). Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -23,6 +24,6 @@
       "max": { "x": 8.0, "y": 8.0, "z": 30.0 }
     }
   },
-  "topology": { "faces": 3, "edges": 3, "shells": 1 },
+  "topology": { "faces": 3, "edges": 2, "shells": 1 },
   "mesh": { "vertices": 506, "triangles": 500 }
 }

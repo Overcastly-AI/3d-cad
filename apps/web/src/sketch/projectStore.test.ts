@@ -17,6 +17,7 @@ const line = (a: Vec3, b: Vec3): OverlayEdge => ({
   start: a,
   end: b,
   polyline: [a, b],
+  seam: false,
   signature: {
     subshape_type: "edge",
     curve: "line",

@@ -8,7 +8,8 @@
     "centroid: derive.py (closed form, beside this file, re-run by tests/test_golden_derivations.py): per run, moment = A L P0 + d (A L^2 + (k_e^2 - k_s^2) I)/2 + n (k_s - k_e) I with I = pi (R^4 - r^4)/4 and k = tan of half the turn at each mitred end; = (72.17916666666667, 33.33333333333333, 0).",
     "bounding_box: x from the open end cap at x = 0 (normal to the path, flat) to the vertical run's outer wall x = 100 + 10; y from the bottom run's outer wall -10 to the top run's outer wall 80 + 10; z +-10: [0, -10, -10]..[110, 90, 10]. The mitre ellipses reach exactly the outer walls' extents at a square corner.",
     "topology: per run an outer and a bore wall (6) + 2 ring caps = 8 faces; 22 edges (cap circles, mitre ellipses, seams), 1 shell; counts pinned as recorded.",
-    "mesh (linear 0.1 / angular 0.1): 2244 vertices / 2232 triangles, recorded."
+    "mesh (linear 0.1 / angular 0.1): 2244 vertices / 2232 triangles, recorded.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 22 edges less 6 seams, the line where a closed face meets itself (6 on swept faces) = 16. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "Measured first (2026-10-16): volume 8.3e-8 mm^3 and area 6.3e-8 mm^2 below the closed forms (the mitre ellipses are B-spline-approximated edges), centroid within 9e-11 mm of derive.py, AABB exact. 1e-6 is 12x the worst observed; never loosen it to go green.",
@@ -35,7 +36,7 @@
   },
   "topology": {
     "faces": 8,
-    "edges": 22,
+    "edges": 16,
     "shells": 1
   },
   "mesh": {

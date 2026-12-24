@@ -9,7 +9,8 @@
     "centroid: x = y = 0 (the layout is symmetric in x and in y). z = (64000 * 4 + (4800 + 1500 pi) * 15.5) / (68800 + 1500 pi) = 5.488082142230654",
     "bounding_box: the plate's x, y; z from 0 to 8 + 15 = 23",
     "topology: plate 6 faces + 4 bosses * 2 (wall, top) + 4 ribs * 5 (4 walls, top) = 34 faces; edges: plate 12 + 4 bosses * 3 (foot circle, top circle, seam) + 4 ribs * 12 = 72; 1 shell (one body).",
-    "mesh: MEASURED, not derived (linear deflection 0.1 on the eight circles dominates): 2144 vertices / 2092 triangles, identical on every rebuild (determinism gates)."
+    "mesh: MEASURED, not derived (linear deflection 0.1 on the eight circles dominates): 2144 vertices / 2092 triangles, identical on every rebuild (determinism gates).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 72 edges less 4 seams, the line where a closed face meets itself (4 on cylinders) = 68. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill), 2026-12-17, build123d 0.11.1 / OCCT 7.9: volume -3e-11 mm^3, area -1.1e-11 mm^2, centroid <= 5e-15 mm, AABB exactly 0. Planar faces and right cylinders, which GProp integrates exactly; 1e-9 is the planar/cylinder extrude goldens' bound, ~30x the worst observed.",
@@ -22,6 +23,6 @@
       "max": { "x": 50.0, "y": 40.0, "z": 23.0 }
     }
   },
-  "topology": { "faces": 34, "edges": 72, "shells": 1 },
+  "topology": { "faces": 34, "edges": 68, "shells": 1 },
   "mesh": { "vertices": 2144, "triangles": 2092 }
 }

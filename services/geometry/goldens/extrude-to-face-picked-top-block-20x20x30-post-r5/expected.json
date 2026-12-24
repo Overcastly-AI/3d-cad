@@ -8,7 +8,8 @@
     "centroid: x = (12000 * 10 + 750 pi * 40) / V = 14.923716710167199; y = 10 (both at y = 10); z = 15 (both span 0..30).",
     "bounding_box: x 0..45, y 0..20 (the post's y 5..15 is inside), z 0..30.",
     "topology: block 6 faces / 12 edges, post 3 faces / 3 edges (two circles and the seam) = 9 / 15; 2 shells (two bodies).",
-    "mesh: MEASURED (linear deflection 0.1): 530 vertices / 512 triangles, identical on every rebuild (determinism gates)."
+    "mesh: MEASURED (linear deflection 0.1): 530 vertices / 512 triangles, identical on every rebuild (determinism gates).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 15 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 14. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill), 2026-12-17, build123d 0.11.1 / OCCT 7.9: volume and centroid exact to the printed digit, area -9.1e-13 mm^2, AABB exact. A square prism and a box: no trimmed surface, so the tight default holds.",
@@ -21,6 +22,6 @@
       "max": { "x": 45.0, "y": 20.0, "z": 30.0 }
     }
   },
-  "topology": { "faces": 9, "edges": 15, "shells": 2 },
+  "topology": { "faces": 9, "edges": 14, "shells": 2 },
   "mesh": { "vertices": 530, "triangles": 512 }
 }

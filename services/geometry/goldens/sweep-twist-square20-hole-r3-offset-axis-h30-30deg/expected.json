@@ -15,7 +15,8 @@
     "",
     "topology, hand-derived: 4 flanks + 1 hole tube + 2 planar caps = 7 faces; 4 bottom + 4 top + 4 helical corner edges + 2 hole circles + 1 tube seam = 15 edges; 1 shell. Edge census (not asserted here, measured): 8 LINE and 2 CIRCLE cap edges (the kernel restores their analytic curves), 5 B-spline helical edges, exactly as the extrude golden.",
     "",
-    "MESH counts are recorded, not derived, as in every golden: 3561 / 6562 against the extrude golden's 3557 / 6554. The B-rep is the same up to a translation, but the mesher's relative deflection sees a different absolute placement."
+    "MESH counts are recorded, not derived, as in every golden: 3561 / 6562 against the extrude golden's 3557 / 6554. The B-rep is the same up to a translation, but the mesher's relative deflection sees a different absolute placement.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 15 edges less 1 seam, the line where a closed face meets itself (1 on a swept face) = 14. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 2e-6,
   "tolerance_rationale": "The extrude golden's bound, for the extrude golden's measured error: the largest deviation is the VOLUME, +2.74e-7 mm^3 (the 1e-7 mm pipe-shell fit, which saturates there), then the AABB's 1.0e-7 padding, the area (3.7e-8) and the centroid (<= 5.8e-12). 2e-6 is 7.3x the worst case and 20x the padding. A fit loosened to OCCT's default fails by two orders of magnitude; the wrong handedness fails centroid.y by 0.156 mm; the wrong axis fails every x value by tens of mm. Loosening it requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -32,6 +33,6 @@
       "max": { "x": 63.66025403784438, "y": 13.660254037844386, "z": 30.0 }
     }
   },
-  "topology": { "faces": 7, "edges": 15, "shells": 1 },
+  "topology": { "faces": 7, "edges": 14, "shells": 1 },
   "mesh": { "vertices": 3561, "triangles": 6562 }
 }

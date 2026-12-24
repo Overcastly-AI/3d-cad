@@ -8,7 +8,8 @@
     "Centroid: the three bores are symmetric about x = 20 and centred on y = 12.5, so the centroid stays at the block centre (20, 12.5, 5).",
     "AABB unchanged: every bore is interior to the envelope, so (0,0,0)-(40,25,10).",
     "Topology: 6 block planar faces + 3 cylindrical bore faces = 9 faces; 12 block edges + 3 x (2 rim circles + 1 seam) = 21 edges; 1 shell.",
-    "Mesh (linear_deflection 0.1): 1542 vertices / 1536 triangles, identical to the same block drilled by three separate single-point Hole features at the same points (the cross-check that the counts encode the geometry, not the multi-point path)."
+    "Mesh (linear_deflection 0.1): 1542 vertices / 1536 triangles, identical to the same block drilled by three separate single-point Hole features at the same points (the cross-check that the counts encode the geometry, not the multi-point path).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 21 edges less 3 seams, the line where a closed face meets itself (3 on cylinders) = 18. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Three pure boolean cuts of right cylinders from a box; GProp integrates the analytic quadrics exactly (observed deviation ~1e-12). The same 1e-9 ceiling as hole-through-r5-40x25x10.",
@@ -21,6 +22,6 @@
       "max": { "x": 40.0, "y": 25.0, "z": 10.0 }
     }
   },
-  "topology": { "faces": 9, "edges": 21, "shells": 1 },
+  "topology": { "faces": 9, "edges": 18, "shells": 1 },
   "mesh": { "vertices": 1542, "triangles": 1536 }
 }

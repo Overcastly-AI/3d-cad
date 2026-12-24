@@ -9,7 +9,8 @@
     "bounding_box = [0,0,0]..[40,25,10]: the hole and the chamfer are interior to the plate's envelope.",
     "topology: 6 plate faces + bore wall + chamfer cone = 8 faces; 12 plate edges + the bottom rim + the bore seam + the chamfer's upper circle, lower circle and seam = 17 edges; 1 shell.",
     "mesh: 848 vertices / 898 triangles at linear 0.1, the counts of the fresh pick at dia 12 (tests/test_hole_names_revision.py asserts the two GLBs byte-identical, so the counts encode the R6 chamfer and not a resolution artifact).",
-    "Without the names (a selector stored before Hole naming, or an imported body), the same tree fails the chamfer subshape_unresolved: the radius guard of EDGE-REF-CONCENTRIC holds; that refusal is pinned by the revision tests, not by this golden."
+    "Without the names (a selector stored before Hole naming, or an imported body), the same tree fails the chamfer subshape_unresolved: the radius guard of EDGE-REF-CONCENTRIC holds; that refusal is pinned by the revision tests, not by this golden.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 17 edges less 2 seams, the line where a closed face meets itself (1 on a cone, 1 on a cylinder) = 15. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Planes, a right cylinder and a cone: GProp integrates these quadrics exactly; measured deviations from the closed forms are <= 9.1e-13 (area), 0.0 (volume), 8.9e-16 (centroid). The documented 1e-9 ceiling of the hole and chamfer goldens; the named tier selects a kernel Edge and contributes no error.",
@@ -22,6 +23,6 @@
       "max": { "x": 40.0, "y": 25.0, "z": 10.0 }
     }
   },
-  "topology": { "faces": 8, "edges": 17, "shells": 1 },
+  "topology": { "faces": 8, "edges": 15, "shells": 1 },
   "mesh": { "vertices": 848, "triangles": 898 }
 }

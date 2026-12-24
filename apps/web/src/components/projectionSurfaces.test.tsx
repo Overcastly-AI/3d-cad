@@ -87,6 +87,7 @@ const RIM = {
     { x: 0, y: 0, z: 0 },
     { x: 20, y: 0, z: 0 },
   ],
+  seam: false,
   signature: {
     subshape_type: "edge" as const,
     curve: "line" as const,

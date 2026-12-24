@@ -37,6 +37,7 @@ function edge(
     start: a,
     end: b,
     polyline,
+    seam: false,
     signature: {
       subshape_type: "edge",
       curve,

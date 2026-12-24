@@ -8,7 +8,7 @@
  * those two halves.
  * Pure; the viewport layer draws what this returns.
  */
-import type { OverlayResult } from "../api/measure";
+import { offeredEdges, type OverlayResult } from "../api/measure";
 import type {
   CylindricalFaceSignature,
   EdgeSignature,
@@ -79,7 +79,7 @@ export function originCandidates(overlay: OverlayResult): OriginCandidate[] {
       standing: true,
     });
   }
-  overlay.edges.forEach((edge, index) => {
+  offeredEdges(overlay.edges).forEach(({ edge, index }) => {
     const signature = edge.signature;
     if (signature.curve === "circle") {
       const point = circleCentre(signature);

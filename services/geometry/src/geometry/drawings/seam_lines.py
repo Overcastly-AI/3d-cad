@@ -1,10 +1,10 @@
 """Which seams a drawing still draws: the ones a saved dimension measures.
 
 No view draws a line down a seam (:mod:`geometry.kernel.seams`). Before
-SEAM-EDGES some did (a pipe elbow's), and a dimension could be placed on that
-line. Taking the line away would leave the dimension nothing to stand on, so a
-sheet that measures one keeps it; no new dimension can be placed on a seam
-that is not drawn.
+SEAM-EDGES some did (along the bends of a welded tube frame), and a dimension
+could be placed on that line. Taking the line away would leave the dimension
+nothing to stand on, so a sheet that measures one keeps it; no new dimension
+can be placed on a seam that is not drawn.
 """
 
 from collections.abc import Callable, Iterable

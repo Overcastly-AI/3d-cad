@@ -13,7 +13,8 @@
     "",
     "topology: b1-stair-30's 378 faces, 768 edges and 61 shells plus 95 boxes (9 posts, 14 rails, 72 balusters) of 6 faces and 12 edges: 948, 1 908, 156. MESH counts are recorded, not derived: 3 036 + 95 x 24 = 5 316 vertices and 2 280 + 95 x 12 = 3 420 triangles, as measured.",
     "",
-    "Interference none (exact probes): the corner post stands on the decking (Z 30) over the stair's left stringer, which hangs under it (Z <= 29) from the rim's face at Y 144 (the post stops at Y 144); the stair's handrail posts (X -3.5..0) start at its top nosing, Y 146.125."
+    "Interference none (exact probes): the corner post stands on the decking (Z 30) over the stair's left stringer, which hangs under it (Z <= 29) from the rim's face at Y 144 (the post stops at Y 144); the stair's handrail posts (X -3.5..0) start at its top nosing, Y 146.125.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 1908 edges less 3 seams, the line where a closed face meets itself (3 on cylinders) = 1905. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 3e-5,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill), b1-stair-30-guard-opening's class: the kernel differs from the script by -6.2e-6 mm^3 on the volume (the summation's ULPs over 156 solids, 4e-15 relative), 1.5e-8 mm^2 on the area, <= 6.8e-12 mm on the centroid and centre of mass and 1.4e-9 g on the mass. 3e-5 is 4.8x the volume's; a baluster missed takes 9.4e5 mm^3 (57.375 in^3) and a post moved 1/16 in moves the centroid 7.9e-3 mm, so either fails by more than two orders.",
@@ -48,7 +49,7 @@
   },
   "topology": {
     "faces": 948,
-    "edges": 1908,
+    "edges": 1905,
     "shells": 156
   },
   "mesh": {

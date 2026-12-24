@@ -70,6 +70,7 @@ describe("repickMoved", () => {
         start: signature.end_a,
         end: signature.end_b,
         polyline: [],
+        seam: false,
         signature,
       })),
     }) as unknown as OverlayResult;
@@ -107,6 +108,7 @@ describe("edge-pick store purpose (SKETCH-PROJECT-EDGES)", () => {
     start: signature.end_a,
     end: signature.end_b,
     polyline: [signature.end_a, signature.end_b],
+    seam: false,
     signature,
   });
 

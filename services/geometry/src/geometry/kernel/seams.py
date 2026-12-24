@@ -106,11 +106,11 @@ def with_seams_unlined(
 
     Exact HLR leaves out an edge its faces are RECORDED as smooth across, and
     still draws it where it is the silhouette. Most seams are recorded so when
-    the face is made; a pipe elbow's, among others, is not, and drew a line
-    along every bend. Those are recorded on a topology copy (the geometry is
-    shared and *shape* is never touched). A seam *keep* says yes to is left as it
-    is. With nothing to record *shape*'s own ``wrapped`` is returned, so its view
-    is computed as before.
+    the face is made; some lose it on the way (every bend of the welded moto
+    frame golden) and drew a line along the tube. Those are recorded on a
+    topology copy (the geometry is shared and *shape* is never touched). A seam
+    *keep* says yes to is left as it is. With nothing to record *shape*'s own
+    ``wrapped`` is returned, so its view is computed as before.
     """
     unlined = [
         (edge, face)

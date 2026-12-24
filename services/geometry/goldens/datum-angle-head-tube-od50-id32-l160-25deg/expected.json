@@ -6,7 +6,8 @@
     "Centroid = the apex (the extrude is symmetric about the plane through it): (-32.38409359864937, 0, 495.46749033400226).",
     "Bounding box of a cylinder of radius R = 25, half-length h = 80 on unit axis a: half-extent along world axis i is h |a_i| + R sqrt(1 - a_i^2). x: 80 sin25 + 25 cos25 = 56.4671556151722, so x in [-88.85124921382157, 24.08306201652283] (24.083... is the frame golden's x_max, the head's lower rim); y: 25; z: 80 cos25 + 25 sin25 = 83.07007950644947, so z in [412.3974108275528, 578.5375698404517].",
     "Independent build123d twin (tests/test_datum_angle.py::test_head_golden_matches_an_independent_build123d_tube): Solid.make_cylinder(25) minus Solid.make_cylinder(16), 160 long, on a Plane whose z_dir is the raked axis, no datum/sketch/extrude: volume 185479.6302679414, area 43536.19099344735, the same box; the two-way boolean difference with the tree's body is empty.",
-    "Topology: outer and inner cylindrical walls (each one face with a seam edge) and two annular planar caps = 4 faces; 4 circles + 2 seams = 6 edges; 1 shell. Mesh (linear_deflection 0.1): 1012 vertices / 1008 triangles, recorded from the harness (not hand-derivable)."
+    "Topology: outer and inner cylindrical walls (each one face with a seam edge) and two annular planar caps = 4 faces; 4 circles + 2 seams = 6 edges; 1 shell. Mesh (linear_deflection 0.1): 1012 vertices / 1008 triangles, recorded from the harness (not hand-derivable).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 6 edges less 2 seams, the line where a closed face meets itself (2 on cylinders) = 4. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "MEASURED, then set (geometry-gates skill). Worst observed deviation of the tree from the closed forms above (2026-10-09, build123d 0.11.1 / OCCT 7.9): volume 4e-11 mm^3 (185479.63026794136 against 185479.6302679414), centroid 4e-14 mm, area and bounding box equal to the printed digits. 1e-9 is 25x the volume residual; every quantity is analytic, so nothing larger is needed.",
@@ -33,7 +34,7 @@
   },
   "topology": {
     "faces": 4,
-    "edges": 6,
+    "edges": 4,
     "shells": 1
   },
   "mesh": {

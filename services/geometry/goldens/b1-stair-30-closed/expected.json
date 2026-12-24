@@ -13,7 +13,8 @@
     "",
     "topology from the script's B-rep (faces, edges and one shell a solid); the kernel's build of model.json meets every count exactly. MESH counts are recorded, not derived (the piers' cylinders tessellate by the linear deflection).",
     "",
-    "Interference none (test_stair_b1.test_nothing_interferes probes every pair whose boxes overlap, exactly): each stringer stands plumb on the rim's face at Y 144 and level under the last board at Z 29 (test_the_stair_meets_the_deck_face_to_face), each tread on its stringer seats, each riser board on its riser cuts, the handrail on its posts' inside faces at X 78."
+    "Interference none (test_stair_b1.test_nothing_interferes probes every pair whose boxes overlap, exactly): each stringer stands plumb on the rim's face at Y 144 and level under the last board at Z 29 (test_the_stair_meets_the_deck_face_to_face), each tread on its stringer seats, each riser board on its riser cuts, the handrail on its posts' inside faces at X 78.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 816 edges less 3 seams, the line where a closed face meets itself (3 on cylinders) = 813. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-5,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill): b1-stair-30's class over 65 bodies. The kernel differs from the script by -2.15e-6 mm^3 on the volume, 1.5e-8 mm^2 on the area, <= 1.8e-12 mm on the centroid and centre of mass and 1.2e-10 g on the mass. 1e-5 is 4.7x the volume's; a riser board missed takes 2.9e6 mm^3.",
@@ -48,7 +49,7 @@
   },
   "topology": {
     "faces": 402,
-    "edges": 816,
+    "edges": 813,
     "shells": 65
   },
   "mesh": {

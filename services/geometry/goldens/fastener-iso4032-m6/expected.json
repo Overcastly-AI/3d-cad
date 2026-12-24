@@ -7,7 +7,8 @@
     "centroid z = m/2 by symmetry",
     "topology: 2 ends, 2 cones, 6 flats, bore = 11 faces; 6 corners, 12 cone arcs, 2 end circles, 2 bore circles, bore seam, 2 cone seams = 25",
     "bounding_box: x +-5.7735, y +-5 (a hexagon has a corner on +X), z -0..5.2",
-    "Mesh counts are recorded, not derived: a determinism tripwire at 0.1 mm linear deflection."
+    "Mesh counts are recorded, not derived: a determinism tripwire at 0.1 mm linear deflection.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 25 edges less 3 seams, the line where a closed face meets itself (2 on cones, 1 on a cylinder) = 22. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "Measured first, then set: the cone meets each flat in a hyperbola, which OCCT integrates to +1.8e-7 mm^3 of volume and 4.4e-8 mm^2 of area; everything else is within 1e-9. 1e-6 is 6x the worst case and about 1e-9 of the volume.",
@@ -36,7 +37,7 @@
   },
   "topology": {
     "faces": 11,
-    "edges": 25,
+    "edges": 22,
     "shells": 1
   },
   "mesh": {

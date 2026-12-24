@@ -8,7 +8,8 @@
     "Centroid: the bore is on the block's central axis, so the centroid stays at the block centre (20, 12.5, 5).",
     "AABB unchanged: the hole is interior to the envelope, so (0,0,0)-(40,25,10).",
     "Topology: 6 block planar faces + 1 cylindrical bore face = 7 faces; 12 block edges + 2 bore circle edges (top+bottom) + 1 cylindrical seam edge = 15 edges; 1 shell. Cross-checked identical to the sketch+extrude-cut of the same circle (a trusted golden path).",
-    "Mesh (linear_deflection 0.1): 530 vertices / 520 triangles, byte-for-byte identical to the sketch+extrude-cut equivalent (independent cross-check that the counts encode the geometry, not a hole-path artifact)."
+    "Mesh (linear_deflection 0.1): 530 vertices / 520 triangles, byte-for-byte identical to the sketch+extrude-cut equivalent (independent cross-check that the counts encode the geometry, not a hole-path artifact).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 15 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 14. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "The bore is a pure boolean cut of a right cylinder from a box; GProp integrates the analytic quadric exactly, observed deviation from the closed-form volume/area is ~1e-12 (machine precision). 1e-9 mm^3/mm^2 ceiling matches the kernel's 1e-7 m linear posture and the box/cylinder/draft goldens.",
@@ -21,6 +22,6 @@
       "max": { "x": 40.0, "y": 25.0, "z": 10.0 }
     }
   },
-  "topology": { "faces": 7, "edges": 15, "shells": 1 },
+  "topology": { "faces": 7, "edges": 14, "shells": 1 },
   "mesh": { "vertices": 530, "triangles": 520 }
 }

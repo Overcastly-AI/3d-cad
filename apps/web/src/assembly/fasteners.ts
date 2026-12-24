@@ -17,7 +17,7 @@ import type {
   FastenerSize,
   FastenerSpec,
 } from "../api/fasteners";
-import type { OverlayResult } from "../api/measure";
+import { offeredEdges, type OverlayResult } from "../api/measure";
 import type { EdgeSignature, FeatureTreeResponse } from "../api/parts";
 import { circleCentre } from "./joints";
 import type { Placement, Vec3 } from "./placement";
@@ -88,7 +88,7 @@ export function readRims(overlay: OverlayResult): Rim[] {
           },
         ],
   );
-  const rims = overlay.edges.flatMap((edge, index): Rim[] => {
+  const rims = offeredEdges(overlay.edges).flatMap(({ edge, index }): Rim[] => {
     if (edge.signature.curve !== "circle") return [];
     const line = edge.polyline;
     const a = line[0];

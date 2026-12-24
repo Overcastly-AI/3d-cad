@@ -10,7 +10,8 @@
     "AABB unchanged: the hole is interior to the envelope, so (0,0,0)-(40,25,10).",
     "Topology: 6 block planar faces + 1 bore cylindrical wall = 7 faces; 12 block edges + 2 bore circles + 1 cylinder seam = 15 edges; 1 shell — IDENTICAL to the untapped `hole-through-r5-40x25x10` golden's counts, which is the cosmetic decision made assertable: threading changes metadata, never topology.",
     "Thread validity (kernel-side, not geometry): M10 is an ISO 261 size and 1.5 is its coarse pitch, and the Ø8.5 bore lies in the tappable band [minor 8.376202367904177, nominal 10) — so the callout is honoured. An unknown designation is a typed `hole_thread_unsupported`; a bore outside that band is `hole_thread_mismatch`; neither ever degrades to an untapped hole.",
-    "Mesh (linear_deflection 0.1): 530 vertices / 520 triangles from the HoleFeature harness."
+    "Mesh (linear_deflection 0.1): 530 vertices / 520 triangles from the HoleFeature harness.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 15 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 14. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "The bore is a pure boolean of one right cylinder from a box; GProp integrates the analytic quadric exactly, observed deviation from the closed-form volume/area is ~2e-12 (machine precision) and the centroid is exact to 4e-15. The 1e-9 mm^3/mm^2 ceiling matches the kernel's 1e-7 m linear posture and the simple-hole / counterbore / countersink goldens — it is not fitted to these residuals (~500x headroom).",
@@ -23,6 +24,6 @@
       "max": { "x": 40.0, "y": 25.0, "z": 10.0 }
     }
   },
-  "topology": { "faces": 7, "edges": 15, "shells": 1 },
+  "topology": { "faces": 7, "edges": 14, "shells": 1 },
   "mesh": { "vertices": 530, "triangles": 520 }
 }

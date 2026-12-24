@@ -16384,6 +16384,12 @@
             "title": "Polyline",
             "type": "array"
           },
+          "seam": {
+            "default": false,
+            "description": "This is not an edge of the part but the seam where a closed face (a cylinder, a sphere, a closed sweep) meets itself. It holds its place in the list so indices do not shift, and it resolves if a saved feature names it, but a client must not draw it, count it or offer it.",
+            "title": "Seam",
+            "type": "boolean"
+          },
           "signature": {
             "$ref": "#/components/schemas/EdgeSignature",
             "description": "Stage-1 edge signature (curve/endpoints/midpoint/length) \u2014 the SAME fingerprint the fillet/chamfer picked-edge resolver matches against (one enumeration: pick side == resolve side, an order-equality gate proves it). Echo it into an EdgeSubshapeRef to round THIS edge. Unlike the transient index, it survives rebuilds (best-effort, stage 1)."
@@ -16477,7 +16483,7 @@
         "description": "Pickable selection geometry of the evaluated body (all coords world mm).\n\n``vertices`` and ``edges`` are index-aligned with the recomputed body's\ndeterministic ``.vertices()`` / ``.edges()`` lists. A client snaps to a\nvertex (exact point-point / point-edge) by echoing its coordinates as a\n``PointTarget``, and measures an edge by sending its list index as an\n``EdgeTarget``. Both index spaces are TRANSIENT \u2014 this request/tree only.",
         "properties": {
           "edges": {
-            "description": "Pickable edges in body.edges() order \u2014 the SAME enumeration measure resolves EdgeTarget.index against",
+            "description": "Edges in body.edges() order \u2014 the SAME enumeration measure resolves EdgeTarget.index against. Offer the ones that are not a `seam`",
             "items": {
               "$ref": "#/components/schemas/OverlayEdge"
             },
@@ -25025,6 +25031,7 @@
         "description": "B-rep entity counts \u2014 asserted exactly by the golden-model suite.",
         "properties": {
           "edges": {
+            "description": "Edges a user can see: a cylinder's seam, where a closed face meets itself, is not one, as in SolidWorks and Fusion 360",
             "title": "Edges",
             "type": "integer"
           },

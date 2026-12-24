@@ -659,11 +659,12 @@ test.describe("SEL-4 — the armed pick addresses the geometry", () => {
     const viewport = await openDensePlate(page);
     await armFilletPick(page);
 
-    // A 60 mm plate with seven Ø6 bores: 12 box edges + 7 × (two circular
-    // mouths + the cylinder's own SEAM line) = 33. If this count ever changes
-    // the fixture changed, and the numbers below stop being comparable.
+    // A 60 mm plate with seven Ø6 bores: 12 box edges + 7 × two circular
+    // mouths = 26. Each bore's SEAM, where its wall meets itself, is no edge and
+    // is not offered (SEAM-EDGES; it used to make this 33). If this count ever
+    // changes the fixture changed, and the numbers below stop being comparable.
     const marks = await edgeMarks(page);
-    expect(marks.length, "the plate's B-rep edges are all pickable").toBe(33);
+    expect(marks.length, "every edge of the plate is pickable").toBe(26);
 
     // Sample rather than sweep all 26: each edge costs ~100 pointer moves, and
     // the claim is about the SHAPE of the live region, which does not need

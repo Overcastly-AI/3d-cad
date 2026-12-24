@@ -12557,6 +12557,12 @@ export interface components {
              * @description Ordered world-mm points to draw the edge as a polyline (>= 2 points, start..end inclusive). A straight edge is exactly [start, end]; a curved edge is sampled to the request tree's linear_deflection — the SAME tolerance policy as the mesh, no new epsilon.
              */
             polyline: components["schemas"]["Vec3"][];
+            /**
+             * Seam
+             * @description This is not an edge of the part but the seam where a closed face (a cylinder, a sphere, a closed sweep) meets itself. It holds its place in the list so indices do not shift, and it resolves if a saved feature names it, but a client must not draw it, count it or offer it.
+             * @default false
+             */
+            seam: boolean;
             /** @description Stage-1 edge signature (curve/endpoints/midpoint/length) — the SAME fingerprint the fillet/chamfer picked-edge resolver matches against (one enumeration: pick side == resolve side, an order-equality gate proves it). Echo it into an EdgeSubshapeRef to round THIS edge. Unlike the transient index, it survives rebuilds (best-effort, stage 1). */
             signature: components["schemas"]["EdgeSignature"];
             /** @description Edge start vertex, world mm (curve param 0) */
@@ -12628,7 +12634,7 @@ export interface components {
         OverlayResult: {
             /**
              * Edges
-             * @description Pickable edges in body.edges() order — the SAME enumeration measure resolves EdgeTarget.index against
+             * @description Edges in body.edges() order — the SAME enumeration measure resolves EdgeTarget.index against. Offer the ones that are not a `seam`
              */
             edges: components["schemas"]["OverlayEdge"][];
             /**
@@ -17617,7 +17623,10 @@ export interface components {
          * @description B-rep entity counts — asserted exactly by the golden-model suite.
          */
         TopologyCounts: {
-            /** Edges */
+            /**
+             * Edges
+             * @description Edges a user can see: a cylinder's seam, where a closed face meets itself, is not one, as in SolidWorks and Fusion 360
+             */
             edges: number;
             /** Faces */
             faces: number;

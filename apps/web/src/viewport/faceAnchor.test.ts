@@ -60,6 +60,7 @@ function overlayOf(polylines: readonly (readonly ApiVec3[])[]): OverlayResult {
       start: polyline[0] as ApiVec3,
       end: polyline[polyline.length - 1] as ApiVec3,
       polyline: [...polyline],
+      seam: false,
       signature: {
         subshape_type: "edge" as const,
         curve: "line" as const,

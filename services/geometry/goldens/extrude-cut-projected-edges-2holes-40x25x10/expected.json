@@ -8,7 +8,8 @@
     "bounding_box = [-20, -12.5, 0]..[20, 12.5, 10]: both holes are interior.",
     "topology: 8 faces (6 block faces, 2 hole cylinders), 18 edges (12 block edges, 2 circles and 1 seam per hole), 1 shell; the same as sketch-extrude-plate-2holes-40x25x10, whose plate is the same size with two interior holes.",
     "mesh (linear 0.1 mm, angular 0.1 rad): each hole circle is 126 segments (the angular rule, as in the plate golden: r4 and r3 both reach it before the linear one). Cylinders 2 x (254 nodes, 252 tris); caps 2 x (4 + 2*126 = 256 nodes, 258 tris); four side walls 4 x (4, 2). Totals 1036 vertices / 1028 triangles, the plate golden's counts, as the derivation predicts.",
-    "GLB byte size is deliberately not pinned; the runner asserts it is byte-identical across rebuilds and processes."
+    "GLB byte size is deliberately not pinned; the runner asserts it is byte-identical across rebuilds and processes.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 18 edges less 2 seams, the line where a closed face meets itself (2 on cylinders) = 16. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Curved geometry (two cylindrical hole walls): the bound of sketch-extrude-plate-2holes-40x25x10, which this golden mirrors. The harness agrees with the closed forms to 2e-12, over two orders inside the bound; the failure this guards is a refusal or a missing hole (>= 282 mm^3). Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -21,6 +22,6 @@
       "max": { "x": 20.0, "y": 12.5, "z": 10.0 }
     }
   },
-  "topology": { "faces": 8, "edges": 18, "shells": 1 },
+  "topology": { "faces": 8, "edges": 16, "shells": 1 },
   "mesh": { "vertices": 1036, "triangles": 1028 }
 }
