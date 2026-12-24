@@ -68,7 +68,9 @@ from OCP.TopAbs import TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 from OCP.TopTools import TopTools_ListOfShape
+from py_kit.logging import get_logger
 
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import (
     BodyReading,
     body_is_valid,
@@ -80,6 +82,9 @@ from geometry.kernel.properties import volume_properties
 from geometry.kernel.types import BodyShape
 
 GuardedOperation = Literal["union", "subtract", "intersect"]
+
+
+_logger = get_logger("geometry.kernel")
 
 
 class BooleanError(RuntimeError):
@@ -244,7 +249,10 @@ def fuzzy_boolean(
     op.SetRunParallel(False)
     op.Build()
     if not op.IsDone():
-        raise BooleanError(f"Boolean {operation} failed in the kernel.")
+        raise BooleanError(
+            "The two bodies could not be combined: they may only touch along an "
+            "edge or a face. Move one so that they clearly overlap."
+        )
     solids: list[Solid] = []
     walk = TopExp_Explorer(op.Shape(), TopAbs_SOLID)
     while walk.More():
@@ -317,12 +325,11 @@ def guarded_boolean(
     else:
         if violation_of(shape, reading) is None:
             return MeasuredBody(shape, reading.volume)
+    _logger.warning("boolean_refused", operation=operation, violation=violation)
     raise BooleanIntegrityError(
-        f"Boolean {operation} produced a solid that cannot be right: {violation}. "
-        "The two bodies meet at a coincident or tangent contact the kernel cannot "
-        "resolve (for example a tube whose end face lies exactly on another "
-        "tube's skin). Move that contact off tangency: end the tube inside the "
-        "other body, or clear of it."
+        "The body came out wrong: the two shapes may touch exactly along a face or "
+        "a curve, such as a tube ending right on another tube's surface. Move one so "
+        "that they overlap clearly, or stand clear."
     )
 
 
@@ -359,6 +366,7 @@ def guarded_variadic(
                 merged, reading = clean_and_read_shape(raw)
             solids = list(merged.solids())
         except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+            log_kernel_failure(operation, exc)
             raise kernel_failure(exc) from exc
         return finish(solids), reading
 

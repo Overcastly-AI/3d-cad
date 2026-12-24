@@ -37,6 +37,7 @@ from geometry.features.naming_hooks import (
     body_scope_descriptions,
     placed_names,
 )
+from geometry.features.nouns import a_feature
 from geometry.features.owner import edge_owner_body_id
 from geometry.features.state import (
     EvaluationState,
@@ -263,7 +264,9 @@ def _picked_axis_line(
         if owner is None:
             return _axis_error(
                 "subshape_unresolved",
-                "The pattern's axis is a model edge, but no body precedes it.",
+                "The pattern's axis is a model edge, but there is no body before "
+                "the pattern. Move the pattern after the feature that makes the "
+                "body.",
                 ref.feature_id,
             )
         try:
@@ -282,7 +285,7 @@ def _picked_axis_line(
             return _axis_error(
                 "pattern_bad_axis",
                 "The pattern's axis edge is neither straight nor circular, so it "
-                "defines no axis. Pick a straight edge, a circular edge or a "
+                "gives no axis. Pick a straight edge, a circular edge or a "
                 "cylindrical face.",
                 ref.feature_id,
             )
@@ -291,7 +294,8 @@ def _picked_axis_line(
     if body is None:
         return _axis_error(
             "subshape_unresolved",
-            "The pattern's axis is a cylindrical face, but there is no body.",
+            "The pattern's axis is a cylindrical face, but there is no body before "
+            "the pattern. Move the pattern after the feature that makes the body.",
             ref.anchor.feature_id,
         )
     try:
@@ -319,7 +323,11 @@ def _resolve_axis(
         return line
     point, direction = line
     if direction.length <= MIN_DIRECTION_MAGNITUDE:
-        return _axis_error("pattern_bad_axis", "The picked axis has no length.", None)
+        return _axis_error(
+            "pattern_bad_axis",
+            "The picked axis has no length. Pick a longer edge, or another axis.",
+            None,
+        )
     direction = direction.normalized()
     stored = Vector(*_vec(geometry.axis_direction))
     if (
@@ -487,9 +495,9 @@ def _evaluate_pattern_features(
             return FeatureError(
                 code="reference_unresolved",
                 message=(
-                    "Pattern scope must reference features of this evaluated tree "
-                    "prefix; the named feature is missing, defined later, "
-                    "rolled back, or did not evaluate."
+                    "A feature picked for this pattern is missing, suppressed, "
+                    "failed, or later in the tree. Edit the pattern and pick its "
+                    "features again."
                 ),
                 upstream_feature_id=ref.feature_id,
             )
@@ -511,11 +519,9 @@ def _evaluate_pattern_features(
             return FeatureError(
                 code="pattern_feature_unsupported",
                 message=(
-                    f"A '{kind}' feature cannot be patterned: it has no rigid tool "
-                    "to repeat, only a result. Modifiers (fillet, chamfer, shell, "
-                    "draft, sheet-metal folds), booleans and whole-body "
-                    "mirrors/patterns are not selectable — repeating an "
-                    "approximation of one would produce a plausible but wrong body."
+                    f"{a_feature(kind)} cannot be patterned on its own, because it "
+                    "only changes a body and adds or removes no shape of its own. "
+                    "Pattern the feature it works on, or pattern the whole body."
                 ),
                 upstream_feature_id=feature_id,
             )
@@ -523,9 +529,9 @@ def _evaluate_pattern_features(
             return FeatureError(
                 code="pattern_feature_other_body",
                 message=(
-                    "The selected feature contributed to a different body than the "
-                    "one this pattern acts on, so repeating it would move material "
-                    "between bodies. Pattern it while its own body is active."
+                    "The picked feature belongs to a different body from the one "
+                    "this pattern works on. Pattern it right after that body is "
+                    "made, or pattern the whole body."
                 ),
                 upstream_feature_id=feature_id,
             )
@@ -539,12 +545,13 @@ def _evaluate_pattern_features(
                     body = cut_placed_tools(body, placed, count, chain=chain)
                 else:
                     body = fuse_placed_tools(body, placed, count, chain=chain)
-            except PatternUnreachableError as exc:
+            except PatternUnreachableError:
                 return FeatureError(
                     code="pattern_feature_unreachable",
                     message=(
-                        f"{exc} The selected feature's removal repeats clear of the "
-                        "body — check the spacing/angle and the selection."
+                        "The copies of the picked cut all miss the body, so the "
+                        "pattern would remove nothing. Check the spacing, the "
+                        "angle and the direction."
                     ),
                     upstream_feature_id=feature_id,
                 )
@@ -572,9 +579,8 @@ def _evaluate_pattern_features(
         return FeatureError(
             code="pattern_feature_not_evaluated",
             message=(
-                "None of the selected features recorded any geometry to repeat, so "
-                "this pattern would do nothing. Check the selection (a count-1 "
-                "inner pattern contributes no instances)."
+                "The picked features give this pattern nothing to repeat. Check "
+                "the selection: a pattern with a count of 1 adds no copies."
             ),
         )
 
@@ -652,9 +658,8 @@ def _evaluate_pattern(
         return FeatureError(
             code="no_target_body",
             message=(
-                "Pattern requires an existing body, but no body-affecting "
-                "feature precedes this one; add a feature that creates a body "
-                "first."
+                "A pattern needs a body. Add a feature that makes one before this "
+                "pattern."
             ),
         )
 
@@ -830,9 +835,9 @@ def _evaluate_mirror_features(
             return FeatureError(
                 code="reference_unresolved",
                 message=(
-                    "Mirror scope must reference features of this evaluated tree "
-                    "prefix; the named feature is missing, defined later, "
-                    "rolled back, or did not evaluate."
+                    "A feature picked for this mirror is missing, suppressed, "
+                    "failed, or later in the tree. Edit the mirror and pick its "
+                    "features again."
                 ),
                 upstream_feature_id=ref.feature_id,
             )
@@ -850,11 +855,9 @@ def _evaluate_mirror_features(
             return FeatureError(
                 code="mirror_feature_unsupported",
                 message=(
-                    f"A '{kind}' feature cannot be mirrored: it has no rigid tool "
-                    "to reflect, only a result. Modifiers (fillet, chamfer, shell, "
-                    "draft, sheet-metal folds), booleans and whole-body mirrors are "
-                    "not selectable — reflecting an approximation of one would "
-                    "produce a plausible but wrong body."
+                    f"{a_feature(kind)} cannot be mirrored on its own, because it "
+                    "only changes a body and adds or removes no shape of its own. "
+                    "Mirror the feature it works on, or mirror the whole body."
                 ),
                 upstream_feature_id=feature_id,
             )
@@ -862,9 +865,9 @@ def _evaluate_mirror_features(
             return FeatureError(
                 code="mirror_feature_other_body",
                 message=(
-                    "The selected feature contributed to a different body than the "
-                    "one this mirror acts on, so reflecting it would move material "
-                    "between bodies. Mirror it while its own body is active."
+                    "The picked feature belongs to a different body from the one "
+                    "this mirror works on. Mirror it right after that body is "
+                    "made, or mirror the whole body."
                 ),
                 upstream_feature_id=feature_id,
             )
@@ -876,12 +879,12 @@ def _evaluate_mirror_features(
                     body = cut_reflected_tools(body, reflected, chain=chain)
                 else:
                     body = fuse_reflected_tools(body, reflected, chain=chain)
-            except MirrorUnreachableError as exc:
+            except MirrorUnreachableError:
                 return FeatureError(
                     code="mirror_feature_unreachable",
                     message=(
-                        f"{exc} The selected feature's removal reflects clear of the "
-                        "body — check the mirror plane and the selection."
+                        "The mirrored cut misses the body, so it would remove "
+                        "nothing. Check the mirror plane, or mirror the whole body."
                     ),
                     upstream_feature_id=feature_id,
                 )
@@ -909,9 +912,8 @@ def _evaluate_mirror_features(
         return FeatureError(
             code="mirror_feature_not_evaluated",
             message=(
-                "None of the selected features recorded any geometry to reflect, so "
-                "this mirror would do nothing. Check the selection (a count-1 "
-                "pattern contributes no instances)."
+                "The picked features give this mirror nothing to reflect. Check "
+                "the selection: a pattern with a count of 1 adds no copies."
             ),
         )
 
@@ -976,8 +978,8 @@ def _evaluate_mirror(
         return FeatureError(
             code="no_target_body",
             message=(
-                "Mirror requires an existing body, but no body-affecting feature "
-                "precedes this one; add a feature that creates a body first."
+                "A mirror needs a body. Add a feature that makes one before this "
+                "mirror."
             ),
         )
 

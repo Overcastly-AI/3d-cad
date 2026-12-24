@@ -246,14 +246,14 @@ def read_step_assembly(
             raise
         except Exception as exc:  # degenerate solid / corrupt manifest → typed 422
             raise ImportParseError(
-                "The assembly STEP transferred but a product could not be "
-                "normalised into a body; it may be geometrically degenerate."
+                "A part in the STEP assembly could not be made into a body: its "
+                "shape may be damaged. Export that part again, or leave it out."
             ) from exc
 
     if not products:
         raise ImportNoSolidError(
-            "The assembly STEP file transferred no solids; it may contain only "
-            "surfaces, wireframe, or annotations, or no importable product."
+            "The STEP assembly has no solid parts: it may hold only surfaces, "
+            "wireframe or notes. Export it again with solid parts."
         )
     return StepAssemblyRead(
         has_assembly_structure=has_assembly_structure, products=products

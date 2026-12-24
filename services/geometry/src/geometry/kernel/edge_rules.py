@@ -177,9 +177,9 @@ def side_faces(
     if wanted:
         if owners and all(owner is None for owner in owners):
             raise RuleFaceSetUnavailableError(
-                "This body is too large for Loft to tell which feature made "
-                "each face, so a fillet or chamfer rule that names features "
-                "cannot be resolved. Pick the edges instead."
+                "This body has too many faces for Loft to track which feature made "
+                "each one, so a rule that names features cannot be used here. Pick "
+                "the edges instead."
             )
         faces |= {index for index, owner in enumerate(owners) if owner in wanted}
     if side.faces:

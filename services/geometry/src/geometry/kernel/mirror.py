@@ -69,6 +69,7 @@ from collections.abc import Sequence
 from build123d import Plane, Solid
 
 from geometry.kernel.boolean_guard import ChainVolume, guarded_variadic
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.lumps import assemble_lumps
 from geometry.kernel.removal import removal_reaches_body
 from geometry.kernel.types import BodyShape
@@ -127,19 +128,16 @@ def mirror_union(
     try:
         reflected = body.mirror(plane)
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("mirror", exc)
         raise MirrorError(
-            f"Mirror reflection failed in the kernel ({type(exc).__name__}); the "
-            "mirror plane may be degenerate."
+            "The mirror could not be built about this plane. Pick another mirror plane."
         ) from exc
     if images is not None:
         images.append(reflected)
 
     def finish(solids: list[Solid]) -> BodyShape:
         if not solids:
-            raise MirrorError(
-                "Mirror produced no solid — the reflected union is empty. This is "
-                "unexpected for a valid body; check the mirror plane."
-            )
+            raise MirrorError("The mirror left no body. Pick another mirror plane.")
         return assemble_lumps(solids)
 
     return guarded_variadic(
@@ -149,8 +147,9 @@ def mirror_union(
         plain=lambda: body.fuse(reflected),
         finish=finish,
         kernel_failure=lambda exc: MirrorError(
-            f"Mirror union failed in the kernel ({type(exc).__name__}); the "
-            "reflection may graze or self-intersect the body."
+            "The mirrored half could not be joined to the body: the two may only "
+            "graze each other at the mirror plane. Move the plane slightly, or "
+            "pick another."
         ),
         refusal=MirrorError,
         chain=chain,
@@ -247,9 +246,10 @@ def reflect_tools(tools: Sequence[BodyShape], plane: Plane) -> list[BodyShape]:
     try:
         return [tool.mirror(plane) for tool in tools]
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("mirror", exc)
         raise MirrorError(
-            f"Mirror reflection of the tool failed in the kernel "
-            f"({type(exc).__name__}); the mirror plane may be degenerate."
+            "The picked feature could not be mirrored about this plane. Pick "
+            "another mirror plane."
         ) from exc
 
 
@@ -283,21 +283,19 @@ def cut_reflected_tools(
     lump_count = len(body.solids())
     if not removal_reaches_body(body, reflected):
         raise MirrorUnreachableError(
-            "The mirrored removal lands entirely outside the body, so cutting it "
-            "would remove nothing."
+            "The mirrored cut misses the body, so it would remove nothing."
         )
 
     def finish(solids: list[Solid]) -> BodyShape:
         if not solids:
             raise MirrorError(
-                "The mirrored cut removed the entire body — nothing remains. Check "
-                "the mirror plane and the cut it reflects."
+                "The mirrored cut removes the whole body. Check the mirror plane, "
+                "and the cut it reflects."
             )
         if len(solids) != lump_count:
             raise MirrorError(
-                f"The mirrored cut changed the body from {lump_count} to "
-                f"{len(solids)} disjoint lumps — a reflected tool sliced a lump "
-                "apart (design §7.6 / §MB-4)."
+                f"The mirrored cut leaves the body in {len(solids)} pieces instead "
+                f"of {lump_count}. Move the plane, or make the cut smaller."
             )
         if lump_count == 1:
             return solids[0]
@@ -310,8 +308,8 @@ def cut_reflected_tools(
         plain=lambda: body.cut(*reflected),
         finish=finish,
         kernel_failure=lambda exc: MirrorError(
-            f"Mirror cut failed in the kernel ({type(exc).__name__}); a reflected "
-            "tool may graze or self-intersect the body."
+            "The mirrored cut failed: it may only graze a face of the body. Move "
+            "the mirror plane slightly, or change the size of the cut."
         ),
         refusal=MirrorError,
         chain=chain,
@@ -343,8 +341,7 @@ def fuse_reflected_tools(
     def finish(solids: list[Solid]) -> BodyShape:
         if not solids:
             raise MirrorError(
-                "The mirrored add produced no solid — this is unexpected for a "
-                "valid body and tool; check the mirror plane."
+                "The mirrored feature left no body. Pick another mirror plane."
             )
         return assemble_lumps(solids)
 
@@ -355,9 +352,9 @@ def fuse_reflected_tools(
         plain=lambda: body.fuse(*reflected),
         finish=finish,
         kernel_failure=lambda exc: MirrorError(
-            f"Mirror fuse of the reflected tool failed in the kernel "
-            f"({type(exc).__name__}); the reflected tool may graze or "
-            "self-intersect the body."
+            "The mirrored feature could not be joined to the body: it may only "
+            "graze a face. Move the mirror plane slightly, or change the feature's "
+            "size."
         ),
         refusal=MirrorError,
         chain=chain,

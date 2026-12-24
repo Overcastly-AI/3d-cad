@@ -402,4 +402,4 @@ def test_a_fillet_that_skips_a_picked_edge_is_refused() -> None:
     work, work_edges = _working_copy(solid, roots)
     solids = _fillet(work, work_edges[1:], 1.0, None)
     problem = fillet_problem(work, work_edges, 1.0, solids, max_tolerance(solid))
-    assert problem is not None and "still sharp" in problem
+    assert problem is not None and "stayed sharp" in problem

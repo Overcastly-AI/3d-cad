@@ -69,8 +69,10 @@ def _sketch_curve(
         if ends is None:
             return FeatureError(
                 code="reference_unresolved",
-                message=f"The {role} line '{ref.entity}' is not a line of its 3D "
-                "sketch. Pick the line again.",
+                message=(
+                    f"The {role} line is no longer in its 3D sketch. Pick the "
+                    "line again."
+                ),
                 upstream_feature_id=sketch_id,
             )
         start, end = (Vector(*solved_3d.points[key]) for key in ends)
@@ -81,8 +83,8 @@ def _sketch_curve(
         return FeatureError(
             code="reference_unresolved",
             message=(
-                f"The {role} must be in an earlier, successfully solved sketch of "
-                "this tree; that sketch is missing, later, suppressed or failed."
+                f"The {role} is in a sketch that is missing, suppressed, failed, or "
+                "later in the tree. Fix that sketch, or pick another curve."
             ),
             upstream_feature_id=sketch_id,
         )
@@ -91,7 +93,7 @@ def _sketch_curve(
         what = "is no longer in its sketch" if entity is None else "is a point"
         return FeatureError(
             code="reference_unresolved",
-            message=f"The {role} curve '{ref.entity}' {what}. Pick the curve again.",
+            message=f"The {role} curve {what}. Pick the curve again.",
             upstream_feature_id=sketch_id,
         )
     try:
@@ -101,7 +103,10 @@ def _sketch_curve(
     if len(edges) != 1:
         return FeatureError(
             code="sweep_failed",
-            message=f"The {role} curve '{ref.entity}' is not one curve.",
+            message=(
+                f"The {role} curve is made of several pieces, and a pipe needs "
+                "one curve per pick. Pick another curve."
+            ),
         )
     return _Curve(edges[0], f"{sketch_id}:{ref.entity}", plane.z_dir)
 
@@ -116,8 +121,8 @@ def _model_edge(
         return FeatureError(
             code="subshape_unresolved",
             message=(
-                f"The {role} is a model edge, but no body precedes this feature; "
-                "add a feature that creates a body first."
+                f"The {role} is a model edge, but there is no body before this "
+                "pipe. Move the pipe after the feature that makes the body."
             ),
             upstream_feature_id=ref.feature_id,
         )
@@ -188,8 +193,8 @@ def _evaluate_pipe(
         return FeatureError(
             code="no_prior_body",
             message=(
-                "Cut requires an existing body, but no body-affecting "
-                "feature precedes this one; use an additive feature first."
+                "This pipe is set to Cut, but there is no body to cut. Add a body "
+                "before it, or set it to Join."
             ),
         )
 

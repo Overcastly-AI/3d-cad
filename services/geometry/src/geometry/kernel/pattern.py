@@ -134,16 +134,16 @@ class PatternUnreachableError(PatternError):
 def _check_count(count: int) -> None:
     if count < 1:
         raise PatternCountError(
-            f"Pattern count must be at least 1 (the seed instance is instance "
-            f"0), got {count}."
+            f"A pattern needs a count of at least 1, and this one has {count}. "
+            "Enter a larger count."
         )
     # Defense-in-depth twin of the parse-time `le=MAX_PATTERN_COUNT` DTO bound
     # (audit G2): the evaluate path can never reach here over the ceiling, but
     # a direct kernel caller must hit the same wall, not an unbounded loop.
     if count > MAX_PATTERN_COUNT:
         raise PatternCountError(
-            f"Pattern count must be at most {MAX_PATTERN_COUNT} (per-request "
-            f"work bound), got {count}."
+            f"A pattern can have at most {MAX_PATTERN_COUNT} instances, and this "
+            f"one has {count}. Enter a smaller count."
         )
 
 
@@ -229,11 +229,9 @@ def _fuse_and_finalize(
     def finish(solids: list[Solid]) -> BodyShape:
         if len(solids) != lump_count:
             raise PatternDisjointError(
-                f"The pattern's {count} instances do not merge into {lump_count} "
-                f"connected lump(s) — the union left {len(solids)} disjoint lumps. "
-                "Overlap or abut the instances (reduce the spacing/angle); a "
-                "spreading array of a multi-lump body is not supported (design "
-                "§MB-4)."
+                f"The {count} copies do not all touch each other, so the part would "
+                f"be left in {len(solids)} pieces. Reduce the spacing or the angle "
+                "until neighbours meet."
             )
         if lump_count == 1:
             return solids[0]
@@ -248,8 +246,8 @@ def _fuse_and_finalize(
         plain=lambda: body.fuse(*_trimmed(body, copies)),  # pyright: ignore[reportUnknownMemberType, reportUnknownLambdaType]
         finish=finish,
         kernel_failure=lambda exc: PatternError(
-            f"Pattern union failed in the kernel ({type(exc).__name__}); an "
-            "instance may self-intersect the body."
+            "The copies could not be joined to the body: a copy may only graze the "
+            "body or its neighbour. Change the spacing or the angle slightly."
         ),
         refusal=PatternError,
         chain=chain,
@@ -282,14 +280,14 @@ def _cut_and_finalize(
     def finish(solids: list[Solid]) -> BodyShape:
         if len(solids) == 0:
             raise PatternError(
-                f"The pattern's {count} cut instances removed the entire body — "
-                "nothing remains. Reduce the count or the tool size."
+                f"The {count} cuts remove the whole body. Reduce the count, or the "
+                "size of the cut."
             )
         if len(solids) != lump_count:
             raise PatternDisjointError(
-                f"The pattern's {count} cut instances changed the body from "
-                f"{lump_count} to {len(solids)} disjoint lumps. Move the cuts so "
-                "they do not slice a lump apart (design §7.6 / §MB-4)."
+                f"The {count} cuts leave the body in {len(solids)} pieces instead "
+                f"of {lump_count}. Reduce the count, or change the spacing so that "
+                "material stays between the cuts."
             )
         if lump_count == 1:
             return solids[0]
@@ -304,8 +302,8 @@ def _cut_and_finalize(
         plain=lambda: body.cut(*tools),  # pyright: ignore[reportUnknownMemberType, reportUnknownLambdaType]
         finish=finish,
         kernel_failure=lambda exc: PatternError(
-            f"Pattern cut failed in the kernel ({type(exc).__name__}); a tool "
-            "copy may graze or self-intersect the body."
+            "The repeated cut failed: a copy may only graze a face of the body or "
+            "another copy. Change the spacing or the angle slightly."
         ),
         refusal=PatternError,
         chain=chain,
@@ -318,8 +316,7 @@ def _linear_unit(direction: tuple[float, float, float]) -> Vector:
     magnitude = math.sqrt(dx * dx + dy * dy + dz * dz)
     if magnitude <= MIN_DIRECTION_MAGNITUDE:
         raise PatternDirectionError(
-            "Linear pattern direction vector is zero-length; it has no "
-            "direction to array along."
+            "The pattern has no direction. Pick an edge or an axis to pattern along."
         )
     return Vector(dx / magnitude, dy / magnitude, dz / magnitude)
 
@@ -348,8 +345,8 @@ def linear_pattern_placements(
     """
     if spacing_mm <= 0.0:
         raise PatternSpacingError(
-            f"Linear pattern spacing must be > 0, got {spacing_mm} mm; "
-            "instances would coincide."
+            f"The pattern spacing is {spacing_mm:g} mm, so the copies would sit on "
+            "top of each other. Enter a spacing above 0."
         )
     unit = _linear_unit(direction)
     return [
@@ -387,14 +384,13 @@ def circular_pattern_placements(
     magnitude = math.sqrt(dx * dx + dy * dy + dz * dz)
     if magnitude <= MIN_DIRECTION_MAGNITUDE:
         raise PatternAxisError(
-            "Circular pattern axis direction is zero-length; it defines no "
-            "axis to rotate about."
+            "The pattern has no axis. Pick an edge, a cylindrical face or an "
+            "origin axis to turn about."
         )
     if not 0.0 < angle_deg <= 360.0:
         raise PatternAngleError(
-            f"Circular pattern sweep must be in (0, 360] degrees with more "
-            f"than one instance, got {angle_deg}; a zero sweep collapses every "
-            "copy onto the seed."
+            f"The pattern's total angle is {angle_deg:g} deg. Enter an angle above "
+            "0 and up to 360 deg."
         )
     axis = Axis(Vector(*axis_point), Vector(dx, dy, dz))
     step = angle_deg / count
@@ -595,8 +591,8 @@ def cut_placed_tools(
     """
     if not removal_reaches_body(body, placed):
         raise PatternUnreachableError(
-            "The repeated removal lands entirely outside the body, so patterning "
-            "it would remove nothing. Check the spacing/angle and the selection."
+            "The repeated cut misses the body, so it would remove nothing. Check "
+            "the spacing, the angle and the direction."
         )
     return _cut_and_finalize(body, placed, count, chain)
 
@@ -703,8 +699,8 @@ def _check_direction(direction: LinearDirection) -> Vector:
     _check_count(direction.count)
     if direction.spacing_mm <= 0.0:
         raise PatternSpacingError(
-            f"Linear pattern spacing must be > 0, got {direction.spacing_mm} mm; "
-            "instances would coincide."
+            f"The pattern spacing is {direction.spacing_mm:g} mm, so the copies "
+            "would sit on top of each other. Enter a spacing above 0."
         )
     unit = _linear_unit(direction.direction)
     return -unit if direction.flip else unit
@@ -781,14 +777,13 @@ def circular_placement(
     magnitude = math.sqrt(dx * dx + dy * dy + dz * dz)
     if magnitude <= MIN_DIRECTION_MAGNITUDE:
         raise PatternAxisError(
-            "Circular pattern axis direction is zero-length; it defines no "
-            "axis to rotate about."
+            "The pattern has no axis. Pick an edge, a cylindrical face or an "
+            "origin axis to turn about."
         )
     if not 0.0 < angle_deg <= 360.0:
         raise PatternAngleError(
-            f"Circular pattern sweep must be in (0, 360] degrees with more "
-            f"than one instance, got {angle_deg}; a zero sweep collapses every "
-            "copy onto the seed."
+            f"The pattern's total angle is {angle_deg:g} deg. Enter an angle above "
+            "0 and up to 360 deg."
         )
     axis = Axis(Vector(*axis_point), Vector(dx, dy, dz))
     step = angle_deg / count

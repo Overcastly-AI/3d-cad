@@ -19,6 +19,7 @@ from loft_wire.features import (
     SolvedSketchData,
 )
 from loft_wire.sketch import classify_overconstraint
+from py_kit.logging import get_logger
 
 from geometry.features.bodies import (
     _evaluate_boolean,
@@ -37,6 +38,7 @@ from geometry.features.modify import (
     _evaluate_fillet,
     _evaluate_shell,
 )
+from geometry.features.nouns import feature_noun
 from geometry.features.pattern_mirror import (
     _evaluate_mirror,
     _evaluate_pattern,
@@ -60,8 +62,12 @@ from geometry.features.state import (
     EvaluationState,
     FeatureHandler,
     InvalidBodyError,
+    invalid_body_message,
 )
+from geometry.features.whats_wrong import explain
 from geometry.kernel.profile_edges import profile_entities
+
+_logger = get_logger("geometry.features")
 
 #: Feature types whose ok evaluation mutates the body set (§MB-0). The
 #: main loop records the last such feature's id as ``state.prev_body_feature_id``
@@ -131,28 +137,43 @@ def _dispatch(
         return FeatureError(
             code="feature_type_unsupported",
             message=(
-                f"Feature type '{item.feature.type}' has no registered "
-                "evaluator in this build."
+                "This version of Loft cannot build this type of feature. Update "
+                "Loft, or suppress the feature."
             ),
         )
+    error = _run(handler, item, state)
+    return None if error is None else explain(item, error, state)
+
+
+def _run(
+    handler: FeatureHandler, item: EvaluatedFeatureInput, state: EvaluationState
+) -> FeatureError | None:
     try:
         return handler(item, state)
-    except InvalidBodyError as exc:
-        # The CM-6 gate: the handler built a body OCCT calls invalid, and
+    except InvalidBodyError:
+        # The CM-6 gate: the handler built a body the kernel calls invalid, and
         # EvaluationState refused to install it. A typed code, not the generic
         # `evaluation_failed`, because the user can act on it (the previous
         # feature's body is intact and the geometry that broke is this one's) and
         # because a silent wrong solid is precisely what this replaces.
-        return FeatureError(code="invalid_body", message=str(exc))
+        noun = feature_noun(item.feature.type)
+        return FeatureError(code="invalid_body", message=invalid_body_message(noun))
     except Exception as exc:
         # Belt and braces (§4.3): a handler bug must surface as a per-feature
         # error pinned to the failing feature, not a 500 for the whole tree.
-        # Kernel/solver detail is sanitized down to the exception class name.
+        # The exception goes to the log, with the request id and a traceback.
+        _logger.exception(
+            "feature_evaluation_error",
+            feature_id=str(item.id),
+            feature_type=item.feature.type,
+            error_type=type(exc).__name__,
+        )
         return FeatureError(
             code="evaluation_failed",
             message=(
-                f"Unexpected {type(exc).__name__} while evaluating feature "
-                f"type '{item.feature.type}'."
+                f"The {feature_noun(item.feature.type)} could not be built, and "
+                "Loft could not tell why. Undo your last change to it, or try "
+                "different sizes or picks."
             ),
         )
 

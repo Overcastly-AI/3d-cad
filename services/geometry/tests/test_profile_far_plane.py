@@ -37,5 +37,7 @@ def test_a_framed_window_on_a_far_plane_builds(x_in: float) -> None:
 @pytest.mark.parametrize("x_in", [0.0, 336.0, 4000.0])
 def test_a_loop_outside_is_still_refused(x_in: float) -> None:
     x = x_in * IN
-    with pytest.raises(ProfileUnsupportedError, match="not all enclosed"):
+    with pytest.raises(
+        ProfileUnsupportedError, match="do not all lie inside one outline"
+    ):
         _build_face_with_holes([_loop(x, 84, 108, 57, 93), _loop(x, 186, 206, 59, 91)])

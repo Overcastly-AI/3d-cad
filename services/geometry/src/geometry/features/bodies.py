@@ -133,10 +133,9 @@ def _resolve_operand_body(
         return FeatureError(
             code="reference_unresolved",
             message=(
-                f"{slot} must reference an earlier body-creating feature "
-                "that still holds a distinct body of this part; the referenced "
-                "feature is not a current body (it may have been merged into "
-                "another body or consumed by an earlier boolean)."
+                f"{slot} is no longer a separate body of this part: it may have "
+                "been merged into another body, combined away, or its feature "
+                "removed. Pick the body again."
             ),
             upstream_feature_id=ref.feature_id,
         )
@@ -176,17 +175,16 @@ def _evaluate_boolean(
         return FeatureError(
             code="boolean_same_body",
             message=(
-                "A boolean's target and tool must name two DIFFERENT bodies, but "
-                "both reference the same base feature; pick two distinct bodies. "
-                "(A body unioned/subtracted/intersected with itself is degenerate.)"
+                "The target and the tool are the same body, so there is nothing to "
+                "combine. Pick two different bodies."
             ),
             upstream_feature_id=params.tool.feature_id,
         )
 
-    target = _resolve_operand_body(params.target, state, slot="Boolean target")
+    target = _resolve_operand_body(params.target, state, slot="The target")
     if isinstance(target, FeatureError):
         return target
-    tool = _resolve_operand_body(params.tool, state, slot="Boolean tool")
+    tool = _resolve_operand_body(params.tool, state, slot="The tool")
     if isinstance(tool, FeatureError):
         return tool
 

@@ -78,7 +78,7 @@ def resolve_sketch_plane(
     """
     if isinstance(ref, DatumPlaneRef):
         return DATUM_PLANES[ref.plane]
-    return _resolve_datum_feature_plane(ref, state, role="Sketch plane")
+    return _resolve_datum_feature_plane(ref, state, role="The sketch's plane")
 
 
 def _resolve_datum_feature_plane(
@@ -102,8 +102,8 @@ def _resolve_datum_feature_plane(
         return FeatureError(
             code="reference_unresolved",
             message=(
-                f"{role} must reference an earlier datum feature of this "
-                "tree; the referenced feature is not a resolved datum plane."
+                f"{role} is not a usable plane: it was removed, suppressed, failed, "
+                "or comes later in the tree. Pick another plane."
             ),
             upstream_feature_id=ref.feature_id,
         )
@@ -137,9 +137,8 @@ def _resolve_face_datum_plane(
         return FeatureError(
             code="subshape_unresolved",
             message=(
-                "This datum references a face of the current body, but no "
-                "body-affecting feature precedes it; add a feature that creates "
-                "a body before referencing a face."
+                "This plane sits on a face, but there is no body before it. Move "
+                "it after the feature that makes the body."
             ),
             upstream_feature_id=face.feature_id,
         )
@@ -232,7 +231,7 @@ def _evaluate_datum(
 
     if isinstance(params, DatumOffsetFromParams):
         parent = _resolve_datum_feature_plane(
-            params.base, state, role="Offset-plane base"
+            params.base, state, role="The plane this one is offset from"
         )
         if isinstance(parent, FeatureError):
             return parent
@@ -242,10 +241,10 @@ def _evaluate_datum(
         return None
 
     if isinstance(params, DatumMidplaneParams):
-        side_a = _resolve_plane_side(params.a, state, role="Midplane side 'a'")
+        side_a = _resolve_plane_side(params.a, state, role="The midplane's first side")
         if isinstance(side_a, FeatureError):
             return side_a
-        side_b = _resolve_plane_side(params.b, state, role="Midplane side 'b'")
+        side_b = _resolve_plane_side(params.b, state, role="The midplane's second side")
         if isinstance(side_b, FeatureError):
             return side_b
         state.datum_planes[item.id] = midplane_between(side_a, side_b, params.flip)
@@ -253,7 +252,7 @@ def _evaluate_datum(
 
     if isinstance(params, DatumAngleParams):
         reference = _resolve_plane_side(
-            params.reference, state, role="Plane-at-angle reference"
+            params.reference, state, role="The plane's reference"
         )
         if isinstance(reference, FeatureError):
             return reference
@@ -323,8 +322,9 @@ def _evaluate_sketch(
         return FeatureError(
             code="sketch_conflicting",
             message=(
-                "Sketch constraints are mutually unsatisfiable (conflicting "
-                f"constraint indices: {solved.conflicting_constraints})."
+                "This sketch cannot be solved: some of its constraints contradict "
+                "each other. Open the sketch, then remove or edit one of the "
+                "flagged constraints."
             ),
             sketch_diagnosis=classify_overconstraint(solved),
         )
@@ -332,8 +332,9 @@ def _evaluate_sketch(
         return FeatureError(
             code="sketch_diverged",
             message=(
-                "Sketch solve did not converge and no conflict was diagnosed; "
-                "check for degenerate geometry or a bad starting position."
+                "This sketch did not solve, and no single constraint was found at "
+                "fault. Open it and undo the last change, or drag the shape closer "
+                "to its dimensions."
             ),
         )
 
@@ -364,8 +365,8 @@ def _resolve_solved_profile(
         return FeatureError(
             code="reference_unresolved",
             message=(
-                "Profile must reference an earlier successfully solved sketch "
-                "feature of this tree."
+                "The profile sketch is missing, suppressed, failed, or later in "
+                "the tree. Fix that sketch, or pick another profile."
             ),
             upstream_feature_id=profile_id,
         )

@@ -49,12 +49,14 @@ from geometry.sketch import (
     SolvedSketch,
 )
 
-#: What :class:`InvalidBodyError` says, on a feature and on a blend preview.
-INVALID_BODY_MESSAGE = (
-    "This feature produced a body OCCT rejects as an invalid solid "
-    "(BRepCheck), so its volume, mesh and STEP export cannot be "
-    "trusted. The part is left at the last valid feature."
-)
+
+def invalid_body_message(noun: str) -> str:
+    """What an ``invalid_body`` feature says, *noun* being its plain name."""
+    return (
+        f"The {noun} came out with faulty faces, so it was not applied: some of "
+        "its faces may cross, or only graze each other. Change one of its sizes "
+        "slightly."
+    )
 
 
 class InvalidBodyError(RuntimeError):
@@ -498,7 +500,7 @@ class EvaluationState:
                 this method has NOT overwritten — is what the viewport shows.
         """
         if not new_geometry_is_valid(shape, consumed):
-            raise InvalidBodyError(INVALID_BODY_MESSAGE)
+            raise InvalidBodyError("BRepCheck rejects the body")
         return shape
 
     def set_active_body(

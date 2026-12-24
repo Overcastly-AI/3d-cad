@@ -636,7 +636,7 @@ def test_a_sweep_that_comes_back_wrong_is_twist_failed(
     error = result.features[3].error
     assert error is not None
     assert error.code == "twist_failed"
-    assert "did not sweep cleanly" in error.message
+    assert "came out with the wrong volume" in error.message
     assert result.properties is not None
     assert result.properties.volume == pytest.approx(
         math.pi * BLANK_R**2 * BLANK_H, abs=TWIST_TOL

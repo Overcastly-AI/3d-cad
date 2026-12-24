@@ -65,6 +65,7 @@ from geometry.kernel.extrude import (
     build_profile_face,
     plane_point_to_world,
 )
+from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.healing import clean_shape
 from geometry.kernel.naming import OpHistory
 
@@ -112,9 +113,8 @@ def build_loft_section(plane: Plane, entities: Sequence[SketchEntity]) -> LoftSe
         return Vertex(world.X, world.Y, world.Z)
 
     raise ProfileNotClosedError(
-        "Loft section has no profile curve and is not a single apex point "
-        "(it is empty, construction-only, or has multiple points); each "
-        "section must be one closed wire or one apex point."
+        "This loft section has neither a closed outline nor a single point. Draw "
+        "one closed outline, or one point for the loft's tip."
     )
 
 
@@ -143,23 +143,29 @@ def loft_sections(
     for index, section in enumerate(sections):
         if isinstance(section, Vertex) and 0 < index < len(sections) - 1:
             raise LoftError(
-                "An apex point section may only be the first or last section; "
-                "a point cannot sit between two profile sections."
+                "A point can only be the first or last section of a loft. Move it "
+                "to an end of the section list."
             )
+    if all(isinstance(section, Vertex) for section in sections):
+        raise LoftError(
+            "Every section of this loft is a single point. Give it at least one "
+            "closed outline."
+        )
     try:
         result = _thru_sections(sections, history)
         solids = result.solids()
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
+        log_kernel_failure("loft", exc)
         raise LoftError(
-            f"Loft failed in the kernel ({type(exc).__name__}); the sections "
-            "may be incompatible (crossed rails) or cannot be skinned into one "
-            "solid."
+            "The loft could not be built through these sections: they may cross "
+            "each other, or differ too much in shape. Check their order, or add a "
+            "section between them."
         ) from exc
 
     if len(solids) != 1:
         raise LoftError(
-            f"Loft produced {len(solids)} solids; parts are a single body in "
-            "v1 (design §7.6)."
+            f"The loft came out in {len(solids)} pieces instead of one. Check the "
+            "order of the sections, and that each one stands clear of the next."
         )
     return clean_shape(solids[0])
 
