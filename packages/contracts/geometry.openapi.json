@@ -13046,6 +13046,41 @@
         "title": "SketchChamferRequest",
         "type": "object"
       },
+      "SketchCheckResult": {
+        "description": "``classification`` is null when nothing is over-defined.",
+        "properties": {
+          "classification": {
+            "anyOf": [
+              {
+                "enum": [
+                  "redundant",
+                  "conflicting"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "'redundant': it solves, but the named dimensions only agree by coincidence, so changing one on its own breaks the sketch. 'conflicting': no solution as it stands. null: not over-defined.",
+            "title": "Classification"
+          },
+          "constraints": {
+            "description": "Input-order indices into the sketch's constraints that are over-defined together; deleting any one of them, or making a named dimension driven, resolves the group. Empty when nothing could be singled out.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Constraints",
+            "type": "array"
+          }
+        },
+        "required": [
+          "classification",
+          "constraints"
+        ],
+        "title": "SketchCheckResult",
+        "type": "object"
+      },
       "SketchCircle": {
         "description": "A full circle.",
         "properties": {
@@ -13197,6 +13232,147 @@
           "entities"
         ],
         "title": "SketchCornerResult",
+        "type": "object"
+      },
+      "SketchDefinition": {
+        "description": "Solver input: entities (with starting positions) plus constraints.\n\nEntity positions double as the solver's starting guess \u2014 the solved\nresult stays near where the user drew. Both lists are **ordered**;\nsolvers must process them in list order (determinism, RESEARCH \u00a79).\n``SketchParamsV1`` (:mod:`loft_wire.features`) extends this model\nwith the sketch plane, so persisted sketch params ARE valid solver input.",
+        "properties": {
+          "constraints": {
+            "description": "The sketch's constraints, bounded by MAX_SKETCH_CONSTRAINTS (work bound, audit G2)",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "angle": "#/components/schemas/AngleConstraint",
+                  "coincident": "#/components/schemas/CoincidentConstraint",
+                  "collinear": "#/components/schemas/CollinearConstraint",
+                  "concentric": "#/components/schemas/ConcentricConstraint",
+                  "diameter": "#/components/schemas/DiameterConstraint",
+                  "distance": "#/components/schemas/DistanceConstraint",
+                  "equal": "#/components/schemas/EqualConstraint",
+                  "fixed": "#/components/schemas/FixedConstraint",
+                  "horizontal": "#/components/schemas/HorizontalConstraint",
+                  "midpoint": "#/components/schemas/MidpointConstraint",
+                  "offset": "#/components/schemas/OffsetConstraint",
+                  "parallel": "#/components/schemas/ParallelConstraint",
+                  "perpendicular": "#/components/schemas/PerpendicularConstraint",
+                  "point_distance": "#/components/schemas/PointDistanceConstraint",
+                  "point_line_distance": "#/components/schemas/PointLineDistanceConstraint",
+                  "radius": "#/components/schemas/RadiusConstraint",
+                  "symmetric": "#/components/schemas/SymmetricConstraint",
+                  "symmetric_lines": "#/components/schemas/SymmetricLinesConstraint",
+                  "tangent": "#/components/schemas/TangentConstraint",
+                  "vertical": "#/components/schemas/VerticalConstraint"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CoincidentConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/HorizontalConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/VerticalConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/DistanceConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/PointDistanceConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/PointLineDistanceConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/RadiusConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/DiameterConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/AngleConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/FixedConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/ParallelConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/PerpendicularConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/TangentConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/EqualConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/SymmetricConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/SymmetricLinesConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/ConcentricConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/MidpointConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/CollinearConstraint"
+                },
+                {
+                  "$ref": "#/components/schemas/OffsetConstraint"
+                }
+              ]
+            },
+            "maxItems": 4000,
+            "title": "Constraints",
+            "type": "array"
+          },
+          "entities": {
+            "description": "The sketch's entities, bounded by MAX_SKETCH_ENTITIES (work bound, audit G2)",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "arc": "#/components/schemas/SketchArc",
+                  "circle": "#/components/schemas/SketchCircle",
+                  "line": "#/components/schemas/SketchLine",
+                  "point": "#/components/schemas/SketchPoint",
+                  "spline": "#/components/schemas/SketchSpline"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/SketchPoint"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchLine"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchCircle"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchArc"
+                },
+                {
+                  "$ref": "#/components/schemas/SketchSpline"
+                }
+              ]
+            },
+            "maxItems": 2000,
+            "title": "Entities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entities",
+          "constraints"
+        ],
+        "title": "SketchDefinition",
         "type": "object"
       },
       "SketchEditRequest": {
@@ -16378,6 +16554,48 @@
           }
         },
         "summary": "Sketch Chamfer",
+        "tags": [
+          "geometry"
+        ]
+      }
+    },
+    "/api/v1/sketch/check": {
+      "post": {
+        "description": "Say whether a sketch is over-defined, and by which constraints together.\n\n**Stateless**: the sketcher asks as a dimension or relation is added, and\noffers to make a dimension driven (SolidWorks, Fusion 360). Deterministic.\nA malformed sketch (a bad reference, an expression that does not evaluate)\nis a 422 ``sketch_invalid``.",
+        "operationId": "sketch_check_api_v1_sketch_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SketchDefinition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SketchCheckResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sketch Check",
         "tags": [
           "geometry"
         ]

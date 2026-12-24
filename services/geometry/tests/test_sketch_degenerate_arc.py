@@ -306,7 +306,7 @@ def test_a_solve_that_annihilates_an_arc_reports_the_conflict_it_is() -> None:
     no non-degenerate solution, which is what ``conflicting`` means. Nothing new
     decides that — ``_shippable_arc_points`` hands ``read_back`` an arc carrying
     the author's own radius, which then fails the very constraint that annihilated
-    it, and ``_violated_constraints`` (already the payload gate) does the rest.
+    it, and ``violated_constraints`` (already the payload gate) does the rest.
     """
     sketch = _arc_pinned_to_its_own_centre()
     solved = SOLVER.solve(sketch)

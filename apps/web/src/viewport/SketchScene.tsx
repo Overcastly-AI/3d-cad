@@ -104,7 +104,7 @@ import {
   usePositionsGeometry,
 } from "./sketchInk";
 import { useSketchStore } from "../sketch/store";
-import { sketchFullyDefined } from "../sketch/solveFeedback";
+import { useSketchFullyDefined } from "../sketch/overDefined";
 import { dragDraws, placesPoints, previewEntities } from "../sketch/tools";
 import { AdaptiveGrid } from "./AdaptiveGrid";
 import { usePointerHeld } from "./usePointerHeld";
@@ -1361,7 +1361,7 @@ function DrawLayer({ basis }: { basis: PlaneBasis }) {
   const drawDimension = useSketchStore((state) => state.drawDimension);
   // BENCH-12: free geometry is blue, a sketch the solver pins at DOF 0 settles
   // into the scribe, as SolidWorks' blue / black.
-  const fullyDefined = useSketchStore(sketchFullyDefined);
+  const fullyDefined = useSketchFullyDefined();
   const profileInk = fullyDefined ? sketch.definedInk : sketch.underDefinedInk;
   const drawDimensionFocus = useSketchStore(
     (state) => state.drawDimensionFocus,

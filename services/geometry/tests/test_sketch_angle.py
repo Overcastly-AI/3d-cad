@@ -7,7 +7,7 @@ degrees could be drawn but never driven, so it drifted on every edit.
 point.** planegcs returns ``Success`` with ``conflicting=[]`` on sketches whose
 constraints are flatly unsatisfiable — a 400-sketch sweep found lines 67 degrees
 apart under a ``parallel`` + ``perpendicular`` pair reported clean
-(``_violated_constraints``' docstring). So an angle constraint is tested by
+(``violated_constraints``' docstring). So an angle constraint is tested by
 MEASURING the angle between the solved lines, which is the only evidence that
 means anything.
 
@@ -370,7 +370,7 @@ def test_angle_contradicting_perpendicular_never_ships_the_wrong_geometry() -> N
     """30 degrees AND perpendicular on the same pair cannot both hold.
 
     The SOLVE-1 lesson in its own vocabulary: planegcs is capable of reporting
-    ``Success`` on exactly this shape (see ``_violated_constraints``), so what is
+    ``Success`` on exactly this shape (see ``violated_constraints``), so what is
     asserted is not the status but that the payload never contains lines whose
     measured angle is neither 30 nor 90 — the least-squares compromise that
     would otherwise ship.

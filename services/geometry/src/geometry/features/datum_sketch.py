@@ -25,7 +25,12 @@ from loft_wire.features import (
     SketchFeature,
     SubshapeRef,
 )
-from loft_wire.sketch import classify_overconstraint
+from loft_wire.sketch import (
+    AngleConstraint,
+    SketchConstraintDiagnosis,
+    SketchDefinition,
+    classify_overconstraint,
+)
 
 from geometry.features.datum_angle import resolve_angle_plane
 from geometry.features.owner import face_owner_body_id
@@ -53,6 +58,8 @@ from geometry.sketch import (
     SketchSolver,
     SolvedSketch,
 )
+from geometry.sketch.expression import evaluate_driving_dimensions
+from geometry.sketch.overdefined import diagnose_overdefinition
 
 #: The solver backend, typed as the protocol (RESEARCH §2 guardrail: callers
 #: never import a solver package). ``PlanegcsSketchSolver`` is stateless —
@@ -278,6 +285,49 @@ def _evaluate_datum(
     return None
 
 
+def _over_defined_error(
+    params: SketchDefinition, conflicting: list[int]
+) -> FeatureError:
+    """The conflict in the user's terms: its sizes, then its relations."""
+    sizes: list[str] = []
+    relations: list[str] = []  # each kind once: "vertical" six times says less
+    values = evaluate_driving_dimensions(params.constraints)
+    for index in conflicting:
+        constraint = params.constraints[index]
+        value = values.get(index)
+        if value is None:
+            kind = constraint.kind.replace("_", " ")
+            if kind not in relations:
+                relations.append(kind)
+        elif isinstance(constraint, AngleConstraint):
+            sizes.append(f"{value:.4g}\N{DEGREE SIGN}")
+        else:
+            sizes.append(f"{value:.6g} mm")
+    named: list[str] = []
+    for noun, members in (("dimension", sizes), ("relation", relations)):
+        if members:
+            plural = "s" if len(members) > 1 else ""
+            named.append(f"the {noun}{plural} {', '.join(members)}")
+    what = " and ".join(named)
+    if len(conflicting) == 1:
+        problem = f"The sketch is over-defined: {what} cannot hold."
+        fix = "Delete it, or make it driven if it is a dimension."
+    else:
+        problem = f"The sketch is over-defined: {what} cannot all hold."
+        fix = "Delete one of them, or make a dimension driven."
+    return FeatureError(
+        code="sketch_conflicting",
+        message=f"{problem} {fix}",
+        sketch_diagnosis=SketchConstraintDiagnosis(
+            classification="conflicting",
+            removable=False,
+            conflicting_constraints=conflicting,
+            message=problem,
+            suggested_fix=fix,
+        ),
+    )
+
+
 def _evaluate_sketch(
     item: EvaluatedFeatureInput, state: EvaluationState
 ) -> FeatureError | None:
@@ -319,6 +369,11 @@ def _evaluate_sketch(
         # geometry) — same failure class as a validation error.
         return FeatureError(code="sketch_invalid", message=str(exc))
 
+    if solved.status in ("conflicting", "diverged"):
+        # Name what cannot hold together, not just that something cannot.
+        group = diagnose_overdefinition(params)
+        if group is not None and group.constraints:
+            return _over_defined_error(params, group.constraints)
     if solved.status == "conflicting":
         return FeatureError(
             code="sketch_conflicting",

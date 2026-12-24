@@ -59,9 +59,11 @@ from loft_wire.omitted_occurrences import (
 from loft_wire.overlay import OverlayRequest, OverlayResult
 from loft_wire.rib_preview import RibPreviewRequest, RibPreviewResult
 from loft_wire.sketch import (
+    SketchDefinition,
     SketchEditRequest,
     SketchEditResult,
 )
+from loft_wire.sketch_check import SketchCheckResult
 from loft_wire.sketch_corner import (
     SketchChamferRequest,
     SketchCornerResult,
@@ -720,6 +722,21 @@ async def blend_preview(
     if upstream.status_code != 200:
         _raise_upstream_error(upstream)
     return BlendPreviewResult.model_validate_json(upstream.content)
+
+
+@router.post("/sketch/check", dependencies=[COMPUTE_RATE_LIMIT])
+async def sketch_check(
+    request: SketchDefinition, user: CurrentUser, http_request: Request
+) -> SketchCheckResult:
+    """Proxy the over-definition check to the geometry service.
+
+    Auth-protected and identity-free upstream (same posture as ``sketch/trim``);
+    upstream envelopes are re-surfaced verbatim.
+    """
+    upstream = await _forward(http_request, user, "/api/v1/sketch/check", request)
+    if upstream.status_code != 200:
+        _raise_upstream_error(upstream)
+    return SketchCheckResult.model_validate_json(upstream.content)
 
 
 @router.post("/sketch/trim", dependencies=[COMPUTE_RATE_LIMIT])

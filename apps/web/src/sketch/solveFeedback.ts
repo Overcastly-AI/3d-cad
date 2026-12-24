@@ -45,8 +45,11 @@ export interface SolveInfo {
 export function formatSolveCell(
   info: SolveInfo | null,
   busy: boolean,
+  over?: "redundant" | "conflicting",
 ): { value: string; tone: "brass" | "mist" | "flag" | "gauge" } {
   if (busy) return { value: "SOLVING…", tone: "gauge" };
+  // The check sees a redundancy the solver calls "converged" (SKETCH-OVERDEFINE).
+  if (over === "redundant") return { value: "OVER-CONSTRAINED", tone: "flag" };
   if (info === null) return { value: "—", tone: "gauge" };
   switch (info.status) {
     case "converged":

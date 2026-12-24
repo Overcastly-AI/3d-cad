@@ -229,7 +229,7 @@ def test_the_user_gets_a_typed_feature_error_and_not_a_500() -> None:
     attached, which is worse for trust than a wrong answer that is at least
     labelled. It is now the SAME typed outcome any unsatisfiable sketch gets:
     HTTP 200, feature status ``error``, code ``sketch_conflicting``, a message
-    naming the constraint index, and the typed ``sketch_diagnosis`` the sketcher
+    naming the constraint, and the typed ``sketch_diagnosis`` the sketcher
     reads by field. No new error code and no contract change — a sketch whose
     constraints admit only a degenerate solution IS a conflicting sketch.
     """
@@ -259,7 +259,7 @@ def test_the_user_gets_a_typed_feature_error_and_not_a_500() -> None:
     assert feature["status"] == "error"
     assert feature["error"]["code"] == "sketch_conflicting"
     # The tangency, NAMED — not merely "something is wrong with your sketch".
-    assert "[0]" in feature["error"]["message"]
+    assert "tangent" in feature["error"]["message"]
     assert feature["error"]["sketch_diagnosis"] is not None
 
 
