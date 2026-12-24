@@ -80,7 +80,7 @@ def _matched_owner(
     * no body matching at all falls back to the active body, so the reference
       then fails exactly as it always did (``subshape_unresolved``).
 
-    When a failed feature would have chosen the active body (RESEARCH §38), the
+    When a failed feature would have chosen the active body (RESEARCH §39), the
     active one has no say: it is a body like the others, and a tie is ambiguous.
 
     A single-body part never scans: its one body is the active body, which

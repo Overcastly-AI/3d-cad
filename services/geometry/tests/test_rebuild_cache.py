@@ -324,7 +324,7 @@ def test_a_resumed_prefix_carries_the_complete_history() -> None:
 
 
 def test_a_failed_tree_answers_the_same_from_the_cache() -> None:
-    """A failed feature is stepped over from a clean state (RESEARCH §38)."""
+    """A failed feature is stepped over from a clean state (RESEARCH §39)."""
     payload = _payload()
     index = _last_extrude_index(payload)
     payload["features"][index]["feature"]["params"]["profile"] = {

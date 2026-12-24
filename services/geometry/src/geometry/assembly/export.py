@@ -238,7 +238,7 @@ def export_assembly_reporting(
     Returns the file and the occurrences it LEFT OUT (their part produced no
     body; :func:`~geometry.assembly.evaluate.omitted_occurrences`), None when
     the file holds every occurrence (ASM-FAILED-PART-API), and the parts it holds
-    WITHOUT some of their features (RESEARCH §38), None when all are whole.
+    WITHOUT some of their features (RESEARCH §39), None when all are whole.
 
     Raises:
         AssemblyExportError: no instance produced a body (nothing to export); the

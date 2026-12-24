@@ -17,6 +17,9 @@ Values          First source                    Second source
 ==============  ==============================  ===============================
 ISO 4762        IS 2269:2006 (= ISO 4762:2004)  Farnell/TR datasheet 11699;
 dk k s t b l    Table 1                         fasten.it DIN EN ISO 4762
+ISO 10642       ISO 10642:1997 (iTeh sample)    fasten.it DIN EN ISO 10642:2013;
+dk k s t b l    Table 1                         Westfield ISO 10642 guide;
+                                                lengths: RS PRO datasheet [2]_
 ISO 4017        IS 1364-2:2002                  fasten.it DIN EN ISO 4017:2014;
 s k l           (= ISO 4017:1999) Table 1       ISO 4017:1979 (iTeh sample)
 ISO 4032        IS 1364-3:2002                  ISO 4032:1999 (iTeh sample);
@@ -31,9 +34,15 @@ ISO 965-2       IS 14962-2:2001                 amesweb.info ISO 965-1 internal
 
 .. [1] fasten.it prints 5.0 for the M6 nut (the old DIN 934 height). Both
    copies of ISO 4032 print 5.2, which is used here.
+.. [2] The 2019 edition changed the socket depth of M4, M5, M8 and M10 by up to
+   0.15 mm and dropped the shortest lengths of M4 and up. The table here is the
+   earlier one, which stocked screws follow.
 
 Head heights and diameters are the nominal (for ISO 4762 the maximum of a
-plain head, for ISO 4032 the maximum height) sizes, as Toolbox models them.
+plain head, for ISO 4032 the maximum height) sizes, as Toolbox models them. A
+countersunk head is its theoretical cone, 90 degrees up to a sharp edge at dk:
+the real head's edge is blunt, but it lies on the same cone, so it seats at the
+same depth.
 Threads are cosmetic: the shank is a plain cylinder at the nominal diameter,
 and a nut's bore is the thread's basic minor diameter.
 """
@@ -51,7 +60,13 @@ from loft_wire.joints import JointOrigin
 from loft_wire.signatures import EdgeSignature
 
 #: What the library makes.
-FastenerKind = Literal["socket_head_cap_screw", "hex_bolt", "hex_nut", "plain_washer"]
+FastenerKind = Literal[
+    "socket_head_cap_screw",
+    "countersunk_screw",
+    "hex_bolt",
+    "hex_nut",
+    "plain_washer",
+]
 #: ISO metric coarse sizes of the first set.
 FastenerSize = Literal["m3", "m4", "m5", "m6", "m8", "m10", "m12"]
 
@@ -109,6 +124,38 @@ SOCKET_HEAD: Final[dict[FastenerSize, SocketHeadDims]] = {
     "m8": SocketHeadDims(13.0, 8.0, 6.0, 4.0, 28.0, (12.0, 80.0), 35.0),
     "m10": SocketHeadDims(16.0, 10.0, 8.0, 5.0, 32.0, (16.0, 100.0), 40.0),
     "m12": SocketHeadDims(18.0, 12.0, 10.0, 6.0, 36.0, (20.0, 120.0), 50.0),
+}
+
+
+#: The cone of an ISO 10642 head (degrees).
+COUNTERSUNK_ANGLE_DEG: Final = 90.0
+
+
+@dataclass(frozen=True)
+class CountersunkDims:
+    """ISO 10642: theoretical head diameter dk, the least a real head measures,
+    head height k, socket across flats s and depth t, thread length b, the
+    length range (lengths include the head), and the longest length threaded to
+    the head."""
+
+    dk: float
+    dk_min: float
+    k: float
+    s: float
+    t: float
+    b: float
+    lengths: tuple[float, float]
+    full_thread_to: float
+
+
+COUNTERSUNK: Final[dict[FastenerSize, CountersunkDims]] = {
+    "m3": CountersunkDims(6.72, 5.54, 1.86, 2.0, 1.1, 18.0, (8.0, 30.0), 25.0),
+    "m4": CountersunkDims(8.96, 7.53, 2.48, 2.5, 1.5, 20.0, (8.0, 40.0), 25.0),
+    "m5": CountersunkDims(11.2, 9.43, 3.1, 3.0, 1.9, 22.0, (8.0, 50.0), 30.0),
+    "m6": CountersunkDims(13.44, 11.34, 3.72, 4.0, 2.2, 24.0, (8.0, 60.0), 35.0),
+    "m8": CountersunkDims(17.92, 15.24, 4.96, 5.0, 3.0, 28.0, (10.0, 80.0), 45.0),
+    "m10": CountersunkDims(22.4, 19.22, 6.2, 6.0, 3.6, 32.0, (12.0, 100.0), 50.0),
+    "m12": CountersunkDims(26.88, 23.12, 7.44, 8.0, 4.3, 36.0, (20.0, 100.0), 60.0),
 }
 
 
@@ -171,7 +218,7 @@ PLAIN_WASHER: Final[dict[FastenerSize, WasherDims]] = {
     "m12": WasherDims(13.0, 24.0, 2.5),
 }
 
-#: The nominal lengths ISO 4762 and ISO 4017 share over this set's range; each
+#: The nominal lengths ISO 4762, 10642 and 4017 share over this set's range; each
 #: size takes the ones inside its ``lengths`` range.
 STANDARD_LENGTHS_MM: Final[tuple[float, ...]] = (
     *(5.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0, 25.0, 30.0, 35.0, 40.0),
@@ -180,12 +227,14 @@ STANDARD_LENGTHS_MM: Final[tuple[float, ...]] = (
 
 STANDARDS: Final[dict[FastenerKind, str]] = {
     "socket_head_cap_screw": "ISO 4762",
+    "countersunk_screw": "ISO 10642",
     "hex_bolt": "ISO 4017",
     "hex_nut": "ISO 4032",
     "plain_washer": "ISO 7089",
 }
 TITLES: Final[dict[FastenerKind, str]] = {
     "socket_head_cap_screw": "Socket head cap screw",
+    "countersunk_screw": "Countersunk screw",
     "hex_bolt": "Hex bolt",
     "hex_nut": "Hex nut",
     "plain_washer": "Plain washer",
@@ -196,6 +245,8 @@ def standard_lengths(kind: FastenerKind, size: FastenerSize) -> tuple[float, ...
     """The lengths the standard lists for this size; empty for a nut or washer."""
     if kind == "socket_head_cap_screw":
         low, high = SOCKET_HEAD[size].lengths
+    elif kind == "countersunk_screw":
+        low, high = COUNTERSUNK[size].lengths
     elif kind == "hex_bolt":
         low, high = HEX_BOLT[size].lengths
     else:
@@ -204,9 +255,12 @@ def standard_lengths(kind: FastenerKind, size: FastenerSize) -> tuple[float, ...
 
 
 def height_above_seat(kind: FastenerKind, size: FastenerSize) -> float:
-    """The head, nut or washer height (mm)."""
+    """The head, nut or washer height (mm); 0 for a countersunk head, whose
+    top is its seat plane."""
     if kind == "socket_head_cap_screw":
         return SOCKET_HEAD[size].k
+    if kind == "countersunk_screw":
+        return 0.0
     if kind == "hex_bolt":
         return HEX_BOLT[size].k
     if kind == "hex_nut":
@@ -216,12 +270,35 @@ def height_above_seat(kind: FastenerKind, size: FastenerSize) -> float:
 
 def seat_diameter(kind: FastenerKind, size: FastenerSize) -> float:
     """The circle on the seat plane a joint is made to: the shank where it
-    leaves the head, or the bore of a nut or washer."""
+    leaves the head, the bore of a nut or washer, or a countersunk head's edge."""
+    if kind == "countersunk_screw":
+        return COUNTERSUNK[size].dk
     if kind == "hex_nut":
         return THREADS[size].minor_min
     if kind == "plain_washer":
         return PLAIN_WASHER[size].d1
     return THREADS[size].d
+
+
+def head_width(kind: FastenerKind, size: FastenerSize) -> float:
+    """How wide a recess the head, nut or washer needs to go in (mm): across
+    the corners of a hexagon."""
+    if kind == "socket_head_cap_screw":
+        return SOCKET_HEAD[size].dk
+    if kind == "countersunk_screw":
+        return COUNTERSUNK[size].dk
+    if kind == "plain_washer":
+        return PLAIN_WASHER[size].d2
+    across = HEX_BOLT[size].s if kind == "hex_bolt" else HEX_NUT[size].s
+    return across * 2.0 / math.sqrt(3.0)
+
+
+def countersunk_stand_off(size: FastenerSize, rim_diameter: float) -> float:
+    """How far a countersunk head's top stands off the face around the rim it
+    rests in (mm): the 90 degree cone meets a rim narrower than dk that much
+    before it is flush, and goes below the face in a wider countersink."""
+    half = math.radians(COUNTERSUNK_ANGLE_DEG / 2.0)
+    return (COUNTERSUNK[size].dk - rim_diameter) / 2.0 / math.tan(half)
 
 
 # --- wire types ----------------------------------------------------------------
@@ -236,8 +313,9 @@ class FastenerSpec(BaseModel):
     length_mm: float | None = Field(
         default=None,
         allow_inf_nan=False,
-        description="Nominal length under the head (mm), one the standard lists "
-        "for the size. Required for a screw or bolt; null for a nut or washer.",
+        description="Nominal length under the head (mm), or of the whole screw "
+        "when its head is countersunk: one the standard lists for the size. "
+        "Required for a screw or bolt; null for a nut or washer.",
     )
 
     @model_validator(mode="after")
@@ -275,7 +353,7 @@ def spec_of_inputs(inputs: Mapping[str, object]) -> FastenerSpec | None:
 
 def spec_from(inputs: Mapping[str, object]) -> FastenerSpec:
     """As :func:`spec_of_inputs`, raising the reason as a ``ValueError``."""
-    has_length = inputs.get("kind") in ("socket_head_cap_screw", "hex_bolt")
+    has_length = inputs.get("kind") not in ("hex_nut", "plain_washer")
     try:
         return FastenerSpec.model_validate(
             {
@@ -298,7 +376,8 @@ def designation(spec: FastenerSpec) -> str:
 def seat_origin(spec: FastenerSpec, instance_id: uuid.UUID) -> JointOrigin:
     """The fastener's side of its joint: the centre of its seat circle. A joint
     sets the two faces against each other, so the seat lands on the face around
-    the hole with the head standing off it."""
+    the hole with the head standing off it. A countersunk head's seat circle is
+    the edge of its top, which faces up, so its frame is turned over."""
     radius = seat_diameter(spec.kind, spec.size) / 2.0
     seam = Vec3(x=radius, y=0.0, z=0.0)
     return JointOrigin(
@@ -311,6 +390,7 @@ def seat_origin(spec: FastenerSpec, instance_id: uuid.UUID) -> JointOrigin:
             midpoint=Vec3(x=-radius, y=0.0, z=0.0),
             length_mm=2.0 * math.pi * radius,
         ),
+        flip=spec.kind == "countersunk_screw",
     )
 
 
@@ -330,8 +410,8 @@ class FastenerThread(BaseModel):
 
 def fastener_thread(spec: FastenerSpec) -> FastenerThread | None:
     """The spec's thread in its part frame (seat plane at Z 0, shank down), or
-    None for a washer. An ISO 4762 screw longer than its ``full_thread_to`` is
-    threaded over its last ``b`` only."""
+    None for a washer. An ISO 4762 or ISO 10642 screw longer than its
+    ``full_thread_to`` is threaded over its last ``b`` only."""
     if spec.kind == "plain_washer":
         return None
     thread = THREADS[spec.size]
@@ -340,10 +420,14 @@ def fastener_thread(spec: FastenerSpec) -> FastenerThread | None:
     else:
         length = spec.length_mm or 0.0
         z_min, z_max = -length, 0.0
+        dims = None
         if spec.kind == "socket_head_cap_screw":
             dims = SOCKET_HEAD[spec.size]
-            if length > dims.full_thread_to:
-                z_max = dims.b - length
+        elif spec.kind == "countersunk_screw":
+            dims = COUNTERSUNK[spec.size]
+            z_max = -dims.k
+        if dims is not None and length > dims.full_thread_to:
+            z_max = dims.b - length
     return FastenerThread(
         external=spec.kind != "hex_nut",
         nominal_diameter_mm=thread.d,
@@ -402,7 +486,16 @@ class FastenerSizeInfo(BaseModel):
         description="The standard's lengths; empty for a nut or washer."
     )
     height_mm: float = Field(
-        description="Height above the seat: the head, the nut or the washer."
+        description="Height above the seat: the head, the nut or the washer. 0 "
+        "for a countersunk head."
+    )
+    width_mm: float = Field(
+        description="How wide a recess the head, nut or washer needs; a "
+        "countersunk head's theoretical diameter."
+    )
+    width_min_mm: float = Field(
+        description="As `width_mm`, for the narrowest head the standard allows "
+        "a countersunk screw; the same as `width_mm` for the rest."
     )
 
 
@@ -410,6 +503,10 @@ class FastenerTypeInfo(BaseModel):
     kind: FastenerKind
     title: str
     standard: str
+    countersunk_angle_deg: float | None = Field(
+        description="The cone of a head that sits in a countersink, whose length "
+        "includes it; null for a head that bears on a flat face."
+    )
     sizes: list[FastenerSizeInfo]
 
 
@@ -442,12 +539,21 @@ def fastener_catalog() -> FastenerCatalog:
                 kind=kind,
                 title=TITLES[kind],
                 standard=standard,
+                countersunk_angle_deg=(
+                    COUNTERSUNK_ANGLE_DEG if kind == "countersunk_screw" else None
+                ),
                 sizes=[
                     FastenerSizeInfo(
                         size=size,
                         label=size.upper(),
                         lengths_mm=list(standard_lengths(kind, size)),
                         height_mm=height_above_seat(kind, size),
+                        width_mm=head_width(kind, size),
+                        width_min_mm=(
+                            COUNTERSUNK[size].dk_min
+                            if kind == "countersunk_screw"
+                            else head_width(kind, size)
+                        ),
                     )
                     for size in THREADS
                 ],

@@ -535,7 +535,7 @@ def test_tree_export_without_a_body_surfaces_the_feature_error() -> None:
 
 
 def test_an_export_without_a_failed_feature_is_named_partial() -> None:
-    """Later features build without the failed one (RESEARCH §38), so there is a
+    """Later features build without the failed one (RESEARCH §39), so there is a
     body to export; the server's own filename says it is not the whole part."""
     model = GOLDENS_DIR / "failed-boss-slot-builds-rounds-wait-80x60x10" / "model.json"
     request = _tree_export_request(model, "step").model_copy(update={"name": "Bracket"})

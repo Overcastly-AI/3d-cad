@@ -1,5 +1,5 @@
 """An incomplete part never leaves Loft looking whole, and a repair is exact
-(docs/RESEARCH.md §38).
+(docs/RESEARCH.md §39).
 
 Every export route says that features are missing, for a script as much as for the
 app: a header, the filename, and on a drawing a line on the sheet itself. And a

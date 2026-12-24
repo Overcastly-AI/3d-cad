@@ -55,7 +55,7 @@ DRAWING_ARTIFACT_STORE_CAPACITY = 64
 #: 3: distances are measured in the view plane; no dimension is left out unsaid.
 #: 4: tolerances, title blocks and revisions; a value keeps clear of its own box.
 #: 5: a part with a failed feature draws the features that still build, and says it
-#: is not complete (RESEARCH §38).
+#: is not complete (RESEARCH §39).
 ARTIFACT_REVISION = 5
 
 

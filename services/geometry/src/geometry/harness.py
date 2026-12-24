@@ -70,7 +70,7 @@ def evaluate_model(
     feature id -> error code map in its expected.json, *refusals*): exactly
     those features must fail, each with exactly that code, and every other
     feature must be ``ok``. A ``waiting_for_feature`` entry is a feature that
-    waits for a failed one (RESEARCH §38): ``skipped``, not ``error``. The body is
+    waits for a failed one (RESEARCH §39): ``skipped``, not ``error``. The body is
     the part without them, whose numbers the golden asserts as usual.
     """
     if isinstance(request, TessellateRequest):

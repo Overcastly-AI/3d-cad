@@ -11,7 +11,7 @@
  *   Export "Ready"       from `hasBody ? undefined : "No body"`            (unentitled)
  *
  * ...and the third one is not a wrong label, it is a wrong FILE: a failed
- * feature is skipped and the rest still builds (RESEARCH §38), so there is a
+ * feature is skipped and the rest still builds (RESEARCH §39), so there is a
  * `mesh_glb_id` and "Ready" hands the user a STEP of a body that is missing the
  * failed feature and every feature that waits for it (`skipped`).
  *

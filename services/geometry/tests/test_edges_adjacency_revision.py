@@ -248,7 +248,7 @@ def test_THE_DEFECT_one_width_edit_loses_the_fillet() -> None:
     """THE REPRODUCTION, on a selector authored the way every selector in the
     database was authored before §14. The whole point is that it fails for the
     RIGHT reason: ``subshape_unresolved`` on the FILLET (not on the sketch, not a
-    kernel modeling failure), and since RESEARCH §38 the shell below it, whose
+    kernel modeling failure), and since RESEARCH §39 the shell below it, whose
     face is still there, is built without the rounds.
 
     This test is the negative control for the entire file. If it ever passes, the

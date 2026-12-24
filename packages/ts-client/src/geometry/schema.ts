@@ -506,7 +506,7 @@ export interface paths {
          *     feature list (rollback bar already applied); the response is per-feature
          *     statuses plus object-storage artifact references. A feature that fails is
          *     ``error``; a later one that needs it is ``skipped`` with
-         *     ``waiting_for_feature``, and the rest still build (RESEARCH §38). A feature
+         *     ``waiting_for_feature``, and the rest still build (RESEARCH §39). A feature
          *     failure is a **200 with per-feature errors**; the py-kit error envelope
          *     stays reserved for transport/validation failures of this call itself.
          */
@@ -5710,6 +5710,23 @@ export interface components {
             thread?: components["schemas"]["FastenerThread"] | null;
         };
         /**
+         * FastenerMember
+         * @description Marks a joint as holding one member of a bolted stack.
+         */
+        FastenerMember: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "screw" | "head_washer" | "nut_washer" | "nut";
+            /**
+             * Stack Id
+             * Format: uuid
+             * @description The same for every member of one stack
+             */
+            stack_id: string;
+        };
+        /**
          * FastenerSpec
          * @description One fastener of the library: a type, a size and, for a screw or bolt, a
          *     length its standard lists.
@@ -5719,10 +5736,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            kind: "socket_head_cap_screw" | "countersunk_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
             /**
              * Length Mm
-             * @description Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
+             * @description Nominal length under the head (mm), or of the whole screw when its head is countersunk: one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
              */
             length_mm?: number | null;
             /**
@@ -5833,7 +5850,7 @@ export interface components {
         /**
          * FeatureResult
          * @description Per-feature evaluation status. A failed feature is ``error`` and stops only
-         *     what depends on it (RESEARCH §38): a dependent is ``skipped``, with the error
+         *     what depends on it (RESEARCH §39): a dependent is ``skipped``, with the error
          *     ``waiting_for_feature`` whose ``upstream_feature_id`` is the feature that FAILED.
          *     ``suppressed`` (§4.3a) is a deliberate skip, which the tree UI shows dimmed.
          */
@@ -6943,6 +6960,8 @@ export interface components {
             angle_deg: number;
             /** @description Frame on the second (moving) instance */
             b: components["schemas"]["JointOrigin"];
+            /** @description Set when the joint seats a member of a bolted stack (FASTENER-STACKS): which stack, and what it is there. Omitted on every other joint. It has no part in the solve. */
+            fastener?: components["schemas"]["FastenerMember"] | null;
             /** @description Optional travel limits; null = unlimited */
             limits?: components["schemas"]["JointLimits"] | null;
             /**

@@ -357,7 +357,7 @@ def _evaluate_sketch(
     # hangs off them follows too; one that cannot is sick, never an error.
     params, projections = project_entities(feature.params, plane, state)
     if state.subshape_tally.strict:
-        # The body lacks a failed feature (RESEARCH §38), so a lost edge may only
+        # The body lacks a failed feature (RESEARCH §39), so a lost edge may only
         # be missing with it: wait, rather than build on the last coordinates.
         linked = {
             entity.id

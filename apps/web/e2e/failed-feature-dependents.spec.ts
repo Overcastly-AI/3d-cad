@@ -11,7 +11,7 @@ import {
 
 /**
  * FAIL-STOPS-ALL: a failed feature stops only what needs it, as in SolidWorks
- * and Fusion 360 (docs/RESEARCH.md §38).
+ * and Fusion 360 (docs/RESEARCH.md §39).
  *
  * An 80 x 60 x 10 plate whose boss fails (its sketch is open). The slot after
  * it needs only the plate, so it is cut: 48000 - 20 x 10 x 10 = 46000 mm³. The

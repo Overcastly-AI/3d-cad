@@ -268,7 +268,7 @@ def test_evaluate_response_with_body_is_byte_deterministic() -> None:
 def test_broken_profile_fails_alone_at_api_level() -> None:
     """Unclosed profile → the sketch itself is ok, the extrude errors with
     ``profile_not_closed`` pinned to the sketch as upstream, a
-    sketch after it is still solved (RESEARCH §38), and the artifact fields
+    sketch after it is still solved (RESEARCH §39), and the artifact fields
     honestly reflect that no body exists (§6 failure flavour, verbatim)."""
     result = _post(
         _request(

@@ -267,7 +267,7 @@ class EvaluationState:
     sheet_metal_unfold_body: BodyShape | None = None
     active_body_id: uuid.UUID | None = None
     #: The features that did not build so far, tree-ordered
-    #: (:mod:`geometry.features.failures`, RESEARCH §38), and from the first of
+    #: (:mod:`geometry.features.failures`, RESEARCH §39), and from the first of
     #: them on, the bodies the part would have without failures. Empty and
     #: ``None`` in a sound tree.
     failures: dict[uuid.UUID, FailedFeature] = field(

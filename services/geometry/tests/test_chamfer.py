@@ -258,7 +258,7 @@ def test_chamfer_with_no_prior_body_is_no_target_body() -> None:
         )
     )
 
-    # The last sketch does not need the failed feature, so it is solved (§38).
+    # The last sketch does not need the failed feature, so it is solved (§39).
     assert [r.status for r in result.features] == ["ok", "error", "ok"]
     error = result.features[1].error
     assert error is not None

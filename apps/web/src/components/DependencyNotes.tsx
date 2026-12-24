@@ -1,6 +1,6 @@
 /**
  * The feature tree's lines about a failed feature and what depends on it
- * (FAIL-STOPS-ALL, RESEARCH §38). As in SolidWorks and Fusion 360, a failure
+ * (FAIL-STOPS-ALL, RESEARCH §39). As in SolidWorks and Fusion 360, a failure
  * stops only the features that need it: each of those says which feature it
  * waits for, and the failed one says how many do.
  */

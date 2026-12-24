@@ -7052,12 +7052,40 @@
         "title": "FastenerInfo",
         "type": "object"
       },
+      "FastenerMember": {
+        "description": "Marks a joint as holding one member of a bolted stack.",
+        "properties": {
+          "role": {
+            "enum": [
+              "screw",
+              "head_washer",
+              "nut_washer",
+              "nut"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "stack_id": {
+            "description": "The same for every member of one stack",
+            "format": "uuid",
+            "title": "Stack Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stack_id",
+          "role"
+        ],
+        "title": "FastenerMember",
+        "type": "object"
+      },
       "FastenerSpec": {
         "description": "One fastener of the library: a type, a size and, for a screw or bolt, a\nlength its standard lists.",
         "properties": {
           "kind": {
             "enum": [
               "socket_head_cap_screw",
+              "countersunk_screw",
               "hex_bolt",
               "hex_nut",
               "plain_washer"
@@ -7074,7 +7102,7 @@
                 "type": "null"
               }
             ],
-            "description": "Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.",
+            "description": "Nominal length under the head (mm), or of the whole screw when its head is countersunk: one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.",
             "title": "Length Mm"
           },
           "size": {
@@ -7248,7 +7276,7 @@
         "type": "object"
       },
       "FeatureResult": {
-        "description": "Per-feature evaluation status. A failed feature is ``error`` and stops only\nwhat depends on it (RESEARCH \u00a738): a dependent is ``skipped``, with the error\n``waiting_for_feature`` whose ``upstream_feature_id`` is the feature that FAILED.\n``suppressed`` (\u00a74.3a) is a deliberate skip, which the tree UI shows dimmed.",
+        "description": "Per-feature evaluation status. A failed feature is ``error`` and stops only\nwhat depends on it (RESEARCH \u00a739): a dependent is ``skipped``, with the error\n``waiting_for_feature`` whose ``upstream_feature_id`` is the feature that FAILED.\n``suppressed`` (\u00a74.3a) is a deliberate skip, which the tree UI shows dimmed.",
         "properties": {
           "cut_bodies": {
             "anyOf": [
@@ -9022,6 +9050,17 @@
           "b": {
             "$ref": "#/components/schemas/JointOrigin",
             "description": "Frame on the second (moving) instance"
+          },
+          "fastener": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FastenerMember"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the joint seats a member of a bolted stack (FASTENER-STACKS): which stack, and what it is there. Omitted on every other joint. It has no part in the solve."
           },
           "limits": {
             "anyOf": [
@@ -18118,7 +18157,7 @@
     },
     "/api/v1/evaluate": {
       "post": {
-        "description": "Evaluate an ordered feature-tree prefix (feature-tree design \u00a74).\n\nStateless: documents sends the full ordered, validated, current-version\nfeature list (rollback bar already applied); the response is per-feature\nstatuses plus object-storage artifact references. A feature that fails is\n``error``; a later one that needs it is ``skipped`` with\n``waiting_for_feature``, and the rest still build (RESEARCH \u00a738). A feature\nfailure is a **200 with per-feature errors**; the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
+        "description": "Evaluate an ordered feature-tree prefix (feature-tree design \u00a74).\n\nStateless: documents sends the full ordered, validated, current-version\nfeature list (rollback bar already applied); the response is per-feature\nstatuses plus object-storage artifact references. A feature that fails is\n``error``; a later one that needs it is ``skipped`` with\n``waiting_for_feature``, and the rest still build (RESEARCH \u00a739). A feature\nfailure is a **200 with per-feature errors**; the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
         "operationId": "evaluate_api_v1_evaluate_post",
         "requestBody": {
           "content": {

@@ -152,7 +152,7 @@ def _run(
     try:
         return handler(item, state)
     except LooseMatchError:
-        # Only on an incomplete body (RESEARCH §38): the evaluator names the
+        # Only on an incomplete body (RESEARCH §39): the evaluator names the
         # failed or suppressed feature that makes the match a guess.
         return FeatureError(
             code="subshape_unresolved",

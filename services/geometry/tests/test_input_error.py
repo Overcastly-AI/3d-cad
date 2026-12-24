@@ -167,7 +167,7 @@ def test_without_input_error_the_same_tree_builds_every_feature() -> None:
 
 
 def test_a_feature_that_uses_the_unbuilt_output_waits_for_it() -> None:
-    """Sketch B is sick, so extrude B waits for it (RESEARCH §38), naming it, and
+    """Sketch B is sick, so extrude B waits for it (RESEARCH §39), naming it, and
     so does extrude C, which extrudes the same sketch."""
     payload = _request(None)
     payload["features"][3]["input_error"] = INPUT_ERROR

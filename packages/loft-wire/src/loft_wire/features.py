@@ -3090,7 +3090,7 @@ class SubshapeResolutionSummary(BaseModel):
 
 class FeatureResult(BaseModel):
     """Per-feature evaluation status. A failed feature is ``error`` and stops only
-    what depends on it (RESEARCH §38): a dependent is ``skipped``, with the error
+    what depends on it (RESEARCH §39): a dependent is ``skipped``, with the error
     ``waiting_for_feature`` whose ``upstream_feature_id`` is the feature that FAILED.
     ``suppressed`` (§4.3a) is a deliberate skip, which the tree UI shows dimmed."""
 

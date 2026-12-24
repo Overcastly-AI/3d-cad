@@ -673,7 +673,7 @@ def test_flat_pattern_dxf_is_one_action_from_a_part(stack: Stack) -> None:
         assert INCOMPLETE_HEADER not in exported.headers
 
         # A failed feature later: the blank is still cut, and every file of the
-        # part says that it is not the whole part (RESEARCH §38).
+        # part says that it is not the whole part (RESEARCH §39).
         tree = client.get(f"/api/v1/parts/{part_id}/features", headers=bearer).json()
         added = client.post(
             f"/api/v1/parts/{part_id}/features",

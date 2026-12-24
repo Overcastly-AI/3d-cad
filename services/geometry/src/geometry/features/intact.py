@@ -1,4 +1,4 @@
-"""Which bodies an incomplete part would have, had nothing failed (RESEARCH §38).
+"""Which bodies an incomplete part would have, had nothing failed (RESEARCH §39).
 
 A feature that names no body works on the ACTIVE one, and a pick goes to the body
 that owns it. After a failure either may be a different body from the one in the

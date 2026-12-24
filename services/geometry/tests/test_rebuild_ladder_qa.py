@@ -372,7 +372,7 @@ def test_no_edit_position_resumes_past_itself() -> None:
     from a shallower rung than it could (which would be a silent slowdown).
 
     An edit that makes features FAIL goes back to a clean state once per failure
-    (RESEARCH §38), and those resumes are held to the same rung."""
+    (RESEARCH §39), and those resumes are held to the same rung."""
     payload = shared_face_tree()
     reset_rebuild_cache()
     _observe(payload)

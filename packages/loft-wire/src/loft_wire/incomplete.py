@@ -1,4 +1,4 @@
-"""A part or assembly whose file lacks features that failed (RESEARCH §38).
+"""A part or assembly whose file lacks features that failed (RESEARCH §39).
 
 Features that do not need a failed one still build, so a part can have a body
 that is not the whole part. The app says so on screen; a file outlives the

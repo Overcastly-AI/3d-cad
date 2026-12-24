@@ -1,6 +1,6 @@
 """The fastener plugin 1.0.0 (FASTENER-LIBRARY, RESEARCH §36), kernel-free.
 
-The four ``services/geometry/goldens/fastener-*`` models and the every-size
+The five ``services/geometry/goldens/fastener-*`` models and the every-size
 fixture ``services/geometry/tests/fixtures/fastener_sizes.json.gz`` are exactly
 what the plugin expands to; geometry checks the solids they build against
 closed forms (``services/geometry/tests/test_fastener_library.py``).
@@ -33,6 +33,9 @@ FASTENER_ID = uuid.UUID("00000000-0000-0000-0000-00000000fa58")
 GOLDENS: dict[str, FastenerSpec] = {
     "fastener-iso4762-m6x20": FastenerSpec(
         kind="socket_head_cap_screw", size="m6", length_mm=20.0
+    ),
+    "fastener-iso10642-m6x20": FastenerSpec(
+        kind="countersunk_screw", size="m6", length_mm=20.0
     ),
     "fastener-iso4017-m8x30": FastenerSpec(kind="hex_bolt", size="m8", length_mm=30.0),
     "fastener-iso4032-m6": FastenerSpec(kind="hex_nut", size="m6"),
@@ -104,6 +107,10 @@ def test_only_the_assembly_offers_it() -> None:
         (
             {"kind": "socket_head_cap_screw", "size": "m3", "length_mm": 35.0},
             "ISO 4762 lists M3 in lengths of 5, 6, 8",
+        ),
+        (
+            {"kind": "countersunk_screw", "size": "m12", "length_mm": 16.0},
+            "ISO 10642 lists M12 in lengths of 20, 25, 30",
         ),
     ],
 )

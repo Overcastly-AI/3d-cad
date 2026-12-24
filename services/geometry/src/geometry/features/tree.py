@@ -2,7 +2,7 @@
 
 :func:`evaluate_tree` is the one funnel every rebuild passes through: it walks
 the request's features (§4.3; a failed one stops only what depends on it,
-RESEARCH §38), then measures and tessellates the body.
+RESEARCH §39), then measures and tessellates the body.
 :func:`warm_rebuild_cache` is the prefetch seam.
 The rebuild-cache checkpoints and ladder (:class:`_Checkpoint`,
 :func:`_climb_rung`; docs/PERF.md fix #1, PERF-REAL-2) live here because they are
@@ -634,7 +634,7 @@ def _dispatch_prefix(
     features differently from a real evaluation would eventually cache a state a
     real evaluation would not have produced.
 
-    A FAILED FEATURE stops only what depends on it (RESEARCH §38,
+    A FAILED FEATURE stops only what depends on it (RESEARCH §39,
     :mod:`geometry.features.failures`), and the features after it must build on
     exactly the state they would have with it suppressed. A failed kernel
     operation may have rewritten the bodies in place (CM-6b), so the pass goes
@@ -783,7 +783,7 @@ def _dispatch_one(
     if waiting is not None:
         return refuse(waiting)
     # A pick made after a suppressed feature may be of another feature's face, so
-    # it is tried, but only a certain match counts (RESEARCH §38).
+    # it is tried, but only a certain match counts (RESEARCH §39).
     after_suppressed = suppressed_anchor(item.feature, suppressed_ids)
     # A FRESH tally per feature (EDGE-RESOLVE-WARN-1): whatever the handler's
     # resolvers note lands on THIS feature's result and nowhere else. Read only on
@@ -1151,7 +1151,7 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
     """Evaluate an ordered feature prefix (§4.3).
 
     A FAILED feature is skipped with its error, what depends on it waits, and
-    the rest builds (RESEARCH §38, :mod:`geometry.features.failures`).
+    the rest builds (RESEARCH §39, :mod:`geometry.features.failures`).
 
     Suppressed features (§4.3a) are SKIPPED: the body is built from the
     non-suppressed prefix and each subsequent non-suppressed feature evaluates
@@ -1197,7 +1197,7 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
     hands over the same fork a cold rebuild continues with at that rung (see
     :mod:`geometry.rebuild_cache`) — and a miss is only slower. A tree with a
     failed feature is cached like any other, because its state is the one the
-    tree has with that feature suppressed (RESEARCH §38). NOT cached: anything
+    tree has with that feature suppressed (RESEARCH §39). NOT cached: anything
     after a failure that might not repeat (a time limit), and a tree whose
     publish-time re-check found the body invalidated.
     """

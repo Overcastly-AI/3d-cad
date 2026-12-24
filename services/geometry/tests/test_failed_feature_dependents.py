@@ -1,4 +1,4 @@
-"""A failed feature stops only what needs it (docs/RESEARCH.md §38).
+"""A failed feature stops only what needs it (docs/RESEARCH.md §39).
 
 Every tree here is broken one feature at a time: the feature really runs, then
 its result is thrown away, the bodies it worked on are WRECKED (as a failed OCCT

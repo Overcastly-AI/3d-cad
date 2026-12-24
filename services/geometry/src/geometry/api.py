@@ -278,7 +278,7 @@ def evaluate(request: EvaluateTreeRequest) -> EvaluateTreeResult:
     feature list (rollback bar already applied); the response is per-feature
     statuses plus object-storage artifact references. A feature that fails is
     ``error``; a later one that needs it is ``skipped`` with
-    ``waiting_for_feature``, and the rest still build (RESEARCH §38). A feature
+    ``waiting_for_feature``, and the rest still build (RESEARCH §39). A feature
     failure is a **200 with per-feature errors**; the py-kit error envelope
     stays reserved for transport/validation failures of this call itself.
     """

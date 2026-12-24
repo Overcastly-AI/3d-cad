@@ -212,7 +212,7 @@ def test_underconstrained_sketch_is_ok_with_diagnosis() -> None:
     assert solved.dof == 4
 
 
-# --- Partial results: a failure stops only what needs it (RESEARCH §38) -------------
+# --- Partial results: a failure stops only what needs it (RESEARCH §39) -------------
 
 
 def test_mid_tree_failure_leaves_an_independent_feature_built() -> None:

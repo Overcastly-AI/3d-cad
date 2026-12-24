@@ -526,7 +526,7 @@ def _place_notes(annotations: Sequence[Annotation]) -> list[ComposedNote]:
 
 
 def _incomplete_note(evaluation: EvaluateDrawingViewsResult) -> list[ComposedNote]:
-    """The line a drawing of an incomplete part prints (RESEARCH §38), in the
+    """The line a drawing of an incomplete part prints (RESEARCH §39), in the
     margin above the border, where nothing else is ever placed."""
     error = evaluation.part_incomplete
     if error is None:

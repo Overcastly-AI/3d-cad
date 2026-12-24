@@ -372,7 +372,7 @@ def test_import_feature_sets_base_body() -> None:
 
 def test_import_parse_failed_is_per_feature_not_500() -> None:
     """Bad STEP is a per-feature error inside a 200, and it stops only itself: a
-    second import after it is still a body (RESEARCH §38)."""
+    second import after it is still a body (RESEARCH §39)."""
     payload = _request(
         [
             {"id": str(IMPORT_ID), "feature": _import_feature("garbage not step")},

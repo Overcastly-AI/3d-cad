@@ -1105,7 +1105,7 @@ def test_an_unresolvable_selection_is_reference_unresolved(
 
 def test_a_forward_selection_errors_and_the_hole_after_it_is_cut() -> None:
     """A mirror naming a LATER feature errors, and that feature, a hole picked on
-    the plate, needs nothing of the mirror's, so it is cut (RESEARCH §38): the
+    the plate, needs nothing of the mirror's, so it is cut (RESEARCH §39): the
     plate less one 8 mm bore through its 20 mm."""
     evaluation = evaluate(
         [

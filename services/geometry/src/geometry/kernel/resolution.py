@@ -40,7 +40,7 @@ _LOOSE_TIERS: frozenset[SubshapeResolutionTier] = frozenset({"durable", "adjacen
 
 
 class LooseMatchError(Exception):
-    """A STRICT tally was told of a best-effort match (docs/RESEARCH.md §38).
+    """A STRICT tally was told of a best-effort match (docs/RESEARCH.md §39).
 
     Deliberately not a ``SubshapeUnresolvedError``: the handlers and the rule
     resolver catch that one and carry on, and this must stop the feature.

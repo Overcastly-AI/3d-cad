@@ -1,4 +1,4 @@
-"""What a failed feature stops, and what still builds (docs/RESEARCH.md §38).
+"""What a failed feature stops, and what still builds (docs/RESEARCH.md §39).
 
 SolidWorks and Fusion 360 skip a failed feature and build the rest; only what
 depends on it fails, naming it. The evaluator (:mod:`geometry.features.tree`)

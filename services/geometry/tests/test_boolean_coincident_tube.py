@@ -325,7 +325,7 @@ def test_tubes_ending_past_the_centreline_are_refused_not_shipped_wrong() -> Non
     first, *later = [r.error for r in errors if r.error]
     assert first.code == "invalid_body"
     # The head no longer meets the frame the refused union left behind, and says
-    # which feature to fix (RESEARCH §38).
+    # which feature to fix (RESEARCH §39).
     assert [e.upstream_feature_id for e in later] == [errors[0].feature_id]
 
 
