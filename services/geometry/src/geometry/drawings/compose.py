@@ -157,6 +157,7 @@ from geometry.drawings.sheet_style import (
     TitleBlockFieldRow,
     _fit,
 )
+from geometry.drawings.sheet_text import plain_model
 from geometry.drawings.svg import (
     serialize_svg,
 )
@@ -511,6 +512,9 @@ def place_sheet(
     dimension inputs are threaded through explicitly) and no sheet annotations (so the
     authored notes are threaded through explicitly).
     """
+    # The user's words, once for the screen and every export.
+    layout = plain_model(layout)
+    annotations = [plain_model(a) for a in annotations]
     dims = sheet_dimensions(layout.size, layout.orientation)
     sheet_w, sheet_h = dims.x, dims.y
 

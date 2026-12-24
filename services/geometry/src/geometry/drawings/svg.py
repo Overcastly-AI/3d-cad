@@ -90,6 +90,7 @@ from geometry.drawings.sheet_style import (
     _thread_row_cells,
     has_full_title_block,
 )
+from geometry.drawings.sheet_text import plain_text
 
 # ---------------------------------------------------------------------------------
 # serialize_svg — deterministic, byte-stable SVG (dependency-free).
@@ -107,7 +108,8 @@ def _fmt(value: float) -> str:
 def _esc(text: str) -> str:
     """XML-escape text content / attribute values (&, <, >, ", ')."""
     return (
-        text.replace("&", "&amp;")
+        plain_text(text)
+        .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace('"', "&quot;")

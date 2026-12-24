@@ -101,22 +101,19 @@ from geometry.drawings.sheet_style import (
     _thread_row_cells,
     has_full_title_block,
 )
+from geometry.drawings.sheet_text import COURIER, pdf_font, plain_text
 
 # ---------------------------------------------------------------------------------
 # serialize_pdf — reportlab PDF, deterministic + byte-stable (drawing-export.md DE-2).
 # ---------------------------------------------------------------------------------
 # The shop deliverable: draw the SAME ComposedSheet primitives onto a reportlab
-# canvas (BSD-3, no font embedding — base-14 Courier). The ONE y-flip lives in the
+# canvas (BSD-3; fonts: sheet_text.pdf_font). The ONE y-flip lives in the
 # canvas: `bottomup=0` makes the origin top-left, y-DOWN — matching ComposedSheet
 # exactly — so every coordinate is drawn verbatim (x mm) and the placement math is
 # untouched (reportlab auto-compensates text to stay upright). Determinism is the
 # STEP-timestamp lesson generalized: `invariant=1` pins /CreationDate, /ModDate,
 # /ID, and the /Producer (no version stamp); `pageCompression=0` avoids any
 # zlib-version-dependent bytes. Colours are the SAME `drawing` tokens as the SVG.
-
-#: PDF base-14 font — deterministic, no embedding. Dimensionally correct; a
-#: real-font subset embed is a later fidelity pass (drawing-export.md).
-_PDF_FONT = "Courier"
 
 
 def _hex(value: str) -> Color:
@@ -128,7 +125,7 @@ def _central_dy(size_pt: float) -> float:
     analogue of SVG ``dominant-baseline="central"``. The central axis sits
     ``(ascent+descent)/2`` above the baseline; shifting the baseline down (─ +y in
     the top-left y-down canvas) by that amount lands the axis on the anchor."""
-    return (getAscent(_PDF_FONT, size_pt) + getDescent(_PDF_FONT, size_pt)) / 2
+    return (getAscent(COURIER, size_pt) + getDescent(COURIER, size_pt)) / 2
 
 
 def _pdf_text(
@@ -154,7 +151,8 @@ def _pdf_text(
     c.translate(x_mm * _MM, y_mm * _MM)
     if angle:
         c.rotate(angle)
-    c.setFont(_PDF_FONT, size_pt)
+    text = plain_text(text)
+    c.setFont(pdf_font(text), size_pt)
     c.setFillColor(_hex(fill))
     dy = _central_dy(size_pt) if central else 0.0
     if centred:
@@ -260,11 +258,11 @@ def _pdf_dimension(c: Canvas, dim: ComposedDimension) -> None:
         c.setFillColor(_hex(fill))
     for run in dim.text.runs:
         size_pt = run.size_mm * _MM
-        c.setFont(_PDF_FONT, size_pt)
+        c.setFont(pdf_font(run.text), size_pt)
         c.drawCentredString(run.dx * _MM, run.dy * _MM + _central_dy(size_pt), run.text)
     if not dim.text.runs:
         size_pt = _TXT * _MM
-        c.setFont(_PDF_FONT, size_pt)
+        c.setFont(pdf_font(label), size_pt)
         c.setFillColor(_hex(fill))
         c.drawCentredString(0.0, _central_dy(size_pt), label)
     c.restoreState()
@@ -487,7 +485,8 @@ def _pdf_table_text(
     c: Canvas, x: float, y: float, text: str, size_mm: float, fill: str, anchor: str
 ) -> None:
     """One materials-table cell at its baseline, left- or right-aligned."""
-    c.setFont(_PDF_FONT, size_mm * _MM)
+    text = plain_text(text)
+    c.setFont(pdf_font(text), size_mm * _MM)
     c.setFillColor(_hex(fill))
     if anchor == "end":
         c.drawRightString(x * _MM, y * _MM, text)

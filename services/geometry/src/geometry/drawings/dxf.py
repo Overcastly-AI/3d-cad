@@ -84,6 +84,7 @@ from geometry.drawings.sheet_style import (
     _thread_row_cells,
     has_full_title_block,
 )
+from geometry.drawings.sheet_text import dxf_text
 
 # ---------------------------------------------------------------------------------
 # serialize_dxf — ezdxf, REAL model-space entities, deterministic (DE-3).
@@ -368,7 +369,7 @@ def _dxf_text_entity(
     drafting choice, not a measurement, and a 1:2 flat pattern's dimension text must
     stay legible rather than double."""
     entity = msp.add_text(
-        text,
+        dxf_text(text),
         dxfattribs={
             "layer": layer,
             "style": _DXF_STYLE,
@@ -713,7 +714,7 @@ def _dxf_materials_table(
         for ry, cells in rows:
             for cell, cx, anchor in _table_cells(table, x, cells):
                 entity = msp.add_text(
-                    cell,
+                    dxf_text(cell),
                     dxfattribs={
                         "layer": _LYR_TITLE,
                         "style": _DXF_STYLE,

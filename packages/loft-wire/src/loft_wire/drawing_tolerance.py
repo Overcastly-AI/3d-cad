@@ -10,6 +10,7 @@ exactly ``.005`` on an inch sheet. How they are rounded and printed is one rule,
 in ``geometry.drawings.tolerance``.
 """
 
+import unicodedata
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -118,14 +119,39 @@ DimensionTolerance = Annotated[
 ]
 
 
+#: The scripts the drawing fonts carry, beside the Western European code page:
+#: Latin Extended-A, the Romanian comma letters, Greek, Cyrillic, Vietnamese.
+_SCRIPTS = (
+    (0x0100, 0x017F),
+    (0x0218, 0x021B),
+    (0x0386, 0x03CE),
+    (0x0400, 0x045F),
+    (0x0490, 0x049B),
+    (0x04A2, 0x04A5),
+    (0x04AA, 0x04B3),
+    (0x04D8, 0x04E9),
+    (0x01A0, 0x01A1),
+    (0x01AF, 0x01B0),
+    (0x1EA0, 0x1EF9),
+)
+
+
+def _carried(char: str) -> bool:
+    try:
+        char.encode("cp1252")
+    except UnicodeEncodeError:
+        return any(low <= ord(char) <= high for low, high in _SCRIPTS)
+    return True
+
+
 def printable(text: str) -> str:
     """Refuse text the PDF and DXF fonts cannot carry (they would print a blank)."""
-    try:
-        text.encode("cp1252")
-    except UnicodeEncodeError as exc:
-        raise ValueError(
-            f"'{text[exc.start]}' cannot be printed on a drawing; use plain text."
-        ) from exc
+    text = unicodedata.normalize("NFC", text)
+    for char in text:
+        if not _carried(char):
+            raise ValueError(
+                f"'{char}' cannot be printed on a drawing; use plain text."
+            )
     if not text.isprintable():
         raise ValueError("Use one line of plain text.")
     return text
