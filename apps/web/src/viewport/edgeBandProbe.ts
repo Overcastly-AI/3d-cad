@@ -122,6 +122,31 @@ export function visibleAtOwnPixel(
   );
 }
 
+/** What {@link resolveBandAt} answered, with how near the pointer runs to it. */
+export interface BandAnswer {
+  index: number;
+  /** Screen distance from the pointer to the edge, in CSS px. */
+  px: number;
+}
+
+/** {@link resolveBandAt}, with the screen distance (`pickAim.ts`). */
+export function bandAnswerAt(
+  ndcX: number,
+  ndcY: number,
+  targets: BandProbeTargets,
+): BandAnswer | null {
+  const index = resolveBandAt(ndcX, ndcY, targets);
+  if (index === null) return null;
+  let px = Infinity;
+  for (const hit of cursorHits as BandProbeHit[]) {
+    if (hit.object !== targets.band || typeof hit.faceIndex !== "number")
+      continue;
+    if (targets.edgeOfSegment[hit.faceIndex] !== index) continue;
+    px = Math.min(px, hit.screenGapPx ?? Infinity);
+  }
+  return { index, px };
+}
+
 /**
  * Which edge a pointer at this NDC point addresses, or null.
  */

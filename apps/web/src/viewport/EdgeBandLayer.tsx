@@ -60,7 +60,7 @@
  * see past it (SEL-6). One filter, one place, and both handlers inherit it.
  */
 import { Line } from "@react-three/drei";
-import { useThree, type ThreeEvent } from "@react-three/fiber";
+import { useStore, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Vector3 } from "three";
 import type { BufferGeometry, Mesh } from "three";
@@ -74,6 +74,7 @@ import {
   EDGE_BAND_WIDTH_PX,
 } from "./edgeBand";
 import {
+  bandAnswerAt,
   resolveBandAt,
   stackAt,
   surfaceAt,
@@ -84,6 +85,7 @@ import { useBoxSelectStore, type PartBoxTarget } from "./boxSelect";
 import { occtToScene } from "../measure/geometry";
 import { useSectionClip } from "./sectionView";
 import { faceOrdinalOfTriangle } from "./glbGeometry";
+import { pickAimsOf, type AimBand } from "./pickAim";
 import { PickSurface, usePickSurfaceTarget } from "./pickSurface";
 import { useEdgeMarkAnchors, type EdgeMarkAnchor } from "./useEdgeMarkAnchors";
 
@@ -126,6 +128,8 @@ export interface EdgeBandLayerProps {
   onFaceHover?: (ordinal: number | null) => void;
   /** A click on a face, clear of every edge's band. */
   onFacePick?: (ordinal: number) => void;
+  /** Which faces `onFacePick` can use; every face when left out. */
+  acceptsFace?: (ordinal: number) => boolean;
   /**
    * Several bodies carry a layer at once (an assembly): the nearest one takes
    * the pointer, so what is behind it neither lights nor picks.
@@ -165,6 +169,7 @@ export function EdgeBandLayer({
   onAnchors,
   onFaceHover,
   onFacePick,
+  acceptsFace,
   exclusive = false,
   onEdgeDoublePick,
   onFaceDoublePick,
@@ -223,6 +228,30 @@ export function EdgeBandLayer({
    * through `resolveAt` — the very function the pointer handlers call — and ask
    * whether the answer is this edge.
    */
+  // Marks over an edge give the click to the edge (`pickAim.ts`).
+  const store = useStore();
+  useEffect(() => {
+    if (!edgesLive || onPick === undefined) return;
+    const { bands } = pickAimsOf(store);
+    const answer: AimBand = (ndcX, ndcY) => {
+      const line = lineRef.current;
+      if (line === null) return null;
+      const hit = bandAnswerAt(ndcX, ndcY, {
+        camera,
+        width: size.width,
+        height: size.height,
+        band: line,
+        surface: surfaceRef.current,
+        edgeOfSegment: band.edgeOfSegment,
+        bias,
+        clip,
+      });
+      return hit === null ? null : hit.px;
+    };
+    bands.add(answer);
+    return () => void bands.delete(answer);
+  }, [store, edgesLive, onPick, camera, size, band, bias, clip]);
+
   const addressable = useCallback(
     (point: readonly [number, number, number], edgeIndex: number): boolean => {
       if (lineRef.current === null) return true;
@@ -275,7 +304,14 @@ export function EdgeBandLayer({
       if (hold !== null) clearTimeout(hold);
       hold = null;
     };
+    // A mark over the model is part of it here: Alt+click lists what is under
+    // the cursor whether or not a mark happens to sit there.
+    const onModel = (target: EventTarget | null) =>
+      target === canvas ||
+      (target instanceof Element &&
+        target.closest("[data-pick-slot]") !== null);
     const onDown = (event: PointerEvent) => {
+      if (!onModel(event.target)) return;
       cancelHold();
       swallowClick = false;
       press = { x: event.clientX, y: event.clientY, travelled: false };
@@ -305,21 +341,20 @@ export function EdgeBandLayer({
         event.preventDefault();
         return;
       }
-      if (!event.altKey || event.target !== canvas || event.button !== 0)
-        return;
+      if (!event.altKey || !onModel(event.target) || event.button !== 0) return;
       // An Alt-DRAG is a drag (Alt-orbit), wherever it ends.
       if (press.travelled) return;
       event.stopPropagation();
       event.preventDefault();
       open(event.clientX, event.clientY);
     };
-    canvas.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointerdown", onDown, true);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", cancelHold);
     window.addEventListener("click", onClick, true);
     return () => {
       cancelHold();
-      canvas.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", cancelHold);
       window.removeEventListener("click", onClick, true);
@@ -385,6 +420,12 @@ export function EdgeBandLayer({
     (ndcX: number, ndcY: number): number | null =>
       edgesLive ? resolveAt(ndcX, ndcY) : null,
     [edgesLive, resolveAt],
+  );
+
+  const takesFace = useCallback(
+    (ordinal: number | null) =>
+      ordinal !== null && acceptsFace?.(ordinal) !== false,
+    [acceptsFace],
   );
 
   const handleMove = useCallback(
@@ -474,6 +515,7 @@ export function EdgeBandLayer({
       <PickSurface
         geometry={geometry}
         meshRef={surfaceRef}
+        accepts={onFacePick === undefined ? undefined : takesFace}
         onMove={handleSurfaceMove}
         onOut={handleOut}
         onClick={onFacePick === undefined ? undefined : handleSurfaceClick}

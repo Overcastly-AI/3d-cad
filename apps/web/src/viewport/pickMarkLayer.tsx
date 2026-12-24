@@ -72,6 +72,14 @@ import {
   type ScreenPoint,
   slotTransform,
 } from "./pickMarkProjection";
+import { MARK_RADIUS_PX } from "./edgeMarkResolve";
+import {
+  aimAt,
+  isCovered,
+  markYields,
+  pickAimsOf,
+  type PickAim,
+} from "./pickAim";
 import { currentSectionClip, isRemoved } from "./sectionView";
 
 /**
@@ -102,7 +110,7 @@ export const NEAR_CURSOR_PX = 110;
  * The one rule the fade needs, injected once per document: CSS can say "not
  * focused, not picked" (`:focus-within`, `:has`) where an inline style cannot.
  */
-const FAR_RULE = `[data-pick-far="true"]:not(:focus-within):not(:has([aria-pressed="true"])){opacity:0}[data-pick-slot]{transition:opacity 90ms linear}@media (hover:none){[data-pick-far="true"]:not(:focus-within) *{pointer-events:none!important}}`;
+const FAR_RULE = `[data-pick-far="true"]:not(:focus-within):not(:has([aria-pressed="true"])){opacity:0}[data-pick-slot]{transition:opacity 90ms linear}@media (hover:none){[data-pick-far="true"]:not(:focus-within) *{pointer-events:none!important}}[data-pick-yield="true"] *{pointer-events:none!important}`;
 
 function ensureFarRule(doc: Document): void {
   if (doc.getElementById("pick-mark-far-rule") !== null) return;
@@ -156,6 +164,8 @@ export interface PickMarkSlot {
   placed: boolean;
   /** Last written "far from the cursor" state (see {@link BUSY_MARKS}). */
   far: boolean;
+  /** The pointer goes through this mark to the model (`pickAim.ts`). */
+  yields: boolean;
 }
 
 let nextSlotId = 0;
@@ -178,6 +188,7 @@ export function createPickMarkSlot(
     visible: true,
     placed: false,
     far: false,
+    yields: false,
   };
 }
 
@@ -246,6 +257,27 @@ export class PickMarkLayer {
     const box = this.pointerTarget.getBoundingClientRect();
     this.pointer = { x: event.clientX - box.left, y: event.clientY - box.top };
     this.updateFar();
+    // A finger gets the whole disc: it covers what it points at.
+    if (event.pointerType !== "touch") this.updateYield();
+  };
+  /**
+   * The browser takes the pointer off a mark that just yielded without telling
+   * the canvas under it, so a resting mouse would light nothing. Pass the move
+   * on, and the model pre-highlights what the click takes.
+   */
+  private readonly onPointerOut = (event: PointerEvent) => {
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest('[data-pick-yield="true"]') === null) return;
+    const { clientX, clientY, pointerId, pointerType } = event;
+    this.store.getState().gl.domElement.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        clientX,
+        clientY,
+        pointerId,
+        pointerType,
+      }),
+    );
   };
   private readonly onPointerLeave = () => {
     this.pointer = null;
@@ -271,6 +303,7 @@ export class PickMarkLayer {
     ensureFarRule(this.host.ownerDocument);
     this.pointerTarget.addEventListener("pointermove", this.onPointerMove);
     this.pointerTarget.addEventListener("pointerleave", this.onPointerLeave);
+    this.pointerTarget.addEventListener("pointerout", this.onPointerOut);
 
     // Subscribed ONCE, through the same seam `useFrame` uses, rather than once
     // per mark: r3f re-sorts `internal.subscribers` on every subscription, so
@@ -335,6 +368,7 @@ export class PickMarkLayer {
     this.unsubscribe();
     this.pointerTarget.removeEventListener("pointermove", this.onPointerMove);
     this.pointerTarget.removeEventListener("pointerleave", this.onPointerLeave);
+    this.pointerTarget.removeEventListener("pointerout", this.onPointerOut);
     queueMicrotask(() => {
       this.root.unmount();
       this.host.remove();
@@ -371,6 +405,56 @@ export class PickMarkLayer {
     this.readCamera(state);
     for (const slot of this.slots) this.write(slot, state);
     this.updateFar();
+  }
+
+  /**
+   * Which marks under the pointer give it back to the model, because what is
+   * drawn at that pixel is the better pick (`pickAim.ts`). Only marks whose
+   * disc holds the pointer are asked, so a move over open model costs a scan.
+   */
+  private updateYield(): void {
+    const { pointer } = this;
+    let aim: PickAim | null | undefined;
+    const state = this.store.getState();
+    const { width, height } = state.size;
+    const aims = pickAimsOf(this.store);
+    const clip = currentSectionClip();
+    for (const slot of this.slots) {
+      const { el, object } = slot;
+      if (el === null || object === null) continue;
+      const px =
+        pointer === null || !slot.placed || !slot.visible
+          ? Infinity
+          : Math.hypot(slot.lastX - pointer.x, slot.lastY - pointer.y);
+      let yields = false;
+      if (pointer !== null && px <= MARK_RADIUS_PX) {
+        aim ??= aimAt(
+          aims,
+          (pointer.x / width) * 2 - 1,
+          1 - (pointer.y / height) * 2,
+          state.camera,
+          clip,
+        );
+        if (aim !== null) {
+          const shape = el
+            .querySelector("[data-pick-shape]")
+            ?.getAttribute("data-pick-shape");
+          worldPos.setFromMatrixPosition(object.matrixWorld);
+          yields = markYields(
+            {
+              point: shape === "vertex" || shape === "center",
+              covered: isCovered(aims, worldPos, state.camera, height, clip),
+              px,
+            },
+            aim,
+          );
+        }
+      }
+      if (yields === slot.yields) continue;
+      slot.yields = yields;
+      if (yields) el.dataset["pickYield"] = "true";
+      else delete el.dataset["pickYield"];
+    }
   }
 
   /**
