@@ -344,3 +344,55 @@ def test_two_bodies_that_share_a_shape_keep_their_own_colours() -> None:
     )
     solids, _faces = B.step_colours(export_step_assembly_bytes("Two", [part]))
     assert solids == [RED, BLUE]
+
+
+_ROOT = "MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        f"#1 = {_ROOT}('',(#2),#3);",
+        f"a\n#1 = {_ROOT}('',(#2),#3);\n",
+        "ENDSEC;",
+        "#7 = STYLED_ITEM('color',(#8),#9); ENDSEC;",
+    ],
+)
+def test_a_name_that_spells_step_never_breaks_an_export(name: str) -> None:
+    from build123d import Solid
+    from geometry.kernel.colours import BodyColours
+    from geometry.kernel.export import (
+        AssemblyComponent,
+        export_step_assembly_bytes,
+        export_step_bytes,
+    )
+
+    box = Solid.make_box(10, 10, 10)
+    colours = BodyColours(solids=(RED,), faces=())
+    for given in (None, colours):
+        part = AssemblyComponent(
+            body=box,
+            name=name,
+            translation=(0.0, 0.0, 0.0),
+            quaternion=(0.0, 0.0, 0.0, 1.0),
+            colours=given,
+        )
+        for step in (
+            export_step_bytes(box, name=name, colours=given),
+            export_step_assembly_bytes(name, [part]),
+        ):
+            solids, _faces = B.step_colours(step)
+            assert solids == [None if given is None else RED]
+
+
+def test_an_uncoloured_file_is_not_read_for_colours(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from build123d import Solid
+    from geometry.kernel import export
+
+    def never(_data: bytes) -> bytes:
+        raise AssertionError("an uncoloured export was searched for colours")
+
+    monkeypatch.setattr(export, "canonical_styles", never)
+    assert export.export_step_bytes(Solid.make_box(1, 1, 1), name="Plate")

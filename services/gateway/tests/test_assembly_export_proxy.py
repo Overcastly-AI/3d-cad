@@ -502,7 +502,6 @@ def test_an_export_carries_the_stored_colours_of_its_parts(
     coloured, foreign = (i.part_key for i in request.instances)
     face = {
         "topo_name": f"{uuid.uuid4()}:end",
-        "spot": "0" * 32,
         "finish": "custom",
         "color": "#c0392b",
     }
@@ -534,3 +533,57 @@ def test_an_export_carries_the_stored_colours_of_its_parts(
     [entry] = sent.part_appearances
     assert entry.part_key == coloured
     assert [f.model_dump(mode="json") for f in entry.face_appearances] == [face]
+
+
+def test_a_pinned_occurrence_exports_its_versions_colours(db_url: str) -> None:
+    """Each occurrence pinned to a saved version takes the colours saved with it;
+    the same part followed at its tip takes the part's own. A version that is
+    not there colours nothing."""
+    request = _request("step").model_copy(update={"name": "Bike"})
+    part_id = str(uuid.uuid4())
+
+    def face(color: str) -> dict[str, Any]:
+        name = f"{uuid.UUID(int=5)}:end"
+        return {"topo_name": name, "finish": "custom", "color": color}
+
+    def saved(seq: int, color: str) -> dict[str, Any]:
+        return {
+            "seq": seq,
+            "name": f"V{seq}",
+            "message": "",
+            "author": None,
+            "created_at": "2026-12-01T00:00:00Z",
+            "tree": {
+                "name": "Housing",
+                "features": [],
+                "face_appearances": [face(color)],
+            },
+        }
+
+    geometry: list[httpx.Request] = []
+
+    def stored(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(f"/{part_id}/loft-versions"):
+            versions = [saved(1, "#111111"), saved(2, "#222222")]
+            return httpx.Response(200, json={"versions": versions})
+        if request.url.path.endswith(f"/{part_id}"):
+            row = _part_row(part_id, face_appearances=[face("#333333")])
+            return httpx.Response(200, json=row)
+        return _no_stored_assembly(request)
+
+    body = request.model_dump(mode="json")
+    first = body["instances"][0]
+    body["instances"] = [
+        {**first, "instance_id": str(uuid.uuid4()), "part_key": f"{part_id}@{version}"}
+        for version in ("1", "tip", "2", "9")
+    ]
+    body["mates"] = []
+    with make_client(db_url, _passthrough(geometry), documents_handler=stored) as c:
+        bearer = _register(c)
+        response = c.post("/api/v1/geometry/assembly/export", json=body, headers=bearer)
+    assert response.status_code == 200, response.text
+    sent = ExportAssemblyRequest.model_validate_json(geometry[0].content)
+    assert {
+        entry.part_key.partition("@")[2]: entry.face_appearances[0].color
+        for entry in sent.part_appearances
+    } == {"1": "#111111", "tip": "#333333", "2": "#222222"}

@@ -5276,21 +5276,23 @@ export interface components {
              */
             color: string;
             /**
+             * Digests
+             * @description What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over
+             */
+            digests?: {
+                [key: string]: string;
+            };
+            /**
              * Finish
              * @description The named finish (how the face is shaded), or 'custom'
              * @enum {string}
              */
             finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
             /**
-             * Spot
-             * @description Digest of the face's shape and place when it was coloured, read only when topo_name is null
-             */
-            spot: string;
-            /**
              * Topo Name
-             * @description The face's persistent name, as geometry reports it; null when it has none that can be used
+             * @description The face's persistent name, as geometry reports it
              */
-            topo_name?: string | null;
+            topo_name: string;
         };
         /**
          * FaceSelector

@@ -52,7 +52,6 @@ describe("plainColours", () => {
     expect(plainColours(stored, undefined)).toBeNull();
     const face = {
       topo_name: "f1:end",
-      spot: "0".repeat(32),
       finish: "custom" as const,
       color: "#1f6feb",
     };

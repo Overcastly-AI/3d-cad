@@ -11,13 +11,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import {
-  type AppearanceChange,
-  placeAppearances,
-  updatePartAppearances,
-} from "../../api/appearances";
+import { placeAppearances } from "../../api/appearances";
 import { fetchEvaluationRequest } from "../../api/measure";
-import { fetchFeatureTree } from "../../api/parts";
+import type { FeatureTreeResponse } from "../../api/parts";
 import {
   type AppearanceChoice,
   bodyTints,
@@ -27,17 +23,23 @@ import {
 import {
   hiddenFaceColours,
   placedTints,
-  sameFaceAppearances,
   togglePicked,
-  withFaceAppearance,
 } from "../../features/faceAppearances";
 import { useGlobalKeys } from "../../lib/modalGate";
 import { useBodyTintStore } from "../../viewport/bodyTints";
+import {
+  type AppearancePlan,
+  dropFaceColoursPlan,
+  faceColourPlan,
+  saveAppearances,
+} from "./saveAppearances";
 import type { PartBody } from "./usePartBody";
 import type { PartDocument } from "./usePartDocument";
 
 type AppearanceParams = Pick<PartDocument, "partId" | "part" | "queryClient"> &
   Pick<PartBody, "viewMeshGlbId" | "meshGlbId" | "body" | "editor"> & {
+    /** The tree's rows: faces are named from them, not from the mesh alone. */
+    features: FeatureTreeResponse["features"] | undefined;
     bodyCount: number;
     /** Faces picked before the panel was opened, by number in the mesh. */
     preselected: readonly number[] | null;
@@ -51,6 +53,20 @@ export type AppearanceScope = "bodies" | "faces";
 const NO_TINTS: ReadonlyMap<string, string> = new Map();
 const NO_FACES: readonly number[] = [];
 
+const revisions = new WeakMap<object, number>();
+let lastRevision = 0;
+/** A number for these rows. The query cache hands back the same array while the
+ * rows are the same, so a colour edit asks nothing again and a tree edit that
+ * makes the same mesh does. */
+function revisionOf(rows: object | undefined): number {
+  if (rows === undefined) return 0;
+  const known = revisions.get(rows);
+  if (known !== undefined) return known;
+  lastRevision += 1;
+  revisions.set(rows, lastRevision);
+  return lastRevision;
+}
+
 export function useAppearances({
   partId,
   part,
@@ -59,6 +75,7 @@ export function useAppearances({
   meshGlbId,
   body,
   editor,
+  features,
   bodyCount,
   preselected,
   idle,
@@ -92,12 +109,14 @@ export function useAppearances({
     viewMeshGlbId !== meshGlbId && editor?.mode === "edit"
       ? editor.featureId
       : undefined;
+  const revision = revisionOf(features);
   const coloured = appearances.length > 0 || faceAppearances.length > 0;
   const placed = useQuery({
     queryKey: [
       "appearance",
       partId,
       viewMeshGlbId,
+      revision,
       JSON.stringify([appearances, faceAppearances]),
     ],
     queryFn: async () => ({
@@ -128,7 +147,7 @@ export function useAppearances({
 
   // What to store for each face, while faces are being picked.
   const references = useQuery({
-    queryKey: ["appearance-faces", partId, viewMeshGlbId],
+    queryKey: ["appearance-faces", partId, viewMeshGlbId, revision],
     queryFn: async () =>
       placeAppearances(
         await fetchEvaluationRequest(partId, before),
@@ -168,25 +187,12 @@ export function useAppearances({
   );
 
   const write = useCallback(
-    (change: AppearanceChange) => {
+    (plan: AppearancePlan) => {
       setBusy(true);
       setError(null);
       void (async () => {
         try {
-          const version = (await fetchFeatureTree(partId)).tree_version;
-          try {
-            await updatePartAppearances(partId, change, version);
-          } catch {
-            await updatePartAppearances(
-              partId,
-              change,
-              (await fetchFeatureTree(partId)).tree_version,
-            );
-          }
-          await queryClient.invalidateQueries({ queryKey: ["part", partId] });
-          await queryClient.invalidateQueries({
-            queryKey: ["features", partId],
-          });
+          await saveAppearances(partId, plan);
         } catch (failure) {
           setError(
             failure instanceof Error
@@ -194,6 +200,11 @@ export function useAppearances({
               : "The appearance could not be applied.",
           );
         } finally {
+          // Also when refused: the window then shows the part as it is now.
+          await queryClient.invalidateQueries({ queryKey: ["part", partId] });
+          await queryClient.invalidateQueries({
+            queryKey: ["features", partId],
+          });
           setBusy(false);
         }
       })();
@@ -202,39 +213,56 @@ export function useAppearances({
   );
 
   const apply = useCallback(
-    (bodyIds: readonly string[], choice: AppearanceChoice | null) => {
-      const next = withAppearance(appearances, bodyIds, choice);
-      if (!sameAppearances(next, appearances)) write({ appearances: next });
-    },
-    [appearances, write],
+    (bodyIds: readonly string[], choice: AppearanceChoice | null) =>
+      write((now) => {
+        const stored = now.appearances ?? [];
+        const next = withAppearance(stored, bodyIds, choice);
+        return sameAppearances(next, stored) ? null : { appearances: next };
+      }),
+    [write],
   );
   const entries = useMemo(() => answer?.entries ?? [], [answer]);
   // An edit starts from what each stored colour is on now, so it waits for it.
   const facesReady =
     faceReferences !== null && (settled || faceAppearances.length === 0);
+  const treeVersion = part.data?.tree_version;
   const applyToFaces = useCallback(
     (choice: AppearanceChoice | null) => {
       if (faceReferences === null || !facesReady) return;
-      const next = withFaceAppearance(
-        faceAppearances,
-        entries,
-        faceReferences,
-        picked,
-        choice,
+      write(
+        faceColourPlan(
+          {
+            partId,
+            meshGlbId: viewMeshGlbId,
+            treeVersion,
+            before,
+            picked,
+            references: faceReferences,
+            entries,
+          },
+          choice,
+        ),
       );
-      if (!sameFaceAppearances(next, faceAppearances)) {
-        write({ face_appearances: next });
-      }
     },
-    [faceAppearances, entries, faceReferences, facesReady, picked, write],
+    [
+      partId,
+      viewMeshGlbId,
+      treeVersion,
+      before,
+      entries,
+      faceReferences,
+      facesReady,
+      picked,
+      write,
+    ],
   );
   const dropFaceColours = useCallback(
-    (indices: readonly number[]) => {
-      const gone = new Set(indices);
-      write({
-        face_appearances: faceAppearances.filter((_, at) => !gone.has(at)),
-      });
-    },
+    (indices: readonly number[]) =>
+      write(
+        dropFaceColoursPlan(
+          indices.flatMap((index) => faceAppearances[index] ?? []),
+        ),
+      ),
     [faceAppearances, write],
   );
 

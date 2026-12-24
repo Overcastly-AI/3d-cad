@@ -7,6 +7,7 @@ stored reference: never a wrong face by guess.
 """
 
 import importlib.util
+import json
 import uuid
 from pathlib import Path
 from types import ModuleType
@@ -28,7 +29,7 @@ from loft_wire.appearance_resolve import (
     ResolvedAppearances,
 )
 from loft_wire.appearances import BodyAppearance
-from loft_wire.face_appearances import FaceAppearance
+from loft_wire.face_appearances import FaceAppearance, remap_face_appearances
 
 _BUILDER = Path(__file__).resolve().parent / "_colour_builder.py"
 
@@ -48,13 +49,12 @@ evaluate, extrude, fid, tree = B.evaluate, B.extrude, B.fid, B.tree
 RED, BLUE = "#c0392b", "#1f6feb"
 #: The block's bottom, which the slots cut.
 BOTTOM = f"{fid(2)}:start"
-SPOT = "0" * 32
 
 Point = tuple[float, float, float]
 
 
-def _entry(name: str | None, color: str = RED, spot: str = SPOT) -> FaceAppearance:
-    return FaceAppearance(topo_name=name, spot=spot, finish="custom", color=color)
+def _entry(name: str, color: str = RED, **more: Any) -> FaceAppearance:
+    return FaceAppearance(topo_name=name, finish="custom", color=color, **more)
 
 
 def _centres(evaluation: TreeEvaluation) -> list[Point]:
@@ -89,9 +89,11 @@ def _resolve(features: list[dict[str, Any]], **more: Any) -> ResolvedAppearances
 
 def _picked(features: list[dict[str, Any]], centre: Point) -> FaceAppearance:
     """What the panel stores for the face at *centre*."""
-    faces = _resolve(features, with_faces=True).faces
-    index = _centres(evaluate(features)).index(centre)
-    return _entry(faces[index].topo_name, spot=faces[index].spot)
+    face = _resolve(features, with_faces=True).faces[
+        _centres(evaluate(features)).index(centre)
+    ]
+    assert face is not None
+    return _entry(face.topo_name, digests=face.digests)
 
 
 def test_a_face_colour_follows_the_face_through_a_resize() -> None:
@@ -218,13 +220,137 @@ def test_a_face_of_an_imported_solid_keeps_its_colour_through_later_cuts() -> No
     assert len(shown) == 2
 
 
-def test_a_copy_without_names_finds_each_face_by_its_spot() -> None:
-    features = [*block(), *slot(10, 10, 14)]
-    left = _picked(features, (5.0, 15.0, 0.0))
-    nameless = left.model_copy(update={"topo_name": None})
-    assert _shown(evaluate(features), nameless) == {(5.0, 15.0, 0.0): RED}
-    # Moved, it is not guessed at.
-    assert _state(evaluate([*block(width=44), *slot(10, 12, 16)]), nameless) == "gone"
+def _copy(
+    features: list[dict[str, Any]], *entries: FaceAppearance
+) -> tuple[list[dict[str, Any]], list[FaceAppearance]]:
+    """A copy of the part, its feature ids new (and in another order, so that
+    every sorted list of names sorts differently), and its stored colours."""
+    ids = [feature["id"] for feature in features]
+    mapping = {old: str(uuid.UUID(int=2**100 - i)) for i, old in enumerate(ids)}
+    text = json.dumps(features)
+    for old, new in mapping.items():
+        text = text.replace(old, new)
+    moved = remap_face_appearances(
+        [entry.model_dump(mode="json") for entry in entries], mapping
+    )
+    assert moved is not None
+    return json.loads(text), [FaceAppearance.model_validate(e) for e in moved]
+
+
+def test_a_copy_colours_the_same_faces_also_when_the_part_moved_since() -> None:
+    """A piece's name digests its neighbours' names, feature ids and all."""
+
+    def cut(x0: float) -> list[dict[str, Any]]:
+        return [
+            rect(1, x0, 0, x0 + 60, 30),
+            extrude(2, 1, 10.0),
+            *slot(10, x0 + 20, x0 + 40),
+        ]
+
+    left = _picked(cut(0), (10.0, 15.0, 0.0))
+    assert left.digests
+    # Moved so that the RIGHT piece is where the left one was.
+    moved = cut(-40)
+    assert _shown(evaluate(moved), left) == {(-30.0, 15.0, 0.0): RED}
+    twin, entries = _copy(moved, left)
+    assert _shown(evaluate(twin), *entries) == {(-30.0, 15.0, 0.0): RED}
+    # And a copy of the copy.
+    again, entries = _copy(twin, *entries)
+    assert _shown(evaluate(again), *entries) == {(-30.0, 15.0, 0.0): RED}
+    # A digest nothing is known about: kept, not shown, never another face.
+    blank = left.model_copy(update={"digests": {}})
+    twin, entries = _copy(moved, blank)
+    assert entries == [blank]
+    assert _shown(evaluate(twin), *entries) == {}
+
+
+def test_every_face_keeps_its_colour_through_a_copy() -> None:
+    """Whatever kind of name it has: a fillet of a fillet's is shortened."""
+    features = [
+        *block(),
+        *slot(10, 10, 14),
+        *pocket(12, 20, 10, 30, 20),
+        *_sweep(30, 60),
+        _feature(40, "mirror", {"plane": YZ}),
+    ]
+    faces = _resolve(features, with_faces=True).faces
+    entries = [
+        _entry(face.topo_name, f"#{index:06x}", digests=face.digests)
+        for index, face in enumerate(faces)
+        if face is not None
+    ]
+    assert len(entries) == len(faces)
+    before = place(evaluate(features), [], entries).faces
+    twin, moved = _copy(features, *entries)
+    assert place(evaluate(twin), [], moved).faces == before
+
+
+YZ = {"kind": "datum_plane", "plane": "YZ"}
+
+
+def _feature(n: int, kind: str, params: dict[str, Any]) -> dict[str, Any]:
+    return {"id": fid(n), "feature": {"type": kind, "version": 1, "params": params}}
+
+
+def _sweep(n: int, x: float, size: float = 10.0) -> list[dict[str, Any]]:
+    """A body of its own whose sides no rule names: a square swept straight up."""
+    path = {
+        "plane": {"kind": "datum_plane", "plane": "XZ"},
+        "entities": [
+            {
+                "id": "p1",
+                "kind": "line",
+                "start": {"x": x + size / 2, "y": 0},
+                "end": {"x": x + size / 2, "y": 20},
+            }
+        ],
+        "constraints": [],
+    }
+    return [
+        rect(n, x, 0, x + size, size),
+        _feature(n + 1, "sketch", path),
+        _feature(
+            n + 2,
+            "sweep",
+            {
+                "profile": {"kind": "feature", "feature_id": fid(n)},
+                "path": {"kind": "feature", "feature_id": fid(n + 1)},
+                "operation": "add",
+                "merge": False,
+            },
+        ),
+    ]
+
+
+def test_a_piece_moved_to_anothers_place_does_not_take_its_colour() -> None:
+    """The block moves and a pocket goes in before the slot, which renames the
+    left piece; the right piece now lies where the left one was."""
+
+    def cut(x0: float, *before: dict[str, Any]) -> list[dict[str, Any]]:
+        return [
+            rect(1, x0, 0, x0 + 60, 30),
+            extrude(2, 1, 10.0),
+            *before,
+            *slot(10, x0 + 20, x0 + 40),
+        ]
+
+    left = _picked(cut(0), (10.0, 15.0, 0.0))
+    moved = evaluate(cut(-40, *pocket(30, -35, 10, -30, 20)))
+    assert _shown(moved, left) == {}
+    assert _state(moved, left) == "ambiguous"
+
+
+def test_a_body_in_anothers_place_does_not_take_its_colour() -> None:
+    first = [*_sweep(50, 0), *_sweep(60, 40)]
+    swapped = [*_sweep(50, 80), *_sweep(60, 0)]
+    for centre in _centres(evaluate(first)):
+        picked = _picked(first, centre)
+        assert _shown(evaluate(first), picked) == {centre: RED}
+        assert _shown(evaluate(swapped), picked) == {}
+        assert _state(evaluate(swapped), picked) == "gone"
+    # Nor one side of a sweep that has moved by its own width another's.
+    side = _picked(first, (10.0, 5.0, 10.0))
+    assert _shown(evaluate([*_sweep(50, 10), *_sweep(60, 40)]), side) == {}
 
 
 def test_every_face_has_a_reference_that_finds_it_alone() -> None:
@@ -235,9 +361,8 @@ def test_every_face_has_a_reference_that_finds_it_alone() -> None:
     ):
         evaluation = evaluate(features)
         for index, face in enumerate(_resolve(features, with_faces=True).faces):
-            [found] = place(
-                evaluation, [], [_entry(face.topo_name, spot=face.spot)]
-            ).entries
+            assert face is not None
+            [found] = place(evaluation, [], [_entry(face.topo_name)]).entries
             assert found.faces == [index]
 
 

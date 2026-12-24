@@ -320,7 +320,7 @@ def export_step_bytes(
     # for every existing caller.
     header_name = (name if name is not None else shape.label) or None
     doc = _single_body_xde_document(shape, header_name, solid_names, colours)
-    data = _write_step_document(doc, header_name)
+    data = _write_step_document(doc, header_name, coloured=colours is not None)
     if not data.startswith(STEP_MAGIC):
         raise RuntimeError("STEP export produced a non-part-21 payload")
     return data
@@ -1094,7 +1094,18 @@ def _assembly_xde_document(
     return doc
 
 
-def _write_step_document(doc: TDocStd_Document, header_name: str | None) -> bytes:
+def _any_coloured(items: Sequence[StepAssemblyItem]) -> bool:
+    return any(
+        _any_coloured(item.children)
+        if isinstance(item, SubAssemblyComponent)
+        else item.colours is not None
+        for item in items
+    )
+
+
+def _write_step_document(
+    doc: TDocStd_Document, header_name: str | None, *, coloured: bool
+) -> bytes:
     """Transfer *doc* through ``STEPCAFControl_Writer`` to part-21 bytes.
 
     THE writer for every STEP this service emits, part and assembly alike (there
@@ -1109,6 +1120,7 @@ def _write_step_document(doc: TDocStd_Document, header_name: str | None) -> byte
     *header_name* is ``FILE_NAME``'s first field. ``None`` leaves it unset, which
     is how an unnamed export keeps OCCT's ``'Open CASCADE Shape Model'`` default
     — build123d skips the call for a shape with no label and so do we.
+    *coloured* says that *doc* holds colours, whose order OCCT leaves open.
     """
     # Disable writing OCCT info to console (build123d does the same).
     messenger = Message.DefaultMessenger_s()
@@ -1146,7 +1158,8 @@ def _write_step_document(doc: TDocStd_Document, header_name: str | None) -> byte
     buffer = io.BytesIO()
     if writer.WriteStream(buffer) != IFSelect_ReturnStatus.IFSelect_RetDone:
         raise RuntimeError("assembly STEP export failed")
-    return canonical_styles(buffer.getvalue())
+    data = buffer.getvalue()
+    return canonical_styles(data) if coloured else data
 
 
 def export_step_assembly_bytes(
@@ -1177,7 +1190,13 @@ def export_step_assembly_bytes(
     if not components:
         raise ValueError("assembly STEP export requires at least one placed body")
     doc = _assembly_xde_document(assembly_name, components)
-    data = _canonicalise_writer_counters(_write_step_document(doc, assembly_name))
+    data = _canonicalise_writer_counters(
+        _write_step_document(
+            doc,
+            assembly_name,
+            coloured=_any_coloured(components),
+        )
+    )
     if not data.startswith(STEP_MAGIC):
         raise RuntimeError("assembly STEP export produced a non-part-21 payload")
     return data

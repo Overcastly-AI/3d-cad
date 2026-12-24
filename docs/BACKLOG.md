@@ -987,6 +987,8 @@ One line each. The founder triages weekly; most are closed without work.
 - SKETCH-BOX-POINTS: a sketch box takes curves only; a standalone point inside it is skipped.
 - PICK-TOUCH-HYBRID: a faded pick mark lets a tap through only where the primary input has no hover; on a touch laptop a tap can still land on an unseen mark.
 - APPEARANCE-FACE-COPIES: a body copied by a mirror or a pattern starts uncoloured; Fusion's copies take the seed's face colours.
+- APPEARANCE-JOINED-WALL: when two features' walls join into one face it takes the older feature's name (as feature references do); if a cut then leaves only the newer feature's part, a colour put on it follows the older feature when that one moves.
+- APPEARANCE-PINNED-VIEW: an occurrence pinned to a saved version exports in that version's colours, but the assembly page draws the part's present ones, as it draws its present shape (nothing in the app can pin yet).
 - APPEARANCE-FACE-KEYBOARD: the Appearance panel's face pick gives flat faces a keyboard mark; curved faces take the pointer only.
 - APPEARANCE-NESTED-TWIN: an opposite-hand twin placed by a mirror INSIDE a sub-assembly draws grey (its row names no part); exports colour it.
 - APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.

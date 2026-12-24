@@ -54,18 +54,19 @@ export function faceAppearanceOf(
     : { finish: entry.finish, color: entry.color.toLowerCase() };
 }
 
-const keyOf = (face: AppearanceFace): string => face.topo_name ?? face.spot;
+const keyOf = (face: AppearanceFace): string => face.topo_name;
 
 /**
  * The part's face appearances with the *picked* faces set to *choice* (null
  * clears them back to their body's colour). An entry that also covers faces
  * not picked (the pieces of a face a slot has cut) keeps colouring those, each
- * now by its own reference. Entries that colour nothing now are kept.
+ * now by its own reference. Entries that colour nothing now are kept. A face
+ * without a reference (nothing tells it from another) takes no colour.
  */
 export function withFaceAppearance(
   stored: readonly FaceAppearance[],
   entries: Entries,
-  references: readonly AppearanceFace[],
+  references: readonly (AppearanceFace | null)[],
   picked: readonly number[],
   choice: AppearanceChoice | null,
 ): FaceAppearance[] {
@@ -75,10 +76,9 @@ export function withFaceAppearance(
   const written = new Map<string, FaceAppearance>();
   const write = (face: number, look: AppearanceChoice) => {
     const reference = references[face];
-    if (reference === undefined) return;
+    if (reference === undefined || reference === null) return;
     written.set(keyOf(reference), {
-      topo_name: reference.topo_name ?? null,
-      spot: reference.spot,
+      ...reference,
       finish: look.finish,
       color: look.color,
     });

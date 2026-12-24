@@ -51,12 +51,11 @@ exactly what a cold one does (``tests/test_naming.py``).
 # pyright: reportUnknownVariableType=false, reportAttributeAccessIssue=false
 # pyright: reportUnknownArgumentType=false, reportUnknownParameterType=false
 
-import hashlib
 import json
 import math
 import uuid
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from build123d import Edge, Face
@@ -84,7 +83,7 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.clean_history import MergedFaces
-from geometry.kernel.face_lineage import face_spot
+from geometry.kernel.face_lineage import digest_of, face_spot, place_mark
 from geometry.kernel.provenance import SurfaceKey, explore_faces, surface_key
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
@@ -100,8 +99,7 @@ def face_name(feature_id: uuid.UUID, label: str) -> str:
     name = f"{feature_id}:{label}"
     if len(name) <= _MAX_NAME_CHARS:
         return name
-    digest = hashlib.sha256(label.encode("utf-8")).hexdigest()[:32]
-    return f"{feature_id}:#{digest}"
+    return f"{feature_id}:#{digest_of(label)}"
 
 
 def edge_name(a: str, b: str) -> str:
@@ -286,6 +284,18 @@ class BodyNames:
         entry = self._lookup(face)
         return (None, frozenset()) if entry is None else (_held(entry), entry.past)
 
+    def with_past(self, more: Mapping[int, str]) -> "BodyNames":
+        """These names with one more past name for some entries, by position."""
+        return BodyNames(
+            (
+                replace(entry, past=entry.past | {more[index]})
+                if index in more
+                else entry
+                for index, entry in enumerate(self._entries)
+            ),
+            self.copies,
+        )
+
     def face_names(self, body: BodyShape) -> list[str | None]:
         """Names aligned with ``body.faces()`` (the enumeration every resolver
         and the selection overlay walk); a merged face's is a
@@ -420,25 +430,77 @@ def _carry(
 def _note_past(before: list[_Entry], named: list[_Entry]) -> list[_Entry]:
     """*named* with each face's past including the names it has now: its base
     (*before* the splits were qualified, so a piece left unnamed still knows the
-    face it was cut from) and its own. A face none of whose past is its own gets
-    its spot (:func:`~geometry.kernel.face_lineage.face_spot`) as one."""
+    face it was cut from) and its own."""
     out: list[_Entry] = []
     for old, entry in zip(before, named, strict=True):
         now = {name for name in (old.base, entry.name) if name is not None}
         if not now <= entry.past:
             entry = replace(entry, past=entry.past | now)
         out.append(entry)
-    held = Counter(name for entry in out for name in entry.past)
-    spots = {
-        index: f"~{face_spot(entry.face)}"
-        for index, entry in enumerate(out)
-        if entry.name is None and not any(held[name] == 1 for name in entry.past)
-    }
-    twins = Counter(spots.values())
-    for index, spot in spots.items():
-        if twins[spot] == 1 and spot not in held:
-            out[index] = replace(out[index], past=out[index].past | {spot})
     return out
+
+
+#: A name longer than this gets no mark; its face is then left uncoloured by an
+#: edit rather than named without bound.
+_MAX_MARKED_CHARS = 440
+
+
+def mark_alike(
+    feature_id: uuid.UUID,
+    topo_names: dict[uuid.UUID, BodyNames],
+    before: Mapping[uuid.UUID, BodyNames],
+) -> None:
+    """After feature *feature_id*: give every face that has neither a name nor a
+    past of its own a mark in its past (:mod:`geometry.kernel.face_lineage`).
+
+    *before* is *topo_names* as the feature found it: only the bodies it touched
+    are read, and only a feature that leaves such a face costs more than a look.
+    The faces a mark tells apart are taken over ALL the bodies the feature made,
+    so a body moved to another's place does not pass for it.
+    """
+    touched = [b for b, names in topo_names.items() if names is not before.get(b)]
+    if not any(e.name is None for b in touched for e in topo_names[b]._entries):  # pyright: ignore[reportPrivateUsage]
+        return
+    holders: dict[str, list[_Entry]] = {}
+    for names in topo_names.values():
+        for entry in names._entries:  # pyright: ignore[reportPrivateUsage]
+            for name in entry.past:
+                holders.setdefault(name, []).append(entry)
+    alike: dict[str, list[_Entry]] = {}
+    todo: list[tuple[uuid.UUID, int, str, str]] = []
+    for body_id in touched:
+        for index, entry in enumerate(topo_names[body_id]._entries):  # pyright: ignore[reportPrivateUsage]
+            if entry.name is not None:
+                continue
+            if any(len(holders[name]) == 1 for name in entry.past):
+                continue
+            if entry.past:
+                # The name the fewest share; the text settles a tie.
+                shared = min(entry.past, key=lambda n: (len(holders[n]), len(n), n))
+                alike[shared] = holders[shared]
+                stem = f"{shared}~"
+            else:
+                shared = ""  # nothing to share: new faces nobody named
+                alike.setdefault(shared, []).append(entry)
+                stem = f"{feature_id}:~"
+            todo.append((body_id, index, shared, stem))
+    spots: dict[int, str] = {}
+
+    def spot_of(entry: _Entry) -> str:
+        if id(entry) not in spots:
+            spots[id(entry)] = face_spot(entry.face)
+        return spots[id(entry)]
+
+    groups = {name: [spot_of(entry) for entry in held] for name, held in alike.items()}
+    marked: dict[uuid.UUID, dict[int, str]] = {}
+    for body_id, index, shared, stem in todo:
+        group = groups[shared]
+        own = spot_of(topo_names[body_id]._entries[index])  # pyright: ignore[reportPrivateUsage]
+        # Two faces in one place cannot be told apart at all.
+        if group.count(own) == 1 and len(stem) <= _MAX_MARKED_CHARS:
+            marked.setdefault(body_id, {})[index] = stem + place_mark(own, group)
+    for body_id, marks in marked.items():
+        topo_names[body_id] = topo_names[body_id].with_past(marks)
 
 
 def _unnamed_past(face: TopoDS_Shape, claimants: Sequence[_Entry]) -> frozenset[str]:
@@ -703,8 +765,7 @@ def _split_name(base: str, around: Sequence[str | None]) -> str | None:
     others = sorted({name for name in around if name is not None and name != base})
     if not others:
         return None
-    digest = hashlib.sha256(json.dumps(others).encode("utf-8")).hexdigest()[:32]
-    return f"{base}/{digest}"
+    return f"{base}/{digest_of(json.dumps(others))}"
 
 
 def face_neighbours(body: BodyShape, count: int) -> list[list[int]]:

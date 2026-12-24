@@ -328,6 +328,9 @@ async def restore_version(
     state = await _version_state(session, part, saved)
 
     pre_op = await history.PART_HISTORY.baseline_state(session, part)
+    # The step to undo to must hold the colours the restore replaces; one written
+    # before colours were part of the history does not.
+    await history.PART_HISTORY.amend_head(session, part)
     await history.PART_HISTORY.apply_state(session, part, state)
     await reject_restore_feature_orphans(session, owner_id, part)
     await history.PART_HISTORY.record(session, part, pre_op)

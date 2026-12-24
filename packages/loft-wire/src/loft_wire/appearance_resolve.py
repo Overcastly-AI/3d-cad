@@ -62,8 +62,9 @@ class ResolvedAppearances(BaseModel):
     entries: list[ResolvedFaceAppearance] = Field(
         description="One per ``face_appearances`` entry sent, in order"
     )
-    faces: list[AppearanceFace] = Field(
-        default_factory=list[AppearanceFace],
-        description="Per face, the reference to store for it "
+    faces: list[AppearanceFace | None] = Field(
+        default_factory=list[AppearanceFace | None],
+        description="Per face, the reference to store for it, or null when nothing "
+        "tells it apart from another face, so it cannot hold a colour of its own "
         "(only when ``with_faces`` was sent)",
     )

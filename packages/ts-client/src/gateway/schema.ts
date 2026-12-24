@@ -2995,15 +2995,17 @@ export interface components {
          */
         AppearanceFace: {
             /**
-             * Spot
-             * @description Digest of the face's shape and place when it was coloured, read only when topo_name is null
+             * Digests
+             * @description What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over
              */
-            spot: string;
+            digests?: {
+                [key: string]: string;
+            };
             /**
              * Topo Name
-             * @description The face's persistent name, as geometry reports it; null when it has none that can be used
+             * @description The face's persistent name, as geometry reports it
              */
-            topo_name?: string | null;
+            topo_name: string;
         };
         /**
          * AssemblyBomResponse
@@ -8533,21 +8535,23 @@ export interface components {
              */
             color: string;
             /**
+             * Digests
+             * @description What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over
+             */
+            digests?: {
+                [key: string]: string;
+            };
+            /**
              * Finish
              * @description The named finish (how the face is shaded), or 'custom'
              * @enum {string}
              */
             finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
             /**
-             * Spot
-             * @description Digest of the face's shape and place when it was coloured, read only when topo_name is null
-             */
-            spot: string;
-            /**
              * Topo Name
-             * @description The face's persistent name, as geometry reports it; null when it has none that can be used
+             * @description The face's persistent name, as geometry reports it
              */
-            topo_name?: string | null;
+            topo_name: string;
         };
         /**
          * FaceSelector
@@ -14500,9 +14504,9 @@ export interface components {
             face_colors: (number | null)[];
             /**
              * Faces
-             * @description Per face, the reference to store for it (only when ``with_faces`` was sent)
+             * @description Per face, the reference to store for it, or null when nothing tells it apart from another face, so it cannot hold a colour of its own (only when ``with_faces`` was sent)
              */
-            faces?: components["schemas"]["AppearanceFace"][];
+            faces?: (components["schemas"]["AppearanceFace"] | null)[];
             /**
              * Mesh Glb Id
              * @description The mesh these face ordinals belong to; draw them on no other

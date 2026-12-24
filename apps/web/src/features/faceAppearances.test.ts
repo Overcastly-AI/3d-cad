@@ -13,21 +13,20 @@ import {
   withFaceAppearance,
 } from "./faceAppearances";
 
-const reference = (name: string | null, n: number): AppearanceFace => ({
-  topo_name: name,
-  spot: n.toString(16).padStart(32, "0"),
-});
-/** Four faces: the two pieces of a face a slot has cut, its side, a nameless one. */
+const reference = (name: string): AppearanceFace => ({ topo_name: name });
+/** Five faces: the two pieces of a face a slot has cut (one name with a digest
+ * of its neighbours), two sides, and one nothing tells from another. */
 const REFS = [
-  reference("f:end/aa", 0),
-  reference("f:end/bb", 1),
-  reference("f:side", 2),
-  reference(null, 3),
+  { ...reference("f:end/aa"), digests: { aa: '["f:side"]' } },
+  reference("f:end/bb"),
+  reference("f:side"),
+  reference("g:side"),
+  null,
 ];
 const RED = customChoice("#c0392b")!;
 const BLUE = customChoice("#1f6feb")!;
-const entry = (name: string | null, look = RED, n = 0): FaceAppearance => ({
-  ...reference(name, n),
+const entry = (name: string, look = RED): FaceAppearance => ({
+  ...reference(name),
   ...look,
 });
 const shown = (...faces: number[]) => ({ state: "shown" as const, faces });
@@ -44,6 +43,10 @@ describe("withFaceAppearance", () => {
     expect(
       withFaceAppearance(two, [shown(2), shown(3)], REFS, [2, 3], null),
     ).toEqual([]);
+  });
+
+  it("puts no colour on a face nothing tells from another", () => {
+    expect(withFaceAppearance([], [], REFS, [4], RED)).toEqual([]);
   });
 
   it("leaves the other piece of a split face its colour", () => {
@@ -70,7 +73,7 @@ describe("withFaceAppearance", () => {
   });
 
   it("keeps a colour whose face is not in the part now", () => {
-    const lost = entry("gone:end", BLUE, 9);
+    const lost = entry("gone:end", BLUE);
     expect(
       withFaceAppearance(
         [lost],

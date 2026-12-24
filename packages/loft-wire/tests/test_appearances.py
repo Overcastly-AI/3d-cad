@@ -1,6 +1,7 @@
 """APPEARANCE wire: one finish and colour per body and per face, colours in one
 spelling, and face names that follow a copy."""
 
+import hashlib
 import json
 import uuid
 
@@ -67,11 +68,9 @@ def test_empty_appearances_leave_the_stored_bytes_alone() -> None:
     assert ExportAssemblyRequest.model_fields["part_appearances"].exclude_if is not None
 
 
-SPOT = "0123456789abcdef0123456789abcdef"
-
-
-def _face(name: str | None, spot: str = SPOT) -> dict[str, object]:
-    return {"topo_name": name, "spot": spot, "finish": "steel", "color": "#6e7680"}
+def _face(name: str, **digests: str) -> dict[str, object]:
+    more = {"digests": digests} if digests else {}
+    return {"topo_name": name, **more, "finish": "steel", "color": "#6e7680"}
 
 
 def test_a_face_takes_one_colour() -> None:
@@ -79,30 +78,45 @@ def test_a_face_takes_one_colour() -> None:
         PartUpdate.model_validate(
             {"expected_tree_version": 0, "face_appearances": [_face("a:end")] * 2}
         )
-    # Two faces without a name are two faces when their spots differ.
     PartUpdate.model_validate(
         {
             "expected_tree_version": 0,
-            "face_appearances": [_face(None), _face(None, SPOT[::-1])],
+            "face_appearances": [_face("a:end"), _face("a:start")],
         }
     )
 
 
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
+def _names(ids: list[str]) -> tuple[str, dict[str, str]]:
+    """A name of every kind in one, as the kernel spells it for features *ids*:
+    a piece, named by its neighbours, of a fillet whose label was shortened."""
+    a, b = ids
+    edge = json.dumps(sorted([f"{a}:end", f"{b}:side:e1"]), separators=(",", ":"))
+    label = f"fillet:{edge}"
+    around = json.dumps(sorted([f"{a}:#{_digest(label)}", f"{b}:end"]))
+    name = f"{b}:i2:{a}:chamfer:{edge}/{_digest(around)}"
+    return name, {_digest(label): label, _digest(around): around}
+
+
 def test_a_copy_renames_every_id_in_a_face_name() -> None:
     old = [str(uuid.UUID(int=n)) for n in (1, 2)]
+    # Sorts the other way round, so every pair and list does too.
     new = [str(uuid.UUID(int=n)) for n in (9, 8)]
     mapping = dict(zip(old, new, strict=True))
-    pair = json.dumps([f"{old[0]}:end", f"{old[1]}:side:e1"], separators=(",", ":"))
-    moved = remap_face_appearances(
-        [_face(f"{old[1]}:fillet:{pair}"), _face(f"~{SPOT}")], mapping
-    )
-    assert moved is not None
-    # The edge name inside is sorted again, as the kernel writes it.
-    swapped = json.dumps([f"{new[1]}:side:e1", f"{new[0]}:end"], separators=(",", ":"))
-    assert moved[0]["topo_name"] == f"{new[1]}:fillet:{swapped}"
-    assert moved[1]["topo_name"] == f"~{SPOT}"
-    # A name that hashes the old ids is dropped; one spot is one face.
-    hashed = [_face(f"{old[0]}:end/{SPOT}"), _face(f"{old[0]}:#{SPOT}")]
-    assert remap_face_appearances(hashed, mapping) == [_face(None)]
-    assert remap_face_appearances(hashed, {}) == hashed
+    (name, digests), (renamed, theirs) = _names(old), _names(new)
+    mark = "0123456789abcdef0123456789abcdef"
+    stored = [_face(name, **digests), _face(f"{old[1]}:~{mark}")]
+    assert remap_face_appearances(stored, mapping) == [
+        _face(renamed, **theirs),
+        # A mark is of places only, which a copy keeps.
+        _face(f"{new[1]}:~{mark}"),
+    ]
+    # A digest that is not known, or not of its text, is not renamed by guess.
+    for wrong in ({}, dict.fromkeys(digests, "other")):
+        unknown = [_face(name, **wrong)]
+        assert remap_face_appearances(unknown, mapping) == unknown
+    assert remap_face_appearances(stored, {}) == stored
     assert remap_face_appearances(None, mapping) is None

@@ -524,9 +524,7 @@ def _canonical_tree(tree: LoftTree) -> LoftTree:
     names = sorted(tree.body_names, key=lambda body: str(body.base_feature_id))
     tree = tree.model_copy(update={"body_names": names})
     looks = sorted(tree.appearances, key=lambda body: str(body.base_feature_id))
-    faces = sorted(
-        tree.face_appearances, key=lambda face: (face.topo_name or "", face.spot)
-    )
+    faces = sorted(tree.face_appearances, key=lambda face: face.topo_name)
     tree = tree.model_copy(update={"appearances": looks, "face_appearances": faces})
     if tree.materials is None:
         return tree

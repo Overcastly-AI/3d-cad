@@ -32,7 +32,6 @@ BODY: dict[str, Any] = {
     "face_appearances": [
         {
             "topo_name": "00000000-0000-0000-0000-0000000000fc:end",
-            "spot": "0" * 32,
             "finish": "custom",
             "color": "#c0392b",
         }

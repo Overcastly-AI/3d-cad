@@ -8,11 +8,7 @@ A face entry colours a face only when it certainly is the stored one:
 
 1. the face that holds the stored name;
 2. else the faces that held it before (:mod:`geometry.kernel.face_lineage`): the
-   pieces an edit has cut that face into, all of them;
-3. for a piece whose neighbours changed, and its name with them, the piece of
-   the same face that has not moved;
-4. an entry without a name (a copy of the part, whose names were dropped), the
-   one face with the stored spot.
+   pieces an edit has cut that face into, all of them.
 
 Anything else colours nothing and says why: the face is gone, it was joined to
 a larger face, or it is one of several pieces that cannot be told apart.
@@ -37,12 +33,12 @@ from loft_wire.face_appearances import AppearanceFace, FaceAppearance
 from geometry.faults import unexpected_query_failure
 from geometry.features import TreeEvaluation, evaluate_tree, tree_no_body_error
 from geometry.kernel.colours import BodyColours
-from geometry.kernel.face_lineage import face_spot
+from geometry.kernel.face_lineage import spelled_out
 from geometry.kernel.provenance import explore_faces
 
-#: A split piece's name: the face it was cut from, then a digest of what bounds
-#: it (``geometry.kernel.naming``).
-_PIECE = re.compile(r"/[0-9a-f]{32}$")
+#: What tells one of several alike faces apart, at the end of its name: a digest
+#: of what bounds it (``geometry.kernel.naming``), or of its place among them.
+_PIECE = re.compile(r"[/~][0-9a-f]{32}$")
 
 
 @dataclass(frozen=True)
@@ -101,9 +97,7 @@ def _faces(evaluation: TreeEvaluation) -> list[_Face]:
 class _Index:
     """The faces by each name they have or had."""
 
-    def __init__(self, evaluation: TreeEvaluation, faces: Sequence[_Face]) -> None:
-        self._evaluation = evaluation
-        self._spots: dict[str, list[int]] | None = None
+    def __init__(self, faces: Sequence[_Face]) -> None:
         self.names: dict[str, list[int]] = defaultdict(list)
         self.past: dict[str, list[int]] = defaultdict(list)
         self.joined: set[str] = set()
@@ -114,41 +108,19 @@ class _Index:
             for name in face.past:
                 self.past[name].append(index)
 
-    def spots(self) -> dict[str, list[int]]:
-        """The faces by spot, read once and only for an entry that needs it."""
-        if self._spots is None:
-            self._spots = defaultdict(list)
-            for index, spot in enumerate(_spots(self._evaluation)):
-                self._spots[spot].append(index)
-        return self._spots
-
     def find(self, entry: AppearanceFace) -> ResolvedFaceAppearance:
         name = entry.topo_name
-        if name is None:
-            found = self.spots().get(entry.spot, [])
-            if len(found) > 1:
-                return ResolvedFaceAppearance(state="ambiguous")
-        else:
-            found = self.names.get(name) or self.past.get(name) or []
+        found = self.names.get(name) or self.past.get(name)
         if found:
             return ResolvedFaceAppearance(state="shown", faces=list(found))
-        if name is not None and name in self.joined:
+        if name in self.joined:
             return ResolvedFaceAppearance(state="merged")
-        if name is not None and _PIECE.search(name) is not None:
-            pieces = self.past.get(_PIECE.sub("", name), [])
-            # Its neighbours changed, and with them its name. The piece of the
-            # same face that has not moved is still the one.
-            same = [i for i in self.spots().get(entry.spot, []) if i in pieces]
-            if len(same) == 1:
-                return ResolvedFaceAppearance(state="shown", faces=same)
-            if pieces:
+        while (piece := _PIECE.search(name)) is not None:
+            # The face it was a piece of is here, but not certainly the piece.
+            name = name[: piece.start()]
+            if self.past.get(name):
                 return ResolvedFaceAppearance(state="ambiguous")
         return ResolvedFaceAppearance(state="gone")
-
-
-def _spots(evaluation: TreeEvaluation) -> list[str]:
-    assert evaluation.body is not None
-    return [face_spot(face) for face in explore_faces(evaluation.body)]
 
 
 def place(
@@ -167,7 +139,7 @@ def place(
     entries: list[ResolvedFaceAppearance] = []
     own: list[str | None] = [None] * len(faces)
     if face_appearances:
-        index = _Index(evaluation, faces)
+        index = _Index(faces)
         entries = [index.find(entry) for entry in face_appearances]
         order = sorted(range(len(entries)), key=lambda i: -len(entries[i].faces))
         for i in order:
@@ -184,19 +156,23 @@ def place(
     )
 
 
-def _references(evaluation: TreeEvaluation) -> list[AppearanceFace]:
+def _references(evaluation: TreeEvaluation) -> list[AppearanceFace | None]:
     """What to store for each face: its name, else a name from its past that is
-    now its alone."""
+    now its alone. ``None`` for a face nothing tells apart from another."""
     faces = _faces(evaluation)
-    index = _Index(evaluation, faces)
-    out: list[AppearanceFace] = []
-    for face, spot in zip(faces, _spots(evaluation), strict=True):
+    index = _Index(faces)
+    out: list[AppearanceFace | None] = []
+    for face in faces:
         name = None if face.name is None else str(face.name)
         if name is None:
             alone = [past for past in face.past if len(index.past[past]) == 1]
             # The longest is the most particular; the text settles a tie.
             name = max(alone, key=lambda past: (len(past), past), default=None)
-        out.append(AppearanceFace(topo_name=name, spot=spot))
+        out.append(
+            None
+            if name is None
+            else AppearanceFace(topo_name=name, digests=spelled_out(name))
+        )
     return out
 
 

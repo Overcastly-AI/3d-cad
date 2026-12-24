@@ -870,6 +870,7 @@ export function PartPage() {
     meshGlbId,
     body,
     editor,
+    features: tree.data?.features,
     bodyCount: bodies.length,
     preselected: preselectedFaceIndices,
     idle: mode === "off" && editor === null && !measureActive,

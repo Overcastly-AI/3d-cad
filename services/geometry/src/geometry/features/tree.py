@@ -60,7 +60,7 @@ from geometry.kernel import (
 from geometry.kernel.fork import weigh_shapes
 from geometry.kernel.healing import body_is_valid
 from geometry.kernel.lumps import lump_count
-from geometry.kernel.naming import BodyNames
+from geometry.kernel.naming import BodyNames, mark_alike
 from geometry.kernel.provenance import FaceProvenance, FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
@@ -703,8 +703,10 @@ def _dispatch_one(
         # body and names this feature's resolvers are about to see, and writes
         # nothing to the state.
         observer(item, state)
+    names_before = dict(state.topo_names)
     error = _dispatch(item, state)
     if error is None:
+        mark_alike(item.id, state.topo_names, names_before)
         results.append(
             FeatureResult(
                 feature_id=item.id,

@@ -184,6 +184,7 @@ def colour_product(
 #: quoted string can hide a semicolon.
 _STYLE_RE = re.compile(rb"#(\d+) = ([A-Z_]+)\(([^;]*)\);\r?\n")
 _STYLE_ROOT = b"MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION"
+_STYLE_START = re.compile(rb"#\d+ = " + _STYLE_ROOT + rb"\(")
 _REF_RE = re.compile(rb"#(\d+)")
 
 
@@ -194,22 +195,40 @@ def canonical_styles(data: bytes) -> bytes:
     by the addresses of their labels, so one assembly exported twice could list
     them in another order (RESEARCH §9). Here the blocks go in the order of the
     products, each block's items in the order of what they colour, and the
-    numbers follow. A file without colours has no such section.
+    numbers follow. *data* must be of a coloured part: a file without colours is
+    never read (its writer does not call this).
+
+    The section is found by reading it whole, from its first statement to the end
+    of the data, because a product's name may spell any of this. Data in which no
+    such section is found is returned as it is: an export never fails over it.
     """
-    first = re.search(rb"#\d+ = " + _STYLE_ROOT + rb"\(", data)
-    if first is None:
-        return data
-    start = first.start()
-    end = data.index(b"ENDSEC;", start)
+    end = data.rfind(b"ENDSEC;")
+    for first in _STYLE_START.finditer(data, 0, max(end, 0)):
+        held = _statements(data, first.start(), end)
+        if held is not None:
+            return data[: first.start()] + _in_order(held) + data[end:]
+    return data
+
+
+def _statements(
+    data: bytes, start: int, end: int
+) -> dict[int, tuple[bytes, bytes]] | None:
+    """The statements from *start* to *end*, by number, or ``None`` when that is
+    not statements only."""
     held: dict[int, tuple[bytes, bytes]] = {}
     at = start
     while at < end:
-        found = _STYLE_RE.match(data, at)
+        found = _STYLE_RE.match(data, at, end)
         if found is None:
-            raise RuntimeError("STEP export wrote a colour section it cannot order")
+            return None
         body = re.sub(rb"\s*\r?\n\s*", b"", found.group(3))
         held[int(found.group(1))] = (found.group(2), body)
         at = found.end()
+    return held
+
+
+def _in_order(held: dict[int, tuple[bytes, bytes]]) -> bytes:
+    """The colour section *held*, written again in its fixed order."""
 
     def refs(body: bytes) -> list[int]:
         return [int(ref) for ref in _REF_RE.findall(body)]
@@ -250,7 +269,7 @@ def canonical_styles(data: bytes) -> bytes:
         % (order[number], held[number][0], renumbered(held[number][1]))
         for number in order
     ]
-    return data[:start] + b"".join(lines) + data[end:]
+    return b"".join(lines)
 
 
 def separable(shape: BodyShape, colours: BodyColours) -> BodyShape:

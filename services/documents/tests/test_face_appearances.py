@@ -2,6 +2,7 @@
 (APPEARANCE-UNDO, APPEARANCE-RESTORE-UNDO)."""
 
 import asyncio
+import hashlib
 import json
 import sqlite3
 import uuid
@@ -18,8 +19,6 @@ from py_kit.db import async_dsn
 from sqlalchemy.ext.asyncio import create_async_engine
 
 HEADERS = {PRINCIPAL_HEADER: "6f3f6b64-0000-4000-8000-0000000037d7"}
-SPOT = "0123456789abcdef0123456789abcdef"
-OTHER_SPOT = "fedcba9876543210fedcba9876543210"
 
 SKETCH: dict[str, Any] = {
     "type": "sketch",
@@ -91,7 +90,6 @@ class _Part:
     def face(self, color: str = "#c2552e", label: str = "end") -> dict[str, Any]:
         return {
             "topo_name": f"{self.extrude}:{label}",
-            "spot": SPOT,
             "finish": "custom",
             "color": color,
         }
@@ -189,11 +187,7 @@ def test_undoing_a_restore_brings_the_colours_back(client: TestClient) -> None:
     assert part.colours() == (["#2e6db4"], ["#222222"])
 
 
-def test_a_history_from_before_colours_keeps_and_undoes_them(tmp_path: Path) -> None:
-    """Snapshots written before colours were part of the history say nothing
-    about them: an undo past one leaves the colours alone, and the first colour
-    edit on such a part can still be undone."""
-    path = tmp_path / "documents.db"
+def _database(path: Path) -> str:
     url = f"sqlite:///{path}"
 
     async def create() -> None:
@@ -203,19 +197,32 @@ def test_a_history_from_before_colours_keeps_and_undoes_them(tmp_path: Path) -> 
         await engine.dispose()
 
     asyncio.run(create())
-    with TestClient(build_app(DocumentsSettings(postgres_url=url))) as client:
+    return url
+
+
+def _forget_colours(path: Path) -> None:
+    """The history as a release from before colours were part of it wrote it."""
+    with sqlite3.connect(path) as database:
+        rows = database.execute("SELECT rowid, state FROM part_snapshots")
+        for rowid, raw in rows.fetchall():
+            state = json.loads(raw)
+            del state["appearances"], state["face_appearances"]
+            database.execute(
+                "UPDATE part_snapshots SET state = ? WHERE rowid = ?",
+                (json.dumps(state), rowid),
+            )
+
+
+def test_a_history_from_before_colours_keeps_and_undoes_them(tmp_path: Path) -> None:
+    """Snapshots written before colours were part of the history say nothing
+    about them: an undo past one leaves the colours alone, and the first colour
+    edit on such a part can still be undone."""
+    path = tmp_path / "documents.db"
+    settings = DocumentsSettings(postgres_url=_database(path))
+    with TestClient(build_app(settings)) as client:
         part = _Part(client)
         part.send("PATCH", "", {"appearances": [part.body()]})
-
-        with sqlite3.connect(path) as database:
-            rows = database.execute("SELECT rowid, state FROM part_snapshots")
-            for rowid, raw in rows.fetchall():
-                state = json.loads(raw)
-                del state["appearances"], state["face_appearances"]
-                database.execute(
-                    "UPDATE part_snapshots SET state = ? WHERE rowid = ?",
-                    (json.dumps(state), rowid),
-                )
+        _forget_colours(path)
         part.send("PATCH", "", {"face_appearances": [part.face()]})
         part.send("POST", "/undo", {})
         assert part.colours() == (["#2e6db4"], [])
@@ -223,22 +230,58 @@ def test_a_history_from_before_colours_keeps_and_undoes_them(tmp_path: Path) -> 
         assert part.colours() == (["#2e6db4"], [])
 
 
+def test_undoing_a_restore_on_a_part_from_before_colours(tmp_path: Path) -> None:
+    path = tmp_path / "documents.db"
+    settings = DocumentsSettings(postgres_url=_database(path))
+    with TestClient(build_app(settings)) as client:
+        part = _Part(client)
+        saved = client.post(
+            f"/api/v1/parts/{part.id}/versions", json={"name": "Grey"}, headers=HEADERS
+        )
+        part.send("PATCH", "", {"appearances": [part.body()]})
+        _forget_colours(path)
+        part.send("POST", f"/versions/{saved.json()['seq']}/restore", {})
+        assert part.colours() == ([], [])
+        part.send("POST", "/undo", {})
+        assert part.colours() == (["#2e6db4"], [])
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
 def test_copies_and_loft_files_keep_face_colours(client: TestClient) -> None:
-    """The copy's names carry the copy's feature ids. A name that hashes the old
-    ids cannot be rewritten; its entry keeps the face's spot instead."""
+    """The copy's names carry the copy's feature ids, also inside the digests a
+    name holds. A digest nothing is stored for cannot be renamed: the entry keeps
+    its old name, which no face of the copy has."""
     part = _Part(client)
-    pair = json.dumps(
-        sorted([f"{part.sketch}:end", f"{part.extrude}:side:e1"]), separators=(",", ":")
-    )
+
+    def pair(sketch: str, extrude: str) -> str:
+        return json.dumps(
+            sorted([f"{sketch}:end", f"{extrude}:side:e1"]), separators=(",", ":")
+        )
+
+    def around(sketch: str, extrude: str) -> str:
+        return json.dumps(sorted([f"{extrude}:side:e2", f"{sketch}:end"]))
+
+    listed, label = around(part.sketch, part.extrude), pair(part.sketch, part.extrude)
+    lost = part.face("#555555", label=f"end/{'0' * 32}")
     part.send(
         "PATCH",
         "",
         {
             "face_appearances": [
                 part.face("#111111"),
-                part.face("#222222", label=f"fillet:{pair}"),
-                part.face("#333333", label=f"end/{SPOT}"),
-                {**part.face("#444444", label=f"#{SPOT}"), "spot": OTHER_SPOT},
+                part.face("#222222", label=f"fillet:{label}"),
+                {
+                    **part.face("#333333", label=f"end/{_digest(listed)}"),
+                    "digests": {_digest(listed): listed},
+                },
+                {
+                    **part.face("#444444", label=f"#{_digest(label)}"),
+                    "digests": {_digest(label): label},
+                },
+                lost,
             ]
         },
     )
@@ -248,21 +291,24 @@ def test_copies_and_loft_files_keep_face_colours(client: TestClient) -> None:
         sketch, extrude = (feature["id"] for feature in tree["features"])
         assert extrude != part.extrude
         row = client.get(f"/api/v1/parts/{part_id}", headers=HEADERS).json()
-        names = {look["color"]: look for look in row["face_appearances"]}
-        assert names["#111111"]["topo_name"] == f"{extrude}:end"
-        both = json.dumps(
-            sorted([f"{sketch}:end", f"{extrude}:side:e1"]), separators=(",", ":")
-        )
-        assert names["#222222"]["topo_name"] == f"{extrude}:fillet:{both}"
-        for hashed, spot in (("#333333", SPOT), ("#444444", OTHER_SPOT)):
-            assert names[hashed]["topo_name"] is None
-            assert names[hashed]["spot"] == spot
+        looks = {look["color"]: look for look in row["face_appearances"]}
+        names = {color: look["topo_name"] for color, look in looks.items()}
+        both, listed = pair(sketch, extrude), around(sketch, extrude)
+        assert names == {
+            "#111111": f"{extrude}:end",
+            "#222222": f"{extrude}:fillet:{both}",
+            "#333333": f"{extrude}:end/{_digest(listed)}",
+            "#444444": f"{extrude}:#{_digest(both)}",
+            "#555555": lost["topo_name"],
+        }
+        # So that a copy of the copy can be renamed again.
+        assert looks["#333333"]["digests"] == {_digest(listed): listed}
 
     copied = client.post(f"/api/v1/parts/{part.id}/duplicate", headers=HEADERS)
     assert copied.status_code == 201, copied.text
     check(copied.json()["id"])
     loft = client.get(f"/api/v1/parts/{part.id}/loft-tree", headers=HEADERS).json()
-    assert len(loft["face_appearances"]) == 4
+    assert len(loft["face_appearances"]) == 5
     imported = client.post(
         "/api/v1/parts/import-loft",
         json={"document_id": str(uuid.uuid4()), "tree": loft},

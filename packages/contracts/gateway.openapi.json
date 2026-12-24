@@ -456,29 +456,28 @@
       "AppearanceFace": {
         "description": "Which face an appearance is for.",
         "properties": {
-          "spot": {
-            "description": "Digest of the face's shape and place when it was coloured, read only when topo_name is null",
-            "pattern": "^[0-9a-f]{32}$",
-            "title": "Spot",
-            "type": "string"
+          "digests": {
+            "description": "What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over",
+            "maxProperties": 64,
+            "patternProperties": {
+              "^[0-9a-f]{32}$": {
+                "maxLength": 8192,
+                "type": "string"
+              }
+            },
+            "title": "Digests",
+            "type": "object"
           },
           "topo_name": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The face's persistent name, as geometry reports it; null when it has none that can be used",
-            "title": "Topo Name"
+            "description": "The face's persistent name, as geometry reports it",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Topo Name",
+            "type": "string"
           }
         },
         "required": [
-          "spot"
+          "topo_name"
         ],
         "title": "AppearanceFace",
         "type": "object"
@@ -9337,6 +9336,18 @@
             "title": "Color",
             "type": "string"
           },
+          "digests": {
+            "description": "What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over",
+            "maxProperties": 64,
+            "patternProperties": {
+              "^[0-9a-f]{32}$": {
+                "maxLength": 8192,
+                "type": "string"
+              }
+            },
+            "title": "Digests",
+            "type": "object"
+          },
           "finish": {
             "description": "The named finish (how the face is shaded), or 'custom'",
             "enum": [
@@ -9349,29 +9360,16 @@
             "title": "Finish",
             "type": "string"
           },
-          "spot": {
-            "description": "Digest of the face's shape and place when it was coloured, read only when topo_name is null",
-            "pattern": "^[0-9a-f]{32}$",
-            "title": "Spot",
-            "type": "string"
-          },
           "topo_name": {
-            "anyOf": [
-              {
-                "maxLength": 512,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The face's persistent name, as geometry reports it; null when it has none that can be used",
-            "title": "Topo Name"
+            "description": "The face's persistent name, as geometry reports it",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Topo Name",
+            "type": "string"
           }
         },
         "required": [
-          "spot",
+          "topo_name",
           "finish",
           "color"
         ],
@@ -19740,9 +19738,16 @@
             "type": "array"
           },
           "faces": {
-            "description": "Per face, the reference to store for it (only when ``with_faces`` was sent)",
+            "description": "Per face, the reference to store for it, or null when nothing tells it apart from another face, so it cannot hold a colour of its own (only when ``with_faces`` was sent)",
             "items": {
-              "$ref": "#/components/schemas/AppearanceFace"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AppearanceFace"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "title": "Faces",
             "type": "array"
