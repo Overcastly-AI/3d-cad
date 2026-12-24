@@ -192,6 +192,10 @@ class TreeEvaluation:
     #: resolves it here — the SAME plane the sketch/extrude path resolved during this
     #: evaluation, never a re-resolution. Empty for a part with no datum feature.
     datum_planes: dict[uuid.UUID, Plane] = field(default_factory=dict[uuid.UUID, Plane])
+    #: The resolved plane of every ``ok`` sketch, keyed as ``solved_sketches`` is.
+    sketch_planes: dict[uuid.UUID, Plane] = field(
+        default_factory=dict[uuid.UUID, Plane]
+    )
     #: The evaluation's per-face provenance RECORDER (FINDINGS #9), the same object
     #: the evaluator state — and so the rebuild-cache checkpoint — holds. Read it
     #: through :attr:`face_provenance` / :meth:`face_owners`: the fingerprints are
@@ -1253,6 +1257,7 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
             last_good_feature_id=last_good_feature_id,
         ),
         solved_sketches=dict(state.solved_sketches),
+        sketch_planes=dict(state.sketch_planes),
         body=shape,
         glb=glb,
         mesh=mesh,

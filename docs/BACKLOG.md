@@ -227,7 +227,7 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 
 ### Assemblies (ranked by what stops A1, then A2, then A3 in `docs/reference-parts/assemblies.md`)
 
-- [x] **ASM-CYL-FACE-ORIGIN** (A2, RESEARCH §34): an axis came only from a
+- [x] **ASM-CYL-FACE-ORIGIN** (A2, RESEARCH §35): an axis came only from a
       circular edge. Fusion and Onshape snap a joint origin to a cylindrical face's
       axis. _Accept:_ the A2 lead screw's joint is placed by clicking its face
       and the tapped hole's face, and it survives a diameter edit.
@@ -382,6 +382,15 @@ One line each. The founder triages weekly; most are closed without work.
 - DIALOG-KEYS-HOLE-ROW: `feature-dialog-keys.spec.ts:151` misses its 5 s wait for the new Hole row on a loaded box, before and after the blend preview.
 - FILLET-RULES-FACE-PLANAR: a rule side takes planar faces only (the shared face-pick overlay); a cylindrical boss wall must be named through its feature.
 - FILLET-RULES-TANGENT-OFF: "Tangent chain" off cannot stop OCCT's own propagation along G1 edges (kink < 0.1 rad), so the preview shows those chained edges in the hover brass; a truly unchained blend needs a split edge.
+- RIB-DRAFT: Rib and Web have no draft angle (Fusion and SolidWorks offer one); a drafted slab needs a taper that survives mitred corners and curved lines. Draft the rib's faces afterwards. Likely the next step.
+- RIB-WEB-SPLINE: a Web refuses a spline line (`rib_line_unsupported`); its offset sides are not exact. A Rib takes one.
+- RIB-CURVE-PICK: a rib uses every line of its sketch; Fusion lets you pick some of them.
+- RIB-ACTIVE-BODY: a rib joins the active body only, not a chosen one.
+- RIB-PATTERN-REGROW: a patterned rib repeats the trimmed rib as built and does not re-grow to the walls at each copy (Onshape's "reapply").
+- RIB-BOSS-HOLE: a web line drawn to the centre of a boss with a blind screw hole also fills a strip across the hole. Kept literal for now: the preview shows it, and the hole can be placed after the web.
+- RIB-WIDE-SLOT: a web wider than a top-open slot in a divider passes through and fills the next compartment.
+- EXTRUDE-LINE-CONTACT: a rib that would only touch a boss or wall along a line is refused (`rib_line_contact`); Extrude still builds such a joint, an edge with four faces.
+- SHELL-FILLETED-BYTES: an open box with its bottom edges filleted first and shelled after keeps its faces but not its edge order between processes (kernel/shell.py documents it); shell first, then round the inside.
 - FILLET-RULES-PATTERN: faces made by a pattern belong to the pattern, so "ribs x floor" misses patterned rib copies unless the pattern feature is named too.
 - FILLET-RULES-CARD-HEIGHT: at 1280x800 the rule section scrolls inside the card (two feature lists); a compact feature picker would keep the preview count above the fold.
 - TYPED-RECT-OVERCONSTRAINED: a typed closed profile (four sides of 20 at 90°) stores a length on the closing side on top of the closing coincident, so a plain typed rectangle solves but shows the over-constrained warning; skip the closing side's length when the close lands on the start point.
@@ -680,7 +689,7 @@ One line each. The founder triages weekly; most are closed without work.
 - Clicking the hole gauge's floating "D 10" depth cell does not focus it, and the next typed "25" became the Diameter (stored Ø25).
 - An XZ offset of +20 puts the plane at y = -20 (the XZ normal is -Y), so the cross-hole cut missed; the sign is only discoverable after the cut fails.
 - Extrude has no Through All (Symmetric shipped); the shaft's cross hole needs a sized cut.
-- There is no Rib command; ribs were drawn as rectangles on the floor and extruded to height.
+- ~~There is no Rib command; ribs were drawn as rectangles on the floor and extruded to height.~~ Done: Create > Rib, as a rib or a web (RIB-WEB).
 - Reverting a dimension edit in a finished sketch took two part-level Undos; the first changed nothing visible.
 - Double-clicking a failed row whose error card is expanded opened the datum two rows above (the shaft's Extrude3 opened Plane2).
 - The sketch Fillet tool ignored the two-line pick (no corner editor opened) on 3 of 8 lip corners whose legs carry symmetric constraints.
@@ -968,4 +977,7 @@ One line each. The founder triages weekly; most are closed without work.
 - SECTION-RIM-PICK: with a section exactly on a face, that face's rim edges count as removed and cannot be picked until the plane moves (`sectionView.ts:159`).
 - PREVIEW-SECTION-PICK: with a section on, a click on material a fillet preview adds passes through to what is behind it, since picks follow the body before the fillet (`ModelMesh.tsx`).
 - REQUEST-ID-500: an unhandled 500 carries the request id in its body but not in the `X-Request-ID` header (`py_kit/app.py`).
+- RIB-LINE-CONTACT-COUNT: `rib_line_contact` counts edges, so it can refuse a good rib when the body already has a line contact and the rib covers part of it; compare contact length instead (`kernel/rib.py`).
+- RIB-V-TIP: a one-sided V whose tip is on a wall with its thickness inside shows a corner of thickness x cos(apex) past the other leg, and is refused at 90 degrees or wider.
+- RIB-NARROW-BOSS: a web ending on a boss narrower than itself is refused, while one ending short of it runs round it to the wall (`kernel/web_walls.py`).
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).

@@ -11,6 +11,8 @@ BODY_AFFECTING_FEATURE_TYPES = frozenset(
         "sweep",
         "pipe",
         "loft",
+        # `rib` joins thin walls to the active body (never keys one).
+        "rib",
         "fillet",
         "chamfer",
         "shell",

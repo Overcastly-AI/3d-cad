@@ -12,6 +12,7 @@ import { fetchPartOverlay } from "../../api/measure";
 import { useEdgePickStore } from "../../features/edgePickStore";
 import { useBlendPreview } from "./useBlendPreview";
 import { useEdgePreview } from "./useEdgePreview";
+import { useRibPreview } from "./useRibPreview";
 import { useSketchStore } from "../../sketch/store";
 import { useFacePickStore } from "../../features/facePickStore";
 import { preselectedFaces, usePreselectStore } from "../../features/preselect";
@@ -260,6 +261,8 @@ export function usePickOverlays({
     editingFeatureId,
     evaluation.data?.tree_version,
   );
+  // The rib the open Rib editor would build (RIB-WEB).
+  useRibPreview(partId, treeVersion, editingFeatureId);
 
   const edgePicking = useEdgePickStore((s) => s.active && s.picking);
   const edgePurpose = useEdgePickStore((s) => s.purpose);

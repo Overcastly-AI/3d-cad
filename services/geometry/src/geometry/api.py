@@ -96,6 +96,7 @@ from loft_wire.omitted_occurrences import (
 )
 from loft_wire.overlay import OverlayRequest, OverlayResult
 from loft_wire.ref_names import RefNamesReport
+from loft_wire.rib_preview import RibPreviewRequest, RibPreviewResult
 from loft_wire.sketch import (
     Point2D,
     SketchEditRequest,
@@ -169,6 +170,7 @@ from geometry.kernel import (
 from geometry.measure import evaluate_measure
 from geometry.mesh_store import fetch_mesh_glb
 from geometry.overlay import evaluate_overlay
+from geometry.rib_preview import evaluate_rib_preview
 from geometry.schemas import ExportRequest, TessellateRequest, TessellationMetadata
 from geometry.sketch import (
     SketchEditError,
@@ -938,6 +940,22 @@ def edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
     :mod:`loft_wire.edge_preview`.
     """
     return evaluate_edge_preview(request)
+
+
+@router.post(
+    "/rib-preview",
+    tags=["geometry"],
+    dependencies=[ADMISSION_CONTROL],
+)
+def rib_preview(request: RibPreviewRequest) -> RibPreviewResult:
+    """The material a Rib or Web would add, before Create.
+
+    **Stateless**: recomputes ``request.tree`` and builds ``request.params`` on
+    its last-good body with the rib feature's own evaluator. A rib the feature
+    would refuse is a 200 with that typed ``error``. See
+    :mod:`loft_wire.rib_preview`.
+    """
+    return evaluate_rib_preview(request)
 
 
 @router.post(

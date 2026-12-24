@@ -747,6 +747,16 @@ POST_GEOMETRY_PREFETCH_CANCEL: Final = Operation(
     required_query=(),
 )
 
+POST_GEOMETRY_RIB_PREVIEW: Final = Operation(
+    operation_id="rib_preview_api_v1_geometry_rib_preview_post",
+    method="POST",
+    path="/api/v1/geometry/rib-preview",
+    request_model="RibPreviewRequest",
+    response_model="RibPreviewResult",
+    path_params=(),
+    required_query=(),
+)
+
 POST_GEOMETRY_SKETCH_CHAMFER: Final = Operation(
     operation_id="sketch_chamfer_api_v1_geometry_sketch_chamfer_post",
     method="POST",
@@ -1295,6 +1305,7 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "overlay_api_v1_geometry_overlay_post": POST_GEOMETRY_OVERLAY,
         "prefetch_api_v1_geometry_prefetch_post": POST_GEOMETRY_PREFETCH,
         "prefetch_cancel_api_v1_geometry_prefetch_cancel_post": POST_GEOMETRY_PREFETCH_CANCEL,
+        "rib_preview_api_v1_geometry_rib_preview_post": POST_GEOMETRY_RIB_PREVIEW,
         "sketch_chamfer_api_v1_geometry_sketch_chamfer_post": POST_GEOMETRY_SKETCH_CHAMFER,
         "sketch_extend_api_v1_geometry_sketch_extend_post": POST_GEOMETRY_SKETCH_EXTEND,
         "sketch_fillet_api_v1_geometry_sketch_fillet_post": POST_GEOMETRY_SKETCH_FILLET,

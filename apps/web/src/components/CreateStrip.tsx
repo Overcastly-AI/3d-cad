@@ -129,6 +129,9 @@ export interface CreateStripProps {
    */
   canPipe?: boolean;
   onNewPipe?: () => void;
+  /** True when a body and a sketch with an open line exist (RIB-WEB). */
+  canRib?: boolean;
+  onNewRib?: () => void;
   /** Open a 3D sketch: points and lines in model space (SKETCH-3D). */
   onNewSketch3D?: () => void;
   /**
@@ -482,6 +485,8 @@ export function CreateStrip({
   onNewSweep,
   canPipe = false,
   onNewPipe,
+  canRib = false,
+  onNewRib,
   onNewSketch3D,
   canLoft,
   onNewLoft,
@@ -734,6 +739,7 @@ export function CreateStrip({
    * cell would carry.
    */
   const pipeReady = canPipe && treeReady && onNewPipe !== undefined;
+  const ribReady = canRib && treeReady && onNewRib !== undefined;
   const alongPathReady =
     canPipe && treeReady && onNewPlaneAlongPath !== undefined;
   const sketch3DReady = treeReady && onNewSketch3D !== undefined;
@@ -761,6 +767,18 @@ export function CreateStrip({
       requires: "a path sketch",
       disabled: locked || !pipeReady,
       onSelect: () => onNewPipe?.(),
+    },
+    {
+      key: "rib",
+      icon: <VerbGlyph verb="rib" />,
+      label: "Rib",
+      "data-testid": "new-rib",
+      "aria-label":
+        "Rib — thin walls from open sketch lines to the body, as a rib or a web",
+      available: ribReady,
+      requires: "a body and an open sketch",
+      disabled: locked || !ribReady,
+      onSelect: () => onNewRib?.(),
     },
     {
       key: "plane-along-path",

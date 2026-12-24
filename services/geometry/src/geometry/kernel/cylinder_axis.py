@@ -6,7 +6,7 @@ a circular pattern stores it as its axis and resolves it here on every rebuild,
 by the axis LINE alone (docs/RESEARCH.md §30). An assembly reference needs the
 FACE, because a joint origin sits at one of its ends and a stepped shaft has
 several faces on one axis, so :func:`resolve_cylinder_faces` matches it in tiers
-(docs/RESEARCH.md §34).
+(docs/RESEARCH.md §35).
 
 OCP's surface adaptor is untyped to pyright; the directives scope that
 relaxation to this file only, as ``geometry.sheet_metal.resolve`` does.

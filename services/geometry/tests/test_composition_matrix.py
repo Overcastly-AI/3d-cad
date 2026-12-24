@@ -2197,10 +2197,9 @@ NON_BODY_AFFECTING = {"sketch", "sketch_3d", "datum"}
 CATALOGUE_EXEMPT = {
     "boolean": "needs a second operand body — see CUT_ROW_EXEMPT",
     "pipe": "a sweep of a circle (sweep_cut is the row) — see CUT_ROW_EXEMPT",
-    "import": (
-        "needs an on-disk STEP fixture rather than params, so it cannot be a "
-        "plate row; covered by test_imports.py + the two import-step goldens"
-    ),
+    "rib": "needs an open sketch and walls, not a plate; test_rib.py composes it",
+    "import": "needs an on-disk STEP fixture rather than params, so it cannot be a "
+    "plate row; covered by test_imports.py + the two import-step goldens",
     "sheet_metal_base_flange": "starts its OWN sheet body; the sheet suites compose it",
     "sheet_metal_edge_flange": "folds a sheet body — see above",
     "sheet_metal_hem": "folds a sheet body — see above",

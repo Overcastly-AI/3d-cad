@@ -27,6 +27,8 @@ import { PipeEditor } from "../../components/PipeEditor";
 import { Sketch3DEditor } from "../../components/Sketch3DEditor";
 import { solvedSketch3DMap } from "../../features/sketch3d";
 import { pipeCurveOptions } from "../../features/pipe";
+import { ribSketchOptions } from "../../features/rib";
+import { RibEditor } from "../../components/RibEditor";
 import { PluginFeatureEditor } from "../../components/PluginFeatureEditor";
 import type { CustomFeatureWrite, PluginManifest } from "../../api/plugins";
 import { FormulaSessionContext } from "../../components/ValueField";
@@ -92,6 +94,7 @@ export function FeatureEditorSeat({
     | "submitRevolve"
     | "submitSweep"
     | "submitPipe"
+    | "submitRib"
     | "submitSketch3D"
     | "submitLoft"
     | "submitPattern"
@@ -200,6 +203,7 @@ export function FeatureEditorSeat({
     submitRevolve,
     submitSweep,
     submitPipe,
+    submitRib,
     submitSketch3D,
     submitLoft,
     submitPattern,
@@ -360,6 +364,16 @@ export function FeatureEditorSeat({
             initial={editor.initial}
             onSubmit={submitPipe}
             objectsToCut={objectsToCut}
+            onCancel={closeEditor}
+            saving={editorSaving}
+            error={seatError}
+          />
+        ) : editor.kind === "rib" ? (
+          <RibEditor
+            mode={editor.mode}
+            sketches={ribSketchOptions(features, editor.featureId)}
+            initial={editor.initial}
+            onSubmit={submitRib}
             onCancel={closeEditor}
             saving={editorSaving}
             error={seatError}

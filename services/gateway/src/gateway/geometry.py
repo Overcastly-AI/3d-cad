@@ -57,6 +57,7 @@ from loft_wire.omitted_occurrences import (
     assembly_export_responses,
 )
 from loft_wire.overlay import OverlayRequest, OverlayResult
+from loft_wire.rib_preview import RibPreviewRequest, RibPreviewResult
 from loft_wire.sketch import (
     SketchEditRequest,
     SketchEditResult,
@@ -682,6 +683,24 @@ async def edge_preview(
     if upstream.status_code != 200:
         _raise_upstream_error(upstream)
     return EdgePreviewResult.model_validate_json(upstream.content)
+
+
+@router.post("/rib-preview", dependencies=[COMPUTE_RATE_LIMIT])
+async def rib_preview(
+    request: RibPreviewRequest, user: CurrentUser, http_request: Request
+) -> RibPreviewResult:
+    """Proxy a stateless Rib / Web preview to geometry.
+
+    Auth-protected and identity-free upstream, as the overlay proxy is. The
+    shared :class:`RibPreviewRequest` DTO validates here; upstream envelopes
+    (``tree_overlay_failed``, ``rib_preview_failed``) are re-surfaced verbatim.
+    """
+    upstream = await _forward_droppable(
+        http_request, user, "/api/v1/rib-preview", request
+    )
+    if upstream.status_code != 200:
+        _raise_upstream_error(upstream)
+    return RibPreviewResult.model_validate_json(upstream.content)
 
 
 @router.post("/blend-preview", dependencies=[COMPUTE_RATE_LIMIT])

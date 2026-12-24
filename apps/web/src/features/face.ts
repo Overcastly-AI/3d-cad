@@ -44,6 +44,7 @@ export const BODY_AFFECTING_FEATURE_TYPES: ReadonlySet<string> = new Set([
   // make `lastBodyFeatureId` skip a just-drilled hole and mis-anchor the next
   // face/edge pick to the pre-hole body (subshape_unresolved / wrong dependency).
   "hole",
+  "rib",
   "pattern",
   // `mirror` reflects the current body about a plane and boolean-unions the
   // reflection back in (a body-affecting modifier like pattern/boolean), so its
