@@ -60,25 +60,6 @@ function extrude(id: string, name: string): FeatureResponse {
   };
 }
 
-/** A subtractive extrude — the verb that raises `cut_removed_nothing` (CM-3). */
-function extrudeCut(id: string, name: string): FeatureResponse {
-  return {
-    ...sketch(id, name),
-    order_index: 1,
-    feature: {
-      type: "extrude",
-      version: 1,
-      params: {
-        profile: { kind: "feature", feature_id: "f1" },
-        distance_mm: 10,
-        operation: "cut",
-        direction: "normal",
-        merge: true,
-      },
-    },
-  };
-}
-
 function revolve(id: string, name: string): FeatureResponse {
   return {
     ...sketch(id, name),
@@ -251,14 +232,14 @@ describe("FeatureTreePanel rebuild errors", () => {
     expect(row).toHaveTextContent("centerline");
   });
 
-  it("keeps the raw code visible as an honest technical tag", () => {
+  it("keeps the raw code out of the text, on the row's data-error-code", () => {
     renderPanel(
       [sketch("f1", "Sketch 1"), extrude("f2", "Extrude 1")],
       failing("f2", "profile_not_closed"),
     );
-    expect(screen.getByTestId("feature-error-1")).toHaveTextContent(
-      "profile_not_closed",
-    );
+    const row = screen.getByTestId("feature-error-1");
+    expect(row).toHaveAttribute("data-error-code", "profile_not_closed");
+    expect(row).not.toHaveTextContent("profile_not_closed");
   });
 
   it("falls back to the server's own message for an unmapped code", () => {
@@ -285,10 +266,10 @@ describe("FeatureTreePanel rebuild errors", () => {
   it("offers the re-pick repair for a hole whose face reference is lost", () => {
     const { onRepickFace, unmount } = renderPanel(
       [sketch("f1", "Sketch 1"), hole("f3", "Hole 1")],
-      failing("f3", "subshape_unresolved"),
+      failing("f3", "subshape_unresolved", "Pick the face again."),
     );
     expect(screen.getByTestId("feature-error-1")).toHaveTextContent(
-      "Re-pick the face",
+      "Pick the face again.",
     );
     fireEvent.click(screen.getByTestId("feature-repick-face-1"));
     expect(onRepickFace).toHaveBeenCalledTimes(1);
@@ -303,34 +284,6 @@ describe("FeatureTreePanel rebuild errors", () => {
     expect(
       screen.queryByTestId("feature-repick-face-1"),
     ).not.toBeInTheDocument();
-  });
-
-  it("reaches the DOM with per-verb copy for a cut that removed nothing (CM-3)", () => {
-    // The everyday trigger: the same pocket cut twice. The row must say so in
-    // the modeler's terms, not hand back the kernel's own sentence.
-    const { unmount } = renderPanel(
-      [sketch("f1", "Sketch 1"), extrudeCut("f2", "Extrude 2")],
-      failing(
-        "f2",
-        "cut_removed_nothing",
-        "cut tool does not reach the target body",
-      ),
-    );
-    const row = screen.getByTestId("feature-error-1");
-    expect(row).toHaveTextContent("cut_removed_nothing");
-    expect(row).toHaveTextContent("Nothing was removed");
-    expect(row).toHaveTextContent("duplicates one above it");
-    expect(row).not.toHaveTextContent("cut tool does not reach");
-    unmount();
-
-    // The SAME code on a revolve reads the revolve's own geometry.
-    renderPanel(
-      [sketch("f1", "Sketch 1"), revolve("f2", "Revolve 1")],
-      failing("f2", "cut_removed_nothing"),
-    );
-    const revolveRow = screen.getByTestId("feature-error-1");
-    expect(revolveRow).toHaveTextContent("sweeps clear of the body");
-    expect(revolveRow).not.toHaveTextContent("pocket");
   });
 
   it("shows no error row for a healthy tree", () => {
@@ -359,8 +312,9 @@ describe("FeatureTreePanel rebuild errors", () => {
       ),
     );
     const row = screen.getByTestId("feature-error-1");
-    // The code stays visible as the honest technical tag...
-    expect(row).toHaveTextContent("hole_thread_unsupported");
+    // The code is on the row for tests and support, never in its text...
+    expect(row).toHaveAttribute("data-error-code", "hole_thread_unsupported");
+    expect(row).not.toHaveTextContent("hole_thread_unsupported");
     // ...and the copy points at the control that fixes it.
     expect(row).toHaveTextContent("choose a listed size and pitch");
     expect(row).not.toHaveTextContent("ISO 261 combination");
@@ -376,7 +330,7 @@ describe("FeatureTreePanel rebuild errors", () => {
       ),
     );
     const row = screen.getByTestId("feature-error-1");
-    expect(row).toHaveTextContent("hole_thread_mismatch");
+    expect(row).toHaveAttribute("data-error-code", "hole_thread_mismatch");
     expect(row).toHaveTextContent("tap drill");
     expect(row).not.toHaveTextContent("cannot be tapped in a 20mm bore");
   });

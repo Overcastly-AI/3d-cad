@@ -5,27 +5,24 @@ import { describeInputError, INPUT_ERROR_CODES } from "./fieldFormulas";
 type FeatureKind = FeatureResponse["feature"]["type"];
 
 /**
- * Friendly copy for per-feature REBUILD error codes (multi-body §MB-2). The
- * geometry service returns a stable `code` plus a technical `message`; the tree
- * panel keeps the code as an honest technical tag but shows this human copy
- * underneath it, so a modeler reads what went wrong without decoding kernel
- * jargon. Codes without an entry fall back to the server's own message — this
- * is a targeted friendliness pass, not a translation table for every error.
+ * Per-code copy for the rebuild errors where the web can say more than the
+ * server, by naming a control of the editor. Every other code shows the
+ * server's own message, which names the feature, the cause it found and one
+ * thing to try. Do not add an entry for a code that covers several causes
+ * (`invalid_body`, `cut_removed_nothing`, `twist_failed`, `mirror_failed`, `subshape_*`, ...): it would
+ * hide the cause.
  *
  * `boolean_empty` covers two shapes (an intersect of non-overlapping bodies, or
  * a subtract that consumes the whole target); `boolean_disjoint` covers a
- * boolean whose result would be more than one lump (a severing subtract, an
- * intersect that meets in two regions, or a union of bodies that don't touch).
- * As of MB-4c that limit is no longer a dead end: `boolean_disjoint` names the
+ * Combine whose result would be more than one piece, and names the
  * `allow_disjoint` recovery ("Keep as one body") the tree panel then offers as a
- * one-click fix, so the copy guides the modeler to the multi-lump body instead
- * of describing an unsupported operation.
+ * one-click fix (MB-4c).
  */
 const FRIENDLY_FEATURE_ERROR: Record<string, string> = {
   boolean_empty:
     "These bodies don't overlap — or the subtract removes the whole body — so there's no solid left to keep.",
   boolean_disjoint:
-    "This boolean makes separate pieces that don't form one connected solid. Turn on “Keep as one body” to combine them into a single multi-lump body.",
+    "This leaves separate pieces that don't touch. Turn on “Keep as one body” to keep them as a single body.",
   import_no_solid:
     "This STEP file has no solid geometry to import — only surfaces, shells, or wireframe. Provide a file with at least one closed solid.",
   // Hole (slice 1) rebuild errors — readable guidance, not bare codes.
@@ -53,21 +50,8 @@ const FRIENDLY_FEATURE_ERROR: Record<string, string> = {
     "There's no next face to stop at — part of the profile runs out without meeting one. Flip the direction, move the sketch over the body, or use To Face or a distance.",
   extent_face_unreachable:
     "The extrude can't reach that face or plane — it runs alongside the extrusion, or it passes through the profile itself. Pick a face or plane that lies wholly to one side of the sketch.",
-  join_off_body:
-    "Part of this extrude doesn't touch the body, so Join would leave it floating. Move that region onto the body, or untick Merge to make each region its own body.",
   no_prior_body:
     "There's no body to modify yet. Add a feature that creates a body before this one.",
-  subshape_unresolved:
-    "The referenced face can no longer be found — an earlier edit changed the body. Re-pick the face.",
-  subshape_ambiguous:
-    "The referenced face matches more than one face now. Re-pick a distinct face.",
-  // Mirror (§7.6) rebuild errors — readable guidance, not bare codes.
-  no_target_body:
-    "There's no body to mirror yet. Add a feature that creates a body before this one.",
-  reference_unresolved:
-    "The mirror plane can no longer be found — its datum was removed or changed. Choose another plane.",
-  mirror_failed:
-    "The reflection couldn't be joined to the body — the mirrored copy doesn't meet the original across this plane. Choose a plane the body straddles.",
   // Revolve (#5b) rebuild errors — readable guidance for the axis idiom.
   no_axis:
     "The chosen axis isn't a usable line. Pick a construction centerline — or a straight profile edge with length — that lies in this sketch.",
@@ -79,19 +63,6 @@ const FRIENDLY_FEATURE_ERROR: Record<string, string> = {
     "This profile isn't a closed region to build. Close every gap between its edges so the sketch forms one continuous loop.",
   axis_intersects_profile:
     "The axis passes through the profile, so revolving would sweep material through itself. Move the axis to one side — a solid of revolution turns about a centerline the profile clears.",
-  // A cut that reaches no material (composition matrix CM-3). Generic fallback;
-  // each subtractive verb names its own geometry in FEATURE_SPECIFIC_ERROR.
-  cut_removed_nothing:
-    "Nothing was removed — this cut passes clear of the body, or that material is already gone. Move it onto solid material, or delete it if the same cut is already in the tree.",
-  // A twist the kernel refuses (docs/design/twisted-extrude.md §4, §6.1): on
-  // a twisted Sweep, or a stored legacy twisted extrude. One code for every
-  // way the kernel refuses a twist, and since the F4 cost guard (4c49218) the
-  // commonest is "too many turns for this profile to build in reasonable
-  // time". The guard's cost is in turns and edges, not length (§6.1), so the
-  // copy names those two and never sends the user to lengthen anything. Each
-  // feature names its own editor in FEATURE_SPECIFIC_ERROR below.
-  twist_failed:
-    "This twist couldn't be built: too many turns for this profile, or the sweep failed. Reduce the twist, or give the profile fewer edges.",
   // TWIST-TO-SWEEP: a twisted sweep builds exactly only along ONE straight
   // line perpendicular to the profile's sketch plane that starts at the
   // profile (v1; an arc or a bent path is refused rather than approximated).
@@ -119,42 +90,11 @@ const FEATURE_SPECIFIC_ERROR: Partial<
       "The swept profile isn't a closed region. Close every gap between its edges so the section forms one continuous loop.",
     loft: "A loft section isn't a closed region. Close every gap so each section forms one continuous loop.",
   },
-  /**
-   * `cut_removed_nothing` (composition matrix CM-3): the kernel now refuses a
-   * subtractive feature whose tool never touches the body instead of reporting
-   * a silent `ok`. Every subtractive verb reaches it, and each one is missing
-   * the body for its OWN geometric reason — an extrude-cut's profile sits off
-   * the material, a revolve-cut's swept ring clears it, a sweep's path runs
-   * past it — so the advice is keyed per feature type (FINDINGS #13) rather
-   * than one string telling a revolve to move its sketch. The extrude entry
-   * leads with the everyday cause: the SAME pocket cut twice (duplicating a
-   * feature), where the second cut has nothing left to take.
-   */
-  cut_removed_nothing: {
-    extrude:
-      "Nothing was removed — this pocket misses the body, or it was already cut once and there's no material left to take. Move the sketch onto solid material, or delete this cut if it duplicates one above it.",
-    revolve:
-      "Nothing was removed — the revolved volume sweeps clear of the body. Move the profile or its axis so the swept ring passes through solid material.",
-    sweep:
-      "Nothing was removed — the swept volume runs clear of the body. Move the profile or its path so the sweep passes through solid material.",
-    loft: "Nothing was removed — the lofted volume passes clear of the body. Move its sections so the loft runs through solid material.",
-  },
-  /**
-   * `twist_failed`: the same refusal on either feature, and each is told
-   * where its twist lives. An extrude's is a legacy field its editor shows
-   * read-only, so the cure there is to move the twist to a Sweep.
-   */
   no_prior_body: {
     rib: "There's no body for the rib to reach. Model the walls first, then the rib.",
   },
   reference_unresolved: {
     rib: "The rib's sketch is missing or didn't solve. Fix that sketch, or pick another.",
-  },
-  twist_failed: {
-    extrude:
-      "This twist couldn't be built: too many turns for this profile, or the sweep failed. Rebuild it as a Sweep along a straight path with a smaller twist, or give the profile fewer edges.",
-    sweep:
-      "This twist couldn't be built: too many turns for this profile. Open the sweep and reduce the twist, or give the profile fewer edges.",
   },
 };
 
