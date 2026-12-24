@@ -13,6 +13,10 @@ the arm's LINE, as it does for a line drawn all the way:
   alongside or one is too short for it: then it is a tee as well;
 * nothing catches: both run on, and cross.
 
+That is for one end, or two. Where three or more ends come together none is the
+tee or the corner of another, and they meet as drawn: each runs on to the first
+wall or web in its way. So no end ever waits for one that waits in its turn.
+
 This module decides which, in the sketch plane; :mod:`geometry.kernel.rib` builds
 it.
 """
@@ -33,6 +37,11 @@ _ALONGSIDE_DEG = 5.0
 #: Two that run the same way to within this (degrees) make a point, not a corner:
 #: one stops at the other, which carries on.
 _POINTED_DEG = 30.0
+#: How far from straight (degrees) two ends still face each other, and make one
+#: wall with a bend (:mod:`geometry.kernel.web_bends`).
+FACING_DEG = 30.0
+#: Ends this close, in thicknesses, meet in one place.
+NEAR = 2.0
 #: How much more than clear an end is pulled back, in thicknesses.
 _CLEAR = 0.25
 
@@ -45,8 +54,8 @@ class TipMeeting:
     from its end, their lines meet; ``beyond``: where it is past the other web.
     ``back`` / ``stem_back``: how far the arm and the other web are pulled back
     to be clear of one another (0 when they are). ``pointed``: they run nearly
-    the same way. ``catches``: some of the other web's drawn metal lies ahead of
-    the arm's end, in its width."""
+    the same way; ``facing``: nearly toward each other. ``catches``: some of the other
+    web's drawn metal lies ahead of the arm's end, in its width."""
 
     kind: Literal["all", "stop", "corner"]
     ahead: float
@@ -54,6 +63,7 @@ class TipMeeting:
     back: float
     stem_back: float
     pointed: bool
+    facing: bool
     catches: bool
 
 
@@ -98,13 +108,18 @@ def tip_joints(
             _, whole, j = min(found)
             if not whole and clear(i, j, meets[i, j].ahead):
                 first[i] = j
+
+    def near(k: int, at: int) -> bool:
+        apart = float(np.linalg.norm(arms[k].end - arms[at].end))
+        return k != at and apart <= NEAR * (arms[k].left + arms[k].right)
+
     out: dict[int, TipJoint] = {}
     for i, j in first.items():
         if i in out or j in out:
             continue
         there, back = meets[i, j], meets.get((j, i))
-        if back is not None and back.kind == "all":
-            continue
+        if there.facing or (back is not None and back.kind == "all"):
+            continue  # (a bend in one wall: web_bends has joined it, or it is none)
         on, under = owners[j] in lands[i], owners[i] in lands[j]
         if not (lands[i] <= {owners[j]} and lands[j] <= {owners[i]}):
             continue
@@ -128,9 +143,30 @@ def tip_joints(
             continue  # it lands there as drawn, run-on and all
         if stopped and (not mutual or under > on):
             continue  # the other one's to settle
-        if not on or under:
+        if (not on or under) and _fits(arms[i], there.back):
             out[i] = TipJoint(stops=j, back=there.back, beyond=there.beyond)
-    return out
+
+    def alone(i: int, joint: TipJoint) -> bool:
+        """Whether every end close by is part of the joint: the two that close, or
+        the arms that stop at the one web, which runs on."""
+        to = joint.corner if joint.stops is None else joint.stops
+        assert to is not None
+        if joint.stops is not None and (to in out or lands[to] - {owners[i]}):
+            return False
+        arms_of = {k for k, at in out.items() if at.stops == to}
+        part = {i, to} | (arms_of if joint.stops is not None else set[int]())
+        # (The far end of a short web is not another web's.)
+        part |= {
+            k
+            for k in range(len(arms))
+            for own in (i, to)
+            if owners[k] == owners[own] and near(k, own)
+        }
+        return all(k in part for k in range(len(arms)) if near(k, i) or near(k, to))
+
+    # Otherwise three or more ends meet in one place, in a chain or a ring as may
+    # be, and they meet each other as drawn.
+    return {i: joint for i, joint in out.items() if alone(i, joint)}
 
 
 def _fits(arm: FlatCurve, back: float) -> bool:
@@ -152,7 +188,7 @@ def _along(at: Points, way: Points, to: Points, other: Points) -> float:
     return float((to - at) @ across) / float(way @ across)
 
 
-def _catches(arm: FlatCurve, stem: FlatCurve) -> bool:
+def catches(arm: FlatCurve, stem: FlatCurve) -> bool:
     """Whether *arm*, carried on, takes in any of *stem* as drawn (by its last
     straight stretch: near its tip is all that is asked)."""
     tip, way, left = _tip(arm)
@@ -222,5 +258,6 @@ def at_tip(arm: FlatCurve, stem: FlatCurve) -> TipMeeting | None:
         back=clear - near if near < 0 else 0.0,
         stem_back=clear - below if below < 0 else 0.0,
         pointed=float(way @ out) > math.cos(math.radians(_POINTED_DEG)),
-        catches=_catches(arm, stem),
+        facing=float(way @ out) <= -math.cos(math.radians(FACING_DEG)),
+        catches=catches(arm, stem),
     )
