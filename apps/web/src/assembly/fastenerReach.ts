@@ -27,6 +27,9 @@ const FLUSH_MM = 0.01;
 const SAME_MM = 0.05;
 /** Axes within about a degree of each other are parallel. */
 const PARALLEL_COS = 0.9998;
+/** A nut no stack ties to the screw is on it up to this many thread diameters
+ * past the tip; farther along the line it is something else's. */
+const PAST_TIP = 3;
 
 /** How far each short screw ends before its nut's outer face (mm). */
 export interface ShortScrews {
@@ -48,6 +51,8 @@ type PlacedRow = Pick<
 interface Placed {
   /** The component it is, or is a copy of. */
   id: string;
+  /** Which copy it is; empty for the component itself. */
+  copy: string;
   documentId: string;
   size: FastenerSpec["size"];
   /** Nominal thread diameter (mm). */
@@ -72,16 +77,29 @@ function onShank(screw: Placed, nut: Placed) {
   return inner < -SAME_MM ? null : { inner, outer: Math.max(depth, end) };
 }
 
-/** The one screw `nut` is on, or null when that is not clear. */
-function screwOf(nut: Placed, screws: readonly Placed[]) {
+/** A nut on a screw. */
+interface OnScrew {
+  screw: Placed;
+  inner: number;
+  outer: number;
+  /** Their stack says so, not only where they are. */
+  tagged: boolean;
+}
+
+/** The one screw `nut` is on by where it is, or null when that is not clear. */
+function screwByPosition(
+  nut: Placed,
+  screws: readonly Placed[],
+): OnScrew | null {
   const on = screws
     .flatMap((screw) => {
       const span = onShank(screw, nut);
-      return span === null ? [] : [{ screw, ...span }];
+      return span === null ? [] : [{ screw, ...span, tagged: false }];
     })
     .sort((a, b) => a.inner - b.inner);
   const [first, second] = on;
   if (first === undefined || first.screw.size !== nut.size) return null;
+  if (first.inner > first.screw.long + PAST_TIP * nut.thread) return null;
   if (second === undefined) return first;
   if (second.inner - first.inner < SAME_MM) return null;
   if (on.slice(1).some(({ screw, outer }) => screw.long >= outer)) return null;
@@ -91,8 +109,9 @@ function screwOf(nut: Placed, screws: readonly Placed[]) {
 }
 
 /**
- * Every screw that ends before the outer face of a nut on it. Pairs them by
- * position, since a nut may have been put on by itself: same thread, on the
+ * Every screw that ends before the outer face of a nut on it. A nut goes with
+ * the screw of its stack, copy with copy. Without one on its line (it was put
+ * on, or patterned, by itself) it is told by position: same thread, on the
  * shank side of the same axis, and no other screw nearer. When it is not clear
  * which screw a nut is on, nothing is said.
  */
@@ -123,14 +142,23 @@ export function shortScrews(
   const documentOf = new Map(instances.map((i) => [i.id, i.ref_document_id]));
   const screws: Placed[] = [];
   const nuts: Placed[] = [];
+  /** Screws and nuts that are somewhere, but not where they are drawn. */
+  const unknown = new Set<string>();
+  const keyOf = (id: string, copy: string) => `${id}|${copy}`;
   for (const { instance_id, placement, pattern, mirror } of placed) {
-    if (mirror?.opposite_hand) continue;
     const id =
       pattern?.seed_instance_id ?? mirror?.seed_instance_id ?? instance_id;
+    const copy = pattern
+      ? `${pattern.pattern_id}:${pattern.index}`
+      : (mirror?.mirror_id ?? "");
+    if (mirror?.opposite_hand || adrift.has(id)) {
+      unknown.add(keyOf(id, copy));
+      continue;
+    }
     const documentId = documentOf.get(id) ?? "";
     const spec = trees.get(documentId)?.fastener?.spec;
     // A loose one is not in any joint yet, wherever it was put down.
-    if (spec === undefined || !held.has(id) || adrift.has(id)) continue;
+    if (spec === undefined || !held.has(id)) continue;
     const thread = catalog.holes.find(
       (row) => row.size === spec.size,
     )?.nominal_diameter_mm;
@@ -144,6 +172,7 @@ export function shortScrews(
     const { position: p, orientation: q } = placement;
     (isNut ? nuts : screws).push({
       id,
+      copy,
       documentId,
       size: spec.size,
       thread,
@@ -155,13 +184,22 @@ export function shortScrews(
     });
   }
 
-  const onScrew = new Map<Placed, { inner: number; outer: number }[]>();
+  const screwAt = new Map(screws.map((row) => [keyOf(row.id, row.copy), row]));
+  const onScrew = new Map<Placed, OnScrew[]>();
   for (const nut of nuts) {
-    const found = screwOf(nut, screws);
-    if (found === null) continue;
-    // Its stack says it is another screw's.
     const own = screwIn.get(stackOf.get(nut.id) ?? "");
-    if (own !== undefined && own !== found.screw.id) continue;
+    const key = own === undefined ? null : keyOf(own, nut.copy);
+    if (key !== null && unknown.has(key)) continue;
+    const screw = key === null ? undefined : screwAt.get(key);
+    const span =
+      screw === undefined || screw.size !== nut.size
+        ? null
+        : onShank(screw, nut);
+    const found =
+      screw !== undefined && span !== null
+        ? { screw, ...span, tagged: true }
+        : screwByPosition(nut, screws);
+    if (found === null) continue;
     onScrew.set(found.screw, [...(onScrew.get(found.screw) ?? []), found]);
   }
   const byInstance = new Map<string, number>();
@@ -171,7 +209,8 @@ export function shortScrews(
     // down belongs to something else.
     let outer: number | null = null;
     for (const nut of on.sort((a, b) => a.inner - b.inner)) {
-      if (outer !== null && nut.inner > outer + thread / 2) break;
+      const apart = outer !== null && nut.inner > outer + thread / 2;
+      if (apart && !nut.tagged) continue;
       outer = Math.max(outer ?? 0, nut.outer);
     }
     const missing = (outer ?? 0) - long;

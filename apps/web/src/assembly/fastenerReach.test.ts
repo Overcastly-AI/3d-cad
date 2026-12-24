@@ -69,8 +69,11 @@ interface Item {
   size?: "m6" | "m8";
   stack?: string;
   loose?: boolean;
+  /** The row is the first pattern copy of this component. */
+  copyOf?: string;
 }
-function line(items: Item[]) {
+function line(rows: Item[]) {
+  const items = rows.filter((row) => row.copyOf === undefined);
   const found = shortScrews(
     items.flatMap(({ id, long, stack, loose }) =>
       loose
@@ -95,8 +98,11 @@ function line(items: Item[]) {
           ],
     ),
     items.map(({ id }) => instance(id, id)),
-    items.map(({ id, z, x = 0, long, turn }) => ({
-      instance_id: id,
+    rows.map(({ id, z, x = 0, long, turn, copyOf }) => ({
+      instance_id: copyOf === undefined ? id : `${id}-copy`,
+      ...(copyOf === undefined
+        ? {}
+        : { pattern: { pattern_id: "p", seed_instance_id: copyOf, index: 1 } }),
       placement: {
         position: { x, y: 0, z },
         orientation: turn ?? (long === undefined ? DOWN : UP),
@@ -179,7 +185,51 @@ describe("which screw a nut is on", () => {
         { id: "far", z: 40, long: 20, stack: "2" },
         { id: "nut", z: -25, stack: "2" },
       ]),
-    ).toEqual({});
+      // Its own screw is on the same line, 65 above it.
+    ).toEqual({ far: 50.2 });
+  });
+
+  it("goes by the stack where another joint's head is nearer the nut", () => {
+    // Back to back: A's nut ends 35.2 down, 5.2 past its tip.
+    const joints = [
+      { id: "a", z: 0, long: 30, stack: "1" },
+      { id: "a-nut", z: -30, stack: "1" },
+      { id: "b", z: -60, long: 16, turn: DOWN, stack: "2" },
+      { id: "b-nut", z: -50, turn: UP, stack: "2" },
+    ];
+    expect(line(joints)).toEqual({ a: 5.2 });
+    // Both copied down the same line: copy goes with copy.
+    expect(
+      line([
+        ...joints,
+        ...joints.map((row) => ({ ...row, z: row.z - 100, copyOf: row.id })),
+      ]),
+    ).toEqual({ a: 5.2 });
+  });
+
+  it("measures a nut patterned alone against the screw it lands on", () => {
+    const stack = [
+      { ...screw, long: 30, stack: "1" },
+      { id: "nut", z: -20, stack: "1" },
+    ];
+    const other = { id: "short", z: 0, x: 50, long: 20 };
+    const copy = { id: "nut", z: -20, x: 50, stack: "1", copyOf: "nut" };
+    expect(line([...stack, other, copy])).toEqual({ short: 5.2 });
+  });
+
+  it("leaves a nut far past the tip to whatever it is on", () => {
+    // In a tapped hole, and a nut 100 farther on.
+    expect(line([screw, { id: "nut", z: -100 }])).toEqual({});
+    // Three diameters past the tip is the limit without a stack...
+    expect(line([screw, { id: "nut", z: -38 }])).toEqual({ screw: 23.2 });
+    expect(line([screw, { id: "nut", z: -38.1 }])).toEqual({});
+    // ...and there is none with one.
+    expect(
+      line([
+        { ...screw, stack: "1" },
+        { id: "nut", z: -100, stack: "1" },
+      ]),
+    ).toEqual({ screw: 85.2 });
   });
 
   it("measures to the outer of two nuts, but not to one farther down", () => {
