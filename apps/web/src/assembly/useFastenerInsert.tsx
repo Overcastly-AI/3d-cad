@@ -22,7 +22,6 @@ import {
   evaluateAssembly,
   type EvaluateAssemblyRequest,
   type InstanceResponse,
-  type Placement,
 } from "../api/assemblies";
 import {
   fetchFastenerCatalog,
@@ -34,11 +33,10 @@ import { fetchBodyMesh } from "../api/mesh";
 import type { FeatureTreeResponse } from "../api/parts";
 import { FastenerPanel } from "../components/FastenerPanel";
 import { useGlobalKeys } from "../lib/modalGate";
+import { useSettled } from "../lib/useSettled";
 import type { SceneInstance } from "../viewport/AssemblyScene";
-import {
-  type InstanceGeometry,
-  useInstanceGeometries,
-} from "../viewport/useInstanceGeometries";
+import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
+import { useInstanceGeometries } from "../viewport/useInstanceGeometries";
 import {
   fastenerPreviewRequest,
   holeOrigin,
@@ -64,12 +62,6 @@ const CLASH_MM3 = 0.01;
 
 const NO_MESHES = new Map<string, ArrayBuffer>();
 
-export interface PreviewedFastener {
-  id: string;
-  placement: Placement;
-  geometry: InstanceGeometry;
-}
-
 export interface UseFastenerInsertInput {
   assemblyId: string;
   docVersion: number;
@@ -93,20 +85,10 @@ export interface FastenerInsertApi {
   writing: boolean;
   band: { active: boolean; blocker: string | null; onToggle: () => void };
   hud: ReactNode;
-  previewed: readonly PreviewedFastener[];
+  previewed: readonly PreviewedPart[];
 }
 
-const NO_FASTENERS: readonly PreviewedFastener[] = [];
-
-/** A value once it has stopped changing. */
-function useSettled<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
+const NO_FASTENERS: readonly PreviewedPart[] = [];
 
 export function useFastenerInsert(
   input: UseFastenerInsertInput,
@@ -236,7 +218,7 @@ export function useFastenerInsert(
     placeholderData: keepPreviousData,
   });
   const { byMeshId } = useInstanceGeometries(meshQuery.data ?? NO_MESHES);
-  const previewed = useMemo<readonly PreviewedFastener[]>(() => {
+  const previewed = useMemo<readonly PreviewedPart[]>(() => {
     if (!open || solved === undefined || meshId === null) return NO_FASTENERS;
     const geometry = byMeshId.get(meshId);
     if (geometry === undefined) return NO_FASTENERS;

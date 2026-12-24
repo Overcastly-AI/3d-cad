@@ -958,8 +958,8 @@
       "materials": null,
       "placement": {
         "position": {
-          "x": 0.0,
-          "y": 100.0,
+          "x": 3.0,
+          "y": 102.5,
           "z": 20.0
         },
         "orientation": {
@@ -1087,8 +1087,8 @@
       "materials": null,
       "placement": {
         "position": {
-          "x": 0.0,
-          "y": 100.0,
+          "x": 3.0,
+          "y": 102.5,
           "z": 40.0
         },
         "orientation": {
@@ -1109,7 +1109,9 @@
       "order_index": 0,
       "pattern": {
         "type": "hole",
-        "seed_instance_ids": ["00000000-0000-0000-0000-0000000000e2"],
+        "seed_instance_ids": [
+          "00000000-0000-0000-0000-0000000000e2"
+        ],
         "seed_hole": {
           "instance_id": "00000000-0000-0000-0000-0000000000e1",
           "signature": {
@@ -1144,7 +1146,9 @@
       "order_index": 1,
       "pattern": {
         "type": "hole",
-        "seed_instance_ids": ["00000000-0000-0000-0000-0000000000e4"],
+        "seed_instance_ids": [
+          "00000000-0000-0000-0000-0000000000e4"
+        ],
         "seed_hole": {
           "instance_id": "00000000-0000-0000-0000-0000000000e3",
           "signature": {
@@ -1179,7 +1183,9 @@
       "order_index": 2,
       "pattern": {
         "type": "hole",
-        "seed_instance_ids": ["00000000-0000-0000-0000-0000000000e5"],
+        "seed_instance_ids": [
+          "00000000-0000-0000-0000-0000000000e5"
+        ],
         "seed_hole": {
           "instance_id": "00000000-0000-0000-0000-0000000000e3",
           "signature": {

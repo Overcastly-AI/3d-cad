@@ -7,9 +7,10 @@
  * or an edge picked in the viewport: a straight edge runs along it, a circle
  * turns about its centre), a count and a spacing or total angle, each typed as
  * an expression (`360 deg / 8` reads as 45°). ON HOLES (pattern-driven) takes
- * the hole the seed sits in and, optionally, further instances of the same
- * part: one copy goes to every hole of that size on that face, and the count
- * follows the part. The components to repeat are ticked in a list; the
+ * any hole of the set the seed sits in and, optionally, further instances of
+ * the same part: one copy goes to every hole of that size on that face, and
+ * the count follows the part. Which hole the seed already fills is read from
+ * the geometry, so any of them may be clicked. The components to repeat are ticked in a list; the
  * selected component is ticked when the dialog opens.
  *
  * Keyboard: Enter commits, Escape cancels (a pick in progress first).
@@ -43,6 +44,11 @@ export interface PatternPanelProps {
   onPick: (target: PatternPickTarget | null) => void;
   submitting: boolean;
   error: string | null;
+  /** The preview's solve will not place this pattern (`error` says why). */
+  refused: boolean;
+  previewing: boolean;
+  /** Copies drawn in the preview. */
+  previewCount: number;
   onSubmit: () => void;
   onCancel: () => void;
 }
@@ -165,6 +171,9 @@ export function PatternPanel({
   onPick,
   submitting,
   error,
+  refused,
+  previewing,
+  previewCount,
   onSubmit,
   onCancel,
 }: PatternPanelProps) {
@@ -178,13 +187,15 @@ export function PatternPanel({
       ? []
       : samePartInstances(instances, form.hole.instanceId);
 
+  const canCommit = problem === null && !refused && !submitting;
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       if (picking !== null) onPick(null);
       else onCancel();
-    } else if (event.key === "Enter" && problem === null && !submitting) {
+    } else if (event.key === "Enter" && canCommit) {
       event.preventDefault();
       onSubmit();
     }
@@ -213,7 +224,17 @@ export function PatternPanel({
             >
               {error ?? problem}
             </p>
-          ) : null}
+          ) : (
+            <p
+              data-testid="pattern-preview"
+              data-preview-count={previewing ? "" : previewCount}
+              className="border-b border-hairline px-3 py-2 font-body text-xs text-gauge"
+            >
+              {previewing
+                ? "Placing the copies…"
+                : `${previewCount} ${previewCount === 1 ? "copy" : "copies"}`}
+            </p>
+          )}
           <div className="grid grid-cols-2 divide-x divide-hairline">
             <PanelActionCell
               label="Cancel"
@@ -227,8 +248,8 @@ export function PatternPanel({
               caption="Enter"
               data-testid="pattern-ok"
               aria-busy={submitting}
-              disabled={problem !== null || submitting}
-              disabledReason={problem ?? undefined}
+              disabled={!canCommit}
+              disabledReason={problem ?? (refused ? error : null) ?? undefined}
               onClick={onSubmit}
             />
           </div>
@@ -292,7 +313,7 @@ export function PatternPanel({
                 data-testid="pattern-hole"
               >
                 {form.hole === null
-                  ? "The hole the seed sits in"
+                  ? "Any one of the holes"
                   : `Hole on ${nameOf(form.hole.instanceId)}`}
               </span>
               <PickButton
@@ -326,7 +347,7 @@ export function PatternPanel({
               </div>
             ) : null}
             <p className="mt-1 font-body text-2xs text-gauge">
-              One copy at every hole of this size on this face; the count
+              One copy at every other hole of this size on this face; the count
               follows the part.
             </p>
           </Section>

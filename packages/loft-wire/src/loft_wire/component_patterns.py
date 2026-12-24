@@ -40,7 +40,9 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from loft_wire.expr import MAX_EXPRESSION_LENGTH
+from loft_wire.feature_envelope import drop_schema_default
 from loft_wire.signatures import EdgeSignature
+from loft_wire.twist import is_none
 
 #: Most copies one pattern may place, the seed included. The same number as the
 #: per-request instance bound: a pattern can never on its own place more parts
@@ -216,15 +218,22 @@ class HoleComponentPattern(BaseModel):
 
     The holes are every circular edge of the driving part with the seed hole's
     radius whose centre lies on the seed hole's plane, with a parallel axis:
-    the rims of one hole feature on one face. The seed sits at ``seed_hole``;
-    a copy goes to each of the other holes, and to every such hole on each
-    instance in ``also_on`` (further instances of the SAME part, such as the
-    second rail). The count is whatever the part has when it is evaluated.
+    the rims of one hole feature on one face. The seed sits in one of them; a
+    copy goes to each of the others, and to every such hole on each instance in
+    ``also_on`` (further instances of the SAME part, such as the second rail).
+    The count is whatever the part has when it is evaluated.
+
+    ``seed_hole`` names the set of holes. WHICH of them the seed fills is read
+    from the solved geometry, so any hole of the set may be given; the gateway
+    stores the seed's own (:func:`with_seed_hole`). A seed that sits in none is
+    ``pattern_seed_not_in_hole`` and the pattern places nothing.
     """
 
     type: Literal["hole"] = "hole"
     seed_instance_ids: _Seeds
-    seed_hole: HoleRef = Field(description="The hole the seed sits at")
+    seed_hole: HoleRef = Field(
+        description="A hole of the set: the seed's own, or any other like it"
+    )
     also_on: list[uuid.UUID] = Field(
         default_factory=list["uuid.UUID"],
         max_length=MAX_PATTERN_DRIVERS,
@@ -253,6 +262,19 @@ ComponentPattern = Annotated[
 ComponentPatternParams = (
     LinearComponentPattern | CircularComponentPattern | HoleComponentPattern
 )
+
+
+def with_seed_hole(
+    pattern: HoleComponentPattern, seed_hole: HoleRef
+) -> HoleComponentPattern:
+    """*pattern* naming the seed's own hole, over the same driving instances."""
+    drivers = [pattern.seed_hole.instance_id, *pattern.also_on]
+    return pattern.model_copy(
+        update={
+            "seed_hole": seed_hole,
+            "also_on": [d for d in drivers if d != seed_hole.instance_id],
+        }
+    )
 
 
 def pattern_reference_ids(pattern: ComponentPatternParams) -> tuple[uuid.UUID, ...]:
@@ -357,6 +379,14 @@ class PatternCount(BaseModel):
         default=None, description="Why the pattern did not resolve, if it did not"
     )
     error_message: str | None = Field(default=None, description="The same, in words")
+    seed_hole: HoleRef | None = Field(
+        default=None,
+        exclude_if=is_none,
+        json_schema_extra=drop_schema_default,
+        description="A hole pattern only: the hole the seed sits in, when that is "
+        "not the stored `seed_hole`. The copies are placed from this one. Omitted "
+        "when the stored hole is the seed's own.",
+    )
 
 
 class PatternCountsResult(BaseModel):

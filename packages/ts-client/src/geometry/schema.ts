@@ -5656,10 +5656,15 @@ export interface components {
          *
          *     The holes are every circular edge of the driving part with the seed hole's
          *     radius whose centre lies on the seed hole's plane, with a parallel axis:
-         *     the rims of one hole feature on one face. The seed sits at ``seed_hole``;
-         *     a copy goes to each of the other holes, and to every such hole on each
-         *     instance in ``also_on`` (further instances of the SAME part, such as the
-         *     second rail). The count is whatever the part has when it is evaluated.
+         *     the rims of one hole feature on one face. The seed sits in one of them; a
+         *     copy goes to each of the others, and to every such hole on each instance in
+         *     ``also_on`` (further instances of the SAME part, such as the second rail).
+         *     The count is whatever the part has when it is evaluated.
+         *
+         *     ``seed_hole`` names the set of holes. WHICH of them the seed fills is read
+         *     from the solved geometry, so any hole of the set may be given; the gateway
+         *     stores the seed's own (:func:`with_seed_hole`). A seed that sits in none is
+         *     ``pattern_seed_not_in_hole`` and the pattern places nothing.
          */
         HoleComponentPattern: {
             /**
@@ -5667,7 +5672,7 @@ export interface components {
              * @description Further instances (or nested occurrences) of the driving part whose matching holes also get a copy
              */
             also_on?: string[];
-            /** @description The hole the seed sits at */
+            /** @description A hole of the set: the seed's own, or any other like it */
             seed_hole: components["schemas"]["HoleRef"];
             /**
              * Seed Instance Ids
@@ -7776,6 +7781,8 @@ export interface components {
              * Format: uuid
              */
             pattern_id: string;
+            /** @description A hole pattern only: the hole the seed sits in, when that is not the stored `seed_hole`. The copies are placed from this one. Omitted when the stored hole is the seed's own. */
+            seed_hole?: components["schemas"]["HoleRef"] | null;
         };
         /**
          * PatternCountsResult

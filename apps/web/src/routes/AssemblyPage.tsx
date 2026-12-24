@@ -74,7 +74,11 @@ import {
 } from "../assembly/partFailures";
 import { usePickOverlays } from "../assembly/pickOverlays";
 import { placementToScene } from "../assembly/placement";
-import { buildSceneInstances, componentPose } from "../assembly/sceneInstances";
+import {
+  buildSceneInstances,
+  componentPose,
+  withoutPattern,
+} from "../assembly/sceneInstances";
 import { componentClashIds, componentName } from "../assembly/subAssemblies";
 import { useNestedSolve, useSubAssemblies } from "../assembly/useSubAssemblies";
 import {
@@ -83,7 +87,7 @@ import {
 } from "../assembly/useJointDialog";
 import * as jointDrive from "../assembly/useJointDrive";
 import { useJointHandles } from "../assembly/useJointHandles";
-import { FastenerPreviewLayer } from "../viewport/FastenerPreviewLayer";
+import { PlacementPreviewLayer } from "../viewport/PlacementPreviewLayer";
 import { JointDragLayer } from "../viewport/JointDragLayer";
 import {
   useMoveSession,
@@ -725,7 +729,15 @@ export function AssemblyPage() {
   const patterns = usePatterns({
     ...copyTools,
     patterns: graph?.patterns ?? [],
+    evaluateRequest,
+    worldKey: `${docVersion}|${partStamp}|${subs.stamp}`,
+    byMeshId,
   });
+  const { replacedPatternId } = patterns;
+  const drawnInstances = useMemo(
+    () => withoutPattern(sceneInstances, replacedPatternId),
+    [sceneInstances, replacedPatternId],
+  );
   const mirrors = useMirrors({ ...copyTools, mirrors: graph?.mirrors ?? [] });
   // Insert fastener (FASTENER-LIBRARY): the dialog, its preview, its write.
   const cancelMove = move.cancel;
@@ -1375,7 +1387,7 @@ export function AssemblyPage() {
             }
           >
             <AssemblyScene
-              instances={sceneInstances}
+              instances={drawnInstances}
               reducedMotion={reducedMotion}
               selectedInstanceId={selectedInstanceId}
               onSelectInstance={selectInstance}
@@ -1383,10 +1395,15 @@ export function AssemblyPage() {
               clashingInstanceIds={clashIds.measured}
               unverifiedInstanceIds={clashIds.unverifiedOnly}
               onPoseDrawn={onPoseDrawn}
-              bodiesPickable={movingId === null && !fastening}
+              bodiesPickable={
+                movingId === null && !fastening && !patternPicking
+              }
+              seeThrough={patterns.seeThrough}
               onBodyPress={handles.onBodyPress}
             />
-            <FastenerPreviewLayer fasteners={fasteners.previewed} />
+            <PlacementPreviewLayer
+              parts={fasteners.open ? fasteners.previewed : patterns.previewed}
+            />
             <JointDragLayer
               target={driveTarget}
               showHandle={drive.armed !== null}

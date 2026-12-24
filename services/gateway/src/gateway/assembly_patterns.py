@@ -12,7 +12,9 @@ assembly's extents:
   ``driven_count``, which documents counts against the instance bound for the
   assembly and every assembly containing it. A count past the bound is the
   typed ``assembly_too_large``; a pattern geometry cannot place is refused
-  with geometry's own code;
+  with geometry's own code. The hole the user clicked is replaced by the one
+  the seed sits in, which geometry finds (ASM-HOLE-PATTERN-SEED), so removing
+  the clicked hole later does not break the pattern;
 - reading a BOM (the assembly's, or a drawing's parts list), when documents
   reports hole-driven patterns it could not count, the gateway resolves them
   the same way and reads the BOM again with the counts, so the BOM follows a
@@ -37,6 +39,7 @@ from loft_wire.component_patterns import (
     PatternCreate,
     PatternMutationResponse,
     PatternUpdate,
+    with_seed_hole,
 )
 from py_kit import ValidationApiError
 
@@ -102,10 +105,11 @@ async def _driven_count(
     assembly_id: uuid.UUID,
     pattern: ComponentPatternParams,
     pattern_id: uuid.UUID | None,
-) -> dict[str, str] | None:
-    """The ``driven_count`` query for a hole-driven pattern write, or 422."""
+) -> tuple[ComponentPatternParams, dict[str, str] | None]:
+    """The pattern to store and its ``driven_count`` query (a hole-driven
+    pattern's), or 422."""
     if not isinstance(pattern, HoleComponentPattern):
-        return None
+        return pattern, None
     request = await _evaluation_request(http_request, user, assembly_id)
     candidate_id = pattern_id or uuid.uuid4()
     others = [p for p in request.patterns if p.pattern_id != candidate_id]
@@ -132,7 +136,9 @@ async def _driven_count(
             state.error_message or "The pattern's holes could not be found.",
             code=state.error_code or "pattern_unresolved",
         )
-    return {"driven_count": str(state.count)}
+    if state.seed_hole is not None:
+        pattern = with_seed_hole(pattern, state.seed_hole)
+    return pattern, {"driven_count": str(state.count)}
 
 
 @router.post("/{assembly_id}/patterns", status_code=status.HTTP_201_CREATED)
@@ -144,7 +150,10 @@ async def create_pattern(
 ) -> PatternMutationResponse:
     """Add a component pattern (201). A hole-driven pattern is counted by
     geometry first; documents' refusals re-surface verbatim."""
-    params = await _driven_count(http_request, user, assembly_id, request.pattern, None)
+    pattern, params = await _driven_count(
+        http_request, user, assembly_id, request.pattern, None
+    )
+    request = request.model_copy(update={"pattern": pattern})
     upstream = await forward_documents(
         http_request,
         user,
@@ -167,9 +176,10 @@ async def update_pattern(
     http_request: Request,
 ) -> PatternMutationResponse:
     """Replace a pattern's definition (same id, same place)."""
-    params = await _driven_count(
+    pattern, params = await _driven_count(
         http_request, user, assembly_id, request.pattern, pattern_id
     )
+    request = request.model_copy(update={"pattern": pattern})
     upstream = await forward_documents(
         http_request,
         user,

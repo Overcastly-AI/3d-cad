@@ -6899,7 +6899,7 @@
         "type": "object"
       },
       "HoleComponentPattern": {
-        "description": "Pattern-driven: one copy at every hole like ``seed_hole`` (Replicate).\n\nThe holes are every circular edge of the driving part with the seed hole's\nradius whose centre lies on the seed hole's plane, with a parallel axis:\nthe rims of one hole feature on one face. The seed sits at ``seed_hole``;\na copy goes to each of the other holes, and to every such hole on each\ninstance in ``also_on`` (further instances of the SAME part, such as the\nsecond rail). The count is whatever the part has when it is evaluated.",
+        "description": "Pattern-driven: one copy at every hole like ``seed_hole`` (Replicate).\n\nThe holes are every circular edge of the driving part with the seed hole's\nradius whose centre lies on the seed hole's plane, with a parallel axis:\nthe rims of one hole feature on one face. The seed sits in one of them; a\ncopy goes to each of the others, and to every such hole on each instance in\n``also_on`` (further instances of the SAME part, such as the second rail).\nThe count is whatever the part has when it is evaluated.\n\n``seed_hole`` names the set of holes. WHICH of them the seed fills is read\nfrom the solved geometry, so any hole of the set may be given; the gateway\nstores the seed's own (:func:`with_seed_hole`). A seed that sits in none is\n``pattern_seed_not_in_hole`` and the pattern places nothing.",
         "properties": {
           "also_on": {
             "description": "Further instances (or nested occurrences) of the driving part whose matching holes also get a copy",
@@ -6913,7 +6913,7 @@
           },
           "seed_hole": {
             "$ref": "#/components/schemas/HoleRef",
-            "description": "The hole the seed sits at"
+            "description": "A hole of the set: the seed's own, or any other like it"
           },
           "seed_instance_ids": {
             "description": "The instances to repeat (instances of this assembly: parts or rigid sub-assemblies), in order",

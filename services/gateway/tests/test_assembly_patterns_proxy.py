@@ -9,6 +9,7 @@ patterns never touch geometry.
 """
 
 import asyncio
+import copy
 import json
 import uuid
 from collections.abc import Callable
@@ -29,8 +30,11 @@ from loft_wire.assemblies import (
 )
 from loft_wire.component_patterns import (
     EvaluatedPattern,
+    HoleComponentPattern,
+    HoleRef,
     PatternCount,
     PatternCountsResult,
+    PatternCreate,
     PatternMutationResponse,
     PatternResponse,
 )
@@ -159,7 +163,10 @@ def _documents(seen: list[httpx.Request]) -> Handler:
 
 
 def _geometry(
-    seen: list[httpx.Request], count: int | None, code: str | None = None
+    seen: list[httpx.Request],
+    count: int | None,
+    code: str | None = None,
+    seed_hole: HoleRef | None = None,
 ) -> Handler:
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
@@ -172,6 +179,7 @@ def _geometry(
                     count=count,
                     error_code=code,
                     error_message=None if code is None else "nope",
+                    seed_hole=seed_hole,
                 )
                 for p in probe.patterns
             ]
@@ -236,6 +244,38 @@ def test_a_hole_pattern_write_carries_geometry_count(db_url: str) -> None:
     write = docs[-1]
     assert write.method == "POST"
     assert write.url.params["driven_count"] == "14"
+
+
+def test_the_seeds_own_hole_is_stored_not_the_clicked_one(db_url: str) -> None:
+    """ASM-HOLE-PATTERN-SEED: geometry found the seed in another hole, on the
+    other driving instance; that is what documents stores, over the same two
+    drivers."""
+    docs: list[httpx.Request] = []
+    clicked = _hole_pattern()
+    other = uuid.UUID(int=0x77)
+    clicked["also_on"] = [str(other)]
+    own = copy.deepcopy(clicked["seed_hole"])
+    own["instance_id"] = str(other)
+    for point in ("end_a", "end_b", "midpoint"):
+        own["signature"][point]["x"] += 40.0
+    with _client(
+        db_url,
+        _documents(docs),
+        _geometry([], 4, seed_hole=HoleRef.model_validate(own)),
+    ) as client:
+        response = client.post(
+            f"/api/v1/assemblies/{ASSEMBLY}/patterns",
+            json={"expected_version": 3, "pattern": clicked},
+            headers=_bearer(client),
+        )
+    assert response.status_code == 201, response.text
+    stored = PatternCreate.model_validate_json(docs[-1].content)
+    assert stored.expected_version == 3
+    assert isinstance(stored.pattern, HoleComponentPattern)
+    assert stored.pattern.seed_hole == HoleRef.model_validate(own)
+    assert [str(i) for i in stored.pattern.also_on] == [
+        clicked["seed_hole"]["instance_id"]
+    ]
 
 
 def test_a_linear_pattern_write_skips_geometry(db_url: str) -> None:

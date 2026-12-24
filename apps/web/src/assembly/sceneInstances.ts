@@ -120,6 +120,7 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
       geometry: geometryOf(row),
       visibility: visibilityModeOf(input.visibility, seed.id),
       groupId: seed.id,
+      ...(row.pattern ? { patternId: row.pattern.pattern_id } : {}),
       patternCopy: true,
       tint:
         seed.ref_document_kind === "part"
@@ -128,6 +129,17 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
     });
   }
   return out;
+}
+
+/** The scene without `patternId`'s stored copies: a live preview of that
+ * pattern stands in for them. */
+export function withoutPattern(
+  scene: readonly SceneInstance[],
+  patternId: string | null,
+): readonly SceneInstance[] {
+  return patternId === null
+    ? scene
+    : scene.filter((instance) => instance.patternId !== patternId);
 }
 
 /** A component's current pose: held by Move / a drive, else solved, else seed. */

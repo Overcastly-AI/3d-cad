@@ -32,11 +32,11 @@ import {
   newMirrorForm,
 } from "./mirrors";
 import { usePatternPickStore } from "./patternStore";
-import type { UsePatternsInput } from "./usePatterns";
+import type { CopyToolInput } from "./usePatterns";
 
-export type UseMirrorsInput = Omit<UsePatternsInput, "patterns"> & {
+export interface UseMirrorsInput extends CopyToolInput {
   mirrors: readonly MirrorResponse[];
-};
+}
 
 interface DialogState {
   mirrorId: string | null;

@@ -103,7 +103,12 @@ from geometry.assembly.mirrors import (
     opposite_hand_properties,
     source_part_key,
 )
-from geometry.assembly.patterns import PatternTarget, SeedPart, expand_pattern
+from geometry.assembly.patterns import (
+    PatternSeeds,
+    PatternTarget,
+    SeedPart,
+    expand_pattern,
+)
 from geometry.assembly.protocol import (
     AssemblyDefinitionError,
     AssemblySolveInput,
@@ -835,16 +840,30 @@ def _expand_patterns(
             continue
         inner = occ.path[1:]
         seeds[occ.group_id].append(
-            SeedPart(inner=inner, placement=Pose.from_placement(occ.placement))
+            SeedPart(
+                inner=inner,
+                placement=Pose.from_placement(occ.placement),
+                part_key=occ.part_key,
+                body=occ.body,
+            )
         )
         source[(occ.group_id, inner)] = occ
+    group_of = {occ.occurrence_id: occ.group_id for occ in occurrences}
+    pattern_seeds = PatternSeeds(
+        parts=seeds,
+        names={inst.instance_id: inst.name for inst in request.instances},
+        links=tuple(
+            (group_of.get(a, a), group_of.get(b, b))
+            for a, b in (mate_instance_ids(m.mate) for m in request.mates)
+        ),
+    )
     budget = MAX_ASSEMBLY_INSTANCES - len(occurrences)
     copies: list[Occurrence] = []
     states: list[PatternCount] = []
     for evaluated in sorted(
         request.patterns, key=lambda p: (p.order_index, str(p.pattern_id))
     ):
-        placed, state = expand_pattern(evaluated, seeds, targets, budget)
+        placed, state = expand_pattern(evaluated, pattern_seeds, targets, budget)
         budget -= len(placed)
         states.append(state)
         for copy in placed:

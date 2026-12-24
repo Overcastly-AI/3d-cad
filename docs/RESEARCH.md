@@ -4964,3 +4964,32 @@ is how M8 clearance is drilled. When unsure the answer is a clash: any screw or
 nut in a washer, a nut on a rod that is no library screw (it may be a dowel), a
 head sunk in a block, a screw bottomed out, an M6 in a hole tapped M5, a pair
 whose boolean failed or came back empty.
+
+## 37. Hole patterns find the seed's own hole (ASM-HOLE-PATTERN-SEED)
+
+An "On holes" pattern used to trust the clicked hole as the seed's. Clicking
+any other hole of the set shifted every copy by the difference: the copies
+missed the plate, silently. The clicked hole now only names the SET; which hole
+the seed fills is read from the solved geometry (`assembly/hole_seats.py`).
+
+- **Seat rule.** A seed is in the hole one of its round axes runs through
+  (1e-3 mm, 1e-4 rad). Failing that, the hole its centre of volume is on (a
+  square key), then the hole it stands in with slack (within the radius, up to
+  5° of lean), and the copies keep that slack. With several seeds (bolt,
+  washer, nut) every seed must agree. Two driving plates stacked on one axis
+  are told apart by the distance along it.
+- **Distance along the axis is not checked.** A bolt hovering over its hole is
+  that hole's bolt, as a Fusion user part-way through an explode expects.
+- **Refusals are typed and shown before OK**: `pattern_seed_not_in_hole` names
+  the component, `pattern_seeds_in_different_holes` and
+  `pattern_seed_in_several_holes` say what they mean. A seed in no hole that is
+  mated to one that is (a bracket hung on the bolt) comes along.
+- **Patterns already saved** are CORRECTED on evaluation, not migrated: the
+  view, BOM, drawings, thumbnails and exports all evaluate, so a wrong seed
+  hole is right the next time the assembly opens. The stored row changes when
+  the pattern is next saved, when the gateway writes the seed's own hole. A
+  migration would need the kernel for every stored assembly, which documents
+  must not import. A saved pattern whose seed is in NO hole places nothing and
+  its row is red with the reason: there is no right answer to correct it to.
+- **Preview.** The dialog evaluates the assembly with its unsaved pattern on
+  every change (debounced), so the copies drawn are the server's own.
