@@ -20,6 +20,7 @@ GOLDENS = Path(__file__).resolve().parent.parent / "goldens"
 #: Golden directories that carry a ``derive.py``. Listed, not discovered, so a
 #: deleted script fails here instead of silently dropping out.
 DERIVED_GOLDENS = (
+    "revolve-cut-two-grooves-shaft-d30x100",
     "extrude-cut-spline-slots-6x-disc-r20-h10",
     "pipe-mitred-corners-ring-od20-t2-100x80x60",
     "pipe-model-edges-3d-corner-od4-plate-80x40x10",

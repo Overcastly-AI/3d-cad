@@ -4603,6 +4603,11 @@ refused them as `profile_unsupported`. The decisions:
   feature, so Objects To Cut lists, Boolean operands and body renames, which
   key a body by a feature id, cannot name it yet ("all" still cuts it); a
   features-scope mirror of a New Body multi-region extrude reflects nothing.
+- **Revolve** takes several regions by the same rules (REVOLVE-MULTI-PROFILE:
+  the same Join, New Body and Cut code, ids and refusals), with each region
+  tested against the axis on its own. Several half-profiles may be closed by
+  one centreline. Golden `revolve-cut-two-grooves-shaft-d30x100`; its volume,
+  area and centroid are derived from the rectangles alone.
 
 ## 31. Extrude end conditions (EXTRUDE-EXTENTS)
 

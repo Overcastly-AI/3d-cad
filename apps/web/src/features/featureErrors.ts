@@ -144,6 +144,10 @@ const FEATURE_SPECIFIC_ERROR: Partial<
    * where its twist lives. An extrude's is a legacy field its editor shows
    * read-only, so the cure there is to move the twist to a Sweep.
    */
+  join_off_body: {
+    revolve:
+      "Part of this revolve doesn't touch the body, so Join would leave it floating. Move that region onto the body, or untick Merge to make each region its own body.",
+  },
   no_prior_body: {
     rib: "There's no body for the rib to reach. Model the walls first, then the rib.",
   },

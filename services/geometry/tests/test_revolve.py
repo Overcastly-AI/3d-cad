@@ -356,7 +356,7 @@ def test_profile_open_away_from_axis_still_profile_not_closed() -> None:
 
 # --- Adversarial centerline-closure guards (geometry-qa, 1605a11) ---------------------
 #
-# The construction-centerline retry (build_revolve_profile_face) promotes ONLY the
+# The construction-centerline retry (build_revolve_profile_faces) promotes ONLY the
 # axis line to a closing edge. These guards pin the boundary between "the axis
 # legitimately closes a half-profile open exactly along it" and every neighbouring
 # case that must instead error — a silently-bridged WRONG solid is the failure the

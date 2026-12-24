@@ -190,6 +190,9 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       feature: Join fuses each, Cut cuts each, New Body makes one body per
       region with stable ids (RESEARCH §30; golden
       `extrude-multi-region-4-bosses-4-ribs-plate-100x80x8`).
+- [x] **REVOLVE-MULTI-PROFILE**: Revolve takes several closed regions as
+      Extrude does, so two grooves are one cut (RESEARCH §30; golden
+      `revolve-cut-two-grooves-shaft-d30x100`).
 - [x] **EXTRUDE-EXTENTS**: Through All and Through All - Both (cut only),
       To Next and To Face (a picked face, datum or origin plane), measured
       at every rebuild (RESEARCH §31; five goldens).
@@ -452,8 +455,8 @@ One line each. The founder triages weekly; most are closed without work.
 - PLUGIN-UPDATE-OFFLOOP-POOL: each request queued for an expansion thread keeps its DB connection and FOR UPDATE lock, so a burst of 34 waiting or running can exhaust SQLAlchemy's pool (15) and turn ordinary GETs into pool-timeout 500s instead of a clean 503.
 - PLUGIN-UPDATE-OFFLOOP-HOSTS: Update all re-frames a host once per opening it updates (B7's front wall 3 times, with its roof each time), most of B7's 2 s; re-framing each host once after its openings would need the per-opening refusal kept.
 - PLUGIN-UPDATE-OFFLOOP-JOB: an Update all that cannot finish in 8.5 s is refused (503 `documents_over_budget`, nothing written) rather than run as a job with progress; if a real house hits it, make it a polled job as Fusion shows Compute All.
-- REGION-BODY-REFS: a New Body multi-region extrude's bodies after the first are not features, so Objects To Cut lists, Boolean operands and body renames (all keyed by a feature id) cannot name them yet; `cut_bodies: "all"` still cuts them.
-- REGION-BODY-MIRROR: a features-scope mirror of a New Body multi-region extrude reflects nothing (its tool record names one body).
+- REGION-BODY-REFS: a New Body multi-region extrude's or revolve's bodies after the first are not features, so Objects To Cut lists, Boolean operands and body renames (all keyed by a feature id) cannot name them yet; `cut_bodies: "all"` still cuts them.
+- REGION-BODY-MIRROR: a features-scope mirror of a New Body multi-region extrude or revolve reflects nothing (its tool record names one body).
 - REGION-SPLIT: crossing or touching sketch loops are refused for an add; Fusion splits them into their smaller closed areas.
 - EXTRUDE-REGION-SELECT: an extrude cannot pick some of a sketch's regions; every closed region extrudes (Fusion picks profiles one by one).
 - ISLAND-IN-HOLE: a closed loop inside a hole of another region is refused rather than extruded as its own region.

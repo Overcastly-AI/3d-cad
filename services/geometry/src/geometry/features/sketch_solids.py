@@ -13,6 +13,7 @@ active body for a cut stored without ``cut_bodies``).
 import uuid
 
 from build123d import Face, Plane, Solid, Vertex, Wire
+from loft_wire.cut_bodies import CutBodies
 from loft_wire.extrude_extent import UNTIL_EXTENTS
 from loft_wire.features import (
     EvaluatedFeatureInput,
@@ -60,7 +61,7 @@ from geometry.kernel import (
     TwistPathError,
     build_loft_section,
     build_path_wire,
-    build_revolve_profile_face,
+    build_revolve_profile_faces,
     check_axis_clears_profile,
     check_regions_apart,
     combine_body_measured,
@@ -230,7 +231,7 @@ def _until_tools(
 
 
 def region_body_id(feature_id: uuid.UUID, key: str | None, place: int) -> uuid.UUID:
-    """The body id of a NEW BODY extrude's region after the first.
+    """The body id of a NEW BODY extrude's or revolve's region after the first.
 
     The first region (the one drawn first, :func:`region_rank`) keeps the
     feature's own id, so a one-region extrude's body, and the body a user had
@@ -285,11 +286,28 @@ def _evaluate_extrude_regions(
     )
     if isinstance(built, FeatureError):
         return built
-    tools, hooks = built
+    keys = [ranks[i][1] for i in order]
+    return _add_regions(feature_id, state, *built, keys, merge=params.merge)
+
+
+def _add_regions(
+    feature_id: uuid.UUID,
+    state: EvaluationState,
+    tools: list[Solid],
+    hooks: list[NameHook],
+    keys: list[str | None],
+    *,
+    merge: bool,
+) -> FeatureError | None:
+    """Join, or make bodies of, several regions' solids in drawing order.
+
+    The add half of a multi-region extrude or revolve
+    (:func:`_evaluate_extrude_regions` states the rule). *keys* are the
+    regions' :func:`region_rank` keys, for the body ids."""
     generated = [pair for hook in hooks for pair in hook]
 
     body_id = state.active_body_id
-    if params.merge and body_id is not None:
+    if merge and body_id is not None:
         body = state.active_body
         assert body is not None
         volume = state.body_volume(body_id)
@@ -302,7 +320,7 @@ def _evaluate_extrude_regions(
                     message=(
                         f"Region {place + 1} of {len(tools)} does not touch the "
                         "body, so Join would leave it floating. Move it onto the "
-                        "body, or extrude the regions as New Bodies."
+                        "body, or make the regions New Bodies."
                     ),
                 )
             except BooleanError as exc:
@@ -313,8 +331,8 @@ def _evaluate_extrude_regions(
         return None
 
     ids = [
-        feature_id if place == 0 else region_body_id(feature_id, ranks[i][1], place)
-        for place, i in enumerate(order)
+        feature_id if place == 0 else region_body_id(feature_id, key, place)
+        for place, key in enumerate(keys)
     ]
     saved = (
         dict(state.bodies),
@@ -402,8 +420,7 @@ def _evaluate_extrude_cut(
     if isinstance(resolved, FeatureError):
         return resolved
     faces, plane = resolved
-    body = state.active_body
-    if body is None:
+    if state.active_body is None:
         return FeatureError(
             code="no_prior_body",
             message=(
@@ -417,22 +434,31 @@ def _evaluate_extrude_cut(
     )
     if isinstance(built, FeatureError):
         return built
-    tools = built[0]
-    generated: list[tuple[Face, str | None]] = [
-        pair for hook in built[1] for pair in hook
-    ]
-    if params.cut_bodies is not None:
+    return _cut_regions(feature_id, state, *built, scope=params.cut_bodies)
+
+
+def _cut_regions(
+    feature_id: uuid.UUID,
+    state: EvaluationState,
+    tools: list[Solid],
+    hooks: list[NameHook],
+    *,
+    scope: CutBodies | None,
+) -> FeatureError | None:
+    """Cut every region's solid, all or nothing (extrude and revolve)."""
+    generated: list[tuple[Face, str | None]] = [pair for hook in hooks for pair in hook]
+    if scope is not None:
         # Objects To Cut (CUT-OBJECTS-TO-CUT): every body met, or the listed
         # ones. A cut stored without the field takes the active-body loop below.
         return cut_scoped_bodies(
             state,
             tools,
             feature_id=feature_id,
-            scope=params.cut_bodies,
+            scope=scope,
             generated=generated,
         )
-    body_id = state.active_body_id
-    assert body_id is not None
+    body, body_id = state.active_body, state.active_body_id
+    assert body is not None and body_id is not None
     volume = state.body_volume(body_id)
     try:
         for tool in tools:
@@ -457,9 +483,11 @@ def _evaluate_revolve(
     """Revolve an earlier sketch's profile about a sketch-plane axis (§4.3).
 
     The revolve sibling of :func:`_evaluate_extrude`: it shares the profile
-    resolution + closed-wire check (:func:`_resolve_profile_face`) and the
-    ``add``/``cut`` boolean (:func:`combine_body`), swapping the linear prism
-    for a swept revolution. The axis is a LINE entity of the SAME sketch or a
+    resolution + closed-wire check and the ``add``/``cut`` boolean, swapping
+    the linear prism for a swept revolution. Several closed loops revolve as
+    several regions, by the extrude's own rules (REVOLVE-MULTI-PROFILE: two
+    grooves cut in one feature): :func:`_cut_regions`, :func:`_add_regions`.
+    The axis is a LINE entity of the SAME sketch or a
     world ORIGIN axis (REVOLVE-1); :func:`resolve_revolve_axis` reduces either
     to one sketch-plane line, so everything after it is axis-kind-agnostic.
     Kernel failures surface as design error codes pinned to this feature —
@@ -478,7 +506,7 @@ def _evaluate_revolve(
 
     # Resolve the solved sketch, then the axis, THEN build the profile face:
     # the axis is resolved first so a construction centerline can close a
-    # half-profile open only along the axis (build_revolve_profile_face), the
+    # half-profile open only along the axis (build_revolve_profile_faces), the
     # natural SolidWorks/Fusion idiom. A profile already closed by real edges
     # (offset washer, real on-axis edge) builds byte-identically.
     resolved = _resolve_solved_profile(params.profile, state)
@@ -502,7 +530,7 @@ def _evaluate_revolve(
         )
 
     try:
-        face = build_revolve_profile_face(plane, solved.entities, axis)
+        faces, bounding = build_revolve_profile_faces(plane, solved.entities, axis)
     except (ProfileNotClosedError, ProfileUnsupportedError) as exc:
         return _profile_build_error(exc, params.profile.feature_id)
 
@@ -524,20 +552,43 @@ def _evaluate_revolve(
             ),
         )
 
-    history = OpHistory()
-    try:
-        tool = revolve_face(
-            face,
-            axis,
-            plane,
-            params.angle_deg,
-            params.direction == "reverse",
-            history=history,
-        )
-    except RevolveError as exc:
-        return FeatureError(code="revolve_failed", message=str(exc))
-    generated = swept_names(item.id, history, plane, solved.entities)
+    several = len(faces) > 1
+    keys: list[str | None] = []
+    if several:
+        if params.operation == "add":
+            try:
+                check_regions_apart(faces)
+            except ProfileUnsupportedError as exc:
+                return _profile_build_error(exc, params.profile.feature_id)
+        ranks = [region_rank(face, plane, bounding) for face in faces]
+        order = sorted(range(len(faces)), key=lambda i: (ranks[i][0], i))
+        faces, keys = [faces[i] for i in order], [ranks[i][1] for i in order]
 
+    tools: list[Solid] = []
+    hooks: list[NameHook] = []
+    for face in faces:
+        history = OpHistory()
+        try:
+            tool = revolve_face(
+                face,
+                axis,
+                plane,
+                params.angle_deg,
+                params.direction == "reverse",
+                history=history,
+            )
+        except RevolveError as exc:
+            return FeatureError(code="revolve_failed", message=str(exc))
+        tools.append(tool)
+        hooks.append(
+            swept_names(item.id, history, plane, solved.entities, region=several)
+        )
+
+    if several and params.operation == "cut":
+        return _cut_regions(item.id, state, tools, hooks, scope=params.cut_bodies)
+    if several:
+        return _add_regions(item.id, state, tools, hooks, keys, merge=params.merge)
+    (tool,), (generated,) = tools, hooks
     if params.operation == "cut":
         return cut_one_tool(
             state,

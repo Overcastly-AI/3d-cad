@@ -537,16 +537,15 @@ def build_profile_face(plane: Plane, entities: Sequence[SketchEntity]) -> Face:
 def build_profile_faces(plane: Plane, entities: Sequence[SketchEntity]) -> list[Face]:
     """Assemble solved sketch entities into ONE OR MORE disjoint region faces.
 
-    The multi-region sibling of :func:`build_profile_face`, consumed ONLY by the
-    **CUT** extrude path: N disjoint closed loops become N independent removal
+    The multi-region sibling of :func:`build_profile_face`, consumed by extrude
+    and revolve: N disjoint closed loops become N independent removal
     regions (a ring of lightening holes cut in a single feature — showcase F2),
     with **no shared outer boundary required**. A single-region sketch (one
     loop, or one outer boundary + interior holes) returns a one-element list
     whose face is byte-identical to :func:`build_profile_face`, so the
-    plate-with-holes cut path is unchanged. ADD/revolve/loft/sweep still resolve
-    through :func:`build_profile_face`, which rejects disjoint loops as a
-    multi-body sketch — the add-vs-cut distinction lives at the feature layer,
-    which calls this only for ``operation == "cut"``.
+    plate-with-holes cut path is unchanged. Loft and sweep still resolve
+    through :func:`build_profile_face`, which rejects disjoint loops; an add
+    also asks :func:`check_regions_apart`.
 
     Region ordering is deterministic (RESEARCH §9): :func:`_group_regions` sorts
     the regions (and their holes) by :func:`_wire_sort_key`, so the same sketch
@@ -595,7 +594,7 @@ def check_regions_apart(faces: Sequence[Face]) -> None:
             if measure.Value() <= PROFILE_WIRE_TOLERANCE:  # pyright: ignore[reportUnknownMemberType]
                 raise ProfileUnsupportedError(
                     f"Profile regions {i + 1} and {j + 1} of {len(faces)} cross "
-                    "or touch. An extrude that adds material needs separate "
+                    "or touch. Adding material needs separate "
                     "closed regions: move them apart, or merge them into one "
                     "outline (a cut accepts overlapping regions)."
                 )

@@ -8,7 +8,7 @@ every OCCT/build123d call. Failures raise the typed exceptions below with
 **sanitized messages** (no kernel internals) — the feature layer maps them 1:1
 onto ``FeatureError`` codes so geometry outcomes stay values at the boundary.
 
-The profile is built by the SHARED :func:`geometry.kernel.extrude.build_profile_face`
+The profile is built by the SHARED :func:`geometry.kernel.extrude.build_profile_faces`
 (construction geometry excluded there, the single profile-exclusion point) and
 the ``add``/``cut`` boolean is the SHARED
 :func:`geometry.kernel.extrude.combine_body` — revolve only owns the
@@ -23,7 +23,7 @@ thing — a straight line **in the sketch plane**, expressed in sketch-local 2D:
   (reference-only, excluded from the profile, exactly what an axis is), but any
   line resolves. Being a sketch entity, it is in the sketch plane by
   construction, and it is the ONLY reference that can also close a half-profile
-  (:func:`build_revolve_profile_face`).
+  (:func:`build_revolve_profile_faces`).
 * ``origin_axis`` — the world X, Y or Z axis through the origin. A pure enum:
   nothing upstream can move, rename or delete it, so it is the most
   rebuild-stable axis there is, and it is what makes a plain closed profile
@@ -78,6 +78,7 @@ from loft_wire.sketch import (
     SketchCircle,
     SketchEntity,
     SketchLine,
+    SketchSpline,
 )
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeRevol
 from OCP.TopAbs import TopAbs_FACE
@@ -86,7 +87,8 @@ from OCP.TopoDS import TopoDS
 from geometry.kernel.extrude import (
     ProfileNotClosedError,
     ProfileUnsupportedError,
-    build_profile_face,
+    build_profile_faces,
+    entity_edges,
     plane_point_to_local,
     plane_point_to_world,
     plane_vector_to_local,
@@ -190,7 +192,7 @@ class ResolvedRevolveAxis:
 
     ``entity`` is the sketch entity the axis IS, or ``None`` when the axis is
     not sketch geometry. Only a real entity can be promoted to a closing profile
-    edge (:func:`build_revolve_profile_face`), so this is what keeps that
+    edge (:func:`build_revolve_profile_faces`), so this is what keeps that
     fallback honest instead of inventing an edge the user never drew.
     """
 
@@ -292,12 +294,17 @@ def _world_axis_to_sketch_line(
     )
 
 
-def build_revolve_profile_face(
+def build_revolve_profile_faces(
     plane: Plane, entities: Sequence[SketchEntity], axis: ResolvedRevolveAxis
-) -> Face:
-    """Build the revolve profile face, closing a half-profile along the axis.
+) -> tuple[list[Face], Sequence[SketchEntity]]:
+    """The revolve's profile regions, closing a half-profile along the axis.
 
-    First the SHARED :func:`geometry.kernel.extrude.build_profile_face`
+    One face per disjoint closed region, in the extrude's deterministic order
+    (REVOLVE-MULTI-PROFILE: two grooves in one revolve); a single-region sketch
+    gives the one face it always did. With them, the entities that bound them:
+    the sketch's own, or with the axis made real where it closed one.
+
+    First the SHARED :func:`geometry.kernel.extrude.build_profile_faces`
     (construction geometry excluded there) — the existing real-edge and
     offset-profile paths return here **byte-identical**: a profile already
     closed by real edges (a shaft with a real on-axis edge, a washer offset
@@ -328,7 +335,7 @@ def build_revolve_profile_face(
     """
     entity = axis.entity
     try:
-        return build_profile_face(plane, entities)
+        return build_profile_faces(plane, entities), entities
     except ProfileNotClosedError as original:
         if entity is None:
             # Not sketch geometry — there is no drawn edge to promote, and
@@ -339,7 +346,7 @@ def build_revolve_profile_face(
         closed_axis = entity.model_copy(update={"construction": False})
         entities_with_axis = [closed_axis if e is entity else e for e in entities]
         try:
-            return build_profile_face(plane, entities_with_axis)
+            return build_profile_faces(plane, entities_with_axis), entities_with_axis
         except (ProfileNotClosedError, ProfileUnsupportedError):
             # Still open (or malformed) even with the axis edge → the profile is
             # open away from the axis. Report the honest original diagnosis.
@@ -406,6 +413,12 @@ def _axis_side_bounds(
                             entity.center.y + radius * math.sin(ang),
                         )
                     )
+            case SketchSpline():
+                # A cubic through its points: sampled between them, as an arc.
+                for edge in entity_edges(Plane.XY, entity):
+                    count = _ARC_SAMPLES * (len(entity.points) - 1)
+                    at = edge.positions([i / count for i in range(count + 1)])
+                    samples.extend(signed(p.X, p.Y) for p in at)
             case _:  # SketchPoint — never part of the profile
                 continue
         if samples:
