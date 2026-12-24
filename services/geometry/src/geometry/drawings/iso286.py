@@ -91,8 +91,12 @@ class LimitDeviations(NamedTuple):
     lower: float
 
 
-#: Ignored at a range boundary (mm): half the sixth decimal of an inch, the finest a
-#: size is printed, so .393701 in is still "up to and including 10".
+#: A model size this close to a range edge (mm) is meant to be on it: a modelled Ø18
+#: measures 18.0000000004.
+_EDGE_NOISE = 0.001
+
+#: Ignored at a range boundary (mm) by a PRINTED size: half the sixth decimal of an
+#: inch, the finest a size is printed, so .393701 in is still "up to and including 10".
 _SIZE_TOL = 1.3e-5
 
 
@@ -100,15 +104,26 @@ _SIZE_TOL = 1.3e-5
 _UNCONFIRMED = {("K6", 0), ("N7", 0)}
 
 
+def basic_size(size_mm: float) -> float:
+    """The size a fit is chosen for: the model's, or the range edge it stands on."""
+    edge = min(_TO, key=lambda to: abs(to - size_mm))
+    return float(edge) if abs(edge - size_mm) <= _EDGE_NOISE else size_mm
+
+
+def size_range(size_mm: float) -> int | None:
+    """The index of the size range a printed size reads in; None off the table."""
+    if not size_mm > _SIZE_TOL or size_mm > _TO[-1] + _SIZE_TOL:
+        return None
+    return bisect_left(_TO, size_mm - _SIZE_TOL)
+
+
 def fit_deviations(fit: FitClass, size_mm: float) -> LimitDeviations | None:
     """The limit deviations of ``fit`` at ``size_mm``, or None off the table.
 
     ``size_mm`` is the basic size, which is the one PRINTED: the reader looks the
     class up by it."""
-    if not size_mm > _SIZE_TOL or size_mm > _TO[-1] + _SIZE_TOL:
-        return None
-    i = bisect_left(_TO, size_mm - _SIZE_TOL)
-    if (fit, i) in _UNCONFIRMED:
+    i = size_range(size_mm)
+    if i is None or (fit, i) in _UNCONFIRMED:
         return None
     letter = fit.rstrip("0123456789")
     grade = int(fit[len(letter) :])

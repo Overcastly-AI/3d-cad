@@ -18,7 +18,8 @@ numbers):
    rounded down and the lower up.
 4. A fit belongs to its basic size AS PRINTED (ISO 286): the size range, and with it
    the deviations and the limits, are looked up by the number on the sheet. The size
-   gets more places only when rounding moves it by a real part of the band.
+   gets more places until it reads in the model's own size range (Ø18 is .70866 in:
+   .7087 is over 18 mm), and when rounding moves it by a real part of the band.
 
 Inches follow ASME Y14.5 (no zero before the point, a tolerance with the same number
 of places as its size); millimetres follow ISO 129-1.
@@ -43,7 +44,7 @@ from loft_wire.drawing_tolerance import (
 )
 from loft_wire.drawings import ComposedDimLine, ComposedDimText, ComposedTextRun
 
-from geometry.drawings.iso286 import fit_deviations
+from geometry.drawings.iso286 import basic_size, fit_deviations, size_range
 from geometry.drawings.layout import _TXT, Vec2  # pyright: ignore[reportPrivateUsage]
 
 #: Height of stacked deviations relative to the size (ISO 129-1, ASME Y14.5 both
@@ -263,26 +264,27 @@ class _Printed(NamedTuple):
 def _toleranced_size(value: float, style: DimensionStyle, unit: str) -> _Printed:
     """The size's places and its band, by rules 1 to 4."""
     tol, precision = style.tolerance, style.precision
+    fit = isinstance(tol, FitTolerance)
+    if fit:
+        value = basic_size(value)
     size = _size(value, unit)
     # Not snapped to the inch's sixth place, to tell how far a rounded size is off.
     model = _convert(_size(value, "mm"), "mm", unit) if unit == "in" else size
     chosen = isinstance(precision, int)
     places = precision if isinstance(precision, int) else _least_places(style, unit)
+    in_range = size_range(float(_size(value, "mm")))
     while True:
         printed = _round(size, places, ROUND_HALF_UP)
-        dev = _deviations(style, _convert(printed, unit, "mm"))
+        basic_mm = _convert(printed, unit, "mm")
+        if fit and places < _MAX_PLACES and size_range(float(basic_mm)) != in_range:
+            places += 1
+            continue
+        dev = _deviations(style, basic_mm)
         if dev is None:
-            # Off the table as printed, but not as modelled: a small hole at 0 places.
-            on_table = _deviations(style, _size(value, "mm")) is not None
-            if on_table and places < _MAX_PLACES:
-                places += 1
-                continue
             return _Printed(printed, places, None)
-        band = _band(
-            printed if isinstance(tol, FitTolerance) else model, printed, dev, unit
-        )
+        band = _band(printed if fit else model, printed, dev, unit)
         width = band.exact_upper - band.exact_lower
-        if isinstance(tol, FitTolerance):
+        if fit:
             allowed = 2 * _MAX_LOSS * width
         elif isinstance(tol, LimitsTolerance):
             # The size itself is not printed, only its limits.

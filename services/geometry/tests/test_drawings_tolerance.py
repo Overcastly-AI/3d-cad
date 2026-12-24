@@ -369,7 +369,62 @@ def test_a_fit_agrees_with_its_printed_size_at_every_range_edge(
             if fmt.unit == "mm":
                 assert _read(shown, per) == (low, high), (size, shown)
             # The size is still the model's: within a tenth of the band.
-            assert abs(basic - Decimal(size)) <= (high - low) / 10 + Decimal("1e-6")
+            # Within 1 µm of an edge it is the edge.
+            assert abs(basic - Decimal(size)) <= (high - low) / 10 + Decimal("0.00101")
+
+
+@pytest.mark.parametrize(
+    ("size", "expected"),
+    [
+        (18, "Ø.70866 H7 (+.00070/-.00000)"),
+        (315, "Ø12.401575 H7 (+.002000/-.000000)"),
+    ],
+)
+def test_an_inch_size_never_reads_in_the_next_range(size: int, expected: str) -> None:
+    fit = FitTolerance(fit="H7", show="deviations")
+    assert text(size, fit, IN, kind="diameter") == expected
+
+
+@pytest.mark.parametrize("fmt", [MM, IN])
+@pytest.mark.parametrize("name", get_args(FitClass))
+def test_a_size_on_a_range_edge_prints_in_the_range_below(
+    fmt: NumberFormat, name: FitClass
+) -> None:
+    """An edge belongs to the range below it. The kernel's noise changes neither the
+    range nor the places, and a size truly past the edge reads in the next one."""
+    per = Decimal("25.4") if fmt.unit == "in" else Decimal(1)
+    for edge, above in zip(_EDGES, (*_EDGES[1:], None), strict=True):
+        for precision in ("auto", 0, 2, 4):
+            shown = {
+                text(
+                    edge + noise,
+                    FitTolerance(fit=name, show="deviations"),
+                    fmt,
+                    precision,
+                    "diameter",
+                )
+                for noise in (0, 1e-9, -1e-9, 4e-4, -4e-4, 9e-4, -9e-4)
+            }
+            assert len(shown) == 1, (edge, shown)
+            [printed] = shown
+            basic = Decimal(printed.split(" ")[0].lstrip("Ø")) * per
+            assert basic <= edge + Decimal("0.000013")
+            assert fit_deviations(name, float(basic)) == fit_deviations(name, edge)
+            if fmt.unit == "mm" and precision == "auto":
+                assert printed.startswith(f"Ø{edge} {name} ")
+            past = text(
+                edge + 0.002,
+                FitTolerance(fit=name, show="deviations"),
+                fmt,
+                precision,
+                "diameter",
+            )
+            over = float(Decimal(past.split(" ")[0].lstrip("Ø")) * per)
+            assert over > edge + 0.000013
+            if above is None:
+                assert "NO TABLE VALUE" in past
+            else:
+                assert fit_deviations(name, over) == fit_deviations(name, above)
 
 
 def test_hole_callout_tolerates_the_diameter_only() -> None:
