@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from loft_wire.appearances import BodyAppearance, BodyAppearanceList
 from loft_wire.body_names import BodyName, BodyNameList
+from loft_wire.face_appearances import FaceAppearance, FaceAppearanceList
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
 from loft_wire.materials import EMPTY_MATERIAL_ASSIGNMENT, MaterialAssignment
 from loft_wire.names import CLEAN_UNSAFE_NAME_CHARS, REFUSE_UNSAFE_NAME_CHARS
@@ -250,6 +251,13 @@ class PartUpdate(BaseModel):
         "untouched; an empty list clears them back to the default grey. Display "
         "metadata only: the recorded evaluate stays current.",
     )
+    face_appearances: FaceAppearanceList | None = Field(
+        default=None,
+        description="Replace the part's WHOLE set of face appearances "
+        "(APPEARANCE-PER-FACE): one finish and colour per face, which overrides "
+        "its body's. Omitted/null leaves them untouched; an empty list clears "
+        "them. Display metadata only, like `appearances`.",
+    )
 
 
 class PartEvaluationRecord(BaseModel):
@@ -327,6 +335,12 @@ class PartResponse(BaseModel):
         "every body is drawn in the default grey. An entry naming a body the "
         "tree no longer makes is inert.",
     )
+    face_appearances: list[FaceAppearance] = Field(
+        default_factory=list[FaceAppearance],
+        description="The coloured faces (APPEARANCE-PER-FACE), each overriding "
+        "its body's appearance. Empty when no face has its own. An entry whose "
+        "face is gone colours nothing and stays stored.",
+    )
     tree_version: int = Field(
         ge=0,
         description="The part's CURRENT monotonic optimistic-concurrency counter "
@@ -395,10 +409,10 @@ class PartResponse(BaseModel):
         """A stored NULL is "no body renamed": one shape on the wire."""
         return [] if value is None else value
 
-    @field_validator("appearances", mode="before")
+    @field_validator("appearances", "face_appearances", mode="before")
     @classmethod
     def _none_coloured(cls, value: object) -> object:
-        """A stored NULL is "every body in the default grey": one shape."""
+        """A stored NULL is "nothing coloured": one shape."""
         return [] if value is None else value
 
 

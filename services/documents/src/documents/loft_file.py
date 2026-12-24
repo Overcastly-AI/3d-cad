@@ -43,6 +43,7 @@ import uuid
 from typing import Any, NoReturn, cast
 
 from fastapi import APIRouter, status
+from loft_wire.face_appearances import FaceAppearance, remap_face_appearances
 from loft_wire.features import (
     AUTHORED_FEATURES,
     FeatureCreate,
@@ -85,6 +86,7 @@ from documents.expansion import off_loop
 from documents.features import (
     part_appearances,
     part_body_names,
+    part_face_appearances,
     part_materials,
     reject_import_with_prior_body,
     validate_references,
@@ -157,6 +159,7 @@ async def build_loft_tree(session: AsyncSession, part: db.Part) -> LoftTree:
         parameters=stored_parameters(part),
         body_names=part_body_names(part),
         appearances=part_appearances(part),
+        face_appearances=part_face_appearances(part),
     )
 
 
@@ -426,6 +429,14 @@ def remap_tree(tree: LoftTree, mapping: dict[str, str]) -> LoftTree:
                 body.model_copy(update={"base_feature_id": new(body.base_feature_id)})
                 for body in tree.appearances
             ],
+            "face_appearances": [
+                FaceAppearance.model_validate(entry)
+                for entry in remap_face_appearances(
+                    [face.model_dump(mode="json") for face in tree.face_appearances],
+                    mapping,
+                )
+                or []
+            ],
         }
     )
 
@@ -565,6 +576,9 @@ async def import_loft(
             [body.model_dump(mode="json") for body in tree.appearances], mapping
         )
         or None,
+        face_appearances=remap_face_appearances(
+            [face.model_dump(mode="json") for face in tree.face_appearances], mapping
+        ),
         parameters=parameters,
         tree_version=1,
     )

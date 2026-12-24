@@ -61,6 +61,10 @@ from pydantic import (
 from loft_wire.appearances import BodyAppearance, BodyAppearanceList
 from loft_wire.body_names import BodyName, BodyNameList
 from loft_wire.expr import MAX_PARAMETERS
+from loft_wire.face_appearances import (
+    OPTIONAL_FACE_APPEARANCES,
+    FaceAppearanceList,
+)
 from loft_wire.feature_expressions import EXPRESSIONS_FIELD, FeatureExpressions
 from loft_wire.features import (
     MAX_INLINE_STEP_CHARS,
@@ -336,6 +340,8 @@ class LoftTree(BaseModel):
     appearances: BodyAppearanceList = Field(
         default_factory=list[BodyAppearance], exclude_if=lambda entries: not entries
     )
+    #: The coloured faces (APPEARANCE-PER-FACE), left out while empty.
+    face_appearances: FaceAppearanceList = OPTIONAL_FACE_APPEARANCES
 
 
 def _utc(value: datetime) -> datetime:
@@ -518,7 +524,10 @@ def _canonical_tree(tree: LoftTree) -> LoftTree:
     names = sorted(tree.body_names, key=lambda body: str(body.base_feature_id))
     tree = tree.model_copy(update={"body_names": names})
     looks = sorted(tree.appearances, key=lambda body: str(body.base_feature_id))
-    tree = tree.model_copy(update={"appearances": looks})
+    faces = sorted(
+        tree.face_appearances, key=lambda face: (face.topo_name or "", face.spot)
+    )
+    tree = tree.model_copy(update={"appearances": looks, "face_appearances": faces})
     if tree.materials is None:
         return tree
     bodies = sorted(tree.materials.bodies, key=lambda body: str(body.base_feature_id))

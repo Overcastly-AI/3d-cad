@@ -12,10 +12,10 @@ whole life in ``part_versions`` (never pruned; :class:`documents.db.PartVersion`
   ``part_version_limit``), never made room for by dropping an old one.
 * **Restore** writes the version's features, their order and suppression, the
   rollback bar and the parameter table back as ONE edit through the part's history ring
-  (:data:`documents.history.PART_HISTORY`), and its body appearances with it
-  (outside the ring, as every appearance edit is): the pre-restore tree is the undo
-  step, ``tree_version`` bumps under the usual stale guard, and no version is
-  deleted. The whole tree is validated first with the ``.loft`` import's
+  (:data:`documents.history.PART_HISTORY`), with the colours of its bodies and
+  faces: the pre-restore tree is the undo step, ``tree_version`` bumps under the
+  usual stale guard, and no version is deleted. The whole tree is validated
+  first with the ``.loft`` import's
   ``POST /features`` rules (:func:`documents.loft_file.validated_rows`), params
   are upcast to the current version, and the same cross-document guard as
   undo applies (a drawing section view must not lose its cutting plane). The
@@ -288,6 +288,14 @@ async def _version_state(
             for target in sorted(set(targets))
         ],
         "parameters": resolved_rows(list(tree.parameters)),
+        # The feature ids come back as they were, so each entry still names its
+        # body or face. A version saved uncoloured restores to default grey.
+        "appearances": [look.model_dump(mode="json") for look in tree.appearances]
+        or None,
+        "face_appearances": [
+            look.model_dump(mode="json") for look in tree.face_appearances
+        ]
+        or None,
     }
 
 
@@ -323,13 +331,6 @@ async def restore_version(
     await history.PART_HISTORY.apply_state(session, part, state)
     await reject_restore_feature_orphans(session, owner_id, part)
     await history.PART_HISTORY.record(session, part, pre_op)
-    # The version's body colours come back with its tree (APPEARANCE): the
-    # feature ids are restored as they were, so each entry still names its
-    # body. A version saved uncoloured restores to default grey. Appearances
-    # are not in the history ring, so undoing the restore keeps these.
-    part.appearances = [
-        look.model_dump(mode="json") for look in saved.appearances
-    ] or None
     part.tree_version += 1
     tree = await commit_with_tree(session, part, "Restoring the version")
     _logger.info(

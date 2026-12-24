@@ -43,6 +43,7 @@ from loft_wire.component_patterns import (
     PatternResponse,
     explicit_copies,
 )
+from loft_wire.face_appearances import PartAppearances
 from loft_wire.fasteners import FastenerInfo, fastener_field
 from loft_wire.feature_envelope import drop_schema_default as _drop_schema_default
 from loft_wire.features import (
@@ -1404,6 +1405,14 @@ class ExportAssemblyRequest(EvaluateAssemblyRequest):
         "exported STEP's ROOT PRODUCT and the download filename; omitted / null "
         "falls back to the assembly id. Export-only (see DocumentName): a name "
         "must never be an input to the solve.",
+    )
+    part_appearances: list[PartAppearances] = Field(
+        default_factory=list[PartAppearances],
+        max_length=MAX_ASSEMBLY_INSTANCES,
+        exclude_if=lambda entries: not entries,
+        description="The colours of the parts (APPEARANCE-ASSEMBLY-MIXED), one "
+        "entry per part_key, at any depth. Parts left out carry no colour. The "
+        "gateway fills it in from the stored parts when it is omitted.",
     )
 
 
