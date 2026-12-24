@@ -34,10 +34,12 @@ from OCP.TopoDS import TopoDS, TopoDS_Shape, TopoDS_Shell, TopoDS_Solid, TopoDS_
 
 from geometry.kernel.boolean_guard import BooleanError
 from geometry.kernel.rib_slabs import Slab
-from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 
 #: The least top thickness (mm) a draft may leave.
 THINNEST = 0.01
+#: Two corners of a section closer than this (mm) are one: only a corner that
+#: comes to a point has any, so this is rounding, not a modelling tolerance.
+_SAME = 1e-6
 
 
 @dataclass(frozen=True)
@@ -101,19 +103,33 @@ def _flat_face(
     return Face(BRepBuilderAPI_MakeFace(flat, wire.Wire(), True).Face())
 
 
+def _numbered(corners: Sequence[Vector], points: list[Vector]) -> list[int]:
+    """Each corner's place in *points*, which gains the ones it lacks."""
+    out: list[int] = []
+    for corner in corners:
+        for index, at in enumerate(points):
+            if (at - corner).length <= _SAME:
+                out.append(index)
+                break
+        else:
+            out.append(len(points))
+            points.append(corner)
+    return out
+
+
+def is_sliver(taper: Taper, depth: float) -> bool:
+    """Whether the shape is too thin to be a solid even at its foot: the corner
+    of two lines that hardly turn, with hardly any draft."""
+    if isinstance(taper.shape, ArcSection):
+        return False
+    return len(set(_numbered(taper.shape(taper.rate * depth), []))) < 3
+
+
 def polyhedron(top: Sequence[Vector], foot: Sequence[Vector]) -> TaperedSolid:
     """The convex solid between two level polygons with matching corners, whose
     sides are flat. Corners of *top* may coincide, down to a single point."""
     points: list[Vector] = []
-
-    def number(point: Vector) -> int:
-        for index, at in enumerate(points):
-            if (at - point).length <= KERNEL_LINEAR_TOL_MM:
-                return index
-        points.append(point)
-        return len(points) - 1
-
-    high, low = [number(p) for p in top], [number(p) for p in foot]
+    high, low = _numbered(top, points), _numbered(foot, points)
     middle = sum(points, Vector()) * (1.0 / len(points))
     corners = [BRepBuilderAPI_MakeVertex(gp_Pnt(*p)).Vertex() for p in points]
     edges: dict[tuple[int, int], TopoDS_Shape] = {}

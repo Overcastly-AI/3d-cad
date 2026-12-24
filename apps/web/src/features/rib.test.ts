@@ -54,6 +54,8 @@ const STORED: RibParams = {
   extent: "distance",
   distance_mm: 12.7,
   flip: true,
+  draft_angle_deg: 1.5,
+  thickness_at: "base",
 };
 
 describe("ribSketchOptions", () => {
@@ -102,6 +104,19 @@ describe("buildRibParams", () => {
       extent: "to_next",
       distance_mm: 10,
       flip: false,
+      draft_angle_deg: 0,
+      thickness_at: "top",
+    });
+  });
+
+  it("opens a rib saved before there was a draft without one", () => {
+    const { draft_angle_deg: _d, thickness_at: _t, ...old } = STORED;
+    expect(
+      buildRibParams(formFromRibParams(old as RibParams, "mm"), "mm"),
+    ).toEqual({
+      ...old,
+      draft_angle_deg: 0,
+      thickness_at: "top",
     });
   });
 
@@ -123,6 +138,10 @@ describe("buildRibParams", () => {
     expect(blocked({})).toBeNull();
     expect(blocked({ sketchId: "" })).toMatch(/sketch/);
     expect(blocked({ thicknessInput: "0" })).toMatch(/thickness/);
+    expect(blocked({ draftInput: "" })).toMatch(/draft/);
+    expect(blocked({ draftInput: "-1" })).toMatch(/draft/);
+    expect(blocked({ draftInput: "30" })).toBeNull();
+    expect(blocked({ draftInput: "31" })).toMatch(/draft/);
     // The depth is asked for only when it is used.
     expect(blocked({ depthInput: "" })).toBeNull();
     expect(blocked({ depthInput: "", extent: "distance" })).toMatch(/depth/);

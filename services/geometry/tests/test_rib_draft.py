@@ -38,11 +38,13 @@ from build123d import (
     export_step,
     import_step,
 )
+from geometry.features.tree import reset_rebuild_cache
 from geometry.kernel import measure_shape
 from geometry.kernel.rib import RibSpec, build_rib, join_rib
 from geometry.kernel.rib_errors import MAX_RIB_LINES, RibError
 from loft_wire.sketch import Point2D, SketchArc
-from test_rib import _cavity
+from test_rib import SLOPE, _cavity, _evaluate, _web, fid, line
+from test_rib import _bracket as _bracket_tree
 from test_rib_joints import (
     HEIGHT,
     SIDES,
@@ -59,6 +61,7 @@ from test_rib_joints import (
     _to_wall,
     _tray,
 )
+from test_rib_preview import _preview, _soup_volume
 
 ANGLES = (0.5, 3.0, 10.0)
 
@@ -134,6 +137,17 @@ def test_a_drafted_corner_closes(degrees: float, draft: float, side: str) -> Non
     _, added = _joined(_lines(((20, 30), corner), (corner, tip)), side, draft)
     expected = _stacked(lambda e: (2 + 2 * e) * midlines, draft)
     assert added == pytest.approx(expected, rel=1e-9)
+
+
+@pytest.mark.parametrize("draft", [0.001, 0.01, 0.1])
+def test_a_corner_that_hardly_turns_hardly_drafted(draft: float) -> None:
+    """Its outside mitre is thinner than the kernel can tell apart: left out."""
+    for y in (30.0001, 30.2):
+        lines = _lines(((20, 30), (50, 30)), ((50, 30), (80, y)))
+        _, plain = _joined(lines, "one_side", 0.0)
+        _, added = _joined(lines, "one_side", draft)
+        more = _stacked(lambda e: 96 * 2 * e, draft)
+        assert added - plain == pytest.approx(more, rel=1e-3)
 
 
 @pytest.mark.parametrize("side", SIDES)
@@ -533,3 +547,51 @@ def test_a_rib_that_thins_out_on_its_way_to_the_wall_is_refused() -> None:
     with pytest.raises(RibError, match="thins out") as refused:
         _joined(entities, "symmetric", 3.0, 0.2, direction="parallel", **options)
     assert refused.value.code == "rib_draft_too_steep"
+
+
+# --- the feature ------------------------------------------------------------
+
+
+def _faces(features: list[Any]) -> tuple[bytes | None, set[str]]:
+    reset_rebuild_cache()
+    evaluation = _evaluate(features)
+    assert evaluation.result.features[-1].error is None
+    own = f"{fid(22)}:"
+    return evaluation.glb, {
+        n for n in evaluation.face_names() if n and n.startswith(own)
+    }
+
+
+def test_a_draft_of_nothing_is_the_plain_web() -> None:
+    """Zero, whatever the thickness is measured at, is a web saved without."""
+    entities = [line("e1", (30, 10), (30, 50)), line("e2", (30, 30), (70, 20))]
+    old = _faces(_web(entities))
+    for at in ("top", "base"):
+        assert _faces(_web(entities, draft_angle_deg=0.0, thickness_at=at)) == old
+
+
+def test_a_draft_keeps_every_faces_name() -> None:
+    entities = [line("e1", (30, 10), (30, 50)), line("e2", (30, 30), (70, 20))]
+    plain, drafted = (_faces(_web(entities, draft_angle_deg=d)) for d in (0.0, 2.0))
+    assert drafted[1] == plain[1]
+    assert drafted[0] != plain[0]
+
+
+def test_the_preview_shows_the_draft() -> None:
+    """A 25 x 25 right triangle, 2 thick at the line, D = 25 / sqrt(2) deep."""
+    preview = _preview(_bracket_tree(SLOPE, draft_angle_deg=2.0))
+    assert preview.error is None
+    foot = 25 / math.sqrt(2) * math.tan(math.radians(2))
+    expected = 312.5 * (2 + 2 * foot / 3)
+    assert preview.volume_mm3 == pytest.approx(expected, rel=1e-9)
+    assert _soup_volume(preview.triangles) == pytest.approx(expected, rel=1e-6)
+    across = preview.triangles[1::3]
+    assert max(across) - min(across) == pytest.approx(2 + 2 * foot, rel=1e-6)
+
+
+def test_a_vanishing_top_is_refused_in_the_preview_too() -> None:
+    steep = {"draft_angle_deg": 10.0, "thickness_at": "base"}
+    preview = _preview(_bracket_tree(SLOPE, **steep))
+    assert preview.error is not None
+    assert preview.error.code == "rib_draft_too_steep"
+    assert preview.triangles == []

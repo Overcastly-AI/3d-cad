@@ -75,6 +75,7 @@ from geometry.kernel.rib_draft import (
     THINNEST,
     ArcSection,
     Taper,
+    is_sliver,
     tapered,
     wedge,
     within,
@@ -1132,9 +1133,10 @@ class _Growth:
 
     def leaks(self) -> bool:
         far = self._roles["far_ends"] or self._roles["far_floor"]
-        return bool(far) or self._emerged()
+        return bool(far) or self.emerged()
 
-    def _emerged(self) -> bool:
+    def emerged(self) -> bool:
+        """Whether the top comes back beyond what closed it off at the web."""
         return any(
             part.distance_to(seam) > KERNEL_LINEAR_TOL_MM
             for _, seam in self._slab.extended
@@ -1187,7 +1189,7 @@ class _Growth:
     def closed(self, open_end: str | None = None) -> list[Solid]:
         """What is left, once none of it leaks. *open_end*: what it means here
         when the far end is reached, if not an opening in the body."""
-        if open_end is not None and (self._roles["far_ends"] or self._emerged()):
+        if open_end is not None and (self._roles["far_ends"] or self.emerged()):
             raise RibError("rib_ends_open", open_end)
         if self.leaks():
             raise RibError("rib_opening", say.OPENING)
@@ -1398,7 +1400,11 @@ def _build_normal(
 
     probe = BodyProbe(body)
     # As drawn, each curve's whole band: what the other webs' ends stop at.
-    mitres = _mitres(chains, spec, plane)
+    mitres = [
+        mitre
+        for mitre in _mitres(chains, spec, plane)
+        if mitre.taper is None or not is_sliver(mitre.taper, sweep.length)
+    ]
     bands = [
         _band(piece, spec, plane, slant)
         for chain in chains
@@ -1521,6 +1527,12 @@ def _build_normal(
             if clear[end.owner] and growth.untouched:
                 raise RibError("rib_misses_body", say.MISSES)
             raise RibError("rib_ends_open", say.PAST)
+    # A drafted run-on can close at its top on the very tip of another web and be
+    # wide enough lower down to pass it. That web is carried on there as well.
+    for end, _, growth in grown if spec.draft else ():
+        if growth.emerged():
+            beside = [s for e, _, g in grown if e.owner != end.owner for s in g.solids]
+            growth.cut_near([(s.wrapped, _bounds(s.wrapped)) for s in beside])
     for number, part in enumerate(pieces):
         for index in sorted(part.keep & part.cut.owned(part.slab.far_floor)):
             piece = webs[number].piece if number < len(webs) else None
@@ -1681,7 +1693,13 @@ def build_rib(
         if not spec.draft:
             raise
         raise _about_draft(exc) from exc
-    return RibTool(_united(solids), names)
+    joined = _united(solids)
+    if spec.draft and not all(solid.is_valid for solid in joined):
+        raise BooleanError(
+            "The drafted rib could not be joined into one clean solid. Change the "
+            "draft angle or move the line slightly."
+        )
+    return RibTool(joined, names)
 
 
 def _about_draft(exc: RibError) -> RibError:
