@@ -91,9 +91,12 @@ export function useViewPlacement(
       void (async () => {
         try {
           let version = docVersion;
-          for (const projection of projections) {
-            const view = views.find((v) => v.projection === projection);
-            if (view === undefined) continue;
+          // Every hand-placed view of these projections: an issue between two
+          // sections names "section", whichever of them it means.
+          const moved = views.filter(
+            (v) => projections.includes(v.projection) && v.auto_place === false,
+          );
+          for (const view of moved) {
             const updated = await updateView(drawingId, view.id, {
               expected_version: version,
               auto_place: true,

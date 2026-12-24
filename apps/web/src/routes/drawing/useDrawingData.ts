@@ -44,6 +44,7 @@ import {
   proposeOrientation,
 } from "../../drawing/layout";
 import { drawingMembers, hasMaterialsView } from "../../drawing/houseSet";
+import { viewKey, viewRowsByKey } from "../../drawing/views";
 import { drawingSourceKind, drawingSourceOptions } from "../../drawing/source";
 import { drawingRoute } from "../../router";
 import {
@@ -86,40 +87,36 @@ export function useDrawingData(drawingId: string) {
     () => tree?.sheets[activeIndex]?.views ?? [],
     [tree, activeIndex],
   );
-  // The projections actually persisted on the sheet — the SET we evaluate (so a
+  // The view rows on the sheet, one per view: what we evaluate (so a
   // flat-pattern sheet evaluates `flat_pattern`, carrying its bend-table +
-  // provenance + any typed failure). Falls back to the standard four before layout.
-  const requestedViews = useMemo<ViewProjection[]>(() => {
-    const seen = new Set<ViewProjection>();
-    const ordered: ViewProjection[] = [];
-    for (const view of views) {
-      if (seen.has(view.projection)) continue;
-      seen.add(view.projection);
-      ordered.push(view.projection);
-    }
-    return ordered.length > 0 ? ordered : [...STANDARD_VIEWS];
-  }, [views]);
+  // provenance + any typed failure).
+  const drawnRows = useMemo(() => [...viewRowsByKey(views).values()], [views]);
+  // Their projections, a section's once per section. Falls back to the standard
+  // four before layout.
+  const requestedViews = useMemo<ViewProjection[]>(
+    () =>
+      drawnRows.length > 0
+        ? drawnRows.map((view) => view.projection)
+        : [...STANDARD_VIEWS],
+    [drawnRows],
+  );
+  const hasSections = requestedViews.includes("section");
   const isFlatPatternSheet = requestedViews.includes("flat_pattern");
   // A house set's materials sheet: its yard order downloads as CSV.
   const isMaterialsSheet = hasMaterialsView(views);
-  // The persisted section view (v1: at most one) and its cutting-plane params.
-  const sectionView = useMemo(
-    () => views.find((view) => view.projection === "section") ?? null,
-    [views],
-  );
   // The evaluate wire keys `section_params` by the INDEX into `views` of each
   // section view (drawings-section.md §1); we send the persisted view's own
   // params so the PICK provenance for the section resolves (compose reads the
   // persisted params directly and needs no body). Empty for a non-section sheet.
   const sectionParamsByIndex = useMemo(() => {
     const map: Record<string, SectionViewParams> = {};
-    requestedViews.forEach((projection, index) => {
-      if (projection === "section" && sectionView?.section_params) {
-        map[String(index)] = sectionView.section_params;
+    drawnRows.forEach((view, index) => {
+      if (view.projection === "section" && view.section_params) {
+        map[String(index)] = view.section_params;
       }
     });
     return map;
-  }, [requestedViews, sectionView]);
+  }, [drawnRows]);
   const dimensions = useMemo<readonly DimensionResponse[]>(
     () => tree?.sheets[activeIndex]?.dimensions ?? [],
     [tree, activeIndex],
@@ -143,7 +140,12 @@ export function useDrawingData(drawingId: string) {
     for (const dim of dimensions) {
       const view = projectionByViewId.get(dim.view_id);
       if (!view) continue;
-      out.push({ id: dim.id, view, dimension: dim.dimension });
+      out.push({
+        id: dim.id,
+        view,
+        ...(view === "section" ? { view_id: dim.view_id } : {}),
+        dimension: dim.dimension,
+      });
     }
     return out;
   }, [dimensions, projectionByViewId]);
@@ -359,6 +361,7 @@ export function useDrawingData(drawingId: string) {
       partTree?.tree_version,
       effectiveScaleValue,
       requestedViews.join(","),
+      drawnRows.map((view) => view.id).join(","),
       // Re-measure whenever a dimension is added/removed (any mutation bumps it).
       docVersion,
     ],
@@ -370,6 +373,8 @@ export function useDrawingData(drawingId: string) {
         tree_version: t.tree_version,
         scale: scaleFromValue(effectiveScaleValue),
         views: requestedViews,
+        // Sections share a projection; their ids tell their results apart.
+        ...(hasSections ? { view_ids: drawnRows.map((view) => view.id) } : {}),
         features: evaluatedFeatures(
           t.features.filter((feature) => !feature.rolled_back),
         ),
@@ -387,9 +392,12 @@ export function useDrawingData(drawingId: string) {
   });
   const evaluation = evalQuery.data;
 
+  // Keyed by `viewKey`: a projection, or a section's own id.
   const resultByProjection = useMemo(() => {
-    const map = new Map<ViewProjection, DrawingViewResult>();
-    for (const result of evaluation?.views ?? []) map.set(result.view, result);
+    const map = new Map<string, DrawingViewResult>();
+    for (const result of evaluation?.views ?? []) {
+      map.set(viewKey(result.view, result.view_id), result);
+    }
     return map;
   }, [evaluation]);
   // Model-true measured value per dimension id (design §3.1).
@@ -495,8 +503,22 @@ export function useDrawingData(drawingId: string) {
   // The PLACED views by projection — the reading the Views panel falls back to
   // when there is no client-side evaluation to read (an assembly sheet).
   const composedByProjection = useMemo(() => {
-    const map = new Map<ViewProjection, ComposedView>();
-    for (const view of composed?.views ?? []) map.set(view.projection, view);
+    const map = new Map<string, ComposedView>();
+    for (const view of composed?.views ?? []) {
+      map.set(viewKey(view.projection, view.view_id), view);
+    }
+    return map;
+  }, [composed]);
+  // What the sheet prints for each dimension, tolerance and all.
+  const printedById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const view of composed?.views ?? []) {
+      for (const dim of view.dimensions ?? []) {
+        if (dim.kind === "measured" && dim.dimension_id) {
+          map.set(dim.dimension_id, dim.text.value);
+        }
+      }
+    }
     return map;
   }, [composed]);
 
@@ -563,6 +585,7 @@ export function useDrawingData(drawingId: string) {
     sheetQuery,
     composed,
     composedByProjection,
+    printedById,
     bomQuery,
   };
 }

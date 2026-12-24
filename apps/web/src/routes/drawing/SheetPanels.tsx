@@ -43,12 +43,15 @@ import { HOUSE_VIEWS, VIEW_LABEL } from "../../drawing/layout";
 export function ViewsPanel({
   projecting,
   projections,
+  viewKeys,
   resultByProjection,
   composedByProjection,
 }: {
   projecting: boolean;
   projections: readonly ViewProjection[];
-  resultByProjection: Map<ViewProjection, DrawingViewResult>;
+  /** Each view's `viewKey`, beside its projection. */
+  viewKeys: readonly string[];
+  resultByProjection: ReadonlyMap<string, DrawingViewResult>;
   /**
    * The PLACED views, which for an assembly sheet are the only reading there
    * is: the part-shaped `evaluate` hop does not run for one (the gateway
@@ -57,7 +60,7 @@ export function ViewsPanel({
    * a sheet full of geometry. A readout that is confidently wrong is worse
    * than one that is absent — same count, taken from what was drawn.
    */
-  composedByProjection: Map<ViewProjection, ComposedView>;
+  composedByProjection: ReadonlyMap<string, ComposedView>;
 }) {
   const flatPattern = projections.includes("flat_pattern");
   const bendCount =
@@ -83,22 +86,26 @@ export function ViewsPanel({
         ) : null}
       </header>
       <ul className="divide-y divide-hairline">
-        {projections.map((projection) => {
-          const result = resultByProjection.get(projection);
-          const placed = composedByProjection.get(projection);
+        {projections.map((projection, i) => {
+          const key = viewKeys[i] ?? projection;
+          const result = resultByProjection.get(key);
+          const placed = composedByProjection.get(key);
           const failed = Boolean(result?.error ?? placed?.error);
           // Prefer the evaluated reading (it exists the moment the projection
           // lands, before the compose returns); fall back to what was placed.
           const count = result?.edges?.length ?? placed?.edges?.length ?? 0;
           return (
             <li
-              key={projection}
+              key={key}
               className="flex items-center justify-between px-3 py-1.5"
               data-testid="drawing-view-row"
               data-view={projection}
             >
               <span className="font-body text-xs text-mist">
-                {VIEW_LABEL[projection]}
+                {/* Sections are told apart by their letter, as on the sheet. */}
+                {projection === "section" && placed
+                  ? placed.label
+                  : VIEW_LABEL[projection]}
               </span>
               <span
                 className={`font-data text-2xs tabular-nums ${
@@ -676,17 +683,23 @@ export function NotesPanel({
 export function DimensionsPanel({
   dimensions,
   measuredById,
+  printedById,
   busy,
   movingId,
+  onEdit,
   onMove,
   onDelete,
   onHeal,
 }: {
   dimensions: readonly DimensionResponse[];
   measuredById: Map<string, MeasuredDimension>;
+  /** What the sheet prints for each dimension, tolerance included. */
+  printedById: ReadonlyMap<string, string>;
   busy: boolean;
   /** The dimension currently being re-placed, if any — its row says so. */
   movingId: string | null;
+  /** Open this dimension's properties (tolerance, places, text). */
+  onEdit: (dimensionId: string) => void;
   /** Pick this dimension up and re-enter the PLACE stage (P1-E). */
   onMove: (dimensionId: string) => void;
   onDelete: (dimensionId: string) => void;
@@ -722,7 +735,8 @@ export function DimensionsPanel({
               const errored = Boolean(measured?.error);
               const foreshortened = Boolean(measured?.foreshortened);
               const value =
-                measured && typeof measured.value === "number"
+                printedById.get(dim.id) ??
+                (measured && typeof measured.value === "number"
                   ? (foreshortened ? "~" : "") +
                     (measured.hole
                       ? formatHoleCallout(
@@ -737,7 +751,7 @@ export function DimensionsPanel({
                         ))
                   : errored
                     ? "unresolved"
-                    : "…";
+                    : "…");
               // The typed sentence the server already stamps on the sheet
               // ("REFERENCE LOST - RE-PICK THE EDGE"); the panel said only
               // "unresolved" beside it. The phrase is the SERVER's.
@@ -776,6 +790,16 @@ export function DimensionsPanel({
                     >
                       {value}
                     </span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      data-testid="dimension-edit"
+                      aria-label={`Edit the ${dim.dimension.type} dimension`}
+                      onClick={() => onEdit(dim.id)}
+                      className="shrink-0 rounded-sm px-1.5 py-0.5 font-display text-2xs uppercase tracking-[0.14em] text-gauge transition-colors duration-fast hover:text-brass focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      Edit
+                    </button>
                     {/* MOVE, beside Delete. The sheet's own value stamp is the
                         primary route (press it and drag), but the panel is
                         where a user looks for "what can I do to this one", and

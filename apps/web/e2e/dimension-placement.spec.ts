@@ -525,7 +525,7 @@ test("move a dimension that is already on the paper", async ({ page }) => {
   });
 });
 
-test("dropping a grabbed dimension where it already is changes nothing", async ({
+test("clicking a dimension opens its properties and moves nothing", async ({
   page,
 }) => {
   const account = await seedSession(page);
@@ -537,8 +537,8 @@ test("dropping a grabbed dimension where it already is changes nothing", async (
   const before = await storedDimensions(page, account.token, drawingId);
   const beforeLine = await lineMm(page, placedLine);
 
-  // Press and release without moving: a grab-and-drop-in-place must not cost
-  // a delete, an append and a new id for no change on the paper.
+  // Press and release without moving: that is a click, which opens the
+  // dimension's properties and must not cost a write.
   const grab = page.getByTestId("dimension-grab");
   const box = await grab.boundingBox();
   if (!box) throw new Error("no grab box");
@@ -549,12 +549,10 @@ test("dropping a grabbed dimension where it already is changes nothing", async (
   // in a padded frame is most of the gutter dimensions actually live in.
   await expect(page.getByTestId("dimension-ghost")).toHaveCount(1);
   await page.mouse.up();
-  // And the ghost stays up through the release, because a bare press is the
-  // click-to-grab half of the gesture: the next click drops it. Escape backs
-  // out with the dimension exactly where it was.
-  await expect(page.getByTestId("dimension-ghost")).toHaveCount(1);
-  await page.keyboard.press("Escape");
   await expect(page.getByTestId("dimension-ghost")).toHaveCount(0);
+  await expect(page.getByTestId("dimension-properties")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("dimension-properties")).toHaveCount(0);
   await expect(page.getByTestId("drawing-dimension")).toHaveCount(1);
 
   const after = await storedDimensions(page, account.token, drawingId);

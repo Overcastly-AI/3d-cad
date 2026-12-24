@@ -39,7 +39,6 @@ import type {
   ComposedSheet,
   ComposedTitleBlock,
   ComposedView,
-  DimensionParams,
   DrawingViewResult,
   EdgeSignature,
   FeatureError,
@@ -63,11 +62,13 @@ import {
   type PlacementGhost,
 } from "../drawing/placement";
 import { KIND_CAPTION, titleBlockFields } from "../drawing/titleBlock";
-import { viewRowsByProjection } from "../drawing/views";
+import { viewKey, viewRowsByKey } from "../drawing/views";
 import { CentreMarks, type CentrePickEvent } from "./CentreMarks";
+import { DimensionGlyph, valueStampBox } from "./DimensionGlyph";
 import { MaterialsTable } from "./MaterialsTable";
 import { SectionHatch, SectionLines } from "./SectionMarks";
 import { PlacementFrame } from "./PlacementFrame";
+import { SheetBlocks, SheetCells } from "./SheetBlocks";
 
 /** A pick on a dimensionable projected edge — the seed of an authored dimension. */
 export interface EdgePickEvent {
@@ -154,11 +155,11 @@ export interface DrawingSheetProps {
   /** The stored views — projection → view id, for pick-event routing. */
   views: readonly ViewResponse[];
   /**
-   * Per-projection projection outcome from `/geometry/drawing/evaluate` — the
+   * Per-view (`viewKey`) projection outcome from `/geometry/drawing/evaluate` — the
    * neutral PICK list (source edge / dimensionable / endpoint correspondence),
    * aligned to the composed geometry by canonical edge order.
    */
-  resultByProjection: Map<ViewProjection, DrawingViewResult>;
+  resultByProjection: ReadonlyMap<string, DrawingViewResult>;
   /** The currently-selected pickable edge (`edgeKey`), highlighted for authoring. */
   selectedEdgeKey?: string | null;
   /** Keys (`edgeKey`) of edges armed in a multi-pick (angular's first edge). */
@@ -204,6 +205,8 @@ export interface DrawingSheetProps {
   /** The dimension currently being re-placed — drawn as the ghost instead of as
    * ink, so the sheet never shows the same dimension twice. */
   movingDimensionId?: string | null;
+  /** Fired when a title block or revision cell is clicked to be edited. */
+  onEditCell?: (key: string) => void;
   /** Handle on the root `<svg>` so the editor can serialize it to a file (#5). */
   svgRef?: Ref<SVGSVGElement>;
 }
@@ -731,21 +734,6 @@ function VertexHandle({
   );
 }
 
-/** The three vertices of a composed arrowhead as an SVG `points` string. */
-function arrowPoints(arrow: {
-  points: readonly { x_mm: number; y_mm: number }[];
-}): string {
-  return arrow.points.map((p) => `${p.x_mm},${p.y_mm}`).join(" ");
-}
-
-/** Value-stamp halo size (mm) for `value` — the seat the stamp paints on. */
-function valueStampBox(value: string): { w: number; h: number } {
-  return {
-    w: value.length * drawing.dimensionTextMm * 0.62 + 1.8,
-    h: drawing.dimensionTextMm + 1.4,
-  };
-}
-
 /**
  * The ONE part of a placed dimension a pointer can touch: its value stamp,
  * which is what a draughtsman reaches for in every tool that has ever let you
@@ -786,7 +774,7 @@ function DimensionGrab({
   // (an automatic house string, HOUSE-DRAWINGS) has no row, so it stays ink.
   const id = dim.dimension_id;
   if (dim.kind === "error" || id === null || id === undefined) return null;
-  const { w, h } = valueStampBox(dim.text.value);
+  const { w, h } = valueStampBox(dim.text);
   const pad = drawing.pickHitMm / 2;
   const fire = () =>
     onGrab({ dimensionId: id, viewId, projection, dim, viewAnchor });
@@ -842,151 +830,6 @@ function DimensionGrab({
         height={h + pad * 2}
         fill="transparent"
       />
-    </g>
-  );
-}
-
-/** A placed dimension — extension + dimension lines, arrowheads, value stamp.
- * Drawn VERBATIM from the composed model (coordinates are final SVG space). */
-function DimensionGlyph({ dim }: { dim: ComposedDimension }) {
-  const dimensionType: DimensionParams["type"] = dim.dimension_type;
-  const dimensionId = dim.dimension_id ?? undefined;
-  if (dim.kind === "error") {
-    const { at, code } = dim;
-    // The WORDS the composer already carries (`message`/`text`, `7fde5d2`) —
-    // "DIAMETER DIM: REFERENCE LOST - RE-PICK THE EDGE". Every exporter stamps
-    // them beside the marker; this sheet drew a bare `!` and nothing else, so
-    // the engineer at the screen was told less than the machinist holding the
-    // PDF (QA-4b). The phrase is the SERVER's — there is deliberately no second
-    // phrase table on this side of the wire.
-    const caption = dim.message === "" ? null : dim.message;
-    return (
-      <g
-        data-testid="drawing-dimension"
-        data-dimension-id={dimensionId}
-        data-dimension-type={dimensionType}
-        data-dimension-error={code}
-        // DRAFTING INK NEVER TAKES A PICK — see `DimensionGrab` for the one
-        // element of a dimension that does.
-        pointerEvents="none"
-      >
-        <title>{caption ?? `Dimension could not be measured (${code})`}</title>
-        <circle
-          cx={at.x_mm}
-          cy={at.y_mm}
-          r={2.6}
-          fill="none"
-          stroke={drawing.dimensionFlag}
-          strokeWidth={drawing.dimensionWeightMm}
-          strokeDasharray="1 1"
-        />
-        <text
-          x={at.x_mm}
-          y={at.y_mm}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fill={drawing.dimensionFlag}
-          fontFamily={font.data}
-          fontSize={3}
-        >
-          !
-        </text>
-        {caption !== null && dim.text ? (
-          <text
-            data-testid="drawing-dimension-error"
-            x={dim.text.x_mm}
-            y={dim.text.y_mm}
-            fill={drawing.dimensionFlag}
-            fontFamily={font.data}
-            fontSize={drawing.dimensionErrorTextMm}
-            letterSpacing={0.2}
-          >
-            {caption}
-          </text>
-        ) : null}
-      </g>
-    );
-  }
-
-  const { lines, arrows, text, foreshortened } = dim;
-  // A paper halo behind the value so lines never cross the digits (keeps the
-  // AA contrast the vellum gives — text sits on paper, not on a graphite rule).
-  const haloW = text.value.length * drawing.dimensionTextMm * 0.62 + 1.8;
-  const haloH = drawing.dimensionTextMm + 1.4;
-  return (
-    <g
-      data-testid="drawing-dimension"
-      data-dimension-id={dimensionId}
-      data-dimension-type={dimensionType}
-      data-dimension-value={text.value}
-      data-foreshortened={foreshortened ? "true" : "false"}
-      // DRAFTING INK NEVER TAKES A PICK (frontend-QA 2026-08-27, P2-B). A
-      // dimension's value stamp is a fat opaque blob of paint that lands
-      // wherever the draughtsman put it, and with free placement that is
-      // routinely in the gutter over ANOTHER view: measured with the TOP
-      // view's 40 mm edge dimensioned 20 mm downward, one of the FRONT view's
-      // own 40 mm pick targets became unreachable at its midpoint —
-      // `elementFromPoint` returned `text[drawing-dimension-value]`. The only
-      // element of a dimension that takes a pointer is now `DimensionGrab`,
-      // which is deliberate, labelled, and painted UNDER the view's geometry
-      // so an edge pick always wins over it.
-      pointerEvents="none"
-    >
-      <title>
-        {foreshortened
-          ? `${text.value} — foreshortened; dimension in a true-size view for the drawn length`
-          : text.value}
-      </title>
-      {lines.map((l, i) => (
-        <line
-          key={i}
-          // The composer's own role, exposed so a test (and anyone inspecting
-          // the sheet) can tell the dimension line from its witness lines —
-          // which is what "the dimension landed HERE" is measured against.
-          data-dim-line-role={l.role}
-          x1={l.x1}
-          y1={l.y1}
-          x2={l.x2}
-          y2={l.y2}
-          stroke={drawing.dimensionInk}
-          strokeWidth={
-            l.role === "extension"
-              ? drawing.extensionWeightMm
-              : drawing.dimensionWeightMm
-          }
-          strokeLinecap="round"
-        />
-      ))}
-      {arrows.map((arrow, i) => (
-        <polygon
-          key={i}
-          points={arrowPoints(arrow)}
-          fill={drawing.dimensionInk}
-        />
-      ))}
-      <g transform={`rotate(${text.angle} ${text.x} ${text.y})`}>
-        <rect
-          x={text.x - haloW / 2}
-          y={text.y - haloH / 2}
-          width={haloW}
-          height={haloH}
-          fill={drawing.paper}
-          opacity={0.92}
-        />
-        <text
-          data-testid="drawing-dimension-value"
-          x={text.x}
-          y={text.y}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fill={foreshortened ? drawing.dimensionFlag : drawing.dimensionText}
-          fontFamily={font.data}
-          fontSize={drawing.dimensionTextMm}
-          letterSpacing={0.1}
-        >
-          {text.value}
-        </text>
-      </g>
     </g>
   );
 }
@@ -1992,17 +1835,18 @@ export function DrawingSheet({
   onPlaceRelease,
   onGrabDimension,
   onResetView,
+  onEditCell,
   svgRef,
 }: DrawingSheetProps) {
   const width = composed.width_mm;
   const height = composed.height_mm;
   const margin = composed.margin_mm;
   const composedViews = composed.views ?? [];
-  // Composed views carry no ids, so each is correlated to its persisted ROW by
-  // projection (see drawing/views.ts — engineering audit H3): exact because
-  // `(sheet_id, projection)` is unique server-side, first-write-wins for any
-  // legacy row, and the source of the stable per-VIEW-ID React key below.
-  const viewByProjection = viewRowsByProjection(views);
+  // Each composed view's persisted ROW (see drawing/views.ts), which also gives
+  // the stable per-VIEW-ID React key below.
+  const rows = viewRowsByKey(views);
+  const rowOf = (view: ComposedView) =>
+    rows.get(viewKey(view.projection, view.view_id)) ?? null;
   // Which dimension grab a view's drag plate is currently covering, if any —
   // the plate reports it so the grab can show its affordance through the plate.
   const [hoveredGrabId, setHoveredGrabId] = useState<string | null>(null);
@@ -2016,7 +1860,7 @@ export function DrawingSheet({
   const grabDimensionById = (dimensionId: string): boolean => {
     if (!onGrabDimension || dimensionId === movingDimensionId) return false;
     for (const composedView of composedViews) {
-      const row = viewByProjection.get(composedView.projection) ?? null;
+      const row = rowOf(composedView);
       if (row === null) continue;
       for (const dim of composedView.dimensions ?? []) {
         if (dim.kind !== "measured" || dim.dimension_id !== dimensionId) {
@@ -2089,7 +1933,7 @@ export function DrawingSheet({
       {onGrabDimension ? (
         <g data-dimension-grabs="true">
           {composedViews.map((composedView) => {
-            const row = viewByProjection.get(composedView.projection) ?? null;
+            const row = rowOf(composedView);
             if (row === null) return null;
             const anchor = {
               x: composedView.anchor.x_mm,
@@ -2112,12 +1956,14 @@ export function DrawingSheet({
         </g>
       ) : null}
       {composedViews.map((composedView) => {
-        const row = viewByProjection.get(composedView.projection) ?? null;
+        const row = rowOf(composedView);
         return (
           <SheetView
             key={row?.id ?? composedView.projection}
             composedView={composedView}
-            result={resultByProjection.get(composedView.projection)}
+            result={resultByProjection.get(
+              viewKey(composedView.projection, composedView.view_id),
+            )}
             viewId={row?.id ?? null}
             autoPlace={row?.auto_place ?? true}
             sheetHeightMm={height}
@@ -2142,7 +1988,12 @@ export function DrawingSheet({
           interactive, so none of it takes a pointer (frontend-QA P2-B/P3-D),
           in the server serializers' order. */}
       <g data-sheet-ink="true" pointerEvents="none">
-        <TitleBlock block={composed.title_block} />
+        {(composed.blocks ?? []).some(
+          (b) => b.kind === "title_block",
+        ) ? null : (
+          <TitleBlock block={composed.title_block} />
+        )}
+        <SheetBlocks blocks={composed.blocks ?? []} />
         {composed.bend_table ? <BendTable table={composed.bend_table} /> : null}
         {composed.materials_table ? (
           <MaterialsTable table={composed.materials_table} />
@@ -2151,6 +2002,9 @@ export function DrawingSheet({
           <SheetNote key={i} note={note} />
         ))}
       </g>
+      {onEditCell ? (
+        <SheetCells composed={composed} onEdit={onEditCell} />
+      ) : null}
       {/* The placement gesture: a full-sheet capture plate that owns the pointer
           for as long as the ghost is up, with the ghost painted over it. Nothing
           underneath can take the click — the next click means "here", full

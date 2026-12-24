@@ -388,6 +388,31 @@ export async function createDimension(
 }
 
 /**
+ * Replace a dimension's whole definition (tolerance, places, text, placement); its
+ * type stays. Sending the replaced one back undoes the edit.
+ */
+export async function updateDimension(
+  drawingId: string,
+  dimensionId: string,
+  body: components["schemas"]["DimensionUpdate"],
+  client: GatewayClient = gatewayClient,
+): Promise<components["schemas"]["DimensionMutationResponse"]> {
+  const { data, error } = await client.PATCH(
+    "/api/v1/drawings/{drawing_id}/dimensions/{dimension_id}",
+    {
+      params: { path: { drawing_id: drawingId, dimension_id: dimensionId } },
+      body,
+    },
+  );
+  if (error !== undefined) {
+    throw new Error(
+      envelopeMessage(error, "The dimension could not be changed."),
+    );
+  }
+  return data;
+}
+
+/**
  * Delete a dimension (200 with the updated tree; the delete bumps `doc_version`).
  * `expectedVersion` guards the optimistic-concurrency counter.
  */

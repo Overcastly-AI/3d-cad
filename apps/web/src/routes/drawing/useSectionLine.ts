@@ -30,12 +30,9 @@ export function useSectionLine(
 ) {
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
-  // v1: one section view per sheet (the composer keys views by projection).
-  const hasSection = views.some((view) => view.projection === "section");
   const canSection =
     sheet !== null &&
     draftedSourceId !== null &&
-    !hasSection &&
     views.some((view) => ["front", "top", "right"].includes(view.projection));
 
   const toggleSectionLine = useCallback(() => {
