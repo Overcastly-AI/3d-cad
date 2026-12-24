@@ -1,0 +1,109 @@
+{
+  "description": "COUNTERSUNK SCREWS GOLDEN (FASTENER-CSK-RIM, RESEARCH §38). A 120 x 40 x 10 plate with three 90 degree countersunk Ø6.6 holes at (20|60|100, 20), Ø13.44, Ø12.44 and Ø14.44 at the face, and an ISO 10642 M6 x 20 jointed to the outer rim of each: flush in the first, 0.5 mm proud of the second and 0.5 mm below the face in the third.",
+  "derivation": [
+    "Expectations are HAND-DERIVED, not recorded pipeline output.",
+    "Heights: the head is a 90 degree cone with a theoretical diameter of 13.44 at its top, so on the same cone cut D wide at z 10 its top is at z 10 + (13.44 - D) / 2: 10, 10.5 and 9.5. The seat circle bounds the head's top, which faces up, so the joint's side B is flipped and every screw stands upright: identity orientations.",
+    "Plate: 48000 less, per hole, a cone frustum pi h (R^2 + 3.3 R + 3.3^2) / 3 with h = R - 3.3, R = D/2, and a bore pi 3.3^2 (10 - h). Area: 2 x 4800 + 320 x 10, per hole less pi R^2 above and pi 3.3^2 below, plus pi (R + 3.3) h sqrt(2) and 2 pi 3.3 (10 - h).",
+    "Screw: the closed forms of fastener-iso10642-m6x20. Centroid: the volume moments of those pieces; y = 20 by symmetry.",
+    "Box: z from the lowest screw's end, 9.5 - 20 = -10.5, to the proud head's top, 10.5. Topology: plate 6 + 3 x 2 faces and 12 + 3 x 5 edges (three circles and two seams a hole); three screws of 11 and 23.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 96 edges over every component, less 12 seams, the line where a closed face meets itself = 84. The model and its faces are unchanged."
+  ],
+  "tolerance": 1e-7,
+  "tolerance_rationale": "The standing 1e-7 kernel bound; every body is planes, cylinders and cones and every pose a translation.",
+  "status": "well_constrained",
+  "remaining_dof": 0,
+  "distinct_mesh_count": 2,
+  "instances": [
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e1",
+      "placement": {
+        "position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e2",
+      "placement": {
+        "position": {
+          "x": 20.0,
+          "y": 20.0,
+          "z": 10.0
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e3",
+      "placement": {
+        "position": {
+          "x": 60.0,
+          "y": 20.0,
+          "z": 10.5
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    },
+    {
+      "instance_id": "00000000-0000-0000-0000-0000000000e4",
+      "placement": {
+        "position": {
+          "x": 100.0,
+          "y": 20.0,
+          "z": 9.5
+        },
+        "orientation": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0,
+          "w": 1.0
+        }
+      }
+    }
+  ],
+  "probes": [],
+  "properties": {
+    "volume": 48631.64307188889,
+    "surface_area": 15142.895750251588,
+    "centroid": {
+      "x": 59.951276618715504,
+      "y": 20.0,
+      "z": 4.821916862997143
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": -10.5
+      },
+      "max": {
+        "x": 120.0,
+        "y": 40.0,
+        "z": 10.5
+      }
+    }
+  },
+  "topology": {
+    "faces": 45,
+    "edges": 84,
+    "shells": 4
+  }
+}

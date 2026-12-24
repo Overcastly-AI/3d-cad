@@ -234,6 +234,32 @@ describe("SheetIssueStrip", () => {
 });
 
 describe("SheetIssueStrip — parts that failed to build (ASM-FAILED-PART-API)", () => {
+  it("lists a part drawn without the features that failed", () => {
+    render(
+      <SheetIssueStrip
+        issues={[]}
+        handPlaced={new Set()}
+        onAutoPlace={() => {}}
+        incompleteParts={[
+          {
+            name: "Bracket",
+            part_document_id: "p1",
+            code: "part_incomplete",
+            message: "1 feature was not built, so the part is not complete.",
+            occurrences: 1,
+          },
+        ]}
+        onOpenPart={() => {}}
+      />,
+    );
+    const row = screen.getByTestId("sheet-issue-row");
+    expect(row).toHaveAttribute("data-issue-code", "part_incomplete");
+    expect(row).toHaveTextContent(
+      "Bracket: 1 feature was not built, so the part is not complete.",
+    );
+    expect(screen.getByTestId("sheet-issue-open-part")).toBeVisible();
+  });
+
   const arm: OmittedPart = {
     name: "Crank arm",
     part_document_id: "7a0c2a52-0000-4000-8000-00000000c0a7",

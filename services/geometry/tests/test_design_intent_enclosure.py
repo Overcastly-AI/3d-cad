@@ -61,7 +61,7 @@ def test_the_authored_enclosure_builds_clean() -> None:
 
 def test_CONTROL_without_names_the_width_edit_loses_the_fillet() -> None:
     """The reproduction. Names stripped, the edit fails exactly as QA saw it:
-    Fillet1 ``subshape_unresolved`` and the shell skipped. If this ever passes,
+    Fillet1 ``subshape_unresolved`` and the shell waits for it. If this ever passes,
     the geometric tiers have changed and the rest of this file proves nothing."""
     collapsed = evaluate(strip_names(revised(authored_tree(AUTHORED_W), REVISED_W)), 2)
     assert statuses(collapsed) == [
@@ -69,7 +69,7 @@ def test_CONTROL_without_names_the_width_edit_loses_the_fillet() -> None:
         ("0c02", "ok", None),
         ("0c03", "ok", None),
         ("0c04", "error", "subshape_unresolved"),
-        ("0c05", "skipped", None),
+        ("0c05", "skipped", "waiting_for_feature"),
     ]
 
 

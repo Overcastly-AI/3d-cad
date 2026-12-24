@@ -1104,10 +1104,10 @@ def test_an_unresolvable_selection_is_reference_unresolved(
     assert upstream == selection[0]
 
 
-def test_a_forward_selection_errors_and_skips_the_rest() -> None:
-    """The strict-prefix contract over the new path (§4.3): a mirror naming a LATER
-    feature errors, the following features are ``skipped``, and the last-good body
-    (the plate) is still tessellated."""
+def test_a_forward_selection_errors_and_the_hole_after_it_is_cut() -> None:
+    """A mirror naming a LATER feature errors, and that feature, a hole picked on
+    the plate, needs nothing of the mirror's, so it is cut (RESEARCH §39): the
+    plate less one 8 mm bore through its 20 mm."""
     evaluation = evaluate(
         [
             *PLATE,
@@ -1121,12 +1121,12 @@ def test_a_forward_selection_errors_and_skips_the_rest() -> None:
         "ok",
         "ok",
         "error",
-        "skipped",
+        "ok",
     ]
-    assert evaluation.result.last_good_feature_id == D_MID
+    assert evaluation.result.last_good_feature_id == F_HOLE
     assert evaluation.result.properties is not None
     assert evaluation.result.properties.volume == pytest.approx(
-        PLATE_VOLUME, abs=PLANAR_TOL
+        PLATE_VOLUME - math.pi * 4.0**2 * 20.0, abs=1e-6
     )
     assert evaluation.result.mesh_glb_id is not None
 

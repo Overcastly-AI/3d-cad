@@ -18,7 +18,9 @@
  *
  * An assembly sheet also lists each part that failed to build (a WARNING row,
  * ASM-FAILED-PART-API): its occurrences have no body, so the views silently
- * lack them. Its action opens the part, where the failing feature is marked.
+ * lack them. A part drawn without some of its features, which failed, is listed
+ * the same way, on a part sheet too. The action opens the part, where the
+ * failing feature is marked.
  */
 import { Stamp } from "@loft/design";
 import type { ReactNode } from "react";
@@ -32,6 +34,7 @@ import { VIEW_LABEL } from "../drawing/layout";
 import {
   SEVERITY_LABEL,
   failedPartMessage,
+  incompletePartMessage,
   hasLayoutError,
 } from "../drawing/layoutIssues";
 
@@ -51,6 +54,8 @@ export interface SheetIssueStripProps {
   fit?: ReactNode;
   /** The drafted assembly's parts that produced no body, by part. */
   failedParts?: readonly OmittedPart[];
+  /** The parts these views draw without some of their features, which failed. */
+  incompleteParts?: readonly OmittedPart[];
   /** Open a failed part in its own workspace. */
   onOpenPart?: (partId: string) => void;
 }
@@ -69,9 +74,22 @@ export function SheetIssueStrip({
   busy = false,
   fit = null,
   failedParts = [],
+  incompleteParts = [],
   onOpenPart,
 }: SheetIssueStripProps) {
-  if (issues.length === 0 && failedParts.length === 0) return null;
+  const partRows = [
+    ...failedParts.map((part) => ({
+      part,
+      code: "part_failed",
+      message: failedPartMessage(part),
+    })),
+    ...incompleteParts.map((part) => ({
+      part,
+      code: "part_incomplete",
+      message: incompletePartMessage(part),
+    })),
+  ];
+  if (issues.length === 0 && partRows.length === 0) return null;
   const errored = hasLayoutError(issues);
   return (
     <div
@@ -94,7 +112,7 @@ export function SheetIssueStrip({
           data-testid="sheet-issue-count"
           className="font-data text-2xs tabular-nums text-gauge"
         >
-          {issues.length + failedParts.length}
+          {issues.length + partRows.length}
         </span>
       </header>
       <ul className="divide-y divide-hairline">
@@ -148,11 +166,11 @@ export function SheetIssueStrip({
             </li>
           );
         })}
-        {failedParts.map((part) => (
+        {partRows.map(({ part, code, message }) => (
           <li
-            key={part.part_document_id ?? part.name}
+            key={`${code}:${part.part_document_id ?? part.name}`}
             data-testid="sheet-issue-row"
-            data-issue-code="part_failed"
+            data-issue-code={code}
             data-severity="warning"
             data-part-document-id={part.part_document_id ?? undefined}
             className="flex items-center gap-2.5 px-3 py-1.5"
@@ -164,7 +182,7 @@ export function SheetIssueStrip({
               data-testid="sheet-issue-message"
               className="grow font-data text-2xs text-gauge"
             >
-              {failedPartMessage(part)}
+              {message}
             </span>
             {part.part_document_id != null && onOpenPart !== undefined ? (
               <button

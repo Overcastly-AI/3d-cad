@@ -1,0 +1,237 @@
+{
+  "part_id": "00000000-0000-0000-0000-0000000fa000",
+  "tree_version": 1,
+  "features": [
+    {
+      "id": "00000000-0000-0000-0000-0000000fa001",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          },
+          "entities": [
+            {
+              "id": "l0",
+              "kind": "line",
+              "start": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "end": {
+                "x": 80.0,
+                "y": 0.0
+              }
+            },
+            {
+              "id": "l1",
+              "kind": "line",
+              "start": {
+                "x": 80.0,
+                "y": 0.0
+              },
+              "end": {
+                "x": 80.0,
+                "y": 60.0
+              }
+            },
+            {
+              "id": "l2",
+              "kind": "line",
+              "start": {
+                "x": 80.0,
+                "y": 60.0
+              },
+              "end": {
+                "x": 0.0,
+                "y": 60.0
+              }
+            },
+            {
+              "id": "l3",
+              "kind": "line",
+              "start": {
+                "x": 0.0,
+                "y": 60.0
+              },
+              "end": {
+                "x": 0.0,
+                "y": 0.0
+              }
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000fa002",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000fa001"
+          },
+          "distance_mm": 10.0,
+          "operation": "add",
+          "direction": "normal"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000fa003",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          },
+          "entities": [
+            {
+              "id": "a",
+              "kind": "line",
+              "start": {
+                "x": 5.0,
+                "y": 5.0
+              },
+              "end": {
+                "x": 25.0,
+                "y": 5.0
+              }
+            },
+            {
+              "id": "b",
+              "kind": "line",
+              "start": {
+                "x": 25.0,
+                "y": 5.0
+              },
+              "end": {
+                "x": 25.0,
+                "y": 25.0
+              }
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000fa004",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000fa003"
+          },
+          "distance_mm": 30.0,
+          "operation": "add",
+          "direction": "normal"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000fa005",
+      "feature": {
+        "type": "sketch",
+        "version": 1,
+        "params": {
+          "plane": {
+            "kind": "datum_plane",
+            "plane": "XY"
+          },
+          "entities": [
+            {
+              "id": "l0",
+              "kind": "line",
+              "start": {
+                "x": 50.0,
+                "y": 25.0
+              },
+              "end": {
+                "x": 70.0,
+                "y": 25.0
+              }
+            },
+            {
+              "id": "l1",
+              "kind": "line",
+              "start": {
+                "x": 70.0,
+                "y": 25.0
+              },
+              "end": {
+                "x": 70.0,
+                "y": 35.0
+              }
+            },
+            {
+              "id": "l2",
+              "kind": "line",
+              "start": {
+                "x": 70.0,
+                "y": 35.0
+              },
+              "end": {
+                "x": 50.0,
+                "y": 35.0
+              }
+            },
+            {
+              "id": "l3",
+              "kind": "line",
+              "start": {
+                "x": 50.0,
+                "y": 35.0
+              },
+              "end": {
+                "x": 50.0,
+                "y": 25.0
+              }
+            }
+          ],
+          "constraints": []
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000fa006",
+      "feature": {
+        "type": "extrude",
+        "version": 1,
+        "params": {
+          "profile": {
+            "kind": "feature",
+            "feature_id": "00000000-0000-0000-0000-0000000fa005"
+          },
+          "distance_mm": 10.0,
+          "operation": "cut",
+          "direction": "normal"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-0000-0000-0000000fa007",
+      "feature": {
+        "type": "fillet",
+        "version": 1,
+        "params": {
+          "edges": {
+            "kind": "axis_parallel",
+            "axis": "Z"
+          },
+          "radius_mm": 4.0
+        }
+      }
+    }
+  ],
+  "linear_deflection": 0.1
+}

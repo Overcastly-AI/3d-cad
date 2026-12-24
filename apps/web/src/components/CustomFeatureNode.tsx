@@ -91,7 +91,7 @@ export function UnfoldToggle({
 const MEMBER_STATUS: Record<string, string> = {
   ok: "OK",
   error: "ERR",
-  skipped: "SKIP",
+  skipped: "WAIT",
   suppressed: "SUPP",
 };
 

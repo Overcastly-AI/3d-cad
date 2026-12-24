@@ -256,7 +256,8 @@ def test_negative_angle_tapers_outward() -> None:
 
 def test_draft_with_no_prior_body_is_no_prior_body() -> None:
     """Draft modifies the single body chain (§7.6): a sketch-only prefix →
-    ``no_prior_body``, downstream skipped."""
+    ``no_prior_body``, the sketch after it still
+    solved."""
     result = _post(
         _request(
             [
@@ -266,7 +267,8 @@ def test_draft_with_no_prior_body_is_no_prior_body() -> None:
             ]
         )
     )
-    assert [r.status for r in result.features] == ["ok", "error", "skipped"]
+    # The last sketch does not need the failed feature, so it is solved (§39).
+    assert [r.status for r in result.features] == ["ok", "error", "ok"]
     error = result.features[1].error
     assert error is not None
     assert error.code == "no_prior_body"

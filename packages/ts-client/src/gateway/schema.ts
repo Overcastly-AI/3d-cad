@@ -273,9 +273,33 @@ export interface paths {
         put?: never;
         /**
          * Insert Fasteners
-         * @description Put one fastener in each picked hole, seated and jointed (201).
+         * @description Put a fastener or a stack in each picked hole, seated and jointed (201).
          */
         post: operations["insert_fasteners_api_v1_assemblies__assembly_id__fasteners_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit Fasteners
+         * @description Change placed fasteners in place: size, length, type, washers, nut.
+         */
+        patch: operations["edit_fasteners_api_v1_assemblies__assembly_id__fasteners_patch"];
+        trace?: never;
+    };
+    "/api/v1/assemblies/{assembly_id}/fasteners/edit-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Fastener Edit
+         * @description The assembly as the edit would leave it, to evaluate; nothing is stored.
+         */
+        post: operations["preview_fastener_edit_api_v1_assemblies__assembly_id__fasteners_edit_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1350,7 +1374,8 @@ export interface paths {
          *     multi-instance STEP (AP214 product structure) or STL; a body-less assembly is
          *     a 422 ``assembly_export_no_body`` envelope, re-surfaced verbatim; a file that
          *     leaves out bodiless occurrences carries geometry's
-         *     ``X-Loft-Omitted-Occurrences`` through. A request
+         *     ``X-Loft-Omitted-Occurrences`` through, and one holding a part without some
+         *     of its features ``X-Loft-Incomplete``. A request
          *     without a ``name`` takes the stored assembly's (:func:`_named_export`).
          */
         post: operations["assembly_export_api_v1_geometry_assembly_export_post"];
@@ -3085,6 +3110,8 @@ export interface components {
              * @description Ids of mutually-unsatisfiable mates (the solve's `diagnosis.conflicting_mates`). Omitted while empty. A drawing of this assembly reads it, with `mate_errors`, to say its parts are not where the mates put them.
              */
             conflicting_mates?: string[];
+            /** @description The parts drawn without some of their features, as on EvaluateAssemblyResult. Omitted when every drawn part is whole. */
+            incomplete?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Mate Errors
              * @description Mates the solve could not resolve and dropped, as on EvaluateAssemblyResult. Omitted while empty, so a solve that honoured every mate dumps exactly as before either field existed.
@@ -5657,6 +5684,8 @@ export interface components {
              * @enum {string}
              */
             document_kind: "part" | "assembly";
+            /** @description The parts with features that failed or wait for one that did, so pieces may be missing here. Omitted when every part is whole. */
+            incomplete?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Length Unit
              * @description The document's display unit (the CSV is written in it).
@@ -7783,6 +7812,8 @@ export interface components {
              * @description Each in-context link whose context is this assembly (ASM-A3-IN-CONTEXT): resolved, or why not. The meshes above already use the resolved values. Omitted while empty.
              */
             in_context?: components["schemas"]["InContextStatus"][];
+            /** @description The parts that are placed WITHOUT some of their features, which failed, by part, with how many occurrences each. Omitted when every placed part is whole. */
+            incomplete?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Instances
              * @description One row per placed part, in request order; a sub-assembly contributes a row per part inside it (with a `path`), depth first
@@ -7915,9 +7946,8 @@ export interface components {
          *     ``views`` carries one :class:`DrawingViewResult` per requested view, in request
          *     order — each either its canonically-ordered 2D edges or a typed per-view
          *     projection error. ``part_error`` is set ONLY when the part tree produced no
-         *     body (a strict-prefix feature failure or a body-less tree): there is nothing to
-         *     project, so ``views`` is empty and the failing feature's error rides here (the
-         *     single-part analogue of the assembly per-instance ``no_body``). A feature/HLR
+         *     body: nothing to project, so ``views`` is empty and the failing feature's error
+         *     rides here (the analogue of the assembly per-instance ``no_body``). A feature/HLR
          *     failure is a 200 with a typed error, never a 500 — the py-kit error envelope
          *     stays reserved for transport/validation failures of this call itself.
          */
@@ -7927,6 +7957,8 @@ export interface components {
              * @description One measured result per requested dimension, in request order (design §3/§5). Empty when no dimensions were requested or when `part_error` is set (no body to measure against).
              */
             dimensions?: components["schemas"]["MeasuredDimensionResult"][];
+            /** @description For a drawing of an assembly: the parts drawn without some of their features, then those left out because they have no body. */
+            incomplete_parts?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Mass G
              * @description Measured mass (g); null when a body has no material
@@ -7944,6 +7976,8 @@ export interface components {
              * Format: uuid
              */
             part_id: string;
+            /** @description Set when some of the part's features failed or wait for one that did: the views and dimensions show the part without them (none at all when `part_error` is set too). Omitted for a whole part. */
+            part_incomplete?: components["schemas"]["FeatureError"] | null;
             /** Tree Version */
             tree_version: number;
             /**
@@ -8003,7 +8037,7 @@ export interface components {
             features: components["schemas"]["FeatureResult"][];
             /**
              * Last Good Feature Id
-             * @description Which feature the artifact reflects
+             * @description The last feature that built. Earlier ones may have failed: read `features` for what the artifact leaves out
              */
             last_good_feature_id: string | null;
             /**
@@ -8519,14 +8553,84 @@ export interface components {
             types: components["schemas"]["FastenerTypeInfo"][];
         };
         /**
+         * FastenerEdit
+         * @description ``PATCH /api/v1/assemblies/{id}/fasteners``: what every target becomes.
+         *
+         *     ``POST .../fasteners/edit-preview`` takes the same body and stores nothing.
+         */
+        FastenerEdit: {
+            /**
+             * Expected Version
+             * @description Optimistic-concurrency guard on the assembly's doc_version
+             */
+            expected_version: number;
+            fastener: components["schemas"]["FastenerSpec"];
+            /** @description The washers and nut each target has after the edit. Null leaves the fastener alone in its hole. */
+            stack?: components["schemas"]["FastenerStack"] | null;
+            /** Targets */
+            targets: components["schemas"]["FastenerEditTarget"][];
+        };
+        /**
+         * FastenerEditPreview
+         * @description The assembly as the edit would leave it, ready to evaluate. Not stored.
+         */
+        FastenerEditPreview: {
+            /**
+             * Instance Ids
+             * @description Every changed or added instance, target by target. Added ones have ids of this preview only.
+             */
+            instance_ids: string[];
+            request: components["schemas"]["EvaluateAssemblyRequest-Output"];
+        };
+        /** FastenerEditResponse */
+        FastenerEditResponse: {
+            graph: components["schemas"]["AssemblyGraphResponse"];
+            /**
+             * Instance Ids
+             * @description Every changed or added instance, target by target
+             */
+            instance_ids: string[];
+        };
+        /**
+         * FastenerEditTarget
+         * @description One placed fastener to change.
+         */
+        FastenerEditTarget: {
+            /** @description The rim (`circle_centre`) where the hole comes out: needed when the edit gives a nut to a stack that has none. */
+            far?: components["schemas"]["JointOrigin"] | null;
+            /**
+             * Instance Id
+             * Format: uuid
+             * @description The screw of the stack, or the fastener on its own
+             */
+            instance_id: string;
+            /** @description Seat the head side on this rim instead of the one it is on. */
+            origin?: components["schemas"]["JointOrigin"] | null;
+        };
+        /**
          * FastenerHole
          * @description One hole to put a fastener in.
          */
         FastenerHole: {
+            /**
+             * Every Hole
+             * @description Repeat what goes in this hole at every hole like it on the same face, as one hole-driven pattern of the whole stack.
+             * @default false
+             */
+            every_hole: boolean;
+            /** @description Where the hole comes out: the rim (`circle_centre`) on the far face of the last part it goes through, which the stack's nut (and its washer) seats on. Required when the stack has a nut. */
+            far?: components["schemas"]["JointOrigin"] | null;
             /** @description The hole's rim (`circle_centre`): the fastener seats on the face around it, its head on the side that face looks to. `flip` puts the head on the other side. */
             origin: components["schemas"]["JointOrigin"];
             /** @description Where the preview solved the fastener, so it does not jump; the joint decides in any case. */
             placement?: components["schemas"]["Placement"] | null;
+            /**
+             * Stack Placements
+             * @description As `placement`, for the washers and nut of the stack.
+             */
+            stack_placements?: {
+                [key: string]: components["schemas"]["Placement"];
+            };
         };
         /**
          * FastenerHoleSizes
@@ -8587,6 +8691,11 @@ export interface components {
          */
         FastenerInsert: {
             /**
+             * Driven Counts
+             * @description How many holes each `every_hole` pattern fills, in hole order, as geometry counted them. Set by the gateway; a client's value is replaced.
+             */
+            driven_counts?: number[];
+            /**
              * Expected Version
              * @description Optimistic-concurrency guard on the assembly's doc_version
              */
@@ -8594,13 +8703,15 @@ export interface components {
             fastener: components["schemas"]["FastenerSpec"];
             /** Holes */
             holes: components["schemas"]["FastenerHole"][];
+            /** @description What goes under the head and on the far side with `fastener`, in its size. Null inserts `fastener` alone. */
+            stack?: components["schemas"]["FastenerStack"] | null;
         };
         /** FastenerInsertResponse */
         FastenerInsertResponse: {
             graph: components["schemas"]["AssemblyGraphResponse"];
             /**
              * Instance Ids
-             * @description The new instances, per hole
+             * @description The new instances, hole by hole: the fastener, then its head washer, nut washer and nut, those it has
              */
             instance_ids: string[];
             /**
@@ -8611,9 +8722,26 @@ export interface components {
             /**
              * Part Id
              * Format: uuid
-             * @description The library part every hole instances
+             * @description The library part of `fastener`, which every hole instances
              */
             part_id: string;
+        };
+        /**
+         * FastenerMember
+         * @description Marks a joint as holding one member of a bolted stack.
+         */
+        FastenerMember: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "screw" | "head_washer" | "nut_washer" | "nut";
+            /**
+             * Stack Id
+             * Format: uuid
+             * @description The same for every member of one stack
+             */
+            stack_id: string;
         };
         /**
          * FastenerPreview
@@ -8634,7 +8762,7 @@ export interface components {
         FastenerSizeInfo: {
             /**
              * Height Mm
-             * @description Height above the seat: the head, the nut or the washer.
+             * @description Height above the seat: the head, the nut or the washer. 0 for a countersunk head.
              */
             height_mm: number;
             /**
@@ -8652,6 +8780,16 @@ export interface components {
              * @enum {string}
              */
             size: "m3" | "m4" | "m5" | "m6" | "m8" | "m10" | "m12";
+            /**
+             * Width Min Mm
+             * @description As `width_mm`, for the narrowest head the standard allows a countersunk screw; the same as `width_mm` for the rest.
+             */
+            width_min_mm: number;
+            /**
+             * Width Mm
+             * @description How wide a recess the head, nut or washer needs; a countersunk head's theoretical diameter.
+             */
+            width_mm: number;
         };
         /**
          * FastenerSpec
@@ -8663,10 +8801,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            kind: "socket_head_cap_screw" | "countersunk_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
             /**
              * Length Mm
-             * @description Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
+             * @description Nominal length under the head (mm), or of the whole screw when its head is countersunk: one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.
              */
             length_mm?: number | null;
             /**
@@ -8674,6 +8812,30 @@ export interface components {
              * @enum {string}
              */
             size: "m3" | "m4" | "m5" | "m6" | "m8" | "m10" | "m12";
+        };
+        /**
+         * FastenerStack
+         * @description What goes with a screw or bolt, always in its size.
+         */
+        FastenerStack: {
+            /**
+             * Head Washer
+             * @description A plain washer (ISO 7089) under the head
+             * @default false
+             */
+            head_washer: boolean;
+            /**
+             * Nut
+             * @description A hex nut (ISO 4032) where the hole comes out
+             * @default false
+             */
+            nut: boolean;
+            /**
+             * Nut Washer
+             * @description A plain washer (ISO 7089) under the nut
+             * @default false
+             */
+            nut_washer: boolean;
         };
         /**
          * FastenerThread
@@ -8715,10 +8877,15 @@ export interface components {
         /** FastenerTypeInfo */
         FastenerTypeInfo: {
             /**
+             * Countersunk Angle Deg
+             * @description The cone of a head that sits in a countersink, whose length includes it; null for a head that bears on a flat face.
+             */
+            countersunk_angle_deg: number | null;
+            /**
              * Kind
              * @enum {string}
              */
-            kind: "socket_head_cap_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
+            kind: "socket_head_cap_screw" | "countersunk_screw" | "hex_bolt" | "hex_nut" | "plain_washer";
             /** Sizes */
             sizes: components["schemas"]["FastenerSizeInfo"][];
             /** Standard */
@@ -9093,11 +9260,10 @@ export interface components {
         };
         /**
          * FeatureResult
-         * @description Per-feature evaluation status. Strict-prefix rule (§4.3): the first build
-         *     failure is ``error``, every later feature ``skipped``; a feature sent with an
-         *     ``input_error`` is ``error`` and the later ones still build. ``suppressed``
-         *     (§4.3a) is a deliberate skip, distinct from a downstream ``skipped``, so the
-         *     tree UI can show it dimmed rather than red.
+         * @description Per-feature evaluation status. A failed feature is ``error`` and stops only
+         *     what depends on it (RESEARCH §39): a dependent is ``skipped``, with the error
+         *     ``waiting_for_feature`` whose ``upstream_feature_id`` is the feature that FAILED.
+         *     ``suppressed`` (§4.3a) is a deliberate skip, which the tree UI shows dimmed.
          */
         FeatureResult: {
             /**
@@ -10441,6 +10607,8 @@ export interface components {
         InstancePlacementResult: {
             /** @description Typed per-instance failure inside a 200 (the part's failing feature error / no_body), never a transport 4xx (design §4) */
             error?: components["schemas"]["FeatureError"] | null;
+            /** @description Set when the part HAS a body but some of its features failed or wait for one that did (`part_incomplete`): the mesh, the properties and any file show the part without them. Omitted for a whole part. */
+            incomplete?: components["schemas"]["FeatureError"] | null;
             /**
              * Instance Id
              * Format: uuid
@@ -10697,6 +10865,8 @@ export interface components {
             angle_deg: number;
             /** @description Frame on the second (moving) instance */
             b: components["schemas"]["JointOrigin"];
+            /** @description Set when the joint seats a member of a bolted stack (FASTENER-STACKS): which stack, and what it is there. Omitted on every other joint. It has no part in the solve. */
+            fastener?: components["schemas"]["FastenerMember"] | null;
             /** @description Optional travel limits; null = unlimited */
             limits?: components["schemas"]["JointLimits"] | null;
             /**
@@ -18279,9 +18449,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file. */
+            /** @description The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file, ending in `-partial` when pieces may be missing: the last row says why. */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18414,6 +18586,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FastenerInsertResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_fasteners_api_v1_assemblies__assembly_id__fasteners_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FastenerEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FastenerEditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_fastener_edit_api_v1_assemblies__assembly_id__fasteners_edit_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assembly_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FastenerEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FastenerEditPreview"];
                 };
             };
             /** @description Validation Error */
@@ -19518,6 +19760,8 @@ export interface operations {
             /** @description The server-composed drawing artifact, proxied byte-exact from the geometry service: SVG (`image/svg+xml`), PDF (`application/pdf`), or DXF (`image/vnd.dxf`). `Content-Disposition` carries the suggested download filename. Composition is deterministic — identical drawing state produces an identical artifact (drawing-export.md §determinism). */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19551,9 +19795,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The sheet's materials list as CSV (RFC 4180, CRLF, UTF-8): System, Item, Qty, Size, Length, Material and Price, then the Total row; `Content-Disposition` names the file. */
+            /** @description The sheet's materials list as CSV (RFC 4180, CRLF, UTF-8): System, Item, Qty, Size, Length, Material and Price, then the Total row; `Content-Disposition` names the file, ending in `-partial` when pieces may be missing: the last row says why. */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20359,6 +20605,8 @@ export interface operations {
                 headers: {
                     /** @description attachment; filename="<shape>.<format>" */
                     "Content-Disposition"?: string;
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     /** @description Present only when the file leaves occurrences out because their part produced no body: `OmittedOccurrences` as ASCII-only compact JSON (non-ASCII as \uXXXX escapes), at most 4096 bytes. */
                     "X-Loft-Omitted-Occurrences"?: string;
                     [name: string]: unknown;
@@ -21324,9 +21572,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file. */
+            /** @description The cut list as CSV (RFC 4180, CRLF, UTF-8), lengths in the document's display unit; `Content-Disposition` names the file, ending in `-partial` when pieces may be missing: the last row says why. */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -21462,6 +21712,8 @@ export interface operations {
                 headers: {
                     /** @description attachment; filename="<shape>.<format>" */
                     "Content-Disposition"?: string;
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -21496,6 +21748,8 @@ export interface operations {
             /** @description The part as a `.loft` file (a data-only zip: manifest.json, tree.json, blobs/, cache/body.step; docs/FILE-FORMAT.md). Byte-identical for the same part on the same Loft build. `Content-Disposition` carries the suggested filename. */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -21884,6 +22138,8 @@ export interface operations {
             /** @description The part's flat pattern as a profile-only DXF (`image/vnd.dxf`), proxied byte-exact from the geometry service: the cut outline (`VISIBLE`) and fold lines (`BEND`) at 1:1 in millimetres, and nothing else — no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. A part with no developable flat pattern is a 422 `flat_pattern_*` envelope, never an empty file. */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {

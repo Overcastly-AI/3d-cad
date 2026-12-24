@@ -1,0 +1,45 @@
+{
+  "description": "ISO 10642 M6 x 20 countersunk screw from the fastener library (loft.fastener 1.0.0, FASTENER-LIBRARY, RESEARCH \u00a736): d 6, L 20, head dk 13.44 x k 3.72 (a 90 degree cone to its theoretical sharp edge), socket s 4 x t 2.2 mm. The flat top of the head is on XY at the origin, its edge the seat circle, and the screw hangs down -Z; threads are cosmetic. model.json is exactly the base features the plugin expands to (packages/loft-plugins/tests/test_fastener.py pins it). Dimensions: loft_wire.fasteners (sources in its table).",
+  "derivation": [
+    "Closed forms from the dimension table, by hand; services/geometry/tests/test_fastener_library.py re-derives them in the suite.",
+    "volume = pi 3.72 (6.72^2 + 6.72 x 3 + 3^2) / 3 + pi 3^2 (20 - 3.72) - (sqrt(3)/2) 4^2 x 2.2 (cone + shank - hexagon socket)",
+    "surface_area = pi 6.72^2 + pi (6.72 + 3) sqrt(3.72^2 + 3.72^2) + 2 pi 3 (20 - 3.72) + pi 3^2 + 2 sqrt(3) 4 x 2.2: the socket's floor fills its mouth",
+    "centroid z = sum(V_i z_i) / V with z -3.72 (R^2 + 2Rr + 3r^2) / 4(R^2 + Rr + r^2) (cone, R 6.72, r 3), -11.86 (shank), -1.1 (socket)",
+    "topology: top, cone, shank wall, shank end, 6 socket walls, socket floor = 11 faces; 3 circles, 2 seams, 18 socket edges = 23",
+    "bounding_box: x +-6.72, y +-6.72, z -20..0",
+    "Mesh counts are recorded, not derived: a determinism tripwire at 0.1 mm linear deflection.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 23 edges less 2 seams, the line where a closed face meets itself (1 on a cone, 1 on a cylinder) = 21. The model, its faces and its mesh are unchanged."
+  ],
+  "tolerance": 1e-7,
+  "tolerance_rationale": "The standing 1e-7 kernel bound. Measured first: every property lies within 1e-12 of the closed form.",
+  "properties": {
+    "volume": 719.3349543292835,
+    "surface_area": 668.1460346171461,
+    "centroid": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -8.10914961844533
+    },
+    "bounding_box": {
+      "min": {
+        "x": -6.72,
+        "y": -6.72,
+        "z": -20.0
+      },
+      "max": {
+        "x": 6.72,
+        "y": 6.72,
+        "z": 0.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 11,
+    "edges": 21,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 1052,
+    "triangles": 1280
+  }
+}

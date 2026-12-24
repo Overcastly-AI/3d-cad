@@ -9,9 +9,24 @@ may carry a control, bidi or line-separator character
 file's extension in a download bar.
 """
 
+from collections.abc import Mapping
+from typing import Protocol
 from urllib.parse import quote
 
+from loft_wire.incomplete import INCOMPLETE_HEADER
 from loft_wire.names import is_unsafe_name_char
+
+
+class _HasHeaders(Protocol):
+    @property
+    def headers(self) -> Mapping[str, str]: ...
+
+
+def relayed_incomplete(upstream: _HasHeaders) -> dict[str, str]:
+    """Geometry's ``X-Loft-Incomplete``, to pass on verbatim; empty for a file of
+    whole parts. Geometry already bounded and ASCII-encoded it."""
+    value = upstream.headers.get(INCOMPLETE_HEADER)
+    return {} if value is None else {INCOMPLETE_HEADER: value}
 
 
 def attachment_disposition(filename: str) -> str:

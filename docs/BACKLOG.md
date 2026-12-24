@@ -768,7 +768,9 @@ One line each. The founder triages weekly; most are closed without work.
 - CI: the e2e "planegcs build prerequisites" apt step has no timeout or retry; one hung 45 min on 0fbd6cf, and the orchestrator cannot re-run jobs (403).
 - Shell: a sealed cross-bored plate plus a box varies byte-wise across processes (Arc's sealed hollow face order follows memory addresses), related to SHELL-EDGE-DETERMINISM. A 500+-face solid offset in the child differs from in-process only in signed zeros.
 - LIP-SEAM-UNIFY: a sketch-on-face lip flush with a wall keeps a seam face per wall (34 faces where a unified body has 19); the join's clean unifies 1 of 16 pairs, with or without projection (revise-width-lip-projected-rim-130x80x35).
-- Suppressing the feature a projection is anchored on fails the sketch with `references_suppressed`; Fusion keeps the sketch and marks the projection sick.
+- A sketch projection whose edge a suppressed feature made still fails the sketch with `references_suppressed`; Fusion keeps the sketch and marks the projection sick. (A projection merely picked after a suppressed feature now builds, RESEARCH §39.)
+- After a failed body feature, edge rules, whole-body patterns and mirrors, To Next and ribs always wait (RESEARCH §39), even where the failure is far from them; SolidWorks tries them.
+- After a failed body feature, a sketch with a projection that was ALREADY lost waits too, though the failure is not why.
 - SHELL-SHARP-DEFAULT (433f521): add the reviewer's 4-process sharp-bytes run as test_shell_determinism cases; sharp skips canonical face ordering (stable by OCCT behaviour, not code); the concave-edge analysis runs in-process, off the budget (0.7 s on a 906-face lid); a failing sharp shell says only `shell_failed`, and should suggest Rounded.
 - EDGE-REF-CONCENTRIC (8e34dae) over-refusal (typed, tree kept): Hole rims on resize (Hole naming in progress); circles on unnamed ops (import, boolean tools, unnamed sweep/loft, patterned holes). The name guard keeps unnamed candidates, so one differently named plus one unnamed candidate now resolves to the unnamed one (was ambiguous; untested). `_same_radius` uses 1e-6 mm on a circumcentre radius.
 - SKETCH-PROJECT-EDGES step 2 (3203624): `_current_a` trusts canonical_endpoints' exact order (a near-tie on a rotated part could swap a line's ends); `_a_slot_is_start` could swap ends if the datum rotates more than 90 deg; projection uses active_body, not the ref's feature_id (multi-body parts).
@@ -1015,12 +1017,15 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.
 - WRONG-CAUSE-SPLIT: a cut that leaves the body in pieces is blamed on its profile when a corner of it also touches its own edge off the body (whats_wrong.py `boolean_failed`); keep the "in N pieces" message there.
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
-- FASTENER-RESIZE: a placed fastener's size or length changes only by deleting it and inserting another; Toolbox edits it in place.
-- FASTENER-STACKS: a screw, washer and nut are three inserts; Smart Fasteners adds the washer and nut in one.
-- FASTENER-RANGE: metric coarse M3 to M12 only; no fine or inch threads, countersunk, button or set screws, or partly threaded bolts (ISO 4014).
+- FASTENER-LENGTH-FOLLOW: a placed screw's length stays when its plates get thicker; one that no longer reaches through its nut is flagged in the component list and parts list, but a screw in a tapped hole that loses engagement or bottoms out is not, nor is a stack inside a sub-assembly. Without a shared stack, a nut more than 3 thread diameters past a screw's tip is taken to be something else's and not flagged; nor is a screw or nut placed by hand with no mate. Two opposed joints on one line whose nuts were inserted separately are not flagged either: position can't say whose nut it is. A recessed hole made wider leaves a countersunk head at its old height until it is edited.
+- FASTENER-EDIT-UNEVEN: "Every hole like it" warns of holes whose parts differ when inserting; editing a stack that a pattern repeats does not check the copies' holes.
+- FASTENER-EDIT-MATES: changing a fastener's type can break a mate the user made to its head; the preview shows the fastener but names the broken mate only after OK.
+- FASTENER-EDIT-LINKS: a part sketched in context from a fastener's edges is not re-linked when that fastener changes size.
+- FASTENER-CSK-WIDE: a 90 degree head in a wider-angled countersink (120) is seated by the outer rim, so it overlaps the plate; the dialog says the angles differ and Clash lists it.
+- ASM-SECTION: an assembly has no section view; to look inside a bolted joint, import its STEP into a part.
+- FASTENER-RANGE: metric coarse M3 to M12 only; no fine or inch threads, button or set screws, or partly threaded bolts (ISO 4014).
 - FASTENER-MODELLED-CLASH: a threaded rod modelled by hand under a library nut lists as a clash, since it can't be told from a dowel.
 - FASTENER-CALLOUT-SIZE: a hole's callout is matched by diameter within its part, so a plain hole of the same diameter as a tapped one beside it counts as tapped.
-- FASTENER-CSK-RIM: picking a countersunk or chamfered hole's outer rim reads that rim's diameter, not the bore's; pick the bore's edge or choose the size.
 - SKETCH-OVERDEFINE-LARGE: in a sketch of 50 or more entities, a conflict is named only when its dimensions sit within about 48 entities of the one added; a longer closed chain gets the general message.
 - SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric on one line, where one repeats the other, is not reported as over-defined.
 - SKETCH-LARGE-SOLVE: a 600-line fully dimensioned sketch takes about 86 s to rebuild on a busy machine, nearly all of it the solve; the gateway gives up at 90 s.
@@ -1040,3 +1045,5 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-GHOST-EMPTY: a pattern previews no ghost, and says nothing, when a scoped feature has no faces left on the body or the overlay request failed (`PatternPreviewLayer.tsx`).
 - SEAM-VERTEX: the point where a seam meets a cylinder's rim is still offered as a vertex (measure, 3D sketch snap, hole point); SolidWorks and Fusion have no vertex on a full circle.
 - SEAM-NUMBERS: edge labels ("Edge 14") use the kernel's numbering, which holds the hidden seams, so numbers can skip.
+- SHELL-SEALED-BYTES: a Shell with no opened face is not byte-reproducible on some bodies: the same sound tree, built twice, differs in the last digits of volume and in the mesh and STEP bytes (seeds 100 and 111 of `test_failed_feature_dependents.py`; older than RESEARCH §39).
+- After a failed body feature in a part of several bodies, a cut of "all" bodies leaves the active body in doubt, so later joins, cuts and shells wait until a feature picks its body.

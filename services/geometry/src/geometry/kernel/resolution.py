@@ -35,23 +35,41 @@ from loft_wire.features import (
     SubshapeResolutionTier,
 )
 
+#: The tiers that are best guesses: a missing feature can make them guess wrong.
+_LOOSE_TIERS: frozenset[SubshapeResolutionTier] = frozenset({"durable", "adjacent"})
+
+
+class LooseMatchError(Exception):
+    """A STRICT tally was told of a best-effort match (docs/RESEARCH.md §39).
+
+    Deliberately not a ``SubshapeUnresolvedError``: the handlers and the rule
+    resolver catch that one and carry on, and this must stop the feature.
+    """
+
 
 class ResolutionTally:
     """Counts, per tier, the picked references ONE feature resolved.
 
     One count per reference, in the tier that resolved it - two refs that land
     on the same subshape still count twice, because the user picked twice.
+
+    A *strict* tally refuses the best-effort tiers with :class:`LooseMatchError`:
+    the evaluator gives one to a feature that runs on a body an earlier, failed
+    feature is missing from.
     """
 
-    __slots__ = ("_counts",)
+    __slots__ = ("_counts", "strict")
 
-    def __init__(self) -> None:
+    def __init__(self, *, strict: bool = False) -> None:
+        self.strict = strict
         self._counts: dict[SubshapeResolutionTier, int] = dict.fromkeys(
             SUBSHAPE_RESOLUTION_TIERS, 0
         )
 
     def note(self, tier: SubshapeResolutionTier) -> None:
         """Record that one reference resolved at *tier*."""
+        if self.strict and tier in _LOOSE_TIERS:
+            raise LooseMatchError(tier)
         self._counts[tier] += 1
 
     def summary(self) -> SubshapeResolutionSummary | None:

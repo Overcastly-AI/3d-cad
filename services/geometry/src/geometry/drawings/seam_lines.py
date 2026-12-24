@@ -13,7 +13,7 @@ from build123d import Edge
 from loft_wire.drawings import DrawingDimensionInput
 from loft_wire.signatures import edge_signatures_in
 
-from geometry.drawings.anchor import durable_match
+from geometry.drawings.anchor import durable_match, translated_circle
 from geometry.kernel.edges import edge_signature_dto, edge_signatures_match
 
 
@@ -34,7 +34,12 @@ def measured_by(
             return False
         own = edge_signature_dto(seam)
         return any(
-            edge_signatures_match(own, target) or durable_match(own, target)
+            edge_signatures_match(own, target)
+            or durable_match(own, target)
+            or (
+                own.curve == target.curve == "circle"
+                and translated_circle(own, seam, target)
+            )
             for target in targets
         )
 

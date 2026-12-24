@@ -775,6 +775,17 @@
             "title": "Bodies",
             "type": "array"
           },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when features of the part failed or wait for one that did: bodies may be missing here. Omitted for a whole part."
+          },
           "part_id": {
             "format": "uuid",
             "title": "Part Id",
@@ -5589,6 +5600,17 @@
             ],
             "description": "Under/over-constrained diagnosis, or null"
           },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmittedOccurrences"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parts drawn without some of their features, which failed or wait for one that did. Omitted when every part is whole."
+          },
           "instance_errors": {
             "description": "Per-instance body-evaluation failures (a bodyless part is DROPPED from the projection, the rest still project) \u2014 typed, never a 500",
             "items": {
@@ -5742,6 +5764,17 @@
             "maxItems": 2000,
             "title": "In Context",
             "type": "array"
+          },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmittedOccurrences"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parts that are placed WITHOUT some of their features, which failed, by part, with how many occurrences each. Omitted when every placed part is whole."
           },
           "instances": {
             "description": "One row per placed part, in request order; a sub-assembly contributes a row per part inside it (with a `path`), depth first",
@@ -5967,7 +6000,7 @@
         "type": "object"
       },
       "EvaluateDrawingViewsResult": {
-        "description": "Per-view projected geometry for a part, with an honest whole-part failure\nchannel (design \u00a71.5/\u00a74).\n\n``views`` carries one :class:`DrawingViewResult` per requested view, in request\norder \u2014 each either its canonically-ordered 2D edges or a typed per-view\nprojection error. ``part_error`` is set ONLY when the part tree produced no\nbody (a strict-prefix feature failure or a body-less tree): there is nothing to\nproject, so ``views`` is empty and the failing feature's error rides here (the\nsingle-part analogue of the assembly per-instance ``no_body``). A feature/HLR\nfailure is a 200 with a typed error, never a 500 \u2014 the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
+        "description": "Per-view projected geometry for a part, with an honest whole-part failure\nchannel (design \u00a71.5/\u00a74).\n\n``views`` carries one :class:`DrawingViewResult` per requested view, in request\norder \u2014 each either its canonically-ordered 2D edges or a typed per-view\nprojection error. ``part_error`` is set ONLY when the part tree produced no\nbody: nothing to project, so ``views`` is empty and the failing feature's error\nrides here (the analogue of the assembly per-instance ``no_body``). A feature/HLR\nfailure is a 200 with a typed error, never a 500 \u2014 the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
         "properties": {
           "dimensions": {
             "description": "One measured result per requested dimension, in request order (design \u00a73/\u00a75). Empty when no dimensions were requested or when `part_error` is set (no body to measure against).",
@@ -5976,6 +6009,17 @@
             },
             "title": "Dimensions",
             "type": "array"
+          },
+          "incomplete_parts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OmittedOccurrences"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a drawing of an assembly: the parts drawn without some of their features, then those left out because they have no body."
           },
           "mass_g": {
             "anyOf": [
@@ -6016,6 +6060,17 @@
             "format": "uuid",
             "title": "Part Id",
             "type": "string"
+          },
+          "part_incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when some of the part's features failed or wait for one that did: the views and dimensions show the part without them (none at all when `part_error` is set too). Omitted for a whole part."
           },
           "tree_version": {
             "title": "Tree Version",
@@ -6116,7 +6171,7 @@
                 "type": "null"
               }
             ],
-            "description": "Which feature the artifact reflects",
+            "description": "The last feature that built. Earlier ones may have failed: read `features` for what the artifact leaves out",
             "title": "Last Good Feature Id"
           },
           "mesh_glb_id": {
@@ -7019,12 +7074,40 @@
         "title": "FastenerInfo",
         "type": "object"
       },
+      "FastenerMember": {
+        "description": "Marks a joint as holding one member of a bolted stack.",
+        "properties": {
+          "role": {
+            "enum": [
+              "screw",
+              "head_washer",
+              "nut_washer",
+              "nut"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "stack_id": {
+            "description": "The same for every member of one stack",
+            "format": "uuid",
+            "title": "Stack Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stack_id",
+          "role"
+        ],
+        "title": "FastenerMember",
+        "type": "object"
+      },
       "FastenerSpec": {
         "description": "One fastener of the library: a type, a size and, for a screw or bolt, a\nlength its standard lists.",
         "properties": {
           "kind": {
             "enum": [
               "socket_head_cap_screw",
+              "countersunk_screw",
               "hex_bolt",
               "hex_nut",
               "plain_washer"
@@ -7041,7 +7124,7 @@
                 "type": "null"
               }
             ],
-            "description": "Nominal length under the head (mm), one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.",
+            "description": "Nominal length under the head (mm), or of the whole screw when its head is countersunk: one the standard lists for the size. Required for a screw or bolt; null for a nut or washer.",
             "title": "Length Mm"
           },
           "size": {
@@ -7215,7 +7298,7 @@
         "type": "object"
       },
       "FeatureResult": {
-        "description": "Per-feature evaluation status. Strict-prefix rule (\u00a74.3): the first build\nfailure is ``error``, every later feature ``skipped``; a feature sent with an\n``input_error`` is ``error`` and the later ones still build. ``suppressed``\n(\u00a74.3a) is a deliberate skip, distinct from a downstream ``skipped``, so the\ntree UI can show it dimmed rather than red.",
+        "description": "Per-feature evaluation status. A failed feature is ``error`` and stops only\nwhat depends on it (RESEARCH \u00a739): a dependent is ``skipped``, with the error\n``waiting_for_feature`` whose ``upstream_feature_id`` is the feature that FAILED.\n``suppressed`` (\u00a74.3a) is a deliberate skip, which the tree UI shows dimmed.",
         "properties": {
           "cut_bodies": {
             "anyOf": [
@@ -8683,6 +8766,17 @@
             ],
             "description": "Typed per-instance failure inside a 200 (the part's failing feature error / no_body), never a transport 4xx (design \u00a74)"
           },
+          "incomplete": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeatureError"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the part HAS a body but some of its features failed or wait for one that did (`part_incomplete`): the mesh, the properties and any file show the part without them. Omitted for a whole part."
+          },
           "instance_id": {
             "format": "uuid",
             "title": "Instance Id",
@@ -8978,6 +9072,17 @@
           "b": {
             "$ref": "#/components/schemas/JointOrigin",
             "description": "Frame on the second (moving) instance"
+          },
+          "fastener": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FastenerMember"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the joint seats a member of a bolted stack (FASTENER-STACKS): which stack, and what it is there. Omitted on every other joint. It has no part in the solve."
           },
           "limits": {
             "anyOf": [
@@ -17468,7 +17573,7 @@
     },
     "/api/v1/assembly/export": {
       "post": {
-        "description": "Evaluate an assembly and export it as ONE multi-instance CAD download.\n\nStateless (CLAUDE.md): documents sends the assembly graph (the SAME\n``EvaluateAssemblyRequest`` fields the evaluate route takes, plus the export\n``format``), geometry solves it through the identical pipeline\n(``solve_assembly`` \u2014 each unique part evaluated once, the mate graph solved\nto per-instance world placements), and composes every instance that produced\na body into a single file. STEP writes **AP214 product structure**: each\ninstance is a named PRODUCT at its solved placement, so a re-import recovers\neach part traceable to its instance; STL bakes the placements into one\nfaceted compound. Deterministic (RESEARCH \u00a79): the STEP timestamp is pinned\nand the per-occurrence ids canonicalised, so identical requests produce\nbyte-identical files.\n\nAn assembly where NO instance produced a body is a clean 422\n``assembly_export_no_body`` envelope (never a zero-solid file or a 500,\nmirroring ``/export/tree``'s no-body posture, \u00a74.3); a bad part/mate/solve is\nabsorbed by the solve into a best-fit placement, not a failure. An assembly\nwhere SOME occurrences produced no body is still a 200, and the file is\nshort, so ``X-Loft-Omitted-Occurrences`` names them by part with their\ncounts (ASM-FAILED-PART-API); a file holding every occurrence sends no such\nheader. The py-kit\nerror envelope stays reserved for transport/validation failures of this call.",
+        "description": "Evaluate an assembly and export it as ONE multi-instance CAD download.\n\nStateless (CLAUDE.md): documents sends the assembly graph (the SAME\n``EvaluateAssemblyRequest`` fields the evaluate route takes, plus the export\n``format``), geometry solves it through the identical pipeline\n(``solve_assembly`` \u2014 each unique part evaluated once, the mate graph solved\nto per-instance world placements), and composes every instance that produced\na body into a single file. STEP writes **AP214 product structure**: each\ninstance is a named PRODUCT at its solved placement, so a re-import recovers\neach part traceable to its instance; STL bakes the placements into one\nfaceted compound. Deterministic (RESEARCH \u00a79): the STEP timestamp is pinned\nand the per-occurrence ids canonicalised, so identical requests produce\nbyte-identical files.\n\nAn assembly where NO instance produced a body is a clean 422\n``assembly_export_no_body`` envelope (never a zero-solid file or a 500,\nmirroring ``/export/tree``'s no-body posture, \u00a74.3); a bad part/mate/solve is\nabsorbed by the solve into a best-fit placement, not a failure. An assembly\nwhere SOME occurrences produced no body is still a 200, and the file is\nshort, so ``X-Loft-Omitted-Occurrences`` names them by part with their\ncounts (ASM-FAILED-PART-API); a file holding every occurrence sends no such\nheader. ``X-Loft-Incomplete`` names the parts whose body lacks features that\nfailed. Either way the filename ends in ``-partial``. The py-kit\nerror envelope stays reserved for transport/validation failures of this call.",
         "operationId": "export_assembly_route_api_v1_assembly_export_post",
         "requestBody": {
           "content": {
@@ -17512,6 +17617,12 @@
             "headers": {
               "Content-Disposition": {
                 "description": "attachment; filename=\"<shape>.<format>\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
                 "schema": {
                   "type": "string"
                 }
@@ -17833,7 +17944,15 @@
                 }
               }
             },
-            "description": "The composed drawing artifact bytes (`image/svg+xml`, `application/pdf`, or `image/vnd.dxf` per `format`). `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes. `X-Loft-Artifact-Cache` reports `hit` (served from the content-addressed store) or `miss` (composed fresh)."
+            "description": "The composed drawing artifact bytes (`image/svg+xml`, `application/pdf`, or `image/vnd.dxf` per `format`). `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes. `X-Loft-Artifact-Cache` reports `hit` (served from the content-addressed store) or `miss` (composed fresh).",
+            "headers": {
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -18002,7 +18121,15 @@
                 }
               }
             },
-            "description": "The profile-only flat pattern as DXF (`image/vnd.dxf`): the cut outline and fold lines at 1:1 in millimetres, on the `VISIBLE` and `BEND` layers, with no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes."
+            "description": "The profile-only flat pattern as DXF (`image/vnd.dxf`): the cut outline and fold lines at 1:1 in millimetres, on the `VISIBLE` and `BEND` layers, with no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes.",
+            "headers": {
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "422": {
             "description": "The part has no flat pattern to cut \u2014 a `flat_pattern_not_sheet_metal` / `flat_pattern_failed` / `flat_pattern_empty` envelope. NEVER an empty DXF: a shop cannot tell an empty file from a broken export."
@@ -18059,7 +18186,7 @@
     },
     "/api/v1/evaluate": {
       "post": {
-        "description": "Evaluate an ordered feature-tree prefix (feature-tree design \u00a74).\n\nStateless: documents sends the full ordered, validated, current-version\nfeature list (rollback bar already applied); the response is per-feature\nstatuses plus object-storage artifact references, under the strict-prefix\nrule (\u00a74.3 \u2014 first failure ``error``, the rest ``skipped``). A feature\nfailure is a **200 with per-feature errors**; the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
+        "description": "Evaluate an ordered feature-tree prefix (feature-tree design \u00a74).\n\nStateless: documents sends the full ordered, validated, current-version\nfeature list (rollback bar already applied); the response is per-feature\nstatuses plus object-storage artifact references. A feature that fails is\n``error``; a later one that needs it is ``skipped`` with\n``waiting_for_feature``, and the rest still build (RESEARCH \u00a739). A feature\nfailure is a **200 with per-feature errors**; the py-kit error envelope\nstays reserved for transport/validation failures of this call itself.",
         "operationId": "evaluate_api_v1_evaluate_post",
         "requestBody": {
           "content": {
@@ -18170,7 +18297,7 @@
     },
     "/api/v1/export/tree": {
       "post": {
-        "description": "Evaluate a feature tree and export its LAST-GOOD body as a CAD file.\n\nReuses the evaluate-tree machinery verbatim (``evaluate_tree`` \u2014 the same\nordered dispatch + strict-prefix rule as ``POST /api/v1/evaluate``, no\nduplicated logic), then exports the resulting kernel body through the\nSAME format dispatch parametric shapes use (``export_solid``). A tree that\nproduces no body \u2014 a strict-prefix failure or a body-less tree \u2014 is a\nclean 422 ``tree_export_failed`` envelope (never a 500, never a partial\nfile); the failing ``FeatureError`` rides in the envelope details.\nDeterministic: the STEP timestamp is pinned exactly as on the shape path.",
+        "description": "Evaluate a feature tree and export its LAST-GOOD body as a CAD file.\n\nReuses the evaluate-tree machinery verbatim (``evaluate_tree`` \u2014 the same\nordered dispatch + strict-prefix rule as ``POST /api/v1/evaluate``, no\nduplicated logic), then exports the resulting kernel body through the\nSAME format dispatch parametric shapes use (``export_solid``). A tree that\nproduces no body is a clean 422 ``tree_export_failed`` envelope (never a\n500); the failing ``FeatureError``, if any, rides in the envelope details.\nA body that lacks a failed feature, or one waiting for it, is exported with\n``-partial`` in its filename and an ``X-Loft-Incomplete`` header.\nDeterministic: the STEP timestamp is pinned exactly as on the shape path.",
         "operationId": "export_tree_api_v1_export_tree_post",
         "requestBody": {
           "content": {
@@ -18214,6 +18341,12 @@
             "headers": {
               "Content-Disposition": {
                 "description": "attachment; filename=\"<shape>.<format>\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Loft-Incomplete": {
+                "description": "Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes.",
                 "schema": {
                   "type": "string"
                 }

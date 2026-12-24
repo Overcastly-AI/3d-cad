@@ -12,11 +12,16 @@ face beside it and no corner; every other edge must have two, or a corner.
 
 import math
 import random
+import sys
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _seam_views import seam_line_faults, views_lose_only_seam_lines
 from build123d import (
     Axis,
     CenterArc,
@@ -45,12 +50,14 @@ from build123d import (
     revolve,
     sweep,
 )
+from geometry.assembly.evaluate import solve_assembly
 from geometry.blend_preview import evaluate_blend_preview
+from geometry.drawings.assembly_project import compose_assembly_body
 from geometry.drawings.project import (
     ViewDirection,
     ViewProjection,
+    ViewProjectionError,
     project_view,
-    view_frame_axes,
 )
 from geometry.drawings.seam_lines import measured_by
 from geometry.edge_preview import evaluate_edge_preview
@@ -64,6 +71,7 @@ from geometry.kernel.seams import seam_flags, visible_edge_count, with_seams_unl
 from geometry.kernel.types import BodyShape
 from geometry.measure import evaluate_measure
 from geometry.overlay import evaluate_overlay
+from loft_wire.assemblies import EvaluateAssemblyRequest
 from loft_wire.drawings import DrawingDimensionInput
 from loft_wire.edge_preview import BlendPreviewRequest, EdgePreviewRequest
 from loft_wire.features import EvaluateTreeRequest
@@ -306,41 +314,40 @@ def test_no_view_draws_a_line_down_a_seam(turn: float) -> None:
 def test_a_view_loses_only_seam_lines() -> None:
     """Random solids with every seam recorded as a corner: against the view
     that draws them, the new one adds nothing and drops nothing but lines that
-    lie on a seam."""
-    checked = 0
+    lie on a seam (every golden: ``test_goldens_{a,b}.py``)."""
+    lost = 0
     for seed in range(24):
         body = _random_solid(random.Random(1000 + seed))
         if not body.is_valid or not any(seam_flags(body)):
             continue
         _forget_smoothness(body)
-        for view in VIEWS[::3]:
-            try:
-                before = project_view(body, view, keep_seam=lambda _: True)
-            except Exception:  # a random body exact HLR cannot draw at all
-                continue
-            after = project_view(body, view)
-            assert not _lines(after) - _lines(before), seed
-            on_seam = [
-                (_flat(edge @ (i / 200), view), edge, i / 200)
-                for edge, seam in zip(body.edges(), seam_flags(body), strict=True)
-                if seam
-                for i in range(201)
-            ]
-            for line in before.edges:
-                if line.sort_key() in _lines(after):
-                    continue
-                checked += 1
-                at = (line.midpoint.x, line.midpoint.y)
-                off, edge, along = min(
-                    ((math.dist(at, p), edge, i) for p, edge, i in on_seam),
-                    key=lambda found: found[0],
-                )
-                assert off < 0.3, seed
-                # Seen square on, or at a slant: never where the face turns away,
-                # which is its outline and must stay.
-                [face] = _beside(body, edge)
-                assert abs(face.normal_at(edge @ along).dot(_eye(view))) > 1e-5, seed
-    assert checked > 5
+        try:
+            count, faults = views_lose_only_seam_lines(body)
+        except ViewProjectionError:  # a random body exact HLR cannot draw at all
+            continue
+        assert faults == [], seed
+        lost += count
+    assert lost > 5
+
+
+def test_the_trace_catches_a_lost_edge_and_a_lost_outline() -> None:
+    """A bored block's front view, a real edge and then the bore's hidden
+    outline rubbed out: the check the goldens run must object to each."""
+    body = _bored_block()
+    before = project_view(body, "front")
+    assert seam_line_faults(body, before, before) == []
+    for line in before.edges:
+        after = replace(before, edges=tuple(e for e in before.edges if e is not line))
+        assert seam_line_faults(body, before, after), line
+
+
+def test_an_assembly_view_loses_only_seam_lines() -> None:
+    folder = Path(__file__).resolve().parent.parent / "goldens-assembly"
+    for path in sorted(folder.glob("*/model.json")):
+        request = EvaluateAssemblyRequest.model_validate_json(path.read_text())
+        body = compose_assembly_body(solve_assembly(request).placed)
+        assert body is not None
+        assert views_lose_only_seam_lines(body)[1] == [], path.parent.name
 
 
 def test_a_saved_dimension_keeps_the_seam_line_it_stands_on() -> None:
@@ -366,19 +373,13 @@ def test_a_saved_dimension_keeps_the_seam_line_it_stands_on() -> None:
     assert kept.dimensionable and kept.source_edge == signature
     rim = next(e for e, s in zip(body.edges(), seam_flags(body), strict=True) if not s)
     assert arcs(edge_signature_dto(rim).model_dump()) == []
-
-
-def _eye(view: ViewDirection) -> Vector:
-    return Vector(*view_frame_axes(view)[0])
-
-
-def _flat(point: Any, view: ViewDirection) -> tuple[float, float]:
-    _, x_dir, y_dir = view_frame_axes(view)
-    xyz = (point.X, point.Y, point.Z)
-    return (
-        sum(a * b for a, b in zip(xyz, x_dir, strict=True)),
-        sum(a * b for a, b in zip(xyz, y_dir, strict=True)),
-    )
+    # The tube's radius edited 7 -> 5: the arc on top moved down, along its axis.
+    points = {
+        name: point.model_copy(update={"z": point.z + 2})
+        for name in ("end_a", "end_b", "midpoint")
+        for point in (getattr(signature, name),)
+    }
+    assert len(arcs(signature.model_copy(update=points).model_dump())) == 1
 
 
 # --------------------------------------------------------------------------- #

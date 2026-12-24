@@ -334,7 +334,7 @@ def _concentric_same_station(candidate: EdgeSignature, target: EdgeSignature) ->
     return True
 
 
-def _translated_circle(
+def translated_circle(
     candidate: EdgeSignature, candidate_edge: Edge, target: EdgeSignature
 ) -> bool:
     """Tier-3 match for a CIRCULAR edge: the same circle, MOVED along its own axis.
@@ -561,7 +561,7 @@ def _translated_resolve(
             for record in enumerate_edges(body)
             if record.signature.curve == "circle"
             and any(edge_signatures_match(record.signature, sig) for sig in drawn)
-            and _translated_circle(record.signature, record.edge, target)
+            and translated_circle(record.signature, record.edge, target)
         ],
         target,
         naming,

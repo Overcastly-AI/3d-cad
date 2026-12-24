@@ -384,9 +384,11 @@ export function TimelineStrip({
               ? ", not built — past the travel stop"
               : errored
                 ? ", failed to build"
-                : suppressed
-                  ? ", suppressed"
-                  : "";
+                : status === "skipped"
+                  ? ", waiting for a feature that failed"
+                  : suppressed
+                    ? ", suppressed"
+                    : "";
             return (
               <Fragment key={feature.id}>
                 <button

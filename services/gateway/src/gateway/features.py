@@ -57,6 +57,7 @@ from loft_wire.geometry import (
     ExportFormat,
     export_responses,
 )
+from loft_wire.incomplete import partial_filename, with_incomplete_header
 from loft_wire.parts import (
     EVALUATE_BEFORE_DESCRIPTION,
     PartEvaluationRecord,
@@ -68,6 +69,7 @@ from py_kit import get_logger
 from gateway.affinity import forward_geometry
 from gateway.auth import CurrentUser
 from gateway.db import User
+from gateway.disposition import relayed_incomplete
 from gateway.parts import forward_documents
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
 from gateway.ref_backfill import backfill_on_open, needs_backfill
@@ -432,15 +434,17 @@ async def evaluate_part(
     return result
 
 
-_EXPORT_RESPONSES = export_responses(
-    "The exported CAD file of the part's current evaluated body, proxied "
-    "byte-exact from the geometry service: STEP AP214 part 21 (`model/step`, "
-    "exact B-rep, mm), binary STL (`model/stl`, faceted mesh, mm), 3MF "
-    "(`model/3mf`, faceted mesh declaring millimetres, one object per body) "
-    "or binary glTF (`model/gltf-binary`, faceted mesh in metres and Y-up per "
-    "the glTF spec). `Content-Disposition` carries the suggested download "
-    "filename. A tree that evaluates to no body is a 422 `tree_export_failed` "
-    "envelope."
+_EXPORT_RESPONSES = with_incomplete_header(
+    export_responses(
+        "The exported CAD file of the part's current evaluated body, proxied "
+        "byte-exact from the geometry service: STEP AP214 part 21 (`model/step`, "
+        "exact B-rep, mm), binary STL (`model/stl`, faceted mesh, mm), 3MF "
+        "(`model/3mf`, faceted mesh declaring millimetres, one object per body) "
+        "or binary glTF (`model/gltf-binary`, faceted mesh in metres and Y-up per "
+        "the glTF spec). `Content-Disposition` carries the suggested download "
+        "filename. A tree that evaluates to no body is a 422 `tree_export_failed` "
+        "envelope."
+    )
 )
 
 
@@ -529,6 +533,7 @@ async def export_part(
     headers: dict[str, str] = {}
     if "content-disposition" in exported.headers:
         headers["Content-Disposition"] = exported.headers["content-disposition"]
+    headers |= relayed_incomplete(exported)
     return Response(
         content=exported.content,
         media_type=EXPORT_MEDIA_TYPES[format],
@@ -559,7 +564,7 @@ _FLAT_PATTERN_RESPONSES: dict[int | str, dict[str, Any]] = {
 @router.post(
     "/{part_id}/flat-pattern.dxf",
     response_class=Response,
-    responses=_FLAT_PATTERN_RESPONSES,
+    responses=with_incomplete_header(_FLAT_PATTERN_RESPONSES),
     dependencies=[COMPUTE_RATE_LIMIT],
 )
 async def export_part_flat_pattern(
@@ -612,10 +617,16 @@ async def export_part_flat_pattern(
     if exported.status_code != status.HTTP_200_OK:
         raise_upstream_error(exported, service=_GEOMETRY)
     filename = flat_pattern_filename(flat_request)
+    incomplete = relayed_incomplete(exported)
+    if incomplete:
+        filename = partial_filename(filename)
     return Response(
         content=exported.content,
         media_type=ARTIFACT_MEDIA_TYPES["dxf"],
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            **incomplete,
+        },
     )
 
 

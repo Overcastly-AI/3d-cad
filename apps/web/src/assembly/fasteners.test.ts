@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { EvaluateAssemblyRequest } from "../api/assemblies";
-import type { FastenerCatalog, FastenerPreview } from "../api/fasteners";
+import type { EvaluateAssemblyRequest, MateResponse } from "../api/assemblies";
+import type { FastenerPreview } from "../api/fasteners";
 import type { OverlayResult } from "../api/measure";
 import type { FeatureTreeResponse } from "../api/parts";
 import {
@@ -12,187 +12,26 @@ import {
 import {
   calloutsOf,
   defaultLength,
-  type FastenerForm,
   fitOfHole,
-  type HoleCallout,
   holeTakes,
-  NEW_FASTENER,
-  planFastener,
   readRims,
   readStack,
   type Rim,
   seatRim,
   type StackPart,
 } from "./fasteners";
-import type { Vec3 } from "./placement";
-
-const LENGTHS = [10, 12, 16, 20, 25, 30, 35, 40, 45, 50];
-const sizes = (lengths: number[], heights: [number, number, number]) => [
-  {
-    size: "m6" as const,
-    label: "M6",
-    lengths_mm: lengths,
-    height_mm: heights[0],
-  },
-  {
-    size: "m8" as const,
-    label: "M8",
-    lengths_mm: lengths,
-    height_mm: heights[1],
-  },
-  {
-    size: "m10" as const,
-    label: "M10",
-    lengths_mm: lengths,
-    height_mm: heights[2],
-  },
-];
-const CATALOG: FastenerCatalog = {
-  types: [
-    {
-      kind: "socket_head_cap_screw",
-      title: "Socket head cap screw",
-      standard: "ISO 4762",
-      sizes: sizes(LENGTHS, [6, 8, 10]),
-    },
-    {
-      kind: "hex_nut",
-      title: "Hex nut",
-      standard: "ISO 4032",
-      sizes: sizes([], [5.2, 6.8, 8.4]),
-    },
-  ],
-  holes: [
-    {
-      size: "m6",
-      nominal_diameter_mm: 6,
-      pitch_mm: 1,
-      clearance_fine_mm: 6.4,
-      clearance_medium_mm: 6.6,
-      clearance_coarse_mm: 7,
-      tapped_min_mm: 4.917,
-      tapped_max_mm: 5.153,
-    },
-    {
-      size: "m8",
-      nominal_diameter_mm: 8,
-      pitch_mm: 1.25,
-      clearance_fine_mm: 8.4,
-      clearance_medium_mm: 9,
-      clearance_coarse_mm: 10,
-      tapped_min_mm: 6.647,
-      tapped_max_mm: 6.912,
-    },
-    {
-      size: "m10",
-      nominal_diameter_mm: 10,
-      pitch_mm: 1.5,
-      clearance_fine_mm: 10.5,
-      clearance_medium_mm: 11,
-      clearance_coarse_mm: 12,
-      tapped_min_mm: 8.376,
-      tapped_max_mm: 8.676,
-    },
-  ],
-};
-
-const UPRIGHT = { w: 1, x: 0, y: 0, z: 0 };
-const at = (x: number, y: number, z: number) => ({
-  position: { x, y, z },
-  orientation: UPRIGHT,
-});
-
-/** A circle about +Z as the overlay serves it: 25 points, closed. */
-function circle(cx: number, cy: number, z: number, d: number) {
-  const r = d / 2;
-  const point = (t: number): Vec3 => ({
-    x: cx + r * Math.cos(t),
-    y: cy + r * Math.sin(t),
-    z,
-  });
-  const polyline = Array.from({ length: 25 }, (_, i) =>
-    point((2 * Math.PI * i) / 24),
-  );
-  return {
-    kind: "circle" as const,
-    start: point(0),
-    end: point(0),
-    polyline,
-    signature: {
-      curve: "circle" as const,
-      length: Math.PI * d,
-      midpoint: point(Math.PI),
-      end_a: point(0),
-      end_b: point(0),
-    },
-  };
-}
-
-const plane = (index: number, z: number, up: boolean) => ({
-  index,
-  planar: true,
-  signature: {
-    normal: { x: 0, y: 0, z: up ? 1 : -1 },
-    centroid: { x: 3, y: 4, z },
-    area: 100,
-  },
-});
-
-/** A slab from z = 0 to `t` with holes given as [diameter, z of each rim]. */
-function overlay(
-  t: number,
-  circles: [number, number][],
-  floors: [number, boolean][] = [],
-): OverlayResult {
-  return {
-    part_id: "p",
-    tree_version: 1,
-    vertices: [],
-    edges: circles.map(([d, z]) => circle(0, 0, z, d)),
-    faces: [
-      plane(0, 0, false),
-      plane(1, t, true),
-      ...floors.map(([z, up], i) => plane(2 + i, z, up)),
-    ],
-  } as unknown as OverlayResult;
-}
-
-const part = (
-  id: string,
-  z: number,
-  pick: OverlayResult,
-  callouts: HoleCallout[] = [],
-  isScrew = false,
-): StackPart => ({
-  id,
-  placement: at(0, 0, z),
-  rims: readRims(pick),
-  callouts,
-  isScrew,
-});
-
-/** A 10 mm plate with one Ø6.6 through hole: rim 0 on top, rim 1 below. */
-const PLATE = overlay(10, [
-  [6.6, 10],
-  [6.6, 0],
-]);
-
-const plan = (
-  parts: StackPart[],
-  picks: [string, number][],
-  form: Partial<FastenerForm> = {},
-) =>
-  planFastener(
-    { ...NEW_FASTENER, ...form },
-    picks.map(([instanceId, index]) => ({
-      instanceId,
-      index,
-      signature: (parts.find((p) => p.id === instanceId)?.rims[index] as Rim)
-        .signature,
-    })),
-    parts,
-    CATALOG,
-  );
+import { lengthNote, unevenNote } from "../components/FastenerPanel";
+import { withWholeStacks } from "./fastenerStacks";
+import {
+  at,
+  CATALOG,
+  circle,
+  LENGTHS,
+  overlay,
+  part,
+  PLATE,
+  plan,
+} from "./fastenerFixture";
 
 describe("readRims", () => {
   it("reads the diameter, and points the axis out of the face", () => {
@@ -272,11 +111,15 @@ describe("where it seats", () => {
 });
 
 describe("the length", () => {
-  it("clamps both plates, and leaves room for the nut and two threads", () => {
+  it("clamps both plates, and leaves room for the nut and one thread", () => {
     const parts = [part("top", 10, PLATE), part("low", 0, PLATE)];
     const made = plan(parts, [["top", 0]]);
-    expect(made.stack).toEqual({ grip: 20, through: true, thread: null });
-    // 20 + 5.2 + 2 = 27.2, so the next listed length up.
+    expect(made.stack).toMatchObject({
+      grip: 20,
+      through: true,
+      thread: null,
+    });
+    // 20 + 5.2 + 1 = 26.2, so the next listed length up.
     expect(made.spec).toEqual({
       kind: "socket_head_cap_screw",
       size: "m6",
@@ -330,6 +173,7 @@ describe("the length", () => {
       grip: 14,
       through: false,
       thread: { start: 10, depth: 4, through: false },
+      far: null,
     };
     expect(defaultLength(LENGTHS, "m6", stack, CATALOG)).toBe(12);
   });
@@ -418,11 +262,21 @@ describe("fastenerPreviewRequest", () => {
       seat: { instance_id: "x", kind: "circle_centre", flip: false },
     } as unknown as FastenerPreview;
     const parts = [part("top", 0, PLATE)];
-    const { readings } = plan(parts, [
-      ["top", 0],
-      ["top", 1],
-    ]);
-    const request = fastenerPreviewRequest(base, preview, readings, true);
+    const made = plan(
+      parts,
+      [
+        ["top", 0],
+        ["top", 1],
+      ],
+      { flip: true },
+    );
+    const request = fastenerPreviewRequest(
+      base,
+      new Map([["screw", preview]]),
+      made,
+      false,
+    );
+    expect(request.patterns).toBeUndefined();
     expect(request.instances.map((i) => i.instance_id)).toEqual([
       "top",
       previewFastenerId(0),
@@ -439,5 +293,222 @@ describe("fastenerPreviewRequest", () => {
       a: { instance_id: "top", kind: "circle_centre", flip: true },
       b: { instance_id: previewFastenerId(1) },
     });
+  });
+});
+
+describe("a stack", () => {
+  const plates = [part("top", 10, PLATE), part("low", 0, PLATE)];
+  const whole = { headWasher: true, far: "washer_nut" } as const;
+
+  it("is long enough for its washers, and seats the nut on the far face", () => {
+    const made = plan(plates, [["top", 0]], whole);
+    // 1.6 + 20 + 1.6 + 5.2 + 1 = 29.4: M6 x 30, 1.6 mm proud.
+    expect(made.needed?.reach).toBeCloseTo(29.4, 9);
+    expect(made.spec.length_mm).toBe(30);
+    expect(made.proud).toBeCloseTo(1.6, 9);
+    expect(made.members.map((m) => [m.role, m.spec.kind, m.offset])).toEqual([
+      ["screw", "socket_head_cap_screw", 1.6],
+      ["head_washer", "plain_washer", 0],
+      ["nut_washer", "plain_washer", 0],
+      ["nut", "hex_nut", 1.6],
+    ]);
+    const seat = made.seats[0];
+    expect([seat?.near.instanceId, seat?.near.rim.index]).toEqual(["top", 0]);
+    expect([seat?.far?.instanceId, seat?.far?.rim.index]).toEqual(["low", 1]);
+  });
+
+  it("goes up a length when one full thread would not stand past the nut", () => {
+    const thicker = overlay(10.5, [
+      [6.6, 10.5],
+      [6.6, 0],
+    ]);
+    const parts = [part("top", 10, thicker), part("low", 0, PLATE)];
+    expect(plan(parts, [["top", 0]], whole).spec.length_mm).toBe(30);
+    // 0.7 mm more grip leaves 0.9 mm: under one 1 mm pitch.
+    const more = overlay(10.7, [
+      [6.6, 10.7],
+      [6.6, 0],
+    ]);
+    const made = plan(
+      [part("top", 10, more), part("low", 0, PLATE)],
+      [["top", 0]],
+      whole,
+    );
+    expect(made.spec.length_mm).toBe(35);
+    const short = plan(
+      [part("top", 10, more), part("low", 0, PLATE)],
+      [["top", 0]],
+      { ...whole, length: 30 },
+    );
+    expect(lengthNote(short, "mm").short).toBe(true);
+    expect(lengthNote(made, "mm").short).toBe(false);
+  });
+
+  it("swaps the head and the nut when flipped", () => {
+    const made = plan(plates, [["top", 0]], { ...whole, flip: true });
+    expect(made.flip).toBe(false);
+    expect(made.seats[0]?.near.instanceId).toBe("low");
+    expect(made.seats[0]?.far?.instanceId).toBe("top");
+  });
+
+  it("sinks the nut into a counterbore on the far side", () => {
+    // Ø6.6 with a Ø13 recess 4 mm deep in the underside.
+    const recessed = overlay(
+      10,
+      [
+        [6.6, 10],
+        [6.6, 4],
+        [13, 4],
+        [13, 0],
+      ],
+      [[4, false]],
+    );
+    const made = plan([part("low", 0, recessed)], [["low", 0]], {
+      far: "nut",
+    });
+    expect(made.stack?.grip).toBeCloseTo(6, 9);
+    expect(made.seats[0]?.far?.rim.index).toBe(1);
+  });
+
+  it("needs no nut in a tapped part, and says why", () => {
+    const tapped = overlay(12, [
+      [5, 12],
+      [5, 0],
+    ]);
+    const parts = [
+      part("top", 12, PLATE),
+      part("low", 0, tapped, [{ diameter: 5, nominal: 6, pitch: 1 }]),
+    ];
+    const made = plan(parts, [["top", 0]], whole);
+    expect(made.noNut).toBe("tapped");
+    expect(made.members.map((m) => m.role)).toEqual(["screw", "head_washer"]);
+    // 1.6 + 10 + one diameter = 17.6.
+    expect(made.spec.length_mm).toBe(20);
+    expect(lengthNote(made, "mm").text).toContain("No nut needed");
+  });
+
+  it("stays off a hole that does not come out", () => {
+    const blind = overlay(20, [
+      [6.6, 20],
+      [6.6, 5],
+    ]);
+    const made = plan([part("a", 0, blind)], [["a", 0]], { far: "nut" });
+    expect(made.noNut).toBe("blind");
+    expect(made.withStack).toBeNull();
+  });
+
+  it("previews each member on its own side, repeated as one pattern", () => {
+    const base = {
+      assembly_id: "asm",
+      version: 3,
+      instances: [{ instance_id: "top" }, { instance_id: "low" }],
+    } as unknown as EvaluateAssemblyRequest;
+    const preview = {
+      instance: { instance_id: "x", part_key: "fastener" },
+      seat: { instance_id: "x", kind: "circle_centre", flip: false },
+    } as unknown as FastenerPreview;
+    const made = plan(plates, [["top", 0]], { ...whole, everyHole: true });
+    const request = fastenerPreviewRequest(
+      base,
+      new Map(made.members.map((m) => [m.role, preview])),
+      made,
+      true,
+    );
+    expect(
+      request.mates?.map(({ mate }) =>
+        mate.type === "joint" ? [mate.a.instance_id, mate.offset_mm] : null,
+      ),
+    ).toEqual([
+      ["top", 1.6],
+      ["top", 0],
+      ["low", 0],
+      ["low", 1.6],
+    ]);
+    expect(request.patterns?.[0]?.pattern.seed_instance_ids).toEqual(
+      [0, 1, 2, 3].map(previewFastenerId),
+    );
+  });
+
+  it("fills a set of holes once when two of it are picked", () => {
+    const two = {
+      ...PLATE,
+      edges: [...PLATE.edges, circle(20, 0, 10, 6.6), circle(20, 0, 0, 6.6)],
+    } as unknown as OverlayResult;
+    const parts = [part("a", 0, two)];
+    const picks: [string, number][] = [
+      ["a", 0],
+      ["a", 2],
+    ];
+    expect(plan(parts, picks).seats).toHaveLength(2);
+    expect(plan(parts, picks, { everyHole: true }).seats).toHaveLength(1);
+  });
+});
+
+describe("withWholeStacks", () => {
+  const joint = (id: string, b: string, stack: string | null) =>
+    ({
+      id,
+      mate: {
+        type: "joint",
+        b: { instance_id: b },
+        ...(stack === null
+          ? {}
+          : { fastener: { stack_id: stack, role: "screw" } }),
+      },
+    }) as unknown as MateResponse;
+  it("adds the rest of a stack, and leaves a lone part alone", () => {
+    const mates = [
+      joint("1", "screw", "s"),
+      joint("2", "nut", "s"),
+      joint("3", "other", "t"),
+      joint("4", "lone", null),
+    ];
+    expect(withWholeStacks(mates, ["lone", "nut"])).toEqual([
+      "lone",
+      "nut",
+      "screw",
+    ]);
+    expect(withWholeStacks(mates, ["screw"], [])).toEqual(["screw"]);
+  });
+});
+
+describe("every hole like it", () => {
+  /** Two holes in the cover; the base under the second is 5 mm thinner. */
+  const two = (low: number) => {
+    const circles = (z: number, x: number) => circle(x, 0, z, 6.6);
+    const slab = (edges: ReturnType<typeof circle>[], floor?: number) =>
+      ({
+        ...overlay(10, [], floor === undefined ? [] : [[floor, false]]),
+        edges,
+      }) as unknown as OverlayResult;
+    return [
+      part(
+        "cover",
+        10,
+        slab([10, 0].flatMap((z) => [0, 30].map((x) => circles(z, x)))),
+      ),
+      part(
+        "base",
+        0,
+        slab(
+          [circles(10, 0), circles(0, 0), circles(10, 30), circles(low, 30)],
+          low,
+        ),
+      ),
+    ];
+  };
+
+  it("names the holes whose parts differ from the picked one's", () => {
+    const form = { far: "nut" as const, everyHole: true };
+    const stepped = plan(two(5), [["cover", 0]], form);
+    expect(
+      stepped.uneven.map(({ instanceId, centre }) => [instanceId, centre.x]),
+    ).toEqual([["cover", expect.closeTo(30, 6)]]);
+    expect(unevenNote(stepped, "mm", () => "Cover <1>")).toBe(
+      "The parts are not the same under every hole: the nut will not suit Cover <1> at (30, 0, 10) mm. Clear this and click those holes in a pick of their own.",
+    );
+    expect(plan(two(0), [["cover", 0]], form).uneven).toEqual([]);
+    // Not asked to repeat it: nothing to warn of.
+    expect(plan(two(5), [["cover", 0]], { far: "nut" }).uneven).toEqual([]);
   });
 });
