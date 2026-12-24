@@ -169,6 +169,26 @@ export function misfitNote(misfit: Misfit, unit: LengthUnit): string {
   }
 }
 
+/** Which of the holes "every hole like it" would fill are not like it. */
+export function unevenNote(
+  plan: Pick<FastenerPlan, "uneven" | "withStack">,
+  unit: LengthUnit,
+  nameOf: (instanceId: string) => string,
+): string | null {
+  const [first] = plan.uneven;
+  if (first === undefined) return null;
+  const shown = plan.uneven.slice(0, 4).map(({ centre: { x, y, z } }) => {
+    const [a, b, c] = [x, y, z].map((mm) =>
+      formatLength(mm, unit, { unitSuffix: false, maxFractionDigits: 2 }),
+    );
+    return `(${a}, ${b}, ${c})`;
+  });
+  const more = plan.uneven.length - shown.length;
+  const where = `${shown.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  const part = plan.withStack?.nut ? "nut" : "length";
+  return `The parts are not the same under every hole: the ${part} will not suit ${nameOf(first.instanceId)} at ${where} ${unit}. Clear this and click those holes in a pick of their own.`;
+}
+
 /** The washer under the head, or how far a countersunk head stands off (mm). */
 const stackWasher = (plan: FastenerPlan) =>
   plan.members.find((m) => m.role === "screw")?.offset ?? 0;
@@ -217,6 +237,7 @@ export function FastenerPanel({
     plan === null ? null : lengthNote(plan, unit, editing !== undefined);
   const isScrew = (type?.sizes[0]?.lengths_mm.length ?? 0) > 0;
   const title = editing === undefined ? "Insert fastener" : "Edit fastener";
+  const uneven = plan === null ? null : unevenNote(plan, unit, nameOf);
   const alert = error ?? catalogError ?? problem;
 
   const flip = (
@@ -562,6 +583,15 @@ export function FastenerPanel({
               />
               Every hole like it on the same face
             </label>
+            {uneven !== null ? (
+              <p
+                role="status"
+                data-testid="fastener-uneven"
+                className="mt-1 font-body text-2xs text-flag"
+              >
+                {uneven}
+              </p>
+            ) : null}
             <div className="mt-2">{flip}</div>
           </Section>
         ) : (

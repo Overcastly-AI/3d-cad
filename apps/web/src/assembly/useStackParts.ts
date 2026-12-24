@@ -43,7 +43,8 @@ export function useStackParts(
     const documentOf = new Map(instances.map((i) => [i.id, i.ref_document_id]));
     return sceneInstances.flatMap((scene) => {
       const overlay = overlaysByInstance.get(scene.id);
-      if (overlay === undefined || scene.visibility === "hidden") return [];
+      // Hidden parts too: a joint clamps them whether they are shown or not.
+      if (overlay === undefined) return [];
       const inner = nested.get(scene.id);
       const tree = partTrees?.get(documentOf.get(scene.id) ?? "");
       const fastener = inner?.fastener ?? tree?.fastener ?? null;

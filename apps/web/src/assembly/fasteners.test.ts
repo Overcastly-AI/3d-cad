@@ -20,7 +20,7 @@ import {
   seatRim,
   type StackPart,
 } from "./fasteners";
-import { lengthNote } from "../components/FastenerPanel";
+import { lengthNote, unevenNote } from "../components/FastenerPanel";
 import { withWholeStacks } from "./fastenerStacks";
 import {
   at,
@@ -469,5 +469,46 @@ describe("withWholeStacks", () => {
       "screw",
     ]);
     expect(withWholeStacks(mates, ["screw"], [])).toEqual(["screw"]);
+  });
+});
+
+describe("every hole like it", () => {
+  /** Two holes in the cover; the base under the second is 5 mm thinner. */
+  const two = (low: number) => {
+    const circles = (z: number, x: number) => circle(x, 0, z, 6.6);
+    const slab = (edges: ReturnType<typeof circle>[], floor?: number) =>
+      ({
+        ...overlay(10, [], floor === undefined ? [] : [[floor, false]]),
+        edges,
+      }) as unknown as OverlayResult;
+    return [
+      part(
+        "cover",
+        10,
+        slab([10, 0].flatMap((z) => [0, 30].map((x) => circles(z, x)))),
+      ),
+      part(
+        "base",
+        0,
+        slab(
+          [circles(10, 0), circles(0, 0), circles(10, 30), circles(low, 30)],
+          low,
+        ),
+      ),
+    ];
+  };
+
+  it("names the holes whose parts differ from the picked one's", () => {
+    const form = { far: "nut" as const, everyHole: true };
+    const stepped = plan(two(5), [["cover", 0]], form);
+    expect(
+      stepped.uneven.map(({ instanceId, centre }) => [instanceId, centre.x]),
+    ).toEqual([["cover", expect.closeTo(30, 6)]]);
+    expect(unevenNote(stepped, "mm", () => "Cover <1>")).toBe(
+      "The parts are not the same under every hole: the nut will not suit Cover <1> at (30, 0, 10) mm. Clear this and click those holes in a pick of their own.",
+    );
+    expect(plan(two(0), [["cover", 0]], form).uneven).toEqual([]);
+    // Not asked to repeat it: nothing to warn of.
+    expect(plan(two(5), [["cover", 0]], { far: "nut" }).uneven).toEqual([]);
   });
 });

@@ -32,7 +32,12 @@ export interface PlacedFastener {
   /** Every instance of its stack, itself first. */
   members: readonly string[];
   /** The rigid joint that seats it, when it is seated in a hole. */
-  seat: { plateId: string; flip: boolean; offset: number } | null;
+  seat: {
+    plateId: string;
+    flip: boolean;
+    quarterTurns: number;
+    offset: number;
+  } | null;
 }
 
 /** The fastener `instanceId` is, or is part of; null for any other part. */
@@ -71,6 +76,7 @@ export function placedFastener(
         : {
             plateId: joint.a.instance_id,
             flip: joint.a.flip ?? false,
+            quarterTurns: joint.a.quarter_turns ?? 0,
             offset: joint.offset_mm ?? 0,
           },
   };
@@ -175,31 +181,110 @@ export function partsWithout(
   );
 }
 
-/** What to send: `holes[i]` is the hole `placed[i]` sits in, null if unread. */
+/** At most this many change in one edit (`MAX_FASTENER_HOLES` on the wire). */
+const MAX_TARGETS = 100;
+
+/** The holes `placed` sit in as the plan reads them (null: unreadable), each
+ * knowing which way its own fastener faces next to the first. */
+export function placedHoles(
+  placed: readonly PlacedFastener[],
+  parts: readonly StackPart[],
+): (PickedHole | null)[] {
+  const lead = placed[0]?.seat?.flip ?? false;
+  return placed.map((row) => {
+    const hole = holeUnder(row, parts);
+    if (hole === null) return null;
+    const nut = row.roles.has("nut");
+    // With a nut the sides are where the two are, not a flip: only turning
+    // the dialog's own over moves them.
+    const turned = nut ? lead : lead !== (row.seat?.flip ?? false);
+    return { ...hole, placed: { turned, nut } };
+  });
+}
+
+/** Why this change cannot be made to every one of `placed`, naming the first
+ * in the way; null when it can. */
+export function editProblem(
+  placed: readonly PlacedFastener[],
+  holes: readonly (PickedHole | null)[],
+  plan: FastenerPlan,
+  form: FastenerForm,
+  nameOf: (instanceId: string) => string,
+): string | null {
+  if (placed.length > MAX_TARGETS) {
+    return `At most ${MAX_TARGETS} fasteners can change at once, and ${placed.length} are like this one.`;
+  }
+  const several = placed.length > 1;
+  const turn = form.flip !== (placed[0]?.seat?.flip ?? false);
+  const isScrew = plan.lengths.length > 0;
+  const fromParts = isScrew && form.length === null;
+  for (const [i, row] of placed.entries()) {
+    const name = nameOf(row.instanceId);
+    const hole = holes[i] ?? null;
+    if (hole === null) {
+      if (turn) {
+        return `The hole ${name} is in cannot be read, so it cannot be flipped.`;
+      }
+      if (several && fromParts) {
+        return `The hole ${name} is in cannot be read, so choose a length.`;
+      }
+      continue;
+    }
+    if (!isScrew || form.far === "none") continue;
+    const reading = plan.readings.find((r) => r.hole === hole);
+    if (reading?.stack?.far != null) continue;
+    const where = `${name} in ${nameOf(hole.instanceId)}`;
+    if (!row.roles.has("nut")) {
+      // On its own the dialog says so and leaves the nut out.
+      if (!several) continue;
+      return `The hole of ${where} does not come out, so it has no place for a nut. Change that one by itself.`;
+    }
+    if (turn) {
+      return `The far side of the hole of ${where} cannot be read, so it cannot be flipped.`;
+    }
+    if (fromParts) {
+      return `The far side of the hole of ${where} cannot be read, so choose a length.`;
+    }
+  }
+  return null;
+}
+
+/** What to send: `holes[i]` is the hole `placed[i]` sits in, null if unread.
+ * `turn` puts each on the other side from where it is now. */
 export function editBody(
   placed: readonly PlacedFastener[],
   holes: readonly (PickedHole | null)[],
   plan: FastenerPlan,
-  flip: boolean,
+  turn: boolean,
 ): Omit<FastenerEditBody, "expected_version"> {
+  const nutted = plan.withStack?.nut === true;
   return {
     fastener: plan.spec,
     stack: plan.withStack,
     targets: placed.map((row, i) => {
       const at = plan.readings.findIndex((r) => r.hole === holes[i]);
       const seat = plan.seats[at];
-      const turned = flip !== (row.seat?.flip ?? false);
+      if (seat === undefined || row.seat === null) {
+        return { instance_id: row.instanceId, origin: null, far: null };
+      }
+      const had = row.roles.has("nut");
+      const flip = row.seat.flip !== turn;
+      const swapped = nutted && seat.far !== null && (had ? turn : flip);
       return {
         instance_id: row.instanceId,
-        // Its own rim, unless it changes sides (a nut has no flipped rim).
-        origin:
-          seat !== undefined && (turned || (flip && seat.far !== null))
-            ? seatOrigin(seat.near, plan.flip)
-            : null,
+        // The rim as it is now: a countersink made wider since seats the head
+        // lower, and the server knows only the rim it stored.
+        origin: swapped
+          ? seatOrigin(seat.near, false)
+          : {
+              ...seatOrigin(seat.near, flip),
+              quarter_turns: row.seat.quarterTurns,
+            },
+        // A nut already there keeps its own seat unless the two change sides.
         far:
-          seat === undefined || seat.far === null
-            ? null
-            : seatOrigin(seat.far, false),
+          nutted && seat.far !== null && (!had || turn)
+            ? seatOrigin(seat.far, false)
+            : null,
       };
     }),
   };

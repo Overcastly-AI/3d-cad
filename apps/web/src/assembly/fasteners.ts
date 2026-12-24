@@ -76,6 +76,13 @@ export interface PickedHole {
   instanceId: string;
   index: number;
   signature: EdgeSignature;
+  /** Set for the hole a fastener being changed is in. */
+  placed?: {
+    /** It faces the other way from the one the dialog is open on. */
+    turned: boolean;
+    /** It has a nut, which stays unless the user takes it away. */
+    nut: boolean;
+  };
 }
 
 export const holeKey = (hole: Pick<PickedHole, "instanceId" | "index">) =>
@@ -537,6 +544,16 @@ export interface HoleReading {
   bore: number;
   fit: HoleFit | null;
   takes: HoleTakes;
+  /** The parts it runs through, from its own rim; null when unreadable. */
+  stack: Stack | null;
+}
+
+/** A hole like the picked one whose parts are not: what is chosen for the
+ * picked hole does not suit it. */
+export interface UnevenHole {
+  instanceId: string;
+  /** Its centre, in its part's own frame. */
+  centre: Vector3;
 }
 
 /** One hole to fill: where the head side seats, and the nut side. */
@@ -572,6 +589,8 @@ export interface FastenerPlan {
   misfits: readonly Misfit[];
   /** The holes to fill, without those another one's pattern reaches. */
   seats: PlannedSeat[];
+  /** Holes every-hole would fill that run through different parts. */
+  uneven: readonly UnevenHole[];
   /** The joints seat the fastener on the other side of the rim's plane. */
   flip: boolean;
   /** The stack that needs the longest screw, for the length note. */
@@ -628,6 +647,47 @@ const sameSet = (a: SeatSide, b: SeatSide) =>
   a.rim.axis.dot(b.rim.axis) > PARALLEL_COS &&
   Math.abs(a.rim.centre.clone().sub(b.rim.centre).dot(a.rim.axis)) < ON_TOL_MM;
 
+/** Whether one screw and one nut position do for both holes. */
+const sameStack = (a: Stack | null, b: Stack | null) =>
+  a === null || b === null
+    ? a === b
+    : Math.abs(a.grip - b.grip) <= CLAMPED_GAP_MM &&
+      a.through === b.through &&
+      (a.far === null) === (b.far === null) &&
+      (a.thread === null) === (b.thread === null) &&
+      Math.abs((a.thread?.start ?? 0) - (b.thread?.start ?? 0)) <=
+        CLAMPED_GAP_MM &&
+      Math.abs((a.thread?.depth ?? 0) - (b.thread?.depth ?? 0)) <=
+        CLAMPED_GAP_MM;
+
+/** The holes a pattern from `near` also fills whose stack differs from its. */
+function unevenHoles(
+  parts: readonly StackPart[],
+  near: SeatSide,
+  flip: boolean,
+  size: FastenerSize,
+  catalog: FastenerCatalog,
+): UnevenHole[] {
+  const { instanceId } = near;
+  const read = (rim: Rim) =>
+    readStack(
+      parts,
+      instanceId,
+      flip ? { ...rim, axis: rim.axis.clone().negate() } : rim,
+      size,
+      catalog,
+    );
+  const own = read(near.rim);
+  return (parts.find((part) => part.id === instanceId)?.rims ?? []).flatMap(
+    (rim) =>
+      rim.index !== near.rim.index &&
+      sameSet(near, { instanceId, rim }) &&
+      !sameStack(own, read(rim))
+        ? [{ instanceId, centre: rim.centre }]
+        : [],
+  );
+}
+
 /** The fastener the dialog describes, its defaults filled in from the holes. */
 export function planFastener(
   form: FastenerForm,
@@ -664,21 +724,32 @@ export function planFastener(
       : null;
   // A countersunk head bears on its cone, so no washer goes under it.
   const headWasher = form.headWasher && countersunk === null;
-  const read = (turned: boolean) =>
-    found.map((f) => {
-      const rim = turned
-        ? { ...f.seat, axis: f.seat.axis.clone().negate() }
-        : f.seat;
-      return readStack(parts, f.hole.instanceId, rim, size, catalog);
-    });
+  const read = (f: (typeof found)[number], turned: boolean) => {
+    const rim = turned
+      ? { ...f.seat, axis: f.seat.axis.clone().negate() }
+      : f.seat;
+    return readStack(parts, f.hole.instanceId, rim, size, catalog);
+  };
+  // Several placed ones may face different ways: each turns from its own.
+  const turns = found.map(
+    (f) => form.flip !== (f.hole.placed?.turned ?? false),
+  );
 
   // With a nut there are two sides, so flipping swaps them; without one it
   // turns the fastener over where it is.
   const wantsNut = isScrew && form.far !== "none";
-  const straight = read(false);
-  const nut = wantsNut && straight.every((s) => s !== null && s.far !== null);
+  const straight = found.map((f) => read(f, false));
+  const nut =
+    wantsNut &&
+    found.every(
+      ({ hole }, i) => straight[i]?.far != null || hole.placed?.nut === true,
+    );
   const flip = form.flip && !nut;
-  const stacks = flip ? read(true) : straight;
+  // A nut that stays in a hole we cannot follow says nothing about the length.
+  const stacks = found.map((f, i) => {
+    if (!nut) return turns[i] ? read(f, true) : (straight[i] ?? null);
+    return straight[i]?.far != null ? (straight[i] ?? null) : null;
+  });
   const withStack: FastenerStack | null =
     isScrew && (headWasher || nut)
       ? {
@@ -693,7 +764,7 @@ export function planFastener(
   const all = found.map(({ hole, seat }, i): PlannedSeat => {
     const near = { instanceId: hole.instanceId, rim: seat };
     const far = nut ? (stacks[i]?.far ?? null) : null;
-    return form.flip && far !== null ? { near: far, far: near } : { near, far };
+    return turns[i] && far !== null ? { near: far, far: near } : { near, far };
   });
   const heightsAt = (seat: PlannedSeat | undefined): StackHeights => ({
     head:
@@ -705,10 +776,15 @@ export function planFastener(
     far: withStack?.nut_washer ? washer : 0,
     nut,
   });
-  let deciding: Stack | null = stacks[0] ?? null;
-  let heights = heightsAt(all[0]);
+  const start = Math.max(
+    stacks.findIndex((stack) => stack !== null),
+    0,
+  );
+  let deciding: Stack | null = stacks[start] ?? null;
+  let heights = heightsAt(all[start]);
   let automatic = defaultLength(lengths, size, deciding, catalog, heights);
   for (const [i, stack] of stacks.entries()) {
+    if (stack === null) continue;
     const own = heightsAt(all[i]);
     const n = defaultLength(lengths, size, stack, catalog, own);
     if (n !== null && (automatic === null || n > automatic)) {
@@ -729,6 +805,12 @@ export function planFastener(
   const members = stackMembers(spec, withStack, catalog).map((member) =>
     member.role === "screw" ? { ...member, offset: heights.head } : member,
   );
+  const seats = form.everyHole
+    ? all.filter(
+        (seat, i) =>
+          !all.slice(0, i).some((prev) => sameSet(prev.near, seat.near)),
+      )
+    : all;
   return {
     spec,
     withStack,
@@ -743,19 +825,21 @@ export function planFastener(
           : "blind",
     sizeGuessed: form.size === null && suggested === null,
     lengths,
-    readings: found.map(({ hole, seat, bore, fit, callouts }) => ({
+    readings: found.map(({ hole, seat, bore, fit, callouts }, i) => ({
       hole,
       seat,
       bore,
       fit,
       takes: holeTakes(bore, callouts, size, catalog),
+      stack: straight[i] ?? null,
     })),
-    seats: form.everyHole
-      ? all.filter(
-          (seat, i) =>
-            !all.slice(0, i).some((prev) => sameSet(prev.near, seat.near)),
-        )
-      : all,
+    seats,
+    uneven:
+      form.everyHole && isScrew
+        ? seats.flatMap(({ near }) =>
+            unevenHoles(parts, near, flip, size, catalog),
+          )
+        : [],
     flip,
     stack: deciding,
     needed:

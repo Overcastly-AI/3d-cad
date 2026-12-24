@@ -29,11 +29,12 @@ import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
 import type { AssemblyCommand } from "./assemblyCommands";
 import {
   editBody,
+  editProblem,
   formOf,
-  holeUnder,
   identicalFasteners,
   partsWithout,
   placedFastener,
+  placedHoles,
 } from "./fastenerEdits";
 import { type FastenerForm, NEW_FASTENER, planFastener } from "./fasteners";
 import { useFastenerPickStore } from "./fastenerStore";
@@ -100,27 +101,38 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
   const catalog = catalogQuery.data;
 
   const parts = useStackParts(open, input);
-  const { sceneInstances } = input;
+  const { sceneInstances, nameOf } = input;
   const { loading } = input.overlays;
   const reading = useMemo(() => {
     // Until the parts can be read, the hole says nothing: not a length to offer.
     if (catalog === undefined || !open || loading) return null;
     const seeds = new Map(sceneInstances.map((s) => [s.id, s.groupId]));
-    const holes = placed.map((row) => holeUnder(row, parts));
+    const holes = placedHoles(placed, parts);
     const plan = planFastener(
       form,
       holes.filter((hole) => hole !== null),
       partsWithout(parts, placed, (id) => seeds.get(id)),
       catalog,
     );
-    return { plan, body: editBody(placed, holes, plan, form.flip) };
+    const turn = form.flip !== (placed[0]?.seat?.flip ?? false);
+    return {
+      plan,
+      body: editBody(placed, holes, plan, turn),
+      holes,
+    };
   }, [catalog, open, loading, form, placed, parts, sceneInstances]);
 
   // Opened on the fastener as it is: nothing to preview until it differs.
   const unchanged =
     one !== null && JSON.stringify(form) === JSON.stringify(formOf(one));
+  const refused =
+    unchanged || reading === null
+      ? null
+      : editProblem(placed, reading.holes, reading.plan, form, nameOf);
   const key =
-    reading === null || unchanged ? null : JSON.stringify(reading.body);
+    reading === null || unchanged || refused !== null
+      ? null
+      : JSON.stringify(reading.body);
   const pending = useMemo(
     () =>
       key === null || reading === null ? null : { key, body: reading.body },
@@ -174,7 +186,7 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
     placedBy,
     nameOf: input.nameOf,
   });
-  const problem = editQuery.error?.message ?? solve.problem;
+  const problem = refused ?? editQuery.error?.message ?? solve.problem;
 
   const members = useMemo(
     () => new Set(placed.flatMap((row) => row.members)),
