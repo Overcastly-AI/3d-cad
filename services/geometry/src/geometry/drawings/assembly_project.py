@@ -53,6 +53,7 @@ from loft_wire.drawings import (
     MeasuredDimensionResult,
 )
 from loft_wire.features import FeatureError
+from loft_wire.hole_params import HoleParamsV1
 
 from geometry.assembly.evaluate import (
     PlacedInstance,
@@ -66,12 +67,14 @@ from geometry.drawings.evaluate import (
     evaluate_drawing_views,
     projected_edge_dto,
 )
-from geometry.drawings.face_identity import scoped
+from geometry.drawings.face_identity import scoped, surface_token
 from geometry.drawings.measure import measure_dimension_dto
+from geometry.drawings.measure_holes import hole_features
 from geometry.drawings.project import ViewDirection, ViewProjectionError, project_view
 from geometry.drawings.section_refs import hole_rims
 from geometry.kernel import place_body
 from geometry.kernel.naming import FaceName
+from geometry.kernel.provenance import surface_key
 from geometry.kernel.types import BodyShape
 
 #: The standard orthographic + isometric view directions an assembly view supports
@@ -121,22 +124,32 @@ def _compose(bodies: list[BodyShape]) -> BodyShape | None:
 
 def _occurrence_names(
     placed: PlacedInstance, solved: SolvedAssembly, count: int
-) -> list[str | None]:
+) -> tuple[list[str | None], list[str | None]]:
     """The names of one placed part's faces, told apart from another occurrence's of
-    the same part (:func:`geometry.drawings.face_identity.scoped`)."""
-    names = solved.parts[placed.part_key].face_names()
-    if names is None or len(names) != count:
-        return [None] * count
+    the same part (:func:`geometry.drawings.face_identity.scoped`); and what a
+    reference calls the ones without: what they copy, or their surface in the part's
+    OWN frame, which stays the same wherever the part is put."""
+    part = solved.parts[placed.part_key]
     who = placed.instance_id
-    return [
-        None
-        if name is None
-        else FaceName(
-            scoped(who, name),
-            frozenset(scoped(who, a) for a in getattr(name, "aliases", ())),
-        )
-        for name in names
-    ]
+
+    def scope(name: str | None) -> str | None:
+        if name is None:
+            return None
+        aliases = frozenset(scoped(who, a) for a in getattr(name, "aliases", ()))
+        return FaceName(scoped(who, name), aliases)
+
+    blank: list[str | None] = [None] * count
+    names = part.face_names() or []
+    described = part.described_face_names()
+    names = names if len(names) == count else blank
+    described = described if len(described) == count else blank
+    local = placed.body.faces()
+    if len(local) == count:
+        described = [
+            name or surface_token(surface_key(face)) or None
+            for name, face in zip(described, local, strict=True)
+        ]
+    return [scope(n) for n in names], [scope(n) for n in described]
 
 
 def evaluate_assembly_drawing_views(
@@ -199,9 +212,16 @@ def _project(
         return empty, []
 
     names: list[str | None] = []
+    described: list[str | None] = []
+    holes: dict[tuple[str, str], HoleParamsV1] = {}
     for placed, part in zip(solved.placed, parts, strict=True):
-        names += _occurrence_names(placed, solved, len(part.faces()))
-    naming = body_naming(body, names)
+        own, known = _occurrence_names(placed, solved, len(part.faces()))
+        names += own
+        described += known
+        made = hole_features(solved.parts[placed.part_key].tree())
+        holes.update({(str(placed.instance_id), str(k)): v for k, v in made.items()})
+    # The hole callout goes on reading names alone: it counts holes by them.
+    naming = replace(body_naming(body, names, described, holes), described_names=names)
     rims = hole_rims(body)
     views: list[DrawingViewResult] = []
     for view in request.views:

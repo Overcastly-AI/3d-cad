@@ -206,6 +206,9 @@ class ProjectedEdge:
     #: The source edge's position in ``shape.edges()`` (None without provenance), for
     #: a caller that knows more about that edge than its signature says.
     source_index: int | None = field(default=None, compare=False)
+    #: The two ends of the WHOLE source edge, when this line is only the part of it
+    #: that no visible line covers: a dimension measures and spans the whole edge.
+    whole: tuple[Point2D, Point2D] | None = field(default=None, compare=False)
 
     def _points_key(self) -> tuple[tuple[float, float], ...]:
         """The rounded interior sample points — the identity of a ``polyline``
@@ -514,6 +517,7 @@ def _resolve_hidden_line(
                 midpoint=_at((lo + hi) / 2),
                 # A split fragment no longer names a single model endpoint pair.
                 start_is_end_a=None,
+                whole=(hidden.start, hidden.end),
             )
         )
     return residuals

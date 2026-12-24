@@ -6890,47 +6890,46 @@ export interface components {
         };
         /**
          * EdgeHolder
-         * @description What tells one face beside a drawing's edge apart from its siblings.
+         * @description Which face beside a drawing's edge is meant, where its name does not say.
          *
-         *     A history name says how a face was made, and part of it can be a NUMBER: a hole's
-         *     place in its feature's list of points, a copy's place in its pattern. Removing or
-         *     reordering a point renumbers the others, so a number alone never proves which hole
-         *     was meant. This records where the face stood and how its siblings were numbered
-         *     when the edge was picked (DRAW-SECTION-DIM, docs/RESEARCH.md section 33).
+         *     A history name says how a face was made. A hole's place in its feature's list of
+         *     points is a NUMBER in it, and removing or reordering a point renumbers the others,
+         *     so this carries the points' ids beside the name; and what an unnamed copy of a cut
+         *     is a copy of (docs/RESEARCH.md section 33). Only drawings read it: fillets and
+         *     mates resolve by the name.
          */
         EdgeHolder: {
-            /** @description A round face: the point of its axis nearest the origin. A flat one: its centre (world mm) */
-            at: components["schemas"]["Vec3"];
-            /** @description A round face's axis, a flat one's normal (unit, sign-free) */
-            axis: components["schemas"]["Vec3"];
             /**
              * Face
-             * @description Which of the two face names in `topo_name` this describes
+             * @description Which of the edge's two faces this describes: its place in `topo_name`, or in this list when the edge has none
              * @enum {integer}
              */
             face: 0 | 1;
             /**
-             * Full Circle
-             * @description A cylinder swept from one whole sketch circle: drawn again elsewhere and at another size under the same id, it is another circle
-             * @default false
+             * Hidden
+             * @description For a name that holds a digest of other names: digest of every Hole feature's list of points
              */
-            full_circle: boolean;
-            /**
-             * Numbered
-             * @description Whether the face's name holds a number
-             * @default false
-             */
-            numbered: boolean;
+            hidden?: string | null;
             /**
              * Numbering
-             * @description Digest of how the siblings were numbered and, for hole points, where the others stood; null when unknown
+             * @description For points saved without ids: digest of how their list was laid out, the same while it only moves as a whole. Null when ids say it all
              */
             numbering?: string | null;
+            /**
+             * Points
+             * @description The ids of the Hole points the face's name numbers, in order (`p<n>` for the n-th point of a feature saved without ids)
+             */
+            points?: string[] | null;
             /**
              * Radius Mm
              * @description A cylinder's radius; null for any other face
              */
             radius_mm?: number | null;
+            /**
+             * Topo Name
+             * @description What the face is a copy of, when the edge has no `topo_name`
+             */
+            topo_name?: string | null;
         };
         /**
          * EdgeLengthMeasurement
@@ -9483,7 +9482,7 @@ export interface components {
              * Extra Positions
              * @description Further drill points on the same face (SolidWorks Hole Wizard positions): world mm, each projected onto the face plane like `position`, each drilled with the same diameter, depth, type and thread. `null`/omitted is a single hole at `position`. Each point is checked on its own: a point off the body is `hole_off_body`
              */
-            extra_positions?: components["schemas"]["Vec3"][] | null;
+            extra_positions?: components["schemas"]["HolePoint"][] | null;
             /** @description Planar face of an earlier body-affecting feature to drill into (the SAME stage-1 signature reference the on_face datum uses) */
             face: components["schemas"]["SubshapeRef"];
             /**
@@ -9497,7 +9496,7 @@ export interface components {
              */
             face_y_mm?: number | null;
             /** @description World-space placement point, projected onto the face plane to fix the drill axis (mm) */
-            position: components["schemas"]["Vec3"];
+            position: components["schemas"]["HolePoint"];
             /**
              * Scope Bodies
              * @description Feature Scope (SolidWorks): further bodies a THROUGH-ALL bore also cuts, each named by its base (body-creating) feature. `null`/omitted cuts only the body that owns `face` (the Fusion 360 / SolidWorks default). The bore cuts each listed body coaxially; a counterbore / countersink recess seats in the owner only. A listed body the bore cannot reach is `hole_off_body`. A BLIND hole keeps its scope (so switching back to through-all restores it) but cuts only its owner: the scope is not read while the depth is blind
@@ -9510,6 +9509,28 @@ export interface components {
              * @description Hole type: a plain bore (`simple`, the default when omitted — slice-1 behaviour) or a bore plus a coaxial counterbore / countersink recess at the face (:data:`HoleType`)
              */
             type?: components["schemas"]["HoleSimple"] | components["schemas"]["HoleCounterbore"] | components["schemas"]["HoleCountersink"];
+        };
+        /**
+         * HolePoint
+         * @description One drill point: a world point (mm) and, once saved, its own id.
+         *
+         *     The id is what a drawing's dimension follows: a point's place in the list changes
+         *     when another is removed, inserted or reordered, its id never does. Omitted from a
+         *     dump while null, so a hole saved before ids keeps its bytes; such a point answers
+         *     to :func:`implied_point_id` until the feature is next saved.
+         */
+        HolePoint: {
+            /**
+             * Id
+             * @description The point's own id, kept while it is moved or the list around it changes. Omit it for a new point: saving fills it in
+             */
+            id?: string | null;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Z */
+            z: number;
         };
         /**
          * HoleRef
@@ -13651,6 +13672,10 @@ export interface components {
              * @description True = solid (visible); False = dashed (hidden/occluded)
              */
             visible: boolean;
+            /** @description See `whole_start`. */
+            whole_end?: components["schemas"]["ProjectedPoint"] | null;
+            /** @description Set with `whole_end` on a hidden line that is only part of its model edge (a visible line covers the rest): the ends of the WHOLE edge, which is what a dimension on it measures and spans. */
+            whole_start?: components["schemas"]["ProjectedPoint"] | null;
         };
         /**
          * Quat

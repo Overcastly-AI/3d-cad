@@ -4305,18 +4305,10 @@
         "type": "object"
       },
       "EdgeHolder": {
-        "description": "What tells one face beside a drawing's edge apart from its siblings.\n\nA history name says how a face was made, and part of it can be a NUMBER: a hole's\nplace in its feature's list of points, a copy's place in its pattern. Removing or\nreordering a point renumbers the others, so a number alone never proves which hole\nwas meant. This records where the face stood and how its siblings were numbered\nwhen the edge was picked (DRAW-SECTION-DIM, docs/RESEARCH.md section 33).",
+        "description": "Which face beside a drawing's edge is meant, where its name does not say.\n\nA history name says how a face was made. A hole's place in its feature's list of\npoints is a NUMBER in it, and removing or reordering a point renumbers the others,\nso this carries the points' ids beside the name; and what an unnamed copy of a cut\nis a copy of (docs/RESEARCH.md section 33). Only drawings read it: fillets and\nmates resolve by the name.",
         "properties": {
-          "at": {
-            "$ref": "#/components/schemas/Vec3",
-            "description": "A round face: the point of its axis nearest the origin. A flat one: its centre (world mm)"
-          },
-          "axis": {
-            "$ref": "#/components/schemas/Vec3",
-            "description": "A round face's axis, a flat one's normal (unit, sign-free)"
-          },
           "face": {
-            "description": "Which of the two face names in `topo_name` this describes",
+            "description": "Which of the edge's two faces this describes: its place in `topo_name`, or in this list when the edge has none",
             "enum": [
               0,
               1
@@ -4324,17 +4316,18 @@
             "title": "Face",
             "type": "integer"
           },
-          "full_circle": {
-            "default": false,
-            "description": "A cylinder swept from one whole sketch circle: drawn again elsewhere and at another size under the same id, it is another circle",
-            "title": "Full Circle",
-            "type": "boolean"
-          },
-          "numbered": {
-            "default": false,
-            "description": "Whether the face's name holds a number",
-            "title": "Numbered",
-            "type": "boolean"
+          "hidden": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a name that holds a digest of other names: digest of every Hole feature's list of points",
+            "title": "Hidden"
           },
           "numbering": {
             "anyOf": [
@@ -4346,8 +4339,23 @@
                 "type": "null"
               }
             ],
-            "description": "Digest of how the siblings were numbered and, for hole points, where the others stood; null when unknown",
+            "description": "For points saved without ids: digest of how their list was laid out, the same while it only moves as a whole. Null when ids say it all",
             "title": "Numbering"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ids of the Hole points the face's name numbers, in order (`p<n>` for the n-th point of a feature saved without ids)",
+            "title": "Points"
           },
           "radius_mm": {
             "anyOf": [
@@ -4360,12 +4368,23 @@
             ],
             "description": "A cylinder's radius; null for any other face",
             "title": "Radius Mm"
+          },
+          "topo_name": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the face is a copy of, when the edge has no `topo_name`",
+            "title": "Topo Name"
           }
         },
         "required": [
-          "face",
-          "at",
-          "axis"
+          "face"
         ],
         "title": "EdgeHolder",
         "type": "object"
@@ -7097,7 +7116,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/Vec3"
+                  "$ref": "#/components/schemas/HolePoint"
                 },
                 "maxItems": 63,
                 "type": "array"
@@ -7138,7 +7157,7 @@
             "title": "Face Y Mm"
           },
           "position": {
-            "$ref": "#/components/schemas/Vec3",
+            "$ref": "#/components/schemas/HolePoint",
             "description": "World-space placement point, projected onto the face plane to fix the drill axis (mm)"
           },
           "scope_bodies": {
@@ -7198,6 +7217,43 @@
           "depth"
         ],
         "title": "HoleParamsV1",
+        "type": "object"
+      },
+      "HolePoint": {
+        "description": "One drill point: a world point (mm) and, once saved, its own id.\n\nThe id is what a drawing's dimension follows: a point's place in the list changes\nwhen another is removed, inserted or reordered, its id never does. Omitted from a\ndump while null, so a hole saved before ids keeps its bytes; such a point answers\nto :func:`implied_point_id` until the feature is next saved.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The point's own id, kept while it is moved or the list around it changes. Omit it for a new point: saving fills it in",
+            "title": "Id"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          },
+          "z": {
+            "title": "Z",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "title": "HolePoint",
         "type": "object"
       },
       "HoleRef": {
@@ -10823,6 +10879,28 @@
             "description": "True = solid (visible); False = dashed (hidden/occluded)",
             "title": "Visible",
             "type": "boolean"
+          },
+          "whole_end": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectedPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "See `whole_start`."
+          },
+          "whole_start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectedPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set with `whole_end` on a hidden line that is only part of its model edge (a visible line covers the rest): the ends of the WHOLE edge, which is what a dimension on it measures and spans."
           }
         },
         "required": [

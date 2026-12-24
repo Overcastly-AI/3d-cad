@@ -154,6 +154,8 @@ def projected_edge_dto(
         start_is_end_a=edge.start_is_end_a,
         hole_rim=rims[source] if source is not None and source < len(rims) else None,
         round_wall=source is not None and source < len(walls) and walls[source],
+        whole_start=None if edge.whole is None else _to_point(edge.whole[0]),
+        whole_end=None if edge.whole is None else _to_point(edge.whole[1]),
     )
 
 
@@ -485,7 +487,10 @@ def evaluate_drawing_views(
     # every dimension resolves through it — so a dimension follows its edge through
     # a resize the way a joint or a fillet does (QA-DRAWING-DIMS-DURABLE).
     naming = body_naming(
-        body, evaluation.face_names(), evaluation.described_face_names()
+        body,
+        evaluation.face_names(),
+        evaluation.described_face_names(),
+        {("", str(k)): v for k, v in hole_features(request.features).items()},
     )
     views: list[DrawingViewResult] = []
     frames: dict[ViewProjection, ViewDirection] = {}

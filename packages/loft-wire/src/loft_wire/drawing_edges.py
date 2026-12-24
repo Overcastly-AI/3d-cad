@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from loft_wire.features import EdgeSignature
+from loft_wire.twist import is_none
 
 #: An unfolded flat-pattern edge's ROLE (sheet-metal.md §6): a ``body`` edge is a
 #: real cut outline; a ``bend`` edge is a fold line (rendered as its own dashed-blue
@@ -139,6 +140,16 @@ class ProjectedViewEdge(BaseModel):
         "or shaft, which has no hole to call out. A client offers a hole callout only "
         "when this is not False. Null when there is no cylinder to read (a flat "
         "pattern, a non-circular edge).",
+    )
+    whole_start: ProjectedPoint | None = Field(
+        default=None,
+        exclude_if=is_none,
+        description="Set with `whole_end` on a hidden line that is only part of its "
+        "model edge (a visible line covers the rest): the ends of the WHOLE edge, "
+        "which is what a dimension on it measures and spans.",
+    )
+    whole_end: ProjectedPoint | None = Field(
+        default=None, exclude_if=is_none, description="See `whole_start`."
     )
     round_wall: bool = Field(
         default=False,

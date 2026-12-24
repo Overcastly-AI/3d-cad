@@ -110,40 +110,48 @@ class PlanarFaceSignature(BaseModel):
 
 
 class EdgeHolder(BaseModel):
-    """What tells one face beside a drawing's edge apart from its siblings.
+    """Which face beside a drawing's edge is meant, where its name does not say.
 
-    A history name says how a face was made, and part of it can be a NUMBER: a hole's
-    place in its feature's list of points, a copy's place in its pattern. Removing or
-    reordering a point renumbers the others, so a number alone never proves which hole
-    was meant. This records where the face stood and how its siblings were numbered
-    when the edge was picked (DRAW-SECTION-DIM, docs/RESEARCH.md section 33)."""
+    A history name says how a face was made. A hole's place in its feature's list of
+    points is a NUMBER in it, and removing or reordering a point renumbers the others,
+    so this carries the points' ids beside the name; and what an unnamed copy of a cut
+    is a copy of (docs/RESEARCH.md section 33). Only drawings read it: fillets and
+    mates resolve by the name."""
 
     face: Literal[0, 1] = Field(
-        description="Which of the two face names in `topo_name` this describes"
+        description="Which of the edge's two faces this describes: its place in "
+        "`topo_name`, or in this list when the edge has none"
     )
-    at: Vec3 = Field(
-        description="A round face: the point of its axis nearest the origin. A flat "
-        "one: its centre (world mm)"
-    )
-    axis: Vec3 = Field(
-        description="A round face's axis, a flat one's normal (unit, sign-free)"
+    topo_name: str | None = Field(
+        default=None,
+        exclude_if=is_none,
+        max_length=TOPO_NAME_MAX_LENGTH,
+        description="What the face is a copy of, when the edge has no `topo_name`",
     )
     radius_mm: float | None = Field(
-        default=None, description="A cylinder's radius; null for any other face"
+        default=None,
+        exclude_if=is_none,
+        description="A cylinder's radius; null for any other face",
     )
-    full_circle: bool = Field(
-        default=False,
-        description="A cylinder swept from one whole sketch circle: drawn again "
-        "elsewhere and at another size under the same id, it is another circle",
-    )
-    numbered: bool = Field(
-        default=False, description="Whether the face's name holds a number"
+    points: list[str] | None = Field(
+        default=None,
+        exclude_if=is_none,
+        description="The ids of the Hole points the face's name numbers, in order "
+        "(`p<n>` for the n-th point of a feature saved without ids)",
     )
     numbering: str | None = Field(
         default=None,
+        exclude_if=is_none,
         max_length=64,
-        description="Digest of how the siblings were numbered and, for hole points, "
-        "where the others stood; null when unknown",
+        description="For points saved without ids: digest of how their list was laid "
+        "out, the same while it only moves as a whole. Null when ids say it all",
+    )
+    hidden: str | None = Field(
+        default=None,
+        exclude_if=is_none,
+        max_length=64,
+        description="For a name that holds a digest of other names: digest of every "
+        "Hole feature's list of points",
     )
 
 

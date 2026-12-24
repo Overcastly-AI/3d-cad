@@ -29,7 +29,7 @@ piece of it), a length needs both of its ends, a point needs that end. So a leng
 whose end moved onto another face says it is lost instead of reading a number that
 means something else.
 
-A face without a history name (a pattern's copy, an import) is named by the
+A face without a history name (an import's) is named by the
 surface it lies on: it survives a moved cut and any edit that leaves the surface in
 place, and is honestly lost when the surface moves.
 
@@ -45,7 +45,7 @@ from __future__ import annotations
 import bisect
 import hashlib
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -53,7 +53,6 @@ from build123d import Edge, Face, GeomType, Vector, Vertex
 from loft_wire.drawing_section import SECTION_CUT_TOKEN, section_cut_name
 from loft_wire.features import EdgeSignature
 from loft_wire.geometry import Vec3
-from loft_wire.signatures import EdgeHolder
 from OCP.TopAbs import (
     TopAbs_EDGE,
     TopAbs_FACE,
@@ -68,9 +67,9 @@ from OCP.TopTools import (
 )
 
 from geometry.drawings.face_identity import (
+    SURFACE_TOKEN,
     FaceIdentities,
-    is_numbered,
-    loosen,
+    surface_token,
 )
 from geometry.drawings.face_identity import cylinder as _cylinder
 from geometry.drawings.face_identity import round_axis as _axis
@@ -82,7 +81,7 @@ from geometry.kernel.faces import (
     base_face_name,
 )
 from geometry.kernel.naming import FaceName, edge_name
-from geometry.kernel.provenance import SurfaceKey, surface_key
+from geometry.kernel.provenance import surface_key
 from geometry.kernel.types import BodyShape
 
 #: What a dimension takes from an edge: the whole ``edge`` (its length), the
@@ -96,10 +95,8 @@ _SIN_TOL = 1e-7
 #: Where along a cut edge the part's faces are asked for: a face the plane crosses
 #: contains all three; two coplanar faces the cut joined own one end each.
 _SAMPLES = (0.1, 0.5, 0.9)
-#: What an unnamed face's stand-in name begins with.
-_SURFACE_TOKEN = "surface:"
-#: Decimals (mm) an unnamed face's surface is written with.
-_SURFACE_DECIMALS = 6
+#: Decimals (mm) an edge's two ends are ordered by.
+_END_DECIMALS = 6
 #: Window (mm) the part's edges are searched in, wider than any match tolerance.
 _NEAR_MM = 1e-3
 
@@ -110,44 +107,29 @@ _WORLD: tuple[_V, _V, _V] = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 @dataclass(frozen=True)
 class End:
     """What the outline turns onto at one end of a cut edge, as digests: the faces'
-    ``names``; the same with every number blanked and the numbered faces' ``places``
-    beside them; how those are ``numbered``; and the place and size of each whole
-    sketch circle (:mod:`geometry.drawings.face_identity`)."""
+    ``names``, each hole's number replaced by its point's id, and how the lists that
+    have no ids are laid out (``numbering``, empty when there are none;
+    :mod:`geometry.drawings.face_identity`)."""
 
     names: str = ""
-    places: str = ""
     numbering: str = ""
-    circles_at: str = ""
-    circles_size: str = ""
 
     def __str__(self) -> str:
-        return ".".join(
-            (
-                self.names,
-                self.places,
-                self.numbering,
-                self.circles_at,
-                self.circles_size,
-            )
-        )
+        return f"{self.names}.{self.numbering}"
 
     @classmethod
     def parse(cls, text: str) -> End:
-        parts = text.split(".")
-        return cls(*parts) if len(parts) == 5 else cls(names=text)
+        names, _, numbering = text.partition(".")
+        return cls(names, numbering)
 
     def same(self, now: End) -> bool:
-        """Whether *now* is this end: the same faces, by place or else by a numbering
-        that still fits, with no circle drawn again elsewhere at another size."""
-        held = self.places == now.places or (
-            self.names == now.names and self.numbering == now.numbering != _UNKNOWN
-        )
-        return held and (
-            self.circles_at == now.circles_at or self.circles_size == now.circles_size
-        )
+        """Whether *now* is this end."""
+        if self.names != now.names or _UNKNOWN in (self.numbering, now.numbering):
+            return False
+        return self.numbering == now.numbering or "" in (self.numbering, now.numbering)
 
 
-#: The numbering digest of a neighbour whose siblings cannot be read.
+#: The numbering digest of a neighbour nothing can be said about.
 _UNKNOWN = "?"
 
 
@@ -204,7 +186,7 @@ class SectionEdges:
         if not found:
             raise SubshapeUnresolvedError(
                 "The section no longer cuts the edge this dimension was put on (the "
-                "part or the cutting line changed). Re-pick the edge in the section."
+                "part or the cutting line changed). Pick the edge in the section again."
             )
         first = max(found, key=_rank)
         if len(found) > 1 and (
@@ -212,7 +194,8 @@ class SectionEdges:
         ):
             raise SubshapeAmbiguousError(
                 f"The section now cuts {len(found)} edges that match this dimension's "
-                "reference. Refusing to guess which one it meant: re-pick the edge."
+                "reference, so Loft cannot tell which one you mean. Pick the edge "
+                "again."
             )
         return first
 
@@ -223,49 +206,34 @@ class SectionEdges:
             return found[0]
         if found:
             raise SubshapeAmbiguousError(
-                f"{len(found)} edges of the section match the stored edge. Re-pick it."
+                f"{len(found)} edges of the section match the stored edge. Pick the "
+                "edge again."
             )
         raise SubshapeUnresolvedError(
-            "No edge of the section matches the stored edge. Re-pick the edge."
+            "No edge of the section matches the stored edge. Pick the edge again."
         )
 
     def _of_face(self, name: str, target: EdgeSignature) -> list[CutEdge]:
-        """The cut edges of the face *target* stored as *name*: of the one standing
-        where it stood, else of the one its name still proves. A split face's piece may
-        have a new qualifier (it digests the neighbours); then the pieces with its
+        """The cut edges of the face *target* stored as *name*. A split face's piece
+        may have a new qualifier (it digests the neighbours); then the pieces with its
         base stand in, unless another face of the part still holds the exact name."""
         if not name:
             return []
-        if name.startswith(_SURFACE_TOKEN):
+        if name.startswith(SURFACE_TOKEN):
             return [c for c in self.cuts if str(c.face) == name]
         holder = next(iter(target.holders or ()), None)
 
-        def matching(level: str, only_in_place: bool) -> list[CutEdge]:
-            return [
-                c
-                for c in self.cuts
-                if self._match(c, name, holder, only_in_place) == level
-            ]
+        def level(faces: Iterable[int]) -> str | None:
+            found = [self.identities.match(i, name, holder) for i in faces]
+            return "same" if "same" in found else "drift" if "drift" in found else None
 
-        exact = matching("same", True) or matching("same", False)
-        if exact or any(
-            self.identities.match(i, name, holder) == "same"
-            for i in range(len(self.identities.names))
-        ):
-            return exact
-        return matching("drift", True) or matching("drift", False)
-
-    def _match(
-        self, cut: CutEdge, name: str, holder: EdgeHolder | None, only_in_place: bool
-    ) -> str | None:
-        """The best match among the faces a cut edge was joined from."""
-        if not cut.face or cut.face.startswith(_SURFACE_TOKEN):
-            return None
         levels = [
-            self.identities.match(i, name, holder, only_in_place=only_in_place)
-            for i in cut.sources
+            None if c.face.startswith(SURFACE_TOKEN) else level(c.sources)
+            for c in self.cuts
         ]
-        return "same" if "same" in levels else "drift" if "drift" in levels else None
+        if "same" in levels or level(range(len(self.identities.names))) == "same":
+            return [c for c, v in zip(self.cuts, levels, strict=True) if v == "same"]
+        return [c for c, v in zip(self.cuts, levels, strict=True) if v == "drift"]
 
     def across(self, cut: CutEdge) -> CutEdge | None:
         """The opposite wall of a round section edge: the other line the plane cuts
@@ -450,7 +418,7 @@ def _cut_edges(
                     edge=edge,
                     sources=tuple(found),
                     side=_side(wall, edge, axis),
-                    surface=_surface_token(key),
+                    surface=surface_token(key),
                     cylinder=_cylinder(wall),
                 )
             )
@@ -469,19 +437,6 @@ def _face_at(
         if face.normal_at(point).dot(outward) > 0.0:
             return i
     return None
-
-
-def _surface_token(key: SurfaceKey | None) -> str:
-    """An unnamed face's stand-in name: a digest of the surface it lies on (empty
-    for a free-form one, which nothing identifies)."""
-    if key is None:
-        return ""
-    numbers = [
-        round(v, _SURFACE_DECIMALS) + 0.0
-        for v in (*key.axis, *key.origin, *key.scalars)
-    ]
-    text = f"{key.family.name}:{numbers}"
-    return _SURFACE_TOKEN + hashlib.sha256(text.encode()).hexdigest()[:32]
 
 
 def _face_name(raw: _Raw, face_names: Sequence[str | None]) -> str:
@@ -532,8 +487,10 @@ def _name_cuts(
         name = edge_name(face, token) if face else None
         holder = (
             None
-            if name is None or face.startswith(_SURFACE_TOKEN)
-            else identities.holder(r.sources[0], sorted((face, token)).index(face))
+            if name is None or face.startswith(SURFACE_TOKEN)
+            else identities.holder(
+                r.sources[0], sorted((face, token)).index(face), always=True
+            )
         )
         out.append(
             CutEdge(
@@ -557,29 +514,17 @@ def _name_cuts(
 
 def _end(around: Sequence[tuple[_Raw, str]], identities: FaceIdentities) -> End:
     names: list[str] = []
-    places: list[str] = []
     numbering: list[str] = []
-    circles_at: list[str] = []
-    circles_size: list[str] = []
     for raw, face in around:
         base = base_face_name(face)
-        place = identities.place(raw.sources[0])
-        names.append(f"{base}|{raw.side}")
-        if is_numbered(base):
-            where = "" if place is None else place.key
-            places.append(f"{loosen(base)}|{raw.side}|{where}")
-            numbering.append(identities.numbering(face) or _UNKNOWN)
-        else:
-            places.append(names[-1])
-        if identities.full_circle(raw.sources[0]) and place is not None:
-            circles_at.append(place.key)
-            circles_size.append(f"{identities.radius(raw.sources[0]):.{4}f}")
+        names.append(f"{identities.spelled(base)}|{raw.side}")
+        evidence = identities.evidence(base)
+        numbering += [d for d in (evidence.numbering, evidence.hidden) if d is not None]
+    if not numbering:
+        return End(names=_short(names))
     return End(
         names=_short(names),
-        places=_short(places),
         numbering=_UNKNOWN if _UNKNOWN in numbering else _short(numbering),
-        circles_at=_short(circles_at),
-        circles_size=_short(circles_size),
     )
 
 
@@ -611,9 +556,9 @@ def _steady(sig: EdgeSignature) -> EdgeSignature:
 
     def key(p: Vec3) -> _V:
         return (
-            round(p.x, _SURFACE_DECIMALS),
-            round(p.y, _SURFACE_DECIMALS),
-            round(p.z, _SURFACE_DECIMALS),
+            round(p.x, _END_DECIMALS),
+            round(p.y, _END_DECIMALS),
+            round(p.z, _END_DECIMALS),
         )
 
     if key(sig.end_a) <= key(sig.end_b):

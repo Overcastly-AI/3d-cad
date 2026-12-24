@@ -1,32 +1,25 @@
-"""Which face a drawing's reference means, when part of its name is only a number.
+"""Which face a drawing's reference means, when its name does not say it all.
 
-A face's history name (:mod:`geometry.kernel.naming`) says how it was made. Some parts
-of a name are stable ids (a feature, a sketch circle); others are a place in a list:
+A face's history name (:mod:`geometry.kernel.naming`) says how it was made, and most
+of it is identity: the feature, a sketch circle's id, a copy's index in its pattern, a
+part's instance in an assembly. A dimension follows that identity whatever moved. An
+edge standing where the picked one stood proves nothing: move a row of holes by one
+pitch and every place is taken by a neighbour.
 
-* ``hole:<n>:...``: the n-th point of a Hole feature;
-* ``i3`` / ``i2j1``: a copy's place in its pattern;
-* ``side:<id>:<n>``: the n-th span of a loft.
+One part of a name is only a number: ``hole:<n>``, a point's place in its Hole
+feature's list. Its identity is the point's own id
+(:class:`~loft_wire.hole_params.HolePoint`), carried beside the name in the reference
+(:class:`~loft_wire.signatures.EdgeHolder`) because fillets and mates resolve by the
+stored names, which therefore never change. A feature saved before points had ids has
+only the numbers. They are believed while nothing says otherwise: the list is as long
+as it was and moved as a whole. Any other difference and the reference is lost.
 
-Removing or reordering a hole point renumbers the rest, so the hole that is ``hole:1``
-today need not be the one a dimension was put on. For a dimension a wrong hole is a
-wrong number on a print, so here a number is never proof by itself:
+Two kinds of face have no name of their own and get a DESCRIPTION instead, for
+references only: a ``body``-scope copy of a cut (after what it copies), and an unnamed
+face of a part in an assembly (its surface in the part's own frame).
 
-1. **A face that stands where it stood is the face**, whatever its number is now (in
-   a pattern, the repeated hole itself has none).
-2. **One that moved is followed by its number only while the numbering still fits**:
-   the pattern has the same copies, and every OTHER point of the Hole feature is where
-   it was, under the number it had. That is "this one point was moved" and nothing
-   else.
-3. Otherwise the reference is lost, and says so.
-
-The evidence (:class:`~loft_wire.signatures.EdgeHolder`) is stored with the reference
-when the edge is picked. A reference without it can only be proved by where it is.
-
-One stable id is not quite an identity either: a sketch circle that was deleted and
-drawn again can get the old one's id. A whole circle whose place AND size both changed
-is taken for another circle.
-
-Stored names are never rewritten here: fillets and mates resolve by them.
+A reference without evidence (stored before there was any) is believed only where it
+stands exactly as stored, under the number it had.
 """
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
 # pyright: reportUnknownVariableType=false, reportAttributeAccessIssue=false
@@ -36,19 +29,17 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Literal
 
 from build123d import Face, GeomType
 from loft_wire.features import EdgeSignature
-from loft_wire.geometry import Vec3
+from loft_wire.hole_params import HoleParamsV1, implied_point_id
 from loft_wire.signatures import EdgeHolder
 from OCP.BRepAdaptor import BRepAdaptor_Surface
-from OCP.BRepTools import BRepTools
 from OCP.GeomAbs import GeomAbs_SurfaceType
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
 from OCP.TopExp import TopExp
@@ -57,12 +48,8 @@ from OCP.TopTools import (
     TopTools_IndexedMapOfShape,
 )
 
-from geometry.kernel.faces import (
-    CENTROID_TOL_MM,
-    answers_to,
-    base_face_name,
-    same_face_base,
-)
+from geometry.kernel.faces import base_face_name
+from geometry.kernel.provenance import SurfaceKey
 from geometry.kernel.types import BodyShape
 
 _V = tuple[float, float, float]
@@ -70,20 +57,22 @@ _V = tuple[float, float, float]
 #: piece's qualifier differs (it digests the neighbours).
 Match = Literal["same", "drift"]
 
-_TOL_MM = CENTROID_TOL_MM
-_SIN_TOL = 1e-7
-#: Decimals (mm) a sibling's place is digested with.
-_PLACE_DECIMALS = 4
+#: Decimals (mm) a list's layout is digested with.
+_LAYOUT_DECIMALS = 4
+#: Decimals (mm) an unnamed face's surface is written with.
+_SURFACE_DECIMALS = 6
 
 _ID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _HOLE = re.compile(rf"({_ID}):hole:(\d+)(?=:)")
-_COPY = re.compile(rf"({_ID}):(im?\d+(?:jm?\d+)?)(?=:)")
 _SPAN = re.compile(rf"({_ID}:side:[^:\"\\/]+):(\d+)(?![^\"\\/])")
-#: A label too long to spell out: whatever numbers it held cannot be read.
-_DIGESTED = re.compile(rf"{_ID}:#[0-9a-f]{{32}}")
-_SWEPT = re.compile(rf"{_ID}:side:[^:\"\\/]+$")
+#: What stands for names it does not spell out: a label that was too long, or the
+#: neighbours of a split piece, inside a longer name.
+_DIGESTED = re.compile(rf"{_ID}:#[0-9a-f]{{32}}|/[0-9a-f]{{32}}(?!$)")
 #: An assembly's faces are ``<occurrence>@<name>``.
-_SCOPE = re.compile(rf"^{_ID}@")
+_SCOPE = re.compile(rf"^({_ID})@")
+
+#: The Hole features a body was made with, by ``(occurrence or "", feature id)``.
+Holes = Mapping[tuple[str, str], HoleParamsV1]
 
 
 def scoped(occurrence: object, name: str) -> str:
@@ -91,20 +80,26 @@ def scoped(occurrence: object, name: str) -> str:
     return f"{occurrence}@{name}"
 
 
-def loosen(name: str) -> str:
-    """*name* with every number in it blanked."""
-    name = _HOLE.sub(r"\1:hole:*", name)
-    name = _COPY.sub(r"\1:i*", name)
-    return _SPAN.sub(r"\1:*", name)
+def surface_token(key: SurfaceKey | None) -> str:
+    """An unnamed face's stand-in name: a digest of the surface it lies on (empty
+    for a free-form one, which nothing identifies)."""
+    if key is None:
+        return ""
+    numbers = [
+        round(v, _SURFACE_DECIMALS) + 0.0
+        for v in (*key.axis, *key.origin, *key.scalars)
+    ]
+    text = f"{key.family.name}:{numbers}"
+    return SURFACE_TOKEN + hashlib.sha256(text.encode()).hexdigest()[:32]
 
 
-def _source(name: str) -> str:
-    """*name* without its numbers: of a pattern's copy, the name of what it repeats."""
-    return re.sub(rf"{_ID}:i\*:", "", loosen(name))
+#: What an unnamed face's stand-in name begins with.
+SURFACE_TOKEN = "surface:"
 
 
 def is_numbered(name: str) -> bool:
-    return loosen(name) != name or _DIGESTED.search(name) is not None
+    """Whether part of *name* is a number, or hides one: no proof by itself."""
+    return any(p.search(name) is not None for p in (_HOLE, _SPAN, _DIGESTED))
 
 
 def stored_pair(name: str | None) -> tuple[str, str] | None:
@@ -121,6 +116,18 @@ def stored_pair(name: str | None) -> tuple[str, str] | None:
         and all(isinstance(n, str) for n in pair)
     ):
         return pair[0], pair[1]
+    return None
+
+
+def reference_pair(target: EdgeSignature) -> tuple[str, str] | None:
+    """The two faces a stored edge lies between: its name's, or the descriptions it
+    carries when the part cannot name it."""
+    named = stored_pair(target.topo_name)
+    if named is not None:
+        return named
+    held = [h.topo_name for h in target.holders or ()]
+    if len(held) == 2 and held[0] is not None and held[1] is not None:
+        return held[0], held[1]
     return None
 
 
@@ -169,164 +176,166 @@ def edge_faces(body: BodyShape) -> list[tuple[int, int] | None]:
 
 
 @dataclass(frozen=True)
-class Place:
-    """Where a face stands: a round one's axis, a flat one's centre and normal."""
+class Evidence:
+    """What stands beside a face's name (:class:`~loft_wire.signatures.EdgeHolder`)."""
 
-    at: _V
-    axis: _V
-    round: bool
+    points: tuple[str, ...] = ()
+    #: ``None`` when ids say it all, ``"?"`` when nothing can say it.
+    numbering: str | None = None
+    hidden: str | None = None
 
-    def same(self, other: Place) -> bool:
-        return (
-            self.round == other.round
-            and math.dist(self.at, other.at) <= _TOL_MM
-            and _norm(_cross(self.axis, other.axis)) <= _SIN_TOL
-        )
 
-    @property
-    def key(self) -> str:
-        return ",".join(
-            f"{round(v, _PLACE_DECIMALS) + 0.0:.{_PLACE_DECIMALS}f}"
-            for v in (*self.at, *self.axis)
-        )
+_UNKNOWN = "?"
+#: No point's id: what a number past the end of its list stands for.
+_GONE = "?"
 
 
 class FaceIdentities:
-    """The faces of one body, as a drawing's references tell them apart."""
+    """The faces of one body, as a drawing's references tell them apart.
 
-    def __init__(self, faces: Sequence[Face], names: Sequence[str | None]) -> None:
+    ``names`` are the faces' names, with the description of each one that has none."""
+
+    def __init__(
+        self,
+        faces: Sequence[Face],
+        names: Sequence[str | None],
+        described: Sequence[str | None] = (),
+        holes: Holes | None = None,
+    ) -> None:
         self._faces = faces
-        self.names: list[str | None] = (
-            list(names) if len(names) == len(faces) else [None] * len(faces)
-        )
-        self._places: dict[int, Place | None] = {}
+        blank: list[str | None] = [None] * len(faces)
+        own = list(names) if len(names) == len(faces) else blank
+        known = list(described) if len(described) == len(faces) else blank
+        self.names: list[str | None] = [
+            d if n is None else n for n, d in zip(own, known, strict=True)
+        ]
+        self._holes: Holes = holes or {}
+        self._evidence: dict[str, Evidence] = {}
+        self._spelled: dict[int, tuple[frozenset[str], frozenset[str]]] = {}
+
+    # --- what a name's numbers mean on this body --------------------------------------
+
+    def _point(self, scope: str, owner: str, number: int) -> tuple[str, str | None]:
+        """A Hole point's id; and, when it is only implied, the list's layout."""
+        params = self._holes.get((scope, owner))
+        if params is None:
+            return implied_point_id(number), _UNKNOWN
+        points = params.positions()
+        if number >= len(points):
+            return _GONE, None
+        ids = [p.id for p in points]
+        own = ids[number]
+        if own is not None and ids.count(own) == 1:
+            return own, None
+        at = points[number]
+        offsets = [
+            f"{round(v, _LAYOUT_DECIMALS) + 0.0:.{_LAYOUT_DECIMALS}f}"
+            for p in points
+            for v in (p.x - at.x, p.y - at.y, p.z - at.z)
+        ]
+        return implied_point_id(number), f"{number}|{','.join(offsets)}"
 
     @cached_property
-    def _hole_places(self) -> dict[str, Place]:
-        """Each hole's axis, by the front of its faces' names (``...:hole:<n>``), so
-        its flat faces (a counterbore's floor) are placed by the hole, not by a
-        centre a resize moves."""
-        out: dict[str, Place] = {}
-        for i, name in enumerate(self.names):
-            if name is None:
-                continue
-            for spelled in _spellings(name):
-                front = _hole_front(spelled)
-                if front is None or front in out:
-                    continue
-                found = _round_place(self._faces[i])
-                if found is not None:
-                    out[front] = found
-        return out
-
-    @cached_property
-    def _points(self) -> dict[tuple[str, str], dict[int, str]]:
-        """Each Hole feature's own points: where number *n* stands."""
-        out: dict[tuple[str, str], dict[int, str]] = {}
-        for front, place in self._hole_places.items():
-            scope, rest = _split_scope(front)
-            found = _HOLE.match(rest + ":")
-            if found is not None and found.end() == len(rest):
-                points = out.setdefault((scope, found.group(1)), {})
-                points[int(found.group(2))] = place.key
-        return out
-
-    @cached_property
-    def _labels(self) -> dict[tuple[str, str], set[str]]:
-        """The numbers each pattern (or lofted side) has, by its id."""
+    def _spans(self) -> dict[tuple[str, str], set[str]]:
+        """The numbers each lofted side has."""
         out: dict[tuple[str, str], set[str]] = {}
         for name in self.names:
             for spelled in _spellings(name) if name is not None else ():
                 scope, rest = _split_scope(base_face_name(spelled))
-                for pattern in (_COPY, _SPAN):
-                    for owner, number in pattern.findall(rest):
-                        out.setdefault((scope, owner), set()).add(number)
+                for owner, number in _SPAN.findall(rest):
+                    out.setdefault((scope, owner), set()).add(number)
         return out
 
-    def place(self, index: int) -> Place | None:
-        if index not in self._places:
-            face = self._faces[index]
+    @cached_property
+    def _every_list(self) -> str:
+        """Every Hole feature's list of points, for a name that hides which it
+        holds. A list of one renumbers nothing."""
+        parts: list[str] = []
+        for (scope, owner), params in self._holes.items():
+            points = params.positions()
+            if len(points) > 1:
+                ids = [self._point(scope, owner, n) for n in range(len(points))]
+                parts.append(str(ids))
+        return _digest(parts)
+
+    def evidence(self, name: str) -> Evidence:
+        """What a face called *name* on this body is known by beside its name."""
+        found = self._evidence.get(name)
+        if found is None:
+            scope, rest = _split_scope(name)
+            points: list[str] = []
+            layouts: list[str] = []
+            base = base_face_name(rest)
+            for owner, number in _HOLE.findall(base):
+                point, layout = self._point(scope, owner, int(number))
+                points.append(point)
+                if layout is not None:
+                    layouts.append(layout)
+            for owner, number in _SPAN.findall(base):
+                every = sorted(self._spans.get((scope, owner), ()))
+                layouts.append(f"{number}|{';'.join(every)}")
+            hides = base != rest or _DIGESTED.search(rest) is not None
+            found = Evidence(
+                tuple(points),
+                None
+                if not layouts
+                else _UNKNOWN
+                if _UNKNOWN in layouts
+                else _digest(layouts),
+                self._every_list if hides else None,
+            )
+            self._evidence[name] = found
+        return found
+
+    def spelled(self, name: str) -> str:
+        """*name* with each hole's number replaced by its point's id."""
+        return _with_points(name, self.evidence(name).points)
+
+    def _spelled_at(self, index: int) -> tuple[frozenset[str], frozenset[str]]:
+        """Every name the face at *index* answers to, and the same without their
+        split qualifiers."""
+        if index not in self._spelled:
             name = self.names[index]
-            found = _round_place(face)
-            if found is None and name is not None:
-                front = _hole_front(name)
-                found = None if front is None else self._hole_places.get(front)
-            if found is None and face.geom_type == GeomType.PLANE:
-                centre = face.center()
-                normal = face.normal_at(centre)
-                found = Place(
-                    (centre.X, centre.Y, centre.Z),
-                    _sign_free((normal.X, normal.Y, normal.Z)),
-                    round=False,
-                )
-            self._places[index] = found
-        return self._places[index]
+            every = (
+                frozenset[str]()
+                if name is None
+                else frozenset(self.spelled(n) for n in _spellings(name))
+            )
+            self._spelled[index] = every, frozenset(base_face_name(n) for n in every)
+        return self._spelled[index]
+
+    # --- a reference's evidence -------------------------------------------------------
+
+    def holder(
+        self,
+        index: int,
+        position: int,
+        *,
+        described: bool = False,
+        always: bool = False,
+    ) -> EdgeHolder | None:
+        """The evidence to store for the face at *index*, which stands at *position*
+        in its edge's name; ``None`` when the name alone identifies it, unless
+        *always*. *described* says the edge has no name, so the face's goes with the
+        evidence."""
+        name = self.names[index]
+        if name is None:
+            return None
+        found = self.evidence(name)
+        if not (described or always) and found == Evidence():
+            return None
+        return EdgeHolder(
+            face=0 if position == 0 else 1,
+            topo_name=str(name) if described else None,
+            radius_mm=self.radius(index),
+            points=list(found.points) or None,
+            numbering=found.numbering,
+            hidden=found.hidden,
+        )
 
     def radius(self, index: int) -> float | None:
         found = cylinder(self._faces[index])
         return None if found is None else found[2]
-
-    def full_circle(self, index: int) -> bool:
-        """Whether the face was swept from one whole sketch circle."""
-        name = self.names[index]
-        if name is None or _SWEPT.search(base_face_name(name)) is None:
-            return False
-        face = self._faces[index]
-        if face.geom_type != GeomType.CYLINDER:
-            return False
-        u0, u1, _v0, _v1 = BRepTools.UVBounds_s(face.wrapped)
-        return u1 - u0 >= 2.0 * math.pi - 1e-6
-
-    def numbering(self, name: str) -> str | None:
-        """How the siblings of the face called *name* are numbered: the copies of each
-        pattern in it, and where the other points of each Hole feature stand."""
-        if _DIGESTED.search(name) is not None:
-            return None
-        scope, rest = _split_scope(base_face_name(name))
-        parts: list[str] = []
-        for owner, number in _HOLE.findall(rest):
-            points = self._points.get((scope, owner), {})
-            if int(number) not in points:
-                return None
-            others = [
-                f"{n}@{at}" for n, at in sorted(points.items()) if n != int(number)
-            ]
-            parts.append(f"{owner}|{number}|{';'.join(others)}")
-        for pattern in (_COPY, _SPAN):
-            for owner, number in pattern.findall(rest):
-                every = sorted(self._labels.get((scope, owner), ()))
-                parts.append(f"{owner}|{number}|{';'.join(every)}")
-        return _digest(parts)
-
-    def holder(self, index: int, position: int) -> EdgeHolder | None:
-        """The evidence to store for the face at *index*, which stands at *position*
-        in its edge's name; ``None`` when the name alone identifies it."""
-        name = self.names[index]
-        if name is None:
-            return None
-        numbered = is_numbered(name)
-        full = self.full_circle(index)
-        place = self.place(index) if numbered or full else None
-        if place is None:
-            return None
-        return EdgeHolder(
-            face=0 if position == 0 else 1,
-            at=_vec(place.at),
-            axis=_vec(place.axis),
-            radius_mm=self.radius(index),
-            full_circle=full,
-            numbered=numbered,
-            numbering=self.numbering(name) if numbered else None,
-        )
-
-    def stands(self, index: int, holder: EdgeHolder | None) -> bool:
-        """Whether the face is where *holder* saw it."""
-        place = self.place(index)
-        return (
-            holder is not None
-            and place is not None
-            and Place(_t(holder.at), _t(holder.axis), place.round).same(place)
-        )
 
     def match(
         self,
@@ -335,61 +344,50 @@ class FaceIdentities:
         holder: EdgeHolder | None,
         *,
         in_place: bool = False,
-        only_in_place: bool = False,
     ) -> Match | None:
         """Whether the face at *index* is the one stored as *stored* (module rules).
 
-        *in_place* says the caller already knows it stands where it stood (the edge
-        itself is where it was); *only_in_place* refuses to follow a number."""
-        name = self.names[index]
-        if name is None:
+        *in_place* says the edge itself is exactly where and what it was: all that
+        can prove a number without evidence."""
+        if self.names[index] is None:
             return None
-        numbered = is_numbered(stored)
-        level = _level(name, stored)
-        if numbered:
-            stands = in_place or self.stands(index, holder)
-            loose = _level(name, stored, loosely=True)
-            if stands and loose is not None:
-                return loose
-            if (
-                only_in_place
-                or level is None
-                or holder is None
-                or holder.numbering is None
-                or holder.numbering != self.numbering(name)
-            ):
-                return None
-        if level is None or in_place or holder is None:
+        numbers = [int(n) for _, n in _HOLE.findall(base_face_name(stored))]
+        then = Evidence(
+            tuple(implied_point_id(n) for n in numbers)
+            if holder is None or holder.points is None
+            else tuple(holder.points),
+            None if holder is None else holder.numbering,
+            None if holder is None else holder.hidden,
+        )
+        want = _with_points(stored, then.points)
+        every, bases = self._spelled_at(index)
+        level: Match | None = (
+            "same"
+            if want in every
+            else "drift"
+            if base_face_name(want) in bases
+            else None
+        )
+        if level is None or not (is_numbered(stored) or then.hidden is not None):
             return level
-        if (holder.full_circle or self.full_circle(index)) and not (
-            self.stands(index, holder)
-        ):
-            radius = self.radius(index)
-            if (
-                radius is None
-                or holder.radius_mm is None
-                or abs(radius - holder.radius_mm) > _TOL_MM
+        if holder is None:
+            return level if in_place else None
+        now = self.evidence(stored)
+        if then.numbering is not None:
+            # Both lists without ids (or a loft's spans): the numbers hold only while
+            # the layout does. A list that has ids since was numbered by its editor.
+            layout = now.numbering if now.points == then.points else None
+            if layout is not None and (
+                layout != then.numbering or _UNKNOWN in (layout, then.numbering)
             ):
                 return None
+        if then.hidden is not None and then.hidden != self._every_list:
+            if _DIGESTED.search(stored) is not None:
+                return None
+            # What qualifies a split piece may name holes that are numbered
+            # differently now: the piece is one of the face's, no more.
+            return "drift"
         return level
-
-
-def edge_holders(
-    identities: FaceIdentities, pair: tuple[int, int] | None, name: str | None
-) -> list[EdgeHolder]:
-    """The evidence stored with an edge called *name* between the faces *pair*."""
-    names = stored_pair(name)
-    if pair is None or names is None:
-        return []
-    out: list[EdgeHolder] = []
-    for index in pair:
-        held = identities.names[index]
-        if held is None or str(held) not in names:
-            continue
-        found = identities.holder(index, names.index(str(held)))
-        if found is not None:
-            out.append(found)
-    return sorted(out, key=lambda h: h.face)
 
 
 def with_holders(
@@ -399,11 +397,31 @@ def with_holders(
 ) -> list[EdgeSignature]:
     """*signatures* (aligned with the body's edges) with their evidence."""
     return [
-        sig.model_copy(
-            update={"holders": edge_holders(identities, pair, sig.topo_name)}
-        )
+        sig.model_copy(update={"holders": _edge_holders(identities, pair, sig)})
         for sig, pair in zip(signatures, pairs, strict=True)
     ]
+
+
+def _edge_holders(
+    identities: FaceIdentities, pair: tuple[int, int] | None, sig: EdgeSignature
+) -> list[EdgeHolder]:
+    names = stored_pair(sig.topo_name)
+    if pair is None:
+        return []
+    out: list[EdgeHolder] = []
+    for position, index in enumerate(pair):
+        held = identities.names[index]
+        if names is None:
+            found = identities.holder(index, position, described=True)
+            if found is None:
+                return []
+        elif held is None or str(held) not in names:
+            continue
+        else:
+            found = identities.holder(index, names.index(str(held)))
+        if found is not None:
+            out.append(found)
+    return sorted(out, key=lambda h: h.face)
 
 
 def match_edge(
@@ -412,23 +430,16 @@ def match_edge(
     target: EdgeSignature,
     *,
     in_place: bool = False,
-    only_in_place: bool = False,
 ) -> Match | None:
     """Whether the edge between the faces *pair* is the one *target* names."""
-    names = stored_pair(target.topo_name)
+    names = reference_pair(target)
     if names is None or pair is None:
         return None
     held = {h.face: h for h in target.holders or ()}
     best: Match | None = None
     for first, second in (pair, pair[::-1]):
         found = [
-            identities.match(
-                index,
-                names[at],
-                held.get(at) or _seen_circle(identities, index, target, names[at]),
-                in_place=in_place,
-                only_in_place=only_in_place,
-            )
+            identities.match(index, names[at], held.get(at), in_place=in_place)
             for at, index in enumerate((first, second))
         ]
         if found == ["same", "same"]:
@@ -438,44 +449,13 @@ def match_edge(
     return best
 
 
-def _seen_circle(
-    identities: FaceIdentities, index: int, target: EdgeSignature, stored: str
-) -> EdgeHolder | None:
-    """The evidence a reference stored without any still gives: a full circle's own
-    centre and radius, read against the round face at *index*."""
-    if target.holders is not None or target.curve != "circle":
-        return None
-    a, b, m = _t(target.end_a), _t(target.end_b), _t(target.midpoint)
-    place = identities.place(index)
-    if math.dist(a, b) > _TOL_MM or place is None or not place.round:
-        return None
-    centre = _scale(_add(a, m), 0.5)
-    return EdgeHolder(
-        face=0,
-        at=_vec(_foot(centre, place.axis)),
-        axis=_vec(place.axis),
-        radius_mm=math.dist(a, m) / 2.0,
-        numbered=is_numbered(stored),
-    )
+# --- names ----------------------------------------------------------------------------
 
 
-# --- names and geometry ---------------------------------------------------------------
-
-
-def _level(name: str, stored: str, *, loosely: bool = False) -> Match | None:
-    if not loosely:
-        if answers_to(name, stored):
-            return "same"
-        return "drift" if same_face_base(name, stored) else None
-    if _DIGESTED.search(stored) is not None:
-        return _level(name, stored)
-    whole, base = _source(stored), _source(base_face_name(stored))
-    spelled = _spellings(name)
-    if any(_source(n) == whole for n in spelled):
-        return "same"
-    if any(_source(base_face_name(n)) == base for n in spelled):
-        return "drift"
-    return None
+def _with_points(name: str, points: Sequence[str]) -> str:
+    """*name* with the numbers of its holes replaced, in order, by *points*."""
+    ids = iter(points)
+    return _HOLE.sub(lambda m: f"{m.group(1)}:hole:={next(ids, '?')}", name)
 
 
 def _spellings(name: str) -> tuple[str, ...]:
@@ -485,65 +465,8 @@ def _spellings(name: str) -> tuple[str, ...]:
 
 def _split_scope(name: str) -> tuple[str, str]:
     found = _SCOPE.match(name)
-    return ("", name) if found is None else (found.group(0), name[found.end() :])
-
-
-def _hole_front(name: str) -> str | None:
-    """``...:hole:<n>`` of a face a Hole made (or a copy of one), else ``None``: a
-    fillet NAMED from a hole's edge is not the hole."""
-    base = base_face_name(name)
-    if '"' in base:
-        return None
-    found = _HOLE.search(base)
-    return None if found is None else base[: found.end()]
-
-
-def _round_place(face: Face) -> Place | None:
-    axis = round_axis(face)
-    if axis is None:
-        return None
-    direction = _sign_free(axis[1])
-    return Place(_foot(axis[0], direction), direction, round=True)
-
-
-def _foot(point: _V, direction: _V) -> _V:
-    """The point nearest the origin on the line through *point* along *direction*."""
-    along = sum(p * d for p, d in zip(point, direction, strict=True))
-    return _add(point, _scale(direction, -along))
-
-
-def _sign_free(v: _V) -> _V:
-    first = next((c for c in v if abs(c) > _SIN_TOL), 1.0)
-    return v if first > 0.0 else _scale(v, -1.0)
+    return ("", name) if found is None else (found.group(1), name[found.end() :])
 
 
 def _digest(parts: Iterable[str]) -> str:
-    return hashlib.sha256("\n".join(sorted(parts)).encode()).hexdigest()[:16]
-
-
-def _add(a: _V, b: _V) -> _V:
-    return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
-
-
-def _scale(a: _V, s: float) -> _V:
-    return (a[0] * s, a[1] * s, a[2] * s)
-
-
-def _cross(a: _V, b: _V) -> _V:
-    return (
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    )
-
-
-def _norm(a: _V) -> float:
-    return math.sqrt(sum(c * c for c in a))
-
-
-def _vec(p: _V) -> Vec3:
-    return Vec3(x=p[0], y=p[1], z=p[2])
-
-
-def _t(p: Vec3) -> _V:
-    return (p.x, p.y, p.z)
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]

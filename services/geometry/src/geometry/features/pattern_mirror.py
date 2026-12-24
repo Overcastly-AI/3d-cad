@@ -10,6 +10,7 @@ docs/design/pattern-scope.md).
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 
 from build123d import Face, Plane, Solid, Vector
 from loft_wire.features import (
@@ -34,7 +35,9 @@ from geometry.features.datum_sketch import (
 )
 from geometry.features.naming_hooks import (
     body_copy_names,
+    body_descriptions,
     body_scope_descriptions,
+    described_copies,
     placed_names,
 )
 from geometry.features.nouns import a_feature
@@ -417,6 +420,25 @@ def _pattern_contribution(
     return RecordedToolGroup("fuse", _pattern_placements([body], geometry, placement))
 
 
+def _describe_pattern(
+    pattern_id: uuid.UUID,
+    state: EvaluationState,
+    seed: RecordedToolGroup,
+    contribution: RecordedToolGroup,
+    labels: Sequence[str],
+) -> list[RecordedToolGroup]:
+    """A ``body``-scope pattern's two groups, saying what their faces are copies of,
+    for the feature that repeats this pattern to describe its own copies by."""
+    known = (
+        list(state.last_cut_names)
+        if seed.op == "cut"
+        else [body_descriptions(state, body) for body in seed.tools]
+    )
+    seed = replace(seed, described=known)
+    placed = described_copies(pattern_id, seed, contribution.tools, labels)
+    return [seed, replace(contribution, described=[_names(h) for h in placed])]
+
+
 def _body_pattern_seed(
     state: EvaluationState,
     body: BodyShape,
@@ -509,6 +531,7 @@ def _evaluate_pattern_features(
     seeds: list[RecordedToolGroup] = []
     applied: list[RecordedToolGroup] = []
     generated: list[tuple[Face, str | None]] = []
+    copied: list[tuple[Face, str | None]] = []
     seen: set[tuple[uuid.UUID, int]] = set()
     body = active
     chain = _active_chain(state)
@@ -571,8 +594,15 @@ def _evaluate_pattern_features(
             # mirror repeats the seed AND what this one placed (PATTERN-GRID).
             names = placed_names(pattern_id, group, placed, labels)
             generated.extend(pair for hook in names for pair in hook)
+            known = described_copies(pattern_id, group, placed, labels)
+            copied.extend(pair for hook in known for pair in hook)
             applied.append(
-                RecordedToolGroup(group.op, placed, [_names(h) for h in names])
+                RecordedToolGroup(
+                    group.op,
+                    placed,
+                    [_names(h) for h in names],
+                    described=[_names(h) for h in known],
+                )
             )
 
     if placement.labels and not applied:
@@ -585,7 +615,7 @@ def _evaluate_pattern_features(
         )
 
     if applied:
-        state.set_active_body(body, generated, volume=chain.volume)
+        state.set_active_body(body, generated, copied=copied, volume=chain.volume)
     return [*seeds, *applied]
 
 
@@ -725,8 +755,9 @@ def _evaluate_pattern(
     if item.id in state.tool_scope_ids:
         contribution = _pattern_contribution(active, geometry, tools, placement)
         seed = _body_pattern_seed(state, active, contribution, tools, item.id)
+        groups = _describe_pattern(item.id, state, seed, contribution, names)
         state.set_active_body(patterned, generated, copied=copied, volume=chain.volume)
-        state.record_feature_tool_groups(item.id, [seed, contribution])
+        state.record_feature_tool_groups(item.id, groups)
         return None
     state.set_active_body(patterned, generated, copied=copied, volume=chain.volume)
     return None
@@ -844,6 +875,7 @@ def _evaluate_mirror_features(
 
     seeds: list[RecordedToolGroup] = []
     applied: list[RecordedToolGroup] = []
+    copied: list[tuple[Face, str | None]] = []
     generated: list[tuple[Face, str | None]] = []
     seen: set[tuple[uuid.UUID, int]] = set()
     body = active
@@ -904,8 +936,15 @@ def _evaluate_mirror_features(
                 )
             ]
             generated.extend(pair for hook in names for pair in hook)
+            known = described_copies(mirror_id, group, reflected, ["m"])
+            copied.extend(pair for hook in known for pair in hook)
             applied.append(
-                RecordedToolGroup(group.op, reflected, [_names(h) for h in names])
+                RecordedToolGroup(
+                    group.op,
+                    reflected,
+                    [_names(h) for h in names],
+                    described=[_names(h) for h in known],
+                )
             )
 
     if not applied:
@@ -917,7 +956,7 @@ def _evaluate_mirror_features(
             ),
         )
 
-    state.set_active_body(body, generated, volume=chain.volume)
+    state.set_active_body(body, generated, copied=copied, volume=chain.volume)
     return [*seeds, *applied]
 
 

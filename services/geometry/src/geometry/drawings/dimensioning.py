@@ -36,6 +36,7 @@ from loft_wire.drawings import (
     LinearDimensionParams,
     MeasuredDimension,
     PointToPointMeasurement,
+    ProjectedPoint,
     ProjectedViewEdge,
     RadiusDimensionParams,
 )
@@ -92,11 +93,19 @@ def edge_signature_key(sig: EdgeSignature) -> str:
 def find_matching_edge(
     edges: Sequence[ProjectedViewEdge], sig: EdgeSignature
 ) -> ProjectedViewEdge | None:
-    """The projected edge whose model source matches ``sig`` (dimensions.ts)."""
+    """The projected edge whose model source matches ``sig`` (dimensions.ts), whole:
+    a line hidden behind another may be drawn only in part, and its dimension still
+    spans the edge its number measures."""
     key = edge_signature_key(sig)
     for edge in edges:
         if edge.source_edge is not None and edge_signature_key(edge.source_edge) == key:
-            return edge
+            a, b = edge.whole_start, edge.whole_end
+            if a is None or b is None:
+                return edge
+            middle = ProjectedPoint(
+                x_mm=(a.x_mm + b.x_mm) / 2, y_mm=(a.y_mm + b.y_mm) / 2
+            )
+            return edge.model_copy(update={"start": a, "end": b, "midpoint": middle})
     return None
 
 

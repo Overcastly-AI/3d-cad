@@ -377,7 +377,7 @@ def _sight(view: ViewProjection, frame: ViewDirection | None) -> ViewDirection:
     if view == "section" and frame is None:
         raise DimensionNotPlaceableError(
             "This dimension sits on a section view that could not be built. Fix the "
-            "section, or re-pick the dimension in a standard view."
+            "section, or place the dimension in another view."
         )
     return frame or _as_direction(view)
 
