@@ -276,8 +276,9 @@ edit near the start of the tree costs as much as a first open.
 (1) request at a time, queues up to `ADMISSION_QUEUE_DEPTH` (8), and waits at
 most `ADMISSION_MAX_WAIT_S` (20 s). The expected wait is the sum over the jobs
 running and queued, each at the measured average of its kind (route and part
-size). Sketch checks and sketch-only parts go ahead of queued rebuilds, and hold
-one back by 2 s at most. Past the bound, it answers
+size). Small sketch jobs (at most 10 sketches and 400 entities and constraints)
+go ahead of queued rebuilds. They hold one back by at most 2 s of predicted
+time, so by more when they run longer than predicted. Past the bound, it answers
 **503 `service_overloaded`** with `Retry-After`. The gateway waits
 `GEOMETRY_TIMEOUT_S` (90 s) and then answers **504 `upstream_timeout`**; the
 work done so far is kept, so a retry is cheaper. A **502** means something really

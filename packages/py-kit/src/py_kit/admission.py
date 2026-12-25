@@ -63,9 +63,10 @@ a 2 ms sketch check behind every rebuild already queued, up to ``max_wait_s``,
 or refuses it. Letting it pass costs each of those rebuilds 2 ms. So a kind
 marked ``quick`` goes ahead of waiting jobs that are not, as long as its measured
 average really is short (:data:`QUICK_MAX_S`), and each waiting job can be held
-back by :data:`OVERTAKE_MAX_S` in total, after which nothing passes it: a stream
-of sketch edits cannot starve a rebuild. Nothing overtakes the RUNNING job, and
-nothing runs beside it: this changes the order, never the concurrency.
+back by :data:`OVERTAKE_MAX_S` of PREDICTED time in total, after which nothing
+passes it: a stream of sketch edits cannot starve a rebuild. Nothing overtakes the
+RUNNING job, and nothing runs beside it: this changes the order, never the
+concurrency.
 
 STATE, AND WHY IT CANNOT CROSS REQUESTS. Correctness under load is currently
 clean (96 audited responses, zero crossed bodies —
@@ -136,7 +137,8 @@ OTHER_KIND: Final = "other"
 #: and what one is expected to take before the first has finished.
 QUICK_MAX_S: Final = 0.5
 
-#: The longest a waiting job is held back by quick jobs passing it, in total.
+#: The longest a waiting job is held back by quick jobs passing it, in total, by
+#: what those jobs are expected to take.
 OVERTAKE_MAX_S: Final = 2.0
 
 #: The least one overtaking is charged, so that jobs measured at a millisecond

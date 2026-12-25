@@ -35,10 +35,35 @@ def test_a_part_is_judged_with_parts_of_its_size(plate: dict[str, Any]) -> None:
 def test_only_sketch_work_is_quick(plate: dict[str, Any]) -> None:
     sketches = _only_sketches(plate)
     solve = job_kind("/api/v1/evaluate", sketches)
-    assert solve == JobKind("evaluate:sketches", quick=True)
-    assert job_kind("/api/v1/sketch/check", {}) == JobKind("sketch/check", quick=True)
+    assert solve == JobKind("evaluate:sketches:small", quick=True)
+    check = job_kind(
+        "/api/v1/sketch/check", sketches["features"][0]["feature"]["params"]
+    )
+    assert check == JobKind("sketch/check:small", quick=True)
     assert not job_kind("/api/v1/evaluate", plate).quick
     assert not job_kind("/api/v1/export/tree", sketches).quick
+
+
+def test_a_part_of_many_or_big_sketches_waits_its_turn() -> None:
+    """100 sketches of 150 lines take 21 s; as quick jobs they went ahead of a
+    queued rebuild and got it refused."""
+
+    def part(sketches: int, lines: int) -> dict[str, Any]:
+        params: dict[str, Any] = {"entities": [{}] * lines, "constraints": [{}] * lines}
+        return {
+            "features": [{"feature": {"type": "sketch", "params": params}}] * sketches
+        }
+
+    def kind(sketches: int, lines: int) -> JobKind:
+        return job_kind("/api/v1/evaluate", part(sketches, lines))
+
+    assert kind(1, 150).quick
+    assert kind(10, 20).quick
+    assert kind(100, 150) == JobKind("evaluate:sketches:201+")
+    assert not kind(1, 201).quick
+    assert not kind(11, 1).quick, "each sketch costs something of its own"
+    big: dict[str, Any] = {"entities": [{}] * 401}
+    assert job_kind("/api/v1/sketch/check", big) == JobKind("sketch/check:201+")
 
 
 @pytest.mark.parametrize(
@@ -71,6 +96,6 @@ def test_the_app_measures_each_kind_apart(plate: dict[str, Any]) -> None:
             assert answer.status_code == 200, answer.text
     assert set(gate.stats().service_times_s) == {
         "evaluate:1-10",
-        "evaluate:sketches",
-        "sketch/check",
+        "evaluate:sketches:small",
+        "sketch/check:small",
     }

@@ -468,6 +468,8 @@ One line each. The founder triages weekly; most are closed without work.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
 - DIM-TOL-DIGITS: adding a tolerance at automatic precision prints extra digits (116.62 becomes 116.61904 ±0.1).
+- ADMISSION-ONE-USER-FILLS: one user's heavy jobs can take all 8 places in a geometry worker's queue, and everyone else on that worker is refused; cap the places per user.
+- ADMISSION-CACHED-COLD: cached and cold rebuilds of one size share an average (0.5 s against 30 s at 760 features), so after repeats the next cold burst looks cheap, is let in and times out.
 - STALE-OVERLAY: the page does not abort a superseded overlay, measure or drawing request (only evaluates and previews pass a `signal`), so those still run for nobody.
 - ASM-CONE-FACE-ORIGIN: a conical face (countersink, taper) offers no axis yet; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's direction and axis still need an edge, not a cylindrical face.
