@@ -4088,7 +4088,7 @@ export interface components {
              * @default 0
              */
             offset_mm: number;
-            /** @description The way a positive `offset_mm` goes on the paper: a direction (x right, y down), of which only the side of the dimension line counts. Null: away from the view's centre, which is no answer for a size whose middle is that centre. */
+            /** @description The way a positive `offset_mm` goes on the paper: a direction (x right, y down), of which only the side of the dimension line counts. Null: away from the view's center, which is no answer for a size whose middle is that center. */
             offset_toward?: components["schemas"]["SheetPoint"] | null;
             /** @description Where `text_pos` would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back. */
             text_home?: components["schemas"]["SheetPoint"] | null;

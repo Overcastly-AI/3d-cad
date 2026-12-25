@@ -82,8 +82,8 @@ class DimensionPlacement(BaseModel):
         **ADDITIVE,
         description="The way a positive `offset_mm` goes on the paper: a direction "
         "(x right, y down), of which only the side of the dimension line counts. "
-        "Null: away from the view's centre, which is no answer for a size whose "
-        "middle is that centre.",
+        "Null: away from the view's center, which is no answer for a size whose "
+        "middle is that center.",
     )
     text_pos: SheetPoint | None = Field(
         default=None, description="Optional text-position override (sheet mm)"

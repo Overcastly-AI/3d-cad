@@ -465,6 +465,9 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
+- DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
+- DIM-TOL-DIGITS: adding a tolerance at automatic precision prints extra digits (116.62 becomes 116.61904 ±0.1).
 - ADMISSION-ONE-AVERAGE: the geometry server predicts waits from one average over all jobs, so after heavy parts a tiny sketch solve is refused as "25 s of work ahead" and shows Solving for 25 s; average per kind of job, or give sketch solves their own lane (CI, 2026-12-25; part of PERF-BIG-PARTS).
 - ASM-CONE-FACE-ORIGIN: a conical face (countersink, taper) offers no axis yet; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's direction and axis still need an edge, not a cylindrical face.
