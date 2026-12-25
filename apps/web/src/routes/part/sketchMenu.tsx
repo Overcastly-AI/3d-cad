@@ -72,6 +72,7 @@ import { selectionTouchesProjected } from "../../sketch/project";
 import { type SketchState, useSketchStore } from "../../sketch/store";
 import type { SketchTool } from "../../sketch/tools";
 import { viewShortcut } from "../../viewport/viewCommands";
+import { stopToolRow } from "./commandMenu";
 import { filled, type PartMenu } from "./viewportMenu";
 
 export interface SketchMenuInput {
@@ -521,6 +522,7 @@ function emptyMenu(input: SketchMenuInput): PartMenu {
   const nothingDrawn = state.featureId === null && state.entities.length === 0;
   return {
     sections: filled([
+      { key: "tool", items: stopToolRow(state) },
       {
         key: "finish",
         items: row("finish-sketch", <CheckIcon />, {

@@ -25,6 +25,12 @@ import { sketchProbe } from "../../viewport/SketchMenuProbe";
 import type { MenuRequest } from "../../viewport/useMenuGesture";
 import { sketchFit } from "../../viewport/useSketchFraming";
 import { useViewCommandStore } from "../../viewport/viewCommands";
+import {
+  editorMenu,
+  measureMenu,
+  planePickMenu,
+  sketchCommandMenu,
+} from "./commandMenu";
 import { KEEPS_SELECTION, sketchMenu } from "./sketchMenu";
 import {
   emptySpaceMenu,
@@ -40,6 +46,13 @@ interface ViewportMenuParams {
   /** The workspace's commands as the search lists them (`PartCommandBand`). */
   commandsRef: RefObject<readonly CommandEntry[]>;
   finishSketch: () => void;
+  /** The open command, as the band names it ("Fillet"), or null. */
+  command: string | null;
+  cancelCommand: () => void;
+  /** A pick inside the command, or the plane step's face pick, has Escape. */
+  escapeTaken: boolean;
+  cancelPlanePick: () => void;
+  measuring: boolean;
   sectioning: boolean;
   /** Faces answer the pointer: no command is open and nothing is measuring. */
   facesLive: boolean;
@@ -130,7 +143,10 @@ export function useViewportMenu(params: ViewportMenuParams) {
       touch: request.from === "touch",
     });
     const show = (next: OpenMenu) => {
-      if (next.sections.length === 0) return;
+      if (next.sections.length === 0) {
+        next.restore();
+        return;
+      }
       chosen.current = false;
       setMenu({
         ...next,
@@ -140,7 +156,23 @@ export function useViewportMenu(params: ViewportMenuParams) {
       });
     };
 
+    /** The click is about the open command, so nothing else is touched. */
+    const showCommand = (command: PartMenu) =>
+      show({ ...place(null), ...command, face: null, restore: () => {} });
+
+    if (params.mode === "plane") {
+      showCommand(planePickMenu(params.cancelPlanePick, !params.escapeTaken));
+      return;
+    }
     if (params.mode === "draw") {
+      const open = sketchCommandMenu(
+        useSketchStore.getState(),
+        sketchFit.current,
+      );
+      if (open !== null) {
+        showCommand(open);
+        return;
+      }
       const subject = sketchSubject(
         sketchAsk(request),
         useSketchStore.getState(),
@@ -168,11 +200,26 @@ export function useViewportMenu(params: ViewportMenuParams) {
       });
       return;
     }
-    if (params.mode !== "off") return;
+    const commands = params.commandsRef.current;
+    if (params.command !== null) {
+      showCommand(
+        editorMenu({
+          label: params.command,
+          commands,
+          cancel: params.cancelCommand,
+          escCancels: !params.escapeTaken,
+        }),
+      );
+      return;
+    }
+    if (params.measuring) {
+      showCommand(measureMenu(commands));
+      return;
+    }
 
     const body = usePartViewStore.getState();
     const input: ViewportMenuInput = {
-      commands: params.commandsRef.current,
+      commands,
       last: useLastCommandStore.getState().part,
       projection: useViewCommandStore.getState().projection,
       sectioning: params.sectioning,

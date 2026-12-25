@@ -1,7 +1,12 @@
 import { expect, type Locator, type Page, test } from "./fixtures";
 
 import { createFeature, seedCube } from "./partSeed";
-import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import {
+  createPartViaApi,
+  expectSketchEntities,
+  SCREENSHOT_DIR,
+  seedSession,
+} from "./support";
 
 /**
  * Right-click menus in the 3D view and in a sketch, by the rules of
@@ -354,5 +359,72 @@ test.describe("the sketch's menus", () => {
     await expect(headingOf(page)).toHaveText("Line");
     await page.keyboard.press("Escape");
     await expect(selection(page)).toContainText("nothing selected");
+  });
+});
+
+test.describe("while a command is open", () => {
+  test("drawing a line: take a point back, then end it", async ({ page }) => {
+    const at = await openSketch(page, "Right-click: drawing");
+    await expectSketchEntities(page, 4);
+    await page.keyboard.press("l");
+    for (const point of [
+      { x: 10, y: -30 },
+      { x: 40, y: -30 },
+      { x: 60, y: -12 },
+    ]) {
+      const { x, y } = at(point);
+      await page.mouse.move(x, y);
+      await page.mouse.click(x, y);
+    }
+    await expectSketchEntities(page, 6);
+    await rightClick(page, at({ x: 70, y: -20 }));
+    await expect(headingOf(page)).toHaveText("Line");
+    await shoot(page, "drawing-a-line");
+    await page.getByTestId("ctx-command-undo-point").click();
+    await expectSketchEntities(page, 5);
+
+    // Still drawing, from the point before.
+    const next = at({ x: 40, y: -10 });
+    await page.mouse.move(next.x, next.y);
+    await page.mouse.click(next.x, next.y);
+    await expectSketchEntities(page, 6);
+
+    await rightClick(page, at({ x: 70, y: -20 }));
+    await page.getByTestId("ctx-command-end-line").click();
+    await expect(page.getByTestId("tool-line")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expectSketchEntities(page, 6);
+  });
+
+  test("a feature: OK, Cancel and Clear picks", async ({ page }) => {
+    await openPart(page, "Right-click: fillet", (token, partId) =>
+      seedCube(page, token, partId),
+    );
+    await expect(page.getByTestId("body-inspector")).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.getByTestId("new-fillet").click();
+    await expect(page.getByTestId("fillet-editor")).toBeVisible();
+    await page.getByTestId("fillet-mode-pick").click();
+    await page.locator('[data-testid^="edge-pick-"]').first().click();
+    await expect(page.getByTestId("selected-count")).toHaveText(
+      "1 edge picked",
+    );
+    await rightClick(page, { x: 1150, y: 760 });
+    await expect(headingOf(page)).toHaveText("Fillet, 1 edge");
+    await shoot(page, "command-fillet");
+    await page.getByTestId("ctx-command-clear-picks").click();
+    await rightClick(page, { x: 1150, y: 760 });
+    await expect(headingOf(page)).toHaveText("Fillet");
+    await expect(page.getByTestId("ctx-command-clear-picks")).toHaveCount(0);
+    // Escape closes the menu, and leaves the command alone.
+    await page.keyboard.press("Escape");
+    await expect(menuOf(page)).toHaveCount(0);
+    await expect(page.getByTestId("fillet-editor")).toBeVisible();
+    await rightClick(page, { x: 1150, y: 760 });
+    await page.getByTestId("ctx-command-cancel").click();
+    await expect(page.getByTestId("fillet-editor")).toHaveCount(0);
   });
 });

@@ -1022,6 +1022,15 @@ export function PartPage() {
     mode,
     commandsRef,
     finishSketch: sketchPersistence.finishSketch,
+    command: activeCommand,
+    cancelCommand: closeEditor,
+    escapeTaken: holePick !== null || datumFacePick !== null || facePicking,
+    cancelPlanePick: () => {
+      setFacePicking(false);
+      setFacePlaneError(null);
+      useSketchStore.getState().exit();
+    },
+    measuring: measureActive,
     sectioning: sectionView.active,
     facesLive: editor === null && !measureActive && !appearancePanel.picking,
     hoveredFace: hoveredFaceOrdinal,
