@@ -107,7 +107,7 @@ test("right-click takes the body under the pointer, however it got there", async
   // While measuring the menu is about the measurement; right after it, about
   // the body again.
   await page.mouse.move(middle.x, middle.y);
-  await page.keyboard.press("i");
+  await page.keyboard.press("m");
   await rightClick();
   await expect(page.getByTestId("ctx-material")).toHaveCount(0);
   await page.getByTestId("ctx-command-stop").click();
@@ -116,7 +116,7 @@ test("right-click takes the body under the pointer, however it got there", async
   await isMiddle();
 
   // The same with a feature open for editing.
-  await page.getByTestId(`feature-select-${5}`).dblclick();
+  await page.getByTestId("feature-select-5").dblclick();
   await expect(page.getByTestId("extrude-editor")).toBeVisible(SETTLE);
   await page.mouse.move(middle.x, middle.y);
   await rightClick();
