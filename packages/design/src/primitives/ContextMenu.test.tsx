@@ -254,4 +254,45 @@ describe("ContextMenu", () => {
     rerender(<Harness open={false} />);
     expect(screen.getByTestId("rename")).toHaveFocus();
   });
+
+  it("closes on a scroll that moves its anchor, and on no other", () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "performance"] });
+    const at = (element: HTMLElement, top: number) => {
+      element.getBoundingClientRect = () => new DOMRect(0, top, 200, 200);
+    };
+    try {
+      const onClose = vi.fn();
+      const menu = (close: () => void) => (
+        <>
+          <div data-testid="list" />
+          <div data-testid="elsewhere" />
+          <ContextMenu
+            open
+            x={50}
+            y={50}
+            aria-label="Actions"
+            data-testid="menu"
+            sections={sections(vi.fn(), vi.fn())}
+            onClose={close}
+          />
+        </>
+      );
+      render(menu(onClose));
+      const list = screen.getByTestId("list");
+      at(list, 0);
+      at(screen.getByTestId("elsewhere"), 600);
+
+      // Made before the menu opened, told of just after.
+      fireEvent.scroll(list);
+      expect(onClose).not.toHaveBeenCalled();
+      vi.advanceTimersToNextFrame();
+      fireEvent.scroll(screen.getByTestId("elsewhere"));
+      fireEvent.scroll(screen.getByTestId("menu"));
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.scroll(list);
+      expect(onClose).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

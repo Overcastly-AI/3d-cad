@@ -161,16 +161,31 @@ export function ContextMenu({
     const onPointerDown = (event: PointerEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) onClose();
     };
-    const onScrollOrResize = () => onClose();
+    // Only a scroll that carries the anchor away: one elsewhere on the page
+    // (the timeline following the latest step) or in the menu does not.
+    const onScroll = (event: Event) => {
+      const box = event.target;
+      if (box instanceof Element && box !== document.documentElement) {
+        if (menuRef.current?.contains(box)) return;
+        const { left, right, top, bottom } = box.getBoundingClientRect();
+        if (x < left || x > right || y < top || y > bottom) return;
+      }
+      onClose();
+    };
     document.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("resize", onScrollOrResize);
-    window.addEventListener("scroll", onScrollOrResize, true);
+    window.addEventListener("resize", onClose);
+    // A scroll made before the menu opened is told of after it, but before the
+    // next frame's callbacks: listen from there.
+    const frame = requestAnimationFrame(() =>
+      window.addEventListener("scroll", onScroll, true),
+    );
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("resize", onScrollOrResize);
-      window.removeEventListener("scroll", onScrollOrResize, true);
+      window.removeEventListener("resize", onClose);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll, true);
     };
-  }, [open, onClose]);
+  }, [open, onClose, x, y]);
 
   const focusAt = useCallback((index: number) => {
     const count = itemRefs.current.length;
