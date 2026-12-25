@@ -987,7 +987,7 @@ no such pass because their references were always history-based; the closest
 practice is "rebuild, then repair references while the model still matches",
 and that is the rule here. Each unnamed pick gets the fields a pick made
 TODAY would store, computed by the pick side's own code (`face_names[i]`,
-`edge_names(runs=False)`, `EdgeEnds.at`), on a cold rebuild of the whole
+`edge_names(runs=False)`, `EdgeEnds.at`), on a rebuild of the whole
 tree at the part's CURRENT sizes (`POST /api/v1/ref-names`,
 `geometry/features/ref_backfill.py`), and only when:
 
@@ -1001,10 +1001,16 @@ tree at the part's CURRENT sizes (`POST /api/v1/ref-names`,
   answers `exact` on it. Otherwise `name_not_unique`.
 
 Adjacent-face and `end_a` names ride along only where they too are unique.
-The pass runs from feature 0 with an observer called just before each
-feature is dispatched, so it sees exactly the body and names that feature's
-resolvers see; it neither reads nor writes the rebuild cache (a resumed
-rebuild has lost the bodies before the cached prefix). Documents writes under
+Every evaluation looks at a feature's unnamed picks just before it builds the
+feature (`features/ref_naming.py`), so it sees exactly the body and names that
+feature's resolvers see, and hands them its enumeration, so an open costs no
+more. The outcomes travel with the cached prefixes, up to the first failed
+feature, so the report after an open builds nothing (2026-12: it used to build
+the part again from feature 0). Because a named pick is always an exact one, the
+named part is the same part: the report also files what is cached under the named
+tree's keys, up to the first failure, so the next edit resumes instead of
+starting over (`tests/test_ref_backfill_builds.py` holds every golden with a
+pick to the bytes of a rebuild from nothing). Documents writes under
 the part-row lock, only into null fields, only while the report's
 `tree_version` and each pick's signature digest still match, amends the head
 history snapshot instead of adding an undo step, and journals the write.

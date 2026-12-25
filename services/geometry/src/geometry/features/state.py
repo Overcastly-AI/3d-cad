@@ -24,6 +24,7 @@ from loft_wire.features import (
     FeatureWarning,
     SketchProjectionStatus,
 )
+from loft_wire.ref_names import RefNameOutcome
 from loft_wire.sketch_3d import SolvedSketch3DData
 
 from geometry.features.intact import IntactBodies
@@ -364,6 +365,14 @@ class EvaluationState:
     #: always describes the shape in :attr:`bodies` (the funnels are the only
     #: writers of :attr:`bodies`). Read through :meth:`body_volume`.
     body_volumes: dict[uuid.UUID, float] = field(default_factory=dict[uuid.UUID, float])
+    #: What each unnamed pick of a feature turned out to be on the body it was
+    #: resolved against (:mod:`geometry.features.ref_naming`), by feature id, for
+    #: the name backfill. Only while :attr:`picks_are_evidence`: past the first
+    #: feature that did not build, the body is not the one a pick was made on.
+    ref_outcomes: dict[uuid.UUID, tuple[RefNameOutcome, ...]] = field(
+        default_factory=dict[uuid.UUID, tuple[RefNameOutcome, ...]]
+    )
+    picks_are_evidence: bool = True
     #: Each body's box, memoised against the shape it was taken from (a weak
     #: reference, so a replaced shape is never answered for and never kept
     #: alive): the owner scan's screen (:mod:`geometry.features.owner`). Read
@@ -770,6 +779,7 @@ class EvaluationState:
             scoped_feature_types=dict(self.scoped_feature_types),
             body_volumes=dict(self.body_volumes),
             failures=dict(self.failures),
+            ref_outcomes=dict(self.ref_outcomes),
             bounds_memo={},
         )
         # The twin's containers are its own now, so its slots can be rewritten

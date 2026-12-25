@@ -62,6 +62,7 @@ the boundary honest.
 import math
 import re
 from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -388,6 +389,73 @@ def _record(planar: _PlanarCore) -> PlanarFaceRecord:
     )
 
 
+class PlanarCandidates:
+    """The planar faces of one body, each completed into its record on demand
+    (:func:`_match_planar_faces` says why)."""
+
+    def __init__(self, body: BodyShape, names: Sequence[str | None] | None) -> None:
+        self.body = body
+        self.given = names
+        self._cores = _planar_cores(body, names)
+        self._built: dict[int, PlanarFaceRecord] = {}
+        self._signatures = [_signature_dto(*core[2], None) for core in self._cores]
+        self._names = [core[3] for core in self._cores]
+        self._last: (
+            tuple[
+                PlanarFaceSignature,
+                tuple[list[PlanarFaceRecord], SubshapeResolutionTier],
+            ]
+            | None
+        ) = None
+
+    def record(self, position: int) -> PlanarFaceRecord:
+        if position not in self._built:
+            self._built[position] = _record(self._cores[position])
+        return self._built[position]
+
+    def strict(self, target: PlanarFaceSignature) -> list[PlanarFaceRecord]:
+        """The faces the strict tier alone matches, whatever they are named."""
+        return [
+            self.record(p)
+            for p, signature in enumerate(self._signatures)
+            if planar_signatures_match(signature, target)
+        ]
+
+    def named(self, name: str) -> PlanarFaceRecord | None:
+        """:func:`named_match` over these faces."""
+        position = _named_position(self._names, name)
+        return None if position is None else self.record(position)
+
+    def match(
+        self, target: PlanarFaceSignature
+    ) -> tuple[list[PlanarFaceRecord], SubshapeResolutionTier]:
+        """:func:`match_face_records_tiered` over these faces. The last answer is
+        kept: a pick that is noted is then resolved by its feature."""
+        if self._last is not None and self._last[0] == target:
+            return self._last[1]
+        positions, tier = _tiered(
+            self._signatures,
+            self._names,
+            [core[0] for core in self._cores],
+            self.record,
+            target,
+        )
+        answer = [self.record(p) for p in positions], tier
+        self._last = (target, answer)
+        return answer
+
+
+_looked_ahead: ContextVar[PlanarCandidates | None] = ContextVar(
+    "_looked_ahead", default=None
+)
+
+
+def look_ahead(candidates: PlanarCandidates | None) -> None:
+    """Hand the next face resolve *candidates*, which it uses if it asks for the
+    same body and names. Used once: an operation after it may change the body."""
+    _looked_ahead.set(candidates)
+
+
 def _match_planar_faces(
     body: BodyShape,
     names: Sequence[str | None] | None,
@@ -405,22 +473,11 @@ def _match_planar_faces(
     What this saves is a wire list and, for a face with holes, a region, per
     planar face of the body on every resolve (PERF-REBUILD-200, RESEARCH §15).
     """
-    cores = _planar_cores(body, names)
-    built: dict[int, PlanarFaceRecord] = {}
-
-    def record(position: int) -> PlanarFaceRecord:
-        if position not in built:
-            built[position] = _record(cores[position])
-        return built[position]
-
-    positions, tier = _tiered(
-        [_signature_dto(*core[2], None) for core in cores],
-        [core[3] for core in cores],
-        [core[0] for core in cores],
-        record,
-        target,
-    )
-    return [record(p) for p in positions], tier
+    ahead = _looked_ahead.get()
+    _looked_ahead.set(None)
+    if ahead is None or ahead.body is not body or ahead.given != names:
+        ahead = PlanarCandidates(body, names)
+    return ahead.match(target)
 
 
 def planar_signatures_match(

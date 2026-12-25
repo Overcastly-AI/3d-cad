@@ -188,8 +188,9 @@ pre-upgrade backup with the old tag's images.
   and old `.loft` imports) store picked faces and edges without the history
   names that let a size edit carry them along (docs/RESEARCH.md §14). After
   the upgrade each such part is named **automatically, the first time it is
-  opened**: the gateway rebuilds it once in the background (a cold rebuild,
-  after the user's own evaluate has answered), and documents writes a name
+  opened**: the rebuild that opens it also notes what each pick is, the gateway
+  asks for those notes after the user's own evaluate has answered (nothing is
+  built again while the worker still caches the part), and documents writes a name
   only for a pick that still matches its stored geometry exactly at the part's
   current sizes. Nothing geometric changes: the part rebuilds byte for byte,
   the edit history gains no step, and neither `updated_at` nor
@@ -211,7 +212,7 @@ pre-upgrade backup with the old tag's images.
     It prints one line per part (`written`, `unchanged`, `stale`,
     `not_needed` or `failed`, with counts per outcome) and exits non-zero if
     any part failed. `--part ID` forces one part, even one already checked.
-    Each part costs one cold rebuild on a geometry worker, so run big sweeps
+    Each part nobody has open costs one rebuild on a geometry worker, so run big sweeps
     off-hours. A `stale` part was edited while it ran and is retried later.
   - **Failures back off.** A run that writes nothing (a geometry error, a
     rebuild that outlives `GEOMETRY_TIMEOUT_S`, a stale write) is counted on

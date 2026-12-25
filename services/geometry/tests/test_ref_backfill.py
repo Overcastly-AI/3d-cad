@@ -33,7 +33,6 @@ from typing import Any
 import pytest
 from build123d import Box
 from fastapi.testclient import TestClient
-from geometry.features.evaluate import rebuild_cache_stats
 from geometry.features.ref_backfill import ref_names_report
 from geometry.harness import evaluate_model
 from geometry.kernel import export_step_bytes
@@ -95,7 +94,7 @@ def strip_names(tree: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return json.loads(json.dumps(tree), object_hook=drop)
 
 
-def _request(
+def make_request(
     builder: Any, tree: list[dict[str, Any]], version: int = 1
 ) -> EvaluateTreeRequest:
     return EvaluateTreeRequest.model_validate(builder._request(tree, version))
@@ -110,7 +109,7 @@ def backfill(
     builder: Any, tree: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], RefNamesReport]:
     """*tree* with the report applied as documents applies it."""
-    request = _request(builder, tree)
+    request = make_request(builder, tree)
     report = ref_names_report(request)
     out = json.loads(json.dumps(tree))
     for item, params in zip(out, _stored_params(request), strict=True):
@@ -120,14 +119,14 @@ def backfill(
     return out, report
 
 
-def _fresh(builder: Any, size: float) -> list[dict[str, Any]]:
+def fresh_tree(builder: Any, size: float) -> list[dict[str, Any]]:
     return builder.authored_tree(size)
 
 
 def _artifact(
     builder: Any, tree: list[dict[str, Any]], version: int
 ) -> tuple[str, Any]:
-    blob, meta = evaluate_model(_request(builder, tree, version))
+    blob, meta = evaluate_model(make_request(builder, tree, version))
     return hashlib.sha256(blob).hexdigest(), meta
 
 
@@ -138,19 +137,19 @@ def part(request: pytest.FixtureRequest) -> Part:
 
 def test_a_stripped_part_backfills_to_exactly_the_fresh_pick_fields(part: Part) -> None:
     builder, authored = part.builder, part.authored
-    fresh = _fresh(builder, authored)
+    fresh = fresh_tree(builder, authored)
     stripped = strip_names(fresh)
     assert stripped != fresh
     filled, report = backfill(builder, stripped)
     assert {o.outcome for o in report.outcomes} == {"named"}
-    assert _stored_params(_request(builder, filled)) == _stored_params(
-        _request(builder, fresh)
+    assert _stored_params(make_request(builder, filled)) == _stored_params(
+        make_request(builder, fresh)
     )
 
 
 def test_the_edit_on_the_backfilled_part_is_the_fresh_pick_rebuild(part: Part) -> None:
     builder, authored, revised = part.builder, part.authored, part.revised
-    fresh = _fresh(builder, authored)
+    fresh = fresh_tree(builder, authored)
     filled, _report = backfill(builder, strip_names(fresh))
     edited = builder.revised(filled, revised)
     rescued = builder.evaluate(edited, 21)
@@ -164,7 +163,7 @@ def test_the_edit_on_the_backfilled_part_is_the_fresh_pick_rebuild(part: Part) -
 
 def test_CONTROL_without_the_backfill_the_edit_fails_or_differs(part: Part) -> None:
     builder, authored, revised = part.builder, part.authored, part.revised
-    fresh = _fresh(builder, authored)
+    fresh = fresh_tree(builder, authored)
     edited = builder.revised(strip_names(fresh), revised)
     collapsed = builder.evaluate(edited, 24)
     failed = any(status != "ok" for _id, status, _c in builder.statuses(collapsed))
@@ -182,7 +181,7 @@ def test_at_unchanged_sizes_the_backfilled_part_builds_byte_identically(
     """Names are metadata at the sizes they were computed at: the exact tier
     answers first, so the body, mesh and mass properties cannot move."""
     builder, authored = part.builder, part.authored
-    stripped = strip_names(_fresh(builder, authored))
+    stripped = strip_names(fresh_tree(builder, authored))
     filled, _report = backfill(builder, stripped)
     before_hash, before = _artifact(builder, stripped, 27)
     after_hash, after = _artifact(builder, filled, 28)
@@ -196,7 +195,9 @@ def test_edited_before_the_backfill_no_moved_pick_is_named(part: Part) -> None:
     moved off its exact signature gets no name (its tier is reported); a
     pick still exact is named, which changes nothing about the failing edit."""
     builder, authored, revised = part.builder, part.authored, part.revised
-    stripped_edited = builder.revised(strip_names(_fresh(builder, authored)), revised)
+    stripped_edited = builder.revised(
+        strip_names(fresh_tree(builder, authored)), revised
+    )
     control = builder.statuses(builder.evaluate(stripped_edited, 29))
     filled, report = backfill(builder, stripped_edited)
     outcomes = [o.outcome for o in report.outcomes]
@@ -210,8 +211,8 @@ def test_edited_before_the_backfill_no_moved_pick_is_named(part: Part) -> None:
 
 def test_the_bracket_report_names_the_tier_of_each_moved_pick() -> None:
     builder = BRACKET
-    edited = builder.revised(strip_names(_fresh(builder, 60.0)), 70.0)
-    report = ref_names_report(_request(builder, edited))
+    edited = builder.revised(strip_names(fresh_tree(builder, 60.0)), 70.0)
+    report = ref_names_report(make_request(builder, edited))
     by_feature = {str(o.feature_id)[-4:]: o.outcome for o in report.outcomes}
     # Flange1's edge moved with the +X side (adjacency would carry it), the
     # -X flange's edge is anchored (still exact, so named), the front edge
@@ -279,31 +280,18 @@ def test_an_imported_body_has_no_names_to_give() -> None:
 
 def test_a_suppressed_or_skipped_feature_reports_not_evaluated() -> None:
     builder = ENCLOSURE
-    tree = strip_names(_fresh(builder, builder.AUTHORED_W))
+    tree = strip_names(fresh_tree(builder, builder.AUTHORED_W))
     tree[2]["feature"]["suppressed"] = True  # the draft
-    report = ref_names_report(_request(builder, tree))
+    report = ref_names_report(make_request(builder, tree))
     by_feature: dict[str, list[str]] = {}
     for o in report.outcomes:
         by_feature.setdefault(str(o.feature_id)[-4:], []).append(o.outcome)
     assert set(by_feature["0c03"]) == {"not_evaluated"}
 
 
-def test_the_pass_is_cold_and_leaves_the_rebuild_cache_alone() -> None:
-    builder = BRACKET
-    request = _request(builder, strip_names(_fresh(builder, 60.0)), 41)
-    before = rebuild_cache_stats()
-    ref_names_report(request)
-    after = rebuild_cache_stats()
-    assert (after.hits, after.stores, after.misses) == (
-        before.hits,
-        before.stores,
-        before.misses,
-    )
-
-
 def test_two_processes_give_the_same_report() -> None:
     builder = BRACKET
-    request = _request(builder, strip_names(_fresh(builder, 60.0)), 42)
+    request = make_request(builder, strip_names(fresh_tree(builder, 60.0)), 42)
     here = ref_names_report(request).model_dump_json()
     script = (
         "import sys\n"
@@ -325,7 +313,9 @@ def test_two_processes_give_the_same_report() -> None:
 
 def test_the_route_answers_the_report() -> None:
     builder = ENCLOSURE
-    request = _request(builder, strip_names(_fresh(builder, builder.AUTHORED_W)), 43)
+    request = make_request(
+        builder, strip_names(fresh_tree(builder, builder.AUTHORED_W)), 43
+    )
     with TestClient(app) as client:
         response = client.post(
             "/api/v1/ref-names",
@@ -370,7 +360,7 @@ def test_the_report_moves_the_outcome_counter() -> None:
         return 0.0 if value is None else value
 
     builder = BRACKET
-    request = _request(builder, strip_names(_fresh(builder, 60.0)), 44)
+    request = make_request(builder, strip_names(fresh_tree(builder, 60.0)), 44)
     before = count("named")
     report = ref_names_report(request)
     assert count("named") - before == len(report.outcomes) == 5

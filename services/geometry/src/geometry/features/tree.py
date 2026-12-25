@@ -41,6 +41,7 @@ from loft_wire.materials import (
     density_kg_m3,
     resolve_body_material,
 )
+from loft_wire.ref_names import RefNameOutcome
 from py_kit.errors import ValidationApiError
 
 from geometry.features.dispatch import (
@@ -62,6 +63,7 @@ from geometry.features.failures import (
     suppressed_anchor,
     suppressed_reference,
 )
+from geometry.features.ref_naming import note_picks
 from geometry.features.state import (
     EvaluationState,
 )
@@ -72,7 +74,9 @@ from geometry.kernel import (
     tessellate_glb,
 )
 from geometry.kernel.clock import clock_failures
+from geometry.kernel.edges import look_ahead_edges
 from geometry.kernel.face_lineage import digests_named_by
+from geometry.kernel.faces import look_ahead
 from geometry.kernel.fork import weigh_shapes
 from geometry.kernel.healing import body_is_valid
 from geometry.kernel.lumps import lump_count
@@ -225,6 +229,10 @@ class TreeEvaluation:
     #: :meth:`face_names` / :meth:`body_face_names`.
     topo_names: dict[uuid.UUID, BodyNames] = field(
         default_factory=dict[uuid.UUID, BodyNames]
+    )
+    #: What each unnamed pick turned out to be (:mod:`geometry.features.ref_naming`).
+    ref_outcomes: dict[uuid.UUID, tuple[RefNameOutcome, ...]] = field(
+        default_factory=dict[uuid.UUID, tuple[RefNameOutcome, ...]]
     )
     #: The last-good bodies by base feature id, tree-ordered (the same objects
     #: the evaluator state holds; empty when the body set was invalidated). The
@@ -600,11 +608,6 @@ def _climb_rung(
 #: A stopped evaluation that ran this long keeps what it built as live work.
 _WORTH_KEEPING_S: Final = 10.0
 
-#: A READ-ONLY look at each feature and the state it is about to be dispatched
-#: on, i.e. the body its picks resolve against (DESIGN-INTENT-BACKFILL,
-#: :mod:`geometry.features.ref_backfill`).
-RefObserver = Callable[[EvaluatedFeatureInput, EvaluationState], None]
-
 
 @dataclass(frozen=True)
 class _Pass:
@@ -645,9 +648,8 @@ def _dispatch_prefix(
     last_good_feature_id: uuid.UUID | None,
     *,
     start: int,
-    ladder: _Ladder | None,
+    ladder: _Ladder,
     stop: Callable[[], bool] | None = None,
-    observer: RefObserver | None = None,
 ) -> _Pass:
     """The ordered dispatch pass (§4.2/§4.3), shared by evaluate and warm.
 
@@ -671,13 +673,10 @@ def _dispatch_prefix(
 
     The ladder rungs sit at ABSOLUTE positions (:func:`_climb_rung`): a pass that
     resumed at 37 must fork after feature 40 exactly as a cold pass does.
-    A ``None`` *ladder* climbs no rung: the pass neither reads nor writes the
-    rebuild cache (:func:`dispatch_cold`). Only such a pass passes an *observer*
-    (:func:`_dispatch_one`), and it STOPS at the first build failure: what an
-    observer would read off an incomplete body is not evidence.
     """
     position = start
     known: dict[int, FeatureResult] = {}
+    noted: dict[int, tuple[RefNameOutcome, ...]] = {}
     failed_at = -1
     unrepeatable = False
     rung: tuple[int, _Checkpoint] | None = None
@@ -685,27 +684,28 @@ def _dispatch_prefix(
         # Not during an evaluation's replay: a stop there forgets the failure, and
         # one slower than its caller's patience would be tried again every time.
         # A warm does stop there: nobody waits for it, and somebody may for its turn.
-        replaying = position <= failed_at and not (ladder and ladder.speculative)
+        replaying = position <= failed_at and not ladder.speculative
         if stop is not None and not replaying and stop():
             break
         item = features[position]
         clean = True
         if position in known:
             results.append(known[position])
+            if position in noted:
+                state.ref_outcomes[item.id] = noted[position]
         else:
-            clean = _dispatch_one(item, state, results, suppressed_ids, observer)
+            clean = _dispatch_one(item, state, results, suppressed_ids)
             if results[-1].error is not None:
                 known[position] = results[-1]
                 failed_at = position
+                if item.id in state.ref_outcomes:
+                    noted[position] = state.ref_outcomes[item.id]
                 unrepeatable = (
                     unrepeatable
                     or state.failure_may_not_repeat
                     or may_not_repeat(results[-1].error)
                 )
         if not clean:
-            if ladder is None:
-                position += 1
-                break
             position, last_good_feature_id = _rewind(
                 position, rung, ladder, state, results, suppressed_ids
             )
@@ -716,13 +716,12 @@ def _dispatch_prefix(
             note_built(item, state)
         elif result.status != "suppressed":
             note_failure(item, result, state)
-            if ladder is None and item.input_error is None:
-                position += 1
-                break
+            if item.input_error is None:
+                state.picks_are_evidence = False
         if position in known and unrepeatable:
             state.failure_may_not_repeat = True
         position += 1
-        if ladder is not None and position % _REBUILD_CACHE.rung_spacing == 0:
+        if position % _REBUILD_CACHE.rung_spacing == 0:
             rung = (
                 position,
                 _climb_rung(
@@ -781,7 +780,6 @@ def _dispatch_one(
     state: EvaluationState,
     results: list[FeatureResult],
     suppressed_ids: set[uuid.UUID],
-    observer: RefObserver | None = None,
 ) -> bool:
     """Evaluate ONE feature into *state*, appending exactly one result.
 
@@ -827,14 +825,13 @@ def _dispatch_one(
     )
     state.cut_bodies_met = None
     state.feature_warning = None
-    if observer is not None:
-        # The backfill's observer (DESIGN-INTENT-BACKFILL): it sees exactly the
-        # body and names this feature's resolvers are about to see, and writes
-        # nothing to the state.
-        observer(item, state)
+    if state.picks_are_evidence:
+        note_picks(item, state)
     of_the_moment = clock_failures()
     names_before = dict(state.topo_names)
     error = _dispatch(item, state)
+    look_ahead(None)
+    look_ahead_edges(None, [])
     if error is not None:
         if clock_failures() != of_the_moment:
             state.failure_may_not_repeat = True
@@ -1156,42 +1153,16 @@ def evaluate_tree(
         return _evaluate_tree(request, dropped)
 
 
-def dispatch_cold(
-    request: EvaluateTreeRequest, observer: RefObserver
-) -> list[FeatureResult]:
-    """Dispatch *request* from feature 0 with *observer* looking at each
-    feature, and return the per-feature results (DESIGN-INTENT-BACKFILL).
-
-    COLD AND CACHE-FREE on purpose: the rebuild cache hands a resumed rebuild
-    the state AFTER the cached prefix, so the body each earlier feature
-    resolved its picks against is gone; and a pass with an observer must
-    not seed the cache a real evaluate resumes from. The same dispatch
-    (:func:`_dispatch_prefix`, :func:`_dispatch_one`) as every evaluation,
-    so the strict-prefix and suppress rules are the evaluator's own. Nothing
-    is tessellated or published.
-    """
-    with live_work().tracked():
-        state = EvaluationState(
-            linear_deflection=request.linear_deflection,
-            tool_scope_ids=_tool_scope_ids(request),
-        )
-        results: list[FeatureResult] = []
-        _dispatch_prefix(
-            request.features,
-            state,
-            results,
-            set(),
-            None,
-            start=0,
-            ladder=None,
-            observer=observer,
-        )
-        # It stopped at the first failure; the rest were never looked at.
-        results.extend(
-            FeatureResult(feature_id=item.id, status="skipped")
-            for item in request.features[len(results) :]
-        )
-        return results
+def file_under_names(
+    request: EvaluateTreeRequest, named: EvaluateTreeRequest, features: int
+) -> None:
+    """Let *named*, whose first *features* build exactly what *request*'s do, resume
+    from what is cached for them (:mod:`geometry.features.ref_backfill`)."""
+    old, new = (
+        prefix_keys(r, capture_scope=_tool_scope_ids(r))[: features + 1]
+        for r in (request, named)
+    )
+    _REBUILD_CACHE.file_under(old, new)
 
 
 def _evaluate_tree(
@@ -1456,6 +1427,7 @@ def _evaluate_tree(
         datum_planes=dict(state.datum_planes),
         provenance_recorder=state.provenance,
         topo_names=dict(state.topo_names),
+        ref_outcomes=dict(state.ref_outcomes),
         bodies={} if body_invalidated else dict(state.bodies),
         active_body_id=None if body_invalidated else state.active_body_id,
     )

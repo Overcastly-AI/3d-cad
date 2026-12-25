@@ -701,8 +701,9 @@ export interface paths {
          * @description History names for a tree's stored picks that lack them
          *     (DESIGN-INTENT-BACKFILL; RESEARCH §14, "Backfill").
          *
-         *     Rebuilds the WHOLE request cold, without reading or writing the rebuild
-         *     cache, and reports one outcome per stored face or edge reference. A name
+         *     Reports one outcome per stored face or edge reference of the WHOLE request,
+         *     noted while each feature was built, so a part that was just evaluated is
+         *     answered from the rebuild cache and anything else is built first. A name
          *     is reported only for a reference the strict signature tier matches to
          *     exactly one subshape whose name alone pins it back (the round trip);
          *     never from the durable, adjacent or named tiers. Stateless and read-only:
