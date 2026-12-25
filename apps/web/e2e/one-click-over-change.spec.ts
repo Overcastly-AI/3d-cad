@@ -64,8 +64,7 @@ test("the part tree's edits beside another window", async ({ page }) => {
   await expect(row).toContainText("Again", SLOW);
   // The name shows at once; the save follows it.
   await expect.poll(() => patch.lost, SLOW).toBe(1);
-  await page.waitForLoadState("networkidle");
-  expect((await extrude()).name).toBe("Again");
+  await expect.poll(async () => (await extrude()).name, SLOW).toBe("Again");
   await expect(error).toHaveCount(0);
   const suppress = await loseOneReply(page, "**/suppress");
   await menu("tree-ctx-suppress");

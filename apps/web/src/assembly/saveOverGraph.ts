@@ -55,6 +55,7 @@ export function saveOverGraph<T extends object>({
     return { version, now, rows: all };
   };
   return saveOver<T, T, { doc_version: number }>({
+    doc: assemblyId,
     basis,
     cached: at(docVersion, shown),
     fetch: async () => {

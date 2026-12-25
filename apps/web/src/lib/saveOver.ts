@@ -5,6 +5,7 @@
  * be what the user was shown, or what this window sent itself.
  */
 import { isRefusal } from "../api/envelope";
+import { ownVersions } from "../api/ownWrites";
 import { changedElsewhereMessage } from "./changedElsewhere";
 import {
   type Basis,
@@ -44,6 +45,8 @@ export class MaybeAddedError extends ChangedElsewhereError<null> {
 }
 
 export interface SaveOver<T, P, R> {
+  /** The id of the document the object is in. */
+  doc: string;
   basis: Basis<T>;
   /** What this window has read, or undefined for "read it first". */
   cached: StoredAt<T> | undefined;
@@ -75,6 +78,7 @@ export function acknowledge<T>(basis: Basis<T>, now: T | null): void {
  * `refusal`, writing nothing, when another window changed the object.
  */
 export async function saveOver<T, P, R>({
+  doc,
   basis,
   cached,
   fetch,
@@ -91,7 +95,7 @@ export async function saveOver<T, P, R>({
     Object.assign(basis, next);
   };
   const attempt = async (found: StoredAt<T>): Promise<R> => {
-    let at = found;
+    let at: StoredAt<T> = { ...found, own: ownVersions(doc) };
     let added = false;
     if (basis.opened === null) {
       const row = judgeNew(basis, at, (sent, now, was) =>
@@ -100,7 +104,7 @@ export async function saveOver<T, P, R>({
       if (row === "unsure") throw new MaybeAddedError();
       if (row !== "add") {
         set({ ...basisOf(row.object), id: row.id });
-        at = { version: at.version, now: row.object };
+        at = { ...at, now: row.object };
         added = true;
       } else if (basis.sentAt !== null && at.version > basis.sentAt) {
         set(basisOf<T>(null));

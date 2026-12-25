@@ -124,6 +124,7 @@ export function saveGraphEdit<R extends { doc_version: number }>(
   current: GraphPart = shown,
 ): Promise<{ doc_version: number }> {
   return saveEdit<GraphPart, { doc_version: number }>({
+    doc: assemblyId,
     edit,
     shown,
     current,
@@ -146,6 +147,7 @@ export const addToGraph = <T, R>(
   landed: (row: T) => R,
 ): Promise<R> =>
   addNew<GraphPart, T, R>({
+    doc: assemblyId,
     last,
     add,
     shown,

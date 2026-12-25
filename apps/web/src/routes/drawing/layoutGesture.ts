@@ -71,6 +71,7 @@ export class LayoutGesture {
       T,
       { id: string; doc_version: number }
     >({
+      doc: this.drawingId,
       last,
       add: what,
       shown: this.tree,
@@ -92,6 +93,7 @@ export class LayoutGesture {
   ): Promise<void> {
     if (this.adds.has(key)) return;
     const reply = await saveEdit<DrawingTreeResponse, { doc_version: number }>({
+      doc: this.drawingId,
       edit,
       shown: this.tree,
       version: this.tree.doc_version,

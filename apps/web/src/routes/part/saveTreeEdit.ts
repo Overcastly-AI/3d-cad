@@ -88,6 +88,7 @@ export async function saveTreeEdit(
     queryClient.getQueryData<FeatureTreeResponse>(["features", partId]) ??
     (await fetchFeatureTree(partId));
   const reply = await saveEdit<FeatureTreeResponse, { tree_version: number }>({
+    doc: partId,
     edit,
     shown: shownIn(current),
     current,

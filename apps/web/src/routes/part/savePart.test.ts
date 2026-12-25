@@ -8,6 +8,7 @@
 import { expect, it, vi } from "vitest";
 
 import { fetchPart, type PartResponse } from "../../api/parts";
+import { noteOwnVersion, ownVersions } from "../../api/ownWrites";
 import { ChangedElsewhereError } from "../../lib/saveOver";
 import { type LastSave, savePart, setsUnseen } from "./savePart";
 
@@ -18,7 +19,7 @@ type Reply =
   "answered" | "stored, reply lost" | "stored, cut" | "never" | "late";
 type Step =
   | { by: "A"; sets: string; reply: Reply }
-  | { by: "A"; does: "sees" }
+  | { by: "A"; does: "sees" | "edits something else" }
   | { by: "B"; sets: [body: string, to: string] }
   | { by: "B"; does: "undo" };
 
@@ -35,6 +36,7 @@ const STEPS: Step[] = [
     ).map((reply): Step => ({ by: "A", sets, reply })),
   ),
   { by: "A", does: "sees" },
+  { by: "A", does: "edits something else" },
   { by: "B", sets: ["post", "steel"] },
   { by: "B", sets: ["post", "brass"] },
   { by: "B", sets: ["rib", "brass"] },
@@ -55,8 +57,12 @@ const same = (a: List, b: List) =>
   JSON.stringify(Object.entries(a).sort()) ===
   JSON.stringify(Object.entries(b).sort());
 
+/** Each world is a document of its own. */
+let worlds = 0;
+
 /** A edits the post; B edits the post or the rib. */
 class World {
+  readonly id = `part ${(worlds += 1)}`;
   version = 5;
   list: List = { post: "pine" };
   history: List[] = [this.list];
@@ -80,7 +86,10 @@ class World {
     const [was, next] = [this.list.post, list.post];
     // Set in the one version ours could be in, and the same: not to be told
     // from ours.
-    const twin = this.sentFor.get(version - 1)?.includes(was ?? "") ?? false;
+    const own = ownVersions(this.id);
+    let made = version;
+    while (own.has(made)) made -= 1;
+    const twin = this.sentFor.get(made - 1)?.includes(was ?? "") ?? false;
     if (was !== this.known && was !== next && !twin)
       this.wrong = `${next} replaced ${was} unseen`;
     if (list.rib !== this.list.rib) this.wrong = "the rib was changed";
@@ -104,7 +113,7 @@ class World {
     const { screen } = this;
     try {
       await savePart<List>({
-        partId: "p",
+        partId: this.id,
         what: "This material",
         shown: {
           tree_version: screen.version,
@@ -137,6 +146,7 @@ class World {
           if (!this.arrive(version, next)) throw new Error("stale");
           offline = met === "stored, cut";
           if (met !== "answered") throw new TypeError("Failed to fetch");
+          noteOwnVersion(this.id, this.version);
           return {
             tree_version: this.version,
             list: this.list,
@@ -161,7 +171,11 @@ class World {
     this.late = null;
     if (step.by === "A") {
       if ("sets" in step) await this.set(step.sets, step.reply);
-      else this.see();
+      else if (step.does === "sees") this.see();
+      else {
+        this.version += 1;
+        noteOwnVersion(this.id, this.version);
+      }
     } else if ("sets" in step) {
       this.store({ ...this.list, [step.sets[0]]: step.sets[1] });
     } else if (this.history.length > 1) {

@@ -117,6 +117,7 @@ export function useDrawingWrites(
                     unknown,
                     Awaited<ReturnType<typeof send>>
                   >({
+                    doc: drawingId,
                     last: lastAdd,
                     add: edit,
                     // Behind our own last write, it does not say what is there.
@@ -133,6 +134,7 @@ export function useDrawingWrites(
                     DrawingTreeResponse,
                     Awaited<ReturnType<typeof send>>
                   >({
+                    doc: drawingId,
                     edit,
                     shown: now.tree,
                     version: now.version,

@@ -15,6 +15,10 @@
  * 4. Not answered, and more than one version later: THEIRS. Our save may have
  *    been stored and undone since, which looks just like never stored.
  *
+ * Only versions that somebody else may have made count as later. One that this
+ * window's own confirmed write made (`own`) is no other window's, and where it
+ * is the very next version, the save is lost for good.
+ *
  * A refusal is an answer: a refused save was never stored, so it is forgotten.
  *
  * A NEW object replaces nothing, but must not be added twice. The same version
@@ -49,6 +53,8 @@ export interface StoredAt<T> {
   now: T | null;
   /** For a new object: all of its kind. */
   rows?: readonly Row<T>[];
+  /** The versions this window's own confirmed writes made. */
+  own?: ReadonlySet<number>;
 }
 
 export interface Row<T> {
@@ -56,32 +62,52 @@ export interface Row<T> {
   object: T;
 }
 
+/** What can have become of the unanswered saves: "open", nothing was stored
+ * since; "one", they are in one version or nowhere; "lost", nowhere; "many",
+ * there is no telling. */
+function fate<T>(
+  { sentAt }: Basis<T>,
+  { version, own }: StoredAt<T>,
+): "open" | "one" | "lost" | "many" {
+  if (sentAt === null || version <= sentAt) return "open";
+  if (own?.has(sentAt + 1)) return "lost";
+  for (let later = sentAt + 2; later <= version; later += 1) {
+    if (!own?.has(later)) return "many";
+  }
+  return "one";
+}
+
 export type Verdict = "unchanged" | "ours" | "theirs";
 
 export function judge<T>(
-  { opened, sent, sentAt }: Basis<T>,
-  { version, now }: StoredAt<T>,
+  basis: Basis<T>,
+  at: StoredAt<T>,
   changed: (opened: T, now: T) => boolean,
   /** Whether the stored object is one this window sent. */
   holds: (sent: unknown, now: T, opened: T) => boolean,
 ): Verdict {
+  const { opened, sent } = basis;
+  const { now } = at;
   // A new object replaces nothing, and a deleted one is the server's to refuse.
   if (opened === null || now === null) return "unchanged";
-  if (sentAt !== null && version > sentAt) {
-    if (version > sentAt + 1) return "theirs";
-    if (sent.some((body) => holds(body, now, opened))) return "ours";
-  }
+  const became = fate(basis, at);
+  if (became === "many") return "theirs";
+  if (became === "one" && sent.some((body) => holds(body, now, opened)))
+    return "ours";
   return changed(opened, now) ? "theirs" : "unchanged";
 }
 
 /** Whether a new object is stored already: its row, "add" it, or "unsure". */
 export function judgeNew<T>(
-  { sent, sentAt, known = [] }: Basis<T>,
-  { version, rows = [] }: StoredAt<T>,
+  basis: Basis<T>,
+  at: StoredAt<T>,
   holds: (sent: unknown, now: T, opened: T) => boolean,
 ): Row<T> | "add" | "unsure" {
-  if (sentAt === null || version <= sentAt) return "add";
-  if (version > sentAt + 1) return "unsure";
+  const { sent, known = [] } = basis;
+  const { rows = [] } = at;
+  const became = fate(basis, at);
+  if (became === "many") return "unsure";
+  if (became !== "one") return "add";
   const row = rows.find(
     ({ id, object }) =>
       !known.includes(id) && sent.some((body) => holds(body, object, object)),

@@ -10,6 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { noteOwnVersion } from "../api/ownWrites";
 import { addNew, type LastAdd } from "./saveEdit";
 import {
   type Basis,
@@ -28,6 +29,7 @@ type Reply =
 type Step =
   | { by: "A"; does: "add"; value: number; reply: Reply }
   | { by: "A"; does: "refused" | "reload" | "close" | "see" }
+  | { by: "A"; does: "edit something else" }
   | { by: "B"; does: "add"; value: number }
   | { by: "B"; does: "undo" | "edit something else" };
 
@@ -46,6 +48,7 @@ const STEPS: Step[] = [
   { by: "A", does: "reload" },
   { by: "A", does: "close" },
   { by: "A", does: "see" },
+  { by: "A", does: "edit something else" },
   { by: "B", does: "add", value: 28 },
   { by: "B", does: "add", value: 44 },
   { by: "B", does: "undo" },
@@ -79,7 +82,11 @@ interface Doc {
  * user has seen what became of it. */
 type Way = "dialog" | "press";
 
+/** Each world is a document of its own. */
+let worlds = 0;
+
 class World {
+  readonly id = `new ${(worlds += 1)}`;
   doc: Doc = { version: 5, things: [] };
   history: Thing[][] = [[]];
   basis: Basis<number> = basisOf<number>(null);
@@ -165,7 +172,10 @@ class World {
       }
       const made = this.arrive(version, id, value, wish);
       if (made === null) return Promise.reject(new StaleVersionError("stale"));
-      if (met === "answered") return Promise.resolve(made);
+      if (met === "answered") {
+        noteOwnVersion(this.id, this.doc.version);
+        return Promise.resolve(made);
+      }
       offline = met === "stored, cut";
       return Promise.reject(new TypeError("lost"));
     };
@@ -174,6 +184,7 @@ class World {
     try {
       if (this.way === "press") {
         await addNew<Doc, number, unknown>({
+          doc: this.id,
           last: this.last,
           add: { rows, body: value, is: (now) => now === value },
           shown: this.screen,
@@ -190,6 +201,7 @@ class World {
           rows: rows(doc),
         });
         await saveOver<number, number, unknown>({
+          doc: this.id,
           basis,
           cached: at(this.screen),
           fetch: async () => at(await fetch()),
@@ -248,7 +260,10 @@ class World {
       } else this.doc = { ...this.doc, version: this.doc.version + 1 };
     } else if (step.does === "add") await this.add(step.value, step.reply);
     else if (step.does === "refused") await this.add(28, "refused");
-    else if (step.does === "close") this.done();
+    else if (step.does === "edit something else") {
+      this.doc = { ...this.doc, version: this.doc.version + 1 };
+      noteOwnVersion(this.id, this.doc.version);
+    } else if (step.does === "close") this.done();
     else if (step.does === "see") {
       this.screen = this.doc;
       if (this.way === "press") this.pressed = null;

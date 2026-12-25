@@ -96,6 +96,7 @@ export async function savePart<C>({
   let waiting: Pick<Basis<State>, "sent" | "sentAt"> | undefined;
   try {
     const saved = await saveOver<State, C | null, boolean>({
+      doc: partId,
       basis,
       cached: undefined,
       fetch: async () => {

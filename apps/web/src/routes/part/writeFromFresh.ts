@@ -146,6 +146,7 @@ export async function writeOverFeature(
     partId,
   ]);
   const reply = await saveOver({
+    doc: partId,
     basis,
     cached:
       cached === undefined

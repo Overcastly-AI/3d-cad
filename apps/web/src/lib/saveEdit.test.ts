@@ -40,6 +40,7 @@ function run(
       : Promise.reject(new StaleTreeVersionError("stale"));
   });
   const result = saveEdit<Doc, number>({
+    doc: "doc",
     edit,
     shown,
     ...(current === undefined ? {} : { current }),

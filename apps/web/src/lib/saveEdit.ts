@@ -49,6 +49,7 @@ export const movedOn = (error: unknown): boolean =>
  * what the user was shown.
  */
 export function saveEdit<D, R>({
+  doc: id,
   edit,
   shown,
   current = shown,
@@ -60,6 +61,8 @@ export function saveEdit<D, R>({
   send,
   landed,
 }: {
+  /** The id of the document. */
+  doc: string;
   edit: EditOf<D>;
   /** The document the user was looking at. */
   shown: D;
@@ -80,6 +83,7 @@ export function saveEdit<D, R>({
 }): Promise<R> {
   let made = current;
   return saveOver<D, null, R>({
+    doc: id,
     basis,
     cached: readFirst ? undefined : { version, now: current },
     fetch: async () => {
@@ -121,6 +125,7 @@ export interface LastAdd {
 /** Add something, at the newest version if this window was behind, and never
  * twice when only the reply was lost. */
 export function addNew<D, T, R>({
+  doc: id,
   last,
   add,
   shown,
@@ -129,6 +134,8 @@ export function addNew<D, T, R>({
   send,
   landed,
 }: {
+  /** The id of the document. */
+  doc: string;
   last: LastAdd;
   add: NewOf<D, T>;
   /** The document as this window has it, or undefined for "read it first". */
@@ -155,6 +162,7 @@ export function addNew<D, T, R>({
     return { version: versionOf(read), now: null, rows: add.rows(read) };
   };
   return saveOver<T, unknown, R>({
+    doc: id,
     basis,
     cached: shown === undefined ? undefined : at(shown),
     fetch: async () => at(await fetch()),

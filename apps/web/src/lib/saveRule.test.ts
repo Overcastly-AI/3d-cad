@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { noteOwnVersion, ownVersions } from "../api/ownWrites";
 import { basisOf, ChangedElsewhereError, saveOver } from "./saveOver";
 import { type Basis, judge } from "./saveRule";
 
@@ -22,6 +23,7 @@ type Reply =
 type Step =
   | { by: "A"; does: "save"; value: number; reply: Reply | "late" }
   | { by: "A"; does: "refused" | "reload" | "undo and reopen" | "click" }
+  | { by: "A"; does: "edit something else" | "undo" }
   | { by: "B"; does: "save"; value: number }
   | { by: "B"; does: "undo" | "edit something else" };
 
@@ -42,6 +44,8 @@ const STEPS: Step[] = [
   { by: "A", does: "reload" },
   { by: "A", does: "undo and reopen" },
   { by: "A", does: "click" },
+  { by: "A", does: "edit something else" },
+  { by: "A", does: "undo" },
   { by: "B", does: "save", value: 28 },
   { by: "B", does: "save", value: 44 },
   { by: "B", does: "undo" },
@@ -58,8 +62,12 @@ const sequences = function* (length: number): Generator<Step[]> {
   }
 };
 
+/** Each world is a document of its own. */
+let worlds = 0;
+
 /** One object on a server, a form in window A, and what really happened. */
 class World {
+  readonly id = `rule ${(worlds += 1)}`;
   version = 5;
   value = 20;
   history = [20];
@@ -75,9 +83,11 @@ class World {
   form = 0;
   /** A request still on its way. */
   late: (() => void) | null = null;
+  /** What an Undo pressed here brought back, until the next save. */
+  undone: number | null = null;
   asked = false;
-  /** The form was closed with a save still on its way: the next form is shown
-   * something else, and may be asked about it. */
+  /** The form was closed with a save still on its way, or an Undo was pressed
+   * beside it: it may be asked about that. */
   forgotten = false;
   wrong: string | null = null;
 
@@ -97,15 +107,30 @@ class World {
     this.version += 1;
   }
 
+  /** What the last version that A's other edits did not make was sent for. */
+  before(version: number): number {
+    const own = ownVersions(this.id);
+    let made = version;
+    while (own.has(made)) made -= 1;
+    return made - 1;
+  }
+
   /** A save of A's reaches the server. */
   arrive(version: number, value: number, form = this.form): boolean {
     if (version !== this.version) return false;
     // Stored in the one version ours could be in, and the same: nobody can
     // tell it from ours, and it is what this user typed.
-    const same = this.sentFor.get(version - 1)?.includes(this.value) ?? false;
-    if (this.value !== this.known && this.value !== value && !same) {
+    const same =
+      this.sentFor.get(this.before(version))?.includes(this.value) ?? false;
+    if (
+      this.value !== this.known &&
+      this.value !== this.undone &&
+      this.value !== value &&
+      !same
+    ) {
       this.wrong = `${value} replaced ${this.value} unseen`;
     }
+    this.undone = null;
     this.store(value);
     if (form === this.form) this.known = value;
     return true;
@@ -118,6 +143,7 @@ class World {
     let offline = false;
     try {
       await saveOver<number, number, null>({
+        doc: this.id,
         basis: this.basis,
         cached: { version: this.version, now: this.value },
         fetch: () =>
@@ -148,7 +174,10 @@ class World {
           }
           const stored = this.arrive(version, body);
           if (!stored) return Promise.reject(new StaleVersionError("stale"));
-          if (met === "answered") return Promise.resolve(null);
+          if (met === "answered") {
+            noteOwnVersion(this.id, this.version);
+            return Promise.resolve(null);
+          }
           offline = met === "stored, cut";
           return Promise.reject(new TypeError("lost"));
         },
@@ -178,6 +207,22 @@ class World {
       await this.save(step.value, step.reply);
     } else if (step.does === "refused") {
       await this.save(28, "refused");
+    } else if (step.does === "edit something else") {
+      // Another form of this window's, answered.
+      this.version += 1;
+      noteOwnVersion(this.id, this.version);
+    } else if (step.does === "undo") {
+      // Pressed here, so what it brings back is this user's own doing.
+      const before = this.version;
+      const seen = this.value === this.known || this.value === this.undone;
+      this.undo();
+      if (this.version !== before) {
+        // On what A knew: it knows what comes back, and what the form shows.
+        if (seen) this.undone = this.value;
+        noteOwnVersion(this.id, this.version);
+        // It takes back this very object, which the open form is asked about.
+        this.forgotten = true;
+      }
     } else if (step.does === "click") {
       // Told what is stored, and saving all the same.
       if (this.told !== null) {
@@ -194,6 +239,7 @@ class World {
       if (step.does === "undo and reopen") this.undo();
       this.forgotten ||= late !== null;
       this.form += 1;
+      this.undone = null;
       this.basis = basisOf(this.value);
       this.known = this.value;
       this.unsaved = false;
@@ -260,15 +306,23 @@ describe("the save rule", () => {
     ["lost, and somebody was first", lost, 8, 44, "theirs"],
     ["lost, and perhaps undone since", lost, 9, 20, "theirs"],
     ["lost, and there two versions later", lost, 9, 28, "theirs"],
+    ["lost, there, and an edit of ours", lost, 9, 28, "ours", [9]],
+    ["lost, not there, and an edit of ours", lost, 9, 20, "unchanged", [9]],
+    ["lost, an edit of ours, and perhaps undone", lost, 10, 20, "theirs", [9]],
+    ["lost for good: ours was first", lost, 10, 20, "unchanged", [8]],
+    ["lost for good, and somebody wrote", lost, 10, 28, "theirs", [8]],
     ["a new object", { ...lost, opened: null }, 9, 28, "unchanged"],
-  ] as const)("%s", (_, basis, version, now, verdict) => {
-    expect(
-      judge<number>(
-        { ...basis, sent: [...basis.sent] },
-        { version, now },
-        changed,
-        holds,
-      ),
-    ).toBe(verdict);
-  });
+  ] as const)(
+    "%s",
+    (_, basis, version, now, verdict, own: readonly number[] = []) => {
+      expect(
+        judge<number>(
+          { ...basis, sent: [...basis.sent] },
+          { version, now, own: new Set(own) },
+          changed,
+          holds,
+        ),
+      ).toBe(verdict);
+    },
+  );
 });
