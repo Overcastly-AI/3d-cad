@@ -60,32 +60,49 @@ export async function savePart<C>({
   /** The part on screen. */
   shown: PartResponse | undefined;
   last: LastSave<C>;
-  plan: (part: PartResponse) => Planned<C> | Promise<Planned<C>>;
+  /** Make the edit to *part*. *seen* is what this window last knew the part to
+   * be: what it shows, or what it stored itself since. */
+  plan: (
+    part: PartResponse,
+    seen: PartResponse | undefined,
+  ) => Planned<C> | Promise<Planned<C>>;
   /** Whether *part* holds *change*, as this window sent it. */
   has: (change: C, part: PartResponse) => boolean;
-  send: (change: C, version: number) => Promise<unknown>;
+  /** Answers the part as stored. */
+  send: (change: C, version: number) => Promise<PartResponse>;
 }): Promise<boolean> {
   type State = Planned<C> & { part: PartResponse };
+  const known = last.current?.opened?.part;
+  const onScreen = shown ?? ({ tree_version: 0 } as PartResponse);
   const opened = {
-    part: shown ?? ({ tree_version: 0 } as PartResponse),
+    part:
+      known !== undefined && known.tree_version > onScreen.tree_version
+        ? known
+        : onScreen,
     change: null,
     unseen: false,
   };
   const basis = pressedAgain<State>(
     last.current ?? basisOf<State>(opened),
     opened,
-    opened.part.tree_version,
+    onScreen.tree_version,
   );
   last.current = basis;
+  const seen = () => {
+    const part = basis.opened?.part;
+    return part === undefined || part.tree_version === 0 ? undefined : part;
+  };
+  let stored: PartResponse | undefined;
+  let waiting: Pick<Basis<State>, "sent" | "sentAt"> | undefined;
   try {
-    return await saveOver<State, C | null, boolean>({
+    const saved = await saveOver<State, C | null, boolean>({
       basis,
       cached: undefined,
       fetch: async () => {
         const part = await fetchPart(partId);
         return {
           version: part.tree_version,
-          now: { part, ...(await plan(part)) },
+          now: { part, ...(await plan(part, seen())) },
         };
       },
       changed: (_, now) => now.unseen,
@@ -93,8 +110,13 @@ export async function savePart<C>({
         sent === null ? now.change === null : has(sent, now.part),
       payload: (now) => now?.change ?? null,
       send: async (version, change) => {
-        if (change === null) return false;
-        await send(change, version);
+        if (change === null) {
+          // Nothing is sent, so a save still on its way stays unanswered.
+          const sent = basis.sent.filter((body) => body !== null);
+          if (sent.length > 0) waiting = { sent, sentAt: version };
+          return false;
+        }
+        stored = await send(change, version);
         return true;
       },
       landed: () => true,
@@ -102,6 +124,11 @@ export async function savePart<C>({
         new ChangedElsewhereError(what, now, changedMeanwhile(what)),
       retry: (error) => !(error instanceof EditRefusedError),
     });
+    if (stored !== undefined && basis.opened !== null) {
+      basis.opened = { ...basis.opened, part: stored };
+    }
+    if (waiting !== undefined) Object.assign(basis, waiting);
+    return saved;
   } catch (error) {
     // Told, so the next press is from a user who has looked.
     if (error instanceof ChangedElsewhereError) last.current = null;

@@ -259,8 +259,8 @@ export function useAppearances({
 
   const apply = useCallback(
     (bodyIds: readonly string[], choice: AppearanceChoice | GrainTurn | null) =>
-      write(bodyColourPlan(appearances, bodyIds, choice)),
-    [write, appearances],
+      write(bodyColourPlan(bodyIds, choice)),
+    [write],
   );
   const entries = useMemo(() => answer?.entries ?? [], [answer]);
   // An edit starts from what each stored colour is on now, so it waits for it.

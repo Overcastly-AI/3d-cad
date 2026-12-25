@@ -140,10 +140,12 @@ it("replaces no body's colour unseen, and keeps the others", async () => {
   serve(2, []);
   Object.assign(server, { appearances: [look("a", BLUE)] });
   await expect(
-    saveAppearances("part", bodyColourPlan([], ["a"], RED)),
+    saveAppearances("part", bodyColourPlan(["a"], RED), {
+      tree_version: 1,
+    } as PartResponse),
   ).rejects.toThrow("changed in another window");
   expect(updatePartAppearances).not.toHaveBeenCalled();
-  await saveAppearances("part", bodyColourPlan([], ["b"], RED));
+  await saveAppearances("part", bodyColourPlan(["b"], RED));
   expect(vi.mocked(updatePartAppearances).mock.calls[0]?.[1]).toEqual({
     appearances: [look("a", BLUE), look("b")],
   });

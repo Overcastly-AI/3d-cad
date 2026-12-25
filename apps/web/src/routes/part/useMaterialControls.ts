@@ -100,13 +100,16 @@ export function useMaterialControls({
           what: "This material",
           shown,
           last,
-          plan: (fresh) => {
+          plan: (fresh, seen) => {
             const now = fresh.materials ?? NOTHING;
             const next = change(now);
-            const seen = shown === undefined ? now : assignment;
             return {
               change: sameAssignment(next, now) ? null : next,
-              unseen: setsUnseen(byBody(seen), byBody(now), byBody(next)),
+              unseen: setsUnseen(
+                byBody(seen === undefined ? now : (seen.materials ?? NOTHING)),
+                byBody(now),
+                byBody(next),
+              ),
             };
           },
           has: (sent, fresh) =>
@@ -134,7 +137,7 @@ export function useMaterialControls({
         setMaterialBusy(false);
       }
     },
-    [materialBusy, partId, queryClient, shown, assignment],
+    [materialBusy, partId, queryClient, shown],
   );
   const assignDefaultMaterial = useCallback(
     (material: MaterialKey | null) =>

@@ -42,6 +42,7 @@ import {
 /** The change to make to the part as it is now. */
 export type AppearancePlan = (
   part: PartResponse,
+  seen?: PartResponse,
 ) => Planned<AppearanceChange> | Promise<Planned<AppearanceChange>>;
 
 export type LastAppearance = LastSave<AppearanceChange>;
@@ -80,16 +81,19 @@ const byBody = (appearances: readonly BodyAppearance[]) =>
 
 /** Set these bodies to *choice* (null: back to their material's look). */
 export function bodyColourPlan(
-  shown: readonly BodyAppearance[],
   bodyIds: readonly string[],
   choice: AppearanceChoice | GrainTurn | null,
 ): AppearancePlan {
-  return (part) => {
+  return (part, seen = part) => {
     const stored = part.appearances ?? [];
     const next = withAppearance(stored, bodyIds, choice);
     return {
       change: sameAppearances(next, stored) ? null : { appearances: next },
-      unseen: setsUnseen(byBody(shown), byBody(stored), byBody(next)),
+      unseen: setsUnseen(
+        byBody(seen.appearances ?? []),
+        byBody(stored),
+        byBody(next),
+      ),
     };
   };
 }
@@ -114,7 +118,7 @@ export function faceColourPlan(
   shown: PickedFaces,
   choice: AppearanceChoice | null,
 ): AppearancePlan {
-  return async (part) => {
+  return async (part, seen) => {
     const stored = part.face_appearances ?? [];
     let { references, entries } = shown;
     if (part.tree_version !== shown.treeVersion) {
@@ -153,7 +157,7 @@ export function faceColourPlan(
       change: sameFaceAppearances(next, stored)
         ? null
         : { face_appearances: next },
-      unseen: replacesNewer(shown, stored, entries, choice),
+      unseen: replacesNewer(shown, seen, stored, entries, choice),
     };
   };
 }
@@ -161,6 +165,7 @@ export function faceColourPlan(
 /** Whether a picked face has a colour that this window never showed. */
 function replacesNewer(
   shown: PickedFaces,
+  seen: PartResponse | undefined,
   stored: readonly FaceAppearance[],
   entries: ResolvedAppearances["entries"],
   choice: AppearanceChoice | null,
@@ -172,7 +177,13 @@ function replacesNewer(
       : `${look.finish} ${look.color.toLowerCase()} ${look.look ?? ""}`;
   return shown.picked.some((face) => {
     const newer = said(faceAppearanceOf(stored, now, face));
+    const entry = stored[now.get(face) ?? -1];
+    // Stored from here, on a screen that does not show it yet.
+    const ours = (seen?.face_appearances ?? []).some(
+      (known) => entry !== undefined && sameFaceAppearances([known], [entry]),
+    );
     return (
+      !ours &&
       newer !== "" &&
       newer !== said(choice) &&
       newer !== said(faceAppearanceOf(shown.stored, then, face))
