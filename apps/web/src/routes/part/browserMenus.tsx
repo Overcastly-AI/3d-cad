@@ -17,6 +17,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   IsolateIcon,
+  MaterialIcon,
   MoreIcon,
   RenameIcon,
   SketchIcon,
@@ -57,7 +58,8 @@ import {
 import { moreRow } from "../../shortcuts/commandRow";
 import { PART_COMMANDS } from "../../shortcuts/commands";
 import { KEY_ISOLATE } from "../../shortcuts/registry";
-import { filled, partIcon, type PartMenu } from "./viewportMenu";
+import type { PickerActions } from "./pickerMenus";
+import { filled, partIcon, pickerRows, type PartMenu } from "./viewportMenu";
 
 type Item = ContextMenuItem | false | null | undefined;
 
@@ -338,10 +340,7 @@ export function bodyMenu(
     sketching: boolean;
     rename: (body: BodyInfo) => void;
     edit: (feature: FeatureResponse) => void;
-    /**
-     * What it is made of, and how it looks. A row is left out while there is
-     * nothing to open; the material picker is to fill in the first.
-     */
+    /** What it is made of, and how it looks. */
     openMaterial?: ((body: BodyInfo) => void) | undefined;
     openAppearance: ((body: BodyInfo) => void) | undefined;
     openCombine: () => void;
@@ -397,6 +396,7 @@ export function bodyMenu(
         at.openMaterial !== undefined && {
           key: "material",
           label: "Material",
+          icon: <MaterialIcon />,
           onSelect: () => at.openMaterial?.(body),
           "data-testid": "body-ctx-material",
         },
@@ -494,6 +494,8 @@ export function groupMenu(
   group: BrowserGroup,
   /** The features with something under them. */
   folding: readonly FeatureResponse[],
+  /** The picker on every body of the part at once. */
+  picker: PickerActions,
 ): PartMenu {
   const view = usePartViewStore.getState();
   if (group === "bodies") {
@@ -513,6 +515,7 @@ export function groupMenu(
           },
         ],
       ],
+      ["picker", pickerRows(picker, "group-ctx")],
     ]);
   }
   if (group === "origin") {

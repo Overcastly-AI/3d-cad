@@ -283,12 +283,18 @@ export function MemberRow({
 export const BodyRow = memo(function BodyRow({
   body,
   lumps,
+  material,
   selected = false,
   tabStop,
   lit = false,
   renaming = false,
   on,
-}: RowState & { body: BodyInfo; lumps: number | undefined }) {
+}: RowState & {
+  body: BodyInfo;
+  lumps: number | undefined;
+  /** What it is made of, by name. */
+  material: string | undefined;
+}) {
   const key = bodyKey(body.baseFeatureId);
   // Drawn see-through while a sketch is open, and the row says what is drawn.
   const mode = usePartViewStore((state) =>
@@ -305,6 +311,7 @@ export const BodyRow = memo(function BodyRow({
         name={body.label}
         said={[
           `body made by ${body.name}`,
+          material ?? "",
           mode === "solid" ? "" : mode === "ghost" ? "see-through" : "hidden",
         ]
           .filter(Boolean)
@@ -324,15 +331,26 @@ export const BodyRow = memo(function BodyRow({
         viewTestId={`body-visibility-${at}`}
         renameTestId={`body-rename-${at}`}
         end={
-          badge === null ? null : (
-            <span
-              data-testid={`body-lumps-${at}`}
-              title="A body in several separate pieces"
-              className={cx("ml-2 shrink-0 font-data text-2xs text-gauge")}
-            >
-              {badge}
-            </span>
-          )
+          <>
+            {badge === null ? null : (
+              <span
+                data-testid={`body-lumps-${at}`}
+                title="A body in several separate pieces"
+                className={cx("ml-2 shrink-0 font-data text-2xs text-gauge")}
+              >
+                {badge}
+              </span>
+            )}
+            {material === undefined ? null : (
+              <span
+                data-testid={`body-material-${at}`}
+                title={material}
+                className="ml-2 max-w-[45%] shrink-0 truncate font-body text-2xs text-gauge"
+              >
+                {material}
+              </span>
+            )}
+          </>
         }
       />
     </li>

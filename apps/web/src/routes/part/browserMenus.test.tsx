@@ -236,6 +236,8 @@ describe("the other rows' menus", () => {
   });
 });
 
+const PICKER = { openMaterial: vi.fn(), openAppearance: vi.fn() };
+
 describe("one menu system", () => {
   it("names, draws and keys an action as the 3D view's menu does", () => {
     const run = vi.fn();
@@ -250,6 +252,7 @@ describe("one menu system", () => {
       projection: "orthographic",
       sectioning: false,
       showAll: run,
+      picker: PICKER,
     };
     const inView = new Map(
       [
@@ -272,6 +275,7 @@ describe("one menu system", () => {
         sketching: false,
         rename: run,
         edit: run,
+        openMaterial: run,
         openAppearance: run,
         openCombine: run,
       }),
@@ -279,11 +283,11 @@ describe("one menu system", () => {
         { kind: "plane", name: "XY" },
         { sketching: false, sketchOn: run },
       ),
-      groupMenu("bodies", []),
+      groupMenu("bodies", [], PICKER),
     ].flatMap(rowsOf);
     const shared = inTree.filter((item) => inView.has(item.key));
     expect(new Set(shared.map((item) => item.key))).toEqual(
-      new Set(["more", "sketch-here", "appearance", "show-all"]),
+      new Set(["more", "sketch-here", "material", "appearance", "show-all"]),
     );
     for (const item of shared) {
       const { label, icon, shortcut } = inView.get(item.key)!;
@@ -294,6 +298,6 @@ describe("one menu system", () => {
 
   it("names the row it is about", () => {
     expect(featureMenu(BASE, context()).heading?.label).toBe("Base");
-    expect(groupMenu("features", []).heading?.label).toBe("Features");
+    expect(groupMenu("features", [], PICKER).heading?.label).toBe("Features");
   });
 });

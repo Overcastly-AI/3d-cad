@@ -191,6 +191,10 @@ to skip them).
   parametric. Had a parameter formula stayed in a dimension's `expression`,
   1.1 would have read it as a sketch formula and failed the sketch (`unknown
   dimension name 'W'`); that is why 1.2 moves it out.
+- An appearance may carry `look` (a name in the look library) and `turned`
+  (the grain runs across the body), beside `finish` and `color`. Both are left
+  out when unset. A Loft without them ignores them and draws the finish and the
+  color; one that does not know a `look` does the same.
 - **1.0 and 1.1 files** import unchanged: they have no parameters and no
   formulas, and their trees are written by 1.2 to the same bytes.
 - `param_version`: an older version is upcast through the registry chain. A

@@ -25,6 +25,7 @@ import type { MenuPlace } from "../../components/useMenuPress";
 import type { BodyInfo } from "../../features/bodies";
 import { customMembers, isCustomRow } from "../../features/customFeature";
 import { solveSummary, type BuildFeatureRef } from "../../features/partBuild";
+import type { PickKind } from "../../features/materialPick";
 import { featureRows } from "../../features/partBrowser";
 import {
   featureKey,
@@ -45,6 +46,8 @@ import { bodyMenu, groupMenu, originMenu } from "./browserMenus";
 import type { EditorRepick } from "./useEditorRepick";
 import type { EditorSeat } from "./useEditorSeat";
 import type { FeatureCatalog } from "./useFeatureCatalog";
+import type { Appearances } from "./useAppearances";
+import type { MaterialControls } from "./useMaterialControls";
 import { useBodyRenames } from "./useBodyRenames";
 import type { PartDocument } from "./usePartDocument";
 import { usePluginCatalog } from "./usePluginCatalog";
@@ -90,7 +93,8 @@ export function PartBrowserRail({
   pickFeature,
   startSketchOn,
   openCombine,
-  openAppearance,
+  openPicker,
+  materialPanel,
 }: {
   partDocument: Pick<
     PartDocument,
@@ -131,8 +135,8 @@ export function PartBrowserRail({
   pickFeature: (feature: FeatureResponse) => void;
   startSketchOn: (plane: SketchPlaneSpec) => void;
   openCombine: () => void;
-  /** Undefined while the Appearance panel is already open. */
-  openAppearance: (() => void) | undefined;
+  openPicker: Appearances["openOn"];
+  materialPanel: Pick<MaterialControls, "materialControls">;
 }) {
   const { tree, evaluation, part, mode } = partDocument;
   const { build } = viewportState;
@@ -247,6 +251,21 @@ export function PartBrowserRail({
     browser.requestFocus(featureKey(failure.id));
   };
 
+  /** Opens the picker on one body, as the 3D view's menu does. */
+  const pickOn = (kind: PickKind) => (body: BodyInfo) =>
+    openPicker(kind, { bodies: [body.baseFeatureId] });
+  const allBodies = bodies.map((body) => body.baseFeatureId);
+  const { rows: materialRows, library } = materialPanel.materialControls;
+  const materialNames = useMemo(() => {
+    const names = new Map(library.map((one) => [one.key, one.name]));
+    return new Map(
+      materialRows.flatMap(({ baseFeatureId, material }) => {
+        const name = material === null ? undefined : names.get(material);
+        return name === undefined ? [] : [[baseFeatureId, name] as const];
+      }),
+    );
+  }, [materialRows, library]);
+
   const close = useCallback(() => setMenu(null), []);
   /** The open menu's rows as they are now, or null once its row is gone. */
   const menuOf = ({
@@ -273,6 +292,11 @@ export function PartBrowserRail({
         ...groupMenu(
           about.group,
           folding.map((row) => row.feature),
+          {
+            openMaterial: () => openPicker("material", { bodies: allBodies }),
+            openAppearance: () =>
+              openPicker("appearance", { bodies: allBodies }),
+          },
         ),
       };
     }
@@ -285,7 +309,8 @@ export function PartBrowserRail({
         sketching,
         rename: (b) => rename(bodyKey(b.baseFeatureId)),
         edit: selectFeature,
-        openAppearance,
+        openMaterial: pickOn("material"),
+        openAppearance: pickOn("appearance"),
         openCombine,
       }),
     };
@@ -328,6 +353,7 @@ export function PartBrowserRail({
             build={build}
             bodies={bodies}
             lumpsByFeature={lumpsByFeature}
+            materialNames={materialNames}
             selectedFeatureId={selectedFeatureId}
             scopedFeatureIds={scopedFeatureIds ?? undefined}
             plugins={plugins}
