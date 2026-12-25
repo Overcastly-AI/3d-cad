@@ -18,11 +18,12 @@ import {
   useState,
 } from "react";
 
-import type {
-  EvaluateAssemblyRequest,
-  EvaluateAssemblyResult,
-  InstanceResponse,
-  MateResponse,
+import {
+  type EvaluateAssemblyRequest,
+  type EvaluateAssemblyResult,
+  type InstanceResponse,
+  type MateResponse,
+  StaleAssemblyVersionError,
 } from "../api/assemblies";
 import {
   type ComponentPattern,
@@ -45,7 +46,8 @@ import {
 import { usePatternPickStore } from "./patternStore";
 import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
 import type { InstanceGeometry } from "../viewport/useInstanceGeometries";
-import { changedElsewhereMessage, sameStored } from "../lib/changedElsewhere";
+import { type Basis, basisOf, ChangedElsewhereError } from "../lib/saveOver";
+import { saveOverGraph } from "./saveOverGraph";
 import { usePatternPreview } from "./usePatternPreview";
 
 /** What the pattern and mirror dialogs both read. */
@@ -79,8 +81,8 @@ interface DialogState {
   mode: "create" | "edit";
   patternId: string | null;
   form: PatternForm;
-  /** The stored pattern the form was opened from. */
-  opened?: ComponentPattern;
+  /** The stored pattern a save replaces. */
+  basis: Basis<ComponentPattern>;
 }
 
 export interface Patterns {
@@ -161,6 +163,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
           ? []
           : withWholeStacks(mates, [selectedInstanceId]),
       ),
+      basis: basisOf<ComponentPattern>(null),
     });
   }, [selectedInstanceId, mates]);
 
@@ -170,7 +173,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
       mode: "edit",
       patternId: pattern.id,
       form: formFromPattern(pattern.pattern),
-      opened: pattern.pattern,
+      basis: basisOf(pattern.pattern),
     });
   }, []);
 
@@ -195,29 +198,33 @@ export function usePatterns(input: UsePatternsInput): Patterns {
       setError(built.error);
       return;
     }
-    const stored = patterns.find((p) => p.id === dialog.patternId)?.pattern;
-    if (!sameStored(dialog.opened, stored)) {
-      setDialog({ ...dialog, opened: stored });
-      setError(changedElsewhereMessage("This pattern"));
-      return;
-    }
     setWriting(true);
     setError(null);
     void (async () => {
       try {
-        if (dialog.patternId === null) {
-          await createPattern(assemblyId, built.pattern, docVersion);
-        } else {
-          await updatePattern(
-            assemblyId,
-            dialog.patternId,
-            built.pattern,
-            docVersion,
-          );
-        }
+        const id = dialog.patternId;
+        await saveOverGraph<ComponentPattern>({
+          assemblyId,
+          what: "This pattern",
+          basis: dialog.basis,
+          docVersion,
+          shown: { patterns: [...patterns] },
+          find: (graph) =>
+            graph.patterns?.find((row) => row.id === id)?.pattern,
+          payload: () => built.pattern,
+          send: (version, pattern) =>
+            id === null
+              ? createPattern(assemblyId, pattern, version)
+              : updatePattern(assemblyId, id, pattern, version),
+        });
         await refreshGraph();
         close();
       } catch (failure) {
+        if (failure instanceof ChangedElsewhereError) {
+          // The next OK is from a user who knows.
+          dialog.basis.opened = failure.now as ComponentPattern;
+          void refreshGraph();
+        }
         setError(
           failure instanceof Error
             ? failure.message
@@ -247,6 +254,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
           await deletePattern(assemblyId, pattern.id, docVersion);
           await refreshGraph();
         } catch (failure) {
+          if (failure instanceof StaleAssemblyVersionError) void refreshGraph();
           onError(
             failure instanceof Error
               ? failure.message

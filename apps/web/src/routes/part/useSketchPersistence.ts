@@ -28,9 +28,11 @@ import { isProjected } from "../../sketch/project";
 import { useSketchStore } from "../../sketch/store";
 import {
   clearSketchDraft,
+  draftBase,
   readSketchDraft,
   writeSketchDraft,
 } from "../sketchDraft";
+import { basisOf } from "../../lib/saveOver";
 import { SYNC_DEBOUNCE_MS } from "./openEditor";
 import type { PartDocument } from "./usePartDocument";
 import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
@@ -85,16 +87,17 @@ export function useSketchPersistence({
   }, [treeVersion]);
 
   // The stored sketch this buffer was opened from, or last saved as.
-  const base = useRef<FeatureResponse | null>(null);
+  const base = useRef(basisOf<FeatureResponse>(null));
   /** What another window made of it, once the user has been told. */
   const replaces = useRef<FeatureResponse | null>(null);
   useEffect(() => {
-    if ((base.current?.id ?? null) === featureId) return;
+    if ((base.current.opened?.id ?? null) === featureId) return;
     replaces.current = null;
-    base.current =
+    base.current = basisOf(
       queryClient
         .getQueryData<FeatureTreeResponse>(["features", partId])
-        ?.features.find((feature) => feature.id === featureId) ?? null;
+        ?.features.find((feature) => feature.id === featureId),
+    );
   }, [featureId, partId, queryClient]);
 
   const persistBuffer = useCallback(
@@ -122,7 +125,7 @@ export function useSketchPersistence({
       if (isCreate) creatingRef.current = true;
       if (exitAfter && replaces.current !== null) {
         // Told, and finishing anyway: this sketch replaces the other change.
-        base.current = replaces.current;
+        base.current.opened = replaces.current;
         replaces.current = null;
       }
       inFlight.current += 1;
@@ -173,11 +176,17 @@ export function useSketchPersistence({
                 partId,
                 queryClient,
                 base.current,
+                sketchFeatureUpdate(
+                  planeRef,
+                  payload.entities,
+                  payload.constraints,
+                  0,
+                ).feature,
                 runUpdate,
                 treeVersionRef.current,
               );
             }
-            base.current = response.feature;
+            base.current = basisOf(response.feature);
             treeVersionRef.current = response.tree_version;
             lastSynced.current = Math.max(lastSynced.current, payload.revision);
             failedRevision.current = null;
@@ -353,6 +362,21 @@ export function useSketchPersistence({
     const draft = readSketchDraft(partId);
     if (draft === null) return;
     if (useSketchStore.getState().mode !== "off") return;
+    // Saved over what it was drawn on, not over whatever is stored by now. The
+    // drawing itself may have been on its way when the tab died.
+    base.current = {
+      opened: draft.featureId === null ? null : draftBase(draft),
+      sent: [
+        ...(draft.sent ?? []),
+        sketchFeatureUpdate(
+          planeRefFromSpec(draft.plane),
+          draft.entities,
+          draft.constraints,
+          0,
+        ).feature,
+      ],
+    };
+    replaces.current = null;
     useSketchStore.setState({
       mode: "draw",
       plane: draft.plane,
@@ -401,7 +425,8 @@ export function useSketchPersistence({
       setDraftHeld(true);
       return;
     }
-    const held = writeSketchDraft(partId, {
+    const draft = {
+      base: base.current.opened,
       plane,
       entities: [...state.entities],
       constraints: [...state.constraints],
@@ -409,8 +434,12 @@ export function useSketchPersistence({
       nextIdIndex: state.nextIdIndex,
       revision: state.revision,
       userConstrained: state.userConstrained,
-    });
-    setDraftHeld(held);
+    };
+    // A long run of refused saves can outgrow the storage; the drawing cannot.
+    setDraftHeld(
+      writeSketchDraft(partId, { ...draft, sent: base.current.sent }) ||
+        writeSketchDraft(partId, draft),
+    );
   }, [
     partId,
     mode,

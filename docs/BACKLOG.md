@@ -744,6 +744,7 @@ One line each. The founder triages weekly; most are closed without work.
 - Accounts have no display name, so a version's author is an optional, unverified name the client sends; add an account display name and record that instead (LOFT-VERSIONS).
 - UNDO-ROLLBACK-BAR: moving the rollback bar is not an undo step, so Ctrl+Z after it takes back the last edit (redo returns it); documented as deliberate in `documents.history`.
 - BODY-DBLCLICK-RENAME: one click on a body in the Bodies panel opens its feature's editor, which moves the panel, so a double-click cannot reach the rename field; the right-click Rename works.
+- CREATE-LOST-REPLY: a new feature, joint, pattern or mirror whose reply is lost after the server saved it is created twice when sent again (Undo removes it); `lib/saveOver.ts` recognizes a lost reply for edits only, a create would need a client-made id.
 - MATERIAL-STALE-RETRY: `useMaterialControls` re-sends the whole assignment it had on screen, even with no conflict, so it drops a material another window just set (undo brings it back); send it through `writeFromFreshPart` (`routes/part/writeFromFresh.ts`), as body names now go.
 - VERSIONS-SAVE-NULL-VERSION: usePartVersions.ts:118 sends `expected_tree_version: null` when the tree hasn't loaded, so the server skips the version check.
 - CTRL-S-OTHER-MODALS: Ctrl+S inside other modals (delete confirm, shortcut sheet) still opens the browser's Save page.

@@ -8,14 +8,19 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
   fetchFeatureTree,
   fetchPart,
+  type FeatureMutationResponse,
   type FeatureResponse,
   type FeatureTreeResponse,
   type PartResponse,
 } from "../../api/parts";
+import { sameStored } from "../../lib/changedElsewhere";
 import {
-  changedElsewhereMessage,
-  sameStored,
-} from "../../lib/changedElsewhere";
+  type Basis,
+  ChangedElsewhereError,
+  formulaHolds,
+  holdsSent,
+  saveOver,
+} from "../../lib/saveOver";
 
 /**
  * Write a list or map that lives on the part's row. *plan* gets the part as it
@@ -40,9 +45,9 @@ export async function writeFromFreshPart<T>(
 }
 
 /** The feature changed after this window read it; `now` is what it holds. */
-export class FeatureChangedError extends Error {
-  constructor(readonly now: FeatureResponse) {
-    super(changedElsewhereMessage(now.name));
+export class FeatureChangedError extends ChangedElsewhereError<FeatureResponse> {
+  constructor(now: FeatureResponse) {
+    super(now.name, now);
     this.name = "FeatureChangedError";
   }
 }
@@ -58,38 +63,72 @@ export function featureChanged(
   );
 }
 
+type FeatureBody = FeatureResponse["feature"];
+
+/** Whether the stored feature is *sent*, as the server stores it. */
+export function featureHolds(
+  sent: FeatureBody,
+  now: FeatureResponse,
+  opened: FeatureResponse,
+): boolean {
+  const formulas = Object.entries(sent.expressions ?? {});
+  const stored = now.feature.expressions ?? {};
+  return (
+    formulas.length === Object.keys(stored).length &&
+    formulas.every(([field, text]) => formulaHolds(text, stored[field])) &&
+    holdsSent(
+      sent.params,
+      now.feature.params,
+      opened.feature.params,
+      new Set(formulas.map(([field]) => field)),
+    )
+  );
+}
+
 /**
- * Send a write that replaces *base*'s params, at the version of a tree in which
- * the feature is still *base*; once more from a fresh read if that is refused.
- * Throws `FeatureChangedError`, writing nothing, when it is not. No *base* (a
+ * Send a write that replaces the params of the feature in *basis*, once more
+ * from a fresh read if that is refused. Throws `FeatureChangedError`, writing
+ * nothing, when another window changed it. A basis with nothing opened (a
  * create) writes at the newest version.
  */
-export async function writeOverFeature<T>(
+export async function writeOverFeature(
   partId: string,
   queryClient: QueryClient,
-  base: FeatureResponse | null,
-  send: (version: number) => Promise<T>,
-  /** The version of this window's own last write, which left *base* behind. */
+  basis: Basis<FeatureResponse>,
+  body: FeatureBody | null | undefined,
+  send: (version: number) => Promise<FeatureMutationResponse>,
+  /** The version of this window's own last write, which left the basis behind. */
   ownVersion = 0,
-): Promise<T> {
-  const attempt = (tree: FeatureTreeResponse) => {
-    const now = tree.features.find((feature) => feature.id === base?.id);
-    if (base !== null && now !== undefined && featureChanged(base, now)) {
-      throw new FeatureChangedError(now);
-    }
-    return send(tree.tree_version);
-  };
-  try {
-    const cached = queryClient.getQueryData<FeatureTreeResponse>([
-      "features",
-      partId,
-    ]);
-    if (cached !== undefined && ownVersion > cached.tree_version) {
-      return await send(ownVersion);
-    }
-    return await attempt(cached ?? (await fetchFeatureTree(partId)));
-  } catch (error) {
-    if (error instanceof FeatureChangedError) throw error;
-    return await attempt(await fetchFeatureTree(partId));
-  }
+): Promise<FeatureMutationResponse> {
+  const id = basis.opened?.id;
+  const at = (tree: FeatureTreeResponse) => ({
+    version: tree.tree_version,
+    now: tree.features.find((feature) => feature.id === id) ?? null,
+  });
+  const cached = queryClient.getQueryData<FeatureTreeResponse>([
+    "features",
+    partId,
+  ]);
+  const reply = await saveOver({
+    basis,
+    cached:
+      cached === undefined
+        ? undefined
+        : ownVersion > cached.tree_version
+          ? { version: ownVersion, now: null }
+          : at(cached),
+    fetch: async () => at(await fetchFeatureTree(partId)),
+    changed: featureChanged,
+    holds: (sent, now, opened) =>
+      sent != null && featureHolds(sent, now, opened),
+    payload: () => body,
+    send: (version) => send(version),
+    landed: ({ version, now }) => ({
+      feature: now as FeatureResponse,
+      tree_version: version,
+    }),
+    refusal: (now) => new FeatureChangedError(now),
+  });
+  basis.opened = reply.feature;
+  return reply;
 }

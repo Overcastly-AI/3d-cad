@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SessionStorageLike } from "../auth/session";
+import type { FeatureResponse } from "../api/parts";
 import type { SketchEntity } from "../sketch/tools";
 import {
   clearAllSketchDrafts,
@@ -8,6 +9,7 @@ import {
   DRAFT_MAX_AGE_MS,
   DRAFT_SWEEP_INTERVAL_MS,
   draftAge,
+  draftBase,
   draftKey,
   MAX_SKETCH_DRAFT_BYTES,
   MAX_SKETCH_DRAFTS,
@@ -432,5 +434,37 @@ describe("the draft sweep (W0REV-3)", () => {
     expect(sweepSketchDrafts(walkThrows)).toBe(-1);
     expect(clearAllSketchDrafts(walkThrows)).toBe(-1);
     expect(writeSketchDraft("p", input(), walkThrows)).toBe(false);
+  });
+});
+
+describe("what a draft was drawn on", () => {
+  it("comes back with it, and a draft that never said is told apart", () => {
+    const storage = fakeStorage();
+    const base = {
+      id: "f",
+      updated_at: "t1",
+      feature: { type: "sketch", params: {} },
+    } as unknown as FeatureResponse;
+    const drawn: SketchDraftInput = {
+      plane: { kind: "origin", base: "XY" },
+      entities: [
+        { id: "e1", kind: "circle", center: { x: 0, y: 0 }, radius: 5 },
+      ] as unknown as SketchEntity[],
+      constraints: [],
+      featureId: "f",
+      nextIdIndex: 2,
+      revision: 3,
+      userConstrained: true,
+    };
+    writeSketchDraft("p", { ...drawn, base, sent: [{ a: 1 }] }, storage);
+    const draft = readSketchDraft("p", storage)!;
+    expect(draftBase(draft)).toEqual(base);
+    expect(draft.sent).toEqual([{ a: 1 }]);
+    // An older build's: bound to the sketch, equal to nothing stored.
+    writeSketchDraft("p", drawn, storage);
+    expect(draftBase(readSketchDraft("p", storage)!)).toMatchObject({
+      id: "f",
+      updated_at: "",
+    });
   });
 });

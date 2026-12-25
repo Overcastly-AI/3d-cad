@@ -16,6 +16,7 @@ import {
   useState,
 } from "react";
 
+import { StaleAssemblyVersionError } from "../api/assemblies";
 import {
   type ComponentMirror,
   createMirror,
@@ -34,7 +35,8 @@ import {
   newMirrorForm,
 } from "./mirrors";
 import { usePatternPickStore } from "./patternStore";
-import { changedElsewhereMessage, sameStored } from "../lib/changedElsewhere";
+import { type Basis, basisOf, ChangedElsewhereError } from "../lib/saveOver";
+import { saveOverGraph } from "./saveOverGraph";
 import type { CopyToolInput } from "./usePatterns";
 
 export interface UseMirrorsInput extends CopyToolInput {
@@ -44,8 +46,8 @@ export interface UseMirrorsInput extends CopyToolInput {
 interface DialogState {
   mirrorId: string | null;
   form: MirrorForm;
-  /** The stored mirror the form was opened from. */
-  opened?: ComponentMirror;
+  /** The stored mirror a save replaces. */
+  basis: Basis<ComponentMirror>;
 }
 
 export interface Mirrors {
@@ -102,6 +104,7 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
       form: newMirrorForm(
         selectedInstanceId === null ? [] : [selectedInstanceId],
       ),
+      basis: basisOf<ComponentMirror>(null),
     });
   }, [selectedInstanceId]);
 
@@ -110,7 +113,7 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
     setDialog({
       mirrorId: mirror.id,
       form: formFromMirror(mirror.mirror),
-      opened: mirror.mirror,
+      basis: basisOf(mirror.mirror),
     });
   }, []);
 
@@ -121,29 +124,32 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
       setError(built.error);
       return;
     }
-    const stored = mirrors.find((m) => m.id === dialog.mirrorId)?.mirror;
-    if (!sameStored(dialog.opened, stored)) {
-      setDialog({ ...dialog, opened: stored });
-      setError(changedElsewhereMessage("This mirror"));
-      return;
-    }
     setWriting(true);
     setError(null);
     void (async () => {
       try {
-        if (dialog.mirrorId === null) {
-          await createMirror(assemblyId, built.mirror, docVersion);
-        } else {
-          await updateMirror(
-            assemblyId,
-            dialog.mirrorId,
-            built.mirror,
-            docVersion,
-          );
-        }
+        const id = dialog.mirrorId;
+        await saveOverGraph<ComponentMirror>({
+          assemblyId,
+          what: "This mirror",
+          basis: dialog.basis,
+          docVersion,
+          shown: { mirrors: [...mirrors] },
+          find: (graph) => graph.mirrors?.find((row) => row.id === id)?.mirror,
+          payload: () => built.mirror,
+          send: (version, mirror) =>
+            id === null
+              ? createMirror(assemblyId, mirror, version)
+              : updateMirror(assemblyId, id, mirror, version),
+        });
         await refreshGraph();
         close();
       } catch (failure) {
+        if (failure instanceof ChangedElsewhereError) {
+          // The next OK is from a user who knows.
+          dialog.basis.opened = failure.now as ComponentMirror;
+          void refreshGraph();
+        }
         setError(
           failure instanceof Error
             ? failure.message
@@ -163,6 +169,7 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
           await deleteMirror(assemblyId, mirror.id, docVersion);
           await refreshGraph();
         } catch (failure) {
+          if (failure instanceof StaleAssemblyVersionError) void refreshGraph();
           onError(
             failure instanceof Error
               ? failure.message

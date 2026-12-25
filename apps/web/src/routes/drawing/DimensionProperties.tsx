@@ -3,12 +3,12 @@
  * places, tolerance, and the text before and after (SolidWorks' dimension
  * PropertyManager, Fusion's Edit Dimension). OK sends one edit; Cancel sends none.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button, SelectField, TextField } from "@loft/design";
 import type { components } from "@loft/ts-client/gateway";
 
-import type { DimensionResponse } from "../../api/drawings";
+import type { DimensionParams, DimensionResponse } from "../../api/drawings";
 import {
   DIRECTIONS,
   HOLE_FITS,
@@ -26,6 +26,7 @@ import {
   changedElsewhereMessage,
   sameStored,
 } from "../../lib/changedElsewhere";
+import { type Basis, basisOf, ChangedElsewhereError } from "../../lib/saveOver";
 
 const PLACES = [
   { value: "auto", label: "Automatic" },
@@ -64,7 +65,13 @@ export function DimensionProperties({
   printed: components["schemas"]["ComposedDimText"] | undefined;
   sheetUnit: DrawingUnit;
   busy: boolean;
-  onSave: (dimension: DimensionResponse["dimension"]) => void;
+  /** Save the form over the dimension it was opened from; rejects with
+   * `ChangedElsewhereError` when another window changed that one. */
+  onSave: (
+    basis: Basis<DimensionParams>,
+    edit: (now: DimensionParams) => DimensionParams,
+    changed: (opened: DimensionParams, now: DimensionParams) => boolean,
+  ) => Promise<void>;
   onMove: () => void;
   onClose: () => void;
 }) {
@@ -72,8 +79,8 @@ export function DimensionProperties({
   const [draft, setDraft] = useState<DimensionDraft>(() =>
     draftOf(params, sheetUnit),
   );
-  // What the form was opened with: a save writes all of it.
-  const [opened, setOpened] = useState(draft);
+  // What the form was opened from: a save writes all of it.
+  const basis = useRef(basisOf(params));
   const [changed, setChanged] = useState(false);
   const [error, setError] = useState<{
     field: DraftField;
@@ -108,15 +115,26 @@ export function DimensionProperties({
       className="border border-brass/60 bg-anvil"
       onSubmit={(event) => {
         event.preventDefault();
-        const stored = draftOf(params, sheetUnit);
-        if (!sameStored(opened, stored)) {
-          setOpened(stored);
-          setChanged(true);
+        const result = applyDraft(params, draft);
+        if (!result.ok) {
+          setError(result);
           return;
         }
-        const result = applyDraft(params, draft);
-        if (result.ok) onSave(result.dimension);
-        else setError(result);
+        setChanged(false);
+        void onSave(
+          basis.current,
+          // On the dimension as it is by then: its place is not in this form.
+          (now) => {
+            const next = applyDraft(now, draft);
+            return next.ok ? next.dimension : result.dimension;
+          },
+          (opened, now) =>
+            !sameStored(draftOf(opened, sheetUnit), draftOf(now, sheetUnit)),
+        ).catch((failure: unknown) => {
+          if (!(failure instanceof ChangedElsewhereError)) throw failure;
+          basis.current.opened = failure.now as DimensionParams;
+          setChanged(true);
+        });
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();

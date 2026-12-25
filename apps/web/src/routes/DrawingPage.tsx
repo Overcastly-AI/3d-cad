@@ -828,8 +828,8 @@ export function DrawingPage() {
                   printed={printedById.get(propertiesOf.id)}
                   sheetUnit={sheet?.dimension_unit ?? "mm"}
                   busy={releaseBusy || dimBusy}
-                  onSave={(dimension) =>
-                    handleSaveDimension(propertiesOf.id, dimension)
+                  onSave={(...form) =>
+                    handleSaveDimension(propertiesOf.id, ...form)
                   }
                   onMove={() => {
                     setEditingDimension(null);

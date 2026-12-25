@@ -95,6 +95,7 @@ import type { PartBody } from "./usePartBody";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { EditorSeat } from "./useEditorSeat";
 import type { TreeWrites } from "./useTreeWrites";
+import { basisOf } from "../../lib/saveOver";
 import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
 
 /**
@@ -158,11 +159,11 @@ export function useFeatureSubmit({
   const queryClient = useQueryClient();
   // The stored feature the open editor was seeded from: a save replaces all of
   // it, so it must still be that one (or one the user was told about).
-  const base = useRef<FeatureResponse | null>(null);
+  const base = useRef(basisOf<FeatureResponse>(null));
   const editing = editor?.mode === "edit" ? (editor.featureId ?? null) : null;
   useEffect(() => {
-    if (base.current?.id === editing) return;
-    base.current = features.find((feature) => feature.id === editing) ?? null;
+    if ((base.current.opened?.id ?? null) === editing) return;
+    base.current = basisOf(features.find((feature) => feature.id === editing));
   }, [editing, features]);
   // One write at a time: two commits in one breath (a double Enter, OK and
   // Enter together) must not create the feature twice.
@@ -210,7 +211,11 @@ export function useFeatureSubmit({
           const response = await writeOverFeature(
             partId,
             queryClient,
-            isCreate ? null : base.current,
+            isCreate ? basisOf<FeatureResponse>(null) : base.current,
+            withFormulas(
+              isCreate ? createEnvelope(0) : updateEnvelope(0),
+              formulas,
+            ).feature,
             attempt,
           );
           // The reply carries the version the write PRODUCED: the staleness
@@ -231,7 +236,7 @@ export function useFeatureSubmit({
         } catch (error) {
           if (error instanceof FeatureChangedError) {
             // The next OK is from a user who knows.
-            base.current = error.now;
+            base.current.opened = error.now;
             setEditorError(error.message);
             await refreshTreeAndBody();
             return;

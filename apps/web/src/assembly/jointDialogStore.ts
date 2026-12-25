@@ -9,6 +9,7 @@ import type { LengthUnit } from "@loft/design";
 import { create } from "zustand";
 
 import type { JointMate } from "../api/assemblies";
+import { type Basis, basisOf } from "../lib/saveOver";
 import {
   draftFromJoint,
   type JointDraft,
@@ -20,7 +21,14 @@ import {
 
 export type JointDialogTarget =
   | { mode: "create"; a: JointOriginPick; b: JointOriginPick }
-  | { mode: "edit"; mateId: string; label: string; joint: JointMate };
+  | {
+      mode: "edit";
+      mateId: string;
+      label: string;
+      joint: JointMate;
+      /** The stored joint a save replaces. */
+      basis: Basis<JointMate>;
+    };
 
 export interface JointDialogState {
   target: JointDialogTarget | null;
@@ -57,7 +65,7 @@ export const useJointDialogStore = create<JointDialogState>((set) => ({
     }),
   openEdit: (mateId, label, joint, unit) =>
     set({
-      target: { mode: "edit", mateId, label, joint },
+      target: { mode: "edit", mateId, label, joint, basis: basisOf(joint) },
       draft: draftFromJoint(joint, unit),
       error: null,
       submitting: false,
@@ -65,7 +73,7 @@ export const useJointDialogStore = create<JointDialogState>((set) => ({
   adoptStored: (joint) =>
     set((state) =>
       state.target?.mode === "edit"
-        ? { target: { ...state.target, joint } }
+        ? { target: { ...state.target, joint, basis: basisOf(joint) } }
         : state,
     ),
   // An edit clears a standing refusal: the user is answering it.

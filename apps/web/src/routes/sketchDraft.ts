@@ -74,6 +74,7 @@ import {
   storageKeys,
   type SessionStorageLike,
 } from "../auth/storage";
+import type { FeatureResponse } from "../api/parts";
 import type { SketchConstraint } from "../sketch/constraints";
 import type { SketchPlaneSpec } from "../sketch/plane";
 import type { SketchEntity } from "../sketch/tools";
@@ -141,6 +142,26 @@ export interface SketchDraft {
   revision: number;
   /** Whether the USER had constrained anything (gates the live save loop). */
   userConstrained: boolean;
+  /** The stored sketch this was drawn on; absent in a draft from an older build. */
+  base?: FeatureResponse | null;
+  /** Saves of it that were sent and never confirmed (see `lib/saveOver.ts`). */
+  sent?: unknown[];
+}
+
+/**
+ * The stored sketch a bound draft was drawn on. When the draft does not say, it
+ * is one that nothing stored equals, so the first save asks unless the sketch
+ * is already stored as drawn.
+ */
+export function draftBase(draft: SketchDraft): FeatureResponse {
+  return (
+    draft.base ??
+    ({
+      id: draft.featureId,
+      updated_at: "",
+      feature: { type: "sketch", params: {} },
+    } as unknown as FeatureResponse)
+  );
 }
 
 /** Everything a caller supplies; the envelope fields are added here. */
@@ -366,7 +387,12 @@ function isDraft(value: unknown): value is SketchDraft {
     typeof draft.plane === "object" &&
     draft.plane !== null &&
     Array.isArray(draft.entities) &&
-    Array.isArray(draft.constraints)
+    Array.isArray(draft.constraints) &&
+    (draft.sent === undefined || Array.isArray(draft.sent)) &&
+    (draft.base == null ||
+      (typeof draft.base === "object" &&
+        draft.base.id === draft.featureId &&
+        typeof draft.base.feature === "object"))
   );
 }
 

@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { expect, it } from "vitest";
 
-import type { DimensionResponse } from "../../api/drawings";
+import type { DimensionParams, DimensionResponse } from "../../api/drawings";
+import { ChangedElsewhereError } from "../../lib/saveOver";
 import { DimensionProperties } from "./DimensionProperties";
 
 const dimension = (prefix: string, offset = 12) =>
@@ -17,30 +18,40 @@ const dimension = (prefix: string, offset = 12) =>
     },
   }) as unknown as DimensionResponse;
 
-it("does not save over text another window changed until OK is pressed again", () => {
-  const onSave = vi.fn();
-  const panel = (stored: DimensionResponse) => (
+it("does not save over text another window changed until OK is pressed again", async () => {
+  // The dimension's own place on the sheet is not in this form.
+  const theirs = dimension("4X", 30).dimension;
+  const saved: DimensionParams[] = [];
+  render(
     <DimensionProperties
-      dimension={stored}
+      dimension={dimension("2X")}
       printed={undefined}
       sheetUnit="mm"
       busy={false}
-      onSave={onSave}
+      onSave={async (basis, edit, changed) => {
+        if (changed(basis.opened as DimensionParams, theirs)) {
+          throw new ChangedElsewhereError("This dimension", theirs);
+        }
+        saved.push(edit(theirs));
+      }}
       onMove={() => undefined}
       onClose={() => undefined}
-    />
+    />,
   );
-  const { rerender } = render(panel(dimension("2X")));
   fireEvent.change(screen.getByTestId("dimension-suffix"), {
     target: { value: "TYP" },
   });
-  // The dimension's own place on the sheet is not in this form.
-  rerender(panel(dimension("4X", 30)));
   fireEvent.click(screen.getByTestId("dimension-properties-ok"));
-  expect(onSave).not.toHaveBeenCalled();
-  expect(screen.getByRole("alert")).toHaveTextContent(
+  expect(await screen.findByRole("alert")).toHaveTextContent(
     "changed after you opened it",
   );
+  expect(saved).toEqual([]);
   fireEvent.click(screen.getByTestId("dimension-properties-ok"));
-  expect(onSave).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(saved).toHaveLength(1));
+  expect(saved[0]).toMatchObject({
+    prefix: "2X",
+    suffix: "TYP",
+    placement: { offset_mm: 30 },
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
 });
