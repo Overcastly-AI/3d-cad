@@ -94,7 +94,7 @@ export function faceColourPlan(
       );
       if (now.mesh_glb_id !== shown.meshGlbId) {
         throw new AppearanceRefusedError(
-          "The part was changed in another window, so the colour was not applied. Pick the faces again on the new shape.",
+          "The part was changed in another window, so the color was not applied. Pick the faces again on the new shape.",
         );
       }
       references = now.faces ?? [];
@@ -105,7 +105,7 @@ export function faceColourPlan(
       shown.picked.some((face) => (references[face] ?? null) === null)
     ) {
       throw new AppearanceRefusedError(
-        "A picked face cannot be told apart from another face of the part, so it cannot have its own colour.",
+        "A picked face cannot be told apart from another face of the part, so it cannot have its own color.",
       );
     }
     const next = withFaceAppearance(
@@ -123,8 +123,8 @@ export function faceColourPlan(
       change,
       notice:
         replaced === 1
-          ? "This replaced a newer colour that another window had put on the face. Undo brings it back."
-          : `This replaced newer colours that another window had put on ${replaced} of the faces. Undo brings them back.`,
+          ? "This replaced a newer color that another window had put on the face. Undo brings it back."
+          : `This replaced newer colors that another window had put on ${replaced} of the faces. Undo brings them back.`,
     };
   };
 }

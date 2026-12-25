@@ -870,7 +870,7 @@ export interface paths {
          *
          *     The copied views keep pointing at the same part/assembly — a view is a
          *     reference, like an assembly instance — so this duplicates the LAYOUT, never
-         *     the modelled document (:mod:`documents.duplicate`). The copy's name is the
+         *     the modeled document (:mod:`documents.duplicate`). The copy's name is the
          *     server's to assign and the created drawing is returned.
          */
         post: operations["duplicate_drawing_api_v1_drawings__drawing_id__duplicate_post"];
@@ -1330,7 +1330,7 @@ export interface paths {
         put?: never;
         /**
          * Appearance
-         * @description The colour of every face of a part's mesh, from its stored appearances.
+         * @description The color of every face of a part's mesh, from its stored appearances.
          *
          *     Auth-protected and identity-free upstream, as the overlay proxy is. A tree
          *     that makes no body is geometry's 422 ``tree_appearance_failed``, re-surfaced
@@ -1401,7 +1401,7 @@ export interface paths {
          *     ``X-Loft-Omitted-Occurrences`` through, and one holding a part without some
          *     of its features ``X-Loft-Incomplete``. A request
          *     without a ``name`` takes the stored assembly's (:func:`_named_export`), and one
-         *     without ``part_appearances`` the stored colours of its parts.
+         *     without ``part_appearances`` the stored colors of its parts.
          */
         post: operations["assembly_export_api_v1_geometry_assembly_export_post"];
         delete?: never;
@@ -3163,7 +3163,7 @@ export interface components {
             incomplete?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Mate Errors
-             * @description Mates the solve could not resolve and dropped, as on EvaluateAssemblyResult. Omitted while empty, so a solve that honoured every mate dumps exactly as before either field existed.
+             * @description Mates the solve could not resolve and dropped, as on EvaluateAssemblyResult. Omitted while empty, so a solve that honored every mate dumps exactly as before either field existed.
              */
             mate_errors?: components["schemas"]["MateEvaluationError"][];
             /** @description The parts that produced no body, as on EvaluateAssemblyResult. A drawing of this assembly reads it to say which parts its views leave out. Omitted when every part built. */
@@ -3650,7 +3650,7 @@ export interface components {
             base_feature_id: string;
             /**
              * Color
-             * @description The body's sRGB colour, '#rrggbb'. Stored for a named finish too, so a consumer (the STEP writer) needs no copy of the palette.
+             * @description The body's sRGB color, '#rrggbb'. Stored for a named finish too, so a consumer (the STEP writer) needs no copy of the palette.
              */
             color: string;
             /**
@@ -3975,16 +3975,16 @@ export interface components {
         };
         /**
          * CentreToCentreMeasurement
-         * @description The distance between two hole centres, in the view.
+         * @description The distance between two hole centers, in the view.
          *
          *     ``orientation`` is the drafting choice the user makes by where they place the
          *     dimension: ``horizontal`` / ``vertical`` measure along the view's x / y axis (the
-         *     hole-pattern pitch), ``aligned`` the straight distance between the centres.
+         *     hole-pattern pitch), ``aligned`` the straight distance between the centers.
          */
         CentreToCentreMeasurement: {
-            /** @description First circular model edge (its centre) */
+            /** @description First circular model edge (its center) */
             a: components["schemas"]["EdgeSignature"];
-            /** @description Second circular model edge (its centre) */
+            /** @description Second circular model edge (its center) */
             b: components["schemas"]["EdgeSignature"];
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -4258,7 +4258,7 @@ export interface components {
          *
          *     With ``b_sharp`` set, ``b`` is an end of a line a fillet or chamfer trimmed
          *     and ``a`` sits at the **virtual sharp** instead: where ``b.entity`` and
-         *     ``b_sharp`` meet. It keeps a centre rectangle's diagonals on its corners
+         *     ``b_sharp`` meet. It keeps a center rectangle's diagonals on its corners
          *     after they are rounded, as SolidWorks does.
          */
         CoincidentConstraint: {
@@ -4501,7 +4501,7 @@ export interface components {
         };
         /**
          * ComposedCentreLine
-         * @description One drawn segment of a centre mark (final sheet-SVG space, mm).
+         * @description One drawn segment of a center mark (final sheet-SVG space, mm).
          */
         ComposedCentreLine: {
             /** X1 */
@@ -4515,15 +4515,15 @@ export interface components {
         };
         /**
          * ComposedCentreMark
-         * @description A placed centre mark on a circle seen end-on (ISO 128-20 / ASME Y14.2).
+         * @description A placed center mark on a circle seen end-on (ISO 128-20 / ASME Y14.2).
          *
-         *     A thin chain-style cross: a short dash crossing at the centre, a gap, then a long
+         *     A thin chain-style cross: a short dash crossing at the center, a gap, then a long
          *     dash carried 3 mm past the circle on each of the four arms — or one continuous
          *     thin line per axis on a circle too small for the gap to read (ISO 128-24 permits
          *     it). The segments are explicit geometry, not a dash pattern, so SVG, PDF and DXF
          *     draw the same marks.
          *
-         *     One mark per distinct centre: the rims of a through hole and a counterbore's two
+         *     One mark per distinct center: the rims of a through hole and a counterbore's two
          *     circles share one, sized to the largest. ``edge_index`` points into the view's
          *     ``edges`` (and the canonically-aligned evaluate edges) at the circle the mark
          *     stands for — a visible, dimensionable one where there is one — which is how the
@@ -4532,12 +4532,12 @@ export interface components {
         ComposedCentreMark: {
             /**
              * Cx
-             * @description Centre x (sheet-SVG mm)
+             * @description Center x (sheet-SVG mm)
              */
             cx: number;
             /**
              * Cy
-             * @description Centre y (sheet-SVG mm, y-down)
+             * @description Center y (sheet-SVG mm, y-down)
              */
             cy: number;
             /**
@@ -4552,7 +4552,7 @@ export interface components {
             lines: components["schemas"]["ComposedCentreLine"][];
             /**
              * R
-             * @description Radius of the largest circle on this centre (mm)
+             * @description Radius of the largest circle on this center (mm)
              */
             r: number;
         };
@@ -4725,7 +4725,7 @@ export interface components {
          *     Auto-layout used to pack the standard quartet to near-tangency and then export
          *     the collision that the next design change produced — an overlapping print,
          *     silently, in SVG/PDF/DXF alike. Composition now MEASURES every pair of placed
-         *     views and reports what it found here, in millimetres, and the serializers stamp
+         *     views and reports what it found here, in millimeters, and the serializers stamp
          *     the issues as a banner on the sheet so a colliding print is never silent.
          *
          *     ``views`` names the two projections; ``overlap_x_mm``/``overlap_y_mm`` are the
@@ -4896,6 +4896,8 @@ export interface components {
              * @description Extension + dimension lines
              */
             lines: components["schemas"]["ComposedDimLine"][];
+            /** @description The point `DimensionPlacement.offset_mm` is measured from; null for a dimension without a dimension line to move */
+            offset_anchor?: components["schemas"]["ComposedPoint"] | null;
             /** @description The stamped value */
             text: components["schemas"]["ComposedDimText"];
             /** @description The point `DimensionPlacement.text_offset` is measured from; null for a linear dimension whose text sits on its line */
@@ -5001,7 +5003,7 @@ export interface components {
             label: string;
             /**
              * Letters
-             * @description Where the section letter is stamped (text centre)
+             * @description Where the section letter is stamped (text center)
              */
             letters: components["schemas"]["SectionSheetPoint"][];
             /**
@@ -5040,7 +5042,7 @@ export interface components {
             height_mm: number;
             /**
              * Layout Issues
-             * @description Measured layout diagnostics (audit N2): overlapping or sub-clearance view pairs, then any single view whose ink leaves the drafting border (off_sheet), each with millimetre numbers and a plain-language message. EMPTY for a clean sheet — additive, so a clean sheet composes byte-identically. Non-empty ⇒ the serializers stamp a banner on the print.
+             * @description Measured layout diagnostics (audit N2): overlapping or sub-clearance view pairs, then any single view whose ink leaves the drafting border (off_sheet), each with millimeter numbers and a plain-language message. EMPTY for a clean sheet — additive, so a clean sheet composes byte-identically. Non-empty ⇒ the serializers stamp a banner on the print.
              */
             layout_issues?: components["schemas"]["ComposedLayoutIssue"][];
             /**
@@ -5152,7 +5154,7 @@ export interface components {
         };
         /**
          * ComposedTextRun
-         * @description One piece of a dimension's text, centred on (dx, dy) from the text's centre
+         * @description One piece of a dimension's text, centered on (dx, dy) from the text's center
          *     before the text is turned by its angle (dx along it, dy down).
          */
         ComposedTextRun: {
@@ -5281,7 +5283,7 @@ export interface components {
          *
          *     ``failed`` marks a view with no projection (an HLR failure or an absent
          *     result): the serializer stamps a "VIEW FAILED" placeholder at ``anchor`` and
-         *     ``edges``/``dimensions`` are empty. ``anchor`` is the view-centre in SVG space
+         *     ``edges``/``dimensions`` are empty. ``anchor`` is the view-center in SVG space
          *     (the placeholder + caption reference it); ``label``/``label_pos`` are the
          *     stamped caption ("FRONT") and its position.
          *
@@ -5300,11 +5302,11 @@ export interface components {
              * @description The sheet axis on which the view is held in line with the view it projects from; null = it can be moved freely
              */
             aligned_axis?: ("x" | "y") | null;
-            /** @description View-centre in SVG space */
+            /** @description View-center in SVG space */
             anchor: components["schemas"]["ComposedPoint"];
             /**
              * Centre Marks
-             * @description Automatic centre marks, one per circle centre seen end-on (QA-DRAWING-CENTRE-MARKS); empty for a view with no circles.
+             * @description Automatic center marks, one per circle center seen end-on (QA-DRAWING-CENTRE-MARKS); empty for a view with no circles.
              */
             centre_marks?: components["schemas"]["ComposedCentreMark"][];
             /**
@@ -5811,7 +5813,7 @@ export interface components {
         };
         /**
          * CylinderParams
-         * @description Right circular cylinder (mm): base disc centred at the origin in the
+         * @description Right circular cylinder (mm): base disc centered at the origin in the
          *     XY plane, axis along +Z.
          */
         CylinderParams: {
@@ -5853,7 +5855,7 @@ export interface components {
          *     ``Field(discriminator="surface")`` union. v1 keeps the shared planar
          *     ``SubshapeRef``/``Selector`` machinery unchanged (no feature persists a
          *     cylindrical SubshapeRef yet — the signature is geometry-internal unfold
-         *     provenance), so this schema is a pure additive sibling: it destabilises no
+         *     provenance), so this schema is a pure additive sibling: it destabilizes no
          *     persisted planar face reference (DRY — extract the union member on the second
          *     real consumer, not the first imagined one).
          */
@@ -6183,7 +6185,7 @@ export interface components {
          *     area centroid (plus ``offset_mm`` along the normal), ``z_dir`` the outward
          *     face normal, and an ``x_dir`` pinned from the normal
          *     (``geometry.kernel.faces.deterministic_x_dir``) so the 2D→3D mapping is
-         *     stable across rebuilds, independent of OCCT's face parametrisation.
+         *     stable across rebuilds, independent of OCCT's face parametrization.
          *
          *     HONEST v1 limits: the face reference is a stage-1 signature — best-effort,
          *     NOT structurally non-retargeting (see :class:`SubshapeRef`). A rebuild that
@@ -6245,7 +6247,7 @@ export interface components {
          * DatumSketchLineRef
          * @description ``kind: "sketch_line"`` — a LINE entity of an EARLIER sketch feature.
          *
-         *     ``sketch`` is a whole-feature :class:`FeatureRef` (it materialises into
+         *     ``sketch`` is a whole-feature :class:`FeatureRef` (it materializes into
          *     ``feature_dependencies`` like an extrude's profile); ``entity`` is the
          *     sketch-local id of a line in it, a construction line being the natural
          *     choice. The line is read from the SOLVED sketch at rebuild, so dragging or
@@ -6559,9 +6561,11 @@ export interface components {
              * @default 0
              */
             offset_mm: number;
+            /** @description The way a positive `offset_mm` goes on the paper: a direction (x right, y down), of which only the side of the dimension line counts. Null: away from the view's center, which is no answer for a size whose middle is that center. */
+            offset_toward?: components["schemas"]["SheetPoint"] | null;
             /** @description Where `text_pos` would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back. */
             text_home?: components["schemas"]["SheetPoint"] | null;
-            /** @description Where the text sits from what it measures: millimetres of paper (x right, y down) from the circle's centre, from an angle's corner, or from where a linear value sits by itself. It follows the view when the view moves or changes scale, and wins over `text_pos`, which is a fixed point of the sheet. */
+            /** @description Where the text sits from what it measures: millimeters of paper (x right, y down) from the circle's center, from an angle's corner, or from where a linear value sits by itself. It follows the view when the view moves or changes scale, and wins over `text_pos`, which is a fixed point of the sheet. */
             text_offset?: components["schemas"]["SheetPoint"] | null;
             /** @description Optional text-position override (sheet mm) */
             text_pos?: components["schemas"]["SheetPoint"] | null;
@@ -7080,7 +7084,7 @@ export interface components {
          * DrawingDimensionInput
          * @description A dimension to MEASURE against a view in a drawing-evaluate request (§3/§5).
          *
-         *     The evaluate-request analogue of a persisted :class:`DimensionResponse`: it
+         *     The evaluate-request analog of a persisted :class:`DimensionResponse`: it
          *     pairs the authored dimension params with the ``view`` whose projection frame
          *     supplies the §3.2 foreshortening reference — the geometry-request twin of the
          *     ``view_id`` a stored dimension carries (here the standard :data:`ViewProjection`
@@ -7324,7 +7328,7 @@ export interface components {
          * EdgeAxisRef
          * @description An axis picked on an instance's part: a straight edge (its line, pointing
          *     from its canonical start toward its end) or a circular edge (the axis
-         *     through its centre, pointing out of the face it bounds).
+         *     through its center, pointing out of the face it bounds).
          *
          *     ``instance_id`` may be an instance of this assembly or a part inside one of
          *     its sub-assemblies (an occurrence id, as joints use). It may not be a copy
@@ -7529,7 +7533,7 @@ export interface components {
          *     of an edge's OWN geometry, and the escape is that an edge of a manifold solid
          *     is the intersection of exactly TWO FACES — and a face's identity survives,
          *     through four tiers, precisely because it has an area and an in-plane centroid.
-         *     So the identity an edge lacks in itself, it borrows from its neighbours: this
+         *     So the identity an edge lacks in itself, it borrows from its neighbors: this
          *     field stores the two adjacent planar faces' full
          *     :class:`PlanarFaceSignature`\ s, canonically ordered, and the resolver's tier
          *     3 re-resolves THEM through the face matcher and takes the edge they share.
@@ -7539,14 +7543,14 @@ export interface components {
          *     does — tiers 1 and 2 are untouched, and tier 3 simply does not fire for a
          *     signature that carries no adjacency. Emitted by the pick side (the selection
          *     overlay) from 2026-09-18 on, and ONLY when the edge has exactly two DISTINCT
-         *     PLANAR neighbours: a cylinder's seam (one face twice), a non-manifold edge, or
+         *     PLANAR neighbors: a cylinder's seam (one face twice), a non-manifold edge, or
          *     any edge bounded by a curved face carries no adjacency and is honestly left
          *     without it rather than given a partial one.
          */
         EdgeSignature: {
             /**
              * Adjacent Faces
-             * @description The two PLANAR faces this edge bounds, canonically ordered by (normal, centroid) — the identity the edge's own absolute coordinates lose when a dimension edit RESIZES the part (topological-naming §14). The resolver's tier 3 re-resolves both through the four-tier face matcher and takes the edge they share, requiring exactly one. Absent on selectors authored before 2026-09-18, and on any edge without exactly two distinct planar neighbours; tier 3 then does not fire and the older tiers are unchanged.
+             * @description The two PLANAR faces this edge bounds, canonically ordered by (normal, centroid) — the identity the edge's own absolute coordinates lose when a dimension edit RESIZES the part (topological-naming §14). The resolver's tier 3 re-resolves both through the four-tier face matcher and takes the edge they share, requiring exactly one. Absent on selectors authored before 2026-09-18, and on any edge without exactly two distinct planar neighbors; tier 3 then does not fire and the older tiers are unchanged.
              */
             adjacent_faces?: components["schemas"]["PlanarFaceSignature"][] | null;
             /**
@@ -7644,17 +7648,17 @@ export interface components {
         };
         /**
          * EdgeToCentreMeasurement
-         * @description The perpendicular distance from a straight edge to a hole centre, in the view.
+         * @description The perpendicular distance from a straight edge to a hole center, in the view.
          *
-         *     The hole-position dimension: the plate's left edge to the hole's centre. Measured
+         *     The hole-position dimension: the plate's left edge to the hole's center. Measured
          *     in the VIEW PLANE (the module docstring says why), perpendicular to the edge as
          *     the view draws it, so a vertical edge gives a horizontal dimension and a
-         *     horizontal edge a vertical one — the Fusion behaviour for a line-to-point
+         *     horizontal edge a vertical one — the Fusion behavior for a line-to-point
          *     dimension. An edge seen end-on in the view has no direction there, and is refused
          *     as ``dimension_not_placeable`` rather than measured.
          */
         EdgeToCentreMeasurement: {
-            /** @description The circular model edge (a hole rim) whose CENTRE is measured to */
+            /** @description The circular model edge (a hole rim) whose CENTER is measured to */
             centre: components["schemas"]["EdgeSignature"];
             /** @description The straight model edge measured from */
             edge: components["schemas"]["EdgeSignature"];
@@ -7943,7 +7947,7 @@ export interface components {
         EvaluateDrawingViewsRequest: {
             /**
              * Dimensions
-             * @description Dimensions to measure against the evaluated body, each tagged with its view (design §3/§5), bounded by MAX_DRAWING_DIMENSIONS (work bound, audit G2). Empty (the default) → no measurement and the response is projected edges only, byte-for-byte the slice-#3 behaviour (fully backward-compatible).
+             * @description Dimensions to measure against the evaluated body, each tagged with its view (design §3/§5), bounded by MAX_DRAWING_DIMENSIONS (work bound, audit G2). Empty (the default) → no measurement and the response is projected edges only, byte-for-byte the slice-#3 behavior (fully backward-compatible).
              */
             dimensions?: components["schemas"]["DrawingDimensionInput"][];
             /**
@@ -8011,7 +8015,7 @@ export interface components {
          *     order — each either its canonically-ordered 2D edges or a typed per-view
          *     projection error. ``part_error`` is set ONLY when the part tree produced no
          *     body: nothing to project, so ``views`` is empty and the failing feature's error
-         *     rides here (the analogue of the assembly per-instance ``no_body``). A feature/HLR
+         *     rides here (the analog of the assembly per-instance ``no_body``). A feature/HLR
          *     failure is a 200 with a typed error, never a 500 — the py-kit error envelope
          *     stays reserved for transport/validation failures of this call itself.
          */
@@ -8374,7 +8378,7 @@ export interface components {
          *     a mesh format gets to the STEP product structure), while STL and GLB flatten
          *     to a single faceted compound. Byte-deterministic for identical requests
          *     (RESEARCH §9): the STEP creation timestamp is pinned kernel-side, the
-         *     assembly's per-occurrence ids are canonicalised, and 3MF's per-object UUIDs
+         *     assembly's per-occurrence ids are canonicalized, and 3MF's per-object UUIDs
          *     are pinned, so the same graph in yields identical bytes out, in-process and
          *     across an interpreter restart.
          */
@@ -8392,7 +8396,7 @@ export interface components {
             assembly_id: string;
             /**
              * Format
-             * @description Export file format: STEP (exact B-rep, mm) or one of the faceted meshes - STL (mm, no units in the file), 3MF (mm, units DECLARED in the file, one object per body) or GLB (binary glTF, metres and Y-up per the glTF spec - the same payload the viewport is served)
+             * @description Export file format: STEP (exact B-rep, mm) or one of the faceted meshes - STL (mm, no units in the file), 3MF (mm, units DECLARED in the file, one object per body) or GLB (binary glTF, meters and Y-up per the glTF spec - the same payload the viewport is served)
              * @enum {string}
              */
             format: "step" | "stl" | "3mf" | "glb";
@@ -8424,7 +8428,7 @@ export interface components {
             name?: string | null;
             /**
              * Part Appearances
-             * @description The colours of the parts (APPEARANCE-ASSEMBLY-MIXED), one entry per part_key, at any depth. Parts left out carry no colour. The gateway fills it in from the stored parts when it is omitted.
+             * @description The colors of the parts (APPEARANCE-ASSEMBLY-MIXED), one entry per part_key, at any depth. Parts left out carry no color. The gateway fills it in from the stored parts when it is omitted.
              */
             part_appearances?: components["schemas"]["PartAppearances"][];
             /**
@@ -8458,7 +8462,7 @@ export interface components {
             angular_deflection: number;
             /**
              * Format
-             * @description Export file format: STEP (exact B-rep, mm) or one of the faceted meshes - STL (mm, no units in the file), 3MF (mm, units DECLARED in the file, one object per body) or GLB (binary glTF, metres and Y-up per the glTF spec - the same payload the viewport is served)
+             * @description Export file format: STEP (exact B-rep, mm) or one of the faceted meshes - STL (mm, no units in the file), 3MF (mm, units DECLARED in the file, one object per body) or GLB (binary glTF, meters and Y-up per the glTF spec - the same payload the viewport is served)
              * @enum {string}
              */
             format: "step" | "stl" | "3mf" | "glb";
@@ -8555,7 +8559,7 @@ export interface components {
             extent?: "one_side" | "symmetric" | "through_all" | "through_all_both" | "to_next" | "to_face";
             /**
              * Merge
-             * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behaviour / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
+             * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behavior / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
              * @default true
              */
             merge: boolean;
@@ -8573,7 +8577,7 @@ export interface components {
             to_face?: (components["schemas"]["DatumPlaneRef"] | components["schemas"]["FeatureRef"] | components["schemas"]["SubshapeRef"]) | null;
             /**
              * Twist Angle Deg
-             * @description DEPRECATED, read-only legacy: kept so stored extrudes load and rebuild unchanged; creating or changing it is refused with `extrude_twist_deprecated` (use a Sweep's `twist_angle_deg`). Twist over the whole extrusion distance (degrees). The profile rotates uniformly about the twist axis as it travels, a true helical sweep. Positive is RIGHT-HANDED about the extrusion direction (a right-hand helix whichever way `direction` points); negative is left-handed. None (the default), 0, or any |twist| below 1e-9 deg is NO twist: it is normalised to absent, and the extrude is a plain prism, byte-identical to one with no twist. A twist too tight for the profile, or with too many turns for it to build in reasonable time, is a `twist_failed` rebuild error.
+             * @description DEPRECATED, read-only legacy: kept so stored extrudes load and rebuild unchanged; creating or changing it is refused with `extrude_twist_deprecated` (use a Sweep's `twist_angle_deg`). Twist over the whole extrusion distance (degrees). The profile rotates uniformly about the twist axis as it travels, a true helical sweep. Positive is RIGHT-HANDED about the extrusion direction (a right-hand helix whichever way `direction` points); negative is left-handed. None (the default), 0, or any |twist| below 1e-9 deg is NO twist: it is normalized to absent, and the extrude is a plain prism, byte-identical to one with no twist. A twist too tight for the profile, or with too many turns for it to build in reasonable time, is a `twist_failed` rebuild error.
              */
             twist_angle_deg?: number | null;
             /** @description DEPRECATED with `twist_angle_deg` (read-only legacy). Where the twist axis pierces the sketch plane, in the profile sketch's own (x, y) mm; the axis runs parallel to the extrusion direction. None is the sketch origin; dropped when there is no twist. */
@@ -8592,7 +8596,7 @@ export interface components {
             base_feature_id: string;
             /**
              * Color
-             * @description The face's sRGB colour, '#rrggbb'
+             * @description The face's sRGB color, '#rrggbb'
              */
             color: string;
             /**
@@ -10033,7 +10037,7 @@ export interface components {
          * @description Pattern-driven: one copy at every hole like ``seed_hole`` (Replicate).
          *
          *     The holes are every circular edge of the driving part with the seed hole's
-         *     radius whose centre lies on the seed hole's plane, with a parallel axis:
+         *     radius whose center lies on the seed hole's plane, with a parallel axis:
          *     the rims of one hole feature on one face. The seed is at one of them; a
          *     copy goes to each of the others, and to every such hole on each instance in
          *     ``also_on`` (further instances of the SAME part, such as the second rail).
@@ -10169,7 +10173,7 @@ export interface components {
          *     so it carries no whole-feature ``FeatureRef`` — its dependency on the prior
          *     body-affecting feature is tree order. The placement face IS a named reference,
          *     though: ``face`` is the SAME stage-1 planar-face :class:`SubshapeRef` the
-         *     ``on_face`` datum / shell openings resolve, so it materialises into
+         *     ``on_face`` datum / shell openings resolve, so it materializes into
          *     ``feature_dependencies`` (deleting that body feature is a 409-with-dependents;
          *     a reorder re-checks strict-backward).
          *
@@ -10235,7 +10239,7 @@ export interface components {
             thread?: components["schemas"]["IsoMetricThread"] | null;
             /**
              * Type
-             * @description Hole type: a plain bore (`simple`, the default when omitted — slice-1 behaviour) or a bore plus a coaxial counterbore / countersink recess at the face (:data:`HoleType`)
+             * @description Hole type: a plain bore (`simple`, the default when omitted — slice-1 behavior) or a bore plus a coaxial counterbore / countersink recess at the face (:data:`HoleType`)
              */
             type?: components["schemas"]["HoleSimple"] | components["schemas"]["HoleCounterbore"] | components["schemas"]["HoleCountersink"];
         };
@@ -11215,7 +11219,7 @@ export interface components {
             spacing_expr?: string | null;
             /**
              * Spacing Mm
-             * @description Distance between neighbouring copies (mm)
+             * @description Distance between neighboring copies (mm)
              */
             spacing_mm: number;
             /**
@@ -11232,7 +11236,7 @@ export interface components {
         LinearDimensionParams: {
             /**
              * Measurement
-             * @description What is measured (an edge's length, two endpoints, the perpendicular distance between two parallel edges, or a hole centre's)
+             * @description What is measured (an edge's length, two endpoints, the perpendicular distance between two parallel edges, or a hole center's)
              */
             measurement: components["schemas"]["EdgeLengthMeasurement"] | components["schemas"]["PointToPointMeasurement"] | components["schemas"]["EdgeToEdgeMeasurement"] | components["schemas"]["EdgeToCentreMeasurement"] | components["schemas"]["CentreToCentreMeasurement"];
             /** @description Authored 2D placement */
@@ -11283,7 +11287,7 @@ export interface components {
             direction: components["schemas"]["Vec3"];
             /**
              * Distance Type
-             * @description How `spacing_mm` is read: `spacing` (the default) is the step between neighbouring instances; `extent` is the distance from the seed to the last instance on one side, so the step is `spacing_mm / (count - 1)`.
+             * @description How `spacing_mm` is read: `spacing` (the default) is the step between neighboring instances; `extent` is the distance from the seed to the last instance on one side, so the step is `spacing_mm / (count - 1)`.
              * @enum {string}
              */
             distance_type?: "spacing" | "extent";
@@ -11325,7 +11329,7 @@ export interface components {
             direction_2?: components["schemas"]["LinearPatternDirection"] | null;
             /**
              * Distance Type
-             * @description How `spacing_mm` is read: `spacing` (the default) is the step between neighbouring instances; `extent` is the distance from the seed to the last instance on one side, so the step is `spacing_mm / (count - 1)`.
+             * @description How `spacing_mm` is read: `spacing` (the default) is the step between neighboring instances; `extent` is the distance from the seed to the last instance on one side, so the step is `spacing_mm / (count - 1)`.
              * @enum {string}
              */
             distance_type?: "spacing" | "extent";
@@ -11346,7 +11350,7 @@ export interface components {
             skip?: components["schemas"]["PatternInstance"][];
             /**
              * Spacing Mm
-             * @description Centre-to-centre step between consecutive instances along `direction` (mm); must be > 0 (a `pattern_bad_spacing` rebuild error otherwise). Validated at rebuild, not at parse (see module note).
+             * @description Center-to-center step between consecutive instances along `direction` (mm); must be > 0 (a `pattern_bad_spacing` rebuild error otherwise). Validated at rebuild, not at parse (see module note).
              */
             spacing_mm: number;
             /**
@@ -11544,7 +11548,7 @@ export interface components {
             cut_bodies?: "all" | components["schemas"]["FeatureRef"][] | null;
             /**
              * Merge
-             * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behaviour / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
+             * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behavior / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
              * @default true
              */
             merge: boolean;
@@ -11646,7 +11650,7 @@ export interface components {
          * @description An axis of an instance's part body: a circular edge's or a cylinder's.
          *
          *     ``signature`` is either a circular edge (``curve == "circle"``, a hole or
-         *     shaft rim), whose centre and plane give the axis, or a cylindrical face (a
+         *     shaft rim), whose center and plane give the axis, or a cylindrical face (a
          *     bore or a shaft; ASM-CYL-FACE-ORIGIN), whose own axis it is. The two shapes
          *     share no required field, so rows stored with an edge load unchanged.
          */
@@ -11832,7 +11836,7 @@ export interface components {
             key: "steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener";
             /**
              * Name
-             * @description Display name, e.g. 'Aluminium 6061'
+             * @description Display name, e.g. 'Aluminum 6061'
              */
             name: string;
             /**
@@ -11845,7 +11849,7 @@ export interface components {
          * MaterialAssignment
          * @description What a document is made of: one default + per-body overrides (design §2).
          *
-         *     A multi-body part legitimately mixes materials (a steel pin in an aluminium
+         *     A multi-body part legitimately mixes materials (a steel pin in an aluminum
          *     housing), so a single document-level material would be wrong for exactly the
          *     parts mass matters most on. The resolution rule is one line — an override
          *     wins over the default (:func:`resolve_body_material`) — and lives here so
@@ -12009,7 +12013,7 @@ export interface components {
             distance: number;
             /**
              * Kind
-             * @description Which pair of target flavours was measured
+             * @description Which pair of target flavors was measured
              * @enum {string}
              */
             kind: "point_point" | "point_edge" | "edge_edge";
@@ -12031,7 +12035,7 @@ export interface components {
          *     a single dimension.
          */
         MeasuredDimension: {
-            /** @description Where the dimension's reference(s) landed on the CURRENT body (topological-naming §11) — the re-anchored signatures + whether the match was `exact` or `durable`. Null when the dimension could not be resolved at all (`error` set) or for a caller-synthesised value. Additive: a consumer that ignores it reads the same value it always did. */
+            /** @description Where the dimension's reference(s) landed on the CURRENT body (topological-naming §11) — the re-anchored signatures + whether the match was `exact` or `durable`. Null when the dimension could not be resolved at all (`error` set) or for a caller-synthesized value. Additive: a consumer that ignores it reads the same value it always did. */
             anchor?: components["schemas"]["DimensionAnchor"] | null;
             /** @description Typed resolution failure (`subshape_unresolved` / `subshape_ambiguous` / `dimension_wrong_type` / `dimension_not_parallel`), or null on success */
             error?: components["schemas"]["FeatureError"] | null;
@@ -12127,7 +12131,7 @@ export interface components {
             profile?: string | null;
             /**
              * Rebar
-             * @description The bars a pour carries, listed, not drawn (SLAB): each by its centreline length, bought in 20 ft sticks lapped 24 in. Absent on every other member.
+             * @description The bars a pour carries, listed, not drawn (SLAB): each by its centerline length, bought in 20 ft sticks lapped 24 in. Absent on every other member.
              */
             rebar?: components["schemas"]["RebarRun"][] | null;
             /** @description Set on a roof deck panel (ROOFING): the cut list buys the shingles and underlayment over its measured net area with the roof's waste allowance, and lists the drip edge, starter and ridge cap of the edges it carries. Absent otherwise. */
@@ -12161,12 +12165,12 @@ export interface components {
          * MidpointConstraint
          * @description A point sits at the MIDDLE of a line.
          *
-         *     The constraint that places a hole on the centre of an edge, and one of the
+         *     The constraint that places a hole on the center of an edge, and one of the
          *     four an incumbent sketcher has that this one did not
          *     (docs/AUDIT-PRODUCT.md T-5). ``point`` names a single point — a point
          *     entity's ``position``, a line's endpoint, a circle's or arc's ``center``, a
          *     spline fit point — exactly as :class:`CoincidentConstraint`'s ``a``/``b`` do;
-         *     ``line`` is the whole line entity it is centred on.
+         *     ``line`` is the whole line entity it is centered on.
          *
          *     It is NOT the same as coincident-to-a-midpoint-vertex: a line has no
          *     midpoint vertex to reference, and the whole value of the constraint is that
@@ -12347,13 +12351,13 @@ export interface components {
          *     The v2 reading (design §2b/§4): each selected feature's RECORDED RIGID TOOL
          *     SOLID(S) are reflected about the plane and that feature's OWN operation
          *     (``fuse``/``cut``) is re-applied to the active body, in TREE order — never array
-         *     order (§8.1: array order is UI-incidental, so honouring it would make identical
+         *     order (§8.1: array order is UI-incidental, so honoring it would make identical
          *     models tessellate to different bytes). Parameters are never re-derived: a
          *     reflected circular pattern is correct precisely because its PLACEMENTS are
          *     reflected, where re-deriving the axis would wind the ring backwards (§4.5).
          *
          *     ``features`` names :class:`FeatureRef`s rather than bare UUIDs so each selection
-         *     materialises into ``feature_dependencies`` for free (feature-tree §2.3): deleting
+         *     materializes into ``feature_dependencies`` for free (feature-tree §2.3): deleting
          *     a mirrored feature is a 409-with-dependents, a reorder re-checks the
          *     strict-backward rule, and a forward/self reference is a write-time 422. A
          *     non-body-affecting or non-reflectable kind (``sketch``/``datum``, and every
@@ -12691,7 +12695,7 @@ export interface components {
             counted: boolean;
             /**
              * Key
-             * @description Price-book key ('window_3040'); null for a custom size, which no catalogue prices.
+             * @description Price-book key ('window_3040'); null for a custom size, which no catalog prices.
              */
             key?: string | null;
             /**
@@ -12702,7 +12706,7 @@ export interface components {
         };
         /**
          * OpeningUnitSize
-         * @description One catalogue size: its code, the unit (or slab) it names, and the
+         * @description One catalog size: its code, the unit (or slab) it names, and the
          *     rough opening it is framed in.
          */
         OpeningUnitSize: {
@@ -12954,7 +12958,7 @@ export interface components {
         };
         /**
          * PartAppearances
-         * @description One part's colours in an assembly export, for every occurrence of it.
+         * @description One part's colors in an assembly export, for every occurrence of it.
          */
         PartAppearances: {
             /** Appearances */
@@ -12963,7 +12967,7 @@ export interface components {
             face_appearances?: components["schemas"]["FaceAppearance"][];
             /**
              * Part Key
-             * @description The ``part_key`` of the occurrences it colours
+             * @description The ``part_key`` of the occurrences it colors
              */
             part_key: string;
         };
@@ -13110,7 +13114,7 @@ export interface components {
         PartResponse: {
             /**
              * Appearances
-             * @description The bodies' appearances (APPEARANCE), one per body, keyed by the id of the feature or plugin member that created it. Empty when every body is drawn in the default grey. An entry naming a body the tree no longer makes is inert.
+             * @description The bodies' appearances (APPEARANCE), one per body, keyed by the id of the feature or plugin member that created it. Empty when every body is drawn in the default gray. An entry naming a body the tree no longer makes is inert.
              */
             appearances?: components["schemas"]["BodyAppearance"][];
             /**
@@ -13136,7 +13140,7 @@ export interface components {
             eval_state: "never" | "ok" | "failed" | "stale";
             /**
              * Face Appearances
-             * @description The coloured faces (APPEARANCE-PER-FACE), each overriding its body's appearance. Empty when no face has its own. An entry whose face is gone colours nothing and stays stored.
+             * @description The colored faces (APPEARANCE-PER-FACE), each overriding its body's appearance. Empty when no face has its own. An entry whose face is gone colors nothing and stays stored.
              */
             face_appearances?: components["schemas"]["FaceAppearance"][];
             /**
@@ -13206,7 +13210,7 @@ export interface components {
         PartUpdate: {
             /**
              * Appearances
-             * @description Replace the part's WHOLE set of body appearances (APPEARANCE): one finish and colour per body, keyed by the id of the feature or plugin member that created it. Omitted/null leaves them untouched; an empty list clears them back to the default grey. Display metadata only: the recorded evaluate stays current.
+             * @description Replace the part's WHOLE set of body appearances (APPEARANCE): one finish and color per body, keyed by the id of the feature or plugin member that created it. Omitted/null leaves them untouched; an empty list clears them back to the default gray. Display metadata only: the recorded evaluate stays current.
              */
             appearances?: components["schemas"]["BodyAppearance"][] | null;
             /**
@@ -13221,7 +13225,7 @@ export interface components {
             expected_tree_version: number;
             /**
              * Face Appearances
-             * @description Replace the part's WHOLE set of face appearances (APPEARANCE-PER-FACE): one finish and colour per face, which overrides its body's. Omitted/null leaves them untouched; an empty list clears them. Display metadata only, like `appearances`.
+             * @description Replace the part's WHOLE set of face appearances (APPEARANCE-PER-FACE): one finish and color per face, which overrides its body's. Omitted/null leaves them untouched; an empty list clears them. Display metadata only, like `appearances`.
              */
             face_appearances?: components["schemas"]["FaceAppearance"][] | null;
             /**
@@ -13320,7 +13324,7 @@ export interface components {
          *     ``sketch`` may also name a 3D sketch (:mod:`loft_wire.sketch_3d`), whose
          *     lines are already in model space; ``entity`` is then a line id.
          *
-         *     ``sketch`` materialises into ``feature_dependencies`` like an extrude's
+         *     ``sketch`` materializes into ``feature_dependencies`` like an extrude's
          *     profile; ``entity`` is the sketch-local id of a line, arc, circle or spline
          *     (a construction curve counts: it is what a skeleton is drawn in). The curve
          *     is read from the SOLVED sketch on every rebuild, so re-dimensioning the
@@ -13470,13 +13474,13 @@ export interface components {
          *     The v2 reading (design §2/§3): each selected feature's RECORDED RIGID TOOL
          *     SOLID(S) are PLACED at the pattern's ``k = 1 .. count-1`` placements and that
          *     feature's OWN operation (``fuse``/``cut``) is re-applied to the active body, in
-         *     TREE order — never array order (§6: array order is UI-incidental, so honouring
+         *     TREE order — never array order (§6: array order is UI-incidental, so honoring
          *     it would make identical models tessellate to different bytes). The placements
          *     come from the SAME kernel helpers the ``body`` path calls, so what a selection
          *     repeats can never drift from what a pattern applies.
          *
          *     ``features`` names :class:`FeatureRef`s rather than bare UUIDs so each selection
-         *     materialises into ``feature_dependencies`` for free (feature-tree §2.3): deleting
+         *     materializes into ``feature_dependencies`` for free (feature-tree §2.3): deleting
          *     a patterned feature is a 409-with-dependents, a reorder re-checks the
          *     strict-backward rule, and a forward/self reference is a write-time 422. A
          *     non-body-affecting or non-repeatable kind (``sketch``/``datum``, and every
@@ -13544,7 +13548,7 @@ export interface components {
          *
          *     ``scope`` (v2, docs/design/pattern-scope.md) states WHAT is repeated — the whole
          *     ``body`` (the reading above, kept verbatim) or an explicit selection of
-         *     ``features``, which DOES materialise ``feature_dependencies``. It defaults to
+         *     ``features``, which DOES materialize ``feature_dependencies``. It defaults to
          *     ``body`` and a persisted params blob with no ``scope`` key reads as ``body``
          *     (:meth:`_legacy_body_scope`), so every pattern authored before v2 evaluates on
          *     unchanged code.
@@ -13634,7 +13638,7 @@ export interface components {
          *     body — nearest-within-tolerance, exactly one or an honest error. At least
          *     one ref (an empty pick is a request-validation 422, never a silent no-op).
          *
-         *     ``tangent_chain`` extends every resolved pick along its tangent neighbours
+         *     ``tangent_chain`` extends every resolved pick along its tangent neighbors
          *     (edges that continue it with no kink at a shared vertex) on EVERY rebuild,
          *     so the chain is a rule: if an edit adds a tangent arc to the loop, the
          *     fillet follows it. OCCT's blend propagates along a tangent chain whatever
@@ -13656,7 +13660,7 @@ export interface components {
             refs: components["schemas"]["EdgeSubshapeRef"][];
             /**
              * Tangent Chain
-             * @description Extend each picked edge along its tangent neighbours on every rebuild (SolidWorks' Tangent propagation, Fusion's Tangent chain). Absent reads false: the picked edges alone, as before.
+             * @description Extend each picked edge along its tangent neighbors on every rebuild (SolidWorks' Tangent propagation, Fusion's Tangent chain). Absent reads false: the picked edges alone, as before.
              */
             tangent_chain?: boolean;
         };
@@ -14198,7 +14202,7 @@ export interface components {
          *
          *     Best-effort by construction: a target that is not in the current evaluation
          *     prefix (rolled back past, or already deleted) is a 200 with
-         *     ``accepted: false``, never an error — a prefetch that cannot be honoured just
+         *     ``accepted: false``, never an error — a prefetch that cannot be honored just
          *     means the next rebuild is as slow as it always was.
          */
         PrefetchRequest: {
@@ -14426,9 +14430,9 @@ export interface components {
          * ProjectedPoint
          * @description A 2D point of a projected view edge, in view-plane mm at the view's scale.
          *
-         *     View-local millimetres (model-mm x the view scale, design §9 q4) — NOT yet
+         *     View-local millimeters (model-mm x the view scale, design §9 q4) — NOT yet
          *     placed at a sheet position (sheet layout is a later slice). A projected edge's
-         *     endpoints, midpoint, centre, and polyline sample points are all this type.
+         *     endpoints, midpoint, center, and polyline sample points are all this type.
          */
         ProjectedPoint: {
             /**
@@ -14454,10 +14458,10 @@ export interface components {
          *     populated for ``circle``/``arc`` (a real projected circle a Ø/radius dimension
          *     reads off, §1.1); ``points`` holds the sampled vertices of a ``polyline``
          *     (empty for the analytic kinds). Edges arrive in the canonical total order
-         *     (§1.4) — a consumer serialising them verbatim gets byte-deterministic output.
+         *     (§1.4) — a consumer serializing them verbatim gets byte-deterministic output.
          */
         ProjectedViewEdge: {
-            /** @description Circle/arc centre (null for line/polyline) */
+            /** @description Circle/arc center (null for line/polyline) */
             center?: components["schemas"]["ProjectedPoint"] | null;
             /**
              * Dimensionable
@@ -14509,7 +14513,7 @@ export interface components {
             start: components["schemas"]["ProjectedPoint"];
             /**
              * Start Is End A
-             * @description For a STRAIGHT dimensionable edge (design §3.3): True iff this edge's canonical `start` projected point corresponds to `source_edge`'s canonical `end_a` (False → `end_b`). The model→projected endpoint correspondence the lexicographic canonicalisation of `start`/`end` would otherwise drop — it lets a point-to-point linear dimension name the correct model endpoint (`DimensionEndpointRef.endpoint`) from a picked projected end WITHOUT re-deriving the view frame + projection. Null for a non-straight edge (circle/arc/polyline) or any edge with no single clean model source (silhouette/free-form/ambiguous, §1.5) — same optional-provenance style as `source_edge`.
+             * @description For a STRAIGHT dimensionable edge (design §3.3): True iff this edge's canonical `start` projected point corresponds to `source_edge`'s canonical `end_a` (False → `end_b`). The model→projected endpoint correspondence the lexicographic canonicalization of `start`/`end` would otherwise drop — it lets a point-to-point linear dimension name the correct model endpoint (`DimensionEndpointRef.endpoint`) from a picked projected end WITHOUT re-deriving the view frame + projection. Null for a non-straight edge (circle/arc/polyline) or any edge with no single clean model source (silhouette/free-form/ambiguous, §1.5) — same optional-provenance style as `source_edge`.
              */
             start_is_end_a?: boolean | null;
             /**
@@ -14526,11 +14530,11 @@ export interface components {
          * Quat
          * @description Unit quaternion — the solver's internal orientation representation (§2.3).
          *
-         *     Gimbal-free, minimal, and renormalises cleanly under iteration (design
+         *     Gimbal-free, minimal, and renormalizes cleanly under iteration (design
          *     §2.3), so no lossy Euler/matrix conversion crosses the boundary. All four
          *     components are required — a partial quaternion is a request-validation 422,
          *     never a silently-defaulted rotation. Identity is ``(0, 0, 0, 1)``; the
-         *     solver renormalises to the unit sphere, so an authored value need not be
+         *     solver renormalizes to the unit sphere, so an authored value need not be
          *     exactly unit-length.
          */
         Quat: {
@@ -14629,7 +14633,7 @@ export interface components {
         };
         /**
          * RebarRun
-         * @description One bar a pour carries, listed not drawn: its centreline length.
+         * @description One bar a pour carries, listed not drawn: its centerline length.
          */
         RebarRun: {
             /**
@@ -14645,7 +14649,7 @@ export interface components {
             item: "rebar_4";
             /**
              * Length Mm
-             * @description Centreline length (mm).
+             * @description Centerline length (mm).
              */
             length_mm: number;
         };
@@ -14696,14 +14700,14 @@ export interface components {
             with_bodies: boolean;
             /**
              * With Faces
-             * @description Also return the reference to store for each face (the Appearance panel asks for it, to colour a picked face)
+             * @description Also return the reference to store for each face (the Appearance panel asks for it, to color a picked face)
              * @default false
              */
             with_faces: boolean;
         };
         /**
          * ResolvedAppearances
-         * @description The colour of every face of a part, for one mesh of it.
+         * @description The color of every face of a part, for one mesh of it.
          */
         ResolvedAppearances: {
             /**
@@ -14723,12 +14727,12 @@ export interface components {
             face_bodies?: (number | null)[];
             /**
              * Face Colors
-             * @description Per face, its colour as an index into ``palette`` (null: the default grey). Empty when nothing is coloured
+             * @description Per face, its color as an index into ``palette`` (null: the default gray). Empty when nothing is colored
              */
             face_colors: (number | null)[];
             /**
              * Faces
-             * @description Per face, the reference to store for it, or null when nothing tells it apart from another face, so it cannot hold a colour of its own (only when ``with_faces`` was sent)
+             * @description Per face, the reference to store for it, or null when nothing tells it apart from another face, so it cannot hold a color of its own (only when ``with_faces`` was sent)
              */
             faces?: (components["schemas"]["AppearanceFace"] | null)[];
             /**
@@ -14738,7 +14742,7 @@ export interface components {
             mesh_glb_id: string | null;
             /**
              * Palette
-             * @description The colours in use
+             * @description The colors in use
              */
             palette: string[];
         };
@@ -14761,7 +14765,7 @@ export interface components {
         };
         /**
          * ResolvedFaceAppearance
-         * @description What one stored face appearance colours now.
+         * @description What one stored face appearance colors now.
          */
         ResolvedFaceAppearance: {
             /**
@@ -14882,7 +14886,7 @@ export interface components {
             direction: "normal" | "reverse";
             /**
              * Merge
-             * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behaviour / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
+             * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behavior / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
              * @default true
              */
             merge: boolean;
@@ -15136,7 +15140,7 @@ export interface components {
          *     ``through`` is the circular rim of a hole the line was snapped through. It is
          *     re-resolved on every rebuild, so the section follows the hole when a model
          *     edit moves it (the line keeps its direction and passes through the hole's
-         *     current centre). Null for a line placed freely.
+         *     current center). Null for a line placed freely.
          */
         SectionCutLine: {
             /** @description First end of the cutting line */
@@ -15149,7 +15153,7 @@ export interface components {
              * @enum {string}
              */
             parent: "front" | "top" | "right";
-            /** @description A hole rim the line passes through the centre of; the line follows that hole after a model edit. Null for a free line. */
+            /** @description A hole rim the line passes through the center of; the line follows that hole after a model edit. Null for a free line. */
             through?: components["schemas"]["EdgeSignature"] | null;
         };
         /**
@@ -15186,7 +15190,7 @@ export interface components {
         };
         /**
          * SectionLinePoint
-         * @description A point in a parent view's plane, in MODEL millimetres (scale 1:1).
+         * @description A point in a parent view's plane, in MODEL millimeters (scale 1:1).
          *
          *     The parent view's own frame (x right, y up, the frame its projected edges use
          *     divided by the view scale), so a cutting line stays put when the sheet's
@@ -15400,9 +15404,9 @@ export interface components {
          */
         ShapeProperties: {
             bounding_box: components["schemas"]["BoundingBox"];
-            /** @description Genuinely mass-weighted centre of mass (mm), or null when any contributing body has no material. For a single-material shape it equals `centroid`; for mixed materials it does not. */
+            /** @description Genuinely mass-weighted center of mass (mm), or null when any contributing body has no material. For a single-material shape it equals `centroid`; for mixed materials it does not. */
             center_of_mass?: components["schemas"]["Vec3"] | null;
-            /** @description Centroid of VOLUME (mm) — the geometric centre. Equal to the centre of mass only when the whole shape is one material; for a multi-material roll-up read `center_of_mass` instead. */
+            /** @description Centroid of VOLUME (mm) — the geometric center. Equal to the center of mass only when the whole shape is one material; for a multi-material roll-up read `center_of_mass` instead. */
             centroid: components["schemas"]["Vec3"];
             /**
              * Mass G
@@ -15441,7 +15445,7 @@ export interface components {
         SheetCreate: {
             /**
              * Dimension Unit
-             * @description The unit dimensions print in; null = millimetres
+             * @description The unit dimensions print in; null = millimeters
              */
             dimension_unit?: ("mm" | "in") | null;
             /**
@@ -15637,7 +15641,7 @@ export interface components {
             k_factor: number;
             /**
              * Merge
-             * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behaviour / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
+             * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behavior / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
              * @default true
              */
             merge: boolean;
@@ -15777,7 +15781,7 @@ export interface components {
          *     ``edge`` is an :class:`EdgeSubshapeRef` naming the base-flange edge to fold off
          *     — the SAME stage-1 :class:`EdgeSignature` machinery a fillet/chamfer pick uses
          *     (topological-naming §10), resolved against the current sheet body; its
-         *     ``feature_id`` materialises the dependency on the base-flange feature exactly
+         *     ``feature_id`` materializes the dependency on the base-flange feature exactly
          *     like a picked fillet edge. The flange extends outward from that edge in the
          *     plane of its adjacent flat (plate) face and folds by ``bend_angle_deg`` about a
          *     bend of ``bend_radius_mm`` (inner radius), producing ONE fused sheet body (the
@@ -15875,7 +15879,7 @@ export interface components {
          *
          *     ``edge`` is an :class:`EdgeSubshapeRef` naming the base-flange edge to hem — the
          *     SAME stage-1 :class:`EdgeSignature` machinery a fillet/chamfer or edge-flange
-         *     pick uses (topological-naming §10); its ``feature_id`` materialises the
+         *     pick uses (topological-naming §10); its ``feature_id`` materializes the
          *     dependency on the base-flange feature. ``length_mm`` is the developed flat
          *     length of the folded-back return (to the bend tangent line, §9 golden #1's
          *     convention).
@@ -15906,7 +15910,7 @@ export interface components {
         SheetMetalHemParamsV1: {
             /**
              * Bend Radius Mm
-             * @description INNER bend radius (mm) of the hem fold; the layers' air gap is exactly 2 x this. Omitted (None) is derived from `hem_type` and the part's gauge — 0.05 x gauge closed, 0.5 x gauge open. It is NOT inherited from the part's base-flange `bend_radius_mm` (that describes a free-standing die bend, and inheriting it put a 6 mm gap inside a 'closed' hem on 2 mm sheet — HEM-1). A value overrides the derived radius, but one that describes the OTHER hem type is REFUSED (`hem_type_radius_conflict`) rather than silently building a mislabelled hem: at most 0.125 x gauge for 'closed', at least 0.125 x gauge for 'open'. A zero radius (zero-gap degenerate fold) is rejected by the `gt=0` bound.
+             * @description INNER bend radius (mm) of the hem fold; the layers' air gap is exactly 2 x this. Omitted (None) is derived from `hem_type` and the part's gauge — 0.05 x gauge closed, 0.5 x gauge open. It is NOT inherited from the part's base-flange `bend_radius_mm` (that describes a free-standing die bend, and inheriting it put a 6 mm gap inside a 'closed' hem on 2 mm sheet — HEM-1). A value overrides the derived radius, but one that describes the OTHER hem type is REFUSED (`hem_type_radius_conflict`) rather than silently building a mislabeled hem: at most 0.125 x gauge for 'closed', at least 0.125 x gauge for 'open'. A zero radius (zero-gap degenerate fold) is rejected by the `gt=0` bound.
              */
             bend_radius_mm?: number | null;
             /** @description The base-flange STRAIGHT edge to hem (a stage-1 EdgeSignature reference resolved against the current sheet body). The return folds ~180 deg back over this edge's adjacent flat face. */
@@ -15942,7 +15946,7 @@ export interface components {
          * SheetPoint
          * @description A 2D point in SHEET space (mm), origin at the title-block corner (§9 q4).
          *
-         *     Sheet space is millimetres at 1:1; a view's scale maps model-mm → sheet-mm
+         *     Sheet space is millimeters at 1:1; a view's scale maps model-mm → sheet-mm
          *     (design §9 open-q 4). Used for view placement, dimension text, and note
          *     positions. Full precision; a non-finite coordinate is a request-validation
          *     422 (``allow_inf_nan=False``), never a silently-defaulted position.
@@ -15971,7 +15975,7 @@ export interface components {
             created_at: string;
             /**
              * Dimension Unit
-             * @description The unit dimensions print in; null = millimetres
+             * @description The unit dimensions print in; null = millimeters
              */
             dimension_unit?: ("mm" | "in") | null;
             /**
@@ -16204,7 +16208,7 @@ export interface components {
             material: "fibre_cement" | "pvc" | "western_red_cedar";
             /**
              * Name
-             * @description As listed, e.g. 'Fibre-cement lap 8-1/4'.
+             * @description As listed, e.g. 'Fiber-cement lap 8-1/4'.
              */
             name: string;
             /**
@@ -16765,7 +16769,7 @@ export interface components {
          *     straight line (chamfer) — is **appended at the end** with a fresh
          *     deterministic id ``f"{a}.{n}"`` (lowest ``n`` >= 2 not already in use, seeded
          *     from the whole input set) inheriting the first curve's construction flag. A
-         *     fillet arc is emitted CCW-from-start (the minor corner arc), honouring the
+         *     fillet arc is emitted CCW-from-start (the minor corner arc), honoring the
          *     :class:`SketchArc` invariant. Deterministic: identical input yields identical
          *     output entities, coordinates included (RESEARCH §9).
          */
@@ -16821,7 +16825,7 @@ export interface components {
          *       from that end to the nearest neighboring entity it meets in that
          *       direction (else 422 ``sketch_extend_no_target``).
          *
-         *     Units are millimetres (:mod:`loft_wire.sketch` convention).
+         *     Units are millimeters (:mod:`loft_wire.sketch` convention).
          */
         SketchEditRequest: {
             /**
@@ -16998,7 +17002,7 @@ export interface components {
          *
          *     Mirror **adds** geometry: the sources are untouched and the response carries
          *     only the NEW reflected copies (see :class:`SketchMirrorResult`). Every entity
-         *     kind is reflectable (point, line, circle, arc). Units are millimetres
+         *     kind is reflectable (point, line, circle, arc). Units are millimeters
          *     (:mod:`loft_wire.sketch` convention).
          */
         SketchMirrorRequest: {
@@ -17050,7 +17054,7 @@ export interface components {
          *     entity gets a fresh id that cannot collide with an existing one (and to
          *     mirror the trim/extend contract). ``target`` names the entity to offset; it
          *     MUST be present in ``entities`` (else a 422 ``sketch_target_not_found``).
-         *     ``distance`` is the **signed** offset distance in millimetres (see the
+         *     ``distance`` is the **signed** offset distance in millimeters (see the
          *     module comment above for the left-hand-normal sign convention); it must be
          *     a nonzero, finite value (else 422 ``sketch_offset_zero_distance``).
          */
@@ -17261,7 +17265,7 @@ export interface components {
          *     (``SketchDefinitionError``), like any unknown-point reference.
          *
          *     **Spline tangency stays DEFERRED (honest limit):** a common tangent between a
-         *     spline and its neighbouring edge (curvature-continuity at a fit point) needs a
+         *     spline and its neighboring edge (curvature-continuity at a fit point) needs a
          *     native spline primitive in the solver and is not offered here — only fit-point
          *     *position* constraints are. It remains behind the ``SketchSolver`` protocol
          *     for a future solver (or a planegcs spline extension).
@@ -17333,7 +17337,7 @@ export interface components {
          *     The angle counterpart of :class:`SolvedDimension`, kept as its own list on
          *     :class:`SolvedSketch` rather than widened into that one: ``value_mm`` is a
          *     required field of the linear readout that every existing consumer reads
-         *     unconditionally, and there is no honest millimetre value for an angle. A
+         *     unconditionally, and there is no honest millimeter value for an angle. A
          *     separate list is purely ADDITIVE (a caller that never looks at ``angles``
          *     behaves exactly as before) and leaves both numbers named after their real
          *     unit. Keyed by the same ``constraint_index`` space, so a UI that wants one
@@ -17603,7 +17607,7 @@ export interface components {
         SubshapeResolutionSummary: {
             /**
              * Adjacent
-             * @description Edge references re-found as the edge shared by their two stored neighbouring faces (§14).
+             * @description Edge references re-found as the edge shared by their two stored neighboring faces (§14).
              */
             adjacent: number;
             /**
@@ -17719,7 +17723,7 @@ export interface components {
             cut_bodies?: "all" | components["schemas"]["FeatureRef"][] | null;
             /**
              * Merge
-             * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behaviour / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
+             * @description Merge result (ADD only): True fuses the new solid into the active body (default, historical single-body behavior / starts the first body); False starts a NEW body (multi-body, design multi-body.md §MB-0). Ignored for a CUT. Additive — absent reads True, no param_version bump.
              * @default true
              */
             merge: boolean;
@@ -17734,7 +17738,7 @@ export interface components {
             profile: components["schemas"]["FeatureRef"];
             /**
              * Twist Angle Deg
-             * @description Twist along the path (degrees): the total turn of the profile about the path from one end of the sweep to the other, uniform along it, so every profile point traces a true helix. Positive is RIGHT-HANDED about the direction of travel (from the profile along the path, whichever way the path line was drawn); negative is left-handed. Limit +-3600 (ten turns). None (the default), 0, or any |twist| below 1e-9 deg is NO twist: normalised to absent, and the sweep is byte-identical to an untwisted one. Needs a straight path perpendicular to the profile's sketch plane that does not cross it, else the rebuild error `twist_path_unsupported`; a twist with too many turns for the profile to build in reasonable time is `twist_failed`.
+             * @description Twist along the path (degrees): the total turn of the profile about the path from one end of the sweep to the other, uniform along it, so every profile point traces a true helix. Positive is RIGHT-HANDED about the direction of travel (from the profile along the path, whichever way the path line was drawn); negative is left-handed. Limit +-3600 (ten turns). None (the default), 0, or any |twist| below 1e-9 deg is NO twist: normalized to absent, and the sweep is byte-identical to an untwisted one. Needs a straight path perpendicular to the profile's sketch plane that does not cross it, else the rebuild error `twist_path_unsupported`; a twist with too many turns for the profile to build in reasonable time is `twist_failed`.
              */
             twist_angle_deg?: number | null;
         };
@@ -17766,13 +17770,13 @@ export interface components {
          * SymmetricLinesConstraint
          * @description Two LINES are mirror images of each other about a third line.
          *
-         *     The selection an engineer makes first — two edges and a centreline — which
+         *     The selection an engineer makes first — two edges and a centerline — which
          *     :class:`SymmetricConstraint` refuses with "select two points and a line"
          *     (docs/AUDIT-PRODUCT.md T-5). SolidWorks and Onshape both accept it, and a
-         *     symmetric profile is the commonest thing anyone draws about a centreline.
+         *     symmetric profile is the commonest thing anyone draws about a centerline.
          *
          *     ``a`` and ``b`` are whole line entities by id; ``line`` is the axis, cleanest
-         *     as a construction centreline but any line works. Removes four degrees of
+         *     as a construction centerline but any line works. Removes four degrees of
          *     freedom: ``b`` is completely determined by ``a`` and the axis.
          *
          *     **Which end pairs with which is read off the geometry as DRAWN**, not from
@@ -18170,7 +18174,7 @@ export interface components {
             aligned?: boolean | null;
             /**
              * Auto Place
-             * @description Placement mode (drawing-export.md §4.2, mirrors :class:`SheetViewPlacement`): True (default) = the composer DERIVES the anchor (bounds-aware auto-layout), so `position` rides along for persistence but does not drive anchoring; False = the composer HONORS `position` verbatim (the drag-to-place seam). Additive — an omitted value keeps the auto-layout behaviour byte-identical.
+             * @description Placement mode (drawing-export.md §4.2, mirrors :class:`SheetViewPlacement`): True (default) = the composer DERIVES the anchor (bounds-aware auto-layout), so `position` rides along for persistence but does not drive anchoring; False = the composer HONORS `position` verbatim (the drag-to-place seam). Additive — an omitted value keeps the auto-layout behavior byte-identical.
              * @default true
              */
             auto_place: boolean;
@@ -18395,7 +18399,7 @@ export interface components {
         WarmTreeResult: {
             /**
              * Accepted
-             * @description Whether this call changed the worker's speculation: true = queued (or, for /warm/cancel, a running ticket was retired); false = nothing to do — the same ticket was already in flight, the tree had no prefix worth warming, or the cancelled ticket had already finished. Never an error either way: prefetch is best-effort by construction.
+             * @description Whether this call changed the worker's speculation: true = queued (or, for /warm/cancel, a running ticket was retired); false = nothing to do — the same ticket was already in flight, the tree had no prefix worth warming, or the canceled ticket had already finished. Never an error either way: prefetch is best-effort by construction.
              */
             accepted: boolean;
             /**
@@ -21960,7 +21964,7 @@ export interface operations {
     export_part_api_v1_parts__part_id__export_post: {
         parameters: {
             query: {
-                /** @description Export file format: STEP (exact B-rep, mm) or one of the faceted meshes - STL (mm, no units in the file), 3MF (mm, units DECLARED in the file, one object per body) or GLB (binary glTF, metres and Y-up per the glTF spec - the same payload the viewport is served) */
+                /** @description Export file format: STEP (exact B-rep, mm) or one of the faceted meshes - STL (mm, no units in the file), 3MF (mm, units DECLARED in the file, one object per body) or GLB (binary glTF, meters and Y-up per the glTF spec - the same payload the viewport is served) */
                 format: "step" | "stl" | "3mf" | "glb";
             };
             header?: never;
@@ -21971,7 +21975,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The exported CAD file of the part's current evaluated body, proxied byte-exact from the geometry service: STEP AP214 part 21 (`model/step`, exact B-rep, mm), binary STL (`model/stl`, faceted mesh, mm), 3MF (`model/3mf`, faceted mesh declaring millimetres, one object per body) or binary glTF (`model/gltf-binary`, faceted mesh in metres and Y-up per the glTF spec). `Content-Disposition` carries the suggested download filename. A tree that evaluates to no body is a 422 `tree_export_failed` envelope. */
+            /** @description The exported CAD file of the part's current evaluated body, proxied byte-exact from the geometry service: STEP AP214 part 21 (`model/step`, exact B-rep, mm), binary STL (`model/stl`, faceted mesh, mm), 3MF (`model/3mf`, faceted mesh declaring millimeters, one object per body) or binary glTF (`model/gltf-binary`, faceted mesh in meters and Y-up per the glTF spec). `Content-Disposition` carries the suggested download filename. A tree that evaluates to no body is a 422 `tree_export_failed` envelope. */
             200: {
                 headers: {
                     /** @description attachment; filename="<shape>.<format>" */
@@ -22399,7 +22403,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The part's flat pattern as a profile-only DXF (`image/vnd.dxf`), proxied byte-exact from the geometry service: the cut outline (`VISIBLE`) and fold lines (`BEND`) at 1:1 in millimetres, and nothing else — no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. A part with no developable flat pattern is a 422 `flat_pattern_*` envelope, never an empty file. */
+            /** @description The part's flat pattern as a profile-only DXF (`image/vnd.dxf`), proxied byte-exact from the geometry service: the cut outline (`VISIBLE`) and fold lines (`BEND`) at 1:1 in millimeters, and nothing else — no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. A part with no developable flat pattern is a 422 `flat_pattern_*` envelope, never an empty file. */
             200: {
                 headers: {
                     /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */

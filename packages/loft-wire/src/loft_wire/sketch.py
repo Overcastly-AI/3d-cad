@@ -247,7 +247,7 @@ class SketchSpline(SketchEntityBase):
     (``SketchDefinitionError``), like any unknown-point reference.
 
     **Spline tangency stays DEFERRED (honest limit):** a common tangent between a
-    spline and its neighbouring edge (curvature-continuity at a fit point) needs a
+    spline and its neighboring edge (curvature-continuity at a fit point) needs a
     native spline primitive in the solver and is not offered here — only fit-point
     *position* constraints are. It remains behind the ``SketchSolver`` protocol
     for a future solver (or a planegcs spline extension).
@@ -363,7 +363,7 @@ class CoincidentConstraint(BaseModel):
 
     With ``b_sharp`` set, ``b`` is an end of a line a fillet or chamfer trimmed
     and ``a`` sits at the **virtual sharp** instead: where ``b.entity`` and
-    ``b_sharp`` meet. It keeps a centre rectangle's diagonals on its corners
+    ``b_sharp`` meet. It keeps a center rectangle's diagonals on its corners
     after they are rounded, as SolidWorks does.
     """
 
@@ -884,12 +884,12 @@ class CollinearConstraint(BaseModel):
 class MidpointConstraint(BaseModel):
     """A point sits at the MIDDLE of a line.
 
-    The constraint that places a hole on the centre of an edge, and one of the
+    The constraint that places a hole on the center of an edge, and one of the
     four an incumbent sketcher has that this one did not
     (docs/AUDIT-PRODUCT.md T-5). ``point`` names a single point — a point
     entity's ``position``, a line's endpoint, a circle's or arc's ``center``, a
     spline fit point — exactly as :class:`CoincidentConstraint`'s ``a``/``b`` do;
-    ``line`` is the whole line entity it is centred on.
+    ``line`` is the whole line entity it is centered on.
 
     It is NOT the same as coincident-to-a-midpoint-vertex: a line has no
     midpoint vertex to reference, and the whole value of the constraint is that
@@ -907,13 +907,13 @@ class MidpointConstraint(BaseModel):
 class SymmetricLinesConstraint(BaseModel):
     """Two LINES are mirror images of each other about a third line.
 
-    The selection an engineer makes first — two edges and a centreline — which
+    The selection an engineer makes first — two edges and a centerline — which
     :class:`SymmetricConstraint` refuses with "select two points and a line"
     (docs/AUDIT-PRODUCT.md T-5). SolidWorks and Onshape both accept it, and a
-    symmetric profile is the commonest thing anyone draws about a centreline.
+    symmetric profile is the commonest thing anyone draws about a centerline.
 
     ``a`` and ``b`` are whole line entities by id; ``line`` is the axis, cleanest
-    as a construction centreline but any line works. Removes four degrees of
+    as a construction centerline but any line works. Removes four degrees of
     freedom: ``b`` is completely determined by ``a`` and the axis.
 
     **Which end pairs with which is read off the geometry as DRAWN**, not from
@@ -1159,7 +1159,7 @@ class SolvedAngle(SolvedDimensionBase):
     The angle counterpart of :class:`SolvedDimension`, kept as its own list on
     :class:`SolvedSketch` rather than widened into that one: ``value_mm`` is a
     required field of the linear readout that every existing consumer reads
-    unconditionally, and there is no honest millimetre value for an angle. A
+    unconditionally, and there is no honest millimeter value for an angle. A
     separate list is purely ADDITIVE (a caller that never looks at ``angles``
     behaves exactly as before) and leaves both numbers named after their real
     unit. Keyed by the same ``constraint_index`` space, so a UI that wants one
@@ -1418,7 +1418,7 @@ class SketchEditRequest(BaseModel):
       from that end to the nearest neighboring entity it meets in that
       direction (else 422 ``sketch_extend_no_target``).
 
-    Units are millimetres (:mod:`loft_wire.sketch` convention).
+    Units are millimeters (:mod:`loft_wire.sketch` convention).
     """
 
     entities: list[SketchEntity] = Field(

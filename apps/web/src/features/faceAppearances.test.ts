@@ -132,11 +132,11 @@ it("says in words why a colour is not shown", () => {
   ]);
   expect(notes).toEqual([
     {
-      text: "1 coloured face is no longer in the part. Its colour is kept but not shown.",
+      text: "1 colored face is no longer in the part. Its color is kept but not shown.",
       indices: [1],
     },
     {
-      text: "2 coloured faces could each now be any of several faces. Their colours are kept but not shown.",
+      text: "2 colored faces could each now be any of several faces. Their colors are kept but not shown.",
       indices: [2, 3],
     },
   ]);

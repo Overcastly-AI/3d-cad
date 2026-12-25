@@ -10,11 +10,31 @@ always did, until the sheet is edited and the point becomes an offset
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from loft_wire.drawing_dims import DimensionPlacement
 from loft_wire.drawing_setup import held_on_paper
 from loft_wire.drawings import ComposedMeasuredDimension, ComposedPoint
 
 from geometry.drawings.layout import Vec2
+
+
+class AuthoredOffset(NamedTuple):
+    """Where a dimension line was put by hand."""
+
+    mm: float
+    #: The way positive ``mm`` goes, in the view's own plane (y up).
+    toward: Vec2 | None
+
+
+def authored_offset(placement: DimensionPlacement) -> AuthoredOffset | None:
+    """The authored offset, or None (zero) for an automatic one."""
+    if placement.offset_mm == 0.0:
+        return None
+    way = placement.offset_toward
+    return AuthoredOffset(
+        placement.offset_mm, None if way is None else Vec2(way.x_mm, -way.y_mm)
+    )
 
 
 def authored_text(

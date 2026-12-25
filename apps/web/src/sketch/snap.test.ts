@@ -465,11 +465,11 @@ describe("the plane's own frame — origin and axes (founder, 2026-08-02)", () =
       input({
         point: { x: 0.2, y: 0.2 },
         gridStepMm: 0,
-        originSnap: { label: "Face centre" },
+        originSnap: { label: "Face center" },
       }),
     );
     expect(result.candidate?.kind).toBe("origin");
-    expect(result.candidate?.label).toBe("Face centre");
+    expect(result.candidate?.label).toBe("Face center");
   });
 
   it("snaps ONTO an axis with the free coordinate still on the grid", () => {

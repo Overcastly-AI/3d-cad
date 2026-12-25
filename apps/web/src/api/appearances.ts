@@ -61,7 +61,7 @@ export async function placeAppearances(
   });
   if (error !== undefined) {
     throw new Error(
-      envelopeMessage(error, "The part's face colours could not be read."),
+      envelopeMessage(error, "The part's face colors could not be read."),
     );
   }
   return data;

@@ -148,12 +148,12 @@ async function hoverAt(page: Page, x: number, y: number): Promise<void> {
 async function junctionEdgeIndex(page: Page): Promise<number> {
   const boxes = await markBoxes(page, "edge-pick-");
   const mark = boxes.find((b) =>
-    b.label.includes("circle, centred at -13.9, 0, 8 millimetres"),
+    b.label.includes("circle, centered at -13.9, 0, 8 millimeters"),
   );
   expect(
     mark,
     "the fixture must carry the hub/flange junction R-8 swept " +
-      '("Edge N, circle, centred at -13.9, 0, 8 millimetres")',
+      '("Edge N, circle, centered at -13.9, 0, 8 millimeters")',
   ).toBeDefined();
   return Number((mark?.id ?? "").replace("edge-pick-", ""));
 }

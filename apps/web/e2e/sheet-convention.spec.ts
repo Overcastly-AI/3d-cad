@@ -509,12 +509,18 @@ test.describe("drawings — the sheet declares its projection convention", () =>
       { timeout: 30_000 },
     );
     await expect(front).toHaveAttribute("data-placed", "true");
-    const reframedX = await frontCentreMm(page);
-    expect(reframedX, "the pin is off the narrower paper").toBeLessThan(210);
-    expect(reframedX, "the pin lost its place on the sheet").toBeCloseTo(
-      Math.min(pinnedX - (297 - 210) / 2, 200),
-      0,
-    );
+    // The old sheet stays up until the new one is composed, so wait for it.
+    const place = Math.min(pinnedX - (297 - 210) / 2, 200);
+    await expect
+      .poll(async () => Math.abs((await frontCentreMm(page)) - place), {
+        message: "the pin lost its place on the sheet",
+        timeout: 30_000,
+      })
+      .toBeLessThan(0.5);
+    expect(
+      await frontCentreMm(page),
+      "the pin is off the narrower paper",
+    ).toBeLessThan(210);
     await expectViewsOnPaper(page, { width: 210, height: 297 });
   });
 

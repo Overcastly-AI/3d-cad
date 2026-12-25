@@ -527,7 +527,7 @@ async def assembly_export(
     ``X-Loft-Omitted-Occurrences`` through, and one holding a part without some
     of its features ``X-Loft-Incomplete``. A request
     without a ``name`` takes the stored assembly's (:func:`_named_export`), and one
-    without ``part_appearances`` the stored colours of its parts.
+    without ``part_appearances`` the stored colors of its parts.
     """
     request = await _named_export(request, user, http_request)
     request = await with_part_colours(request, user, http_request)
@@ -668,7 +668,7 @@ async def measure(
 async def appearance(
     request: ResolveAppearancesRequest, user: CurrentUser, http_request: Request
 ) -> ResolvedAppearances:
-    """The colour of every face of a part's mesh, from its stored appearances.
+    """The color of every face of a part's mesh, from its stored appearances.
 
     Auth-protected and identity-free upstream, as the overlay proxy is. A tree
     that makes no body is geometry's 422 ``tree_appearance_failed``, re-surfaced

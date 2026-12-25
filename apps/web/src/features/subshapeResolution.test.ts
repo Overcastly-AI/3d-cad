@@ -93,7 +93,7 @@ describe("movedEdgeWarning", () => {
     expect(warning?.total).toBe(4);
     expect(warning?.sentence).toBe(
       "2 of 4 picked edges moved in an earlier edit and were re-found by " +
-        "their neighbouring faces. Check Fillet1 is on the edges you meant, " +
+        "their neighboring faces. Check Fillet1 is on the edges you meant, " +
         "or re-pick them.",
     );
   });
@@ -104,7 +104,7 @@ describe("movedEdgeWarning", () => {
         ?.sentence,
     ).toBe(
       "1 of 1 picked edges moved in an earlier edit and was re-found by its " +
-        "neighbouring faces. Check Fillet1 is on the edge you meant, or " +
+        "neighboring faces. Check Fillet1 is on the edge you meant, or " +
         "re-pick it.",
     );
   });

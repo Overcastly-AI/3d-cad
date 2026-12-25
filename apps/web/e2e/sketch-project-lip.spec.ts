@@ -197,7 +197,7 @@ async function rimEdgeMarks(page: Page): Promise<string[]> {
   return page.evaluate(() =>
     [...document.querySelectorAll('[data-testid^="edge-pick-"]')].flatMap(
       (el) => {
-        const at = /centred at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)/.exec(
+        const at = /centered at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)/.exec(
           el.getAttribute("aria-label") ?? "",
         );
         return at !== null && Math.abs(Number(at[3]) - 35) < 0.05

@@ -163,8 +163,8 @@ vi.mock("../api/materials", () => ({
       siding_products: [
         {
           key: "fibre_cement_lap_8_25",
-          name: "Fibre-cement lap 8-1/4",
-          label: "Lap, fibre cement 8-1/4 in at 7 in",
+          name: "Fiber-cement lap 8-1/4",
+          label: "Lap, fiber cement 8-1/4 in at 7 in",
           material: "fibre_cement",
           trim_material: "fibre_cement",
           thickness_in: 0.3125,
@@ -837,7 +837,7 @@ describe("CutListPanel", () => {
         ...none,
         system: "siding",
         member: "Siding",
-        profile: "Fibre-cement lap 8-1/4",
+        profile: "Fiber-cement lap 8-1/4",
         material: "fibre_cement",
         classification: "member",
         quantity: 6,

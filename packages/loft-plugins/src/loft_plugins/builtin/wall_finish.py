@@ -83,6 +83,7 @@ from loft_wire.siding import (
     TRIM_WIDTH_IN,
     SidingProduct,
     SidingTakeoff,
+    member_profile,
 )
 
 from loft_plugins.api import ExpandInputs, Hosted, Member, Plugin, PluginError
@@ -522,7 +523,7 @@ def face_members(
         )
 
     siding = MemberMetadata(
-        profile=product.name,
+        profile=member_profile(product),
         material=product.material,
         siding=SidingTakeoff(product=product.key, waste_percent=waste),
     )

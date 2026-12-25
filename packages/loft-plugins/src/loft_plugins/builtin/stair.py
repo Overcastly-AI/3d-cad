@@ -244,7 +244,7 @@ MANIFEST_V1 = PluginManifest(
             96.0,
             0.0,
             480.0,
-            "The stair's centre along the deck edge: from X 0 on the front, "
+            "The stair's center along the deck edge: from X 0 on the front, "
             "from the house on a side.",
         ),
         _length(
@@ -262,7 +262,7 @@ MANIFEST_V1 = PluginManifest(
             0.0,
             -4800.0,
             4800.0,
-            "The top nosing line's centre (X).",
+            "The top nosing line's center (X).",
             superseded=True,
         ),
         _length(
@@ -271,7 +271,7 @@ MANIFEST_V1 = PluginManifest(
             0.0,
             -4800.0,
             4800.0,
-            "The top nosing line's centre (Y).",
+            "The top nosing line's center (Y).",
             superseded=True,
         ),
         _length(
@@ -320,7 +320,7 @@ MANIFEST_V1 = PluginManifest(
             kind="choice",
             name="stringer_profile",
             label="Stringers",
-            description="Cut stringer stock, at most 18 in on centres (AWC DCA6).",
+            description="Cut stringer stock, at most 18 in on center (AWC DCA6).",
             options=lumber_options(["us_2x10", "us_2x12"]),
             default="us_2x12",
         ),
@@ -602,7 +602,7 @@ def site(inputs: ExpandInputs, width: float) -> Site:
     position = _inches("position_mm", inputs)
     if position - width / 2 < -_EPS or position + width / 2 > edge.length + _EPS:
         raise _unsupported(
-            f"The {width:g} in stair centred at {position:g} in runs past the "
+            f"The {width:g} in stair centered at {position:g} in runs past the "
             f"deck's {edge.length:g} in edge: move it in.",
             "position_mm",
         )

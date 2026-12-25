@@ -63,7 +63,7 @@ test.describe("keyboard reference", () => {
     await page.keyboard.press("?");
     await expect(page.getByTestId("shortcut-sheet")).toBeVisible();
     // The modelling accelerators are what a user in here is looking for.
-    await expect(page.getByTestId("shortcut-sheet")).toContainText("Modelling");
+    await expect(page.getByTestId("shortcut-sheet")).toContainText("Modeling");
 
     // Clicking the ground behind it dismisses, and the workspace is intact.
     await page.getByTestId("shortcut-sheet-backdrop").click({

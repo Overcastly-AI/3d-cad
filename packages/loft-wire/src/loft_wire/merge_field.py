@@ -21,7 +21,7 @@ MERGE_FIELD = Field(
     default=True,
     description=(
         "Merge result (ADD only): True fuses the new solid into the active body "
-        "(default, historical single-body behaviour / starts the first body); "
+        "(default, historical single-body behavior / starts the first body); "
         "False starts a NEW body (multi-body, design multi-body.md §MB-0). "
         "Ignored for a CUT. Additive — absent reads True, no param_version bump."
     ),

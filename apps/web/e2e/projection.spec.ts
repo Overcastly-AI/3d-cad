@@ -492,7 +492,7 @@ test.describe("orthographic projection (ORTHO-1)", () => {
       );
       expect(
         owner,
-        "something else owns the pixels at the projection cell's centre",
+        "something else owns the pixels at the projection cell's center",
       ).toBe("view-projection");
 
       const viewport = page.getByTestId("viewport");

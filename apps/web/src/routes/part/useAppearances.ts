@@ -409,7 +409,7 @@ export function useAppearances({
       notice,
       failure:
         faceAppearances.length > 0 && placed.isError
-          ? "The face colours could not be placed on this part, so they are not shown."
+          ? "The face colors could not be placed on this part, so they are not shown."
           : references.isError && scope === "faces"
             ? references.error.message
             : null,

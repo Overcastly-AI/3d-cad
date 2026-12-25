@@ -497,7 +497,9 @@ test("nothing the section removed can be picked by a fillet", async ({
   for (let i = 0; i < count; i += 1) {
     const mark = marks.nth(i);
     const label = (await mark.getAttribute("aria-label")) ?? "";
-    const centre = label.match(/centred at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)/);
+    const centre = label.match(
+      /centered at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)/,
+    );
     if (centre === null) continue;
     if (Number(centre[2]) < D / 2 - 0.5 && (await mark.isVisible())) {
       removedMarks.push(label);

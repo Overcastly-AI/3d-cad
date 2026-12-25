@@ -99,7 +99,7 @@ test.describe("part versions", () => {
     // Restore v1: it asks first, and says Undo brings the current tree back.
     await panel.getByRole("button", { name: "Restore V1, v1" }).click();
     await expect(panel.getByTestId("version-confirm")).toContainText(
-      "brings the current tree back",
+      "brings the current ones back",
     );
     // Enter on the focused confirm restores.
     await expect(panel.getByTestId("version-restore-confirm")).toBeFocused();

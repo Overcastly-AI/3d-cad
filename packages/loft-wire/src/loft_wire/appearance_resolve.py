@@ -30,7 +30,7 @@ class ResolveAppearancesRequest(BaseModel):
     with_faces: bool = Field(
         default=False,
         description="Also return the reference to store for each face (the "
-        "Appearance panel asks for it, to colour a picked face)",
+        "Appearance panel asks for it, to color a picked face)",
     )
     with_bodies: bool = Field(
         default=False,
@@ -46,7 +46,7 @@ FaceAppearanceState = Literal["shown", "gone", "merged", "ambiguous"]
 
 
 class ResolvedFaceAppearance(BaseModel):
-    """What one stored face appearance colours now."""
+    """What one stored face appearance colors now."""
 
     state: FaceAppearanceState
     faces: list[int] = Field(
@@ -67,15 +67,15 @@ class ResolvedBody(BaseModel):
 
 
 class ResolvedAppearances(BaseModel):
-    """The colour of every face of a part, for one mesh of it."""
+    """The color of every face of a part, for one mesh of it."""
 
     mesh_glb_id: str | None = Field(
         description="The mesh these face ordinals belong to; draw them on no other"
     )
-    palette: list[HexColor] = Field(description="The colours in use")
+    palette: list[HexColor] = Field(description="The colors in use")
     face_colors: list[int | None] = Field(
-        description="Per face, its colour as an index into ``palette`` (null: the "
-        "default grey). Empty when nothing is coloured"
+        description="Per face, its color as an index into ``palette`` (null: the "
+        "default gray). Empty when nothing is colored"
     )
     entries: list[ResolvedFaceAppearance] = Field(
         description="One per ``face_appearances`` entry sent, in order"
@@ -83,7 +83,7 @@ class ResolvedAppearances(BaseModel):
     faces: list[AppearanceFace | None] = Field(
         default_factory=list[AppearanceFace | None],
         description="Per face, the reference to store for it, or null when nothing "
-        "tells it apart from another face, so it cannot hold a colour of its own "
+        "tells it apart from another face, so it cannot hold a color of its own "
         "(only when ``with_faces`` was sent)",
     )
     bodies: list[ResolvedBody] = Field(

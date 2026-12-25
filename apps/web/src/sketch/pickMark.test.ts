@@ -147,7 +147,7 @@ describe("pickMark", () => {
     });
     expect(of(circle, "center")).toMatchObject({
       kind: "center",
-      label: "Centre",
+      label: "Center",
       at: { x: 100, y: 0 },
     });
     // A fit point is an endpoint-CLASS vertex with its own honest word.

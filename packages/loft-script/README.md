@@ -45,7 +45,7 @@ serve*. They are imported, never regenerated.
 
 `loft-wire` is a distribution of its own whose dependencies are `pydantic` and
 `email-validator`, and that is the whole reason it exists separately from
-`loft-py-kit`: this library is installed next to numpy in a modelling script's
+`loft-py-kit`: this library is installed next to numpy in a modeling script's
 environment, so it must not drag a web server, an ORM, a task queue and a Redis
 client in with it. Measured, `pip install loft-script` resolves **15**
 distributions; when the DTOs came from `loft-py-kit` it resolved **33**. The
@@ -144,7 +144,7 @@ print(part.mass_properties().volume)   # 25000.0
   have ids, and every handle can be rebuilt from an id alone —
   `session.part(id)`, `part.sketch_by_id(id)`, `part.feature(id)`.
 - **No hidden session state.** The only cached value is `tree_version`, and it
-  is an optimisation: a write that loses the optimistic-concurrency race
+  is an optimization: a write that loses the optimistic-concurrency race
   refetches and retries once, so an agent that reconstructs a handle per tool
   call is never wrong, only one request slower.
 
@@ -163,6 +163,6 @@ code, because a 2xx proves a request parsed, not that it meant anything.
   `operation="cut"` now cut **every body the tool meets** (`cut_bodies="all"`,
   Fusion 360's Objects To Cut default), where 0.1.0 cut only the active
   (last-built) body. Pass `cut_bodies=[body, ...]` (each a body's base feature
-  ref or id) to narrow a cut; a script that relied on the old behaviour in a
+  ref or id) to narrow a cut; a script that relied on the old behavior in a
   multi-body part passes the active body's id. Cuts saved by 0.1.0 keep their
   meaning: they carry no `cut_bodies` and still cut the active body.

@@ -378,8 +378,8 @@ export function centreReading(
 
 /** The readout eyebrow that names a centre reading. */
 export function centreReadingLabel(reading: CentreReading): string {
-  if (reading.kind === "centre_centre") return "Centre to centre";
-  return reading.centreFirst ? "Centre to point" : "Point to centre";
+  if (reading.kind === "centre_centre") return "Center to center";
+  return reading.centreFirst ? "Center to point" : "Point to center";
 }
 
 /**
@@ -431,7 +431,7 @@ export function describePick(
     const size = circle.closed
       ? `Ø${labelLength(circle.radius * 2, unit)} circle`
       : `R${labelLength(circle.radius, unit)} arc`;
-    return `${name} · ${size}, centre ${labelVec3(circle.centre, unit)} ${unit}`;
+    return `${name} · ${size}, center ${labelVec3(circle.centre, unit)} ${unit}`;
   }
   const mid = labelVec3(edge.signature.midpoint, unit);
   if (edge.signature.curve === "line") {
@@ -459,7 +459,7 @@ export function measureEdgeLabel(index: number, edge: OverlayEdge): string {
     const size = circle.closed
       ? `diameter ${round(circle.radius * 2)}`
       : `radius ${round(circle.radius)}`;
-    return `${name}, ${size}, centre at ${at(circle.centre)} millimetres`;
+    return `${name}, ${size}, center at ${at(circle.centre)} millimeters`;
   }
-  return `${name}, centred at ${at(polylineMidpoint(edge.polyline))} millimetres`;
+  return `${name}, centered at ${at(polylineMidpoint(edge.polyline))} millimeters`;
 }

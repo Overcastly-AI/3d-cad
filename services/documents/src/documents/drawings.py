@@ -359,7 +359,7 @@ def _validate_dimension(dimension: DimensionParams) -> None:
         # through the hole's CIRCULAR rim.
         if dimension.measurement.edge.curve != "line":
             raise ValidationApiError(
-                "An edge-to-centre dimension measures from a straight edge; the "
+                "An edge-to-center dimension measures from a straight edge; the "
                 f"referenced edge is '{dimension.measurement.edge.curve}'.",
                 code="dimension_requires_straight_edges",
                 details={"edge": dimension.measurement.edge.curve},
@@ -384,7 +384,7 @@ def _require_centres(*edges: EdgeSignature) -> None:
     for edge in edges:
         if edge.curve != "circle":
             raise ValidationApiError(
-                "A hole-centre dimension names the centre through a circular edge; "
+                "A hole-center dimension names the center through a circular edge; "
                 f"the referenced edge is '{edge.curve}'.",
                 code="dimension_requires_circular_edge",
                 details={"curve": edge.curve},
@@ -1057,7 +1057,7 @@ async def create_view(
     every view from the first view's part, i.e. a wrong drawing a shop would cut from.
 
     The first view of a sheet settles what the sheet starts with: its scale, and
-    inches when the document is modelled in them.
+    inches when the document is modeled in them.
     """
     drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
     ensure_fresh(drawing, request.expected_version)

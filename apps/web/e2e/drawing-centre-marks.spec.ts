@@ -205,7 +205,7 @@ test("pick hole centre marks and dimension the holes' positions", async ({
   await expect(page.getByTestId("dimension-author-menu")).toBeVisible();
   await page.getByTestId("dimension-type-start_edge_to_centre").click();
   await expect(page.getByTestId("dimension-pick-hint")).toContainText(
-    /hole centre/i,
+    /hole center/i,
   );
   await markA!.pick.click();
   await expect(page.getByTestId("dimension-type-edge_to_centre")).toBeVisible();
@@ -222,7 +222,7 @@ test("pick hole centre marks and dimension the holes' positions", async ({
   const [b2, a2] = await centres(page);
   await a2!.pick.click();
   await expect(page.getByTestId("dimension-pick-hint")).toContainText(
-    /second centre/i,
+    /second center/i,
   );
   await b2!.pick.click();
   await page.getByTestId("dimension-type-centre_to_centre").click();

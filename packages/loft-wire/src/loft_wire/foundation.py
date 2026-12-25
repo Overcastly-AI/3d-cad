@@ -253,10 +253,10 @@ class ConcretePour(BaseModel):
 
 
 class RebarRun(BaseModel):
-    """One bar a pour carries, listed not drawn: its centreline length."""
+    """One bar a pour carries, listed not drawn: its centerline length."""
 
     item: Literal["rebar_4"] = "rebar_4"
-    length_mm: float = Field(gt=0, description="Centreline length (mm).")
+    length_mm: float = Field(gt=0, description="Centerline length (mm).")
     closed: bool = Field(
         description="A closed loop (lapped where it closes) or an open run."
     )

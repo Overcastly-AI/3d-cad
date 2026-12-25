@@ -76,7 +76,7 @@ async function rimIndex(page: Page, radius: number): Promise<number> {
   const marks = page.locator('[data-testid^="edge-pick-"]');
   for (let i = 0; i < (await marks.count()); i += 1) {
     const label = (await marks.nth(i).getAttribute("aria-label")) ?? "";
-    const [x = 9, y = 9, z = 9] = (label.split("centred at")[1] ?? "")
+    const [x = 9, y = 9, z = 9] = (label.split("centered at")[1] ?? "")
       .match(/-?\d+(\.\d+)?/g)!
       .map(Number);
     if (Math.abs(z) < 0.1 && Math.abs(Math.hypot(x, y) - radius) < 0.1)

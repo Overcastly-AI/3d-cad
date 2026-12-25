@@ -238,6 +238,11 @@ lint:
     # same commit (`--tighten`) and the list only shrinks.
     python3 scripts/check-file-size.py --self-test
     python3 scripts/check-file-size.py
+    # ~5s. American English in everything people read: the app's strings, the
+    # services' messages, the API descriptions and the docs. Stored keys keep
+    # their spelling (scripts/spelling-allowlist.json holds the rest).
+    python3 scripts/check-spelling.py --self-test
+    python3 scripts/check-spelling.py
     # vendor/planegcs is the PyPI sdist plus vendor/planegcs-loft.patch and
     # nothing else (SKETCH-SOLVE-HEAP-ORDER; the LGPL source offer depends on it).
     python3 scripts/check-vendored-planegcs.py --self-test
@@ -330,8 +335,8 @@ corresponding-source-record release="dev":
 
 # End-to-end gate: geometry gates (goldens + STEP round-trip), then the
 # Playwright suite for @loft/web. Boots geometry (:8002) + gateway (:8000)
-# itself (background uvicorn, PID-tracked, cleaned up on exit) or reuses
-# healthy ones; Playwright starts/reuses the Vite dev server.
+# itself (background uvicorn, PID-tracked, cleaned up on exit); E2E_REUSE=1
+# tests the ones already up. Playwright starts/reuses the Vite dev server.
 e2e:
     scripts/e2e.sh
 

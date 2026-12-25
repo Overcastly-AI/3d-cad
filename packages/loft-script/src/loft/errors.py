@@ -12,7 +12,7 @@ Three families, and the split matters because the remedies differ:
 * **Transport/envelope failures** — the gateway refused (401, 404, 409, 422,
   429, 5xx). :meth:`LoftError.from_response` maps the status to the subclass
   and lifts ``error.code`` verbatim out of the envelope.
-* **Modelling refusals** — the request SUCCEEDED and the model did not build: a
+* **Modeling refusals** — the request SUCCEEDED and the model did not build: a
   feature errored during evaluate (:class:`FeatureFailed`), a sketch did not
   solve (:class:`SketchNotSolved`), a tree evaluated to no body
   (:class:`NoBody`). These are 200 responses in the protocol (feature failures
@@ -66,7 +66,7 @@ class LoftError(Exception):
 
     ``code`` is the contract: a short, stable, machine-readable string. For a
     server refusal it is the gateway envelope's own ``error.code``; for a
-    modelling refusal it is the code the geometry service put on the failing
+    modeling refusal it is the code the geometry service put on the failing
     feature, or one of this module's own (``sketch_not_solved``,
     ``tree_has_no_body``). Never parse ``message`` — it is for humans and it
     changes.

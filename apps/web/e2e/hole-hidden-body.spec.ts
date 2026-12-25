@@ -370,7 +370,7 @@ test.describe("SEL-7 — a hidden body withholds the hole placement overlay", ()
     report("placement face", `${top.testId} — ${top.label}`);
     await page.getByTestId(top.testId).click();
     await expect(page.getByTestId("hole-position")).toContainText(
-      "Centre of face",
+      "Center of face",
     );
 
     await page.getByTestId("hole-point-pick").click();
@@ -549,7 +549,7 @@ test.describe("SEL-7 — a hidden body withholds the hole placement overlay", ()
     await expect(view).not.toHaveAttribute("data-hole-placement-hidden", /.*/);
     await expect(page.getByTestId("hole-placement-hidden-note")).toHaveCount(0);
     await expect(page.getByTestId("hole-position")).toContainText(
-      "Centre of face",
+      "Center of face",
     );
 
     const inkBack = await crosshairInk(page);
@@ -568,7 +568,7 @@ test.describe("SEL-7 — a hidden body withholds the hole placement overlay", ()
     await page.getByTestId("hole-point-circle-0").click();
     await expect(page.getByTestId("hole-position")).toContainText("mm");
     await expect(page.getByTestId("hole-position")).not.toContainText(
-      "Centre of face",
+      "Center of face",
     );
 
     // The same withheld state on a small laptop — the note is the one piece of

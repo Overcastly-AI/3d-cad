@@ -140,10 +140,12 @@ describe("edits of a drawing", () => {
     vi.mocked(updateSheet).mockRejectedValueOnce(new Error("refused"));
     type("title", "Bracket");
     type("part_number", "LB-1042");
+    await waitFor(() =>
+      expect(result.current.release.unsaved).toEqual([
+        { label: "Title", text: "Bracket", reason: "refused" },
+      ]),
+    );
     await waitFor(() => expect(version).toBe(2));
-    expect(result.current.release.unsaved).toEqual([
-      { label: "Title", text: "Bracket", reason: "refused" },
-    ]);
     expect(result.current.release.keptText("title")).toBeUndefined();
   });
 

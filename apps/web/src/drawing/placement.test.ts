@@ -6,6 +6,7 @@ import {
   linearGhost,
   offsetAt,
   offsetPlacementFromComposed,
+  offsetToward,
   perpendicularFoot,
   textPlacementFromComposed,
   type PlaceTarget,
@@ -168,6 +169,7 @@ describe("ghostFor", () => {
 });
 
 describe("reading a PLACED dimension back into a placement", () => {
+  const FROM = { x_mm: (A.x + B.x) / 2, y_mm: (A.y + B.y) / 2 };
   /** The composed annotation a linear dimension at `offsetMm` actually has —
    * built by the FORWARD construction, so the round trip is measured against
    * the same geometry the composer emits rather than against a hand-typed
@@ -182,6 +184,7 @@ describe("reading a PLACED dimension back into a placement", () => {
       const target = offsetPlacementFromComposed(
         composedLinesAt(offset),
         ANCHOR,
+        FROM,
       );
       expect(target?.mode).toBe("offset");
       expect(target?.offsetMm).toBeCloseTo(offset, 6);
@@ -198,7 +201,11 @@ describe("reading a PLACED dimension back into a placement", () => {
     // The property that actually matters — grabbing a dimension and dropping
     // it without moving must leave the drawing byte-identical.
     const before = linearGhost(A, B, ANCHOR, -17.5);
-    const target = offsetPlacementFromComposed(composedLinesAt(-17.5), ANCHOR)!;
+    const target = offsetPlacementFromComposed(
+      composedLinesAt(-17.5),
+      ANCHOR,
+      FROM,
+    )!;
     const after = linearGhost(
       target.span.a,
       target.span.b,
@@ -218,20 +225,49 @@ describe("reading a PLACED dimension back into a placement", () => {
     // to read back — and those are exactly the ones a user wants to nudge.
     // The geometry is on the paper either way, which is why the inversion
     // reads the composed annotation rather than the params.
-    const target = offsetPlacementFromComposed(composedLinesAt(11), ANCHOR);
+    const target = offsetPlacementFromComposed(
+      composedLinesAt(11),
+      ANCHOR,
+      FROM,
+    );
     expect(target?.offsetMm).toBeCloseTo(11, 6);
   });
 
   it("declines rather than inventing a placement it cannot derive", () => {
     const lines = composedLinesAt(20);
-    expect(offsetPlacementFromComposed([], ANCHOR)).toBeNull();
-    // One witness line is not two endpoints.
-    expect(
-      offsetPlacementFromComposed(lines.slice(0, 1).concat(lines[2]!), ANCHOR),
-    ).toBeNull();
+    expect(offsetPlacementFromComposed([], ANCHOR, FROM)).toBeNull();
+    expect(offsetPlacementFromComposed(lines, ANCHOR, null)).toBeNull();
     // Witness lines with no dimension line between them.
-    expect(offsetPlacementFromComposed(lines.slice(0, 2), ANCHOR)).toBeNull();
+    expect(
+      offsetPlacementFromComposed(lines.slice(0, 2), ANCHOR, FROM),
+    ).toBeNull();
   });
+
+  // The 100 across a 100 x 60 plate, its middle at (100, 100): measured from the
+  // middles of the two sides and witnessed from their ends, (50, 70) and (150, 70).
+  it.each([-48.4, -10, 25, 55])(
+    "puts an overall size dragged to %d mm from the middle there",
+    (to) => {
+      const centre = { x: 100, y: 100 };
+      const target = offsetPlacementFromComposed(
+        [
+          { role: "extension", x1: 50, y1: 68.6, x2: 50, y2: 57 },
+          { role: "extension", x1: 150, y1: 68.6, x2: 150, y2: 57 },
+          { role: "dimension", x1: 50, y1: 59, x2: 150, y2: 59 },
+        ],
+        centre,
+        { x_mm: 100, y_mm: 100 },
+      )!;
+      expect(Math.abs(target.offsetMm)).toBeCloseTo(41, 9);
+      const offsetMm = offsetAt(target.span.a, target.span.b, centre, {
+        x: 80,
+        y: 100 + to,
+      });
+      const toward = offsetToward({ ...target, offsetMm })!;
+      expect(toward.x_mm).toBe(0);
+      expect(offsetMm * toward.y_mm).toBeCloseTo(to, 9);
+    },
+  );
 
   it("seats a text placement where the stamp already is", () => {
     const target = textPlacementFromComposed(

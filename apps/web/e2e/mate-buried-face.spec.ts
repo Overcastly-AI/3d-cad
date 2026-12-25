@@ -306,7 +306,7 @@ test.describe("MATE-1 — a mate face buried between two parts", () => {
     );
     await expect(buriedNode).toHaveAttribute(
       "aria-label",
-      /centred at 12, 8, 0 /,
+      /centered at 12, 8, 0 /,
     );
 
     // ——— 1. STILL ESSENTIALLY UNREACHABLE BY AIMING ——————————————————————
@@ -382,7 +382,7 @@ test.describe("MATE-1 — a mate face buried between two parts", () => {
     // coincident candidates apart.
     await expect(buriedRow).toHaveAttribute(
       "aria-label",
-      /^Bracket 1, Planar face 5, centred at 12, 8, 0 /,
+      /^Bracket 1, Planar face 5, centered at 12, 8, 0 /,
     );
 
     // Aiming at the row traces THAT face in the viewport, before committing to

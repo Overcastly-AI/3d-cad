@@ -70,7 +70,7 @@ class BodyAppearance(BaseModel):
         description="The named finish (how the body is shaded), or 'custom'"
     )
     color: HexColor = Field(
-        description="The body's sRGB colour, '#rrggbb'. Stored for a named "
+        description="The body's sRGB color, '#rrggbb'. Stored for a named "
         "finish too, so a consumer (the STEP writer) needs no copy of the palette."
     )
     look: LookName | None = OPTIONAL_LOOK

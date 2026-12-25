@@ -302,7 +302,7 @@ export const PART_COMMANDS: Record<PartCommandId, CommandSpec> = {
   draft: {
     label: "Draft",
     group: "Modify",
-    words: ["taper", "mold draft", "mould draft", "draft angle"],
+    words: ["taper", "mold draft", "draft angle"],
     keys: verb("draft"),
   },
   pattern: {
@@ -381,7 +381,7 @@ export const PART_COMMANDS: Record<PartCommandId, CommandSpec> = {
   appearance: {
     label: "Appearance",
     group: "Inspect",
-    words: ["colour", "color", "finish", "paint", "material look", "render"],
+    words: ["color", "finish", "paint", "material look", "render"],
   },
   "cut-list": {
     label: "Cut list",
@@ -475,7 +475,7 @@ export const SKETCH_COMMANDS: Record<SketchCommandId, CommandSpec> = {
     "corner rectangle",
     "2 point rectangle",
   ]),
-  "tool-center_rect": tool("center_rect", "Centre rectangle", [
+  "tool-center_rect": tool("center_rect", "Center rectangle", [
     "center rectangle",
     "box",
     "square",
@@ -549,11 +549,11 @@ export const SKETCH_COMMANDS: Record<SketchCommandId, CommandSpec> = {
   ]),
   "constrain-midpoint": constraint("midpoint", "Midpoint", [
     "middle",
-    "centre of line",
+    "center of line",
   ]),
   "constrain-concentric": constraint("concentric", "Concentric", [
     "coaxial",
-    "same centre",
+    "same center",
     "same center",
   ]),
   "constrain-fixed": constraint("fixed", "Fix", ["lock", "unfix", "ground"]),

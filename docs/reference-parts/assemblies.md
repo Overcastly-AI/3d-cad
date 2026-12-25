@@ -42,12 +42,12 @@ as ASM-\* in `docs/BACKLOG.md`.
 ## The three assemblies
 
 They are connected with joints, as in Fusion and Onshape (ASM-JOINTS). A
-joint picks a joint origin on each part (a circle centre, a face centre or a
+joint picks a joint origin on each part (a circle center, a face center or a
 vertex) and a motion type: rigid, revolute, slider, cylindrical, planar or
 ball. Assemblies built with today's mates must still open and solve the same.
 They pass like a part. Each must be built, survive the named part edit with
 every joint intact, and match its checks. They are attempted in order. ISO
-4762 screws come from ladder part 5a (`ladder.md`) when it exists, and are hand-modelled before then.
+4762 screws come from ladder part 5a (`ladder.md`) when it exists, and are hand-modeled before then.
 
 **A1 Butt hinge (2 parts, 1 moving joint).**
 
@@ -59,7 +59,7 @@ every joint intact, and match its checks. They are attempted in order. ISO
   - Each plate is notched with Ø6.4 where the other leaf's knuckles pass.
   - Two countersunk Ø3.5 holes (90°, Ø7) at X 12.5 and 37.5, 15 from the
     axis.
-- **Joint:** leaf A is grounded. One revolute joint joins the centre of
+- **Joint:** leaf A is grounded. One revolute joint joins the center of
   A's first knuckle-end circle to B's matching circle, offset 0.2 along the
   axis, leaving exactly 1 remaining DOF. It is limited to an open angle of 0° (closed, top faces
   touching) to 180° (flat).
@@ -82,14 +82,14 @@ the screw, and Z up.
 | 2   | Moving jaw            | 1   | 40 x 60 x 25 on Z 30-55, with a tongue 19.8 x 11.8 in the slot. Ø10.2 x 10 blind hole in its back face at Z 42.5. Two M5 in its front face at Y ±20                                                                                     |
 | 3   | Jaw plate             | 2   | 60 x 25 x 6. Two countersunk holes, Ø5.5 / Ø10.4 x 90°, at Y ±20                                                                                                                                                                        |
 | 4   | Lead screw            | 1   | Ø10 x 10 journal, M12 x 120 thread (cosmetic), head Ø20 x 15 with a Ø8.2 cross hole 7.5 from its end                                                                                                                                    |
-| 5   | Handle                | 1   | Ø8 x 120, centred in the cross hole                                                                                                                                                                                                     |
+| 5   | Handle                | 1   | Ø8 x 120, centered in the cross hole                                                                                                                                                                                                     |
 | 6   | Handle cap            | 2   | Ø14 x 10, with a Ø8 x 8 blind bore                                                                                                                                                                                                      |
 | 7   | M5x12 ISO 10642 screw | 4   | Countersunk, holding the jaw plates                                                                                                                                                                                                     |
 
 - **Joints:**
   - The base is grounded.
-  - Rigid joints hold the jaw plates (at a hole centre), the M5 screws (at
-    the countersink), the handle (centred in the cross hole) and the caps.
+  - Rigid joints hold the jaw plates (at a hole center), the M5 screws (at
+    the countersink), the handle (centered in the cross hole) and the caps.
   - A slider joint runs the moving jaw along X on the slot. It is limited
     to an opening (o) between the plates of 0 to 80.
   - A revolute joint ties the screw's journal end to the bottom of the
@@ -112,7 +112,7 @@ axes are X along the travel, and Z up. Screws are ISO 4762.
 
 | #   | Part                    | Qty   | Key dimensions                                                                                                                           |
 | --- | ----------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Base plate              | 1     | 400 x 120 x 10, Y centred. 28 M3 x 8 tapped at X 37.5 + 25k (k = 0..13), Y ±40. Four Ø5.5 holes at X 5 / 395, Y ±40                      |
+| 1   | Base plate              | 1     | 400 x 120 x 10, Y centered. 28 M3 x 8 tapped at X 37.5 + 25k (k = 0..13), Y ±40. Four Ø5.5 holes at X 5 / 395, Y ±40                      |
 | 2   | Rail (MGN12 stand-in)   | 2     | 12 x 8 x 350 at X 25-375, Y ±40. 14 holes Ø3.5 with counterbore Ø6 x 3.5, at 25 pitch from 12.5                                          |
 | 3   | M3x8                    | 28    | Into the rails                                                                                                                           |
 | 4   | Motor plate             | 1     | 120 (Y) x 10 x 50 high, on the base at X 0-10. Ø22.5 pilot at (Y 0, Z 22). Four Ø3.4 holes on a 31 square. Two M5 in its bottom at Y ±40 |
@@ -124,14 +124,14 @@ axes are X along the travel, and Z up. Screws are ISO 4762.
 | 10  | T8 lead screw           | 1     | Ø8 x 374, X 24-398, on the motor axis                                                                                                    |
 | 11  | Carriage (sub-assembly) | 1     | Rows 12-16, plus 4 of row 8                                                                                                              |
 | 12  | Carriage plate          | 1     | 120 x 140 x 8, top of the blocks at Z 34. 16 Ø3.4 holes (counterbore Ø6 x 3.4) at (±30 ± 10, ±40 ± 10). Two Ø4.5 holes at (0, ±12)       |
-| 13  | Carriage block          | 4     | 27 (Y) x 45 (X) x 16 on the rails, at X ±30 from the carriage centre. Four M3 on a 20 x 20 square                                        |
+| 13  | Carriage block          | 4     | 27 (Y) x 45 (X) x 16 on the rails, at X ±30 from the carriage center. Four M3 on a 20 x 20 square                                        |
 | 14  | M3x6                    | 16    | Plate to blocks                                                                                                                          |
 | 15  | Nut bracket + M4x10     | 1 + 2 | 30 x 40 x 22 under the plate (Z 12-34). Ø10.5 bore along X at Z 22. Four M3 on a Ø16 PCD                                                 |
 | 16  | T8 nut                  | 1     | Flange Ø22 x 3.5, body Ø10.2 x 15, four Ø3.5 holes on a Ø16 PCD                                                                          |
 
 - **Pass:**
   - The carriage is a sub-assembly that slides as one along the rails, with
-    a travel limit of 245 (carriage centre X 77.5-322.5).
+    a travel limit of 245 (carriage center X 77.5-322.5).
   - The 28 rail screws are one pattern driven by the rail's hole pattern,
     not 28 joints. So are the 16 block screws.
   - The carriage plate's 16 holes are made in context, from the blocks'

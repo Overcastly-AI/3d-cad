@@ -84,12 +84,12 @@ export function groupItems<K extends string>(
   items: readonly PickItem<K>[],
   query: string,
 ): { family: string; items: PickItem<K>[] }[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  // Either spelling of aluminum finds it.
+  const plain = (text: string) =>
+    text.toLowerCase().replace(/alumini?um/g, "aluminum");
+  const words = plain(query).split(/\s+/).filter(Boolean);
   const found = items.filter((item) => {
-    const text = `${item.name} ${item.family} ${looks[item.look].label}`
-      .toLowerCase()
-      // The library is still being respelled; both spellings find it.
-      .replace(/aluminium/g, "aluminum aluminium");
+    const text = plain(`${item.name} ${item.family} ${looks[item.look].label}`);
     return words.every((word) => text.includes(word));
   });
   return FAMILIES.flatMap((family) => {

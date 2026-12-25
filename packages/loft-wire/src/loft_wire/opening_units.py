@@ -65,7 +65,7 @@ UNIT_MATERIAL: Final[Mapping[OpeningKind, UnitMaterialKey]] = {
 
 
 class OpeningUnitSize(BaseModel):
-    """One catalogue size: its code, the unit (or slab) it names, and the
+    """One catalog size: its code, the unit (or slab) it names, and the
     rough opening it is framed in."""
 
     key: OpeningUnitKey = Field(description="Price-book key, e.g. 'window_3040'.")
@@ -180,7 +180,7 @@ class OpeningUnitPart(BaseModel):
     key: OpeningUnitKey | None = Field(
         default=None,
         description="Price-book key ('window_3040'); null for a custom size, "
-        "which no catalogue prices.",
+        "which no catalog prices.",
     )
     counted: bool = Field(
         description="True on the one body the unit is listed and priced on."
