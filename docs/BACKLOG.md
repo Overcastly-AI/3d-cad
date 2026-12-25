@@ -468,6 +468,9 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- ROLLBACK-MOVE-MARKER: while rolled back, the marker follows its feature, so moving that feature down also builds the row it passed.
+- ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and then cannot be moved back by itself (undo works).
+- ROLLBACK-MOVE-UNDO: while rolled back, undoing a move sends the marker to the end.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
 - LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.
