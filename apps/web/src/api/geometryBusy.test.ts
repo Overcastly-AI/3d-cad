@@ -29,11 +29,23 @@ describe("geometry's backpressure (CONC-2)", () => {
 
   it("waits out a busy worker longer than React Query's 7 s default", () => {
     const busy = new GeometryBusyError("Busy.", 15_000);
-    expect(geometryRetryDelay(0, busy)).toBe(15_000);
     expect(geometryRetry(MAX_BUSY_RETRIES - 1, busy)).toBe(true);
     expect(geometryRetry(MAX_BUSY_RETRIES, busy)).toBe(false);
     // Total patience: minutes, not the 1 + 2 + 4 s that gave up before.
-    expect(MAX_BUSY_RETRIES * 15_000).toBeGreaterThan(60_000);
+    let patience = 0;
+    for (let n = 0; geometryRetry(n, busy); n += 1) {
+      patience += geometryRetryDelay(n, busy);
+    }
+    expect(patience).toBeGreaterThan(120_000);
+  });
+
+  it("asks again soon, in case the server frees up before it expected to", () => {
+    const at = (retryAfterMs: number) =>
+      [0, 1, 2, 3, 4].map((n) =>
+        geometryRetryDelay(n, new GeometryBusyError("Busy.", retryAfterMs)),
+      );
+    expect(at(25_000)).toEqual([2_000, 4_000, 8_000, 16_000, 25_000]);
+    expect(at(1_000)).toEqual([1_000, 1_000, 1_000, 1_000, 1_000]);
   });
 
   it("keeps the default policy for every other failure", () => {

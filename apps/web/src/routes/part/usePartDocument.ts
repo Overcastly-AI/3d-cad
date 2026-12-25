@@ -84,7 +84,7 @@ export function usePartDocument() {
   const evaluation = useQuery({
     queryKey: ["evaluate", partId, treeVersion],
     queryFn: ({ signal }) => evaluatePart(partId, undefined, undefined, signal),
-    // A busy worker's Retry-After is waited out (geometryBusy, CONC-2).
+    // A busy worker is asked again, at most its Retry-After apart (CONC-2).
     retry: geometryRetry,
     retryDelay: geometryRetryDelay,
     enabled: tree.data !== undefined && tree.data.features.length > 0,
