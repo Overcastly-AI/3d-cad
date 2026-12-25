@@ -7,7 +7,8 @@ The import contract (docs/FILE-FORMAT.md, :mod:`documents.loft_file`):
 * the POST /features validation runs on every feature, a newer
   ``param_version`` or an unknown type is refused naming the feature;
 * dependency edges are DERIVED again (the file carries none);
-* a re-mint rewrites the uuid inside each ``topo_name`` and drops hashed names.
+* a re-mint rewrites the uuids inside each ``topo_name`` and keeps its digests,
+  whose ids the copy remembers (``naming_ids``).
 
 Same SQLite file-per-test posture as the sibling suites.
 """
@@ -292,10 +293,15 @@ def test_import_twice_gives_a_detached_copy(client: TestClient) -> None:
     assert plane["params"]["face"]["feature_id"] == extrude["id"]
     assert copied["rollback_feature_id"] == plane["id"]
     assert copied["materials"]["bodies"][0]["base_feature_id"] == extrude["id"]
-    # The named tier survives the re-mint; a hashed name cannot, so it is dropped.
+    # The named tier survives the re-mint, a digest included: the copy says which
+    # ids it was made of.
     signature = plane["params"]["face"]["selector"]["signature"]
     assert signature["topo_name"] == f"{extrude['id']}:cap_end"
-    assert hashed["params"]["face"]["selector"]["signature"]["topo_name"] is None
+    signature = hashed["params"]["face"]["selector"]["signature"]
+    assert signature["topo_name"] == f"{extrude['id']}:#{'a' * 32}"
+    originals = [f["id"] for f in tree["features"]]
+    assert copied["naming_ids"] == dict(zip(new_ids, originals, strict=True))
+    assert "naming_ids" not in tree
     # The original is untouched.
     assert _loft_tree(client, ids["part"]) == tree
 

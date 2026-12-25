@@ -293,6 +293,11 @@ class Part(Base):
     #: is none. Display metadata: never sent to geometry's evaluate.
     appearances: Mapped[list[dict[str, Any]] | None] = mapped_column(_JSON_VARIANT)
     face_appearances: Mapped[list[dict[str, Any]] | None] = mapped_column(_JSON_VARIANT)
+    #: For a copy (:mod:`documents.id_remap`, 0038): the id each feature, or
+    #: generated member, had when its faces were first named, by its id here.
+    #: Never changes after the copy is made, so neither undo nor a version
+    #: carries it; NULL for a part that is not a copy.
+    naming_ids: Mapped[dict[str, str] | None] = mapped_column(_JSON_VARIANT)
     #: The parameter table (PART-PARAMETERS, RESEARCH §20): ordered
     #: :class:`~loft_wire.parameters.PartParameter` rows, each with its resolved
     #: ``value``. Always the output of ``resolve_parameters``; '[]' for every

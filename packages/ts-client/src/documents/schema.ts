@@ -4989,8 +4989,7 @@ export interface components {
          * EvaluateTreeRequest
          * @description Evaluate an ordered, validated, current-version feature list (§4.2).
          *
-         *     Documents applies the rollback bar BEFORE sending: geometry receives
-         *     exactly the prefix to evaluate and never needs to know rollback exists.
+         *     Documents applies the rollback bar BEFORE sending.
          */
         EvaluateTreeRequest: {
             /**
@@ -5013,7 +5012,7 @@ export interface components {
             part_id: string;
             /**
              * Tree Version
-             * @description The part tree_version documents composed this request from. Echoed back verbatim on the result, where it is the PROVENANCE stamp of the returned body (EvaluateTreeResult.tree_version) as well as a cache/correlation key.
+             * @description The part tree_version documents composed this request from. Echoed back on the result as the PROVENANCE stamp of the returned body.
              */
             tree_version: number;
         };
@@ -5032,6 +5031,11 @@ export interface components {
             id: string;
             /** @description Set by documents when this feature's inputs could not be resolved (`parameter_value_invalid`, `parameter_unresolved`). Geometry does not build the feature: its result is this error, and later features build against the body before it. Null (omitted) for a buildable feature. */
             input_error?: components["schemas"]["FeatureError"] | null;
+            /**
+             * Naming Id
+             * @description The id this feature had in the part it was copied from, when its faces were first named. Digests inside face names are computed from it, so a copy's stored picks still match. Null (omitted): its own id.
+             */
+            naming_id?: string | null;
         };
         /**
          * EvaluatedInstance
@@ -5307,7 +5311,7 @@ export interface components {
             color: string;
             /**
              * Digests
-             * @description What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over
+             * @description What each digest in topo_name stands for, as geometry reports it. Kept for a Loft older than `naming_ids`, which reads it when the part is copied; empty when the name has none
              */
             digests?: {
                 [key: string]: string;
@@ -6010,6 +6014,13 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /**
+             * Naming Ids
+             * @description `naming_id` for each evaluation entry this feature gives (its own id, or its generated members'), by that entry's id. Omitted unless the part is a copy.
+             */
+            naming_ids?: {
+                [key: string]: string;
+            };
             /**
              * Order Index
              * @description Dense 0..n-1 evaluation order; only relative position is meaningful to clients (design §1.2)
@@ -8058,6 +8069,10 @@ export interface components {
             materials?: components["schemas"]["MaterialAssignment"] | null;
             /** Name */
             name: string;
+            /** Naming Ids */
+            naming_ids?: {
+                [key: string]: string;
+            };
             /** Parameters */
             parameters?: components["schemas"]["PartParameter"][];
             /** Rollback Feature Id */

@@ -254,7 +254,7 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 
 An agent built and changed real parts in Loft: one model family, six briefs.
 
-- [ ] **DUPLICATE-NESTED-UUIDS** (backend-builder; blocking, now a note):
+- [x] **DUPLICATE-NESTED-UUIDS** (backend-builder; blocking, now a note):
       Duplicate leaves the source part's ids inside nested face names. A
       shelled box with a hole in its inside floor goes from 15,526.867 to
       15,552.000 mm³ with `subshape_unresolved` before any edit; a `.loft` copy

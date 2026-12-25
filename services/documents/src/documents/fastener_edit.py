@@ -63,10 +63,10 @@ from documents.assembly_history import (
     ordered_mirrors,
     ordered_patterns,
 )
-from documents.duplicate import remap_ids
 from documents.earlier import stored_members
 from documents.fastener_rows import fastener_features, fasteners_of
 from documents.fasteners import library_part, reject_over_limit
+from documents.id_remap import remap_ids
 from documents.instance_copy import copy_instance_name
 from documents.occurrences import reject_oversize
 from documents.parts import Principal, get_owned_assembly
@@ -131,7 +131,8 @@ def _onto_new_part(
             # Another type's seat circle may face the other way up.
             moved["flip"] = not entry["flip"]
         return moved
-    return remap_ids(entry, dict(ids))
+    # Another part, not a copy: a digest in a name would be of the old one's ids.
+    return remap_ids(entry, ids, keep_digests=False)
 
 
 async def _member_ids(

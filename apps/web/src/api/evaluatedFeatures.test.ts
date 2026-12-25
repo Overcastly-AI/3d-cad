@@ -49,4 +49,31 @@ describe("evaluatedFeatures", () => {
       { id: "m0", feature: { ...sketch, suppressed: true } },
     ]);
   });
+
+  it("says what a copy's faces were first named with", () => {
+    const copy = { ...row("a", sketch), naming_ids: { a: "first" } };
+    expect(evaluatedFeatures([copy])).toEqual([
+      { id: "a", feature: sketch, naming_id: "first" },
+    ]);
+    const custom = {
+      type: "custom",
+      version: 1,
+      params: {
+        plugin_id: "loft.twisted_prism",
+        plugin_version: "1.0.0",
+        inputs: {},
+        expansion: [
+          { role: "path", index: 0, id: "m0", feature: sketch },
+          { role: "path", index: 1, id: "m1", feature: sketch },
+        ],
+      },
+    };
+    const members = { ...row("c", custom), naming_ids: { m0: "first" } };
+    expect(
+      evaluatedFeatures([members]).map((entry) => [entry.id, entry.naming_id]),
+    ).toEqual([
+      ["m0", "first"],
+      ["m1", undefined],
+    ]);
+  });
 });
