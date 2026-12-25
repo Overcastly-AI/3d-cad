@@ -36,6 +36,12 @@ import type { PlaneMapper } from "./planeMap";
 const ANGLE_TOLERANCE_DEG = 0.01;
 const COLLINEAR_TOLERANCE_MM = 1e-3;
 const MIDPOINT_TOLERANCE_MM = 1e-3;
+/**
+ * A solve the server refuses as busy is retried after the 25 s it asks for
+ * (seen on a slow CI runner, 2026-12-25), so a wait must outlast one retry.
+ */
+const SOLVE_TIMEOUT_MS = 45_000;
+test.describe.configure({ timeout: 120_000 });
 const DIAMETER_TOLERANCE_MM = 1e-3;
 
 interface SolvedPoint {
@@ -229,7 +235,7 @@ test.describe("the catalogue is browsable and live (desktop 1440)", () => {
             entityById(evaluations, "e1"),
             entityById(evaluations, "e2")?.center,
           ),
-        { timeout: 20_000 },
+        { timeout: SOLVE_TIMEOUT_MS },
       )
       .toBeLessThan(MIDPOINT_TOLERANCE_MM);
 
@@ -287,7 +293,7 @@ test.describe("the catalogue is browsable and live (desktop 1440)", () => {
               entityById(evaluations, "e1"),
               entityById(evaluations, "e2")?.[end],
             ),
-          { timeout: 20_000 },
+          { timeout: SOLVE_TIMEOUT_MS },
         )
         .toBeLessThan(COLLINEAR_TOLERANCE_MM);
     }
@@ -328,7 +334,9 @@ test.describe("the catalogue is browsable and live (desktop 1440)", () => {
       timeout: 15_000,
     });
     await expect
-      .poll(() => angleBetween(evaluations, "e1", "e2"), { timeout: 20_000 })
+      .poll(() => angleBetween(evaluations, "e1", "e2"), {
+        timeout: SOLVE_TIMEOUT_MS,
+      })
       .toBeCloseTo(30, 2);
     expect(
       Math.abs((angleBetween(evaluations, "e1", "e2") ?? 0) - 30),
@@ -371,7 +379,9 @@ test.describe("the catalogue is browsable and live (desktop 1440)", () => {
       timeout: 15_000,
     });
     await expect
-      .poll(() => entityById(evaluations, "e1")?.radius, { timeout: 20_000 })
+      .poll(() => entityById(evaluations, "e1")?.radius, {
+        timeout: SOLVE_TIMEOUT_MS,
+      })
       .toBeCloseTo(8, 3);
     expect(
       Math.abs((entityById(evaluations, "e1")?.radius ?? 0) - 8),
