@@ -330,8 +330,8 @@ corresponding-source-record release="dev":
 
 # End-to-end gate: geometry gates (goldens + STEP round-trip), then the
 # Playwright suite for @loft/web. Boots geometry (:8002) + gateway (:8000)
-# itself (background uvicorn, PID-tracked, cleaned up on exit) or reuses
-# healthy ones; Playwright starts/reuses the Vite dev server.
+# itself (background uvicorn, PID-tracked, cleaned up on exit); E2E_REUSE=1
+# tests the ones already up. Playwright starts/reuses the Vite dev server.
 e2e:
     scripts/e2e.sh
 
