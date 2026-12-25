@@ -45,7 +45,7 @@ import {
  */
 const OVERLONG =
   "Left-hand outboard motor mount adapter plate, revision C, as machined — " +
-  "do not scale from this drawing, dimensions in millimetres unless stated";
+  "do not scale from this drawing, dimensions in millimeters unless stated";
 
 const NAMES = [
   OVERLONG,

@@ -100,7 +100,7 @@ async function topCircleEdges(page: Page): Promise<number> {
     .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("aria-label")));
   return labels.filter(
     (label) =>
-      label !== null && /circle, centred at .*, 10 millimetres/.test(label),
+      label !== null && /circle, centered at .*, 10 millimeters/.test(label),
   ).length;
 }
 

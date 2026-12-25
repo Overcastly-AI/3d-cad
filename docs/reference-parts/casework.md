@@ -8,7 +8,7 @@ Founder, 2026-10-23: "it would be nice to be able to build cabinets,
 vanities, internal walls etc." These targets drive the Cabinets custom
 feature as `buildings.md` drives the framing ones. They are shop models with
 a cut list, not a joinery design: panels butt, and dados, dowels, confirmat
-screws, line-bore holes and hinge cups are not modelled.
+screws, line-bore holes and hinge cups are not modeled.
 
 A cabinet run **passes** as a building does: built from the Cabinets
 feature alone with no panel drawn by hand, each named edit regenerating
@@ -30,7 +30,7 @@ stands on.
 - **Frameless** (European, full overlay): 3/4 sides full height, the
   bottom and back between them, two 4 in stretchers at the top of a base
   (a wall or tall box has a full top), fronts 3/4 thick with 1/16 reveal at
-  each box edge, so 1/8 between neighbours and between stacked fronts.
+  each box edge, so 1/8 between neighbors and between stacked fronts.
 - **Face frame:** a 3/4 x 1.5 hardwood frame on the carcass front, flush
   with its sides, stiles full height and a rail between fronts; doors and
   drawer fronts overlay the frame 1/2 in.
@@ -90,7 +90,7 @@ the subfloor.
   (the walls' inside gypsum is on all four walls, so the back wall's board
   takes 1/2 in of the corner): filler 3, T1884 (two doors, the lower in
   line with the base doors), DB24 (3 drawers), B27, SB36 (2 doors, a false
-  front, no shelf) centred under the window at Y 96, B24; 132 long, ending
+  front, no shelf) centered under the window at Y 96, B24; 132 long, ending
   at Y 54.
 - **Wall run** above it from the pantry to the window: W2430 and W2730
   (Y 165..114), bottom 54 above the subfloor, clear of the window's casing.

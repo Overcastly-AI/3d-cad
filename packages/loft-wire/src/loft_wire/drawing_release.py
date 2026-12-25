@@ -56,7 +56,7 @@ class SheetReleaseFields(BaseModel):
     dimension_unit: DrawingUnit | None = Field(
         default=None,
         **ADDITIVE,
-        description="The unit dimensions print in; null = millimetres",
+        description="The unit dimensions print in; null = millimeters",
     )
 
     @field_validator("revisions", mode="before")

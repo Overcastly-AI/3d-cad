@@ -228,11 +228,11 @@ test("an assembly keeps the same rule: a digit is the joint's, Shift+digit the v
   await page.keyboard.press("j");
   await pickDispatch(
     page,
-    `[data-testid^="joint-origin-${plateId}-circle-"][aria-label$="at 10, 10, 8 millimetres"]`,
+    `[data-testid^="joint-origin-${plateId}-circle-"][aria-label$="at 10, 10, 8 millimeters"]`,
   );
   await pickDispatch(
     page,
-    `[data-testid^="joint-origin-${pinId}-circle-"][aria-label$="at 0, 0, 0 millimetres"]`,
+    `[data-testid^="joint-origin-${pinId}-circle-"][aria-label$="at 0, 0, 0 millimeters"]`,
   );
   await expect(page.getByTestId("joint-ok")).toBeVisible();
   await page.keyboard.type("3");

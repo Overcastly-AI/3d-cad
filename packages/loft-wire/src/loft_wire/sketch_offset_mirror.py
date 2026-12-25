@@ -62,7 +62,7 @@ class SketchOffsetRequest(BaseModel):
     entity gets a fresh id that cannot collide with an existing one (and to
     mirror the trim/extend contract). ``target`` names the entity to offset; it
     MUST be present in ``entities`` (else a 422 ``sketch_target_not_found``).
-    ``distance`` is the **signed** offset distance in millimetres (see the
+    ``distance`` is the **signed** offset distance in millimeters (see the
     module comment above for the left-hand-normal sign convention); it must be
     a nonzero, finite value (else 422 ``sketch_offset_zero_distance``).
     """
@@ -279,7 +279,7 @@ class SketchMirrorRequest(BaseModel):
 
     Mirror **adds** geometry: the sources are untouched and the response carries
     only the NEW reflected copies (see :class:`SketchMirrorResult`). Every entity
-    kind is reflectable (point, line, circle, arc). Units are millimetres
+    kind is reflectable (point, line, circle, arc). Units are millimeters
     (:mod:`loft_wire.sketch` convention).
     """
 

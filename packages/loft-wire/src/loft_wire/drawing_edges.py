@@ -28,9 +28,9 @@ ProjectedEdgePrimitive = Literal["line", "circle", "arc", "polyline"]
 class ProjectedPoint(BaseModel):
     """A 2D point of a projected view edge, in view-plane mm at the view's scale.
 
-    View-local millimetres (model-mm x the view scale, design §9 q4) — NOT yet
+    View-local millimeters (model-mm x the view scale, design §9 q4) — NOT yet
     placed at a sheet position (sheet layout is a later slice). A projected edge's
-    endpoints, midpoint, centre, and polyline sample points are all this type.
+    endpoints, midpoint, center, and polyline sample points are all this type.
     """
 
     x_mm: float = Field(description="X in the view plane (mm, model-mm x scale)")
@@ -74,7 +74,7 @@ class ProjectedViewEdge(BaseModel):
     populated for ``circle``/``arc`` (a real projected circle a Ø/radius dimension
     reads off, §1.1); ``points`` holds the sampled vertices of a ``polyline``
     (empty for the analytic kinds). Edges arrive in the canonical total order
-    (§1.4) — a consumer serialising them verbatim gets byte-deterministic output.
+    (§1.4) — a consumer serializing them verbatim gets byte-deterministic output.
     """
 
     primitive: ProjectedEdgePrimitive = Field(description="Neutral 2D primitive kind")
@@ -87,7 +87,7 @@ class ProjectedViewEdge(BaseModel):
         description="A point ON the edge (orientation-independent)"
     )
     center: ProjectedPoint | None = Field(
-        default=None, description="Circle/arc centre (null for line/polyline)"
+        default=None, description="Circle/arc center (null for line/polyline)"
     )
     radius: float | None = Field(
         default=None, description="Circle/arc radius, mm x scale (null otherwise)"
@@ -125,7 +125,7 @@ class ProjectedViewEdge(BaseModel):
         description="For a STRAIGHT dimensionable edge (design §3.3): True iff this "
         "edge's canonical `start` projected point corresponds to `source_edge`'s "
         "canonical `end_a` (False → `end_b`). The model→projected endpoint "
-        "correspondence the lexicographic canonicalisation of `start`/`end` would "
+        "correspondence the lexicographic canonicalization of `start`/`end` would "
         "otherwise drop — it lets a point-to-point linear dimension name the correct "
         "model endpoint (`DimensionEndpointRef.endpoint`) from a picked projected end "
         "WITHOUT re-deriving the view frame + projection. Null for a non-straight "

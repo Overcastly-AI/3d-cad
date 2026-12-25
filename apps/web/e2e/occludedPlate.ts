@@ -106,7 +106,7 @@ export function labelCentroid(label: string): {
   z: number;
 } {
   const parts = label.match(
-    /centred at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+) millimetres/,
+    /centered at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+) millimeters/,
   );
   expect(parts, `a located label: ${label}`).not.toBeNull();
   const [x, y, z] = [1, 2, 3].map((i) =>

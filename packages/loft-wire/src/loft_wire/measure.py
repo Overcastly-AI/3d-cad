@@ -118,7 +118,7 @@ class MeasureResult(BaseModel):
     """
 
     kind: Literal["point_point", "point_edge", "edge_edge"] = Field(
-        description="Which pair of target flavours was measured"
+        description="Which pair of target flavors was measured"
     )
     distance: float = Field(
         description="Exact nearest (minimum) distance between the targets (mm)"

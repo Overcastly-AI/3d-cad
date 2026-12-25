@@ -74,7 +74,7 @@ class SidingProduct(BaseModel):
     """One siding product: how it is drawn, what it covers and how it is sold."""
 
     key: SidingProductKey = Field(description="Price-book key, e.g. 'vinyl_d4'.")
-    name: str = Field(description="As listed, e.g. 'Fibre-cement lap 8-1/4'.")
+    name: str = Field(description="As listed, e.g. 'Fiber-cement lap 8-1/4'.")
     label: str = Field(description="As the Exterior finish offers it.")
     material: SidingMaterialKey = Field(
         description="Library material the product is drawn, weighed and priced as."
@@ -142,8 +142,8 @@ def _board(
 SIDING_PRODUCTS: tuple[SidingProduct, ...] = (
     _board(
         "fibre_cement_lap_8_25",
-        "Fibre-cement lap 8-1/4",
-        "Lap, fibre cement 8-1/4 in at 7 in",
+        "Fiber-cement lap 8-1/4",
+        "Lap, fiber cement 8-1/4 in at 7 in",
         "fibre_cement",
         5 / 16,
         8.25,
@@ -179,12 +179,25 @@ SIDING_PRODUCTS_BY_KEY: Mapping[str, SidingProduct] = {
 }
 
 
+#: Key -> what a member's ``profile`` says, where that is not the product's name.
+#: Parts evaluate byte for byte as they always have, so the spelling members
+#: were first written with stays in their metadata; people read ``name``.
+_MEMBER_PROFILES: Mapping[str, str] = {
+    "fibre_cement_lap_8_25": "Fibre-cement lap 8-1/4",
+}
+
+
+def member_profile(product: SidingProduct) -> str:
+    """The ``profile`` a member made of *product* carries."""
+    return _MEMBER_PROFILES.get(product.key, product.name)
+
+
 def siding_product_for(profile: str | None) -> SidingProduct | None:
     """The product a member's ``profile`` names, by key or name, or ``None``."""
     if profile is None:
         return None
     for product in SIDING_PRODUCTS:
-        if profile in (product.key, product.name):
+        if profile in (product.key, product.name, member_profile(product)):
             return product
     return None
 
@@ -229,6 +242,7 @@ __all__ = [
     "SidingProductKey",
     "SidingSale",
     "SidingTakeoff",
+    "member_profile",
     "siding_order",
     "siding_product_for",
 ]

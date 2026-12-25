@@ -23,7 +23,7 @@ EDGE-MARK-OVERLAP and SHELL-WRONG-SOLID are open wrong-geometry findings, and
 the gear's edit is unchecked in the UI. The gear script re-drives from one
 parameter (2026-10-10). So do the parametric scripts for 2c and 3d
 (`manifold.py`, `knob.py`). They are not passes: their workarounds are
-filed. The hard-parts run (moulded
+filed. The hard-parts run (molded
 enclosure, sheet-metal bracket, duct transition, turned shaft, impeller)
 probes levels 2-4 early. Its findings are filed, but it does not pass a
 level.
@@ -32,7 +32,7 @@ level.
 | ----- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | 1     | The five reference parts in VISION: one body, ≤ 20 features | sketch on face, extrude, revolve, loft, sweep, fillet, shell, draft, patterns                                        |
 | 2     | Workshop parts, 20-50 features                              | holes on curved faces, "up to" extents, Rib, four-bend sheet metal, named parameters                                 |
-| 3     | Moulded, formed and swept parts, 50-100 features            | draft, fillet, shell, bosses and ribs in order; fillets over fillets; flange-on-flange and hem; 3D paths; multi-body |
+| 3     | Molded, formed and swept parts, 50-100 features            | draft, fillet, shell, bosses and ribs in order; fillets over fillets; flange-on-flange and hem; 3D paths; multi-body |
 | 4     | Commercial parts, 100+ features                             | guide-rail lofts, variable fillets, equation-driven pattern counts, editing imported STEP, rebuild budget            |
 | 5     | The hardest commercial parts                                | design-table families, an area-law loft on a spiral rail, one shell through a union of sweeps                        |
 
@@ -41,18 +41,18 @@ level.
 - **2a Pillow-block housing** (cast iron). One XZ profile is extruded 40
   symmetric: a base 120 x 15, and a 60-wide tower up to a Ø60 boss whose
   axis (along Y) is 40 above the base bottom. Ø35 bore through, 1 x 45° at
-  both ends. Two slots 13 wide, with arc centres 10 apart, centred at X ±47.5.
+  both ends. Two slots 13 wide, with arc centers 10 apart, centered at X ±47.5.
   An M6 tapped hole is drilled from the top of the boss into the bore. R5
   where the tower meets the base, R2 on the base's vertical corners.
   _Stresses:_ a hole on a cylindrical face, slots, fillets at a junction.
-  _Edit:_ centre height 40 → 50. The bore axis reads Z 50.000, and the M6
+  _Edit:_ center height 40 → 50. The bore axis reads Z 50.000, and the M6
   hole still breaks into the bore.
 - **2b Sheet-metal tray** (1.5 mm steel, inside R1.5, K 0.44, so 3.393 mm of
   bend allowance per bend). Base 200 x 120 outside. Edge flanges 25 high
   (outside) on all four sides, with corner reliefs. Four Ø4.2 holes 15 in
-  from the base's outside edges, and a 40 x 20 cutout centred on the front
+  from the base's outside edges, and a 40 x 20 cutout centered on the front
   flange. _Check:_ the flat pattern is 244.79 x 164.79. _Edit:_ flanges
-  25 → 30. The flat reads 254.79 x 174.79, and the cutout stays centred.
+  25 → 30. The flat reads 254.79 x 174.79, and the cutout stays centered.
 - **2c Hydraulic manifold** (6061). Block 80 (X) x 60 (Y) x 50 (Z).
   - Port P is on the top face at (X 20, Y 30). Port A is on the front face
     at (X 60, Z 25), 34 deep. Both are G1/4: spot face Ø25 x 1, tap drill
@@ -73,9 +73,9 @@ level.
   two in the upright at (X ±30, Z 50). _Edit:_ upright 70 → 90. The ribs keep
   their 40 mm legs and stay attached.
 
-## Level 3: moulded, formed and swept parts
+## Level 3: molded, formed and swept parts
 
-- **3a Moulded bottom housing** (ABS, pull +Z, parting line at the top
+- **3a Molded bottom housing** (ABS, pull +Z, parting line at the top
   face). Build these steps in this order:
   1. a block 150 (L) x 60 (W) x 25;
   2. draft 2° on the four sides, with the top face as the neutral plane;
@@ -95,7 +95,7 @@ level.
 - **3b 1U rack chassis** (1.2 mm 5052, inside R1.2, K 0.4, so 2.639 mm of
   bend allowance per 90° bend). Base 430 x 250 outside.
   - The front flange is 43.6 high and 482.6 wide, so ears stand 26.3 beyond
-    the base on each side. It has four 6.5 x 10 slots, centred, at 465.1
+    the base on each side. It has four 6.5 x 10 slots, centered, at 465.1
     horizontal and 31.75 vertical spacing.
   - The rear flange is 40 high, with a 10 mm closed hem.
   - The side flanges are 40 high, with 12 mm inward return flanges.
@@ -108,9 +108,9 @@ level.
 
 - **3c Bent-tube frame** (tube Ø25.4 x 1.65 wall). Sweep the annulus along
   the 3D path (0,0,0) → (0,0,400) → (300,0,400) → (300,250,400) →
-  (300,250,0), with R50 centreline bends. It needs a 3D path, or a path made
+  (300,250,0), with R50 centerline bends. It needs a 3D path, or a path made
   from edges. _Check:_ volume 158 274.1 mm³ (cross-section 123.111 mm² x
-  centreline 1285.62 mm). _Edit:_ bend radius 50 → 75 gives 154 311.1 mm³.
+  centerline 1285.62 mm). _Edit:_ bend radius 50 → 75 gives 154 311.1 mm³.
 - **3d Two-body knob** (two bodies in one part).
   - Body 1 is a Ø40 x 22 cylinder with a spherical cap R50 on top (rim Ø40).
     18 R2 flutes are cut on axes on Ø42, as a circular pattern whose count
@@ -149,7 +149,7 @@ level.
 
   _Check:_ the result matches 2a with the same edits made in its history.
 
-- **4d Gearbox housing, lower half** (cast aluminium, at least 100
+- **4d Gearbox housing, lower half** (cast aluminum, at least 100
   features).
   - The outside is 260 x 180 x 110 up to the split face.
   - 1.5° draft, with the split face as the neutral plane.
@@ -164,9 +164,9 @@ level.
   - R5 on the outer vertical edges, then R3 on every other edge, rolling
     over the R5.
 
-  _Check:_ the bore centres lie on the split plane to 0.001, the centre
+  _Check:_ the bore centers lie on the split plane to 0.001, the center
   distances are 80.000 and 90.000, the wall is 6.00, and a cold rebuild
-  takes under 10 s. _Edit:_ centre distance 80 → 84. The bores, bosses and
+  takes under 10 s. _Edit:_ center distance 80 → 84. The bores, bosses and
   ribs follow.
 
 ## Level 5: the hardest commercial parts
@@ -185,7 +185,7 @@ level.
   | M10 | 16/10/8/5      | 25     |
   | M12 | 18/12/10/6     | 30     |
 
-  The thread is cosmetic, except on the M8 row, which has a modelled ISO 68
+  The thread is cosmetic, except on the M8 row, which has a modeled ISO 68
   helical thread. _Check:_ every row builds and matches. Adding an M16 row
   (24/16/14/8 x 40) needs no other edit. The rows go into A3 as fasteners.
 
@@ -193,7 +193,7 @@ level.
   - Circular sections at θ = 0°, 30°, … 360°, each outside and tangent to a
     base circle of R70. The diameter is d(θ) = √(8² + (40² − 8²)·θ/360), so
     the area grows linearly from the tongue to the outlet.
-  - A smooth loft through the sections, with the spiral of centres as the
+  - A smooth loft through the sections, with the spiral of centers as the
     rail.
   - A diffuser from Ø40 to Ø50 over 120, then a flange Ø110 x 12 with four
     Ø14 holes on PCD 90.
@@ -203,7 +203,7 @@ level.
   _Check:_ the area at each 30° is within 0.5% of π·d²/4, the wall is 5.00,
   and the cavity is one connected volume. _Edit:_ outlet Ø40 → Ø44.
 
-- **5c Four-runner intake manifold** (cast aluminium).
+- **5c Four-runner intake manifold** (cast aluminum).
   - A plenum 320 x 90 x 90, with R30 vertical edges and 1° draft.
   - Four runners of ID 42 at X −135, −45, 45 and 135 (the pitch, 90, is a
     parameter). Each is swept on two tangent R60 arcs of 60° (103.92
@@ -213,6 +213,6 @@ level.
   - One 3 mm shell through the union of plenum, sweeps and lofts. R8 at the
     runner roots, rolling into R3 on the plenum.
 
-  _Check:_ the runner centrelines are equal in length to 0.1, and the wall
+  _Check:_ the runner centerlines are equal in length to 0.1, and the wall
   is 3.00 at the runner roots. _Edit:_ pitch 90 → 92. The runners, ports
   and flange holes follow.

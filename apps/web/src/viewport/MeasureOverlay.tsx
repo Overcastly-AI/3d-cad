@@ -327,7 +327,7 @@ export function MeasureOverlay() {
             shape="vertex"
             selected={selectedVertices.has(index)}
             data-testid={`measure-vertex-${index}`}
-            aria-label={`Vertex at ${formatVec3Mm(vertex)} millimetres`}
+            aria-label={`Vertex at ${formatVec3Mm(vertex)} millimeters`}
             onClick={() => pickVertex(index, vertex)}
           />
         </PickMark>

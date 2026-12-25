@@ -216,7 +216,7 @@ Open **<http://localhost:5173>**. Vite proxies `/api` to the gateway on
 
 > The port differs from Option A's `8080` on purpose: this Vite runs on your
 > host, Option A's web service runs in a container, and the two are meant to be
-> able to coexist. `just dev` — the containerised dev stack, with hot reload for
+> able to coexist. `just dev` — the containerized dev stack, with hot reload for
 > the services *and* the web app — uses `8080` like Option A, so its URL never
 > changes either.
 

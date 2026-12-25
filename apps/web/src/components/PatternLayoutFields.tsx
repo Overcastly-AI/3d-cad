@@ -45,7 +45,7 @@ export function PatternDirectionFields({
       value: "spacing",
       label: "Spacing",
       "data-testid": `${id}-type-spacing`,
-      "aria-label": `Direction ${which}: distance between neighbours`,
+      "aria-label": `Direction ${which}: distance between neighbors`,
     },
     {
       value: "extent",

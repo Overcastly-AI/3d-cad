@@ -1,7 +1,7 @@
 # Licensing
 
 > **This is an engineering analysis, not legal advice.** Each claim can be
-> re-checked against the licence text or a command in this repo. Before a
+> re-checked against the license text or a command in this repo. Before a
 > commercial redistribution decision, have a lawyer read it. The full
 > measured analysis this summarises is in git:
 > `git show 5b6fd28:docs/LICENSING.md`.
@@ -33,7 +33,7 @@ OCP resolves OCCT through ordinary `DT_NEEDED` and `RPATH` lookup.
 ## 3. planegcs: LGPL-2.1-or-later
 
 This is the sketch solver, kept behind the `SketchSolver` protocol. It has the
-same duties as OCCT (licence text, notice, source) and no exception is needed.
+same duties as OCCT (license text, notice, source) and no exception is needed.
 Loft **modifies** it: the image carries a build of `vendor/planegcs`, which is
 the PyPI 0.8.0 sdist plus `vendor/planegcs-loft.patch` (SKETCH-SOLVE-HEAP-ORDER,
 RESEARCH §2). The changed files carry dated notices (LGPL-2.1 §2(b)). The
@@ -61,17 +61,17 @@ The remaining copyleft is LGPL (above), MPL-2.0 and dual-licensed libraries wher
 (pure Python, so the source ships) and **Eigen**, whose headers are compiled
 into the geometry image's planegcs module. Eigen therefore has a §3.2 source
 duty and is in the corresponding-source manifest at the Debian version the image
-build records (`/app/.venv/loft-build-inputs.json`, checked by the licence
+build records (`/app/.venv/loft-build-inputs.json`, checked by the license
 gate). Boost.Graph (BSL-1.0) is compiled in too; BSL asks nothing of object
 code, and NOTICE names it anyway. The fonts are unmodified: OFL-1.1, and
-DejaVu Sans Mono under the permissive Bitstream Vera licence.
+DejaVu Sans Mono under the permissive Bitstream Vera license.
 
 **The bundled object store is SeaweedFS, Apache-2.0** (its `LICENSE`, checked
 at the pinned 4.48 source). The compose stack pulls the upstream image
 unmodified, pinned by digest, and runs it as a separate S3 server over the
 network; no Loft code links it, and any S3 store replaces it through
 `S3_URL`. Like `postgres:16` and `redis:7`, the image also carries its base
-OS packages under their own licences. It replaced MinIO (AGPL-3.0) on
+OS packages under their own licenses. It replaced MinIO (AGPL-3.0) on
 2026-10-21 by founder decision, which removed the stack's only AGPL component
 and the locally built `minio.Dockerfile` with it.
 
@@ -85,7 +85,7 @@ and the locally built `minio.Dockerfile` with it.
   survive), the LGPL-2.1 text, the OCCT exception, FIPL, FTL, MPL-2.0, and
   `CORRESPONDING-SOURCE.md` (the §6(d) statement and the §6(c) offer).
 - **`NOTICE`:** the OCCT prominent notice, planegcs attribution, the
-  dual-licence elections, font attribution, and where the source is served.
+  dual-license elections, font attribution, and where the source is served.
 - **Ongoing:** `check-licences.py` fails on any new GPL/AGPL binary and on any
   version drift from `deploy/licenses/corresponding-source.json`. Re-read §4
   on every OCP/OCCT bump.
@@ -98,7 +98,7 @@ checks them against the installed binaries.
 
 ### 7.1 What carries a source obligation
 
-| Component | Version           | Licence                   | Source                                                                   |
+| Component | Version           | License                   | Source                                                                   |
 | --------- | ----------------- | ------------------------- | ------------------------------------------------------------------------ |
 | OCCT      | 7.9.3             | LGPL-2.1 + OCCT exception | `github.com/Open-Cascade-SAS/OCCT`, tag `V7_9_3`, commit `a016080`       |
 | planegcs  | 0.8.0+loft.1      | LGPL-2.1-or-later         | PyPI sdist `planegcs-0.8.0.tar.gz` + `vendor/planegcs-loft.patch`        |
@@ -106,7 +106,7 @@ checks them against the installed binaries.
 | Eigen     | 3.4.0-4           | MPL-2.0                   | Debian bookworm source package `eigen3` (`.orig` + `.debian` + `.dsc`)   |
 
 FreeImage and FreeType have no source obligation, because we elect their
-permissive licences.
+permissive licenses.
 
 ### 7.2 Fetch it
 
@@ -114,7 +114,7 @@ permissive licences.
 just corresponding-source v0.1.0   # writes dist/corresponding-source/
 ```
 
-The script checks the pinned versions against `.venv`, fetches each artefact
+The script checks the pinned versions against `.venv`, fetches each artifact
 and verifies its SHA-256, clones OCCT at the pinned commit and packs it
 reproducibly, and assembles one tarball with a manifest and `SHA256SUMS`. If
 anything fails, it writes no bundle.
@@ -151,7 +151,7 @@ recorded in the `gcc_runtime` block of `corresponding-source.json`, and
 
 ## 10. As shipped
 
-LIC-1 (the jbigkit stub), LIC-2 (licence files, `NOTICE`, labels and the
+LIC-1 (the jbigkit stub), LIC-2 (license files, `NOTICE`, labels and the
 source-bundle tooling, with digests computed from real downloads), LIC-3 (the
-binary licence gate) and LIC-4 (the GCC runtime decision) are all done. The
+binary license gate) and LIC-4 (the GCC runtime decision) are all done. The
 measurements are in the git history of this file.

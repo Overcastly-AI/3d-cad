@@ -254,7 +254,7 @@ REBUILD_DURATION: Final = Histogram(
     "loft_rebuild_duration_seconds",
     "Wall time of an HTTP request that evaluated at least one feature tree, by "
     "how much of the tree the prefix cache served and how big the tree was. "
-    "This is what a modeller waits, so it includes tessellation and response "
+    "This is what a modeler waits, so it includes tessellation and response "
     "encoding, not an isolated kernel timing.",
     ("cache", "tree_size"),
     buckets=LATENCY_BUCKETS,

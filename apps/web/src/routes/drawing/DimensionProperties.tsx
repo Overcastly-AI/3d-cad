@@ -10,6 +10,7 @@ import type { components } from "@loft/ts-client/gateway";
 
 import type { DimensionResponse } from "../../api/drawings";
 import {
+  DIRECTIONS,
   HOLE_FITS,
   SHAFT_FITS,
   TOLERANCE_LABEL,
@@ -163,6 +164,19 @@ export function DimensionProperties({
             />
           </div>
         ) : null}
+        {draft.direction === null ? null : (
+          <SelectField
+            label="Direction"
+            data-testid="dimension-direction"
+            value={draft.direction}
+            options={[...DIRECTIONS]}
+            onChange={(event) =>
+              set({
+                direction: event.target.value as DimensionDraft["direction"],
+              })
+            }
+          />
+        )}
         <SelectField
           label="Decimal places"
           data-testid="dimension-precision"

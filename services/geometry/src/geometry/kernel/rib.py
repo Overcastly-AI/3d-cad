@@ -646,7 +646,7 @@ def _mitre(
         raise RibError(
             "rib_line_unsupported",
             "Two of the lines fold back on each other at almost no angle, so "
-            "their corner cannot be mitred. Open the angle or remove one.",
+            "their corner cannot be mitered. Open the angle or remove one.",
         )
     one, other = spec.widths()
     left = turn < 0  # turning right leaves the gap on the left
