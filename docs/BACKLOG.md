@@ -468,6 +468,7 @@ One line each. The founder triages weekly; most are closed without work.
 
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
+- LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.
 - DIM-TOL-DIGITS: adding a tolerance at automatic precision prints extra digits (116.62 becomes 116.61904 ±0.1).
 - EVALUATE-STALE-RUNS: the page aborts a superseded evaluate, but the gateway's `/parts/{id}/evaluate` does not notice (only the previews use `_forward_droppable`), so geometry still builds every old version in its queue, ahead of the current one.
 - ASM-CONE-FACE-ORIGIN: a conical face (countersink, taper) offers no axis yet; its rims do.
