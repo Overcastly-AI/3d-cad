@@ -6,6 +6,7 @@
  * tooltips. The in-canvas reference cube is its 3D counterpart.
  */
 import {
+  RenderIcon,
   ToolButton,
   ViewFitIcon,
   ViewFrontIcon,
@@ -14,6 +15,7 @@ import {
   ViewRightIcon,
   ViewTopIcon,
 } from "@loft/design";
+import { lazy, Suspense, useState } from "react";
 
 import { usePreferencesStore } from "../settings/preferences";
 import { useDisplayStyle, useGraphics } from "../viewport/looks/displayStyle";
@@ -80,7 +82,11 @@ function DisplayStyleButton() {
   );
 }
 
+/** Loaded on first use: most sessions never make a picture. */
+const RenderStage = lazy(() => import("./RenderStage"));
+
 export function ViewBar() {
+  const [picture, setPicture] = useState(false);
   const request = useViewCommandStore((state) => state.request);
   const projection = useViewCommandStore((state) => state.projection);
   const toggleProjection = useViewCommandStore(
@@ -88,82 +94,100 @@ export function ViewBar() {
   );
   const parallel = projection === "orthographic";
   return (
-    <div
-      data-testid="view-bar"
-      role="toolbar"
-      aria-label="View navigation"
-      // Docks over the scene, so "Fit model" must frame the part ABOVE it —
-      // the rail is one of the things the founder's part was hiding under
-      // (`fitFraming.ts`).
-      data-viewport-chrome="view-bar"
-      className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-stretch border border-hairline bg-anvil shadow-float"
-    >
-      <ToolButton
-        icon={<ViewHomeIcon />}
-        label="Home view"
-        shortcut={viewShortcut("home")}
-        tooltipSide="top"
-        data-testid="view-home"
-        onClick={() => request("home")}
-      />
-      <ToolButton
-        icon={<ViewFitIcon />}
-        label="Fit model"
-        shortcut={viewShortcut("fit")}
-        tooltipSide="top"
-        data-testid="view-fit"
-        onClick={() => request("fit")}
-      />
-      <span aria-hidden className="my-1 w-px bg-hairline" />
-      <ToolButton
-        icon={<ViewFrontIcon />}
-        label="Front view"
-        shortcut={viewShortcut("front")}
-        tooltipSide="top"
-        data-testid="view-front"
-        onClick={() => request("front")}
-      />
-      <ToolButton
-        icon={<ViewTopIcon />}
-        label="Top view"
-        shortcut={viewShortcut("top")}
-        tooltipSide="top"
-        data-testid="view-top"
-        onClick={() => request("top")}
-      />
-      <ToolButton
-        icon={<ViewRightIcon />}
-        label="Right view"
-        shortcut={viewShortcut("right")}
-        tooltipSide="top"
-        data-testid="view-right"
-        onClick={() => request("right")}
-      />
-      <ToolButton
-        icon={<ViewIsoIcon />}
-        label="Isometric view"
-        shortcut={viewShortcut("iso")}
-        tooltipSide="top"
-        data-testid="view-iso"
-        onClick={() => request("iso")}
-      />
-      <span aria-hidden className="my-1 w-px bg-hairline" />
-      <ToolButton
-        icon={<ProjectionMark parallel={parallel} />}
-        // The tooltip names the state; the caption names the action, so the
-        // button never has to be both at once.
-        label={parallel ? "Orthographic" : "Perspective"}
-        caption={parallel ? "Switch to perspective" : "Switch to orthographic"}
-        shortcut={PROJECTION_SHORTCUT}
-        active={parallel}
-        tooltipSide="top"
-        data-testid="view-projection"
-        aria-label={
-          parallel ? "Projection: orthographic" : "Projection: perspective"
-        }
-        onClick={toggleProjection}
-      />
-      <DisplayStyleButton />
-    </div>
+    <>
+      <div
+        data-testid="view-bar"
+        role="toolbar"
+        aria-label="View navigation"
+        // Docks over the scene, so "Fit model" must frame the part ABOVE it —
+        // the rail is one of the things the founder's part was hiding under
+        // (`fitFraming.ts`).
+        data-viewport-chrome="view-bar"
+        className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-stretch border border-hairline bg-anvil shadow-float"
+      >
+        <ToolButton
+          icon={<ViewHomeIcon />}
+          label="Home view"
+          shortcut={viewShortcut("home")}
+          tooltipSide="top"
+          data-testid="view-home"
+          onClick={() => request("home")}
+        />
+        <ToolButton
+          icon={<ViewFitIcon />}
+          label="Fit model"
+          shortcut={viewShortcut("fit")}
+          tooltipSide="top"
+          data-testid="view-fit"
+          onClick={() => request("fit")}
+        />
+        <span aria-hidden className="my-1 w-px bg-hairline" />
+        <ToolButton
+          icon={<ViewFrontIcon />}
+          label="Front view"
+          shortcut={viewShortcut("front")}
+          tooltipSide="top"
+          data-testid="view-front"
+          onClick={() => request("front")}
+        />
+        <ToolButton
+          icon={<ViewTopIcon />}
+          label="Top view"
+          shortcut={viewShortcut("top")}
+          tooltipSide="top"
+          data-testid="view-top"
+          onClick={() => request("top")}
+        />
+        <ToolButton
+          icon={<ViewRightIcon />}
+          label="Right view"
+          shortcut={viewShortcut("right")}
+          tooltipSide="top"
+          data-testid="view-right"
+          onClick={() => request("right")}
+        />
+        <ToolButton
+          icon={<ViewIsoIcon />}
+          label="Isometric view"
+          shortcut={viewShortcut("iso")}
+          tooltipSide="top"
+          data-testid="view-iso"
+          onClick={() => request("iso")}
+        />
+        <span aria-hidden className="my-1 w-px bg-hairline" />
+        <ToolButton
+          icon={<ProjectionMark parallel={parallel} />}
+          // The tooltip names the state; the caption names the action, so the
+          // button never has to be both at once.
+          label={parallel ? "Orthographic" : "Perspective"}
+          caption={
+            parallel ? "Switch to perspective" : "Switch to orthographic"
+          }
+          shortcut={PROJECTION_SHORTCUT}
+          active={parallel}
+          tooltipSide="top"
+          data-testid="view-projection"
+          aria-label={
+            parallel ? "Projection: orthographic" : "Projection: perspective"
+          }
+          onClick={toggleProjection}
+        />
+        <DisplayStyleButton />
+        <span aria-hidden className="my-1 w-px bg-hairline" />
+        <ToolButton
+          icon={<RenderIcon />}
+          label="Render"
+          caption="Make a picture of this view, lit as in a studio"
+          tooltipSide="top"
+          data-testid="view-render"
+          onClick={() => setPicture(true)}
+        />
+      </div>
+      {picture ? (
+        <Suspense fallback={null}>
+          <RenderStage onClose={() => setPicture(false)} />
+        </Suspense>
+      ) : null}
+    </>
   );
 }
