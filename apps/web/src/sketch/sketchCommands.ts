@@ -52,7 +52,11 @@ export function sketchCommands(state: SketchCommandState): CommandEntry[] {
       const action = id.slice("constrain-".length) as ConstraintAction;
       actions[id] = {
         run: () => store.applyConstraint(action),
-        unavailable: state.hasSelection ? null : "select something first",
+        // Dimension needs no selection: it then asks for one, as its key does.
+        unavailable:
+          state.hasSelection || action === "distance"
+            ? null
+            : "select something first",
       };
     }
   }

@@ -263,7 +263,8 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 - [ ] **RIGHT-CLICK** (frontend-builder; founder, 2026-12-25: "embrace the right
       click more"): a right-click menu on everything that can be selected, in
       parts, sketches, assemblies and drawings, with the likeliest commands
-      first and Repeat last command. Fixes CTXMENU-SELECT-STICKS. _Accept:_ the
+      first and Repeat last command. Slices R1 to R3 are done (CTXMENU-SELECT-STICKS
+      fixed). _Accept:_ the
       map in `docs/design/workspace-redesign/right-click.md` is live, right-drag
       still pans, and each menu also opens by keyboard and long press.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
@@ -467,8 +468,9 @@ One line each. The founder triages weekly; most are closed without work.
 
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
+- LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.
 - DIM-TOL-DIGITS: adding a tolerance at automatic precision prints extra digits (116.62 becomes 116.61904 ±0.1).
-- ADMISSION-ONE-AVERAGE: the geometry server predicts waits from one average over all jobs, so after heavy parts a tiny sketch solve is refused as "25 s of work ahead" and shows Solving for 25 s; average per kind of job, or give sketch solves their own lane (CI, 2026-12-25; part of PERF-BIG-PARTS).
+- EVALUATE-STALE-RUNS: the page aborts a superseded evaluate, but the gateway's `/parts/{id}/evaluate` does not notice (only the previews use `_forward_droppable`), so geometry still builds every old version in its queue, ahead of the current one.
 - ASM-CONE-FACE-ORIGIN: a conical face (countersink, taper) offers no axis yet; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's direction and axis still need an edge, not a cylindrical face.
 - ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy has no history name, so a spacing change breaks it (clearly) instead of following the copy.
@@ -874,7 +876,6 @@ One line each. The founder triages weekly; most are closed without work.
 - DESIGN-INTENT-BACKFILL: mates and drawing dimension anchors are not backfilled (no named tier to feed); a failed or stale run backs off (10 min, 1 h) and gives up after three; the on-open run costs one cold rebuild on the modeler's own geometry worker, and their next request may queue behind it; the QA dry run on real saved parts was not run in the sandbox (no QA database).
 - DESIGN-INTENT-BACKFILL: names lost after the write by undo/redo to a pre-backfill snapshot are never retried (a stale editor save keeps them: the PATCH carries stored names onto unchanged picks), since the part stays checked; only `--part` names them again.
 - DESIGN-INTENT-BACKFILL: an open triggers only on unnamed picks in the evaluated prefix, so unnamed picks past the rollback bar are left to the sweep.
-- CTXMENU-SELECT-STICKS: right-click with nothing selected adds the entity under the pointer to the selection, and it stays after the menu closes.
 - BREAK-LINK-ICON: Break link uses CloseIcon, the same as Delete.
 - UNDO-PROJECTION-STATUS: undo/redo doesn't restore `projections`, so a sick mark can be stale until the next solve.
 - SKETCH-FACE-REOPEN-ZOOM: reopening a sketch on a face parks the camera tighter than the face.

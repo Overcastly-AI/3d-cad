@@ -1,6 +1,7 @@
 /** The `/` search while a sketch is being drawn (`sketch/sketchCommands`). */
 import { useMemo } from "react";
 
+import { lastFirst, useLastCommandStore } from "../shortcuts/lastCommand";
 import { sketchCommands } from "../sketch/sketchCommands";
 import { useSketchStore } from "../sketch/store";
 import { CommandSearchHost } from "./CommandSearch";
@@ -17,5 +18,10 @@ export function SketchCommandSearch({ onFinish }: { onFinish: () => void }) {
         : null,
     [drawing, hasSelection, canUndo, canRedo, onFinish],
   );
-  return <CommandSearchHost commands={commands} />;
+  const last = useLastCommandStore((s) => s.sketch);
+  return (
+    <CommandSearchHost
+      commands={commands === null ? null : lastFirst(commands, last)}
+    />
+  );
 }
