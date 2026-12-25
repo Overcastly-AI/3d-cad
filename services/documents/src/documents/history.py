@@ -38,6 +38,7 @@ from documents.history_core import (
 from documents.history_core import (
     DocumentHistory,
 )
+from documents.id_remap import welcome_members
 
 
 async def _serialize_state(session: AsyncSession, part: db.Part) -> dict[str, Any]:
@@ -51,13 +52,19 @@ async def _serialize_state(session: AsyncSession, part: db.Part) -> dict[str, An
     """
     await session.flush()
     features = (
-        await session.execute(
-            select(db.Feature)
-            .where(db.Feature.part_id == part.id)
-            .order_by(db.Feature.order_index)
-            .execution_options(populate_existing=True)
+        (
+            await session.execute(
+                select(db.Feature)
+                .where(db.Feature.part_id == part.id)
+                .order_by(db.Feature.order_index)
+                .execution_options(populate_existing=True)
+            )
         )
-    ).scalars()
+        .scalars()
+        .all()
+    )
+    # Every tree write ends here, so this is where a member that is back is known.
+    welcome_members(part, [(f.id, f.type, f.params) for f in features])
     edges = (
         await session.execute(
             select(db.FeatureDependency)

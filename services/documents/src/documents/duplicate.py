@@ -90,6 +90,7 @@ from documents.id_remap import (
     entry_ids,
     member_id_mapping,
     naming_ids_of_copy,
+    portable_overrides,
     remap_ids,
 )
 from documents.occurrences import OccurrenceWalk, occurrence_remap
@@ -190,12 +191,13 @@ async def duplicate_part(
     # Per-body overrides are keyed by the id of the feature that CREATED the body
     # (`bodies[].base_feature_id`), so they must follow the new ids or the copy
     # silently falls back to the default material (and the wrong mass).
-    copy.materials = remap_ids(source.materials, mapping)
+    held = portable_overrides(source, entry_ids(stored))
+    copy.materials = remap_ids(held.materials, mapping)
     # Body renames are keyed the same way (BODY-NAMES).
-    copy.body_names = remap_ids(source.body_names, mapping)
+    copy.body_names = remap_ids(held.body_names, mapping)
     # And so are appearances (APPEARANCE).
-    copy.appearances = remap_ids(source.appearances, mapping)
-    copy.face_appearances = remap_face_appearances(source.face_appearances, mapping)
+    copy.appearances = remap_ids(held.appearances, mapping)
+    copy.face_appearances = remap_face_appearances(held.face_appearances, mapping)
     for feature in features:
         session.add(
             Feature(

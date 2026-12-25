@@ -92,6 +92,7 @@ from documents.id_remap import (
     entry_ids,
     member_id_mapping,
     naming_ids_of_copy,
+    portable_overrides,
     remap_ids,
 )
 from documents.parameters import resolved_rows, stored_parameters
@@ -149,16 +150,18 @@ async def build_loft_tree(session: AsyncSession, part: db.Part) -> LoftTree:
             )
         )
     entries = _entries(features)
+    # An entry for a member that is away goes by its first id, as in a duplicate.
+    stored = db.Part(**portable_overrides(part, entries)._asdict())
     return LoftTree(
         name=part.name,
         length_unit=cast(LengthUnit, part.length_unit),
-        materials=part_materials(part),
+        materials=part_materials(stored),
         rollback_feature_id=part.rollback_feature_id,
         features=features,
         parameters=stored_parameters(part),
-        body_names=part_body_names(part),
-        appearances=part_appearances(part),
-        face_appearances=part_face_appearances(part),
+        body_names=part_body_names(stored),
+        appearances=part_appearances(stored),
+        face_appearances=part_face_appearances(stored),
         naming_ids={
             uuid.UUID(entry): uuid.UUID(first)
             for entry, first in (part.naming_ids or {}).items()

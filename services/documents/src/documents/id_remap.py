@@ -12,8 +12,9 @@ were first named; the copy stores which those are (:func:`naming_ids_of_copy`,
 
 import uuid
 from collections.abc import Iterable, Mapping
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
+from loft_wire.face_appearances import remap_face_appearances
 from loft_wire.plugins import member_id
 from loft_wire.topo_names import has_id_digest, rename_topo_name
 
@@ -35,6 +36,15 @@ _TEXT_KEYS = frozenset(
         "data",
     }
 )
+
+
+class Overrides(NamedTuple):
+    """The columns of a part that are stored by body id."""
+
+    materials: dict[str, Any] | None
+    body_names: list[dict[str, Any]] | None
+    appearances: list[dict[str, Any]] | None
+    face_appearances: list[dict[str, Any]] | None
 
 
 def _is_topo_key(key: str) -> bool:
@@ -184,3 +194,100 @@ def naming_id(part: db.Part, entry_id: uuid.UUID) -> uuid.UUID | None:
     """What *part* sends as ``naming_id`` for one evaluation entry."""
     found = (part.naming_ids or {}).get(str(entry_id))
     return None if found is None else uuid.UUID(found)
+
+
+# --- what is stored by a body's id, while the body is away (COPY-DORMANT-MEMBERS) -----
+#
+# A material, name or color set on a generated member stays stored when the plugin
+# stops making that member (a stud, after the wall was shortened), and applies again
+# when it is back. Nobody can tell from such an id which member it was, so a copy
+# cannot give it the copy's id. It keeps the id the member had FIRST instead, and
+# takes the copy's when the member is made again.
+
+
+def _first_member_ids(
+    part: db.Part, features: Iterable[tuple[uuid.UUID, str, Mapping[str, Any]]]
+) -> dict[str, str]:
+    """For every member the tree holds, of a custom feature that was copied:
+    member id -> the id the same member had first."""
+    first = part.naming_ids or {}
+    out: dict[str, str] = {}
+    for feature_id, kind, params in features:
+        origin = first.get(str(feature_id))
+        if kind != "custom" or origin is None:
+            continue
+        for member in stored_members(params):
+            own = str(member["id"])
+            name = member.get("name")
+            out[own] = first.get(own) or str(
+                member_id(
+                    uuid.UUID(origin),
+                    str(member["role"]),
+                    int(member["index"]),
+                    None if name is None else remap_member_name(str(name), first),
+                )
+            )
+    return out
+
+
+def _rekey(
+    entries: list[dict[str, Any]] | None, mapping: Mapping[str, str]
+) -> list[dict[str, Any]] | None:
+    """Per-body *entries* with their body ids put through *mapping*; an entry
+    whose new id has one already is left as it is."""
+    taken = {str(entry["base_feature_id"]) for entry in entries or []}
+    out: list[dict[str, Any]] = []
+    for entry in entries or []:
+        new = mapping.get(str(entry["base_feature_id"]))
+        if new is not None and new not in taken:
+            taken.add(new)
+            entry = {**entry, "base_feature_id": new}
+        out.append(entry)
+    return out or None
+
+
+def rekey_overrides(part: db.Part, mapping: dict[str, str]) -> Overrides:
+    """What *part* stores by body id, with the ids of *mapping* replaced."""
+    materials = part.materials
+    if materials and mapping:
+        materials = {
+            **materials,
+            "bodies": _rekey(materials.get("bodies"), mapping) or [],
+        }
+    faces = remap_face_appearances(part.face_appearances, mapping) or []
+    keys = {(face["base_feature_id"], face["topo_name"]) for face in faces}
+    return Overrides(
+        materials=materials,
+        body_names=_rekey(part.body_names, mapping),
+        appearances=_rekey(part.appearances, mapping),
+        face_appearances=(faces if len(keys) == len(faces) else part.face_appearances)
+        or None,
+    )
+
+
+def portable_overrides(part: db.Part, held: Iterable[str]) -> Overrides:
+    """What *part* stores by body id, for a copy: an entry for a member that is
+    away (not among *held*, the ids its tree holds) goes by its first id."""
+    present = set(held)
+    away = {
+        own: first
+        for own, first in (part.naming_ids or {}).items()
+        if own not in present
+    }
+    return rekey_overrides(part, away)
+
+
+def welcome_members(
+    part: db.Part, features: Iterable[tuple[uuid.UUID, str, Mapping[str, Any]]]
+) -> None:
+    """On a copy, give each member its tree holds what was stored for it while it
+    was away, and record the id its faces were first named with."""
+    if not part.naming_ids:
+        return
+    first = _first_member_ids(part, features)
+    if not first.keys() <= part.naming_ids.keys():
+        part.naming_ids = {**part.naming_ids, **first}
+    found = rekey_overrides(part, {old: own for own, old in first.items()})
+    for column, value in found._asdict().items():
+        if value != getattr(part, column):
+            setattr(part, column, value)
