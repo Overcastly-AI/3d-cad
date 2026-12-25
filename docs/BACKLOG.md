@@ -1142,5 +1142,7 @@ One line each. The founder triages weekly; most are closed without work.
 - SHELL-SEALED-BYTES: a Shell with no opened face is not byte-reproducible on some bodies: the same sound tree, built twice, differs in the last digits of volume and in the mesh and STEP bytes (seeds 100 and 111 of `test_failed_feature_dependents.py`; older than RESEARCH §39).
 - After a failed body feature in a part of several bodies, a cut of "all" bodies leaves the active body in doubt, so later joins, cuts and shells wait until a feature picks its body.
 - REVISION-ID: revision table rows have no stable id, so an open cell follows its row by what the row says and refuses when two rows read the same; an `id` on `Revision` (loft-wire, filled in for stored rows) would make that exact.
+- DRAW-GRAB-UNDER-FRAME: a dimension value between a part and its caption, or beside the next view, lies under a view's drag frame and cannot be picked up on the sheet; the panel's Move works.
+- DRAW-GHOST-INSIDE: a new edge-to-edge dimension's ghost opens inside the part, though it prints outside it when it is put down without being moved.
 - EDIT-FIRST-BODY: editing the feature that makes the first body (or anything before it) still draws the finished part, since no body comes before it; nothing on it can be picked. Fusion shows an empty scene with the preview.
 - SKETCH-REPLANE: a saved sketch cannot be moved to another plane or face; its plane is set when it is made.

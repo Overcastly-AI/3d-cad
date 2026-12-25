@@ -82,7 +82,13 @@ from geometry.drawings.layout import (
     _unit,
     view_bounds,
 )
-from geometry.drawings.text_place import anchored, authored_text, move_text
+from geometry.drawings.text_place import (
+    AuthoredOffset,
+    anchored,
+    authored_offset,
+    authored_text,
+    move_text,
+)
 
 
 # ---------------------------------------------------------------------------------
@@ -469,6 +475,7 @@ def _measured(
     arrows: list[ComposedArrow],
     text: ComposedDimText,
     foreshortened: bool,
+    offset_anchor: Vec2 | None = None,
 ) -> ComposedMeasuredDimension:
     return ComposedMeasuredDimension(
         dimension_id=dim_id,  # type: ignore[arg-type]
@@ -477,7 +484,21 @@ def _measured(
         arrows=arrows,
         text=text,
         foreshortened=foreshortened,
+        offset_anchor=(
+            ComposedPoint(x_mm=offset_anchor.x, y_mm=offset_anchor.y)
+            if offset_anchor is not None
+            else None
+        ),
     )
+
+
+def _positive_side(n0: Vec2, out: Vec2, authored: AuthoredOffset | None) -> Vec2:
+    """The way a positive offset goes: the way it was dragged, or without that
+    ``out`` from the view centre. ``out`` is zero for a size across the whole view,
+    where rounding picks the side."""
+    if authored is not None and authored.toward is not None:
+        out = authored.toward
+    return n0 if _dot(n0, out) >= 0 else _neg(n0)
 
 
 def _place_linear_between(
@@ -491,7 +512,7 @@ def _place_linear_between(
     sheet: Vec2 | None,
     dim_type: str,
     dim_id: object,
-    authored_offset: float | None = None,
+    authored: AuthoredOffset | None = None,
     clear_of: ViewBounds | None = None,
     ink: Sequence[Segment] = (),
 ) -> ComposedMeasuredDimension | None:
@@ -503,14 +524,14 @@ def _place_linear_between(
     clears them first — the dimension sits ``_O`` outside the part, where a drafter
     puts it. ``None`` (every other dimension) keeps the auto offset unchanged.
 
-    ``authored_offset`` wires the authored :class:`DimensionPlacement.offset_mm`
+    ``authored`` wires the authored :class:`DimensionPlacement.offset_mm`
     (design §3.1) — the signed perpendicular distance of the dimension line from the
     measured geometry. When ``None`` (the default — ``offset_mm == 0``, what every
     shipped drawing carries) the auto engine runs UNCHANGED: the dimension is placed
     at the token offset ``_O`` on the ``away`` side and the ``_neg(away)`` alternate,
     and the cleaner-reading one wins by :func:`_choose_by_penalty` (byte-identical to
     pre-wire). When authored (non-zero) the auto penalty is BYPASSED: the dimension
-    line sits at ``abs(authored_offset)`` mm on the ``away`` side for a positive
+    line sits at its distance on the ``away`` side for a positive
     offset (the composer's canonical outward normal — the auto engine's preferred
     side) and the opposite side for a negative one, placed VERBATIM (a value large
     enough to fall off-sheet is placed as-authored and the viewer clips it — the same
@@ -521,7 +542,7 @@ def _place_linear_between(
         return None
     mid = _mul(_add(p, q), 0.5)
     n0 = _perp(d)
-    away = n0 if _dot(n0, _sub(mid, view_center)) >= 0 else _neg(n0)
+    away = _positive_side(n0, _sub(mid, view_center), authored)
 
     def place(n: Vec2, o: float = _O) -> ComposedMeasuredDimension:
         dim_a = _add(p, _mul(n, o))
@@ -544,11 +565,12 @@ def _place_linear_between(
             arrows,
             label.at(anchor.x, anchor.y, angle),
             foreshortened,
+            to_svg(mid),
         )
 
-    if authored_offset is not None:
-        n = away if authored_offset >= 0 else _neg(away)
-        return place(n, abs(authored_offset))
+    if authored is not None:
+        n = away if authored.mm >= 0 else _neg(away)
+        return place(n, abs(authored.mm))
     if clear_of is not None:
 
         def cleared(n: Vec2, extra: float = 0.0) -> ComposedMeasuredDimension:
@@ -646,7 +668,7 @@ def _place_linear_along(
     obstacles: Sequence[SvgRect],
     sheet: Vec2 | None,
     dim_id: object,
-    authored_offset: float | None = None,
+    authored: AuthoredOffset | None = None,
     clear_of: ViewBounds | None = None,
     ink: Sequence[Segment] = (),
     ends: Callable[[Vec2], tuple[Vec2, Vec2]] | None = None,
@@ -675,7 +697,7 @@ def _place_linear_along(
         return None
     mid = _mul(_add(p, q), 0.5)
     n0 = _perp(d)
-    away = n0 if _dot(n0, _sub(mid, view_center)) >= 0 else _neg(n0)
+    away = _positive_side(n0, _sub(mid, view_center), authored)
 
     def witnessed(n: Vec2) -> tuple[Vec2, Vec2]:
         return ends(n) if ends is not None else (p, q)
@@ -711,11 +733,12 @@ def _place_linear_along(
             arrows,
             label.at(anchor.x, anchor.y, angle),
             foreshortened,
+            to_svg(mid),
         )
 
-    if authored_offset is not None:
-        n = away if authored_offset >= 0 else _neg(away)
-        return place(n, _dot(mid, n) + abs(authored_offset))
+    if authored is not None:
+        n = away if authored.mm >= 0 else _neg(away)
+        return place(n, _dot(mid, n) + abs(authored.mm))
 
     def auto(n: Vec2, extra: float = 0.0) -> ComposedMeasuredDimension:
         a, b = witnessed(n)
@@ -863,9 +886,7 @@ def _build_dimension_annotation_auto(
     unchanged and byte-identical.
     """
     dim_type = dimension.type
-    authored_offset = (
-        dimension.placement.offset_mm if dimension.placement.offset_mm != 0.0 else None
-    )
+    authored = authored_offset(dimension.placement)
     # Match the projected edges against the RE-ANCHORED signature (audit N1): after an
     # edit to the measured feature the authored signature names geometry that is no
     # longer there, and the annotation would be dropped even though the value
@@ -920,7 +941,7 @@ def _build_dimension_annotation_auto(
             obstacles,
             sheet,
             dim_id,
-            authored_offset,
+            authored,
             view_bounds(edges),
             ink=ink,
             ends=outer_ends,
@@ -965,7 +986,7 @@ def _build_dimension_annotation_auto(
                     sheet,
                     dim_type,
                     dim_id,
-                    authored_offset,
+                    authored,
                     view_bounds(edges),
                     ink=ink,
                 )
@@ -990,7 +1011,7 @@ def _build_dimension_annotation_auto(
                     sheet,
                     dim_type,
                     dim_id,
-                    authored_offset,
+                    authored,
                     view_bounds(edges),
                     ink=ink,
                 )
@@ -1011,7 +1032,7 @@ def _build_dimension_annotation_auto(
                     obstacles,
                     sheet,
                     dim_id,
-                    authored_offset,
+                    authored,
                     view_bounds(edges),
                     ink=ink,
                 )
@@ -1045,7 +1066,7 @@ def _build_dimension_annotation_auto(
                     obstacles,
                     sheet,
                     dim_id,
-                    authored_offset,
+                    authored,
                     ink=ink,
                 )
                 return placed or unplaceable()
@@ -1061,7 +1082,7 @@ def _build_dimension_annotation_auto(
                     sheet,
                     dim_type,
                     dim_id,
-                    authored_offset,
+                    authored,
                     ink=ink,
                 )
                 or unplaceable()
@@ -1081,7 +1102,7 @@ def _build_dimension_annotation_auto(
                 sheet,
                 dim_type,
                 dim_id,
-                authored_offset,
+                authored,
                 ink=ink,
             )
             or unplaceable()

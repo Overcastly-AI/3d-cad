@@ -53,6 +53,13 @@ class SheetPoint(BaseModel):
     )
 
 
+class ComposedPoint(BaseModel):
+    """A 2D point in FINAL sheet-SVG space (mm, y-DOWN, top-left origin)."""
+
+    x_mm: float = Field(description="X on the sheet (mm, SVG space)")
+    y_mm: float = Field(description="Y on the sheet (mm, SVG space, y-down)")
+
+
 class DimensionPlacement(BaseModel):
     """Authored 2D placement of a dimension on the sheet (design §3.1).
 
@@ -69,6 +76,14 @@ class DimensionPlacement(BaseModel):
         default=0.0,
         allow_inf_nan=False,
         description="Signed offset of the dimension line from the geometry (mm)",
+    )
+    offset_toward: SheetPoint | None = Field(
+        default=None,
+        **ADDITIVE,
+        description="The way a positive `offset_mm` goes on the paper: a direction "
+        "(x right, y down), of which only the side of the dimension line counts. "
+        "Null: away from the view's centre, which is no answer for a size whose "
+        "middle is that centre.",
     )
     text_pos: SheetPoint | None = Field(
         default=None, description="Optional text-position override (sheet mm)"
