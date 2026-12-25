@@ -32,10 +32,12 @@ from pydantic import (
 )
 
 from loft_wire.appearances import (
+    OPTIONAL_LOOK,
     AppearanceFinish,
     BodyAppearance,
     BodyAppearanceList,
     HexColor,
+    LookName,
 )
 
 #: At most this many coloured faces on one part (work bound).
@@ -74,6 +76,7 @@ class FaceAppearance(AppearanceFace):
         description="The named finish (how the face is shaded), or 'custom'"
     )
     color: HexColor = Field(description="The face's sRGB colour, '#rrggbb'")
+    look: LookName | None = OPTIONAL_LOOK
 
 
 def _one_per_face(entries: list[FaceAppearance]) -> list[FaceAppearance]:

@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from loft_wire.appearance_resolve import (
     ResolveAppearancesRequest,
     ResolvedAppearances,
+    ResolvedBody,
     ResolvedFaceAppearance,
 )
 from loft_wire.appearances import BodyAppearance
@@ -193,6 +194,20 @@ def _references(evaluation: TreeEvaluation) -> list[AppearanceFace | None]:
     return out
 
 
+def _bodies(
+    evaluation: TreeEvaluation,
+) -> tuple[list[ResolvedBody], list[int | None]]:
+    """The part's bodies with their materials, and per face the one it is on."""
+    bodies = [
+        ResolvedBody(base_feature_id=body.base_feature_id, material=body.material)
+        for body in evaluation.result.bodies
+    ]
+    at = {body.base_feature_id: index for index, body in enumerate(bodies)}
+    return bodies, [
+        None if face.body is None else at.get(face.body) for face in _faces(evaluation)
+    ]
+
+
 def resolve_appearances(request: ResolveAppearancesRequest) -> ResolvedAppearances:
     """The colour of every face of ``request.tree``'s mesh.
 
@@ -205,6 +220,7 @@ def resolve_appearances(request: ResolveAppearancesRequest) -> ResolvedAppearanc
         )
     try:
         placed = place(evaluation, request.appearances, request.face_appearances)
+        bodies, face_bodies = _bodies(evaluation) if request.with_bodies else ([], [])
         palette = sorted({color for color in placed.shown if color is not None})
         slot = {color: index for index, color in enumerate(palette)}
         return ResolvedAppearances(
@@ -215,6 +231,8 @@ def resolve_appearances(request: ResolveAppearancesRequest) -> ResolvedAppearanc
             else [],
             entries=placed.entries,
             faces=_references(evaluation) if request.with_faces else [],
+            bodies=bodies,
+            face_bodies=face_bodies,
         )
     except Exception as exc:
         raise unexpected_query_failure(

@@ -508,3 +508,35 @@ def test_two_bodies_keep_their_own_colours(count: int) -> None:
     placed = place(evaluation, bodies, [])
     assert placed.shown == [RED] * 6 + [BLUE] * 6 + [None] * 6
     assert placed.solids == [RED, BLUE, None]
+
+
+def test_each_face_names_its_body_and_what_that_is_made_of() -> None:
+    """Two bodies that touch, as a stud on its plate does: no mesh can tell them
+    apart, so geometry says which face is whose."""
+    features = [
+        *block(),
+        rect(3, 40, 0, 20, 30),
+        extrude(4, 3, 10, merge=False),
+    ]
+    made = resolve_appearances(
+        ResolveAppearancesRequest.model_validate(
+            {
+                "tree": {
+                    **tree(features),
+                    "materials": {
+                        "default_material": "steel_1018",
+                        "bodies": [
+                            {"base_feature_id": fid(4), "material": "white_oak"}
+                        ],
+                    },
+                },
+                "with_bodies": True,
+            }
+        )
+    )
+    assert [(str(b.base_feature_id), b.material) for b in made.bodies] == [
+        (fid(2), "steel_1018"),
+        (fid(4), "white_oak"),
+    ]
+    assert made.face_bodies == [0] * 6 + [1] * 6
+    assert _resolve(features).face_bodies == []

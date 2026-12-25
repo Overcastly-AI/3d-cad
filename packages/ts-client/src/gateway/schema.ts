@@ -3659,6 +3659,16 @@ export interface components {
              * @enum {string}
              */
             finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Look
+             * @description The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.
+             */
+            look?: string | null;
+            /**
+             * Turned
+             * @description The grain runs across the body instead of along its length
+             */
+            turned?: boolean | null;
         };
         /**
          * BodyLumpInfo
@@ -8593,6 +8603,11 @@ export interface components {
              * @enum {string}
              */
             finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Look
+             * @description The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.
+             */
+            look?: string | null;
             /**
              * Topo Name
              * @description The face's persistent name, as geometry reports it
@@ -14669,6 +14684,12 @@ export interface components {
             face_appearances?: components["schemas"]["FaceAppearance"][];
             tree: components["schemas"]["EvaluateTreeRequest"];
             /**
+             * With Bodies
+             * @description Also return the body each face is on and what it is made of (the realistic display style asks for it)
+             * @default false
+             */
+            with_bodies: boolean;
+            /**
              * With Faces
              * @description Also return the reference to store for each face (the Appearance panel asks for it, to colour a picked face)
              * @default false
@@ -14681,10 +14702,20 @@ export interface components {
          */
         ResolvedAppearances: {
             /**
+             * Bodies
+             * @description The part's bodies (only when ``with_bodies`` was sent)
+             */
+            bodies?: components["schemas"]["ResolvedBody"][];
+            /**
              * Entries
              * @description One per ``face_appearances`` entry sent, in order
              */
             entries: components["schemas"]["ResolvedFaceAppearance"][];
+            /**
+             * Face Bodies
+             * @description Per face, the body it is on as an index into ``bodies`` (only when ``with_bodies`` was sent)
+             */
+            face_bodies?: (number | null)[];
             /**
              * Face Colors
              * @description Per face, its colour as an index into ``palette`` (null: the default grey). Empty when nothing is coloured
@@ -14705,6 +14736,23 @@ export interface components {
              * @description The colours in use
              */
             palette: string[];
+        };
+        /**
+         * ResolvedBody
+         * @description One body of the mesh, as the realistic display style draws it.
+         */
+        ResolvedBody: {
+            /**
+             * Base Feature Id
+             * Format: uuid
+             * @description Id of the feature (or plugin member) that created the body
+             */
+            base_feature_id: string;
+            /**
+             * Material
+             * @description What the body is made of; null when nothing says
+             */
+            material: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
         };
         /**
          * ResolvedFaceAppearance

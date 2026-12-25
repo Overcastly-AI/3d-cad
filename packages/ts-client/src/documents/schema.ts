@@ -2478,6 +2478,16 @@ export interface components {
              * @enum {string}
              */
             finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Look
+             * @description The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.
+             */
+            look?: string | null;
+            /**
+             * Turned
+             * @description The grain runs across the body instead of along its length
+             */
+            turned?: boolean | null;
         };
         /**
          * BodyMaterialAssignment
@@ -5318,6 +5328,11 @@ export interface components {
              * @enum {string}
              */
             finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Look
+             * @description The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.
+             */
+            look?: string | null;
             /**
              * Topo Name
              * @description The face's persistent name, as geometry reports it

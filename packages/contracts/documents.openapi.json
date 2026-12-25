@@ -932,6 +932,31 @@
             ],
             "title": "Finish",
             "type": "string"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.",
+            "title": "Look"
+          },
+          "turned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The grain runs across the body instead of along its length",
+            "title": "Turned"
           }
         },
         "required": [
@@ -5405,6 +5430,19 @@
             ],
             "title": "Finish",
             "type": "string"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.",
+            "title": "Look"
           },
           "topo_name": {
             "description": "The face's persistent name, as geometry reports it",

@@ -1386,6 +1386,31 @@
             ],
             "title": "Finish",
             "type": "string"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.",
+            "title": "Look"
+          },
+          "turned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The grain runs across the body instead of along its length",
+            "title": "Turned"
           }
         },
         "required": [
@@ -9427,6 +9452,19 @@
             ],
             "title": "Finish",
             "type": "string"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.",
+            "title": "Look"
           },
           "topo_name": {
             "description": "The face's persistent name, as geometry reports it",
@@ -20051,6 +20089,12 @@
           "tree": {
             "$ref": "#/components/schemas/EvaluateTreeRequest"
           },
+          "with_bodies": {
+            "default": false,
+            "description": "Also return the body each face is on and what it is made of (the realistic display style asks for it)",
+            "title": "With Bodies",
+            "type": "boolean"
+          },
           "with_faces": {
             "default": false,
             "description": "Also return the reference to store for each face (the Appearance panel asks for it, to colour a picked face)",
@@ -20067,12 +20111,35 @@
       "ResolvedAppearances": {
         "description": "The colour of every face of a part, for one mesh of it.",
         "properties": {
+          "bodies": {
+            "description": "The part's bodies (only when ``with_bodies`` was sent)",
+            "items": {
+              "$ref": "#/components/schemas/ResolvedBody"
+            },
+            "title": "Bodies",
+            "type": "array"
+          },
           "entries": {
             "description": "One per ``face_appearances`` entry sent, in order",
             "items": {
               "$ref": "#/components/schemas/ResolvedFaceAppearance"
             },
             "title": "Entries",
+            "type": "array"
+          },
+          "face_bodies": {
+            "description": "Per face, the body it is on as an index into ``bodies`` (only when ``with_bodies`` was sent)",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Face Bodies",
             "type": "array"
           },
           "face_colors": {
@@ -20134,6 +20201,67 @@
           "entries"
         ],
         "title": "ResolvedAppearances",
+        "type": "object"
+      },
+      "ResolvedBody": {
+        "description": "One body of the mesh, as the realistic display style draws it.",
+        "properties": {
+          "base_feature_id": {
+            "description": "Id of the feature (or plugin member) that created the body",
+            "format": "uuid",
+            "title": "Base Feature Id",
+            "type": "string"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "enum": [
+                  "steel_1018",
+                  "stainless_304",
+                  "aluminium_6061",
+                  "brass_c360",
+                  "abs",
+                  "pla",
+                  "nylon_6",
+                  "spf_lumber",
+                  "dfl_lumber",
+                  "southern_pine_pt",
+                  "white_oak",
+                  "lvl",
+                  "glulam_dfl",
+                  "osb",
+                  "plywood",
+                  "steel_a992",
+                  "concrete",
+                  "pvc",
+                  "glass",
+                  "steel_a615",
+                  "steel_f1554",
+                  "gypsum",
+                  "melamine",
+                  "xps_foam",
+                  "fibre_cement",
+                  "western_red_cedar",
+                  "asphalt_shingle",
+                  "polypropylene",
+                  "aluminium_3105",
+                  "steel_fastener"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the body is made of; null when nothing says",
+            "title": "Material"
+          }
+        },
+        "required": [
+          "base_feature_id",
+          "material"
+        ],
+        "title": "ResolvedBody",
         "type": "object"
       },
       "ResolvedFaceAppearance": {
