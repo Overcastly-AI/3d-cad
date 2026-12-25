@@ -26,7 +26,8 @@ interface Seeded {
 /** A part with a 20 mm square sketch and an angle parameter `twist` = 45°. */
 async function seedPart(page: Page, name: string): Promise<Seeded> {
   const account = await seedSession(page);
-  await turnOnAddons(page, account.token, "twisted_prism");
+  // Construction too, so the prism is in BUILD ▾ behind Wall and Deck.
+  await turnOnAddons(page, account.token, "construction", "twisted_prism");
   const part = await createPartViaApi(page, account.token, name);
   const sketch = await createFeature(page, account.token, part.id, {
     name: "Sketch1",
