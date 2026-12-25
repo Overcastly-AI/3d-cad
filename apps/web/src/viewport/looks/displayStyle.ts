@@ -6,7 +6,7 @@
  * frames are drawn by the processor or come too slowly.
  */
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { create } from "zustand";
 import type { WebGLRenderer } from "three";
 
@@ -64,17 +64,21 @@ export function useDisplayStyle(): DisplayStyle {
   return styleInEffect(preference, graphics);
 }
 
-/** Below this many frames a second, over a whole second of motion, orbiting is
- * no longer smooth. */
+/** Below this many frames a second orbiting is no longer smooth. */
 const SLOW_MS = 1000 / 18;
 const SAMPLES = 24;
-/** A longer gap than this is a pause between frames asked for, not a frame. */
-const PAUSE_MS = 400;
+/** Fewer frames say it too, once they have taken this long between them. */
+const FEW = 6;
+const LONG_MS = 3000;
 
-/** Middle frame time of *gaps* when it is too slow to orbit by. */
-export function tooSlow(gaps: readonly number[]): boolean {
-  if (gaps.length < SAMPLES) return false;
-  const sorted = [...gaps].sort((a, b) => a - b);
+/** Whether the middle one of *costs*, the ms each frame took, is too slow to
+ * orbit by. */
+export function tooSlow(costs: readonly number[]): boolean {
+  const total = costs.reduce((sum, cost) => sum + cost, 0);
+  if (costs.length < SAMPLES && (costs.length < FEW || total < LONG_MS)) {
+    return false;
+  }
+  const sorted = [...costs].sort((a, b) => a - b);
   return (sorted[sorted.length >> 1] ?? 0) > SLOW_MS;
 }
 
@@ -104,22 +108,30 @@ export function DisplayStyleWatch() {
   }, [gl, style]);
 
   const watching = auto && style === "realistic";
-  useFrame(({ gl: renderer }) => {
-    if (!watching) return;
-    const now = performance.now();
-    const gaps = frames.get(renderer) ?? { last: now, gaps: [] };
-    frames.set(renderer, gaps);
-    const gap = now - gaps.last;
-    gaps.last = now;
-    if (gap <= 0) return;
-    if (gap > PAUSE_MS) {
-      gaps.gaps.length = 0;
-      return;
-    }
-    gaps.gaps.push(gap);
-    if (gaps.gaps.length > SAMPLES) gaps.gaps.shift();
-    if (tooSlow(gaps.gaps)) useGraphics.setState({ limit: "slow" });
+  const costs = useRef<number[]>([]);
+  const timing = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (timing.current !== null) cancelAnimationFrame(timing.current);
+      timing.current = null;
+    },
+    [],
+  );
+  // What a frame costs is how long until the browser can take the next one. The
+  // time until the next is ASKED for says nothing: a view at rest asks for none,
+  // and a pointer crossing faces for a few a second.
+  useFrame(() => {
+    if (!watching || timing.current !== null) return;
+    const start = performance.now();
+    timing.current = requestAnimationFrame(() => {
+      timing.current = null;
+      // A hidden page is given no frames at all.
+      if (document.hidden) return;
+      const taken = costs.current;
+      taken.push(performance.now() - start);
+      if (taken.length > SAMPLES) taken.shift();
+      if (tooSlow(taken)) useGraphics.setState({ limit: "slow" });
+    });
   });
   return null;
 }
-const frames = new WeakMap<WebGLRenderer, { last: number; gaps: number[] }>();
