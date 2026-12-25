@@ -64,14 +64,13 @@ describe("DocumentSettingsDialog", () => {
     render(
       <DocumentSettingsDialog
         documentName="Bracket"
-        unit="mm"
-        onUnit={onUnit}
-        busy={false}
+        unit={{ value: "mm", busy: false, error: "Not saved.", choose: onUnit }}
         onClose={onClose}
       />,
     );
     const select = screen.getByLabelText("Length unit");
     expect(select).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("Not saved.");
     fireEvent.change(select, { target: { value: "in" } });
     expect(onUnit).toHaveBeenCalledWith("in");
     fireEvent.keyDown(select, { key: "Escape" });

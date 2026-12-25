@@ -161,6 +161,72 @@ test.describe("the header at 1280", () => {
   });
 });
 
+test.describe("the unit, chosen faster than it is saved", () => {
+  const unit = (page: Page) => page.getByTestId("document-unit-value");
+
+  /** Down three times from mm, with every save held for a moment. */
+  async function downThree(page: Page, document: string): Promise<void> {
+    const slow = `**/api/v1/${document}`;
+    await page.route(slow, async (route) => {
+      if (route.request().method() === "PATCH") {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      await route.continue();
+    });
+    await expect(unit(page)).toHaveText("mm", { timeout: 60_000 });
+    await page.getByTestId("document-unit").click();
+    const select = page.getByTestId("document-unit-select");
+    await expect(select).toBeFocused();
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowDown");
+    await expect(select).toHaveValue("in");
+    await expect(select).toHaveAttribute("aria-busy", "false", {
+      timeout: 30_000,
+    });
+    await expect(select).toHaveValue("in");
+    await expect(unit(page)).toHaveText("in");
+    await page.unroute(slow);
+    await page.reload();
+    await expect(unit(page)).toHaveText("in", { timeout: 60_000 });
+  }
+
+  test("a part ends on the last of three quick presses", async ({ page }) => {
+    const { partId } = await openCube(page);
+    await downThree(page, `parts/${partId}`);
+  });
+
+  test("an assembly does too", async ({ page }) => {
+    const { token } = await seedSession(page);
+    const made = await page.request.post("/api/v1/assemblies", {
+      data: { name: "Frame" },
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const { id } = (await made.json()) as { id: string };
+    await page.goto(`/assemblies/${id}`);
+    await downThree(page, `assemblies/${id}`);
+  });
+
+  test("a save that fails says so, and the unit stays", async ({ page }) => {
+    const { partId } = await openCube(page);
+    const down = `**/api/v1/parts/${partId}`;
+    await page.route(down, (route) =>
+      route.request().method() === "PATCH" ? route.abort() : route.continue(),
+    );
+    await page.getByTestId("document-unit").click();
+    const select = page.getByTestId("document-unit-select");
+    await select.selectOption("cm");
+    const dialog = page.getByTestId("document-settings-dialog");
+    await expect(dialog.getByRole("alert")).toContainText(
+      "The unit was not saved. The server could not be reached.",
+    );
+    await expect(select).toHaveValue("mm");
+    await expect(unit(page)).toHaveText("mm");
+    await page.unroute(down);
+    await select.selectOption("cm");
+    await expect(unit(page)).toHaveText("cm");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  });
+});
+
 test.describe("the header by finger", () => {
   test.use({ hasTouch: true, viewport: { width: 1280, height: 800 } });
 

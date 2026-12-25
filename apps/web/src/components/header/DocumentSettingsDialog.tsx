@@ -16,6 +16,16 @@ const UNITS = LENGTH_UNITS.map((unit) => ({
   label: lengthUnitLabel(unit),
 }));
 
+/** The unit and its save (`useLatestSave`). */
+export interface UnitSetting {
+  /** The unit chosen, before it is stored. */
+  value: LengthUnit;
+  busy: boolean;
+  /** Why the last choice was not saved. */
+  error: string | null;
+  choose: (unit: LengthUnit) => void;
+}
+
 /**
  * What is saved with the document, for everyone who opens it. A unit change is
  * display only (docs/design/units.md §U2) and applies as it is chosen, so the
@@ -24,15 +34,10 @@ const UNITS = LENGTH_UNITS.map((unit) => ({
 export function DocumentSettingsDialog({
   documentName,
   unit,
-  onUnit,
-  busy,
   onClose,
 }: {
   documentName: string;
-  unit: LengthUnit;
-  onUnit: (unit: LengthUnit) => void;
-  /** The unit is being saved. */
-  busy: boolean;
+  unit: UnitSetting;
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -87,10 +92,11 @@ export function DocumentSettingsDialog({
           <SelectField
             label="Length unit"
             data-testid="document-unit-select"
-            aria-busy={busy}
-            value={unit}
+            aria-busy={unit.busy}
+            value={unit.value}
             options={UNITS}
-            onChange={(event) => onUnit(event.target.value as LengthUnit)}
+            error={unit.error}
+            onChange={(event) => unit.choose(event.target.value as LengthUnit)}
           />
           <p
             id="document-settings-note"

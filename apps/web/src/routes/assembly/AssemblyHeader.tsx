@@ -10,6 +10,7 @@ import { DocumentMenu } from "../../components/header/DocumentMenu";
 import {
   DocumentSettingsDialog,
   DocumentUnitButton,
+  type UnitSetting,
 } from "../../components/header/DocumentSettingsDialog";
 import { ModelExportMenu } from "../../components/header/ExportMenu";
 import { TopBar } from "../../components/TopBar";
@@ -20,7 +21,8 @@ export function AssemblyHeader({
   docVersion,
   refreshGraph,
   mode,
-  unit: { lengthUnit, unitBusy, changeUnit },
+  lengthUnit,
+  unit,
   exporter,
   exportBlockedReason,
   exportGate,
@@ -31,11 +33,8 @@ export function AssemblyHeader({
   docVersion: number;
   refreshGraph: () => Promise<unknown>;
   mode: string | null;
-  unit: {
-    lengthUnit: LengthUnit;
-    unitBusy: boolean;
-    changeUnit: (unit: LengthUnit) => void;
-  };
+  lengthUnit: LengthUnit;
+  unit: UnitSetting;
   exporter: (format: ExportFormat) => Promise<ExportedFile>;
   exportBlockedReason: string | undefined;
   exportGate: AssemblyExportGate;
@@ -99,9 +98,7 @@ export function AssemblyHeader({
       {settingsOpen ? (
         <DocumentSettingsDialog
           documentName={name}
-          unit={lengthUnit}
-          onUnit={changeUnit}
-          busy={unitBusy}
+          unit={unit}
           onClose={() => setSettingsOpen(false)}
         />
       ) : null}

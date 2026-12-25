@@ -9,8 +9,10 @@ import { useCallback, useEffect, useState } from "react";
 import {
   fetchFeatureTree,
   updatePartUnit,
+  type FeatureTreeResponse,
   type LengthUnit,
 } from "../../api/parts";
+import { useLatestSave } from "../../lib/useLatestSave";
 import type { PartDocument } from "./usePartDocument";
 
 type TreeWritesParams = Pick<
@@ -87,30 +89,30 @@ export function useTreeWrites({
   // tree — NO stored mm value is touched, so the body never re-solves; every
   // dimension cell + readout simply re-formats into the new unit on the next
   // render (the DocumentUnitProvider feeds them the new value).
-  const [unitBusy, setUnitBusy] = useState(false);
-  const changeUnit = useCallback(
-    (next: LengthUnit) => {
-      if (next === lengthUnit || unitBusy) return;
-      setUnitBusy(true);
-      void (async () => {
-        try {
-          const version = await freshTreeVersion();
-          await updatePartUnit(partId, next, version);
-          await queryClient.invalidateQueries({ queryKey: ["part", partId] });
-          await queryClient.invalidateQueries({
-            queryKey: ["features", partId],
-          });
-        } catch {
-          // A stale-version race (422) or transient failure leaves the unit as
-          // it was; the selector reverts to the loaded value and the user can
-          // retry. Nothing stored changed.
-        } finally {
-          setUnitBusy(false);
-        }
-      })();
+  const saveUnit = useCallback(
+    async (next: LengthUnit) => {
+      // From the cache: the next of two quick choices is saved before the tree
+      // the first one refetched has been rendered.
+      const tree = queryClient.getQueryData<FeatureTreeResponse>([
+        "features",
+        partId,
+      ]);
+      await updatePartUnit(
+        partId,
+        next,
+        tree?.tree_version ?? (await freshTreeVersion()),
+      );
+      await queryClient.invalidateQueries({ queryKey: ["part", partId] });
+      await queryClient.invalidateQueries({ queryKey: ["features", partId] });
     },
-    [lengthUnit, unitBusy, partId, freshTreeVersion, queryClient],
+    [partId, freshTreeVersion, queryClient],
   );
+  const unit = useLatestSave({
+    id: partId,
+    stored: lengthUnit,
+    save: saveUnit,
+    what: "The unit",
+  });
   return {
     freshTreeVersion,
     refreshTreeAndBody,
@@ -118,8 +120,7 @@ export function useTreeWrites({
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
-    unitBusy,
-    changeUnit,
+    unit,
   };
 }
 
