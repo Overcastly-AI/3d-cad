@@ -10,6 +10,7 @@ import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { cell, dim, layOutPlate, sideEdge } from "./drawingBench";
 import { expect, type Page, test } from "./fixtures";
 import { api, loseOneReply } from "./otherWindow";
+import { showFeature } from "./partBrowser";
 import { seedCube } from "./partSeed";
 import { createPartViaApi, seedSession, seedStoredSession } from "./support";
 
@@ -61,7 +62,10 @@ test("the part tree's edits beside another window", async ({ page }) => {
   const patch = await loseOneReply(page, "**/features/*");
   await rename("Again");
   await expect(row).toContainText("Again", SLOW);
-  expect(patch.lost).toBe(1);
+  // The name shows at once; the save follows it.
+  await expect.poll(() => patch.lost, SLOW).toBe(1);
+  await page.waitForLoadState("networkidle");
+  expect((await extrude()).name).toBe("Again");
   await expect(error).toHaveCount(0);
   const suppress = await loseOneReply(page, "**/suppress");
   await menu("tree-ctx-suppress");
@@ -84,14 +88,14 @@ test("the part tree's edits beside another window", async ({ page }) => {
     expected_tree_version: tree.tree_version,
     rollback_feature_id: tree.features[0].id,
   });
-  await page.getByTestId("feature-select-0").click({ button: "right" });
+  await (await showFeature(page, 0)).click({ button: "right" });
   await page.getByTestId("tree-ctx-roll-back").click();
   await page.waitForLoadState("networkidle");
   const bar = async () => (await get("/features")).rollback_feature_id;
   if ((await bar()) !== tree.features[0].id) {
     throw new Error("their move of the bar was replaced");
   }
-  await page.getByTestId("feature-select-0").click({ button: "right" });
+  await (await showFeature(page, 0)).click({ button: "right" });
   await page.getByTestId("tree-ctx-roll-to-end").click();
   await expect.poll(bar, SLOW).toBeNull();
   await solved();
@@ -325,6 +329,10 @@ test("a drawing's edits beside another window", async ({ page }) => {
   });
   await input.fill("Mine");
   await input.press("Enter");
-  await expect(error).toContainText(CHANGED, SLOW);
+  // Their text is on the sheet by then, and this one is there to copy.
+  await expect(
+    page.getByText("That cell was changed in another window"),
+  ).toBeVisible(SLOW);
+  await expect(page.getByTestId("drawing-sheet")).toContainText("Theirs", SLOW);
   expect((await get()).sheets[0].sheet.title_block.author).toBe("Theirs");
 });

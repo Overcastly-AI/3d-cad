@@ -159,7 +159,7 @@ export interface UseJointDriveOptions {
    */
   evaluation: EvaluateAssemblyResult | undefined;
   refreshGraph: () => Promise<unknown>;
-  onError: (message: string) => void;
+  onError: (message: string | null) => void;
 }
 
 function driveAxis(
@@ -281,6 +281,7 @@ export function useJointDrive({
       if (committing) return;
       const placement = placementForGesture(target, gesture);
       setCommitting(true);
+      onError(null);
       setHeld({ instanceId: target.instanceId, placement, version: Infinity });
       void (async () => {
         try {

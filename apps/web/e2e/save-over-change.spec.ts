@@ -10,6 +10,7 @@ import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { dim, layOutPlate, sideEdge } from "./drawingBench";
 import { expect, type Page, test } from "./fixtures";
 import { openEditor, pickHoleCentres } from "./jointFlow";
+import { showFeature } from "./partBrowser";
 import { commitPattern, openPatternDialog } from "./patternFlow";
 import { seedCube } from "./partSeed";
 import { api, loseOneReply } from "./otherWindow";
@@ -56,7 +57,7 @@ async function openCube(page: Page) {
 }
 
 async function openSketch(page: Page) {
-  await page.getByTestId("feature-select-0").dblclick();
+  await (await showFeature(page, 0)).dblclick();
   await expect(page.getByTestId("sketch-strip")).toBeVisible();
 }
 

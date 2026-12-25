@@ -68,7 +68,7 @@ export interface CopyToolInput {
   selectedInstanceId: string | null;
   nameOf: (instanceId: string) => string;
   refreshGraph: () => Promise<unknown>;
-  onError: (message: string) => void;
+  onError: (message: string | null) => void;
   /** Another write is in flight: the tree's actions hold. */
   busy: boolean;
 }
@@ -260,6 +260,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
   const remove = useCallback(
     (pattern: PatternResponse) => {
       setWriting(true);
+      onError(null);
       void (async () => {
         try {
           await saveGraphEdit(

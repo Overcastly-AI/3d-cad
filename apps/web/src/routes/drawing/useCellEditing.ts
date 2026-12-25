@@ -108,6 +108,7 @@ export function useCellEditing({
   shownSheet,
   shownVersion,
   save,
+  reread,
 }: {
   drawingId: string;
   sheet: SheetResponse | null;
@@ -115,6 +116,8 @@ export function useCellEditing({
   shownSheet: SheetResponse | null;
   shownVersion: number;
   save: DrawingWrite;
+  /** Read the drawing again: a cell was refused over what it holds now. */
+  reread: () => Promise<unknown>;
 }) {
   const table = useRef<RevisionTable | null>(null);
   useLayoutEffect(() => {
@@ -226,11 +229,12 @@ export function useCellEditing({
                   : "The sheet could not be changed.",
             },
           ]);
+          await reread();
           return null;
         }
       }, "The sheet could not be changed.");
     },
-    [drawingId, editing, save],
+    [drawingId, editing, save, reread],
   );
 
   /** Take out the revision this cell is in, wherever its row is by then. */

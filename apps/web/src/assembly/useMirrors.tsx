@@ -172,6 +172,7 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
   const remove = useCallback(
     (mirror: MirrorResponse) => {
       setWriting(true);
+      onError(null);
       void (async () => {
         try {
           await saveGraphEdit(

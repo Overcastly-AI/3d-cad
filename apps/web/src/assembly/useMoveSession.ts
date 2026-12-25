@@ -53,7 +53,7 @@ export interface UseMoveSessionOptions {
   docVersion: number;
   instances: readonly InstanceResponse[];
   refreshGraph: () => Promise<unknown>;
-  onError: (message: string) => void;
+  onError: (message: string | null) => void;
 }
 
 export function useMoveSession({
@@ -147,6 +147,7 @@ export function useMoveSession({
         return;
       }
       setCommitting(true);
+      onError(null);
       setHeld({ instanceId, placement: target, version: Infinity });
       setDraft(null);
       void (async () => {

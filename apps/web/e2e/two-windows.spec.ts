@@ -8,6 +8,7 @@
 import type { BrowserContext } from "@playwright/test";
 
 import { expect, type Locator, type Page, test } from "./fixtures";
+import { showFeature } from "./partBrowser";
 import { createFeature, rectangleSketch, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, seedSession, seedStoredSession } from "./support";
 
@@ -75,10 +76,15 @@ async function rename(window: Page, ordinal: number, name: string) {
 
 test("both windows' body names stay", async ({ page, context }) => {
   const { other, read } = await openTwice(page, context);
+  const names = async () =>
+    ((await read()).body_names as { name: string }[])
+      .map((entry) => entry.name)
+      .sort();
   await rename(page, 0, "Post");
+  await expect.poll(names, { timeout: 30_000 }).toEqual(["Post"]);
   await rename(other, 1, "Rib");
-  const names = (await read()).body_names as { name: string }[];
-  expect(names.map((entry) => entry.name).sort()).toEqual(["Post", "Rib"]);
+  // A name shows at once; its save follows.
+  await expect.poll(names, { timeout: 30_000 }).toEqual(["Post", "Rib"]);
   // And the window that was behind now shows the other's name.
   await expect(other.getByTestId("body-select-0")).toContainText("Post");
 });
@@ -140,7 +146,7 @@ test("a sketch another window changed is not saved over unasked", async ({
     await input.press("Enter");
   };
   for (const window of [page, other]) {
-    await window.getByTestId("feature-select-0").dblclick();
+    await (await showFeature(window, 0)).dblclick();
     await expect(window.getByTestId("sketch-strip")).toBeVisible();
   }
   await widen(page, "24");

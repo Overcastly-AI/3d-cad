@@ -57,12 +57,17 @@ export function useSheetRelease(
     [sheet, drawingId, save],
   );
 
+  const reread = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: ["drawing", drawingId] }),
+    [queryClient, drawingId],
+  );
   const cells = useCellEditing({
     drawingId,
     sheet,
     shownSheet,
     shownVersion,
     save,
+    reread,
   });
   const { setEditingCell } = cells;
   const handleEditCell = useCallback(
@@ -114,9 +119,7 @@ export function useSheetRelease(
           if (!(error instanceof ChangedElsewhereError)) throw error;
           // The panel says so; the drawing is read again for it.
           refusal = error;
-          await queryClient.invalidateQueries({
-            queryKey: ["drawing", drawingId],
-          });
+          await reread();
           return null;
         }
       }, "The dimension could not be changed.");
