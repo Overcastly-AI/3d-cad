@@ -168,7 +168,6 @@ such a face before the heal, so the outcome no longer depends on the layout.
 import math
 import time
 from dataclasses import dataclass
-from typing import cast
 
 import numpy as np
 from build123d import Compound, Face, Kind, Solid, Vector
@@ -198,8 +197,7 @@ from OCP.TopTools import TopTools_IndexedMapOfShape
 
 from geometry.kernel.clock import ClockFailure
 from geometry.kernel.degenerate import (
-    ZeroWidthSlit,
-    find_walls_of,
+    find_half_wall,
     find_zero_width_slits,
 )
 from geometry.kernel.failures import log_kernel_failure
@@ -401,6 +399,13 @@ def _shell_one_lump(
     """
     original_volume = body.volume
     definition = ShellDefinition(body, faces_to_remove, thickness_mm, sharp=sharp)
+    # Before the kernel is asked, because its answer there changes from run to run
+    # (SHELL-REFUSAL-FLIP).
+    half_wall = find_half_wall(
+        body, faces_to_remove, thickness_mm, definition.clearance
+    )
+    if half_wall is not None:
+        raise _refusal(definition, body, "a wall closes on itself", half_wall)
     try:
         solids, canonicalise, built_on = _hollow(
             body, faces_to_remove, thickness_mm, budget, sharp
@@ -430,7 +435,7 @@ def _shell_one_lump(
     # float arithmetic, and on a sound body no pair ever reaches the boolean.
     slits = find_zero_width_slits(cleaned)
     if slits:
-        raise _refusal(definition, body, "a slit was left in it", slit=slits[0])
+        raise _refusal(definition, body, "a slit was left in it", slits[0].at)
 
     # conform_solid() returns a VALID result untouched and heals the non-conformal
     # T-junction case (CM-4, module docstring) — never a silent reshape: it raises
@@ -475,8 +480,8 @@ def _refusal(
     definition: ShellDefinition,
     body: Solid,
     what: str,
+    slit: tuple[float, float, float] | None = None,
     split: bool = False,
-    slit: ZeroWidthSlit | None = None,
 ) -> ShellError | ShellThicknessError:
     """The error for a shell the kernel did not build right. When the thickness
     leaves no cavity at all, that is the cause whatever the kernel did, and the
@@ -497,11 +502,8 @@ def _refusal(
             f"A {thickness:g} mm wall is too thick for this body: the walls meet, "
             f"and no cavity is left. {advice}"
         )
-    # Asked of the body, not of the result: at exactly half a wall OCCT leaves a
-    # slit or raises, by its hash order (SHELL-REFUSAL-FLIP).
-    walls = find_walls_of(body, 2 * thickness, definition.opened)
-    if walls or slit is not None:
-        at = (walls[0] if walls else cast(ZeroWidthSlit, slit)).at
+    if slit is not None:
+        at = slit
         return ShellThicknessError(
             f"A {thickness:g} mm wall is exactly half of a {2 * thickness:g} "
             f"mm thick part of this body, at (x {at[0]:.6g}, y "

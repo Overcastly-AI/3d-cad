@@ -72,10 +72,13 @@ comparison bounds here.
 # pyright: reportUnknownVariableType=false, reportAttributeAccessIssue=false
 # pyright: reportUnknownArgumentType=false, reportUnknownParameterType=false
 
-from collections.abc import Sequence
+import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+import numpy as np
 from build123d import CenterOf, Compound, Face, Solid, Vector
+from numpy.typing import NDArray
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
@@ -196,8 +199,8 @@ def _facing_gap(a: _PlanarFace, b: _PlanarFace, expected: float = 0.0) -> float 
     within :data:`~geometry.kernel.faces.NORMAL_MAX_ANGLE_TOL` (the face-resolver's
     ``1 - cos(theta)`` bound, mirrored for opposite sense — a face normal points OUT
     of the material, so two faces with no material between them point at each
-    other), or the gap is not *expected* to within the kernel linear tolerance.
-    Otherwise the gap along *a*'s normal, which the overlap test uses to
+    other), or their supporting planes are further apart than the kernel linear
+    tolerance. Otherwise the gap along *a*'s normal, which the overlap test uses to
     bring *b* onto *a*'s plane (see :func:`_overlap`).
     """
     sense = (
@@ -212,7 +215,20 @@ def _facing_gap(a: _PlanarFace, b: _PlanarFace, expected: float = 0.0) -> float 
         + (b.point[1] - a.point[1]) * a.normal[1]
         + (b.point[2] - a.point[2]) * a.normal[2]
     )
-    return gap if abs(gap - expected) <= KERNEL_LINEAR_TOL_MM else None
+    return gap if abs(gap) <= KERNEL_LINEAR_TOL_MM else None
+
+
+def _common_faces(a: Face, b: Face, gap: float, normal: _Xyz) -> list[Face]:
+    """Where *a* and *b* overlap, once *b* is slid *gap* back along *normal*."""
+    if gap != 0.0:
+        b = b.translate(Vector(-gap * normal[0], -gap * normal[1], -gap * normal[2]))
+    if not _boxes_meet(a, b):
+        return []
+    try:
+        common = a.intersect(b)
+    except Exception:  # OCCT failure modes are not a stable taxonomy
+        return []
+    return [] if common is None else list(common.faces())
 
 
 def _overlap(a: Face, b: Face, gap: float, normal: _Xyz) -> ZeroWidthSlit | None:
@@ -229,17 +245,10 @@ def _overlap(a: Face, b: Face, gap: float, normal: _Xyz) -> ZeroWidthSlit | None
     Answers ``None`` on an OCCT failure as well: this predicate refuses bodies, so
     an unproven slit must not become one (module docstring, safety direction).
     """
-    if gap != 0.0:
-        b = b.translate(Vector(-gap * normal[0], -gap * normal[1], -gap * normal[2]))
-    try:
-        common = a.intersect(b)
-    except Exception:  # OCCT failure modes are not a stable taxonomy
-        return None
-    if common is None:
-        return None
+    common = _common_faces(a, b, gap, normal)
     area = 0.0
     weighted = [0.0, 0.0, 0.0]
-    for face in common.faces():
+    for face in common:
         face_area = float(face.area)
         centre = face.center(CenterOf.MASS)
         area += face_area
@@ -284,41 +293,139 @@ def find_zero_width_slits(body: BodyShape) -> list[ZeroWidthSlit]:
     return sorted(slits, key=lambda slit: slit.sort_key)
 
 
-def find_walls_of(
-    body: Solid, width_mm: float, opened: Sequence[Face]
-) -> list[ZeroWidthSlit]:
-    """Every part of *body* exactly *width_mm* thick between two planar faces that
-    are not in *opened*, largest first; ``at`` is in the middle of the wall.
+#: The smallest side (mm) of a half-wall region that counts. The kernel's slit has
+#: an area; a point or a line where the walls just meet has none and builds.
+HALF_WALL_MIN_MM = 0.002
 
-    An inward offset by half that width closes to a zero-width slit there. Read
-    from the body, it says so whatever the kernel's offset did: OCCT either leaves
-    the slit or raises, by the hash order of its shapes in memory
-    (SHELL-REFUSAL-FLIP).
+#: The most points one pair of faces is asked at before it is called clear (only
+#: walls that meet in a line or a point come near it), and how many at a time.
+_MAX_ASKED = 4_000
+_BATCH = 64
+
+Points = NDArray[np.float64]
+
+
+def _where_closed(
+    common: Sequence[Face],
+    normal: _Xyz,
+    depth: float,
+    clearance: Callable[[Points], Points],
+) -> _Xyz | None:
+    """A point *depth* under the *common* faces with nothing nearer than *depth*
+    in a :data:`HALF_WALL_MIN_MM` square round it, or ``None`` if there is none.
+
+    A square of the middle plane is quartered until its center is such a point or
+    no point of it can be: distance changes by at most the step taken, so a square
+    whose center has less clearance than *depth* by more than its half diagonal
+    is out, and so is one that far from *common*. The most promising squares go
+    first, in a fixed order: the answer depends on the shape alone.
+    """
+    n = np.array(normal)
+    u = np.cross(n, np.eye(3)[int(np.argmin(np.abs(n)))])
+    u /= np.linalg.norm(u)
+    v = np.cross(n, u)
+    region = Compound(list(common)).wrapped
+    corners = np.array(
+        [
+            (x, y, z)
+            for box in (face.bounding_box() for face in common)
+            for x in (box.min.X, box.max.X)
+            for y in (box.min.Y, box.max.Y)
+            for z in (box.min.Z, box.max.Z)
+        ]
+    )
+    level = float(np.mean([face.center().dot(Vector(*normal)) for face in common]))
+    flat = np.stack([corners @ u, corners @ v], axis=1)
+    low, high = flat.min(axis=0), flat.max(axis=0)
+    half = float((high - low).max()) / 2
+    centers = ((low + high) / 2)[None]
+    asked = 0
+    step = HALF_WALL_MIN_MM / 2
+    around = step * np.array([(0, 0), (-1, -1), (-1, 1), (1, -1), (1, 1)])
+
+    def off_region(flat_points: Points) -> Points:
+        out = np.empty(len(flat_points))
+        for row, (a, b) in enumerate(flat_points):
+            at = a * u + b * v + level * n
+            vertex = BRepBuilderAPI_MakeVertex(gp_Pnt(*map(float, at))).Vertex()
+            out[row] = BRepExtrema_DistShapeShape(vertex, region).Value()
+        return out
+
+    def middle(flat_points: Points) -> Points:
+        return flat_points[:, :1] * u + flat_points[:, 1:] * v + (level - depth) * n
+
+    # One row per square: its center, half side, and score (clearance less the
+    # distance off the region).
+    halves, scores = np.array([half]), np.zeros(1)
+    while len(centers) and asked < _MAX_ASKED:
+        order = np.lexsort((np.arange(len(centers)), -halves, -scores))
+        now, later = order[:_BATCH], np.sort(order[_BATCH:])
+        half_now = np.repeat(halves[now] / 2, 4)
+        quarters = np.tile([(-1, -1), (-1, 1), (1, -1), (1, 1)], (len(now), 1))
+        squares = np.repeat(centers[now], 4, axis=0) + half_now[:, None] * quarters
+        if asked == 0:  # the whole square itself, first
+            squares, half_now = centers, halves
+        asked += len(squares)
+        reach = half_now * math.sqrt(2)
+        clear = clearance(middle(squares))
+        near = clear >= depth - reach - KERNEL_LINEAR_TOL_MM
+        squares, half_now, clear = squares[near], half_now[near], clear[near]
+        off = off_region(squares)
+        for square in squares[
+            (clear >= depth - KERNEL_LINEAR_TOL_MM) & (off <= KERNEL_LINEAR_TOL_MM)
+        ]:
+            spread = square + around
+            if (clearance(middle(spread)) >= depth - KERNEL_LINEAR_TOL_MM).all() and (
+                off_region(spread) <= KERNEL_LINEAR_TOL_MM
+            ).all():
+                x, y, z = middle(square[None])[0]
+                return (float(x), float(y), float(z))
+        near = (off <= half_now * math.sqrt(2)) & (half_now >= step / 2)
+        centers = np.concatenate([centers[later], squares[near]])
+        halves = np.concatenate([halves[later], half_now[near]])
+        scores = np.concatenate([scores[later], (clear - off)[near]])
+    return None
+
+
+def find_half_wall(
+    body: Solid,
+    opened: Sequence[Face],
+    depth: float,
+    clearance: Callable[[Points], Points],
+) -> _Xyz | None:
+    """Where an inward offset of *body* by *depth* closes to a zero-width slit:
+    the middle of a wall exactly twice *depth* thick between two planar faces,
+    or ``None``. *opened* faces are not offset. *clearance* gives each point's
+    distance to the faces that are, capped at *depth*.
+
+    Asked of the body alone, so it answers the same on every run. The kernel does
+    not: at such a wall OCCT leaves the slit, raises, or now and then builds the
+    right part, by the hash order of its shapes in memory (SHELL-REFUSAL-FLIP).
+    A wall with a hole through it counts where it is solid all round; a pad with
+    a hole so large that no such place is left offsets cleanly and does not.
     """
     kept = [
         face
         for face in _planar_faces(body)
         if not any(face.face.wrapped.IsSame(o.wrapped) for o in opened)
     ]
-    boundary = Compound(list(body.shells())).wrapped
-    walls: list[ZeroWidthSlit] = []
+    if not kept:
+        return None
+    normals = np.array([face.normal for face in kept])
+    points = np.array([face.point for face in kept])
     for index, first in enumerate(kept):
-        for second in kept[index + 1 :]:
-            gap = _facing_gap(first, second, -width_mm)
-            if gap is None:
-                continue
-            across = _overlap(first.face, second.face, gap, first.normal)
-            if across is None:
-                continue
-            x, y, z = (
-                at - n * width_mm / 2
-                for at, n in zip(across.at, first.normal, strict=True)
+        facing = normals[index + 1 :] @ normals[index] <= -1.0 + NORMAL_MAX_ANGLE_TOL
+        gaps = (points[index + 1 :] - points[index]) @ normals[index]
+        hits = np.flatnonzero(
+            facing & (np.abs(gaps + 2 * depth) <= KERNEL_LINEAR_TOL_MM)
+        )
+        for hit in hits:
+            second = kept[index + 1 + int(hit)]
+            common = _common_faces(
+                first.face, second.face, float(gaps[hit]), first.normal
             )
-            # Solid all the way: nothing nearer the middle than the two faces.
-            near = BRepExtrema_DistShapeShape(
-                BRepBuilderAPI_MakeVertex(gp_Pnt(x, y, z)).Vertex(),
-                boundary,
-            )
-            if near.Value() >= width_mm / 2 - KERNEL_LINEAR_TOL_MM:
-                walls.append(ZeroWidthSlit(area_mm2=across.area_mm2, at=(x, y, z)))
-    return sorted(walls, key=lambda wall: wall.sort_key)
+            if common:
+                at = _where_closed(common, first.normal, depth, clearance)
+                if at is not None:
+                    return at
+    return None

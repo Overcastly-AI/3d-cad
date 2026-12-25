@@ -927,7 +927,6 @@ class ShellDefinition:
         kept = [not any(face.IsSame(o.wrapped) for o in opened) for face in faces]
         self._kept = [face for face, keep in zip(faces, kept, strict=True) if keep]
         self._open = bool(opened)
-        self.opened = opened
         self._faces = faces
         self._near = _Nearest(faces, 2 * thickness_mm, kept)
         # The opened faces' edges and vertices: the rim, where OCCT extends the
@@ -937,6 +936,10 @@ class ShellDefinition:
             TopExp.MapShapes_s(face.wrapped, TopAbs_ShapeEnum.TopAbs_EDGE, self._rim)
             TopExp.MapShapes_s(face.wrapped, TopAbs_ShapeEnum.TopAbs_VERTEX, self._rim)
         self._classifier: BRepClass3d_SolidClassifier | None = None
+
+    def clearance(self, points: Points) -> Points:
+        """Each point's distance to the kept faces, capped at the thickness."""
+        return self._near.many(points, self.thickness_mm, True)
 
     # --- the true cavity -----------------------------------------------------
 
