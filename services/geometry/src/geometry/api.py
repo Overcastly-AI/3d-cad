@@ -12,8 +12,9 @@ the GIL, so the threadpool gave concurrency in NAME only — a worker held at
 evaluates all finished within 0.4 s of each other at ~40 s. Every OCCT route
 below therefore queues behind :class:`py_kit.admission.AdmissionGate`: at most
 ``ADMISSION_CONCURRENCY`` (default 1, the worker's real core count) inside at a
-time, the rest FIFO, and an honest 503 + ``Retry-After`` past the bound instead
-of admitting work that cannot finish.
+time, the rest in order (sketch work first: :mod:`geometry.admission_kinds`), and
+an honest 503 + ``Retry-After`` past the bound instead of admitting work that
+cannot finish.
 
 THREE ROUTES ARE DELIBERATELY NOT GATED, and the exemptions are the interesting
 part of the design:
