@@ -276,6 +276,10 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 - [x] **UI-HEADER** (frontend-builder; slice 1): one Export button, a menu on
       the document's name, the unit and the account at the top of every
       document; the export blocks left the ribbons and the right panels.
+- [x] **UI-RIGHT-PANEL** (frontend-builder; slice 5): the right panel is the
+      body, feature, face or component selected, with the whole part or
+      assembly folded under it and its mass in view; every material row opens
+      the picker; Escape selects nothing.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
 
 ### Agents (founder, 2026-12-25; ranked by measured trials, `docs/design/agents/`)
@@ -475,6 +479,10 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- BODY-NUMBERS: a selected body shows its mass but not its volume or size,
+  because `BodyLumpInfo` carries neither; geometry has to send them.
+- COMPONENT-MATERIAL: a component's material is read-only in an assembly; the
+  picker writes to an open part.
 - Material picker: a swatch cannot be dragged onto a body or face yet; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
 - Material picker: building products are always listed; they should follow the Building add-on switch once it exists.
