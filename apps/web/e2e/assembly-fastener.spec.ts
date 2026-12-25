@@ -328,7 +328,7 @@ test.describe("Assemblies — insert fastener", () => {
     await expect(page.getByTestId("mate-hud")).toContainText("origin B");
     await pickDispatch(
       page,
-      `[data-testid^="joint-origin-${looseId}-circle-"][aria-label$="at 12, 15, 0 millimetres"]`,
+      `[data-testid^="joint-origin-${looseId}-circle-"][aria-label$="at 12, 15, 0 millimeters"]`,
     );
     await expect(page.getByTestId("joint-dialog")).toBeVisible();
     await expect(page.getByTestId("joint-origin-A")).toContainText(

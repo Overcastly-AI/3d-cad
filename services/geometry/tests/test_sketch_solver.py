@@ -849,5 +849,5 @@ def test_concentric_with_a_line_rejected() -> None:
         ],
         constraints=[ConcentricConstraint(kind="concentric", a="e1", b="c1")],
     )
-    with pytest.raises(SketchDefinitionError, match="has no centre"):
+    with pytest.raises(SketchDefinitionError, match="has no center"):
         SOLVER.solve(definition)

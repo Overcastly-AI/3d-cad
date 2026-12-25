@@ -664,7 +664,7 @@ export function HoleEditor({
   const frameTitle =
     frame === null
       ? ""
-      : `X and Y are measured on this face from the part origin projected onto it, at ${round(frame.origin.x)}, ${round(frame.origin.y)}, ${round(frame.origin.z)} millimetres. X runs along world ${describeDirection(frame.u)}; Y runs along world ${describeDirection(frame.v)}.`;
+      : `X and Y are measured on this face from the part origin projected onto it, at ${round(frame.origin.x)}, ${round(frame.origin.y)}, ${round(frame.origin.z)} millimeters. X runs along world ${describeDirection(frame.u)}; Y runs along world ${describeDirection(frame.v)}.`;
   // The check WARNS; it never blocks the write. The kernel's typed
   // `hole_off_body` is the authority (and the control that stops a bad hole
   // shipping silently) — this only gets there first, off an approximation the
@@ -818,7 +818,7 @@ export function HoleEditor({
                 placementHidden
                   ? "This face is on a body you have hidden. Show that body in the Bodies panel — the point you already set is kept."
                   : activePick === "point" && form.position !== null
-                    ? "Click a corner, a bore centre, or the face centre."
+                    ? "Click a corner, a bore center, or the face center."
                     : null
               }
               hintTestId={
@@ -1230,7 +1230,7 @@ export function HoleEditor({
               <Checkbox
                 label="Tapped"
                 data-testid="hole-tapped"
-                description="Drills the tap drill and records the designation on the feature — the tree shows it. No helix is modelled, and the drawing note is not built yet."
+                description="Drills the tap drill and records the designation on the feature — the tree shows it. No helix is modeled, and the drawing note is not built yet."
                 checked={form.tapped}
                 onChange={(tapped) =>
                   setForm((f) => applyTapped(f, tapped, unit))
@@ -1285,7 +1285,7 @@ export function HoleEditor({
                       className="flex-1"
                       label="Pitch"
                       data-testid="hole-thread-pitch"
-                      aria-label="Thread pitch (millimetres)"
+                      aria-label="Thread pitch (millimeters)"
                       value={String(form.threadPitchMm)}
                       options={pitchOptions}
                       error={threadPitchMsg}

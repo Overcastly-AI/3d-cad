@@ -251,7 +251,7 @@ export function AssemblyInspector({
               to CALL its volume weighting mass-weighted. */}
           {centreOfMass !== null ? (
             <PanelRow
-              label="Centre of mass"
+              label="Center of mass"
               unit={readout.lengthUnit}
               data-testid="assembly-center-of-mass"
             >

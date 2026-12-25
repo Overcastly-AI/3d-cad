@@ -714,7 +714,7 @@ def test_new_walls_are_1_5_0_and_offer_the_finish() -> None:
     assert finish.default == "none"
     assert [o.label for o in finish.options] == [
         "None",
-        "Lap, fibre cement 8-1/4 in at 7 in",
+        "Lap, fiber cement 8-1/4 in at 7 in",
         "Vinyl, double 4 in",
         "Cedar bevel 1/2 x 8 at 6-1/4 in",
     ]

@@ -799,6 +799,7 @@ export function ConstraintGlyphs({ basis }: { basis: PlaneBasis }) {
                 selectedConstraint === glyph.index || pointed === glyph.index
               }
               data-testid={`glyph-${glyph.index}`}
+              data-glyph-index={glyph.index}
               data-kind={glyph.kind}
               data-driven={glyph.driven || undefined}
               data-expression={glyph.expression ?? undefined}

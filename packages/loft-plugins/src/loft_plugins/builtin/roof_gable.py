@@ -61,7 +61,7 @@ from loft_wire.plugins import (
     member_id,
 )
 from loft_wire.sheet_goods import SheetGood
-from loft_wire.siding import SidingProduct, SidingTakeoff
+from loft_wire.siding import SidingProduct, SidingTakeoff, member_profile
 from loft_wire.sketch import Point2D
 
 from loft_plugins.api import ExpandInputs, Member
@@ -91,7 +91,7 @@ GABLE_INPUTS: list[PluginInput] = [
         name="gable_ends",
         label="Gable ends",
         description="Gable on picked walls: Studs and sheathing frames each end "
-        "wall's gable, a stud at each of the wall's layout centres cut on the "
+        "wall's gable, a stud at each of the wall's layout centers cut on the "
         "slope to the rafters' underside, and carries the wall's sheathing up "
         "to the roof plane. A roof on its typed bearing, or a hip, frames none.",
         options=[
@@ -427,7 +427,7 @@ def _gable_siding(
                 ),
             ),
             MemberMetadata(
-                profile=product.name,
+                profile=member_profile(product),
                 material=product.material,
                 siding=SidingTakeoff(product=product.key, waste_percent=waste),
             ),

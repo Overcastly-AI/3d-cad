@@ -441,6 +441,21 @@ export function usePickOverlays({
     livePreselectedFaces,
     preselectOverlay.overlay,
   ]);
+  /** The lit face New sketch sits on: the LAST pick (`preselectedFace`). */
+  const preselectedSketchFace = useMemo(() => {
+    const last = livePreselectedFaces.at(-1);
+    if (!preselectHighlightActive || last === undefined) return null;
+    const key = faceSignatureKey(last.signature);
+    return (
+      preselectOverlay.overlay?.faces
+        .filter(isPickableFace)
+        .find((face) => faceSignatureKey(face.signature) === key) ?? null
+    );
+  }, [
+    preselectHighlightActive,
+    livePreselectedFaces,
+    preselectOverlay.overlay,
+  ]);
 
   return {
     picksReady,
@@ -467,6 +482,7 @@ export function usePickOverlays({
     highlightFeatureIds,
     selectedFaceIndices,
     preselectedFaceIndices,
+    preselectedSketchFace,
   };
 }
 

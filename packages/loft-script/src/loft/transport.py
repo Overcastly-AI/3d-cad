@@ -282,7 +282,7 @@ def _check_required_query(operation: Operation, query: dict[str, Any] | None) ->
     parameter is how a route varies legitimately, and the failure this closes is
     the one that produces a 422 before the handler ever runs.
 
-    ``None`` counts as ABSENT, not as supplied. A version guard serialised as
+    ``None`` counts as ABSENT, not as supplied. A version guard serialized as
     ``?expected_tree_version=None`` is a 422 with a more confusing message than
     omitting it, so the two cases get the same refusal.
     """

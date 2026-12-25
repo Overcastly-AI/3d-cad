@@ -48,7 +48,7 @@ async function openPart(page: Page, name: string, seed: Seed): Promise<void> {
 /** Toggle the edge whose mark is centred at `at`, wherever the camera is. */
 async function pick(page: Page, at: string): Promise<void> {
   const mark = page.locator(
-    `[data-testid^="edge-pick-"][aria-label*="centred at ${at} millimetres"]`,
+    `[data-testid^="edge-pick-"][aria-label*="centered at ${at} millimeters"]`,
   );
   await expect(mark).toBeAttached({ timeout: 60_000 });
   await mark.evaluate((node: HTMLElement) => node.click());

@@ -175,7 +175,7 @@ test.describe("the sketch plane's own origin", () => {
     // stability it does not have. The caveat rides the accessible name, so the
     // surface that states it is the one the user is reading.
     const origin = page.getByTestId("sketch-origin");
-    await expect(origin).toHaveAttribute("data-origin-label", "Face centre");
+    await expect(origin).toHaveAttribute("data-origin-label", "Face center");
     await expect(origin).toHaveAttribute(
       "aria-label",
       /moves if the outline changes/,

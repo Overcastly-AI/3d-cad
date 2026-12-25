@@ -69,7 +69,7 @@ class FaceAppearance(AppearanceFace):
     finish: AppearanceFinish = Field(
         description="The named finish (how the face is shaded), or 'custom'"
     )
-    color: HexColor = Field(description="The face's sRGB colour, '#rrggbb'")
+    color: HexColor = Field(description="The face's sRGB color, '#rrggbb'")
 
 
 def _one_per_face(entries: list[FaceAppearance]) -> list[FaceAppearance]:
@@ -88,12 +88,12 @@ FaceAppearanceList = Annotated[
 
 
 class PartAppearances(BaseModel):
-    """One part's colours in an assembly export, for every occurrence of it."""
+    """One part's colors in an assembly export, for every occurrence of it."""
 
     model_config = ConfigDict(extra="forbid")
 
     part_key: str = Field(
-        min_length=1, description="The ``part_key`` of the occurrences it colours"
+        min_length=1, description="The ``part_key`` of the occurrences it colors"
     )
     appearances: BodyAppearanceList = Field(default_factory=list[BodyAppearance])
     face_appearances: FaceAppearanceList = Field(default_factory=list[FaceAppearance])
@@ -105,7 +105,7 @@ OPTIONAL_FACE_APPEARANCES = Field(
     default_factory=list[FaceAppearance],
     exclude_if=lambda entries: not entries,
     description="The part's face appearances (APPEARANCE-PER-FACE): each "
-    "overrides the colour of the body it is on. Never an input to geometry.",
+    "overrides the color of the body it is on. Never an input to geometry.",
 )
 
 

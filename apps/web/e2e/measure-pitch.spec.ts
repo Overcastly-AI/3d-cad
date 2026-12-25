@@ -257,7 +257,7 @@ async function measureTwoHoles(page: Page): Promise<{
 async function expectPitchReading(page: Page): Promise<void> {
   // THE HEADLINE: a centre-to-centre reading, labelled as such, equal to the
   // drawn pitch at display precision (formatLength: 4 fraction digits).
-  const centre = cell(page, "Centre to centre");
+  const centre = cell(page, "Center to center");
   await expect(centre).toBeVisible();
   await expect(centre.getByTestId("measure-readout-centre")).toHaveText(
     `${PITCH} mm`,
@@ -292,13 +292,13 @@ async function expectPitchReading(page: Page): Promise<void> {
     `Ø${HOLE_DIAMETER} circle`,
   );
   await expect(targets.getByTestId("measure-target-a")).toContainText(
-    `centre ${HOLE_A.x}, ${HOLE_A.y}, ${PLATE_THICKNESS} mm`,
+    `center ${HOLE_A.x}, ${HOLE_A.y}, ${PLATE_THICKNESS} mm`,
   );
   await expect(targets.getByTestId("measure-target-b")).toContainText(
     `Ø${HOLE_DIAMETER} circle`,
   );
   await expect(targets.getByTestId("measure-target-b")).toContainText(
-    `centre ${HOLE_B.x}, ${HOLE_B.y}, ${PLATE_THICKNESS} mm`,
+    `center ${HOLE_B.x}, ${HOLE_B.y}, ${PLATE_THICKNESS} mm`,
   );
 }
 

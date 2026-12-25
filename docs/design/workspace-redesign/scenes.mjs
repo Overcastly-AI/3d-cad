@@ -91,7 +91,7 @@ export function scenes(glyph) {
     ]),
   });
 
-  const picked = frame({
+  const pickedParts = {
     drawer: "Assemblies",
     name: "Conveyor drive",
     band: k.assemblyBand(),
@@ -124,9 +124,10 @@ export function scenes(glyph) {
       ],
       k.partFoot("41.26 kg", "Whole assembly"),
     ),
-  });
+  };
+  const picked = frame(pickedParts);
 
-  const face = frame({
+  const faceParts = {
     drawer: "Parts",
     name: "Motor mount bracket",
     band: k.partBand(),
@@ -147,7 +148,8 @@ export function scenes(glyph) {
       k.partFoot("237.3 g"),
     ),
     time: smallTime,
-  });
+  };
+  const face = frame(faceParts);
 
   // --- 60 features -----------------------------------------------------------
   const ex = (name) => ["extrude", name];
@@ -297,7 +299,6 @@ export function scenes(glyph) {
       ]) +
       menu("Account", "right:12px;top:40px", [
         `<div class="who">engineer@example.com</div>`,
-        sep,
         item("Settings"),
         item("Add-ons"),
         item("Keyboard shortcuts", { keys: "?" }),
@@ -451,6 +452,121 @@ export function scenes(glyph) {
 
   const one = [[1440, 900]];
   const both = [...one, [1280, 720]];
+  const more = item("More", { icon: "More", more: true });
+  const rcFace = frame({
+    ...faceParts,
+    over:
+      menu("Face of Upright", "left:712px;top:372px;width:248px", [
+        k.who("FilterFaces", "Face of Upright"),
+        item("Repeat Hole", { icon: "hole", keys: "O" }),
+        sep,
+        item("Edit Upright", { icon: "extrude", sel: true }),
+        item("Edit Upright sketch", { icon: "sketch" }),
+        item("New sketch here", { icon: "sketch", keys: "K" }),
+        item("Plane from here", { icon: "datum" }),
+        sep,
+        item("Measure", { icon: "measure", keys: "M" }),
+        item("Look at this face", { icon: "Normal" }),
+        item("Color this face", { icon: "appearance" }),
+        item("Hide Body 1", { icon: "EyeOff", keys: "V" }),
+        more,
+      ]) + k.pointer(707, 366),
+  });
+
+  const rcSketch = frame({
+    drawer: "Parts",
+    name: "Gusset",
+    band: k.sketchBand(),
+    plate: "sketch",
+    bare: true,
+    left: tree("Gusset", [
+      group("Origin", { open: false }),
+      group("Features", { count: 1 }),
+      row("sketch", "Gusset outline", { level: 2, sel: true }),
+    ]),
+    right: panel("Sketch", "2 lines", [
+      kv("Lengths", "43.42, 53.85", "mm"),
+      kv("Angle between", "23.0", "°"),
+      `<div class="kv"><span class="k">Construction</span>${k.toggle("Construction", false)}</div>`,
+      `<div style="height:8px"></div>`,
+    ]),
+    time: k.timeline("1 of 1", [["sketch", "Gusset outline"]]),
+    over:
+      menu("2 lines", "left:948px;top:500px;width:232px", [
+        k.who("Line", "2 lines"),
+        item("Repeat Line", { icon: "Line" }),
+        sep,
+        item("Parallel", { icon: "Parallel", keys: "P", sel: true }),
+        item("Perpendicular", { icon: "Perpendicular", keys: "L" }),
+        item("Equal", { icon: "Equal", keys: "E" }),
+        item("Collinear", { icon: "Collinear", keys: "I" }),
+        item("Angle", { icon: "Angle", keys: "A" }),
+        sep,
+        item("Construction", { icon: "Construction", keys: "N" }),
+        item("Delete", { icon: "Close", keys: "Del", danger: true }),
+      ]) + k.pointer(943, 494),
+  });
+
+  const rcComponent = frame({
+    ...pickedParts,
+    over:
+      menu("Pillow block 2", "left:981px;top:512px;width:232px", [
+        k.who("Part", "Pillow block &lt;2&gt;", "Grounded"),
+        item("Repeat Joint", { icon: "Joint", keys: "J" }),
+        sep,
+        item("Edit in place", { icon: "sketch", sel: true }),
+        item("Open part", { icon: "Part" }),
+        sep,
+        item("Move", { icon: "Move", keys: "M", off: true, note: "Unground it to move it" }),
+        item("Copy", { icon: "Duplicate", keys: "Ctrl+D" }),
+        item("Unground", { icon: "Fixed" }),
+        item("Hide", { icon: "EyeOff", keys: "V" }),
+        item("Isolate", { icon: "Isolate", keys: "Shift+V" }),
+        more,
+        sep,
+        item("Remove", { icon: "Close", keys: "Del", danger: true }),
+      ]) + k.pointer(976, 507),
+  });
+
+  const rcDimension = frame({
+    drawer: "Drawings",
+    name: "Motor mount bracket",
+    band: k.drawingBand(),
+    plate: "drawing",
+    bare: true,
+    left: `<div class="sheets" role="tablist" aria-label="Sheets"><button role="tab" aria-selected="true">Sheet 1</button><button aria-label="Add a sheet">${k.ic("Add", 14)}</button></div>`,
+    right: panel("Dimension", "70", [
+      kv("Measures", "Right view, height"),
+      `<div class="kv"><span class="k">Tolerance</span>${k.drop("Tolerance", "None")}</div>`,
+      `<div class="kv"><span class="k">Decimal places</span>${k.drop("Decimal places", "Automatic")}</div>`,
+      `<div style="height:8px"></div>`,
+    ]),
+    over:
+      menu("Dimension 70", "left:744px;top:612px;width:232px", [
+        k.who("Distance", "70 mm", "Right view"),
+        item("Repeat Dimension", { icon: "Distance" }),
+        sep,
+        item("Edit", { icon: "Rename", keys: "Enter" }),
+        item("Tolerance", { icon: "Parameters", more: true, sel: true }),
+        item("Move", { icon: "Move" }),
+        item("Put on the other side", { icon: "Reverse" }),
+        item("Reset position", { icon: "Undo" }),
+        sep,
+        item("Open part", { icon: "Part" }),
+        item("Delete", { icon: "Close", keys: "Del", danger: true }),
+      ]) +
+      menu("Tolerance", "left:975px;top:690px;width:176px", [
+        item("None", { sel: true }),
+        item("Symmetric (±)"),
+        item("Deviation (+/-)"),
+        item("Limits"),
+        item("Basic (boxed)"),
+        item("Reference (in brackets)"),
+        item("ISO 286 fit"),
+      ]) +
+      k.pointer(737, 646),
+  });
+
   const page = (file, title, body, sizes = one) => ({ file, title, body, sizes });
   return [
     page("1-small-part-after", "Small part", small, both),
@@ -462,6 +578,10 @@ export function scenes(glyph) {
     page("5b-document-settings", "Document settings", docSettings),
     page("5c-menus", "Document, Export and Account menus", menus),
     page("6-context-menu", "Right-click and hover", rightClick),
+    page("8a-right-click-face", "Right-click a face", rcFace),
+    page("8b-right-click-sketch-lines", "Right-click two sketch lines", rcSketch),
+    page("8c-right-click-component", "Right-click a component", rcComponent),
+    page("8d-right-click-dimension", "Right-click a dimension", rcDimension),
     page("7a-add-ons", "Add-ons", addons),
     page("7b-building-on", "Building on", buildingOn),
     page("7c-building-off", "Building off, building part open", buildingOff),

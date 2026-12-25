@@ -77,12 +77,12 @@ of truth for what phase we're in.
   and its unit header is wrong by 1000x** — see "Known correctness gaps"
   below (`DXF-4`, `DXF-5`) before sending anything to a shop.
 - **Materials & mass properties** — assign a material and get real mass and a
-  mass-weighted centre of mass. Both are `null` — never zero — until a
+  mass-weighted center of mass. Both are `null` — never zero — until a
   material is assigned, on purpose.
 - **Interop** — STEP import (including multi-solid files as one multi-lump
   body); STEP / STL / 3MF / glTF-GLB export for parts and assemblies, each
   format declaring its own length unit correctly (3MF's explicit
-  `unit="millimeter"`, glTF's metres-by-spec).
+  `unit="millimeter"`, glTF's meters-by-spec).
 - **Buildings** — Build tools that frame a house from typed inputs: a slab
   or crawl-space foundation, floors with a framed stairwell, stud walls with
   windows, doors and partitions, gable and hip roofs with ceiling joists,
@@ -115,7 +115,7 @@ of truth for what phase we're in.
   hand-derived analytic expectations, STEP round-trips, determinism gates,
   and a Playwright browser suite that CI drives against a real running
   stack ([`e2e.yml`](./.github/workflows/e2e.yml)) — added specifically
-  because a correct behaviour change once shipped with a red spec while
+  because a correct behavior change once shipped with a red spec while
   five straight CI runs reported green, and nothing before this workflow
   drove a browser at all.
 - **Compose stack** — Postgres 16 + Redis 7 + SeaweedFS + the three services **and
@@ -283,7 +283,7 @@ Technology** software (LGPL-2.1 with the Open CASCADE exception), and uses
 **planegcs** (LGPL-2.1-or-later), Python bindings for FreeCAD's PlaneGCS
 solver, for sketch constraint solving. Only the `geometry` service links
 these; the `gateway` and `documents` images contain no copyleft components.
-Attribution and dual-licence elections are in [`NOTICE`](./NOTICE); the full
+Attribution and dual-license elections are in [`NOTICE`](./NOTICE); the full
 redistribution analysis — what shipping a container image obliges us to do,
 and what it obliges you to do if you republish one — is in
 [`docs/LICENSING.md`](./docs/LICENSING.md).

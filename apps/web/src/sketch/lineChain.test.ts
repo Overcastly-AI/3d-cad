@@ -185,6 +185,11 @@ describe("chainStep", () => {
       [],
       null,
     );
-    expect(rect).toEqual({ pending: [], snapAnchors: [], chainStart: null });
+    expect(rect).toEqual({
+      pending: [],
+      snapAnchors: [],
+      chainStart: null,
+      chainIds: [],
+    });
   });
 });

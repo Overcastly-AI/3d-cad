@@ -237,18 +237,18 @@ pre-upgrade backup with the old tag's images.
 Three facts drive sizing:
 
 - **Geometry is CPU-bound, and one worker uses one core.** OCP does not
-  release the GIL, so each extra modeller on a worker multiplies everyone's
+  release the GIL, so each extra modeler on a worker multiplies everyone's
   latency. A 50-feature edit takes 2.1 s for one user, 4.6 s for two and
   9.7 s for four.
 - **The rebuild cache is a per-process LRU of 8 entries**
-  (`REBUILD_CACHE_CAPACITY`). A modeller uses two, so one worker serves about
-  four modellers before hit rates collapse.
+  (`REBUILD_CACHE_CAPACITY`). A modeler uses two, so one worker serves about
+  four modelers before hit rates collapse.
 - **Session affinity is built in.** `GEOMETRY_URL` takes a comma-separated
   list, and the gateway pins each user to one worker by rendezvous hash. Use
   `docker compose -f docker-compose.yml -f docker-compose.scale.yml up -d`
   with `S3_URL` set. Bare `--scale geometry=N` has no affinity.
 
-**Rule: one geometry worker per concurrent modeller, one core and about 1.5 GiB
+**Rule: one geometry worker per concurrent modeler, one core and about 1.5 GiB
 of RAM per worker.** An idle worker's floor is about 500 MiB, plus about
 0.5 GiB for its blend server, which runs every fillet, chamfer and draft in a
 forked child so an OCCT crash cannot take the worker down (~30 ms per blend).
@@ -264,20 +264,23 @@ for imported STEP stored inline, which can reach 16 MiB per import.
 | -------------------------------------- | ----: | -----: | ----------------: |
 | One engineer, parts up to ~50 features |     2 |  4 GiB |                 1 |
 | One engineer, up to ~100 features      |     4 |  8 GiB |                 2 |
-| Four concurrent modellers              |     8 | 16 GiB | 4 (scale overlay) |
-| Eight concurrent modellers             |    16 | 32 GiB |                 8 |
+| Four concurrent modelers              |     8 | 16 GiB | 4 (scale overlay) |
+| Eight concurrent modelers             |    16 | 32 GiB |                 8 |
 
 **Comfortable part sizes (one user, first open / add a feature):** 25 features
 0.6 s / 0.14 s; 50 features 2.0 s / 0.22 s; 100 features 6.9 s / 0.43 s;
 200 features 27 s / 1.0 s. Feature count sets the limit, not face count. An
 edit near the start of the tree costs as much as a first open.
 
-**Overload behaviour.** Each geometry worker admits `ADMISSION_CONCURRENCY`
+**Overload behavior.** Each geometry worker admits `ADMISSION_CONCURRENCY`
 (1) request at a time, queues up to `ADMISSION_QUEUE_DEPTH` (8), and waits at
-most `ADMISSION_MAX_WAIT_S` (20 s). Past that, it answers
+most `ADMISSION_MAX_WAIT_S` (20 s). The expected wait is the sum over the jobs
+running and queued, each at the measured average of its kind (route and part
+size). Sketch checks and sketch-only parts go ahead of queued rebuilds, and hold
+one back by 2 s at most. Past the bound, it answers
 **503 `service_overloaded`** with `Retry-After`. The gateway waits
 `GEOMETRY_TIMEOUT_S` (90 s) and then answers **504 `upstream_timeout`**; the
-work is not cancelled, so a retry is cheaper. A **502** means something really
+work is not canceled, so a retry is cheaper. A **502** means something really
 is down. STEP import is capped at 20 CPU-seconds and a 16 MiB upload.
 
 ## 7. Security notes
@@ -338,8 +341,10 @@ scrape_configs:
   falling hit rate means too few workers, or no affinity.
 - `loft_admission_queued` and `loft_admission_in_flight`: a queue that stays
   above zero, or in-flight pinned at the bound, means you need more workers.
-  `loft_admission_rejected_total{reason}` counts the 503s.
-- `loft_feature_errors_total{code}` counts modelling failures by error code.
+  `loft_admission_rejected_total{reason}` counts the 503s, and
+  `loft_admission_service_seconds_sum{kind}` over `_count{kind}` shows which
+  jobs take the time.
+- `loft_feature_errors_total{code}` counts modeling failures by error code.
 - `loft_step_import_duration_seconds{outcome}` and
   `loft_step_import_refusals_total{reason}`: a refusal means a resource
   limit was hit, not that the input was bad.

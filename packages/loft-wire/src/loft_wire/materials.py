@@ -81,7 +81,7 @@ class Material(BaseModel):
     """
 
     key: MaterialKey
-    name: str = Field(description="Display name, e.g. 'Aluminium 6061'")
+    name: str = Field(description="Display name, e.g. 'Aluminum 6061'")
     density_kg_m3: float = Field(
         gt=0,
         description="Density (kg/m^3). Handbook NOMINAL value — a production "
@@ -129,7 +129,7 @@ _LIBRARY: tuple[Material, ...] = (
     ),
     Material(
         key="aluminium_6061",
-        name="Aluminium 6061",
+        name="Aluminum 6061",
         density_kg_m3=2700.0,
         source="ASM Metals Reference Book, typical",
     ),
@@ -225,7 +225,7 @@ _LIBRARY: tuple[Material, ...] = (
         key="pvc",
         name="Rigid PVC (vinyl)",
         density_kg_m3=1400.0,
-        source="Rigid (unplasticised) PVC datasheet, typical (ISO 1183)",
+        source="Rigid (unplasticized) PVC datasheet, typical (ISO 1183)",
     ),
     Material(
         key="glass",
@@ -280,7 +280,7 @@ _LIBRARY: tuple[Material, ...] = (
     # Cedars group by the wood relations above, G_0 0.36 -> 388.37.
     Material(
         key="fibre_cement",
-        name="Fibre cement",
+        name="Fiber cement",
         density_kg_m3=1200.0,
         source=f"James Hardie HardiePlank 8.25 x 5/16, 2.3 lb/ft² of wall at "
         f"7 in exposure: 75 {_PCF}",
@@ -311,7 +311,7 @@ _LIBRARY: tuple[Material, ...] = (
     ),
     Material(
         key="aluminium_3105",
-        name="Aluminium 3105",
+        name="Aluminum 3105",
         density_kg_m3=2720.0,
         source="Aluminum Association, Aluminum Standards and Data: 3105, 2.72 g/cm^3",
     ),
@@ -411,7 +411,7 @@ class BodyMaterialAssignment(BaseModel):
 class MaterialAssignment(BaseModel):
     """What a document is made of: one default + per-body overrides (design §2).
 
-    A multi-body part legitimately mixes materials (a steel pin in an aluminium
+    A multi-body part legitimately mixes materials (a steel pin in an aluminum
     housing), so a single document-level material would be wrong for exactly the
     parts mass matters most on. The resolution rule is one line — an override
     wins over the default (:func:`resolve_body_material`) — and lives here so

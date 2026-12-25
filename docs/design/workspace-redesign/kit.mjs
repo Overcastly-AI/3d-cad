@@ -69,6 +69,53 @@ export function kit(glyph) {
     ].join("")}</div>`;
   };
 
+  const sketchBand = () =>
+    `<div class="band">${[
+      history,
+      tools("Draw", true, [
+        tool("Line", "Line", t),
+        tool("Rect", "Rectangle", t),
+        tool("Circle", "Circle", t),
+        tool("Arc", "Arc"),
+        tool("Spline", "Spline"),
+        tool("Point", "Point"),
+        tool("Project", "Project"),
+      ]),
+      tools("Modify", true, [
+        tool("Trim", "Trim"),
+        tool("Extend", "Extend"),
+        tool("Offset", "Offset"),
+        tool("Mirror", "Mirror"),
+        tool("Fillet", "Fillet"),
+        tool("Chamfer", "Chamfer"),
+      ]),
+      tools("Constrain", true, [
+        tool("Distance", "Dimension", t),
+        tool("Parallel", "Parallel"),
+        tool("Perpendicular", "Perpendicular"),
+        tool("Equal", "Equal"),
+        tool("Construction", "Construction"),
+      ]),
+      tools("Finish", false, [tool("Check", "Finish sketch", t)]),
+      find,
+    ].join("")}</div>`;
+
+  const drawingBand = () =>
+    `<div class="band">${[
+      history,
+      tools("Views", false, [
+        tool("DrawingSheet", "Standard views", { ...t, off: true }),
+        tool("Section", "Section view", t),
+        tool("Redo", "Update from the part", t),
+      ]),
+      tools("Annotate", false, [
+        tool("Distance", "Dimension", t),
+        tool("Note", "Note", t),
+        tool("List", "Parts list", t),
+      ]),
+      find,
+    ].join("")}</div>`;
+
   const assemblyBand = () =>
     `<div class="band">${[
       history,
@@ -158,10 +205,15 @@ export function kit(glyph) {
 
   const item = (
     label,
-    { keys = "", note = "", icon = "", more = false, danger = false, sel = false } = {},
+    { keys = "", note = "", icon = "", more = false, danger = false, sel = false, off = false } = {},
   ) =>
-    `<button role="menuitem" class="mi${danger ? " danger" : ""}${sel ? " hot" : ""}">${icon ? ic(icon) : ""}<span class="ml"><span>${label}</span>${note ? `<span class="dim mn">${note}</span>` : ""}</span>${keys ? `<kbd>${keys}</kbd>` : ""}${more ? ic("Right", 12) : ""}</button>`;
+    `<button role="menuitem" class="mi${danger ? " danger" : ""}${sel ? " hot" : ""}"${off ? ' aria-disabled="true"' : ""}${more ? ` aria-haspopup="menu" aria-expanded="${sel}"` : ""}>${icon ? ic(icon) : ""}<span class="ml"><span>${label}</span>${note ? `<span class="dim mn">${note}</span>` : ""}</span>${keys ? `<kbd>${keys}</kbd>` : ""}${more ? ic("Right", 12) : ""}</button>`;
   const sep = `<div class="rule"></div>`;
+  /** The first line names what the menu acts on. */
+  const who = (icon, name, note = "") =>
+    `<div class="who">${ic(icon, 14)}<span>${name}</span>${note ? `<span class="dim">${note}</span>` : ""}</div>`;
+  const pointer = (x, y) =>
+    `<svg class="ptr" style="left:${x}px;top:${y}px" width="16" height="22" viewBox="0 0 16 22" aria-hidden="true"><path d="M1 1 V17 L5 13.4 L7.6 20 L10.4 18.9 L7.8 12.4 H13 Z" fill="#fff" stroke="#0F141A" stroke-width="1.2"/></svg>`;
   const menu = (label, at, items) =>
     `<div class="menu" role="menu" aria-label="${label}" style="${at}">${items.join("")}</div>`;
 
@@ -186,16 +238,16 @@ export function kit(glyph) {
 
   const rail = `<div class="rail" role="toolbar" aria-label="View">${["ViewHome", "ViewFit"].map((v) => tool(v, v)).join("")}<i></i>${["ViewFront", "ViewTop", "ViewRight", "ViewIso"].map((v) => tool(v, v)).join("")}<i></i><button class="tool eb">Persp</button></div>`;
 
-  const frame = ({ drawer, name, unit = "mm", band, plate, left, right, time = "", exporting, over = "" }) => `
+  const frame = ({ drawer, name, unit = "mm", band, plate, left, right, time = "", exporting, over = "", bare = false }) => `
 <div class="frame">
 <header class="bar"><span style="color:#E3A64B">${mark}</span><span class="word">LOFT</span><span class="crumb">${drawer}</span><span class="dim">${ic("Right", 10)}</span><button class="docname" aria-label="${name}: document menu">${name}${ic("CaretDown", 12)}</button><button class="unit" aria-label="Units: ${unit}. Open document settings" title="Units: open document settings"><span class="dim">Units</span>${unit}</button><span class="grow"></span>${exporting ?? `<button class="btn" aria-label="Export">${ic("Export", 14)}Export${ic("CaretDown", 12)}</button>`}<button class="avatar" aria-label="Account: engineer@example.com">E</button></header>
 ${band}
-<main class="stage" data-plate="${plate}">${left}${right}${rail}</main>${time}${over}
+<main class="stage" data-plate="${plate}">${left}${right}${bare ? "" : rail}</main>${time}${over}
 </div>
 <style>.stage{background-image:url(assets/${plate}-1440.jpg);background-size:1440px 900px;background-position:0 -100px}
 @media(max-width:1300px){.stage{background-image:url(assets/${plate}-1280.jpg);background-size:1280px 720px}}</style>`;
 
-  return { link, partFoot, marks, item, sep, menu, pick, drop, toggle, line, dialog, ic, tool, tools, find, history, partBand, assemblyBand, row, group, tree, kv, panel, material, mass, fold, timeline, rail, frame };
+  return { who, pointer, sketchBand, drawingBand, link, partFoot, marks, item, sep, menu, pick, drop, toggle, line, dialog, ic, tool, tools, find, history, partBand, assemblyBand, row, group, tree, kv, panel, material, mass, fold, timeline, rail, frame };
 }
 
 const mark = `<svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M7 1.5H11M5 5H13M3 8.5H15M1 12H17" stroke="currentColor" stroke-width="1.6"/></svg>`;

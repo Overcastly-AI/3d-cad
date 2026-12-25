@@ -382,7 +382,7 @@ def test_a_metric_house_sheet_turned_to_inches_prints_inches(
     ("unit", "sheet_unit", "tolerance", "stated"),
     [
         ("in", None, None, "DIMENSIONS ARE IN FEET AND INCHES"),
-        (None, None, None, "DIMENSIONS ARE IN MILLIMETRES"),
+        (None, None, None, "DIMENSIONS ARE IN MILLIMETERS"),
         # The toleranced size prints in decimal inches beside feet and inches.
         ("in", None, {"type": "symmetric", "plus_minus": 1, "unit": "in"}, None),
         # Millimetre strings beside the user's inches.

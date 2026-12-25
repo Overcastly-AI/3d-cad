@@ -219,7 +219,7 @@ def floor_on_walls(inputs: ExpandInputs) -> float | None:
                 ):
                     raise unsupported(
                         "On walls: a picked wall stands outside the floor; a "
-                        "floor bears on walls under it (pick the storey "
+                        "floor bears on walls under it (pick the story "
                         "below's walls, and its outline or rectangle).",
                         "walls",
                     )

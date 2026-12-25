@@ -313,7 +313,7 @@ export function PipeEditor({
               data-testid="pipe-path-note"
             >
               The curves must form one chain, open or closed, with no branch.
-              Sharp corners are mitred.
+              Sharp corners are mitered.
             </p>
           </div>
         </div>

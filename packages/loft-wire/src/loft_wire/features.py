@@ -339,7 +339,7 @@ class DatumOnFaceParams(BaseModel):
     area centroid (plus ``offset_mm`` along the normal), ``z_dir`` the outward
     face normal, and an ``x_dir`` pinned from the normal
     (``geometry.kernel.faces.deterministic_x_dir``) so the 2D→3D mapping is
-    stable across rebuilds, independent of OCCT's face parametrisation.
+    stable across rebuilds, independent of OCCT's face parametrization.
 
     HONEST v1 limits: the face reference is a stage-1 signature — best-effort,
     NOT structurally non-retargeting (see :class:`SubshapeRef`). A rebuild that
@@ -527,7 +527,7 @@ class ExtrudeParamsV1(BaseModel):
         "sweep. Positive is RIGHT-HANDED about the extrusion direction (a "
         "right-hand helix whichever way `direction` points); negative is "
         "left-handed. None (the default), 0, or any |twist| below 1e-9 deg "
-        "is NO twist: it is normalised to absent, and the extrude is a plain "
+        "is NO twist: it is normalized to absent, and the extrude is a plain "
         "prism, byte-identical to one with no twist. A twist too tight for "
         "the profile, or with too many turns for it to build in reasonable "
         "time, is a `twist_failed` rebuild error."
@@ -732,7 +732,7 @@ class SweepParamsV1(BaseModel):
         "the direction of travel (from the profile along the path, whichever way "
         "the path line was drawn); negative is left-handed. Limit +-3600 (ten "
         "turns). None (the default), 0, or any |twist| below 1e-9 deg is NO "
-        "twist: normalised to absent, and the sweep is byte-identical to an "
+        "twist: normalized to absent, and the sweep is byte-identical to an "
         "untwisted one. Needs a straight path perpendicular to the profile's "
         "sketch plane that does not cross it, else the rebuild error "
         "`twist_path_unsupported`; a twist with too many turns for the profile "
@@ -1078,13 +1078,13 @@ class MirrorFeaturesScope(BaseModel):
     The v2 reading (design §2b/§4): each selected feature's RECORDED RIGID TOOL
     SOLID(S) are reflected about the plane and that feature's OWN operation
     (``fuse``/``cut``) is re-applied to the active body, in TREE order — never array
-    order (§8.1: array order is UI-incidental, so honouring it would make identical
+    order (§8.1: array order is UI-incidental, so honoring it would make identical
     models tessellate to different bytes). Parameters are never re-derived: a
     reflected circular pattern is correct precisely because its PLACEMENTS are
     reflected, where re-deriving the axis would wind the ring backwards (§4.5).
 
     ``features`` names :class:`FeatureRef`s rather than bare UUIDs so each selection
-    materialises into ``feature_dependencies`` for free (feature-tree §2.3): deleting
+    materializes into ``feature_dependencies`` for free (feature-tree §2.3): deleting
     a mirrored feature is a 409-with-dependents, a reorder re-checks the
     strict-backward rule, and a forward/self reference is a write-time 422. A
     non-body-affecting or non-reflectable kind (``sketch``/``datum``, and every
@@ -2858,7 +2858,7 @@ class PrefetchRequest(BaseModel):
 
     Best-effort by construction: a target that is not in the current evaluation
     prefix (rolled back past, or already deleted) is a 200 with
-    ``accepted: false``, never an error — a prefetch that cannot be honoured just
+    ``accepted: false``, never an error — a prefetch that cannot be honored just
     means the next rebuild is as slow as it always was.
     """
 
@@ -2902,7 +2902,7 @@ class WarmTreeResult(BaseModel):
         description="Whether this call changed the worker's speculation: true = "
         "queued (or, for /warm/cancel, a running ticket was retired); false = "
         "nothing to do — the same ticket was already in flight, the tree had no "
-        "prefix worth warming, or the cancelled ticket had already finished. "
+        "prefix worth warming, or the canceled ticket had already finished. "
         "Never an error either way: prefetch is best-effort by construction."
     )
 
@@ -2914,7 +2914,7 @@ class ExportTreeRequest(EvaluateTreeRequest):
     feature list the evaluate endpoint takes (DRY: one tree contract,
     evaluated then exported) — with the export format selection. The geometry
     service reuses the evaluate-tree dispatch to produce the body, then exports
-    THAT body (never a re-modelled shape).
+    THAT body (never a re-modeled shape).
 
     STEP exports the exact B-rep, so the deflection fields are meaningless for
     it and ignored. STL, 3MF and GLB are faceted approximations;
@@ -2954,8 +2954,8 @@ class ExportTreeRequest(EvaluateTreeRequest):
     appearances: BodyAppearanceList = Field(
         default_factory=list[BodyAppearance],
         exclude_if=lambda entries: not entries,
-        description="The part's body appearances (APPEARANCE): each colours the "
-        "body its id created. EXPORT-only: a colour is never an input to geometry.",
+        description="The part's body appearances (APPEARANCE): each colors the "
+        "body its id created. EXPORT-only: a color is never an input to geometry.",
     )
     face_appearances: faces.FaceAppearanceList = faces.OPTIONAL_FACE_APPEARANCES
 
@@ -3078,7 +3078,7 @@ class SubshapeResolutionSummary(BaseModel):
     adjacent: int = Field(
         ge=0,
         description="Edge references re-found as the edge shared by their two "
-        "stored neighbouring faces (§14).",
+        "stored neighboring faces (§14).",
     )
     named: int = Field(
         default=0,

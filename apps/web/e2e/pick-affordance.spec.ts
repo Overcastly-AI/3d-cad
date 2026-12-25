@@ -980,7 +980,7 @@ test.describe("SEL-4 — the armed pick addresses the geometry", () => {
     // an index that depends on kernel order.
     const marks = await edgeMarks(page);
     const topEdges = marks.filter(
-      (m) => m.kind === "line" && /centred at 30, (30|50), 10 /.test(m.label),
+      (m) => m.kind === "line" && /centered at 30, (30|50), 10 /.test(m.label),
     );
     expect(
       topEdges.map((m) => m.index).sort(),
@@ -1000,7 +1000,7 @@ test.describe("SEL-4 — the armed pick addresses the geometry", () => {
     // it answer there.
     const sides = marks.filter(
       (m) =>
-        m.kind === "line" && /centred at (0|60), (30|50), 5 /.test(m.label),
+        m.kind === "line" && /centered at (0|60), (30|50), 5 /.test(m.label),
     );
     const sideXs = sides.map((m) => m.centre.x);
     expect(
@@ -1240,8 +1240,8 @@ test.describe("SEL-4 — the armed pick addresses the geometry", () => {
      */
     const buriedPair = async () => {
       const marks = await edgeMarks(page);
-      const buried = marks.find((m) => /centred at 30, 50, 0 /.test(m.label));
-      const twin = marks.find((m) => /centred at 30, 30, 0 /.test(m.label));
+      const buried = marks.find((m) => /centered at 30, 50, 0 /.test(m.label));
+      const twin = marks.find((m) => /centered at 30, 30, 0 /.test(m.label));
       expect(
         buried,
         `the plate's back-bottom edge is on offer (${marks.map((m) => m.label).join(" | ")})`,
@@ -1310,7 +1310,7 @@ test.describe("SEL-4 — the armed pick addresses the geometry", () => {
     // census above, stated on the edge overlay, and the non-vacuity guard for
     // the two refusals: a dead stamp would satisfy both of them.
     const topFront = behind.marks.find((m) =>
-      /centred at 30, 30, 10 /.test(m.label),
+      /centered at 30, 30, 10 /.test(m.label),
     );
     expect(
       topFront,
@@ -1629,7 +1629,7 @@ test.describe("SEL-4 — the armed pick addresses the geometry", () => {
     }
     await all[topIndex]?.click();
     await expect(page.getByTestId("hole-position")).toContainText(
-      "Centre of face",
+      "Center of face",
     );
 
     await page.getByTestId("hole-point-pick").click();
@@ -1692,7 +1692,7 @@ test.describe("SEL-4 — the armed pick addresses the geometry", () => {
     // The readout leaves "Centre of face" for a real coordinate — the click
     // placed the drill somewhere the old overlay could not reach.
     await expect(page.getByTestId("hole-position")).not.toContainText(
-      "Centre of face",
+      "Center of face",
     );
     await expect(page.getByTestId("hole-position")).toContainText("mm");
 

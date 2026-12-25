@@ -268,7 +268,7 @@ test.describe("assembly picks on cylindrical faces", () => {
     // The hole's wall, near its top: the axis' top end is the one on offer.
     const bore = await hoverUntil(
       page,
-      `[data-testid^="joint-origin-${idBlock}-circle-"][aria-label$="at 30, 12.5, 15 millimetres"]`,
+      `[data-testid^="joint-origin-${idBlock}-circle-"][aria-label$="at 30, 12.5, 15 millimeters"]`,
       "data-joint-pick-hover",
       new RegExp(`^${idBlock}:cylinder-\\d+-end$`),
     );
@@ -278,7 +278,7 @@ test.describe("assembly picks on cylindrical faces", () => {
       ),
     ).toHaveAttribute(
       "aria-label",
-      "Bore Ø10.2 axis end at 30, 12.5, 15 millimetres",
+      "Bore Ø10.2 axis end at 30, 12.5, 15 millimeters",
     );
     await page.screenshot({ path: `${SHOTS}/hover-bore.png` });
     await page.mouse.click(bore.x, bore.y);

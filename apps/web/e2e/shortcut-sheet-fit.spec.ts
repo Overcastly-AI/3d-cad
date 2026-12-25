@@ -106,7 +106,7 @@ for (const size of [
     // FLOW-B2 lists are hand-enumerated and therefore an independent reading.
 
     // The MODELLING block specifically: the reason the card exists this wave.
-    const modelling = page.locator("[data-group='Modelling']");
+    const modelling = page.locator("[data-group='Modeling']");
     await expect(modelling).toBeVisible();
     const box = await modelling.boundingBox();
     expect(box).not.toBeNull();

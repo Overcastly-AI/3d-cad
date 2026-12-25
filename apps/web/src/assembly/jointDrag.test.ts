@@ -274,7 +274,7 @@ describe("joint origin snap points", () => {
     ]);
     const hole = originCandidates(overlay)[1];
     expect(hole?.label).toBe(
-      "Hole centre, edge 1, at 20, 12.5, 10 millimetres",
+      "Hole center, edge 1, at 20, 12.5, 10 millimeters",
     );
   });
 

@@ -635,8 +635,8 @@ def _hole_centre(
     resolved = resolve_anchor_edge(body, sig, drawn, naming, "line")
     if resolved.edge.geom_type != GeomType.CIRCLE:
         raise DimensionTypeError(
-            "A hole-centre dimension needs a round edge, and the picked edge is "
-            "not one. Pick the hole's centre mark again."
+            "A hole-center dimension needs a round edge, and the picked edge is "
+            "not one. Pick the hole's center mark again."
         )
     centre = resolved.edge.arc_center
     return (float(centre.X), float(centre.Y), float(centre.Z)), resolved
@@ -664,7 +664,7 @@ def _measure_centre(
     line = resolve_anchor_edge(body, source.edge, naming=naming, need="line")
     if line.edge.geom_type != GeomType.LINE:
         raise DimensionTypeError(
-            "A dimension from an edge to a centre needs a straight edge, and the "
+            "A dimension from an edge to a center needs a straight edge, and the "
             "picked edge is curved. Pick a straight edge."
         )
     centre, anchor_c = _hole_centre(source.centre, body, drawn, naming)

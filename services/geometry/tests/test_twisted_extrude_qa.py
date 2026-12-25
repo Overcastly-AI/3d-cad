@@ -16,9 +16,10 @@ direction of travel, while it travels ``s`` - never from the kernel:
   half the travel;
 * **shape**: every profile vertex and edge midpoint, turned and lifted to five
   travel fractions, lies ON the body's boundary;
-* **topology**: ``n`` boundary edges sweep to ``n + 2`` faces and ``3n`` edges
-  (each edge -> one lateral face, a bottom and a top copy, and one
-  generator/seam).
+* **topology**: ``n`` boundary edges, ``c`` of them whole circles, sweep to
+  ``n + 2`` faces and ``3n - c`` edges (each edge -> one lateral face, a bottom
+  and a top copy, and one generator; a circle's generator is its wall's seam,
+  which is no edge an engineer sees).
 
 What it adds to the builder's suite: sketch planes other than XY (XZ, YZ with
 ``reverse``), a twist axis far OFF the profile, a profile with FOUR holes, a
@@ -347,9 +348,10 @@ def test_twisted_body_matches_the_screw_motion(case: Case) -> None:
     assert body_is_valid(body)
 
     n = sum(loop.n_edges() for loop in case.loops)
+    circles = sum(loop.is_circle for loop in case.loops)
     assert (props.topology.faces, props.topology.edges, props.topology.shells) == (
         n + 2,
-        3 * n,
+        3 * n - circles,
         1,
     )
 

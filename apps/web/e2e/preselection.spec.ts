@@ -164,7 +164,7 @@ test.describe("pre-selection — a saved pick outlives its command", () => {
     await page.getByTestId("new-hole").click();
     await expect(page.getByTestId("hole-face")).toContainText("10");
     await expect(page.getByTestId("hole-position")).toContainText(
-      "Centre of face",
+      "Center of face",
     );
     await expect(page.getByTestId("hole-face-pick")).toHaveAttribute(
       "aria-pressed",

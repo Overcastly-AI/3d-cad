@@ -187,7 +187,7 @@ test("a machined face keeps its colour through an edit, undo and an assembly", a
   await page.getByTestId("appearance-faces-clear").click();
   await page.getByTestId("appearance-scope-bodies").click();
   await expect(page.getByTestId("appearance-face-notes")).toContainText(
-    "2 faces keep their own colour over their body's.",
+    "2 faces keep their own color over their body's.",
   );
   await page.mouse.move(5, 400);
   await waitForFrames(page, 6);

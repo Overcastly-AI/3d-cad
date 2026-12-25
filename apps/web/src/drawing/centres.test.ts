@@ -6,6 +6,7 @@ import {
   type EdgeTarget,
   armCentre,
   beginPlacement,
+  beginReplacement,
   buildDimension,
   commitParams,
   menuActions,
@@ -25,7 +26,13 @@ import {
   initialOrientation,
   orientationAt,
 } from "./centres";
-import { alongGhost, ghostFor } from "./placement";
+import type { Point2D } from "./layout";
+import {
+  alongGhost,
+  ghostFor,
+  offsetAt,
+  offsetPlacementFromComposed,
+} from "./placement";
 
 const vec = (x: number, y: number, z: number) => ({ x, y, z });
 
@@ -86,7 +93,7 @@ describe("hole-centre picks", () => {
   it("waits after one centre, then pairs with a second centre", () => {
     const one = pickCentre(IDLE, centreA());
     expect(one.kind).toBe("one-centre");
-    expect(pickHint(one)).toMatch(/second centre, or an edge/);
+    expect(pickHint(one)).toMatch(/second center, or an edge/);
     expect(menuActions(one)).toEqual([]);
     const two = pickCentre(one, centreB());
     expect(two.kind).toBe("centre-pair-ready");
@@ -103,7 +110,7 @@ describe("hole-centre picks", () => {
     // Edge first: its menu's "Distance to centre" arms the centre pick.
     const armed = armCentre(pickEdge(IDLE, left()));
     expect(armed.kind).toBe("arming-centre");
-    expect(pickHint(armed)).toBe("Pick the hole centre");
+    expect(pickHint(armed)).toBe("Pick the hole center");
     const edgeFirst = pickCentre(armed, centreA());
     const centreFirst = pickEdge(pickCentre(IDLE, centreA()), left());
     for (const state of [edgeFirst, centreFirst]) {
@@ -227,17 +234,106 @@ describe("Fusion's placement rule for centre to centre", () => {
     ).toBeCloseTo(-95 + 11 + 97.5, 9);
   });
 
-  it("a placed vertical dimension reads back to the same placement", () => {
-    const vertical = { ...pair, orientation: "vertical" as const };
-    const span = centreSpan(vertical);
-    const ghost = alongGhost(vertical, span, VIEW_ANCHOR, 20)!;
+  it.each([
+    ["horizontal", 20],
+    ["vertical", 20],
+    ["vertical", -20],
+    // Through one of the two centres, which then has no witness line.
+    ["horizontal", "p"],
+    ["vertical", "q"],
+  ] as const)("a placed %s dimension at %s reads back the same", (axis, at) => {
+    const placed = { ...pair, orientation: axis };
+    const span = centreSpan(placed);
+    const offsetMm =
+      typeof at === "number"
+        ? at
+        : offsetAt(span.a, span.b, VIEW_ANCHOR, pair[at]);
     const back = centrePlacementFromComposed(
-      ghost.lines,
+      alongGhost(placed, span, VIEW_ANCHOR, offsetMm)!.lines,
       VIEW_ANCHOR,
-      "vertical",
+      axis,
       1.4,
+      {
+        x_mm: (pair.p.x + pair.q.x) / 2,
+        y_mm: (pair.p.y + pair.q.y) / 2,
+      },
     );
-    expect(back?.offsetMm).toBeCloseTo(20, 9);
-    expect(back?.centres?.p.x).toBeCloseTo(vertical.q.x, 9);
+    expect(back?.offsetMm).toBeCloseTo(offsetMm, 9);
+    const xs = [back!.centres!.p, back!.centres!.q].map((c) => [c.x, c.y]);
+    const near = (c: Point2D) =>
+      xs.some(([x, y]) => Math.hypot(x! - c.x, y! - c.y) < 1e-6);
+    expect(near(pair.p) && near(pair.q)).toBe(true);
   });
+});
+
+describe("a dimension picked up again", () => {
+  const lines = (at: { x: number; y: number }[]) =>
+    ghostFor({
+      mode: "offset",
+      span: { a: at[0]!, b: at[1]! },
+      viewAnchor: VIEW_ANCHOR,
+      offsetMm: 30,
+    })!.lines;
+  const p = { x: 50, y: 130 };
+  const q = { x: 150, y: 70 };
+  const middle = { x_mm: 100, y_mm: 100 };
+  const edges = { edge_a: leftEdge(), edge_b: leftEdge() };
+  const end = { signature: leftEdge(), endpoint: "end_a" as const };
+  type Measurement = Extract<
+    DimensionParams,
+    { type: "linear" }
+  >["measurement"];
+  const pairs = (["horizontal", "vertical", "aligned"] as const).flatMap(
+    (orientation): Measurement[] => [
+      { mode: "point_to_point", a: end, b: end, orientation },
+      { mode: "centre_to_centre", a: rim(0, 0), b: rim(9, 9), orientation },
+    ],
+  );
+  const kinds: Measurement[] = [
+    { mode: "edge_length", edge: leftEdge() },
+    { mode: "edge_to_edge", ...edges },
+    { mode: "edge_to_centre", edge: leftEdge(), centre: rim(0, 0) },
+    ...pairs,
+  ];
+
+  it.each(
+    kinds.map((m) => [m.mode, "orientation" in m ? m.orientation : "", m]),
+  )(
+    "%s %s: only its place changes, whichever way it is dragged",
+    (_mode, _way, measurement) => {
+      const m = measurement as Measurement;
+      const base: DimensionParams = {
+        type: "linear",
+        measurement: m,
+        precision: "auto",
+        tolerance: { type: "symmetric", plus_minus: 0.1, unit: "mm" },
+      };
+      const way = "orientation" in m ? m.orientation : undefined;
+      const target =
+        way === "horizontal" || way === "vertical"
+          ? centrePlacementFromComposed(
+              alongGhost(
+                { p, q, orientation: way },
+                centreSpan({ p, q, orientation: way }),
+                VIEW_ANCHOR,
+                60,
+              )!.lines,
+              VIEW_ANCHOR,
+              way,
+              1.4,
+              middle,
+            )
+          : offsetPlacementFromComposed(lines([p, q]), VIEW_ANCHOR, middle);
+      let state = beginReplacement("d", "view-1", base, target!);
+      // Round the part: over each corner and out to each side.
+      for (const x of [20, 100, 180]) {
+        for (const y of [40, 101, 160]) {
+          state = movePlacement(state, { x, y });
+          const { placement, ...rest } = commitParams(state)!.params;
+          expect(rest).toEqual(base);
+          expect(placement?.offset_mm).toBeDefined();
+        }
+      }
+    },
+  );
 });

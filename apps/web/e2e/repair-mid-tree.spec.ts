@@ -168,7 +168,7 @@ test("a hole's lost face is picked again on the plate, not on the later boss", a
   const nodes = page.locator('[data-testid^="plane-pick-face-"]');
   await expect(nodes).toHaveCount(6);
   const top = page.locator(
-    '[data-testid^="plane-pick-face-"][aria-label*="centred at 40, 30, 10"]',
+    '[data-testid^="plane-pick-face-"][aria-label*="centered at 40, 30, 10"]',
   );
   await expect(top).toHaveCount(1);
   await expect
@@ -211,7 +211,7 @@ test("a fillet's lost edge is picked again at its full length", async ({
   await page.getByTestId("fillet-pick-clear").click();
   // The boss stands on half of this edge; at the fillet's step it is whole.
   const edge = page.locator(
-    '[data-testid^="edge-pick-"][aria-label*="centred at 40, 0, 10 millimetres"]',
+    '[data-testid^="edge-pick-"][aria-label*="centered at 40, 0, 10 millimeters"]',
   );
   await expect(edge).toHaveCount(1, { timeout: 30_000 });
   await expectSeatsSettled(page, "before the re-pick");
@@ -241,14 +241,14 @@ test("a click the moment a re-pick opens again takes the face under it", async (
   const repick = page.getByTestId(`feature-repick-face-${SUBJECT}`);
   await repick.click();
   const top = page.locator(
-    '[data-testid^="plane-pick-face-"][aria-label*="centred at 40, 30, 10"]',
+    '[data-testid^="plane-pick-face-"][aria-label*="centered at 40, 30, 10"]',
   );
   await expect(top).toHaveCount(1, { timeout: 60_000 });
   await waitForCameraStill(page);
   // Between the top's mark and the right side's: a point of the plate's top
   // the boss never covers, so both bodies have a face under it.
   const side = page.locator(
-    '[data-testid^="plane-pick-face-"][aria-label*="centred at 80, 30, 5"]',
+    '[data-testid^="plane-pick-face-"][aria-label*="centered at 80, 30, 5"]',
   );
   const [a, b] = [await top.boundingBox(), await side.boundingBox()];
   if (a === null || b === null) throw new Error("the marks are not drawn");

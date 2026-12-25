@@ -45,7 +45,7 @@ async function offeredEdges(page: Page): Promise<OfferedEdge[]> {
     nodes.flatMap((n) => {
       const label = n.getAttribute("aria-label") ?? "";
       const m =
-        /^Edge (\d+), .*centred at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+) millimetres/.exec(
+        /^Edge (\d+), .*centered at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+) millimeters/.exec(
           label,
         );
       if (m === null) return [];

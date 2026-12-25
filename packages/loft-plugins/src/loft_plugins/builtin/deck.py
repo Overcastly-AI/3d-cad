@@ -270,7 +270,7 @@ MANIFEST_V1 = PluginManifest(
             16.0,
             8.0,
             24.0,
-            "On centres, from the first end joist; both end joists sit flush.",
+            "On center, from the first end joist; both end joists sit flush.",
         ),
         _choice(
             "joist_direction",
@@ -313,7 +313,7 @@ MANIFEST_V1 = PluginManifest(
             18.0,
             0.0,
             72.0,
-            "From the deck's outer edge to the beam's centre: the joist cantilever.",
+            "From the deck's outer edge to the beam's center: the joist cantilever.",
         ),
         _profiles(
             "post_profile",
@@ -328,7 +328,7 @@ MANIFEST_V1 = PluginManifest(
             96.0,
             24.0,
             192.0,
-            "Most on centres; posts sit at both ends of the beam, equally spaced.",
+            "Most on center; posts sit at both ends of the beam, equally spaced.",
         ),
         _profiles(
             "decking_profile",
@@ -1150,7 +1150,7 @@ MANIFEST_V1_2 = PluginManifest.model_validate(
                 "footings",
                 "Footings",
                 [(_PIERS, "Round pier under each post"), ("none", "None")],
-                "A round concrete pier centred under every post, its top at "
+                "A round concrete pier centered under every post, its top at "
                 "grade (Chief Architect's deck room).",
             ),
             _length(

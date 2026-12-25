@@ -199,7 +199,7 @@ async def duplicate_drawing(
 
     The copied views keep pointing at the same part/assembly — a view is a
     reference, like an assembly instance — so this duplicates the LAYOUT, never
-    the modelled document (:mod:`documents.duplicate`). The copy's name is the
+    the modeled document (:mod:`documents.duplicate`). The copy's name is the
     server's to assign and the created drawing is returned.
     """
     upstream = await forward_documents(

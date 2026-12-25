@@ -231,7 +231,7 @@ def _fuse_and_finalize(
             raise PatternDisjointError(
                 f"The {count} copies do not all touch each other, so the part would "
                 f"be left in {len(solids)} pieces. Reduce the spacing or the angle "
-                "until neighbours meet."
+                "until neighbors meet."
             )
         if lump_count == 1:
             return solids[0]
@@ -247,7 +247,7 @@ def _fuse_and_finalize(
         finish=finish,
         kernel_failure=lambda exc: PatternError(
             "The copies could not be joined to the body: a copy may only graze the "
-            "body or its neighbour. Change the spacing or the angle slightly."
+            "body or its neighbor. Change the spacing or the angle slightly."
         ),
         refusal=PatternError,
         chain=chain,

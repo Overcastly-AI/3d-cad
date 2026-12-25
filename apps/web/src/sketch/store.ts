@@ -100,6 +100,7 @@ import { originIdentity } from "./origin";
 import { typedJoin, withNamedPointAt } from "./pointEntry";
 import type { DatumPlaneName, Point2D, SketchPlaneSpec } from "./plane";
 import { nextRequestNonce } from "./requestNonce";
+import { withLastCommand } from "./lastSketchCommand";
 import { chainAfterResize, chainAngleReference, chainStep } from "./lineChain";
 import {
   applyPick,
@@ -180,12 +181,12 @@ export interface SketchState {
   pending: Point2D[];
   /** The first point of the open Line chain, which closes it (LINE-CHAIN). */
   chainStart: Point2D | null;
+  /** The segments the open chain has placed (`ChainStep`). */
+  chainIds: readonly string[];
   /**
    * The addressable snaps this placement sequence has spent so far (SNAP-3).
-   * Accumulated per click and cashed in when the sequence emits geometry, then
-   * cleared: the click that most needs to be recorded — a line's start, a
-   * rectangle's first corner — happens before any entity exists to constrain,
-   * so the intent has to be carried forward rather than re-derived later.
+   * Cashed in when the sequence emits geometry, then cleared: a line's start is
+   * clicked before any entity exists to constrain.
    */
   snapAnchors: SnapAnchor[];
   /** Locally buffered entities; adopt solved positions once persisted. */
@@ -664,6 +665,7 @@ const INITIAL = {
   tool: "select" as SketchTool,
   pending: [],
   chainStart: null,
+  chainIds: [],
   snapAnchors: [],
   entities: [],
   constraints: [],
@@ -907,6 +909,7 @@ const createSketchState = (
       tool,
       pending,
       chainStart,
+      chainIds,
       snapAnchors,
       nextIdIndex,
       entities,
@@ -931,7 +934,15 @@ const createSketchState = (
     const consumed = drawn || result.pending.length !== pending.length;
     const anchor = consumed ? snapAnchorOf(snapCandidate, point) : null;
     const anchors = anchor === null ? snapAnchors : [...snapAnchors, anchor];
-    const next = chainStep(tool, pending, result, anchors, chainStart, chain);
+    const next = chainStep(
+      tool,
+      pending,
+      result,
+      anchors,
+      chainStart,
+      chain,
+      chainIds,
+    );
 
     const inferred = drawn
       ? inferredCoincidents(anchors, result.entities, constraints)
@@ -978,12 +989,9 @@ const createSketchState = (
             result.entities.map((entity) => entity.id),
           )
         : [];
-    // SNAP-5 — a line drawn along an axis SAYS so. Line-by-line drawing is how
-    // every profile that is not a rectangle gets made, and until this landed it
-    // authored no axis constraint at all: the shape looked orthogonal and
-    // solved with every edge free to rotate. Deduped against the rigidity set
-    // just authored, so a rectangle's four edges (already H/V by construction)
-    // pass through without stating anything twice.
+    // SNAP-5: a line drawn along an axis SAYS so, or it would solve free to
+    // rotate. Deduped against the rigidity set just authored, so a rectangle's
+    // four edges (already H/V) state nothing twice.
     const axis = drawn
       ? inferredAxisConstraints(
           result.entities,
@@ -1003,22 +1011,15 @@ const createSketchState = (
       ...next,
       nextIdIndex: result.nextIdIndex,
       entities: grounded?.entities ?? placed,
-      // THREE authors, ONE order, and it is deliberate: the shape's own
-      // rigidity (RECT-1) describes what the thing IS, the inferred axis
-      // (SNAP-5) says how the user drew it, the inferred coincident (SNAP-3)
-      // relates it to what was already there, and the datum pins ride last
-      // because they are the frame's bookkeeping rather than anybody's intent.
-      // No author can produce what another does, so they compose rather than
-      // compete — and each still has exactly one call site.
+      // In order: what the shape IS (RECT-1), how it was drawn (SNAP-5), what
+      // it joins (SNAP-3), then the datum pins, which are bookkeeping.
       constraints:
         rigidity.length + axis.length + authored.length === 0
           ? constraints
           : [...constraints, ...rigidity, ...axis, ...authored],
       // `userConstrained` is deliberately NOT set by any of the three authors:
-      // this is the tool recording the shape it drew and the target the user
-      // aimed at, not the user asking for a relation. Binding the sketch here
-      // would retire the unsaved-work exit confirm at a moment the user did not
-      // choose (see the field).
+      // the user drew and aimed, and asked for no relation. Setting it would
+      // retire the unsaved-work exit confirm too early (see the field).
       revision: drawn ? revision + 1 : revision,
       // Say what was inferred, at the moment it is inferred (see
       // `axisInferenceHint`). A draw that infers nothing clears the line rather
@@ -1978,8 +1979,7 @@ const createSketchState = (
 });
 
 export const useSketchStore = create<SketchState>()(
-  // Inner to outer: actions → the armed-prompt invariant → the history
-  // recorder. The invariant's own repair is a hint-only write, so it bumps no
-  // revision and can never become an undo step.
-  withSketchHistory(withArmedPrompt(createSketchState)),
+  // Inner to outer: actions → last command → armed prompt → history. The prompt's
+  // repair is a hint-only write: no revision, so never an undo step.
+  withSketchHistory(withArmedPrompt(withLastCommand(createSketchState))),
 );

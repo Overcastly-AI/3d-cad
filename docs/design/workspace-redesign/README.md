@@ -1,6 +1,6 @@
 # Workspace redesign
 
-Mock-ups, not working software. The pictures are in `shots/`. Each `*-before-*` is the real app, untouched. Each `*-after-*` and every other picture is HTML over the real 3D view of the same document. In `2-face-selected` the face highlight is painted on. In `5c-menus` three menus are open at once to save pictures. `node build.mjs --shots` redraws and checks them (cut-off text, contrast, target size).
+Mock-ups, not working software. The pictures are in `shots/`. Each `*-before-*` is the real app, untouched. Each `*-after-*` and every other picture is HTML over the real 3D view of the same document. In `2-face-selected` the face highlight is painted on. In `5c-menus` three menus are open at once to save pictures. The right-click menus are in `right-click.md` (`8a` to `8d`). `node build.mjs --shots` redraws and checks them (cut-off text, contrast, target size).
 
 ## Decisions
 

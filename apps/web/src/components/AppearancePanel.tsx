@@ -131,7 +131,7 @@ export function AppearancePanel({
         <div
           className="grid grid-cols-2 gap-1 px-3 pt-1.5"
           role="group"
-          aria-label="What to colour"
+          aria-label="What to color"
         >
           {(["bodies", "faces"] as const).map((scope) => (
             <button
@@ -220,7 +220,7 @@ export function AppearancePanel({
             )}
           >
             <Swatch color={null} />
-            {onFaces ? "Body colour" : "Default"}
+            {onFaces ? "Body color" : "Default"}
           </button>
           {NAMED_FINISHES.map((finish) => {
             const choice = finishChoice(finish);
@@ -244,12 +244,12 @@ export function AppearancePanel({
           })}
         </div>
       </PanelSection>
-      <PanelSection eyebrow="Custom colour">
+      <PanelSection eyebrow="Custom color">
         <div className="flex flex-col gap-1.5 px-3 py-1.5">
           <div
             className="flex flex-wrap gap-1"
             role="group"
-            aria-label="Quick colours"
+            aria-label="Quick colors"
           >
             {appearance.swatches.map((hex) => {
               const choice = customChoice(hex);
@@ -258,7 +258,7 @@ export function AppearancePanel({
                 <button
                   key={hex}
                   type="button"
-                  aria-label={`Custom colour ${choice.color}`}
+                  aria-label={`Custom color ${choice.color}`}
                   aria-pressed={isCurrent(choice)}
                   data-testid={`appearance-swatch-${choice.color.slice(1)}`}
                   disabled={disabled}
@@ -280,7 +280,7 @@ export function AppearancePanel({
             <input
               type="color"
               data-testid="appearance-custom-color"
-              aria-label="Pick a custom colour"
+              aria-label="Pick a custom color"
               value={custom}
               disabled={disabled}
               onChange={(event) => setCustom(event.target.value)}

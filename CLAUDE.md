@@ -48,6 +48,7 @@ scripts/e2e.sh --web-only -- e2e/<spec>.ts   # one spec
 - A new modelling capability ships with a golden model
   (`services/geometry/goldens/`). Never loosen a golden tolerance to go green.
   Rebuilds are deterministic.
+- American English in everything people read.
 
 ## Severity: what gets fixed now
 

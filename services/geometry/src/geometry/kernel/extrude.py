@@ -267,7 +267,7 @@ def entity_edges(plane: Plane, entity: SketchEntity) -> list[Edge]:
                     prev.y, nxt.y, abs_tol=1e-9
                 ):
                     raise ProfileNotClosedError(
-                        "Two neighbouring points of a spline are in the same "
+                        "Two neighboring points of a spline are in the same "
                         f"place, at ({prev.x:g}, {prev.y:g}). Move or delete one of "
                         "them."
                     )
