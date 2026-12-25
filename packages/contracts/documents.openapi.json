@@ -453,6 +453,47 @@
         "title": "AnnotationResponse",
         "type": "object"
       },
+      "AnnotationUpdate": {
+        "description": "Change a note's text, its place, or both; what is left out stays as it is.",
+        "properties": {
+          "expected_version": {
+            "description": "Optimistic-concurrency guard (design \u00a72.1)",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new anchor position on the sheet (mm)"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 5000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new note body",
+            "title": "Text"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "AnnotationUpdate",
+        "type": "object"
+      },
       "AssemblyBomResponse": {
         "description": "An assembly's bill of materials, in SolidWorks' three views.\n\nA pure documents-side READ MODEL \u2014 no writes, no migration \u2014 resolving each\ndocument's current name from the ``parts`` / ``assemblies`` tables:\n\n- ``lines`` (TOP LEVEL): one :class:`BomLine` per document the assembly\n  instances directly, a sub-assembly as a single line;\n  ``total_instances`` sums them.\n- ``indented``: the top-level lines with each sub-assembly's contents\n  listed under it, to any depth.\n- ``parts_only``: every PART at every level, each counted once per placed\n  occurrence; ``total_parts`` sums them (what a shop builds).\n\nEach list is deterministically ordered (resolved name, then\n``ref_document_id``; missing documents last), so reads are stable. An empty\nassembly is ``{lines: [], indented: [], parts_only: [], total_instances: 0,\ntotal_parts: 0}``.",
         "properties": {
@@ -21737,6 +21778,86 @@
           }
         },
         "summary": "Delete Annotation",
+        "tags": [
+          "drawings"
+        ]
+      },
+      "patch": {
+        "description": "Change a note's text or move it: one undo step, the same id and order.",
+        "operationId": "update_annotation_api_v1_drawings__drawing_id__annotations__annotation_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "drawing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Drawing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "annotation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Annotation Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+            "in": "header",
+            "name": "X-Loft-User",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Authenticated user id, forwarded by the gateway (documents is internal and trusts this header).",
+              "title": "X-Loft-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnotationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationMutationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Annotation",
         "tags": [
           "drawings"
         ]
