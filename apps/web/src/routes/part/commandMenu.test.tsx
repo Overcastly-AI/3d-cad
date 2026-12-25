@@ -178,6 +178,76 @@ describe("in a sketch", () => {
     expect(labels(sketching())).not.toContain("Undo last point");
   });
 
+  /** A save's answer that moves every line, by a different amount each time. */
+  const solve = (by: number) =>
+    store().adoptSolved(
+      store().entities.map((e) =>
+        e.kind !== "line"
+          ? e
+          : {
+              ...e,
+              start: { x: e.start.x + by, y: e.start.y - by },
+              end: { x: e.end.x + by, y: e.end.y - by },
+            },
+      ),
+      null,
+    );
+
+  it("Undo last point stops at the chain's own first point, saves or not", () => {
+    store().toggleSnap();
+    store().setTool("line");
+    click(10, 34);
+    click(40, 35.2);
+    const older = store().entities[0]?.id;
+    store().setTool("select");
+    store().setTool("line");
+    click(40, 35.2); // a new chain, on the older line's end
+    solve(0.3);
+    click(52, 27);
+    solve(0.4);
+    click(70, 40);
+    solve(0.5);
+    click(81, 22);
+    solve(0.6);
+    for (const left of [3, 2, 1]) {
+      find(sketching(), "Undo last point")?.onSelect();
+      expect(store().entities).toHaveLength(left);
+      solve(0.2);
+    }
+    expect(store().entities[0]?.id).toBe(older);
+    expect(sketching()?.heading?.label).toBe("Line");
+    expect(labels(sketching())).not.toContain("Undo last point");
+    // And it still hangs from the older line.
+    click(60, 50);
+    expect(store().constraints).toContainEqual({
+      kind: "coincident",
+      a: { entity: store().entities.at(-1)?.id, point: "start" },
+      b: { entity: older, point: "end" },
+    });
+  });
+
+  it.each([
+    ["straight after the click, one step with it", 0],
+    ["later, a step of its own", 1],
+  ])("Undo last point takes a typed length back: typed %s", (_when, steps) => {
+    store().toggleSnap();
+    store().setTool("line");
+    click(10, 34);
+    click(40, 44);
+    click(60, 20);
+    const before = store().past.length;
+    if (steps > 0) {
+      useSketchStore.setState({ revision: store().revision + 1 });
+    }
+    store().commitDrawDimensions({ length: 50 }, {});
+    expect(store().constraints.map((c) => c.kind)).toContain("distance");
+    expect(store().past).toHaveLength(before + steps);
+    find(sketching(), "Undo last point")?.onSelect();
+    expect(store().entities).toHaveLength(1);
+    expect(store().constraints.map((c) => c.kind)).not.toContain("distance");
+    expect(store().pending).toEqual([{ x: 40, y: 44 }]);
+  });
+
   it("Undo back to the first point starts again from it", () => {
     store().setTool("line");
     click(10, 10);

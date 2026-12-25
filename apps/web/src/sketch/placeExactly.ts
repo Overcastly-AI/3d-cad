@@ -31,55 +31,47 @@ export function lineFrom(at: Point2D): void {
   placeExactly(at);
 }
 
-/** The segment the open line chain hangs from, or null before the first one. */
+/** The last segment the open line chain placed; null while it has none. */
 function lastSegment(): Line | null {
-  const { tool, pending, chainStart, snapAnchors, entities, past, editBusy } =
+  const { tool, pending, chainIds, entities, past, editBusy } =
     useSketchStore.getState();
-  const [from] = pending;
-  if (tool !== "line" || pending.length !== 1 || from === undefined) {
-    return null;
-  }
+  if (tool !== "line" || pending.length !== 1) return null;
   if (past.length === 0 || editBusy) return null;
-  // Only the chain's first point is down. It may sit on the end of an older
-  // line, which is not this chain's to take back.
-  if (from.x === chainStart?.x && from.y === chainStart.y) return null;
-  // The chain's joint names the segment just drawn (`lineChain`).
-  const joint = snapAnchors.find(({ ref }) => ref.point === "end");
-  const segment = entities.find(({ id }) => id === joint?.ref.entity);
+  const segment = entities.find(({ id }) => id === chainIds.at(-1));
   return segment?.kind === "line" ? segment : null;
 }
 
 export const canUndoLastPoint = (): boolean => lastSegment() !== null;
 
 /** What the start of `line` was joined to when it was drawn. */
-function startJoints(line: Line): EntityPointRef[] {
+function startJoint(line: Line): EntityPointRef | null {
   const isStart = (ref: EntityPointRef) =>
     ref.entity === line.id && ref.point === "start";
-  return useSketchStore
-    .getState()
-    .constraints.flatMap((c) =>
-      c.kind !== "coincident"
-        ? []
-        : isStart(c.a)
-          ? [c.b]
-          : isStart(c.b)
-            ? [c.a]
-            : [],
-    );
+  for (const c of useSketchStore.getState().constraints) {
+    if (c.kind !== "coincident") continue;
+    if (isStart(c.a)) return c.b;
+    if (isStart(c.b)) return c.a;
+  }
+  return null;
 }
 
 /**
  * Take the last point of an open line back and go on from the one before.
  *
- * The point before is found through the JOINT, not by its coordinates: undo
- * brings the earlier line back as it was drawn, while the segment taken back
- * may since have been moved by a solve, so the two need not touch any more.
+ * Everything is found by NAME: which segments are the chain's (`chainIds`) and
+ * what the next one starts on. Places do not answer either, since a solve moves
+ * the drawing while undo brings it back as it was before the solve.
  */
 export function undoLastPoint(): void {
   const segment = lastSegment();
   if (segment === null) return;
-  const { chainStart } = useSketchStore.getState();
-  const joints = startJoints(segment);
+  const { chainStart, chainIds } = useSketchStore.getState();
+  const left = chainIds.slice(0, -1);
+  const previous = left.at(-1);
+  const ref: EntityPointRef | null =
+    previous === undefined
+      ? startJoint(segment)
+      : { entity: previous, point: "end" };
   // A length typed for the segment is an edit of its own, taken back with it.
   while (
     useSketchStore.getState().entities.some(({ id }) => id === segment.id)
@@ -90,15 +82,16 @@ export function undoLastPoint(): void {
   }
   const { entities, datumFrameHalfMm } = useSketchStore.getState();
   const drawn = withDatums(entities, datumFrame(datumFrameHalfMm));
-  const snapAnchors = joints.flatMap((ref) => {
-    const at = pickAnchor({ kind: "point", ...ref }, drawn, segment.start);
-    return at === null ? [] : [{ at, ref }];
-  });
-  const from = snapAnchors[0]?.at ?? chainStart ?? segment.start;
+  const at =
+    ref === null
+      ? null
+      : pickAnchor({ kind: "point", ...ref }, drawn, segment.start);
+  const from = at ?? chainStart ?? segment.start;
   useSketchStore.setState({
     pending: [from],
-    snapAnchors: snapAnchors.slice(0, 1),
+    snapAnchors: at === null || ref === null ? [] : [{ at, ref }],
     // Still the same chain, so clicking its first point still closes it.
-    chainStart: chainStart ?? from,
+    chainStart: previous === undefined ? from : chainStart,
+    chainIds: left,
   });
 }
