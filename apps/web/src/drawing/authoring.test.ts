@@ -475,7 +475,7 @@ describe("dimension placement", () => {
     });
   });
 
-  it("sends NO placement at a zero offset — 0 is the composer's auto sentinel", () => {
+  it("keeps a line dropped right on what it measures: 0 would be auto-placed", () => {
     const picked = pickEdge(IDLE, placedEdge(lineSig(), "line", LINE_GEOM));
     const built = buildDimension(picked, "linear");
     const target = placementTarget(picked, "linear");
@@ -485,7 +485,7 @@ describe("dimension placement", () => {
       (state as { base: DimensionParams }).base,
       (state as { target: PlaceTarget }).target,
     );
-    expect(params.placement).toBeUndefined();
+    expect(params.placement).toMatchObject({ offset_mm: 0.01 });
   });
 
   it("commits with NO placement until the user actually moves it", () => {

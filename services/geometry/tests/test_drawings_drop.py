@@ -12,12 +12,14 @@ from __future__ import annotations
 import math
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
+from ezdxf.document import Drawing
 from geometry.drawings import evaluate_drawing_views, place_sheet
-from geometry.drawings.compose import serialize_pdf, serialize_svg
+from geometry.drawings.compose import serialize_dxf, serialize_pdf, serialize_svg
 from loft_wire.drawings import (
     ComposedMeasuredDimension,
     ComposeDrawingRequest,
@@ -204,6 +206,40 @@ def test_a_dimension_line_prints_where_it_was_dropped(denominator: int) -> None:
                             < 0.01
                             for ln in lines
                         ), (where, name)
+
+
+def test_a_dimension_line_is_in_the_dxf_where_it_was_dropped(
+    read_dxf: Callable[[bytes], Drawing],
+) -> None:
+    kinds, _ = _kinds()
+    dropped = [
+        {
+            **dim,
+            "dimension": {
+                **dim["dimension"],
+                "placement": {
+                    "offset_mm": 27.5,
+                    "offset_toward": {"x_mm": -0.6, "y_mm": -0.8},
+                },
+            },
+        }
+        for dim in kinds
+    ]
+    request = bench._request(bench._bracket(), dims=dropped)
+    sheet = _placed(request, evaluate_drawing_views(request))
+    drawn = [
+        (e.dxf.start.x, e.dxf.start.y, e.dxf.end.x, e.dxf.end.y)
+        for e in read_dxf(serialize_dxf(sheet)).modelspace()
+        if e.dxftype() == "LINE"
+    ]
+    for dim in _measured(sheet).values():
+        x1, y1, x2, y2 = _ends(dim)
+        # DXF is y up.
+        want = (x1, sheet.height_mm - y1, x2, sheet.height_mm - y2)
+        assert any(
+            max(abs(p - q) for p, q in zip(ln, want, strict=True)) < 0.01
+            for ln in drawn
+        ), dim.dimension_id
 
 
 def test_a_placed_text_prints_where_it_was_dropped() -> None:

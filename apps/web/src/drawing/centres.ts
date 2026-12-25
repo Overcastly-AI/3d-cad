@@ -71,12 +71,14 @@ export function initialOrientation(p: Point2D, q: Point2D): CentreOrientation {
  * the current orientation holds, so the dimension does not flicker as the
  * pointer crosses a corner. Two centres on one vertical line have no
  * horizontal distance (and vice versa), so that orientation is never offered.
+ * That is for a new dimension: one picked up again keeps its orientation.
  */
 export function orientationAt(
   pair: CentrePair,
   pointer: Point2D,
 ): CentreOrientation {
   const { p, q } = pair;
+  if (pair.settled) return pair.orientation;
   if (Math.abs(q.x - p.x) < ALIGNED_MM) return "vertical";
   if (Math.abs(q.y - p.y) < ALIGNED_MM) return "horizontal";
   const outX = pointer.x < Math.min(p.x, q.x) || pointer.x > Math.max(p.x, q.x);
@@ -224,7 +226,7 @@ export function centrePlacementFromComposed(
     seenP ??
     (seenQ ? across(seenQ) : { x: from.x - half.x, y: from.y - half.y });
   const q = seenQ ?? across(p);
-  const centres: CentrePair = { p, q, orientation };
+  const centres: CentrePair = { p, q, orientation, settled: true };
   const span = centreSpan(centres);
   if (Math.hypot(span.b.x - span.a.x, span.b.y - span.a.y) < 1e-9) return null;
   const dimMid = { x: (dim.x1 + dim.x2) / 2, y: (dim.y1 + dim.y2) / 2 };

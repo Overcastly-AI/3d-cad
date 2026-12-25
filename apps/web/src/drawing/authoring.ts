@@ -899,25 +899,21 @@ export function commitParams(
 /**
  * Fold the live placement into the params the create call sends.
  *
- * An offset that rounds to exactly 0 is sent WITHOUT a placement: `offset_mm ==
- * 0` is the composer's own "auto-place me" sentinel (`_build_dimension_
- * annotation_auto`), so pinning a dimension to zero offset is not expressible —
- * omitting the field says the same thing honestly instead of encoding a value
- * the server will ignore.
+ * An offset of exactly 0 is the composer's "auto-place me", so a line dropped right
+ * on what it measures is sent as the smallest offset the paper cannot show.
  */
 export function withPlacement(
   base: DimensionParams,
   target: PlaceTarget,
 ): DimensionParams {
   if (target.mode === "offset") {
-    const offset_mm = mm(target.offsetMm);
-    const oriented = withOrientation(base, target);
-    return offset_mm === 0
-      ? oriented
-      : {
-          ...oriented,
-          placement: { offset_mm, offset_toward: offsetToward(target) },
-        };
+    return {
+      ...withOrientation(base, target),
+      placement: {
+        offset_mm: mm(target.offsetMm) || 0.01,
+        offset_toward: offsetToward(target),
+      },
+    };
   }
   const { textPos: at, anchor: from } = target;
   return {

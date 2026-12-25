@@ -132,6 +132,9 @@ export interface CentrePair {
   p: Point2D;
   q: Point2D;
   orientation: CentreOrientation;
+  /** Already on the sheet: its size, and any tolerance on it, are settled, so the
+   * pointer moves it and never turns it. */
+  settled?: boolean;
 }
 
 /**

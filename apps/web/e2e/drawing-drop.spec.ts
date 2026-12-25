@@ -5,6 +5,7 @@ import {
   cutThrough,
   dim,
   layOutPlate,
+  openDimension,
   sideEdge,
 } from "./drawingBench";
 import { expect, test, type Locator, type Page } from "./fixtures";
@@ -149,9 +150,7 @@ test("an overall size prints where it is dropped, on every side", async ({
   }
 });
 
-test("a length and a size between corners print where they are dropped", async ({
-  page,
-}) => {
+test("a length prints where it is dropped", async ({ page }) => {
   const account = await seedSession(page);
   await layOutPlate(page, account.token);
   const box = await boxOf(page, "top");
@@ -165,6 +164,14 @@ test("a length and a size between corners print where they are dropped", async (
     await drag(page, "60", level, middle);
     await printsAt(page, "60", "y", level);
   }
+});
+
+test("a size between corners keeps its direction and tolerance wherever it goes", async ({
+  page,
+}) => {
+  const account = await seedSession(page);
+  await layOutPlate(page, account.token);
+  const box = await boxOf(page, "top");
 
   // Between two opposite corners, the pointer above the view: across.
   const corners = page.locator(
@@ -194,8 +201,27 @@ test("a length and a size between corners print where they are dropped", async (
   await page.mouse.down();
   await page.mouse.up();
   await printsAt(page, "100", "x", box.top - 11);
-  await drag(page, "100", (box.left + box.right) / 2, box.bottom + 13);
-  await printsAt(page, "100", "x", box.bottom + 13);
+
+  // Taken to the sides and round a corner it is still the 100, tolerance and all.
+  await openDimension(page, "100");
+  await page.getByTestId("dimension-tolerance-type").selectOption("symmetric");
+  await page.getByTestId("dimension-plusMinus").fill("0.1");
+  await page.getByTestId("dimension-properties-ok").click();
+  await expect(dim(page, "100 ±0.1")).toHaveCount(1, { timeout: 30_000 });
+  for (const [x, y] of [
+    [box.left - 18, box.bottom - 20],
+    [box.right + 18, box.top + 20],
+    [box.left - 18, box.bottom + 13],
+    [box.right + 18, box.top - 12],
+  ] as const) {
+    await moveTo(page, x, y);
+    await printsAt(page, "100 ±0.1", "x", y);
+  }
+  // Another direction is asked for.
+  await openDimension(page, "100 ±0.1");
+  await page.getByTestId("dimension-direction").selectOption("vertical");
+  await page.getByTestId("dimension-properties-ok").click();
+  await expect(dim(page, "60 ±0.1")).toHaveCount(1, { timeout: 30_000 });
 });
 
 test("a size in a section prints where it is dropped, at half scale too", async ({
