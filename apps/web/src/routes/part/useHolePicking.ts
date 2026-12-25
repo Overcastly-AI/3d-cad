@@ -87,10 +87,11 @@ export function useHolePicking({
         nonce: holePickNonce.current,
         face: { signature: face.signature, anchorId },
       });
-      // Remembered against the body it was picked FROM (the tip's overlay),
-      // not the reference anchor, and PROVISIONAL: it becomes a selection only
-      // if this hole saves (preselect rule 3; a cancelled pick is forgotten).
-      if (bodyFeatureId !== null) {
+      // Remembered only when it was picked on the TIP: an edit's pick is on the
+      // body before the hole, which the next command does not stand on.
+      // PROVISIONAL: it becomes a selection only if this hole saves
+      // (preselect rule 3; a cancelled pick is forgotten).
+      if (anchorId === bodyFeatureId) {
         usePreselectStore
           .getState()
           .rememberFaces(

@@ -34,6 +34,10 @@
 export const NO_PICK_TARGETS =
   "Nothing to pick — the part has no built body. Clear the error in the feature tree, then pick again.";
 
+/** The body before the feature being edited could not be read. */
+export const PICK_BODY_UNREAD =
+  "The body before this feature could not be loaded, so nothing can be picked. Cancel, then edit the feature again.";
+
 /** What a pick flow knows about its targets when it is asked to arm. */
 export interface PickTargetState {
   /**
@@ -47,6 +51,8 @@ export interface PickTargetState {
    * part, where the honest instruction is "add one", not "clear an error".
    */
   readonly hasBodyFeature: boolean;
+  /** Reading the body before the edited feature failed. */
+  readonly unread?: boolean;
 }
 
 /**
@@ -61,6 +67,7 @@ export function pickRefusal(
   state: PickTargetState,
   noBodyFeature: string,
 ): string | null {
+  if (state.unread === true) return PICK_BODY_UNREAD;
   if (state.hasPickTargets) return null;
   return state.hasBodyFeature ? NO_PICK_TARGETS : noBodyFeature;
 }

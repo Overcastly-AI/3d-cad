@@ -41,6 +41,8 @@ import {
 import { InspectorRail, FeatureTreeRail } from "./part/PartSidePanels";
 import { PartViewportLayers } from "./part/PartViewportLayers";
 import { useSketch3DScene } from "./part/useSketch3DScene";
+import { layersBefore } from "../features/editCatalog";
+import { LaterFeaturesNote } from "./part/LaterFeaturesNote";
 import { Sketch3DSceneLayer } from "../viewport/Sketch3DLayer";
 import { FeatureEditorSeat } from "./part/FeatureEditorSeat";
 import { PartCommandBand } from "./part/PartCommandBand";
@@ -132,13 +134,21 @@ export function PartPage() {
     treeVersion,
     evaluation,
   } = partDocument;
-  const partBody = usePartBody({ partId, queryClient, tree, evaluation });
+  const partBody = usePartBody({
+    partId,
+    queryClient,
+    mode,
+    tree,
+    evaluation,
+  });
   const {
-    meshGlbId,
     bodyProperties,
     editor,
     setEditorState,
     displayTree,
+    drawnBeforeId,
+    drawnBody,
+    pickBody,
     viewMeshGlbId,
     body,
     regenerating,
@@ -181,8 +191,7 @@ export function PartPage() {
   const measureSession = useMeasureSession({
     partId,
     tree,
-    treeVersion,
-    meshGlbId,
+    drawnBody,
   });
   const { measureActive } = measureSession;
   const sketchPersistence = useSketchPersistence({
@@ -369,9 +378,10 @@ export function PartPage() {
     tree,
     treeVersion,
     evaluation,
-    meshGlbId,
     editor,
     displayTree,
+    drawnBody,
+    pickBody,
     hasBody,
     hasPickTargets,
     facePicking,
@@ -398,15 +408,23 @@ export function PartPage() {
     preselectedFaceIndices,
   } = pickOverlays;
   const sketch3dScene = useSketch3DScene({
-    partId,
     features,
     results: evaluation.data?.features,
     editor,
     solved,
-    treeVersion,
-    meshGlbId,
-    bodyFeatureId,
+    drawnBody,
+    picksReady: pickOverlays.picksReady,
+    anchorFeatureId: pickAnchorFeatureId,
   });
+  // Sketches after the feature being edited are hidden with the body they made.
+  const drawnSketches = useMemo(
+    () => layersBefore(solved, displayTree, drawnBeforeId),
+    [solved, displayTree, drawnBeforeId],
+  );
+  const drawnSketches3d = useMemo(
+    () => layersBefore(sketch3dScene.layers, displayTree, drawnBeforeId),
+    [sketch3dScene.layers, displayTree, drawnBeforeId],
+  );
   const inContext = useInContext({
     partId,
     treeVersion,
@@ -760,12 +778,11 @@ export function PartPage() {
     acceptExtrudeProposal,
   } = sketchEntry;
   const patternPicking = usePatternPicking({
-    partId,
     mode,
     tree,
-    treeVersion,
     editor,
-    meshGlbId,
+    drawnBody,
+    pickBody,
     pickAnchorFeatureId,
     scopedFeatureIds,
   });
@@ -856,8 +873,7 @@ export function PartPage() {
   // a part's display metadata, both read in the Inspect group.
   const sectionView = useSectionView({
     partId,
-    treeVersion,
-    meshGlbId,
+    drawnBody,
     hasBody,
     datums: featureCatalog.datumPlaneOptions,
     bodyProperties,
@@ -867,11 +883,10 @@ export function PartPage() {
     part,
     queryClient,
     viewMeshGlbId,
-    meshGlbId,
+    drawnBeforeId,
     body,
-    editor,
     features: tree.data?.features,
-    bodyCount: bodies.length,
+    bodyCount: partBody.drawnBodyCount,
     preselected: preselectedFaceIndices,
     idle: mode === "off" && editor === null && !measureActive,
   });
@@ -1249,6 +1264,10 @@ export function PartPage() {
                     SAME seat the feature editors do, so they dock the same way
                     — otherwise FB-7 would have been fixed for one surface and
                     left standing on four. */}
+                  <LaterFeaturesNote
+                    tree={displayTree}
+                    editedFeatureId={drawnBeforeId}
+                  />
                   <BodyNotices
                     partBody={partBody}
                     rebuildNotices={rebuildNotices}
@@ -1261,12 +1280,12 @@ export function PartPage() {
               }
             >
               <SketchScene
-                solved={solved}
+                solved={drawnSketches}
                 facePicking={facePicking}
                 datumPlanes={drawnDatumPlanes}
               />
               <Sketch3DSceneLayer
-                layers={sketch3dScene.layers}
+                layers={drawnSketches3d}
                 targets={sketch3dScene.targets}
               />
               <InContextLayer session={inContext} drawing={mode === "draw"} />
@@ -1281,9 +1300,7 @@ export function PartPage() {
               ) : null}
               <AppearanceFaces
                 appearances={appearancePanel}
-                partId={partId}
-                treeVersion={treeVersion}
-                meshGlbId={meshGlbId}
+                drawnBody={drawnBody}
               />
               <PartViewportLayers
                 partDocument={partDocument}

@@ -83,6 +83,8 @@ describe("useEditPreview", () => {
       expect.any(AbortSignal),
     );
     expect(result.current.displayTree?.rollback_feature_id).toBe("sh");
+    expect(result.current.drawnBeforeId).toBe("f");
+    expect(result.current.pickBody).toBe("ready");
     // The full evaluation's entry is untouched by the preview.
     expect(client.getQueryData(["evaluate", "p", 9])).toBe(FULL);
     expect(client.getQueryData(editPreviewKey("p", 9, "f"))).toBe(INPUT);
@@ -94,7 +96,7 @@ describe("useEditPreview", () => {
     expect(client.getQueryData(["evaluate", "p", 9])).toBe(FULL);
   });
 
-  it("does not preview a create, another editor kind, or the first feature", () => {
+  it("does not preview a create or the first feature, which has no body before it", () => {
     const spy = vi.spyOn(parts, "evaluatePart");
     const client = new QueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -102,7 +104,6 @@ describe("useEditPreview", () => {
     );
     for (const editor of [
       { kind: "fillet", mode: "create" },
-      { kind: "extrude", mode: "edit", featureId: "e" },
       { kind: "fillet", mode: "edit", featureId: "s" },
     ] as PreviewedEditor[]) {
       const { result } = renderHook(() => useEditPreview("p", TREE, editor), {
@@ -110,7 +111,61 @@ describe("useEditPreview", () => {
       });
       expect(result.current.inputMeshGlbId).toBeNull();
       expect(result.current.displayTree).toBe(TREE);
+      expect(result.current.drawnBeforeId).toBeNull();
+      expect(result.current.pickBody).toBe(
+        editor.mode === "create" ? "tip" : "none",
+      );
     }
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  /** Edit `f` with the input body answered by `answer`. */
+  function editing(answer: () => Promise<parts.EvaluateTreeResult>) {
+    vi.spyOn(parts, "evaluatePart").mockImplementation(answer);
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    return renderHook(
+      ({ tree }: { tree: FeatureTreeResponse }) =>
+        useEditPreview("p", tree, {
+          kind: "hole",
+          mode: "edit",
+          featureId: "f",
+        }),
+      { wrapper, initialProps: { tree: TREE } },
+    );
+  }
+
+  it("offers nothing while the input body is on its way: the tip is drawn", () => {
+    const { result } = editing(() => new Promise(() => undefined));
+    expect(result.current.pickBody).toBe("loading");
+    expect(result.current.drawnBeforeId).toBeNull();
+    expect(result.current.displayTree).toBe(TREE);
+  });
+
+  it("says when the input body cannot be read, and when there is none", async () => {
+    const failed = editing(() => Promise.reject(new Error("down")));
+    await waitFor(() => expect(failed.result.current.pickBody).toBe("failed"));
+    vi.restoreAllMocks();
+    const bodyless = editing(() =>
+      Promise.resolve({ mesh_glb_id: null } as parts.EvaluateTreeResult),
+    );
+    await waitFor(() => expect(bodyless.result.current.pickBody).toBe("none"));
+    expect(bodyless.result.current.drawnBeforeId).toBeNull();
+  });
+
+  it("holds the input body across a save of the same edit", async () => {
+    let calls = 0;
+    const { result, rerender } = editing(() => {
+      calls += 1;
+      return calls === 1
+        ? Promise.resolve(INPUT)
+        : new Promise(() => undefined);
+    });
+    await waitFor(() => expect(result.current.pickBody).toBe("ready"));
+    rerender({ tree: { ...TREE, tree_version: 10 } });
+    expect(result.current.inputMeshGlbId).toBe("input-mesh");
+    expect(result.current.drawnBeforeId).toBe("f");
   });
 });

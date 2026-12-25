@@ -23,6 +23,15 @@ export class MeshNotFoundError extends Error {
   }
 }
 
+/** The content address of every fetched GLB, so the mesh parsed from one can
+ * say which body it is. */
+const fetchedIds = new WeakMap<ArrayBuffer, string>();
+
+/** The `mesh_glb_id` these bytes were fetched under, or null. */
+export function meshIdOf(glb: ArrayBuffer): string | null {
+  return fetchedIds.get(glb) ?? null;
+}
+
 /**
  * Fetch one evaluated body's GLB bytes, ready for the same GLB→mesh pipeline
  * first light uses. A 404 becomes a typed `MeshNotFoundError` (the
@@ -54,5 +63,7 @@ export async function fetchBodyMesh(
   }
   // The OpenAPI schema types binary content as string; parseAs:"arrayBuffer"
   // makes the runtime payload an ArrayBuffer (openapi-fetch pass-through).
-  return data as unknown as ArrayBuffer;
+  const glb = data as unknown as ArrayBuffer;
+  if (typeof glb === "object") fetchedIds.set(glb, meshGlbId);
+  return glb;
 }

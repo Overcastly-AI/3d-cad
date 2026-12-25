@@ -5,10 +5,14 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 
-import { fetchPartOverlay } from "../../api/measure";
 import { useEdgePickStore } from "../../features/edgePickStore";
 import { useBlendPreview } from "./useBlendPreview";
 import { useEdgePreview } from "./useEdgePreview";
@@ -24,9 +28,10 @@ import {
   lastBodyFeatureId,
 } from "../../features/face";
 import { useIsHiddenFaceOrdinal } from "../../viewport/hiddenPicks";
-import { pickRefusal } from "../../viewport/pickTargets";
+import { PICK_BODY_UNREAD, pickRefusal } from "../../viewport/pickTargets";
 import { highlightedFeatureIds } from "../../viewport/scopeHighlight";
 import { withMemberIds } from "../../features/customFeature";
+import { useDrawnOverlay, useOnScreen } from "./bodyOverlay";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 import type { PickState } from "./usePickState";
@@ -39,7 +44,12 @@ type PickOverlaysParams = Pick<
 > &
   Pick<
     PartBody,
-    "meshGlbId" | "editor" | "displayTree" | "hasBody" | "hasPickTargets"
+    | "editor"
+    | "displayTree"
+    | "drawnBody"
+    | "pickBody"
+    | "hasBody"
+    | "hasPickTargets"
   > &
   Pick<
     PickState,
@@ -54,9 +64,10 @@ export function usePickOverlays({
   tree,
   treeVersion,
   evaluation,
-  meshGlbId,
   editor,
   displayTree,
+  drawnBody,
+  pickBody,
   hasBody,
   hasPickTargets,
   facePicking,
@@ -67,18 +78,24 @@ export function usePickOverlays({
   selectedFeatureId,
   scopedFeatureIds,
 }: PickOverlaysParams) {
+  // THE BODY ON SCREEN: the tip, or the body before the feature being edited.
+  // Every pick and tint reads its overlay through `useDrawnOverlay`, which
+  // answers nothing until the mesh it describes is the one drawn. A pick is
+  // offered only once `picksReady`: until the body before the feature is
+  // known, the one on screen is still the tip.
+  const onScreen = useOnScreen(drawnBody.meshId);
+  const bodyKnown = pickBody === "tip" || pickBody === "ready";
+  const picksReady = onScreen && bodyKnown;
   // The pickable face overlay while the datum editor is armed for a slot —
   // same request/key (one cache entry, faces line up with the rendered body).
-  const datumFacesQuery = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
-    enabled:
-      datumFacePick !== null && tree.data !== undefined && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
+  const datumFaces = useDrawnOverlay(
+    drawnBody,
+    datumFacePick !== null && bodyKnown,
+  );
   const datumPickableFaces =
-    datumFacePick !== null ? (datumFacesQuery.data?.faces ?? null) : null;
+    datumFacePick !== null && picksReady
+      ? (datumFaces.overlay?.faces ?? null)
+      : null;
 
   // The pickable overlay for the WHOLE hole command — same request/key as every
   // other overlay (one cache entry, faces + vertices + edges line up with the
@@ -87,18 +104,13 @@ export function usePickOverlays({
   // check and the concentric snaps (QA3-1), which is why this is no longer
   // gated on a pick being armed — typing a coordinate needs the geometry too.
   const holeEditing = editor?.kind === "hole";
-  const holeOverlayQuery = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
-    enabled: holeEditing && tree.data !== undefined && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
+  const holeFaces = useDrawnOverlay(drawnBody, holeEditing && bodyKnown);
+  const holeOverlay = picksReady ? holeFaces.overlay : null;
   const holePickableFaces =
-    holePick === "face" ? (holeOverlayQuery.data?.faces ?? null) : null;
-  const holeOverlayFaces = holeOverlayQuery.data?.faces ?? null;
-  const holeOverlayVertices = holeOverlayQuery.data?.vertices ?? null;
-  const holeOverlayEdges = holeOverlayQuery.data?.edges ?? null;
+    holePick === "face" ? (holeOverlay?.faces ?? null) : null;
+  const holeOverlayFaces = holeOverlay?.faces ?? null;
+  const holeOverlayVertices = holeOverlay?.vertices ?? null;
+  const holeOverlayEdges = holeOverlay?.edges ?? null;
   /**
    * Is the placement face's own body switched OFF (SEL-7)? The viewport
    * withholds the whole placement overlay in that state; the EDITOR has to say
@@ -121,6 +133,27 @@ export function usePickOverlays({
     [tree.data],
   );
 
+  // PICK-1 (M16) — the anchor a SUBSHAPE REFERENCE gets stamped with, which is
+  // NOT always `bodyFeatureId`. A reference must name a feature strictly earlier
+  // than the one carrying it (documents `_validate_references` → 422
+  // `reference_not_earlier`), and it is resolved against THAT feature's body. At
+  // create the new feature lands at the tip, so the two coincide; while EDITING a
+  // mid-tree feature the tip is later than — or IS — the referrer, which is why
+  // no picked-edge fillet / picked-face shell could be re-saved at all (M9/M10)
+  // and why M17's "re-pick the face" recovery wrote an id the server refused.
+  //
+  // `bodyFeatureId` stays the TIP on purpose: it answers "does a body exist, and
+  // which body does the part end on" (the import gate, the pre-selection
+  // carry-over). Only the reference stamp moves.
+  const editingFeatureId =
+    editor !== null && editor.mode === "edit"
+      ? (editor.featureId ?? null)
+      : null;
+  const pickAnchorFeatureId = useMemo(
+    () => anchorBodyFeatureId(tree.data?.features ?? [], editingFeatureId),
+    [tree.data, editingFeatureId],
+  );
+
   /**
    * PICK-2 — what every arming guard below asks `pickRefusal` about. Split in
    * two on purpose: a part that has never had a body-affecting feature needs
@@ -129,8 +162,12 @@ export function usePickOverlays({
    * they can see in the tree is how a refusal stops being believed.
    */
   const pickTargetState = useMemo(
-    () => ({ hasPickTargets, hasBodyFeature: bodyFeatureId !== null }),
-    [hasPickTargets, bodyFeatureId],
+    () => ({
+      hasPickTargets,
+      hasBodyFeature: pickAnchorFeatureId !== null,
+      unread: pickBody === "failed",
+    }),
+    [hasPickTargets, pickAnchorFeatureId, pickBody],
   );
   /**
    * PICK-2 — why the hole / datum / sketch face picks cannot be armed, or null.
@@ -165,15 +202,9 @@ export function usePickOverlays({
   // face used to fall through to the origin sheet behind it.
   const planeFacesLive =
     mode === "plane" && (facePicking || facePickRefusal === null);
-  const facesQuery = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
-    enabled: planeFacesLive && tree.data !== undefined && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
+  const planeFaces = useDrawnOverlay(drawnBody, planeFacesLive);
   const pickableFaces = planeFacesLive
-    ? (facesQuery.data?.faces ?? null)
+    ? (planeFaces.overlay?.faces ?? null)
     : null;
 
   // --- Hover-to-sketch (FLOW-1, founder report 2026-08-14) --------------------
@@ -202,18 +233,13 @@ export function usePickOverlays({
     !measureActive &&
     hasBody &&
     facePickRefusal === null;
-  const proposalArmed = proposalContext && hoveredFaceOrdinal !== null;
+  const proposalArmed =
+    proposalContext && onScreen && hoveredFaceOrdinal !== null;
   // LAZY on purpose: nothing is requested until the pointer first addresses a
   // face. Same request/key as every other overlay (`staleTime: Infinity`), so
   // this is one shared cache entry — the first idle hover warms the very entry
   // the Sketch, measure, hole and datum flows all go on to reuse.
-  const proposalFacesQuery = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
-    enabled: proposalArmed && tree.data !== undefined && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
+  const proposalFaces = useDrawnOverlay(drawnBody, proposalArmed);
   /**
    * The hovered face, resolved to one a sketch can actually sit on. A
    * non-planar face carries no signature and is NOT proposable — the same rule
@@ -222,35 +248,14 @@ export function usePickOverlays({
    */
   const proposedFace = useMemo(() => {
     if (!proposalArmed) return null;
-    const faces = proposalFacesQuery.data?.faces;
+    const faces = proposalFaces.overlay?.faces;
     if (faces === undefined) return null;
     const hit = faces.find(
       (candidate) => candidate.index === hoveredFaceOrdinal,
     );
     return hit !== undefined && isPickableFace(hit) ? hit : null;
-  }, [proposalArmed, proposalFacesQuery.data, hoveredFaceOrdinal]);
+  }, [proposalArmed, proposalFaces.overlay, hoveredFaceOrdinal]);
 
-  // PICK-1 (M16) — the anchor a SUBSHAPE REFERENCE gets stamped with, which is
-  // NOT always `bodyFeatureId`. A reference must name a feature strictly earlier
-  // than the one carrying it (documents `_validate_references` → 422
-  // `reference_not_earlier`), and it is resolved against THAT feature's body. At
-  // create the new feature lands at the tip, so the two coincide; while EDITING a
-  // mid-tree feature the tip is later than — or IS — the referrer, which is why
-  // no picked-edge fillet / picked-face shell could be re-saved at all (M9/M10)
-  // and why M17's "re-pick the face" recovery wrote an id the server refused.
-  //
-  // `bodyFeatureId` stays the TIP on purpose: it answers "does a body exist, and
-  // which body is on screen" (the import gate, the pre-selection carry-over —
-  // the overlays a pick comes FROM are always the tip's). Only the reference
-  // stamp moves.
-  const editingFeatureId =
-    editor !== null && editor.mode === "edit"
-      ? (editor.featureId ?? null)
-      : null;
-  const pickAnchorFeatureId = useMemo(
-    () => anchorBodyFeatureId(tree.data?.features ?? [], editingFeatureId),
-    [tree.data, editingFeatureId],
-  );
   // The fillet/chamfer edge preview (FILLET-RULES): what the open dialog's
   // selector takes, from the same body its edge picks come from.
   useEdgePreview(partId, treeVersion, editingFeatureId);
@@ -265,7 +270,6 @@ export function usePickOverlays({
   useRibPreview(partId, treeVersion, editingFeatureId);
 
   const edgePicking = useEdgePickStore((s) => s.active && s.picking);
-  const edgePurpose = useEdgePickStore((s) => s.purpose);
   const setEdgeOverlay = useEdgePickStore((s) => s.setOverlay);
   const setEdgeOverlayError = useEdgePickStore((s) => s.setOverlayError);
 
@@ -279,40 +283,35 @@ export function usePickOverlays({
     () => anchorBodyFeatureId(tree.data?.features ?? [], sketchFeatureId),
     [tree.data, sketchFeatureId],
   );
-  const edgeBeforeId =
-    edgePurpose === "project" ? sketchFeatureId : editingFeatureId;
 
   // WHICH BODY THE EDGES COME FROM. Creating, it is the tip (the shared overlay
   // entry). EDITING, it is the body the feature under edit is BUILT ON, the
   // same body its picked edges resolve against. The tip is wrong there: it
   // already carries this feature, so the edge a fillet rounds is not in it,
   // and a re-pick of a moved edge (EDGE-RESOLVE-WARN-1) had nothing to click.
-  const edgeOverlayQuery = useQuery({
-    queryKey:
-      edgeBeforeId === null
-        ? ["overlay", partId, treeVersion, meshGlbId]
-        : ["overlay-before", partId, treeVersion, edgeBeforeId],
-    queryFn: () => fetchPartOverlay(partId, edgeBeforeId ?? undefined),
-    enabled: edgePicking && tree.data !== undefined && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
+  const edgeOverlay = useDrawnOverlay(drawnBody, edgePicking && bodyKnown);
+
+  // Layout effects: the store lets go of a mesh's data in the commit that
+  // stops drawing it, before anything can be clicked.
+  // `edgesHeld`: a session opened over another starts with none.
+  const edgeData = picksReady ? edgeOverlay.overlay : null;
+  const edgesHeld = useEdgePickStore((s) => s.overlay !== null);
+  useLayoutEffect(() => {
+    if (edgePicking && (edgeData !== null || edgesHeld))
+      setEdgeOverlay(edgeData);
+  }, [edgePicking, edgeData, edgesHeld, setEdgeOverlay]);
 
   useEffect(() => {
-    if (edgePicking && edgeOverlayQuery.data !== undefined) {
-      setEdgeOverlay(edgeOverlayQuery.data);
+    if (edgePicking && edgeOverlay.error) {
+      setEdgeOverlayError(edgeOverlay.error.message);
     }
-  }, [edgePicking, edgeOverlayQuery.data, setEdgeOverlay]);
+  }, [edgePicking, edgeOverlay.error, setEdgeOverlayError]);
 
+  // No body before the feature was read, so neither overlay is ever asked for.
   useEffect(() => {
-    if (edgePicking && edgeOverlayQuery.error) {
-      setEdgeOverlayError(
-        edgeOverlayQuery.error instanceof Error
-          ? edgeOverlayQuery.error.message
-          : "The edge overlay could not be built.",
-      );
-    }
-  }, [edgePicking, edgeOverlayQuery.error, setEdgeOverlayError]);
+    if (pickBody !== "failed") return;
+    if (edgePicking) setEdgeOverlayError(PICK_BODY_UNREAD);
+  }, [pickBody, edgePicking, setEdgeOverlayError]);
 
   // Face picking (shell + draft). A shell OR draft editor arms a face-pick
   // session on the SAME store (only one editor is open at a time); the pickable
@@ -327,32 +326,24 @@ export function usePickOverlays({
 
   // Editing, the faces come from the body the feature is built on, as the
   // edges do above: a shell's open faces are not faces of the shelled tip.
-  const shellOverlayQuery = useQuery({
-    queryKey:
-      editingFeatureId === null
-        ? ["overlay", partId, treeVersion, meshGlbId]
-        : ["overlay-before", partId, treeVersion, editingFeatureId],
-    queryFn: () => fetchPartOverlay(partId, editingFeatureId ?? undefined),
-    enabled: shellPicking && tree.data !== undefined && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
+  const shellOverlay = useDrawnOverlay(drawnBody, shellPicking && bodyKnown);
+
+  const shellData = picksReady ? shellOverlay.overlay : null;
+  const facesHeld = useFacePickStore((s) => s.overlay !== null);
+  useLayoutEffect(() => {
+    if (shellPicking && (shellData !== null || facesHeld))
+      setShellOverlay(shellData);
+  }, [shellPicking, shellData, facesHeld, setShellOverlay]);
 
   useEffect(() => {
-    if (shellPicking && shellOverlayQuery.data !== undefined) {
-      setShellOverlay(shellOverlayQuery.data);
+    if (shellPicking && shellOverlay.error) {
+      setShellOverlayError(shellOverlay.error.message);
     }
-  }, [shellPicking, shellOverlayQuery.data, setShellOverlay]);
-
+  }, [shellPicking, shellOverlay.error, setShellOverlayError]);
   useEffect(() => {
-    if (shellPicking && shellOverlayQuery.error) {
-      setShellOverlayError(
-        shellOverlayQuery.error instanceof Error
-          ? shellOverlayQuery.error.message
-          : "The face overlay could not be built.",
-      );
-    }
-  }, [shellPicking, shellOverlayQuery.error, setShellOverlayError]);
+    if (pickBody === "failed" && shellPicking)
+      setShellOverlayError(PICK_BODY_UNREAD);
+  }, [pickBody, shellPicking, setShellOverlayError]);
 
   // ---------------------------------------------------------------------
   // Feature-localized selection (FINDINGS #9). Selecting a feature in the tree
@@ -389,16 +380,10 @@ export function usePickOverlays({
   }, [scopedFeatureIds, selectedFeatureId, displayTree]);
   const selectionActive =
     mode === "off" && highlightFeatureIds.length > 0 && !measureActive;
-  const selectionOverlayQuery = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
-    enabled: selectionActive && tree.data !== undefined && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
+  const selectionOverlay = useDrawnOverlay(drawnBody, selectionActive);
   const selectedFaceIndices = useMemo<number[] | null>(() => {
     if (!selectionActive) return null;
-    const faces = selectionOverlayQuery.data?.faces;
+    const faces = selectionOverlay.overlay?.faces;
     if (faces === undefined) return null;
     // `feature_id` is null/absent on any face the server did not attribute (an
     // older payload, or a body past the provenance bound) — an unattributed
@@ -411,7 +396,7 @@ export function usePickOverlays({
       })
       .map((face) => face.index);
     return owned.length > 0 ? owned : null;
-  }, [selectionActive, highlightFeatureIds, selectionOverlayQuery.data]);
+  }, [selectionActive, highlightFeatureIds, selectionOverlay.overlay]);
 
   // ---------------------------------------------------------------------
   // Pre-selection highlight (UI-W3). A selection you cannot see is a trap: the
@@ -436,17 +421,10 @@ export function usePickOverlays({
     !measureActive &&
     selectedFeatureId === null &&
     livePreselectedFaces.length > 0;
-  const preselectOverlayQuery = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
-    enabled:
-      preselectHighlightActive && tree.data !== undefined && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
+  const preselectOverlay = useDrawnOverlay(drawnBody, preselectHighlightActive);
   const preselectedFaceIndices = useMemo<number[] | null>(() => {
     if (!preselectHighlightActive) return null;
-    const faces = preselectOverlayQuery.data?.faces;
+    const faces = preselectOverlay.overlay?.faces;
     if (faces === undefined) return null;
     const keys = new Set(
       livePreselectedFaces.map((face) => faceSignatureKey(face.signature)),
@@ -461,10 +439,11 @@ export function usePickOverlays({
   }, [
     preselectHighlightActive,
     livePreselectedFaces,
-    preselectOverlayQuery.data,
+    preselectOverlay.overlay,
   ]);
 
   return {
+    picksReady,
     pickableFaces,
     datumPickableFaces,
     holePickableFaces,
@@ -477,7 +456,8 @@ export function usePickOverlays({
     datumPickRefusal,
     facePickRefusal,
     noteFaceHover,
-    hoveredFaceOrdinal,
+    // A number of the mesh on screen, so no face while another is awaited.
+    hoveredFaceOrdinal: onScreen ? hoveredFaceOrdinal : null,
     proposalContext,
     proposedFace,
     pickAnchorFeatureId,

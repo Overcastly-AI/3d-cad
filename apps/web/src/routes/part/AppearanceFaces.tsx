@@ -1,34 +1,24 @@
 /** The Appearance panel's face pick, over the body in the viewport. */
-import { useQuery } from "@tanstack/react-query";
-
-import { fetchPartOverlay } from "../../api/measure";
 import { AppearanceFaceOverlay } from "../../viewport/AppearanceFaceOverlay";
+import { type DrawnBody, useDrawnOverlay, useOnScreen } from "./bodyOverlay";
 import type { Appearances } from "./useAppearances";
 
 export function AppearanceFaces({
   appearances,
-  partId,
-  treeVersion,
-  meshGlbId,
+  drawnBody,
 }: {
   appearances: Appearances;
-  partId: string;
-  treeVersion: number | undefined;
-  meshGlbId: string | null;
+  drawnBody: DrawnBody;
 }) {
   const { picking, faces } = appearances;
-  // The overlay request every face pick shares: one cache entry per body.
-  const overlay = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
-    enabled: picking && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
-  if (!picking || meshGlbId === null) return null;
+  const { overlay } = useDrawnOverlay(drawnBody, picking);
+  // A picked face is a number in the mesh asked for, so only that mesh is
+  // clicked on.
+  const onScreen = useOnScreen(drawnBody.meshId);
+  if (!picking || !onScreen) return null;
   return (
     <AppearanceFaceOverlay
-      faces={overlay.data?.faces ?? null}
+      faces={overlay?.faces ?? null}
       picked={faces.picked}
       onToggle={faces.toggle}
     />
