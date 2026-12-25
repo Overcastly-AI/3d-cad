@@ -10,11 +10,20 @@ import "@testing-library/jest-dom/vitest";
 
 import { StrictMode } from "react";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  configure,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OverflowMenu } from "./OverflowMenu";
 import type { ContextMenuSection } from "./ContextMenu";
+
+// As the app runs: every effect starts twice.
+configure({ reactStrictMode: true });
 
 afterEach(cleanup);
 
