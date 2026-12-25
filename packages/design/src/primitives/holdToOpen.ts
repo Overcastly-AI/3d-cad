@@ -14,6 +14,9 @@ export const HOLD_MS = 500;
 /** How far a resting finger may drift. A fingertip is steadier than it looks. */
 export const HOLD_SLOP_PX = 8;
 
+/** A timer this late means the page was stalled: a lift may be waiting. */
+const STALL_MS = 50;
+
 export interface HoldPoint {
   clientX: number;
   clientY: number;
@@ -92,13 +95,23 @@ export function createHold(onHold: (point: HoldPoint) => void): Hold {
         clientY: event.clientY,
         target: event.target,
       };
-      timer = setTimeout(() => {
+      const due = performance.now() + HOLD_MS;
+      const open = () => {
         const held = press;
         if (held === null) return;
         press = null;
         openedBy = held.pointerId;
         swallowNextClick();
         onHold(held);
+      };
+      timer = setTimeout(() => {
+        // On a stalled page the timer can run ahead of a finger that has
+        // already lifted. Let that arrive first, or a tap opens the menu.
+        if (performance.now() - due > STALL_MS) {
+          timer = setTimeout(open, STALL_MS);
+        } else {
+          open();
+        }
       }, HOLD_MS);
     },
     move: (event) => {
