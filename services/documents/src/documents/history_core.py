@@ -22,6 +22,7 @@ assemblies). The load-bearing rule both share, stated once:
     (re-minting ids would orphan every downstream reference on redo).
 """
 
+import json
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -34,11 +35,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped
 
 #: Bounded ring size (design §"Model"): at most this many snapshots per
-#: document. You can undo within the window, not before it.
-HISTORY_MAX = 50
+#: document. You can undo within the window, not before it. Every edit has a step
+#: of its own (quick ones are not merged, so each undo takes back one thing), so
+#: the window is long enough for a run of small ones not to push the features
+#: out. Measured on Postgres: a 200-feature part's snapshot is 276 kB of JSON,
+#: 39 kB stored, so a full ring is 8 MB; an edit takes as long as at 20 steps.
+HISTORY_MAX = 200
+#: A document with large snapshots (an imported STEP is held inline, up to 16 MB)
+#: keeps fewer: as many as fit in this much JSON, but never under HISTORY_MIN.
+HISTORY_MAX_BYTES = 64 * 1024 * 1024
+HISTORY_MIN = 50
 
 #: Which adjacent snapshot to restore: undo = ``cursor - 1``, redo = ``cursor + 1``.
 Direction = Literal["undo", "redo"]
+
+
+def steps_kept(state: dict[str, Any]) -> int:
+    """How many snapshots a document whose newest is *state* keeps."""
+    size = len(json.dumps(state))
+    return max(HISTORY_MIN, min(HISTORY_MAX, HISTORY_MAX_BYTES // size))
 
 
 class HistoryDocument(Protocol):
@@ -131,7 +146,7 @@ class DocumentHistory[DocT: HistoryDocument]:
         recorded mutation, truncate any redo tail (``seq > cursor`` — the
         standard linear-history rule; a fresh edit while undone drops redo),
         append the resulting state at ``cursor + 1``, prune the ring past
-        :data:`HISTORY_MAX`.
+        :func:`steps_kept`.
         """
         if document.history_cursor is None:
             if baseline is None:  # pragma: no cover - programming error, fail loud
@@ -152,11 +167,11 @@ class DocumentHistory[DocT: HistoryDocument]:
         new_cursor = cursor + 1
         session.add(self.make_snapshot(document.id, new_cursor, state))
         document.history_cursor = new_cursor
-        # Bounded ring: keep at most HISTORY_MAX snapshots. Seqs are
+        # Bounded ring: keep at most HISTORY_MAX snapshots (steps_kept). Seqs are
         # contiguous and the cursor is at the top right after an append, so
         # the floor is a simple threshold. Log the drop — never silently
         # imply infinite history.
-        floor = new_cursor - (HISTORY_MAX - 1)
+        floor = new_cursor - (steps_kept(state) - 1)
         pruned = await session.execute(
             delete(self.snapshot_model)
             .where(self.scope_id == document.id, self.seq < floor)
