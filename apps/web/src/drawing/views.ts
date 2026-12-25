@@ -8,7 +8,7 @@
  * `view_id` on the wire. {@link viewKey} is the one place that says so; every map
  * the page keeps over a sheet's views is keyed by it.
  */
-import type { ViewProjection } from "../api/drawings";
+import type { ComposedSheet, ViewProjection } from "../api/drawings";
 
 /** The minimum a persisted view row must expose to be correlated. */
 export interface ProjectedRow {
@@ -42,4 +42,21 @@ export function viewRowsByKey<T extends ProjectedRow>(
     if (!byKey.has(key)) byKey.set(key, view);
   }
   return byKey;
+}
+
+/** The sheet without the ink of these dimensions; the same sheet for none. */
+export function withoutDimensions(
+  sheet: ComposedSheet,
+  ids: readonly string[],
+): ComposedSheet {
+  if (ids.length === 0) return sheet;
+  return {
+    ...sheet,
+    views: (sheet.views ?? []).map((view) => ({
+      ...view,
+      dimensions: (view.dimensions ?? []).filter(
+        (dim) => !dim.dimension_id || !ids.includes(dim.dimension_id),
+      ),
+    })),
+  };
 }

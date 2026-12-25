@@ -57,6 +57,8 @@ import {
   type SheetOrientation,
   sourceExtentsQueryOptions,
 } from "./sheetHeader";
+import type { DrawingWrite, InTurn } from "./useDrawingWrites";
+import { useShownSheet } from "./useShownSheet";
 
 /** One stable empty list, so a clean assembly does not re-render the strip. */
 const NO_FAILED_PARTS: readonly OmittedPart[] = [];
@@ -403,24 +405,6 @@ export function useDrawingData(drawingId: string) {
     },
     staleTime: Infinity,
   });
-  const evaluation = evalQuery.data;
-
-  // Keyed by `viewKey`: a projection, or a section's own id.
-  const resultByProjection = useMemo(() => {
-    const map = new Map<string, DrawingViewResult>();
-    for (const result of evaluation?.views ?? []) {
-      map.set(viewKey(result.view, result.view_id), result);
-    }
-    return map;
-  }, [evaluation]);
-  // Model-true measured value per dimension id (design §3.1).
-  const measuredById = useMemo(() => {
-    const map = new Map<string, MeasuredDimension>();
-    for (const result of evaluation?.dimensions ?? []) {
-      if (result.id) map.set(result.id, result.measured);
-    }
-    return map;
-  }, [evaluation]);
 
   // The server-composed sheet (DE-1c): the SINGLE placement source the sheet
   // renders from. The gateway `/sheet` route reads the drawing's persisted state
@@ -449,11 +433,51 @@ export function useDrawingData(drawingId: string) {
     queryFn: () => composeDrawingSheet(drawingId, activeSheetId),
     staleTime: Infinity,
   });
-  // Lockstep: the paper waits for its first evaluate answer. Drawn before it,
-  // every edge and hole centre looks live but ignores the click, and a section
-  // line starts off its bore. A failing evaluate never holds the paper back.
-  const picksPending = evalQuery.isLoading && evalQuery.failureCount === 0;
-  const composed = picksPending ? undefined : sheetQuery.data;
+  // Lockstep: the paper and its picks are swapped in together, and the last pair
+  // stays up until then. Paper without picks ignores the click made on it, and no
+  // paper at all takes an open cell and its text away. While the part is read
+  // again the pair may still be of the old part. A failing evaluate never holds
+  // the paper back.
+  const { shown, behind, rearranged } = useShownSheet({
+    latest:
+      hasLayout && sheet !== null
+        ? {
+            composed: sheetQuery.data,
+            evaluation: evalQuery.data,
+            sheet,
+            views,
+            sourceId: effectiveSourceId,
+            version: docVersion,
+          }
+        : null,
+    settled:
+      !sheetQuery.isFetching &&
+      !partTreeQuery.isFetching &&
+      (!evalQuery.isFetching || evalQuery.failureCount > 0),
+    failed: sheetQuery.isError && sheetQuery.data === undefined,
+  });
+  // Read again and not got: what is on screen may be the drawing as it was.
+  const sheetOutdated =
+    behind || partTreeQuery.isRefetchError || sheetQuery.isRefetchError;
+  const composed = shown?.composed;
+  const evaluation = shown === null ? evalQuery.data : shown.evaluation;
+
+  // Keyed by `viewKey`: a projection, or a section's own id.
+  const resultByProjection = useMemo(() => {
+    const map = new Map<string, DrawingViewResult>();
+    for (const result of evaluation?.views ?? []) {
+      map.set(viewKey(result.view, result.view_id), result);
+    }
+    return map;
+  }, [evaluation]);
+  // Model-true measured value per dimension id (design §3.1).
+  const measuredById = useMemo(() => {
+    const map = new Map<string, MeasuredDimension>();
+    for (const result of evaluation?.dimensions ?? []) {
+      if (result.id) map.set(result.id, result.measured);
+    }
+    return map;
+  }, [evaluation]);
   // THE SHEET'S SOLVE, read again every time the sheet is (re)composed. An
   // assembly sheet is projected from a fresh server-side solve on each compose,
   // so a joint that stopped resolving puts a part where nobody put it, on the
@@ -495,6 +519,9 @@ export function useDrawingData(drawingId: string) {
       };
     },
     staleTime: Infinity,
+    // The warning stays with the paper it is about while the next is read.
+    placeholderData: (last, query) =>
+      query?.queryKey[1] === draftedSourceId ? last : undefined,
   });
   const sheetSolve =
     hasLayout && draftedSourceKind === "assembly"
@@ -633,6 +660,14 @@ export function useDrawingData(drawingId: string) {
     measuredById,
     sheetQuery,
     composed,
+    /** The state the sheet on screen was drawn from; the rest of this is newest. */
+    shownVersion: shown?.version ?? docVersion,
+    shownSheet: shown?.sheet ?? sheet,
+    shownViews: shown?.views ?? views,
+    /** The sheet on screen is waiting for a newer one, or for its views to move. */
+    sheetBehind: behind,
+    sheetOutdated,
+    sheetRearranged: rearranged,
     composedByProjection,
     printedById,
     bomQuery,
@@ -649,4 +684,8 @@ export interface DrawingActionContext {
   drawingId: string;
   queryClient: QueryClient;
   setActionError: (message: string | null) => void;
+  /** Queue an edit of the drawing (see {@link useDrawingWrites}). */
+  write: DrawingWrite;
+  /** Wait for the edits made so far. */
+  inTurn: InTurn;
 }

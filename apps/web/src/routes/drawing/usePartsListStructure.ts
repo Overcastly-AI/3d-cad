@@ -11,8 +11,8 @@ import { updateSheet, type PartsListStructure } from "../../api/drawings";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
 export function usePartsListStructure(
-  { docVersion, sheet }: Pick<DrawingData, "docVersion" | "sheet">,
-  { drawingId, queryClient, setActionError }: DrawingActionContext,
+  { sheet }: Pick<DrawingData, "sheet">,
+  { drawingId, write }: DrawingActionContext,
 ) {
   const [pending, setPending] = useState<PartsListStructure | null>(null);
   const stored: PartsListStructure = sheet?.parts_list_structure ?? "top_level";
@@ -21,36 +21,16 @@ export function usePartsListStructure(
     (structure: PartsListStructure) => {
       if (sheet === null || pending !== null || structure === stored) return;
       setPending(structure);
-      setActionError(null);
-      void (async () => {
-        try {
-          await updateSheet(drawingId, sheet.id, {
-            expected_version: docVersion,
+      void write(
+        ({ version }) =>
+          updateSheet(drawingId, sheet.id, {
+            expected_version: version,
             parts_list_structure: structure,
-          });
-          await queryClient.invalidateQueries({
-            queryKey: ["drawing", drawingId],
-          });
-        } catch (error) {
-          setActionError(
-            error instanceof Error
-              ? error.message
-              : "The parts list structure could not be changed.",
-          );
-        } finally {
-          setPending(null);
-        }
-      })();
+          }),
+        "The parts list structure could not be changed.",
+      ).then(() => setPending(null));
     },
-    [
-      sheet,
-      pending,
-      stored,
-      drawingId,
-      docVersion,
-      queryClient,
-      setActionError,
-    ],
+    [sheet, pending, stored, drawingId, write],
   );
 
   return {

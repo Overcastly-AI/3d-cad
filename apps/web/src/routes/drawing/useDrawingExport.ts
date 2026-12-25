@@ -3,7 +3,7 @@
  * and the server-composed PDF / DXF downloads. Split out of `DrawingPage.tsx`
  * (SPLIT-DRAWINGPAGE); behaviour unchanged.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import {
   type DrawingExportFormat,
@@ -15,6 +15,7 @@ import { downloadBlob } from "../../api/exportPart";
 import { exportSheetSvg, saysNotComplete } from "../../drawing/exportSvg";
 import { printGapReason } from "../../drawing/printGaps";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
+import type { DrawingNow } from "./useDrawingWrites";
 
 export function useDrawingExport(
   {
@@ -22,66 +23,101 @@ export function useDrawingExport(
     hasLayout,
     activeSheetId,
     composed,
-  }: Pick<DrawingData, "tree" | "hasLayout" | "activeSheetId" | "composed">,
-  { drawingId, setActionError }: Omit<DrawingActionContext, "queryClient">,
+    shownVersion,
+    sheetOutdated,
+  }: Pick<
+    DrawingData,
+    | "tree"
+    | "hasLayout"
+    | "activeSheetId"
+    | "composed"
+    | "shownVersion"
+    | "sheetOutdated"
+  >,
+  {
+    drawingId,
+    setActionError,
+    inTurn,
+  }: Omit<DrawingActionContext, "queryClient" | "write">,
 ) {
-  // ---------------------------------------------------------------------
-  // Export SVG (#5): serialize the already-rendered sheet <svg> to a
-  // standalone, self-contained .svg and hand it to the browser as a download.
-  // The renderer IS the export — no second drafting engine (DRY).
-  // ---------------------------------------------------------------------
   const sheetSvgRef = useRef<SVGSVGElement>(null);
-  const writeSvg = useCallback(() => {
-    const svg = sheetSvgRef.current;
-    if (svg === null) return;
-    setActionError(null);
-    try {
-      exportSheetSvg(
-        svg,
-        tree?.drawing.name ?? "drawing",
-        saysNotComplete(composed?.notes),
-      );
-    } catch (error) {
-      setActionError(
-        error instanceof Error
-          ? error.message
-          : "The drawing could not be exported.",
-      );
-    }
-  }, [tree, composed]);
+  const name = tree?.drawing.name ?? "drawing";
+  // The sheet as it is when an export's turn comes, not when it was asked for.
+  const screen = useRef({
+    composed,
+    shownVersion,
+    sheetOutdated,
+    activeSheetId,
+  });
+  useLayoutEffect(() => {
+    screen.current = { composed, shownVersion, sheetOutdated, activeSheetId };
+  }, [composed, shownVersion, sheetOutdated, activeSheetId]);
 
-  // ---------------------------------------------------------------------
-  // Server-composed export (DE-2 PDF, DE-3 DXF): the shop deliverables. Unlike
-  // Export SVG (which serializes the on-screen <svg>), the gateway composes the
-  // sheet from the SAME persisted placement — byte-deterministic — and streams
-  // the artifact bytes back, which we hand to the browser as a named download.
-  // ONE in-flight + error path drives every server format (DRY); the SVG path
-  // stays separate because it is a synchronous client-side serialize.
-  // ---------------------------------------------------------------------
   const [exporting, setExporting] = useState(false);
+  const running = useRef(false);
   /** An export waiting for "yes, without them". */
   const [pending, setPending] = useState<{
     format: DrawingExportFormat;
     sheetId: string | null;
     reason: string;
   } | null>(null);
-  const runServerExport = useCallback(
-    (format: DrawingExportFormat, allowIncomplete = false) => {
-      if (!hasLayout || exporting) return;
+
+  /** One export at a time, and never without the edits made before it. A message
+   * about one of those edits stays up beside the export. */
+  const issue = useCallback(
+    (failure: string, send: (now: DrawingNow) => Promise<void> | void) => {
+      if (!hasLayout || running.current) return;
+      running.current = true;
       setExporting(true);
-      setActionError(null);
-      void (async () => {
-        try {
-          const { blob, filename } = await exportDrawing(
-            drawingId,
-            format,
-            activeSheetId,
-            undefined,
-            { allowIncomplete },
-          );
-          downloadBlob(blob, filename);
-        } catch (error) {
-          if (error instanceof DrawingIncompleteError) {
+      void inTurn((now) => now)
+        .then(send)
+        .catch((error: unknown) =>
+          setActionError(error instanceof Error ? error.message : failure),
+        )
+        .finally(() => {
+          running.current = false;
+          setExporting(false);
+        });
+    },
+    [hasLayout, inTurn, setActionError],
+  );
+
+  // The SVG is the sheet on screen, written out as it is. While that sheet is
+  // behind the drawing or its part, and for a PDF or a DXF always, the server
+  // draws the newest one, and says itself what it would leave off.
+  const exportAs = useCallback(
+    (format: DrawingExportFormat, allowIncomplete: boolean) =>
+      issue(
+        `The drawing could not be exported to ${format.toUpperCase()}.`,
+        async (now) => {
+          const on = screen.current;
+          const current =
+            !on.sheetOutdated &&
+            on.shownVersion === now.version &&
+            on.activeSheetId === activeSheetId;
+          // Nothing goes missing from a print unannounced (DRAW-ERROR-PRINTS).
+          const reason =
+            current && !allowIncomplete ? printGapReason(on.composed) : null;
+          if (reason !== null) {
+            setPending({ format, sheetId: activeSheetId, reason });
+            return;
+          }
+          const svg = sheetSvgRef.current;
+          if (format === "svg" && current && svg !== null) {
+            exportSheetSvg(svg, name, saysNotComplete(on.composed?.notes));
+            return;
+          }
+          try {
+            const { blob, filename } = await exportDrawing(
+              drawingId,
+              format,
+              activeSheetId,
+              undefined,
+              { allowIncomplete },
+            );
+            downloadBlob(blob, filename);
+          } catch (error) {
+            if (!(error instanceof DrawingIncompleteError)) throw error;
             // The sheet changed since it was drawn here: ask with the server's
             // own words.
             setPending({
@@ -89,40 +125,23 @@ export function useDrawingExport(
               sheetId: activeSheetId,
               reason: error.message,
             });
-            return;
           }
-          setActionError(
-            error instanceof Error
-              ? error.message
-              : `The drawing could not be exported to ${format.toUpperCase()}.`,
-          );
-        } finally {
-          setExporting(false);
-        }
-      })();
-    },
-    [hasLayout, exporting, drawingId, activeSheetId],
+        },
+      ),
+    [issue, activeSheetId, name, drawingId],
   );
-
-  // Nothing goes missing from a print unannounced (DRAW-ERROR-PRINTS): a sheet
-  // with a lost dimension or a failed view is exported only once the user has
-  // been told what it would leave off. The server holds the same line.
   const requestExport = useCallback(
     (format: DrawingExportFormat) => {
-      const reason = printGapReason(composed);
-      if (reason !== null) {
-        setPending({ format, sheetId: activeSheetId, reason });
-      } else if (format === "svg") writeSvg();
-      else runServerExport(format);
+      setActionError(null);
+      exportAs(format, false);
     },
-    [composed, activeSheetId, writeSvg, runServerExport],
+    [setActionError, exportAs],
   );
   const confirmExport = useCallback(() => {
     if (pending === null) return;
     setPending(null);
-    if (pending.format === "svg") writeSvg();
-    else runServerExport(pending.format, true);
-  }, [pending, writeSvg, runServerExport]);
+    exportAs(pending.format, true);
+  }, [pending, exportAs]);
   const handleExportSvg = useCallback(
     () => requestExport("svg"),
     [requestExport],
@@ -139,27 +158,15 @@ export function useDrawingExport(
   // A materials sheet's yard order as CSV (HOUSE-DRAWINGS): the same lines
   // as its table and the cut-list panel, for a spreadsheet or a yard's portal.
   const handleExportCsv = useCallback(() => {
-    if (!hasLayout || exporting) return;
-    setExporting(true);
     setActionError(null);
-    void (async () => {
-      try {
-        const { blob, filename } = await exportDrawingMaterialsCsv(
-          drawingId,
-          activeSheetId,
-        );
-        downloadBlob(blob, filename);
-      } catch (error) {
-        setActionError(
-          error instanceof Error
-            ? error.message
-            : "The materials list could not be written as CSV.",
-        );
-      } finally {
-        setExporting(false);
-      }
-    })();
-  }, [hasLayout, exporting, drawingId, activeSheetId]);
+    issue("The materials list could not be written as CSV.", async () => {
+      const { blob, filename } = await exportDrawingMaterialsCsv(
+        drawingId,
+        activeSheetId,
+      );
+      downloadBlob(blob, filename);
+    });
+  }, [setActionError, issue, drawingId, activeSheetId]);
 
   return {
     sheetSvgRef,

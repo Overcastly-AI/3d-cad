@@ -249,3 +249,58 @@ test("a note goes with the paper to a smaller sheet and back", async ({
   await expect(note).toHaveAttribute("y", "230");
   await expect(page.getByTestId("sheet-issue-strip")).toHaveCount(0);
 });
+
+test("typing in the next cell survives the sheet being drawn again", async ({
+  page,
+}) => {
+  const account = await seedSession(page);
+  const part = await createPlate(page, account.token);
+  await page.goto("/drawings");
+  await page.getByTestId("create-drawing-name").fill("Bracket plate");
+  await page.getByTestId("create-drawing-submit").click();
+  await page
+    .getByTestId("drawing-row")
+    .first()
+    .getByTestId("drawing-open")
+    .click();
+  await page.getByTestId("drawing-part-select").selectOption(part.id);
+  await page.getByTestId("drawing-autolayout").click();
+  const editor = page.getByTestId("sheet-cell-editor");
+  await cell(page, "short_title_block").click({ timeout: 30_000 });
+  await editor.press("Escape");
+  await expect(cell(page, "part_number")).toHaveCount(1, { timeout: 30_000 });
+  await page.waitForLoadState("networkidle");
+
+  // The save's new picks are held back, as on a big part or a slow line.
+  let release = () => undefined as void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/drawing/evaluate", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const recomposed = page.waitForResponse((r) => /\/sheet(\?|$)/.test(r.url()));
+  await cell(page, "part_number").click();
+  await editor.fill("LB-1042");
+  await editor.press("Enter");
+  await cell(page, "description").click();
+  await editor.pressSequentially("Drill jig ");
+  await recomposed;
+  await expect(page.getByTestId("drawing-composing")).toHaveCount(0);
+  await expect(page.getByTestId("drawing-sheet")).toBeVisible();
+  await expect(editor).toBeFocused();
+
+  // The new sheet is swapped in under the open editor, which goes on.
+  release();
+  await expect
+    .poll(async () => (await blockText(page)).join(" "), { timeout: 30_000 })
+    .toContain("LB-1042");
+  await expect(editor).toBeFocused();
+  await page.keyboard.type("bracket");
+  await expect(editor).toHaveValue("Drill jig bracket");
+  await editor.press("Enter");
+  await expect
+    .poll(async () => (await blockText(page)).join(" "), { timeout: 30_000 })
+    .toContain("Drill jig bracket");
+  expect((await blockText(page)).join(" ")).toContain("LB-1042");
+  await expect(page.getByTestId("drawing-action-error")).toHaveCount(0);
+});

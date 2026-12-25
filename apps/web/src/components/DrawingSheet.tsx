@@ -180,6 +180,8 @@ export interface DrawingSheetProps {
    * While it is non-null the sheet takes ALL pointer input (a placement is a
    * modal gesture — an edge pick underneath would end it by accident). */
   dimensionGhost?: PlacementGhost | null;
+  /** Put down, and not yet printed by the composed sheet. */
+  placedGhosts?: readonly PlacementGhost[];
   /** Pointer moved during a placement — reports the sheet-mm point under it. */
   onPlacePointer?: (at: Point2D) => void;
   /** The placement was clicked down onto the paper — commit it. */
@@ -291,11 +293,8 @@ function VertexHandle({
       {/* The transparent grab — always present, so the vertex is pickable the
           moment it is approached, but BUDGETED: `grabMm` is at most a third of
           the shortest edge ending here, so the edge always keeps its middle.
-          A flat +/-`pickHitMm` here (justified, until `6911352`, by e2e picks
-          that FORCED past actionability) ate 5.2 sheet-mm off every line, and a
-          4 mm rib edge had no reachable interior at all — aiming at it armed
-          point-to-point instead of dimensioning it. No drawing spec forces a
-          pick any more, so nothing depends on the constant. */}
+          A flat +/-`pickHitMm` ate 5.2 sheet-mm off every line, and a 4 mm rib
+          edge had no reachable interior at all. */}
       <rect
         data-grab-mm={grabMm.toFixed(3)}
         x={at.x - grabMm}
@@ -718,6 +717,10 @@ function SheetView({
     pending.current = false;
     dragStart.current = null;
   }, [anchorX, anchorY]);
+  // A new sheet that left the view where it was: the drop did not move it.
+  useEffect(() => {
+    if (!pending.current) setPlace(null);
+  }, [composedView]);
 
   const commitPlacement = () => {
     const cur = placementRef.current;
@@ -747,11 +750,9 @@ function SheetView({
     // STAND ASIDE FOR A DIMENSION GRAB. The sheet needs three tiers of pick
     // priority — view drag plate < dimension grab < geometry — and SVG has no
     // z-index, so paint order can only express two of them. The grab layer is
-    // painted ahead of every view (so geometry always wins, whichever view
-    // owns it), which puts it behind this plate; and a view's frame is padded
-    // out into the gutter, which is exactly where dimensions live, so without
-    // this a press on a dimension's value stamp would drag the VIEW. Asking
-    // the DOM what is really under the pointer is the missing tier.
+    // painted ahead of every view, so behind this plate; and a frame is padded
+    // out into the gutter, where dimensions live. Asking the DOM what is really
+    // under the pointer is the missing tier.
     const grabbed = grabUnderPointer(event.clientX, event.clientY);
     if (
       grabbed !== null &&
@@ -1338,10 +1339,16 @@ function BendTable({ table }: { table: ComposedBendTable }) {
  * that says "you are setting this distance" — the draughtsman's rule on the
  * paper, and the only thing here a finished dimension does not have.
  */
-function PlacementGhostLayer({ ghost }: { ghost: PlacementGhost }) {
+function PlacementGhostLayer({
+  ghost,
+  testId = "dimension-ghost",
+}: {
+  ghost: PlacementGhost;
+  testId?: string;
+}) {
   return (
     <g
-      data-testid="dimension-ghost"
+      data-testid={testId}
       // Editor-only, exactly like the drag frame: an export taken mid-gesture
       // must carry drafting geometry, never an un-committed proposal.
       data-placement-chrome="ghost"
@@ -1444,6 +1451,7 @@ export function DrawingSheet({
   endpointPickActive,
   placementBusy,
   dimensionGhost,
+  placedGhosts,
   movingDimensionId,
   onPickEdge,
   onPickEndpoint,
@@ -1542,12 +1550,8 @@ export function DrawingSheet({
           A dimension can be dragged anywhere on the sheet, so its grab will
           sooner or later lie across a DIFFERENT view's edge — and SVG has no
           z-index, so the only thing deciding that contest is document order.
-          Keeping each grab inside its own view group was not enough and the
-          e2e caught it: with the TOP view's dimension dragged onto the FRONT
-          view's 40 mm edge, 10 of 18 points along that edge resolved to
-          `dimension-grab`. One layer ahead of all the views makes the rule
-          sheet-wide instead of per-view: geometry always beats annotation
-          chrome, whoever owns it. (The dimension's INK still paints inside its
+          One layer ahead of all the views makes the rule sheet-wide: geometry
+          always beats annotation chrome, whoever owns it. (The dimension's INK still paints inside its
           view, after the edges, where drafting ink belongs — it is
           `pointer-events: none`, so its order costs no picks.) */}
       {onGrabDimension ? (
@@ -1629,6 +1633,9 @@ export function DrawingSheet({
           for as long as the ghost is up, with the ghost painted over it. Nothing
           underneath can take the click — the next click means "here", full
           stop, which is the whole point of the stage. */}
+      {placedGhosts?.map((ghost, i) => (
+        <PlacementGhostLayer key={i} ghost={ghost} testId="dimension-placed" />
+      ))}
       {dimensionGhost ? (
         <>
           <rect
@@ -1647,18 +1654,11 @@ export function DrawingSheet({
                 clientPointToSvg(svg, event.clientX, event.clientY),
               );
             }}
-            // The SAME report on pointer DOWN, and it is load-bearing rather
-            // than redundant: React treats `pointermove` as a continuous event,
-            // so the placement it schedules need not have flushed by the time
-            // the discrete `click` after it is handled — and when the move in
-            // question was the first one, the commit then read `moved: false`
-            // and sent no placement at all, so the composer auto-placed a
-            // dimension the user had just dragged somewhere. Measured under
-            // load on 2026-08-27: a diameter's value stamp landed 11.76 mm from
-            // where it was dropped. `pointerdown` IS discrete, so it flushes
-            // before the click, and it carries the same fractional coordinate
-            // the ghost was last drawn at — so what commits is what was on the
-            // paper, to the sub-pixel.
+            // The SAME report on pointer DOWN, and it is needed: React treats
+            // `pointermove` as a continuous event, so the placement it schedules
+            // need not have flushed by the click after it, and the commit then
+            // reads `moved: false` and drops the placement. `pointerdown` is
+            // discrete, so it flushes before the click, at the same coordinate.
             onPointerDown={(event) => {
               const svg = event.currentTarget.ownerSVGElement;
               if (!svg || !onPlacePointer) return;

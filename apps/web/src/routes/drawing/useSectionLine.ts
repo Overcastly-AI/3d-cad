@@ -21,16 +21,12 @@ import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
 export function useSectionLine(
   {
-    docVersion,
     tree,
     sheet,
     views,
     draftedSourceId,
-  }: Pick<
-    DrawingData,
-    "docVersion" | "tree" | "sheet" | "views" | "draftedSourceId"
-  >,
-  { drawingId, queryClient, setActionError }: DrawingActionContext,
+  }: Pick<DrawingData, "tree" | "sheet" | "views" | "draftedSourceId">,
+  { drawingId, write }: DrawingActionContext,
 ) {
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,76 +46,39 @@ export function useSectionLine(
       if (parentView === undefined) return;
       const taken = takenSectionLabels(tree);
       setBusy(true);
-      setActionError(null);
-      void (async () => {
-        try {
-          await createView(drawingId, sheet.id, {
-            projection: "section",
-            ref_document_id: draftedSourceId,
-            ref_document_kind: "part",
-            scale: parentView.scale,
-            position: parentView.position,
-            section_params: {
-              cut_line: line,
-              label: nextSectionLabel(taken),
-              flip: false,
-            },
-            auto_place: true,
-            clear_title_block: false,
-            expected_version: docVersion,
-          });
-          setArmed(false);
-          await queryClient.invalidateQueries({
-            queryKey: ["drawing", drawingId],
-          });
-          void queryClient.invalidateQueries({ queryKey: ["drawing-sheet"] });
-        } catch (error) {
-          setActionError(
-            error instanceof Error
-              ? error.message
-              : "The section view could not be added.",
-          );
-        } finally {
-          setBusy(false);
-        }
-      })();
+      void write(async ({ version }) => {
+        const saved = await createView(drawingId, sheet.id, {
+          projection: "section",
+          ref_document_id: draftedSourceId,
+          ref_document_kind: "part",
+          scale: parentView.scale,
+          position: parentView.position,
+          section_params: {
+            cut_line: line,
+            label: nextSectionLabel(taken),
+            flip: false,
+          },
+          auto_place: true,
+          clear_title_block: false,
+          expected_version: version,
+        });
+        setArmed(false);
+        return saved;
+      }, "The section view could not be added.").then(() => setBusy(false));
     },
-    [
-      busy,
-      sheet,
-      draftedSourceId,
-      views,
-      tree,
-      drawingId,
-      docVersion,
-      queryClient,
-    ],
+    [busy, sheet, draftedSourceId, views, tree, drawingId, write],
   );
 
   /** The other sections keep their letters: each is stored with its view. */
   const handleDeleteSection = useCallback(
     (viewId: string) => {
       setBusy(true);
-      setActionError(null);
-      void (async () => {
-        try {
-          await deleteView(drawingId, viewId, docVersion);
-          await queryClient.invalidateQueries({
-            queryKey: ["drawing", drawingId],
-          });
-          void queryClient.invalidateQueries({ queryKey: ["drawing-sheet"] });
-        } catch (error) {
-          setActionError(
-            error instanceof Error
-              ? error.message
-              : "The section view could not be deleted.",
-          );
-        } finally {
-          setBusy(false);
-        }
-      })();
+      void write(
+        ({ version }) => deleteView(drawingId, viewId, version),
+        "The section view could not be deleted.",
+      ).then(() => setBusy(false));
     },
-    [drawingId, docVersion, queryClient, setActionError],
+    [drawingId, write],
   );
 
   return {
