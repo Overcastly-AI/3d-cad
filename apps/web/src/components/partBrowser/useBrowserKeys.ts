@@ -9,7 +9,7 @@
  * Tab or an arrow). After a mouse click on a row E still means Extrude: the
  * hand is on the letters because a command comes next.
  */
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, type KeyboardEvent } from "react";
 
 import { moveDelta } from "./useRowReorder";
 
@@ -163,7 +163,7 @@ export function useBrowserKeys(actions: BrowserKeyActions) {
       // Tab lands here: its key-up is the first this tree hears of it.
       if (event.key === "Tab") byKeyboard.current = true;
     },
-    onPointerDown: (_event: PointerEvent<HTMLElement>) => {
+    onPointerDown: () => {
       byKeyboard.current = false;
     },
   };
