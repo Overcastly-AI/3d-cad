@@ -464,6 +464,16 @@ describe("PartBrowser rows", () => {
     expect(props.onEditBody).not.toHaveBeenCalled();
   });
 
+  it("marks what the open command changes without calling it selected", () => {
+    renderPanel(part(), solved("f1", "f2", "f4"), {
+      scopedFeatureIds: ["f2"],
+    });
+    expect(row("Base, extrude, in this command")).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+  });
+
   it("lights the picked body and not also its feature", () => {
     usePartBrowserStore.setState({
       pickedBody: { key: "body:f2", featureId: "f2" },

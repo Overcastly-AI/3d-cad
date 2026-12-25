@@ -483,7 +483,7 @@ export function shortcutGroups(): ShortcutGroup[] {
       // them. A row filed under a note that contradicts it teaches the wrong
       // thing.
       title: "Browser",
-      note: "On a row. Dragging a feature also moves it.",
+      note: "On a row. Drag to move it; Shift+F10 opens its menu.",
       shortcuts: [
         // The two arrows share a row so Delete fits the 1280x800 card.
         {
@@ -491,7 +491,6 @@ export function shortcutGroups(): ShortcutGroup[] {
           action: "Move the feature earlier or later in the build",
         },
         { keys: "Enter", action: "Edit; F2 renames" },
-        { keys: "Shift+F10", action: "Open the row's menu" },
         // The confirm names the dependents itself when there are any.
         { keys: KEY_DELETE_FEATURE, action: "Delete the feature" },
       ],

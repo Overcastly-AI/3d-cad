@@ -183,7 +183,8 @@ export const FeatureRow = memo(function FeatureRow({
       title={subject === null ? kind : `${kind} of ${subject}`}
       icon={<VerbGlyph verb={type} size={16} />}
       open={open}
-      selected={selected === true || scoped}
+      selected={selected === true}
+      marked={scoped}
       tabStop={tabStop}
       lit={lit === true}
       bad={status === "failed"}

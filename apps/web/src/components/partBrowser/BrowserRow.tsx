@@ -57,6 +57,8 @@ export interface BrowserRowProps {
   /** Absent for a row with nothing under it. */
   open?: boolean | undefined;
   selected?: boolean;
+  /** The open command changes it: it looks picked, but is not the selection. */
+  marked?: boolean;
   /** The tree's one Tab stop is here. */
   tabStop: boolean;
   /** Its menu is open: it stays lit without being selected. */
@@ -110,6 +112,7 @@ export function BrowserRow({
   icon,
   open,
   selected = false,
+  marked = false,
   tabStop,
   lit = false,
   bad = false,
@@ -130,6 +133,7 @@ export function BrowserRow({
   renameTestId,
 }: BrowserRowProps) {
   const group = level === 1;
+  const picked = selected || marked;
   const Eye = view === undefined ? null : EYE[view];
   const hidden = view === "hidden";
   const eyeLabel = `${hidden ? "Show" : "Hide"} ${name}`;
@@ -174,12 +178,12 @@ export function BrowserRow({
             : hasMenu
               ? "pr-3 hover:pr-6 focus-within:pr-6 data-[lit]:pr-6 [@media(hover:none)]:pr-6"
               : "pr-3",
-        selected || dragging
+        picked || dragging
           ? "bg-carbide"
           : lit
             ? "bg-hairline/50"
             : "hover:bg-hairline/50",
-        selected && "shadow-[inset_2px_0_0_theme(colors.brass)]",
+        picked && "shadow-[inset_2px_0_0_theme(colors.brass)]",
       )}
     >
       {open === undefined ? (
@@ -212,7 +216,7 @@ export function BrowserRow({
           aria-hidden
           className={cx(
             "mr-[7px] flex w-4 shrink-0 justify-center",
-            bad ? "text-flag" : selected ? "text-brass-hover" : "text-gauge",
+            bad ? "text-flag" : picked ? "text-brass-hover" : "text-gauge",
           )}
         >
           {icon}
@@ -251,7 +255,7 @@ export function BrowserRow({
           group && "font-semibold",
           bad
             ? "text-flag"
-            : selected
+            : picked
               ? "text-brass-hover"
               : dim
                 ? "text-gauge"
