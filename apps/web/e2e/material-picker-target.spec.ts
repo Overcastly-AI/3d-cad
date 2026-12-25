@@ -73,6 +73,25 @@ test("a material keeps what another window has stored since", async ({
   );
 });
 
+test("a material another window gave to the part is not replaced unseen", async ({
+  page,
+}) => {
+  const { part, materials } = await openThreeBlocks(page);
+  await page.getByTestId("material-pick").click();
+  const oak = { default_material: "white_oak", bodies: [] };
+  await part.dress({ materials: oak });
+  await page.getByTestId("material-option-steel_1018").click();
+  await expect(
+    page.getByText("This material was changed in another window"),
+  ).toBeVisible(SETTLE);
+  expect(await materials()).toEqual(oak);
+  // Seen now, it is this user's to change.
+  await page.getByTestId("material-option-steel_1018").click();
+  await expect
+    .poll(materials, SETTLE)
+    .toEqual({ default_material: "steel_1018", bodies: [] });
+});
+
 test("right-click takes the body under the pointer, however it got there", async ({
   page,
 }) => {
@@ -194,14 +213,14 @@ test("the Bodies row gives every body a material, and one undo takes it back", a
   await page.getByTestId("browser-group-bodies").click({ button: "right" });
   await page.getByTestId("group-ctx-material").click();
   await expect(page.getByTestId("picker-targets")).toContainText("3 bodies");
-  await page.getByTestId("material-option-brass_c360").click();
+  await page.getByTestId("material-option-oak_c360").click();
   const sorted = async () =>
     ((await materials()) as { bodies: (typeof oak)[] }).bodies
       .map((one) => [one.base_feature_id, one.material])
       .sort();
   await expect
     .poll(sorted, SETTLE)
-    .toEqual(ids.map((id) => [id, "brass_c360"]).sort());
+    .toEqual(ids.map((id) => [id, "oak_c360"]).sort());
   await page.getByTestId("appearance-close").click();
   await expect(page.getByTestId("undo-button")).toBeEnabled(SETTLE);
   await page.getByTestId("undo-button").click();
