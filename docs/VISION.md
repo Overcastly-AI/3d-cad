@@ -192,7 +192,7 @@ main `01e49e2` on 2026-10-09 and updated from shipped commits on
 | Performance on real parts | ❌ | A cold rebuild grows about N^2: 25.3 s at 200 features, 6.3 s at 100 (2026-10-09, loaded host; was 29.4 and 7.0). OCCT booleans dominate; RESEARCH §15a plans the rest. |
 | Collaboration and versions | ❌ | Named part versions only: no automatic history, branches or compare (Onshape, Fusion), no version-pinned references, no realtime presence. |
 | Scripting API | ➖ | `loft-script` shipped, versions included. |
-| Agent access (MCP) | ❌ | Not started. It is the one gap no incumbent can answer. |
+| Agent access (MCP) | ❌ | Not started. Autodesk (Fusion) and Onshape shipped servers in 2026 (`docs/design/agents/`); ours must be better at catching wrong geometry, on your own hardware. |
 | Free and unlimited | ✅ | Air-gap claim gated by `check-air-gap.py`. |
 | Your data, your files | ✅ | Backup and restore drill runs in CI. A part and its named versions export and import as a `.loft` file (format 1.2; docs/FILE-FORMAT.md). |
 

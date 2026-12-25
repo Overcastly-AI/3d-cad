@@ -249,28 +249,63 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       left is the per-feature whole-body passes (merge, face resolve,
       admission, fillet, publish). _Accept:_ 200 features rebuild cold in
       under 10 s and 100 in under 3 s (measured: see §15b).
-- [ ] **MCP-SERVER**: an MCP server over `loft-script`. _Accept:_ an agent
-      creates a sketch, extrudes it, reads mass properties and exports STEP.
 
-### Agents (founder, 2026-12-25; ranked when the trials report, `docs/design/agents/`)
+### Agents (founder, 2026-12-25; ranked by measured trials, `docs/design/agents/`)
 
-Ideas to test, not yet evidence. An agent is building and changing real parts
-in Loft to find what goes wrong; its findings replace or drop these.
+An agent built and changed real parts in Loft: one model family, six briefs.
 
-- [ ] **AGENT-INTENT-NAMES**: refer to geometry by meaning ("top face of the
-      base", "holes in Pattern1"), not by index or coordinates.
-- [ ] **AGENT-SEE-MEASURE**: labeled pictures from set views, sections and
-      exact measurements, so an agent checks its own work.
-- [ ] **AGENT-ERRORS**: a failed feature says what would work ("largest radius
-      here is 2.1 mm"), for people and agents alike.
-- [ ] **DESIGN-RULES**: rules stored on a part (mass, clearance, minimum wall,
-      fits) and checked after every change, whoever made it.
-- [ ] **AGENT-PROPOSE**: an agent works on a copy and shows a geometric diff
-      to accept or reject.
-- [ ] **AGENT-POINTING**: the user's selection reaches the agent, and the agent
-      can highlight what it means.
-- [ ] **AGENT-KEYS**: scoped, revocable access keys, and a version saved before
-      an agent's changes.
+- [ ] **DUPLICATE-NESTED-UUIDS** (backend-builder; blocking, now a note):
+      Duplicate leaves the source part's ids inside nested face names. A
+      shelled box with a hole in its inside floor goes from 15,526.867 to
+      15,552.000 mm³ with `subshape_unresolved` before any edit; a `.loft` copy
+      loses picked edges at its next edit. _Accept:_
+      `docs/design/agents/probes/duplicate_repro.py` prints the same volume and
+      no errors three times, and a rib-root fillet on a duplicate and on a
+      `.loft` copy keeps its 8 rounds when the wall goes from 2 to 3 mm.
+- [ ] **AGENT-CHECK** (kernel-architect, backend-builder): after a change,
+      report what changed and what looks wrong. Loft said "ok" to 8 lost
+      rounds, a hole broken out of an end face and a 0.12 mm web; a prototype
+      caught all three, with 1 false alarm in 3 good edits. _Accept:_ those
+      three edits each return a named warning through loft-script with the
+      feature and the size in mm, and the three good edits return none.
+- [ ] **SCRIPT-ASSEMBLY-CALLS** (backend-builder): loft-script refuses assembly
+      evaluate and interference with `ContractMismatch`, because the contract
+      says `EvaluateAssemblyRequest-Input`. _Accept:_ a loft-script test
+      evaluates a bolted plate and block and gets 0 clashes with M6x25 and 2
+      with M6x30.
+- [ ] **AGENT-DESCRIBE** (backend-builder): one short text for a part: size,
+      parameters, features, named faces, plane directions, warnings. The
+      bracket's tree and overlay are 101,856 characters; a prototype needed
+      1,865. An unstated XZ normal (-Y) put a plate on the wrong side.
+      _Accept:_ the bracket describes in under 3,000 characters, with every
+      feature value, every face name and each sketch plane's normal.
+- [ ] **SCRIPT-VERBS** (backend-builder; after AGENT-DESCRIBE): typed
+      loft-script verbs for hole, fillet, chamfer, shell, pattern, mirror,
+      revolve, undo and mates, picking faces and edges by exact name or rule.
+      All three builds needed hand-built wire types. Over five edits 124 of 129
+      faces were found again by name, 59 by coordinates. _Accept:_ briefs A, C
+      and D are scripted without importing `loft_wire` or typing a face
+      coordinate; an ambiguous name is refused with the candidates listed.
+- [ ] **ERRORS-WITH-A-WAY-OUT** (kernel-architect): 2 of 6 numeric-limit errors
+      gave a working value; finding a fillet's limit took 7 calls. _Accept:_
+      too-large fillet, chamfer and shell and a too-deep hole return a value
+      that works when used, and `join_off_body` gives the gap and its direction.
+- [ ] **AGENT-DRAFTS** (backend-builder, frontend-builder; after
+      DUPLICATE-NESTED-UUIDS and AGENT-CHECK): several changes apply to a draft
+      as one step, all or nothing; a person sees the difference and accepts or
+      discards. Two of three builds left debris after a failed step. _Accept:_
+      a failed batch leaves the tree version unchanged; accept makes one
+      restorable version; discard leaves nothing.
+- [ ] **MCP-SERVER** (backend-builder; after the first five): the ten tools in `docs/design/agents/README.md`, with revocable, expiring keys scoped
+      to read, draft, accept or export, and names returned as data. Fusion and
+      Onshape already offer servers. _Accept:_ 15 scored tasks run from one
+      command with no silent failure in three runs; a revoked key fails on its
+      next call; a read key cannot write; a part named with an instruction to
+      delete others cannot cause a delete under the default key.
+- [ ] **DESIGN-RULES** (idea, after AGENT-CHECK): rules stored on a part (mass,
+      clearance, minimum wall, fits), checked after every change by anyone.
+- [ ] **AGENT-POINTING** (idea, not tested): the user's selection reaches the
+      agent, and the agent can highlight what it means.
 
 ### Assemblies (ranked by what stops A1, then A2, then A3 in `docs/reference-parts/assemblies.md`)
 
@@ -679,7 +714,6 @@ One line each. The founder triages weekly; most are closed without work.
 - CARRY-REF-NO-EXPIRY: the carry never expires; a backfill-named pick a user strips by hand (same signature) gets its name back on every save.
 - FEATURES-IMPORTS-BACKFILL: `features.py` now imports `documents.ref_backfill`; new coupling, no cycle today.
 - DUPLICATE-NAMES-NULLED: `duplicate.py:98` nulls hashed topo names in assembly and drawing duplicates, where part ids don't change, so those copies lose the named tier needlessly.
-- DUPLICATE-NESTED-UUIDS: duplicate remaps only the leading uuid of a topo name; nested uuids and `adjacent_topo_names` keep source ids (unlike `loft_file._rewrite_topo_name`), so they fail to match.
 - `.loft` version feature ids that exist only in another part's versions or undo ring pass the import id check, giving a 409 on restore or a 500 on the other part's redo (LOFT-VERSIONS review).
 - The feature-id check in `documents.versions._version_state` is not atomic, so a concurrent claim of an id gives a 500 instead of a 409 (LOFT-VERSIONS review).
 - On SQLite, racing version saves give a 500 (unique seq) because FOR UPDATE is ignored (LOFT-VERSIONS review).
