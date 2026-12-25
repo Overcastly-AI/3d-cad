@@ -87,4 +87,5 @@ def test_upstream_sockets_notice_a_host_that_vanished() -> None:
     on, idle, interval, count, unacknowledged_ms = asyncio.run(options())
     assert on
     assert idle + interval * count <= PEER_SILENT_MAX_S < DEFAULT_GEOMETRY_TIMEOUT_S
-    assert unacknowledged_ms == PEER_SILENT_MAX_S * 1000
+    # It would end a request that a busy worker has not read yet.
+    assert unacknowledged_ms == 0
