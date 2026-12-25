@@ -1,0 +1,16 @@
+picked edge on a box 
+  before   (71974.248, [], ['exact']) (71974.248, [], ['exact'])
+  original (95974.248, [], ['named'])
+  copy     (95974.248, [], ['named'])
+rib roots by rule, wall 2 to 3 
+  before   (15987.863, [], ['exact', 'exact']) (15987.863, [], ['exact'])
+  original (22798.848, [], ['exact', 'named'])
+  copy     (22795.2, [('ok', 'rule_no_edges')], ['exact'])
+rib root picked, wall 2 to 3 
+  before   (15985.931, [], ['exact', 'exact']) (15984.0, [('error', 'subshape_unresolved')], ['exact'])
+  original (22797.024, [], ['exact', 'named'])
+  copy     (22795.2, [('error', 'subshape_unresolved')], ['exact'])
+hole in the split floor, wall 2 to 3 
+  before   (15958.867, [], ['exact', 'exact']) (15984.0, [('error', 'subshape_unresolved')], ['exact'])
+  original (22757.501, [], ['exact', 'named'])
+  copy     (22795.2, [('error', 'subshape_unresolved')], ['exact'])
