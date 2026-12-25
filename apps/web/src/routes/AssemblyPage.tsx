@@ -75,6 +75,7 @@ import { componentClashIds, componentName } from "../assembly/subAssemblies";
 import { subFaultNotes } from "../assembly/subFaults";
 import { useNestedSolve, useSubAssemblies } from "../assembly/useSubAssemblies";
 import { usePartColours } from "../assembly/usePartColours";
+import { usePartLooks } from "../assembly/usePartLooks";
 import {
   useJointDialog,
   useReleaseJointHold,
@@ -241,12 +242,14 @@ export function AssemblyPage() {
     [graph, partTrees, partMaterials, subs.ready, subs.requests],
   );
   const { nested, subPoses } = useNestedSolve(evaluation, evaluateRequest);
-  const partColours = usePartColours({
+  const colourInputs = {
     assemblyId,
     colours: partDocsQuery.data?.colours,
     trees: partTrees,
     nested,
-  });
+  };
+  const partColours = usePartColours(colourInputs);
+  const partLooks = usePartLooks(colourInputs);
 
   // Export the WHOLE solved assembly as one STEP/STL file. Bound to the shared
   // Export menu (the same one the part page uses). Disabled until a
@@ -392,6 +395,7 @@ export function AssemblyPage() {
         byMeshId,
         visibility,
         colours: partColours,
+        looks: partLooks,
       }),
     [
       instances,
@@ -401,6 +405,7 @@ export function AssemblyPage() {
       byMeshId,
       visibility,
       partColours,
+      partLooks,
       moveOverride,
       driveOverride,
       jointPreview,

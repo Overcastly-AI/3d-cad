@@ -218,7 +218,7 @@ test.describe("materials — mass is claimed only once a material exists", () =>
     await waitSolved(page);
     await expect(page.getByTestId("prop-mass")).toHaveCount(0);
     await expect(page.getByTestId("material-unassigned")).toContainText(
-      "Extrude2 has no material",
+      "Body 2 has no material",
       { timeout: 30_000 },
     );
     // ...while the body that DOES have one still reports its own mass.

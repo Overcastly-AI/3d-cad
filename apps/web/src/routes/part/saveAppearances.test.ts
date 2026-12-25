@@ -109,10 +109,16 @@ describe("a face colour written from a window that is behind", () => {
 it("says when it replaced a colour the window had not shown", async () => {
   serve(2, [entry("f:end", BLUE)]);
   const change = faceColourPlan(picks(1), RED);
-  expect(await saveAppearances("part", change)).toMatch(/newer color/);
+  expect((await saveAppearances("part", change))?.notice).toMatch(
+    /newer color/,
+  );
   expect(server.face_appearances).toEqual([entry("f:end", RED)]);
   // Another face's newer colour is not replaced, so nothing is said.
   serve(2, [entry("f:end", BLUE)]);
+  expect(await saveAppearances("part", faceColourPlan(picks(0), RED))).toEqual({
+    notice: null,
+  });
+  // The look it already has: nothing is stored, and the caller can tell.
   expect(await saveAppearances("part", faceColourPlan(picks(0), RED))).toBe(
     null,
   );

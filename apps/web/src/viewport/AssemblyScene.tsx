@@ -40,6 +40,7 @@ import { InstanceMateOverlay } from "./InstanceMateOverlay";
 import { JointOriginLayer } from "./JointOriginLayer";
 import { type InstanceFaceTints, InstanceMesh } from "./InstanceMesh";
 import type { VisibilityMode } from "./instanceVisibility";
+import type { MeshLooks } from "./looks/faceLooks";
 import { mateDepthStack, type DepthHit } from "./mateDepthStack";
 import { useViewportPickStamp } from "./pickStamp";
 import { PickSurface } from "./pickSurface";
@@ -82,6 +83,8 @@ export interface SceneInstance {
   tint?: string | null;
   /** A part of several colours: each coloured face's tint. */
   faceTints?: InstanceFaceTints | null;
+  /** What the part is drawn as in the realistic display style. */
+  looks?: MeshLooks | null;
 }
 
 /** The component a scene instance selects: its sub-assembly, else itself. */
@@ -721,6 +724,7 @@ export function AssemblyScene({
             }
             tint={inst.tint ?? null}
             faceTints={inst.faceTints ?? null}
+            looks={inst.looks ?? null}
             reducedMotion={reducedMotion}
             componentId={componentId(inst)}
             onSelect={

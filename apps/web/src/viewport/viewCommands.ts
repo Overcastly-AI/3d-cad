@@ -146,6 +146,20 @@ export const VIEW_DIRECTIONS = {
 } as const;
 
 /**
+ * Does this pose frame the BODY alone, so that an open command's preview may
+ * end up outside the frame? Fit does, and so does every named view: Isometric
+ * pressed over an open Extrude left its arrow under the toolbar.
+ */
+export function framesTheBody(view: string): boolean {
+  return (
+    view === "fit" ||
+    view === "fit-auto" ||
+    view === "home" ||
+    Object.hasOwn(VIEW_DIRECTIONS, view)
+  );
+}
+
+/**
  * How parallel a view direction and an up vector may be before the pair is
  * degenerate. cos 8.1° — well clear of any attitude a hand on a trackpad
  * produces, and tight enough that the substitution only fires on a genuinely

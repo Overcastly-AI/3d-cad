@@ -411,19 +411,32 @@ function OpenMenu({
         triggerRef?.current?.contains(event.target) === true;
       if (!inside(event) && !onTrigger) onClose();
     };
+    // Only a scroll that carries the anchor away: one elsewhere on the page
+    // (the timeline following the latest step) or in the menu does not.
     const onScroll = (event: Event) => {
-      if (!inside(event)) onClose();
+      if (inside(event)) return;
+      const box = event.target;
+      if (box instanceof Element && box !== document.documentElement) {
+        const { left, right, top, bottom } = box.getBoundingClientRect();
+        if (x < left || x > right || y < top || y > bottom) return;
+      }
+      onClose();
     };
     const onResize = () => onClose();
     document.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("resize", onResize);
-    window.addEventListener("scroll", onScroll, true);
+    // A scroll made before the menu opened is told of after it, but before the
+    // next frame's callbacks: listen from there.
+    const frame = requestAnimationFrame(() =>
+      window.addEventListener("scroll", onScroll, true),
+    );
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("resize", onResize);
+      cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [onClose, triggerRef]);
+  }, [onClose, triggerRef, x, y]);
 
   const activate = (item: ContextMenuItem) => {
     if (!selectable(item)) return;
