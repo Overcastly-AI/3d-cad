@@ -85,6 +85,11 @@ def _slotted_lid(slots: int) -> Solid:
     return solid
 
 
+def _box_lid() -> Solid:
+    """Every edge convex: Arc puts no tube in it (kernel/shell.py)."""
+    return Box(60, 40, 6).solid()
+
+
 def _top(body: Solid) -> list[Face]:
     return [body.faces().sort_by(Axis.Z)[-1]]
 
@@ -325,10 +330,10 @@ def test_the_arc_budget_is_the_whole_features(
 def test_lumps_offset_here_are_charged_to_the_budget(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Small lumps stay in-process (byte-identical to before), but the CPU they
+    """Small lumps with no concave edge stay in-process, but the CPU they
     take is charged: once it is spent the next lump is refused, so many
     medium lumps cannot add up to a hang either."""
-    lid = _slotted_lid(6)
+    lid = _box_lid()
     body = _lumps(lid, lid)
     monkeypatch.setattr(shell_module, "ARC_CPU_SECONDS", 1e-3)
     calls = _spy(monkeypatch)

@@ -467,7 +467,8 @@ VISION's delegated log; reverse any there. Open for the founder:
 One line each. The founder triages weekly; most are closed without work.
 
 - BODY-NAMES-REGION-EXPORT: a renamed second region of an extrude or revolve keeps its name in the Bodies list, but a STEP export writes the default one (`GET /parts/{id}/body-names` drops ids that are not a feature's or member's), on originals and copies alike.
-- SHELL-NEAR-MISS-FLIP: a shell that is possible is sometimes refused (`shell_failed`) where two pairs of its offset walls cross, for example a 6 x 5 mm post on a plate with a 3 mm wall: OCCT raises or builds the right part, by memory order. What it builds is always checked, so it is never wrong. Trying again on a fresh copy usually builds.
+- SHELL-FALSE-LOST-FACE: a closed rounded shell of a plate with a rib that leans 10 degrees, turned 30 degrees about Z, is always refused though OCCT builds the right volume: the definition check says "the body lost a face" at a point of the plate's side.
+- SHELL-PROPER-LEANING-RIB: a leaning rib sunk well into its plate and exactly twice the wall thick never builds in OCCT, in any order (0 of 60); it is refused with the half-wall message.
 - DUPLICATE-STALE-NAMES: a part duplicated or re-imported before DUPLICATE-NESTED-UUIDS still holds its source's ids in some picks; duplicate the source again or re-pick them. An operator command could clear only the names that hold an id the part does not have and let the backfill rename picks that still match exactly; not automatic, because on an edited copy a cleared name can resolve to another face.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.

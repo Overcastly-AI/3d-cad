@@ -400,7 +400,8 @@ def find_half_wall(
 
     Asked of the body alone, so it answers the same on every run. The kernel does
     not: at such a wall OCCT leaves the slit, raises, or now and then builds the
-    right part, by the hash order of its shapes in memory (SHELL-REFUSAL-FLIP).
+    right part, by the hash order of its shapes in memory (SHELL-REFUSAL-FLIP). So
+    this is the reason for a refusal, not a cause for one: many such walls build.
     A wall with a hole through it counts where it is solid all round; a pad with
     a hole so large that no such place is left offsets cleanly and does not.
     """

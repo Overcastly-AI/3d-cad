@@ -77,10 +77,13 @@ from OCP.BRep import BRep_Builder
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
 from OCP.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Iterator, TopoDS_Shape
+from py_kit.logging import get_logger
 
 from geometry.kernel.clock import ClockFailure
 from geometry.kernel.naming import OpHistory
 from geometry.kernel.types import BodyShape
+
+_logger = get_logger("geometry.kernel")
 
 #: CPU seconds one isolated blend may burn before it is killed (``RLIMIT_CPU``
 #: in the forked child: invariant to machine load, like the STEP parse bound).
@@ -143,6 +146,7 @@ def run_isolated(
     cpu_seconds: float = BLEND_CPU_SECONDS,
     wall_seconds: float = BLEND_WALL_SECONDS,
     meter: CpuMeter | None = None,
+    attempt: int | None = None,
 ) -> tuple[BodyShape, list[Edge], list[Solid]]:
     """Blend *edges* of *body* (``op`` is ``"fillet"`` or ``"chamfer"``) in a
     forked child of the warm server.
@@ -151,6 +155,9 @@ def run_isolated(
     was built on (its untouched faces are the result's), *edges'* the edges on
     it, in order. *history*, when given, receives ``(edge', face)`` pairs.
     *meter*, when given, receives the CPU seconds the child reported.
+    *attempt*, when given, runs it at fixed memory addresses, so that the kernel
+    answers the same every time, and each number may answer differently
+    (:mod:`geometry.kernel.steady_memory`).
 
     Raises:
         BlendFailed: the kernel raised (as the in-process call would have).
@@ -164,12 +171,17 @@ def run_isolated(
         "kind": type(body).__name__,
         "cpu": cpu_seconds,
     }
+    if attempt is not None:
+        header["attempt"] = attempt
     blob = write_shapes([body.wrapped, *(edge.wrapped for edge in edges)])
     reply, data = _call(header, blob, wall_seconds)
     if meter is not None and "cpu" in reply:
         meter.seconds = float(reply["cpu"])
     if reply.get("status") != "ok":
         raise BlendFailed(str(reply.get("error", "unknown")))
+    if attempt is not None and not reply["steady"]:
+        # Not Linux with glibc: the answer may change from run to run.
+        _logger.warning("kernel_addresses_not_fixed", operation=op)
     parts = read_shapes(data)
     copy: BodyShape = (Solid if header["kind"] == "Solid" else Compound)(parts[0])
     count = len(edges)

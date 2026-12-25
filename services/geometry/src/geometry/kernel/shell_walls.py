@@ -924,7 +924,7 @@ class ShellDefinition:
     ) -> None:
         self._body = body
         self.thickness_mm = thickness_mm
-        self._sharp = sharp
+        self.sharp = sharp
         faces = [face.wrapped for face in body.faces()]
         kept = [not any(face.IsSame(o.wrapped) for o in opened) for face in faces]
         self._kept = [face for face, keep in zip(faces, kept, strict=True) if keep]
@@ -1270,7 +1270,7 @@ class ShellDefinition:
         sharp cavity extends."""
         shapes = TopTools_IndexedMapOfShape()
         found: dict[int, list[TopoDS_Face]] = {}
-        if not self._sharp:
+        if not self.sharp:
             return shapes, {}
         t = self.thickness_mm
         # The angle BRepOffset_MakeOffset classifies edges at (kernel/shell.py,
@@ -1316,7 +1316,7 @@ class ShellDefinition:
         concave edge between two kept faces, about ``t`` apart, that are at
         least ``t`` from every kept face and inside the body: where the two
         extended walls meet, which a sharp result must have on it."""
-        if not self._sharp:
+        if not self.sharp:
             return np.zeros((0, 3))
         t = self.thickness_mm
         shapes, walls_of = self._concave_walls
@@ -1377,7 +1377,7 @@ class ShellDefinition:
     def _wedges(self) -> list[_Wedge]:
         """For a sharp shell, the wall a sharp cavity keeps behind each concave
         edge between two kept faces (:class:`_Wedge`)."""
-        if not self._sharp:
+        if not self.sharp:
             return []
         t = self.thickness_mm
         shapes, walls_of = self._concave_walls
@@ -1447,7 +1447,7 @@ class ShellDefinition:
         """Whether a cavity point of a sharp shell, nearest a concave edge or a
         vertex of one, is on the extended inward wall of a kept face along it:
         ``t`` inside that face's untrimmed surface (module docstring)."""
-        if not self._sharp or foot is None or foot.support is _Support.FACE:
+        if not self.sharp or foot is None or foot.support is _Support.FACE:
             return False
         shapes, walls_of = self._concave_walls
         walls = walls_of.get(shapes.FindIndex(foot.shape))

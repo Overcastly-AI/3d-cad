@@ -36,6 +36,7 @@ from typing import Any
 from build123d import Compound, Edge, Face, Solid
 from OCP.TopoDS import TopoDS
 
+from geometry.kernel import steady_memory
 from geometry.kernel.chamfer import _chamfer  # pyright: ignore[reportPrivateUsage]
 from geometry.kernel.draft import draft_lumps
 from geometry.kernel.fillet import _fillet  # pyright: ignore[reportPrivateUsage]
@@ -57,6 +58,7 @@ from geometry.kernel.shell import (
     isolated_arc,
     isolated_sharp,
 )
+from geometry.kernel.types import BodyShape
 
 
 def _probe_sleep(
@@ -128,12 +130,22 @@ def _blend(header: dict[str, Any], data: bytes) -> bytes:
     """The reply frame for one request (runs in the forked child)."""
     if header["op"] == "draft":
         return _draft(header, data)
-    try:
+    history = OpHistory() if header["history"] else None
+
+    def work() -> tuple[BodyShape, list[Edge], list[Solid]]:
         parts = read_shapes(data)
         body = (Solid if header["kind"] == "Solid" else Compound)(parts[0])
         edges = [Edge(TopoDS.Edge_s(shape)) for shape in parts[1:]]
-        history = OpHistory() if header["history"] else None
-        solids = _OPS[header["op"]](body, edges, float(header["size"]), history)
+        size = float(header["size"])
+        return body, edges, _OPS[header["op"]](body, edges, size, history)
+
+    try:
+        if "attempt" in header:
+            (body, edges, solids), steady = steady_memory.run(
+                work, int(header["attempt"])
+            )
+        else:
+            (body, edges, solids), steady = work(), False
     except Exception as exc:  # OCCT failure modes are not a stable taxonomy
         failed = {"status": "failed", "error": type(exc).__name__}
         return encode_frame({**failed, "cpu": _cpu_seconds()})
@@ -150,6 +162,7 @@ def _blend(header: dict[str, Any], data: bytes) -> bytes:
         "status": "ok",
         "generated": [index[id(source)] for source, _face in generated],
         "cpu": _cpu_seconds(),
+        "steady": steady,
     }
     return encode_frame(reply, blob)
 
@@ -228,6 +241,7 @@ def main(argv: list[str]) -> int:
     signal.set_wakeup_fd(wake_in)
     signal.signal(signal.SIGCHLD, lambda _signum, _frame: None)
     children: dict[int, socket.socket] = {}
+    _room = steady_memory.warm()  # kept: every child starts from it
     send_frame(control, {"status": "ready"})
     try:
         while True:

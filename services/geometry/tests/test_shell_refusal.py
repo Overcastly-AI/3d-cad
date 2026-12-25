@@ -1,17 +1,21 @@
-"""Whether a wall of exactly twice the thickness closes the cavity is read from
-the body (SHELL-REFUSAL-FLIP).
+"""A rounded shell gives one answer for one body (SHELL-REFUSAL-FLIP).
 
-There OCCT leaves a zero-width slit, raises, or now and then builds the part, by
-the hash order of its shapes in memory: one part was refused for one reason, for
-another, or not at all, from one rebuild to the next.
+Where a wall is exactly twice the thickness, or two pairs of offset walls cross,
+OCCT leaves a zero-width slit, raises, or builds the part, by the hash order of its
+shapes in memory: one part was refused for one reason, for another, or not at all,
+from one rebuild to the next. It is built at fixed addresses now, in a few orders,
+and the reason for a refusal is read from the body.
 """
 
+import subprocess
+import sys
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 from build123d import Box, Cylinder, Face, Pos, Rot, Solid
 from geometry.kernel import shell
-from geometry.kernel.shell import ShellThicknessError, shell_body
+from geometry.kernel.shell import ShellError, ShellThicknessError, shell_body
 from geometry.kernel.shell_walls import ShellDefinition
 
 T = 3.0
@@ -60,24 +64,133 @@ CLOSES: list[Callable[[], Solid]] = [
 
 
 @pytest.mark.parametrize("make", CLOSES)
-@pytest.mark.parametrize("kernel", ["as it is", "raises", "builds"])
-def test_it_is_refused_for_one_reason_whatever_the_kernel_does(
+@pytest.mark.parametrize("kernel", ["raises", "gives the body back"])
+def test_it_is_refused_for_one_reason_however_the_kernel_fails(
     monkeypatch: pytest.MonkeyPatch, make: Callable[[], Solid], kernel: str
 ) -> None:
-    def raises(*_args: object, **_kwargs: object) -> None:
-        raise RuntimeError("Null TopoDS_Shape object")
-
-    def builds(body: Solid, *_args: object) -> object:
+    def hollow(body: Solid, *_args: object) -> object:
+        if kernel == "raises":
+            raise RuntimeError("Null TopoDS_Shape object")
         return [body], False, body
 
-    if kernel != "as it is":
-        monkeypatch.setattr(shell, "_hollow", raises if kernel == "raises" else builds)
-    said: set[str] = set()
-    for _ in range(3):
-        with pytest.raises(ShellThicknessError, match="exactly half") as refused:
-            shell_body(make(), [], T)
-        said.add(str(refused.value))
-    assert len(said) == 1
+    monkeypatch.setattr(shell, "_hollow", hollow)
+    with pytest.raises(ShellThicknessError, match="exactly half"):
+        shell_body(make(), [], T)
+
+
+def _leaning(sink_mm: float = 0, turn_deg: float = 0, lean_deg: float = 10) -> Solid:
+    """A 6 mm rib leaning on a 70 x 50 x 14 plate, its foot *sink_mm* into it."""
+    rib = Rot(0, lean_deg, 0) * Pos(0, 0, 10 - sink_mm) * Box(6, 30, 20)
+    body = Pos(0, 0, 7) * Box(70, 50, 14) + Pos(0, 0, 14) * rib
+    return (Rot(0, 0, turn_deg) * body).solid()
+
+
+def _bottom(body: Solid) -> list[Face]:
+    return [min(body.faces(), key=lambda face: face.center().Z)]
+
+
+@pytest.mark.parametrize("lean_deg", [3, 10, 25])
+@pytest.mark.parametrize("opened", [True, False])
+def test_a_leaning_rib_of_twice_the_wall_builds(lean_deg: float, opened: bool) -> None:
+    """Its wall closes too, but OCCT always built it: parts saved with one open."""
+    body = _leaning(lean_deg=lean_deg)
+    faces = _bottom(body) if opened else []
+    assert _closed(body, faces) is not None
+    # The cavity is the plate's, less where the rib's foot lets it rise a little.
+    plain = 64 * 44 * (11 if opened else 8)
+    removed = body.volume - shell_body(body, faces, T).volume
+    assert plain < removed < plain + 40
+
+
+def test_the_leaning_rib_is_the_right_part() -> None:
+    """Distance sampling (1.5 million points round the rib's foot, no offset
+    anywhere) puts the cavity's rise over the 64 x 44 x 11 box at 11.643 mm^3."""
+    body = _leaning()
+    built = shell_body(body, _bottom(body), T)
+    assert built.volume == pytest.approx(body.volume - 64 * 44 * 11 - 11.643, abs=0.05)
+    assert built.volume == pytest.approx(21588.546, abs=1e-3)
+
+
+#: Run in a fresh process: what each shell gives, a line each.
+_PROBE = """
+import random, sys
+sys.path.insert(0, sys.argv[1])
+from build123d import Box
+import test_shell_refusal as cases
+
+held = [Box(1, 1, 1 + n) for n in range(random.randrange(40))]
+for name, body in cases.on_the_edge():
+    print("CASE", name, cases.outcome(body))
+"""
+
+
+def on_the_edge() -> list[tuple[str, Solid]]:
+    """Bodies OCCT shelled on some rebuilds and not on others."""
+    return [
+        ("lug", _lug()),
+        ("lug, 3 mm hole", _lug(3)),
+        ("pad", _pad()),
+        ("post, its walls crossing", _post(5)),
+        ("leaning, sunk 0.1", _leaning(0.1)),
+        ("leaning, sunk 0.3", _leaning(0.3)),
+        ("leaning", _leaning()),
+    ]
+
+
+def outcome(body: Solid) -> str:
+    try:
+        return f"built {shell_body(body, [], T).volume:.6f}"
+    except (ShellThicknessError, ShellError) as exc:
+        return f"{type(exc).__name__} {exc}"
+
+
+def test_a_shell_on_the_edge_is_the_same_in_every_process() -> None:
+    """The kernel meets its shapes at fixed addresses (kernel/steady_memory.py).
+
+    Which of them build may differ from one C library to the next; that a right
+    one is never followed by a refusal may not."""
+    here = str(Path(__file__).parent)
+    said = [
+        [
+            line
+            for line in subprocess.run(
+                [sys.executable, "-c", _PROBE, here],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.splitlines()
+            if line.startswith("CASE")
+        ]
+        for _ in range(3)
+    ]
+    assert len(said[0]) == len(on_the_edge())
+    assert said[1] == said[0]
+    assert said[2] == said[0]
+    # Half a wall wide, a rib adds only the rise at its foot; what is built is right.
+    lug = said[0][0]
+    assert "built 23724.66" in lug or "exactly half" in lug
+
+
+def test_it_is_tried_in_a_fixed_number_of_orders(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tried: list[int] = []
+
+    def hollow(*args: object) -> object:
+        attempt = args[-1]
+        assert isinstance(attempt, int)
+        tried.append(attempt)
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(shell, "_hollow", hollow)
+    with pytest.raises(ShellThicknessError):
+        shell_body(_lug(), [], T)
+    assert tried == list(range(shell.SHELL_ATTEMPTS))
+    # No cavity fits: nothing another order could change.
+    tried.clear()
+    with pytest.raises(ShellThicknessError, match="too thick"):
+        shell_body(_lug(), [], 20)
+    assert tried == [0]
 
 
 @pytest.mark.parametrize("hole_mm", [2.5, 3, 5, 5.9])

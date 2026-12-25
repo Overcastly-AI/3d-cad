@@ -309,6 +309,16 @@ The correctness gates, run in CI and by `geometry-qa`:
   an invalid result from its own edges (`BOPAlgo_BuilderFace`) and replaces a
   face that bounds more than one region with those regions, which gives the
   other layout's faces (`kernel/shell_heal.py`).
+- **Where the order of addresses decides, the addresses are fixed.** A wall of
+  exactly twice the shell's thickness was built on some rebuilds and refused on
+  others, and nothing about the body tells which ones do that. A rounded shell of
+  a body with a concave edge therefore runs in a blend-server child that reserves
+  its whole address space except a few fixed places and works in a new thread's
+  heap there (`kernel/steady_memory.py`): every address is the same in every
+  process. A refused shell is tried again in up to 16 fixed orders. This needs
+  Linux and glibc, and no privilege: Docker's default profile forbids turning
+  address randomization off. Another C library or kernel build may give another
+  answer for such a body, as an OCCT upgrade may.
 - **A shell is checked against its definition, not against another offset.**
   Both joins can return one valid solid that removed material and is still the
   wrong part, and they agree with each other when they do: a plate whose cavity
