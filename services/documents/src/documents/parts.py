@@ -406,15 +406,25 @@ async def update_part(
                 "current": part.tree_version,
             },
         )
-    # A colour is an edit the user undoes (APPEARANCE-UNDO); the other header
-    # fields stay outside the history, so a request without one records nothing.
-    recolours = request.appearances is not None or request.face_appearances is not None
-    pre_op = (
-        await history.PART_HISTORY.baseline_state(session, part) if recolours else None
+    # Everything here but the part's name is an edit the user undoes. The name
+    # belongs to the document in its folder, as a file name does, so a request
+    # with nothing else records no step.
+    undoable = any(
+        value is not None
+        for value in (
+            request.length_unit,
+            request.materials,
+            request.body_names,
+            request.appearances,
+            request.face_appearances,
+        )
     )
-    if recolours:
-        # The step to undo to must hold the colours as they are now; one written
-        # before colours were part of the history does not.
+    pre_op = (
+        await history.PART_HISTORY.baseline_state(session, part) if undoable else None
+    )
+    if undoable:
+        # The step to undo to must hold these fields as they are now; one written
+        # before they were part of the history does not.
         await history.PART_HISTORY.amend_head(session, part)
     if request.name is not None:
         part.name = request.name
@@ -444,7 +454,7 @@ async def update_part(
             entry.model_dump(mode="json") for entry in request.face_appearances
         ] or None
     part.tree_version += 1
-    if recolours:
+    if undoable:
         await history.PART_HISTORY.record(session, part, pre_op)
     if request.materials is None and part.last_eval_tree_version is not None:
         # Carry the last-evaluate record FORWARD (feature-tree.md §4.4a) for a

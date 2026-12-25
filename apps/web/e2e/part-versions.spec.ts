@@ -79,6 +79,13 @@ test.describe("part versions", () => {
     await expect(volume).toContainText("14,000", { timeout: 30_000 });
     await expect(page.getByTestId("extrude-editor")).toBeHidden();
 
+    // A material v1 does not have.
+    const material = page.getByTestId("material-default-select");
+    await material.selectOption("steel_1018");
+    await expect(page.getByTestId("prop-mass")).toBeVisible({
+      timeout: 30_000,
+    });
+
     // Save "v2" at 35 mm with Ctrl+S, Fusion's chord.
     await page.keyboard.press("Control+s");
     await nameVersion(page, "v2");
@@ -112,6 +119,8 @@ test.describe("part versions", () => {
       .toBe(20);
     await expect(volume).toContainText("8,000", { timeout: 30_000 });
     await expect(page.getByTestId("feature-row")).toHaveCount(2);
+    await expect(material).toHaveValue("");
+    await expect(page.getByTestId("prop-mass")).toHaveCount(0);
 
     // Ctrl+Z undoes the restore: v2's depth and body are back.
     await page.keyboard.press("Control+z");
@@ -121,6 +130,8 @@ test.describe("part versions", () => {
       })
       .toBe(35);
     await expect(volume).toContainText("14,000", { timeout: 30_000 });
+    await expect(material).toHaveValue("steel_1018");
+    await expect(page.getByTestId("prop-mass")).toBeVisible();
 
     // The editor agrees with the stored tree.
     await page.getByTestId("feature-select-1").dblclick();
