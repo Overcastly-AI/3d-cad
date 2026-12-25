@@ -635,7 +635,6 @@ function SheetView({
       grabbed !== null &&
       onGrabDimensionId?.(grabbed, pressPoint(event)) === true
     ) {
-      event.stopPropagation();
       return;
     }
     const svg = event.currentTarget.ownerSVGElement;
@@ -643,8 +642,8 @@ function SheetView({
     dragStart.current = clientPointToSvg(svg, event.clientX, event.clientY);
     pending.current = true;
     setPlace({ dx: 0, dy: 0 });
+    // The press goes on up to the page: held still, it opens the menu.
     event.currentTarget.setPointerCapture(event.pointerId);
-    event.stopPropagation();
   };
   const onFramePointerMove = (event: ReactPointerEvent<SVGElement>) => {
     if (dragStart.current === null) {

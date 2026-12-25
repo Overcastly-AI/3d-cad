@@ -208,6 +208,8 @@ test("a section: Delete takes the one named with its cutting line", async ({
   await page.waitForLoadState("networkidle");
   const both = await labels(page);
   const second = page.getByTestId("drawing-view-row").last();
+  await second.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
   await second.click({ button: "right", position: { x: 6, y: 6 } });
   const heading = (await view(page).heading.textContent()) ?? "";
   const named = both.find((label) =>
@@ -242,10 +244,13 @@ test("a note: Delete takes the one named, on the sheet and in the list", async (
     timeout: 30_000,
   });
 
-  await page
+  // Scrolled to first: a list that scrolls closes the menu over it.
+  const second = page
     .getByTestId("note-row")
-    .filter({ hasText: "ANODIZE CLEAR" })
-    .click({ button: "right" });
+    .filter({ hasText: "ANODIZE CLEAR" });
+  await second.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await second.click({ button: "right" });
   await expect(heading).toContainText("ANODIZE CLEAR");
 });
 
