@@ -198,12 +198,13 @@ main `01e49e2` on 2026-10-09 and updated from shipped commits on
 
 ## Not building (for now)
 
-- CAM, simulation/FEA and rendering, until the modelling core is a daily
-  driver. The scripting API is the answer for these.
+- CAM and simulation/FEA, until the modelling core is a daily driver. The
+  scripting API is the answer for these.
 - A native desktop app. Loft is browser-first.
 - Cloud SaaS billing. Self-hosting comes first.
 
 ## Delegated decisions
+- 2026-12-25 (founder): realistic materials in the viewport, a visual material picker, then a Render button for photo-quality pictures, in that order (MATERIALS-REAL, RENDER-BUTTON). Rendering leaves "Not building". Blender itself stays out: it is GPL and a desktop program.
 - 2026-11-10 (product-manager, eleventh pass): the permit set first, because a two-storey, dried-in B7 still cannot go to a permit desk: framing plans per level and for the roof, tagged as Chief's framing labels and Revit's beam-system tags (FRAMING-PLANS), then the foundation plan and a typical section (FOUNDATION-PLAN), then span checks; a garage (B11), the electrical plan and catalogue windows follow. Porches go to Next after ROOF-SHED, dormers and plumbing to Later, the house-plus-deck assembly stays under HOUSE, and a yard-order CSV is a Note (the cut list already downloads as CSV; yards share no import format).
 - 2026-11-10 (product-manager): span checks warn, never refuse, against the 2021 IRC tables a reviewer uses (R502.3.1(2), R802.4.1(1), R802.5.1(1), R602.7(1) interpolated by building width), SPF #2 by default; a size a table lacks is checked as the nearest smaller listed, or noted unchecked (SPAN-CHECK). Open for the founder, as it changes `buildings.md`'s "not a structural design".
 - 2026-11-10 (product-manager): an overhead door's rough opening is the door's size from the slab, with an LVL header on two jacks a side, as Chief's Garage Door type and the makers' rough openings (GARAGE); electrical places receptacles by E3901.2.1's 6 ft rule, a doorway breaking the wall space, as Chief's Auto Place Outlets (ELECTRICAL-PLAN); a catalogue window frames the maker's minimum rough opening, Andersen 400 Tilt-Wash first (WINDOW-CATALOG).
