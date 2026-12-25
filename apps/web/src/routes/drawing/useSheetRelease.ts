@@ -13,22 +13,10 @@ import {
   updateDimension,
   updateSheet,
 } from "../../api/drawings";
-import {
-  cellEdit,
-  emptyTitleBlock,
-  type Revision,
-  type SheetEdit,
-} from "../../drawing/release";
+import { emptyTitleBlock, type SheetEdit } from "../../drawing/release";
 import { SHORT_BLOCK_CELL, TOLERANCE_CELL } from "../../components/SheetBlocks";
+import { useCellEditing } from "./useCellEditing";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
-
-/** Text typed into a cell that the sheet on screen does not print yet. */
-interface KeptText {
-  sheetId: string;
-  text: string;
-  /** The version that prints it; Infinity while it is being saved. */
-  version: number;
-}
 
 export function useSheetRelease(
   {
@@ -71,28 +59,14 @@ export function useSheetRelease(
     [sheet, editSheet],
   );
 
-  // --- editing a cell in place ---------------------------------------------------
-  // A revision cell is named by its row, so an open one remembers the rows it was
-  // opened on: the table may have changed by the time its text is kept.
-  const [editing, setEditing] = useState<{
-    key: string;
-    rows: readonly Revision[];
-  } | null>(null);
-  const setEditingCell = useCallback(
-    (key: string | null) =>
-      setEditing(
-        key === null ? null : { key, rows: shownSheet?.revisions ?? [] },
-      ),
-    [shownSheet],
-  );
-  const [kept, setKept] = useState<Readonly<Record<string, KeptText>>>({});
-  /** What a cell holds now, when the sheet on screen still prints older text. */
-  const keptText = (key: string): string | undefined => {
-    const own = kept[key];
-    return own?.sheetId === sheet?.id && own && own.version > shownVersion
-      ? own.text
-      : undefined;
-  };
+  const cells = useCellEditing({
+    drawingId,
+    sheet,
+    shownSheet,
+    shownVersion,
+    save,
+  });
+  const { setEditingCell } = cells;
   const handleEditCell = useCallback(
     (key: string) => {
       if (key === TOLERANCE_CELL) {
@@ -112,24 +86,6 @@ export function useSheetRelease(
       setEditingCell("title");
     },
     [sheet, editSheet, setEditingCell],
-  );
-  const handleCommitCell = useCallback(
-    (key: string, text: string) => {
-      if (sheet === null) return;
-      const own: KeptText = { sheetId: sheet.id, text, version: Infinity };
-      setKept((all) => ({ ...all, [key]: own }));
-      void editSheet(sheet.id, (now) =>
-        cellEdit(now, key, text, editing?.rows),
-      ).then((version) =>
-        setKept((all) =>
-          // Typed over again meanwhile: the later text speaks for itself.
-          all[key] === own
-            ? { ...all, [key]: { ...own, version: version ?? 0 } }
-            : all,
-        ),
-      );
-    },
-    [sheet, editSheet, editing],
   );
 
   // --- a dimension's properties ---------------------------------------------------
@@ -152,11 +108,8 @@ export function useSheetRelease(
   return {
     releaseBusy: saving > 0,
     handleSheetEdit,
-    editingCell: editing?.key ?? null,
-    setEditingCell,
-    keptText,
+    ...cells,
     handleEditCell,
-    handleCommitCell,
     editingDimension,
     setEditingDimension,
     handleSaveDimension,

@@ -22,12 +22,16 @@ export function useDrawingExport(
     hasLayout,
     activeSheetId,
     composed,
-    sheetBehind,
+    shownVersion,
   }: Pick<
     DrawingData,
-    "tree" | "hasLayout" | "activeSheetId" | "composed" | "sheetBehind"
+    "tree" | "hasLayout" | "activeSheetId" | "composed" | "shownVersion"
   >,
-  { drawingId, setActionError }: Omit<DrawingActionContext, "queryClient">,
+  {
+    drawingId,
+    setActionError,
+    inTurn,
+  }: Omit<DrawingActionContext, "queryClient" | "write">,
 ) {
   // ---------------------------------------------------------------------
   // Export SVG (#5): serialize the already-rendered sheet <svg> to a
@@ -37,8 +41,7 @@ export function useDrawingExport(
   const sheetSvgRef = useRef<SVGSVGElement>(null);
   const writeSvg = useCallback(() => {
     const svg = sheetSvgRef.current;
-    // A sheet that is being drawn again is not the drawing any more.
-    if (svg === null || sheetBehind) return;
+    if (svg === null) return;
     setActionError(null);
     try {
       exportSheetSvg(
@@ -53,7 +56,7 @@ export function useDrawingExport(
           : "The drawing could not be exported.",
       );
     }
-  }, [tree, composed, sheetBehind]);
+  }, [tree, composed]);
 
   // ---------------------------------------------------------------------
   // Server-composed export (DE-2 PDF, DE-3 DXF): the shop deliverables. Unlike
@@ -77,6 +80,8 @@ export function useDrawingExport(
       setActionError(null);
       void (async () => {
         try {
+          // Never an issue without the edit that was just made.
+          await inTurn(() => undefined);
           const { blob, filename } = await exportDrawing(
             drawingId,
             format,
@@ -106,7 +111,7 @@ export function useDrawingExport(
         }
       })();
     },
-    [hasLayout, exporting, drawingId, activeSheetId],
+    [hasLayout, exporting, drawingId, activeSheetId, inTurn],
   );
 
   // Nothing goes missing from a print unannounced (DRAW-ERROR-PRINTS): a sheet
@@ -114,13 +119,17 @@ export function useDrawingExport(
   // been told what it would leave off. The server holds the same line.
   const requestExport = useCallback(
     (format: DrawingExportFormat) => {
-      const reason = printGapReason(sheetBehind ? undefined : composed);
-      if (reason !== null) {
-        setPending({ format, sheetId: activeSheetId, reason });
-      } else if (format === "svg") writeSvg();
-      else runServerExport(format);
+      void inTurn((now) => now.version === shownVersion).then((current) => {
+        // The sheet on screen is being replaced: the server draws the newest, and
+        // says itself what it would leave off.
+        const reason = current ? printGapReason(composed) : null;
+        if (reason !== null) {
+          setPending({ format, sheetId: activeSheetId, reason });
+        } else if (format === "svg" && current) writeSvg();
+        else runServerExport(format);
+      });
     },
-    [composed, sheetBehind, activeSheetId, writeSvg, runServerExport],
+    [composed, shownVersion, activeSheetId, inTurn, writeSvg, runServerExport],
   );
   const confirmExport = useCallback(() => {
     if (pending === null) return;
@@ -149,6 +158,7 @@ export function useDrawingExport(
     setActionError(null);
     void (async () => {
       try {
+        await inTurn(() => undefined);
         const { blob, filename } = await exportDrawingMaterialsCsv(
           drawingId,
           activeSheetId,
@@ -164,7 +174,7 @@ export function useDrawingExport(
         setExporting(false);
       }
     })();
-  }, [hasLayout, exporting, drawingId, activeSheetId]);
+  }, [hasLayout, exporting, drawingId, activeSheetId, inTurn]);
 
   return {
     sheetSvgRef,

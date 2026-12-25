@@ -74,28 +74,11 @@ export function cellTarget(key: string): CellTarget | null {
   return { kind: "title", key: key as TitleBlockKey, label, max: 120 };
 }
 
-/** Where the row that was `index` of `seen` is in `rows` now, or -1 when it is
- * gone. Rows have no id: once one was added or removed, the letter finds it. */
-function revisionIndex(
-  rows: readonly Revision[],
-  seen: readonly Revision[],
-  index: number,
-): number {
-  if (rows.length === seen.length) return index;
-  const letter = seen[index]?.revision;
-  const found = rows.flatMap((row, i) => (row.revision === letter ? [i] : []));
-  return found.length === 1 ? found[0]! : -1;
-}
-
-/**
- * The edit that puts `text` in a cell; null when it changes nothing. `seen` is the
- * revision table the cell was opened on, which `sheet` may have moved on from.
- */
+/** The edit that puts `text` in a cell; null when it changes nothing. */
 export function cellEdit(
   sheet: SheetResponse,
   key: string,
   text: string,
-  seen: readonly Revision[] = sheet.revisions ?? [],
 ): SheetEdit | null {
   const target = cellTarget(key);
   if (target === null) return null;
@@ -111,16 +94,11 @@ export function cellEdit(
     };
   }
   const rows = sheet.revisions ?? [];
-  const at = revisionIndex(rows, seen, target.row);
-  const row = rows[at];
-  if (row === undefined) {
-    if (rows.length === seen.length) return null;
-    throw new Error("That revision is no longer in the table.");
-  }
-  if ((row[target.key] ?? "") === value) return null;
+  const row = rows[target.row];
+  if (row === undefined || (row[target.key] ?? "") === value) return null;
   return {
     revisions: rows.map((r, i) =>
-      i === at ? { ...r, [target.key]: value } : r,
+      i === target.row ? { ...r, [target.key]: value } : r,
     ),
   };
 }

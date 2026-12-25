@@ -4,6 +4,7 @@
  * the drafted part. Split out of `DrawingPage.tsx` (SPLIT-DRAWINGPAGE);
  * behaviour unchanged.
  */
+import { isCancelledError } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 
 import { createSheet } from "../../api/drawings";
@@ -31,7 +32,7 @@ export function useSheetManagement(
     | "setOrientationOverride"
     | "effectivePartId"
   >,
-  { drawingId, queryClient, write }: DrawingActionContext,
+  { drawingId, queryClient, write, setActionError }: DrawingActionContext,
   onHeading: (
     change: { projection: SheetProjection } | { orientation: SheetOrientation },
   ) => void,
@@ -136,13 +137,24 @@ export function useSheetManagement(
   }, [sheet, handleFlipOrientation, paperOrientation]);
 
   const handleReproject = useCallback(() => {
-    void queryClient.invalidateQueries({
-      queryKey: ["drawing-part-tree", effectivePartId],
+    setActionError(null);
+    // The part, its picks and the placed sheet. The last sheet stays up if one of
+    // them fails, so say that it is not the part as it is now.
+    void Promise.all(
+      [
+        ["drawing-part-tree", effectivePartId],
+        ["drawing-eval"],
+        ["drawing-sheet"],
+      ].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }, { throwOnError: true }),
+      ),
+    ).catch((error: unknown) => {
+      if (isCancelledError(error)) return;
+      setActionError(
+        "The sheet could not be drawn again. It may be out of date.",
+      );
     });
-    void queryClient.invalidateQueries({ queryKey: ["drawing-eval"] });
-    // Re-compose the placed sheet too (the VISUAL source) so a reproject repaints.
-    void queryClient.invalidateQueries({ queryKey: ["drawing-sheet"] });
-  }, [queryClient, effectivePartId]);
+  }, [queryClient, effectivePartId, setActionError]);
 
   return {
     addingSheet,

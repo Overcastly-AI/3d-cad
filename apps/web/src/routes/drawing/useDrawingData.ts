@@ -57,7 +57,7 @@ import {
   type SheetOrientation,
   sourceExtentsQueryOptions,
 } from "./sheetHeader";
-import type { DrawingWrite } from "./useDrawingWrites";
+import type { DrawingWrite, InTurn } from "./useDrawingWrites";
 import { useShownSheet } from "./useShownSheet";
 
 /** One stable empty list, so a clean assembly does not re-render the strip. */
@@ -682,4 +682,6 @@ export interface DrawingActionContext {
   setActionError: (message: string | null) => void;
   /** Queue an edit of the drawing (see {@link useDrawingWrites}). */
   write: DrawingWrite;
+  /** Wait for the edits made so far. */
+  inTurn: InTurn;
 }

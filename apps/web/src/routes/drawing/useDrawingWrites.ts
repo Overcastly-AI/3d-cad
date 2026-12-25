@@ -28,20 +28,27 @@ export type DrawingWrite = (
   failure: string,
 ) => Promise<number | null>;
 
+/** Do something once every edit made so far has been saved or refused. */
+export type InTurn = <T>(
+  task: (now: DrawingNow) => Promise<T> | T,
+) => Promise<T>;
+
 export function useDrawingWrites(
   drawingId: string,
   queryClient: QueryClient,
   setActionError: (message: string | null) => void,
-): DrawingWrite {
+): { write: DrawingWrite; inTurn: InTurn } {
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   // The answer to our last write, for as long as the read of it is on its way.
   const last = useRef<(Saved & { drawingId: string }) | null>(null);
 
-  return useCallback(
-    (send, failure) => {
-      const read = () =>
-        queryClient.getQueryData<DrawingTreeResponse>(["drawing", drawingId]);
-      const now = (): DrawingNow => {
+  const read = useCallback(
+    () => queryClient.getQueryData<DrawingTreeResponse>(["drawing", drawingId]),
+    [drawingId, queryClient],
+  );
+  const inTurn = useCallback<InTurn>(
+    (task) => {
+      const turn = queue.current.then(() => {
         const tree = read();
         const saved =
           last.current?.drawingId === drawingId ? last.current : null;
@@ -49,18 +56,26 @@ export function useDrawingWrites(
           saved !== null && saved.doc_version > (tree?.doc_version ?? 0)
             ? saved
             : null;
-        return {
+        return task({
           version: ahead?.doc_version ?? tree?.doc_version ?? 0,
           sheet: (id) =>
             ahead?.sheet?.id === id
               ? ahead.sheet
               : (tree?.sheets.find((s) => s.sheet.id === id)?.sheet ?? null),
-        };
-      };
-      const run = async (): Promise<number | null> => {
+        });
+      });
+      // A task that fails is its caller's to report; the next one still runs.
+      queue.current = turn.catch(() => undefined);
+      return turn;
+    },
+    [drawingId, read],
+  );
+  const write = useCallback<DrawingWrite>(
+    (send, failure) =>
+      inTurn(async (now) => {
         setActionError(null);
         try {
-          const saved = await send(now());
+          const saved = await send(now);
           if (saved === null) return null;
           if (saved) last.current = { ...saved, drawingId };
           await queryClient.invalidateQueries({
@@ -71,11 +86,8 @@ export function useDrawingWrites(
           setActionError(error instanceof Error ? error.message : failure);
           return null;
         }
-      };
-      const turn = queue.current.then(run);
-      queue.current = turn;
-      return turn;
-    },
-    [drawingId, queryClient, setActionError],
+      }),
+    [drawingId, queryClient, setActionError, inTurn, read],
   );
+  return { write, inTurn };
 }

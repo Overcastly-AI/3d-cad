@@ -26,6 +26,7 @@ import { SheetCellSelect } from "../components/SheetCellSelect";
 import { SheetIssueStrip } from "../components/SheetIssueStrip";
 import { TopBar } from "../components/TopBar";
 import { TopToolbar } from "../components/TopToolbar";
+import { UnsavedTextAlert } from "../components/UnsavedText";
 import {
   IDLE,
   PLACE_NUDGE_MM,
@@ -82,8 +83,12 @@ export function DrawingPage() {
   // when this was one function, so every effect still runs in that order.
   // The single error banner every write reports into stays here.
   const [actionError, setActionError] = useState<string | null>(null);
-  const write = useDrawingWrites(drawingId, queryClient, setActionError);
-  const ctx = { drawingId, queryClient, setActionError, write };
+  const { write, inTurn } = useDrawingWrites(
+    drawingId,
+    queryClient,
+    setActionError,
+  );
+  const ctx = { drawingId, queryClient, setActionError, write, inTurn };
   const data = useDrawingData(drawingId);
   const {
     drawingQuery,
@@ -185,8 +190,12 @@ export function DrawingPage() {
     releaseBusy,
     handleSheetEdit,
     editingCell,
+    editingId,
+    editingGone,
     setEditingCell,
     keptText,
+    unsaved,
+    dismissUnsaved,
     handleEditCell,
     handleCommitCell,
     editingDimension,
@@ -701,7 +710,8 @@ export function DrawingPage() {
                 </SheetCellSelect>
               ) : editingCell !== null ? (
                 <SheetCellEditor
-                  key={editingCell}
+                  key={editingId}
+                  gone={editingGone}
                   svgRef={sheetSvgRef}
                   composed={composed}
                   cellKey={editingCell}
@@ -766,6 +776,7 @@ export function DrawingPage() {
           </div>
         ) : null}
 
+        <UnsavedTextAlert items={unsaved} onDismiss={dismissUnsaved} />
         <HistoryErrorAlert
           error={historyError}
           onDismiss={dismissHistoryError}

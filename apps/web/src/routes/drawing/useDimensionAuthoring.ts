@@ -171,7 +171,10 @@ export function useDimensionAuthoring(
   // moved one its old ink hidden, until the sheet that prints it is swapped in.
   const [placed, setPlaced] = useState<readonly PlacedDimension[]>([]);
   const waiting = placed.filter(
-    (dim) => dim.sheetId === activeSheetId && dim.version > shownVersion,
+    (dim) =>
+      dim.sheetId === activeSheetId &&
+      dim.version > shownVersion &&
+      (dim.replaces === null || dim.replaces !== placementReplaces(authoring)),
   );
 
   /** Save the dimension the gesture in `from` made, and put the gesture down. */
@@ -189,7 +192,10 @@ export function useDimensionAuthoring(
         if (ghost !== null) {
           const replaces = placementReplaces(from);
           setPlaced((dims) => [
-            ...dims.slice(-4),
+            // Moved again before the sheet caught up: only the last place counts.
+            ...dims
+              .slice(-4)
+              .filter((d) => d.replaces === null || d.replaces !== replaces),
             { ghost, replaces, version, sheetId: activeSheetId },
           ]);
         }

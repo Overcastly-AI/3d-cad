@@ -13,26 +13,6 @@ const sheet = (extra: Partial<SheetResponse> = {}): SheetResponse =>
   ({ id: "s", title_block: null, ...extra }) as SheetResponse;
 
 describe("editing a cell in place", () => {
-  it("finds a revision that moved since its cell was opened", () => {
-    const row = (revision: string) => ({
-      revision,
-      description: "",
-      date: "2026-12-24",
-      by: "",
-    });
-    const seen = [row("A"), row("B")];
-    const now = { revisions: [row("B")] } as unknown as Parameters<
-      typeof cellEdit
-    >[0];
-    expect(cellEdit(now, "revision:1:date", "2026-12-21", seen)).toEqual({
-      revisions: [{ ...row("B"), date: "2026-12-21" }],
-    });
-    // Never the row that took its place, and never silently.
-    expect(() => cellEdit(now, "revision:0:date", "2026-12-21", seen)).toThrow(
-      /no longer in the table/,
-    );
-  });
-
   it("names what each cell edits, and nothing for a derived one", () => {
     expect(cellTarget("part_number")).toMatchObject({ kind: "title" });
     expect(cellTarget("revision")).toMatchObject({ kind: "title" });

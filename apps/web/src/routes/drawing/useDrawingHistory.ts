@@ -20,8 +20,8 @@ import { type HistoryStep, undoRedoStep } from "../../lib/undoRedoShortcut";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
 export function useDrawingHistory(
-  { tree, docVersion }: Pick<DrawingData, "tree" | "docVersion">,
-  { drawingId, queryClient }: DrawingActionContext,
+  { tree }: Pick<DrawingData, "tree">,
+  { drawingId, queryClient, inTurn }: DrawingActionContext,
   {
     writing,
     lockReason,
@@ -50,10 +50,12 @@ export function useDrawingHistory(
       setHold(step);
       setHistoryError(null);
       const key = ["drawing", drawingId];
-      void (async () => {
+      // In the queue with every other edit: one made while the step is on its way
+      // is sent against the version the step makes.
+      void inTurn(async (now) => {
         try {
           const outcome = await executeHistoryStep(step, {
-            version: () => docVersion,
+            version: () => now.version,
             run: (s, expected) => stepDrawingHistory(drawingId, s, expected),
             versionOf: (doc) => doc.doc_version,
             adoptNoOp: (doc) => queryClient.setQueryData(key, doc),
@@ -76,9 +78,9 @@ export function useDrawingHistory(
           inFlight.current = false;
           setHold(null);
         }
-      })();
+      });
     },
-    [writing, tree, docVersion, drawingId, queryClient, onRestored],
+    [writing, tree, drawingId, queryClient, inTurn, onRestored],
   );
 
   const undo = useCallback(() => {

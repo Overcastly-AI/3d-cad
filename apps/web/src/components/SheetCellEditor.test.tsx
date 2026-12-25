@@ -10,15 +10,16 @@ const sheet = (value: string) =>
 function setup(kept?: string) {
   const onCommit = vi.fn();
   const svgRef = { current: null as SVGSVGElement | null };
-  const at = (value: string) => (
+  const at = (value: string | null, gone = false) => (
     <div>
       <svg ref={svgRef}>
-        <rect data-cell="title" />
+        {value === null ? null : <rect data-cell="title" />}
       </svg>
       <SheetCellEditor
         svgRef={svgRef}
-        composed={sheet(value)}
+        composed={value === null ? ({ blocks: [] } as never) : sheet(value)}
         cellKey="title"
+        gone={gone}
         kept={kept}
         onCommit={onCommit}
         onMove={vi.fn()}
@@ -26,9 +27,14 @@ function setup(kept?: string) {
       />
     </div>
   );
-  const { rerender } = render(at("one"));
+  const { rerender, unmount } = render(at("one"));
   const field = screen.getByTestId<HTMLTextAreaElement>("sheet-cell-editor");
-  return { field, onCommit, swap: (value: string) => rerender(at(value)) };
+  return {
+    field,
+    onCommit,
+    unmount,
+    swap: (value: string | null, gone?: boolean) => rerender(at(value, gone)),
+  };
 }
 
 describe("SheetCellEditor", () => {
@@ -40,7 +46,7 @@ describe("SheetCellEditor", () => {
     expect(field).toHaveFocus();
     expect(field).toHaveValue("typed");
     fireEvent.keyDown(field, { key: "Enter" });
-    expect(onCommit).toHaveBeenCalledWith("title", "typed");
+    expect(onCommit).toHaveBeenCalledWith("typed");
   });
 
   it("opens on newer text than the sheet prints, and saves only a change", () => {
@@ -49,5 +55,25 @@ describe("SheetCellEditor", () => {
     swap("newer");
     fireEvent.blur(field);
     expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("outlasts its cell (row gone: %s)", (gone) => {
+    const { field, onCommit, swap } = setup();
+    fireEvent.change(field, { target: { value: "typed" } });
+    swap(null, gone);
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("typed");
+    expect(screen.queryAllByText(/no longer in the table/)).toHaveLength(
+      gone ? 1 : 0,
+    );
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onCommit).toHaveBeenCalledWith("typed");
+  });
+
+  it("saves what was typed when the sheet is taken off the screen", () => {
+    const { field, onCommit, unmount } = setup();
+    fireEvent.change(field, { target: { value: "typed" } });
+    unmount();
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith("typed");
   });
 });

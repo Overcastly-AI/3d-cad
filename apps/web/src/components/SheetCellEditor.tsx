@@ -41,6 +41,7 @@ export function SheetCellEditor({
   svgRef,
   composed,
   cellKey,
+  gone = false,
   kept,
   onCommit,
   onMove,
@@ -49,15 +50,21 @@ export function SheetCellEditor({
   svgRef: RefObject<SVGSVGElement | null>;
   composed: ComposedSheet;
   cellKey: string;
+  /** Its row has left the table: the field stays where it was, and says so. */
+  gone?: boolean;
   /** Newer text than the sheet prints: it was typed here a moment ago. */
   kept?: string;
-  onCommit: (key: string, text: string) => void;
+  onCommit: (text: string) => void;
   /** Go on to another cell (Tab). */
   onMove: (key: string) => void;
   onClose: () => void;
 }) {
   const cells = (composed.blocks ?? []).flatMap((block) => block.cells);
-  const cell = cells.find((c) => c.key === cellKey);
+  // A cell the new sheet does not print keeps its field where it last was.
+  const seen = useRef<(typeof cells)[number] | null>(null);
+  if (!gone)
+    seen.current = cells.find((c) => c.key === cellKey) ?? seen.current;
+  const cell = seen.current;
   const target = cellTarget(cellKey);
   const [box, setBox] = useState<CellBox | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -69,11 +76,13 @@ export function SheetCellEditor({
   const offered = useRef<string | null>(null);
 
   useLayoutEffect(() => {
-    const place = () => setBox(cellBox(svgRef.current, cellKey));
+    if (gone) return;
+    const place = () =>
+      setBox((last) => cellBox(svgRef.current, cellKey) ?? last);
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [svgRef, cellKey, composed]);
+  }, [svgRef, cellKey, composed, gone]);
 
   const placed = box !== null;
   useLayoutEffect(() => {
@@ -82,7 +91,20 @@ export function SheetCellEditor({
     field.current?.select();
   }, [placed]);
 
-  if (cell === undefined || target === null || box === null) return null;
+  // Taken off the screen with text in it (the sheet could not be drawn): save it.
+  const typed = useRef<string | null>(null);
+  const commit = useRef(onCommit);
+  commit.current = onCommit;
+  useLayoutEffect(
+    () => () => {
+      const text = typed.current;
+      if (settled.current || text === null || text === offered.current) return;
+      commit.current(text);
+    },
+    [],
+  );
+
+  if (cell === null || target === null || box === null) return null;
 
   // A value read off the part is offered as what blank would print.
   offered.current ??= kept ?? (cell.derived ? "" : cell.value);
@@ -92,44 +114,64 @@ export function SheetCellEditor({
     if (settled.current) return;
     settled.current = true;
     const text = field.current?.value ?? "";
-    if (keep && text !== initial) onCommit(cellKey, text);
+    if (keep && text !== initial) onCommit(text);
   };
 
   return (
-    <textarea
-      ref={field}
-      data-testid="sheet-cell-editor"
-      aria-label={target.label}
-      defaultValue={initial}
-      placeholder={cell.derived ? cell.value : undefined}
-      maxLength={target.max}
-      rows={1}
-      spellCheck={false}
-      style={box}
-      className="absolute z-10 resize-none rounded-sm border border-brass bg-carbide px-2 py-1 font-data text-sm leading-tight text-mist shadow-float outline-none placeholder:text-gauge"
-      onBlur={() => {
-        settle(true);
-        onClose();
-      }}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === "Escape") {
-          settle(false);
-          onClose();
-        } else if (event.key === "Enter") {
-          event.preventDefault();
+    <>
+      <textarea
+        ref={field}
+        onChange={(event) => {
+          typed.current = event.target.value;
+        }}
+        aria-describedby={gone ? "sheet-cell-gone" : undefined}
+        data-testid="sheet-cell-editor"
+        aria-label={target.label}
+        defaultValue={initial}
+        placeholder={cell.derived ? cell.value : undefined}
+        maxLength={target.max}
+        rows={1}
+        spellCheck={false}
+        style={box}
+        className="absolute z-10 resize-none rounded-sm border border-brass bg-carbide px-2 py-1 font-data text-sm leading-tight text-mist shadow-float outline-none placeholder:text-gauge"
+        onBlur={() => {
           settle(true);
           onClose();
-        } else if (event.key === "Tab") {
-          event.preventDefault();
-          settle(true);
-          const editable = cells.filter((c) => cellTarget(c.key) !== null);
-          const at = editable.findIndex((c) => c.key === cellKey);
-          const next = editable[at + (event.shiftKey ? -1 : 1)];
-          if (next === undefined) onClose();
-          else onMove(next.key);
-        }
-      }}
-    />
+        }}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Escape") {
+            settle(false);
+            onClose();
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            settle(true);
+            onClose();
+          } else if (event.key === "Tab") {
+            event.preventDefault();
+            settle(true);
+            const editable = cells.filter((c) => cellTarget(c.key) !== null);
+            const at = editable.findIndex((c) => c.key === cellKey);
+            const next = gone
+              ? undefined
+              : editable[at + (event.shiftKey ? -1 : 1)];
+            if (next === undefined) onClose();
+            else onMove(next.key);
+          }
+        }}
+      />
+      {gone ? (
+        <p
+          id="sheet-cell-gone"
+          role="alert"
+          data-testid="sheet-cell-gone"
+          style={{ left: box.left, top: box.top + box.height }}
+          className="absolute z-10 max-w-xs border border-flag bg-anvil px-2 py-1 font-body text-xs text-flag shadow-float"
+        >
+          This revision is no longer in the table, so the text cannot be saved
+          here.
+        </p>
+      ) : null}
+    </>
   );
 }
