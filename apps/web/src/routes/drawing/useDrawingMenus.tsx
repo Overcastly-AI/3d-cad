@@ -419,7 +419,7 @@ export function useDrawingMenus(input: DrawingMenusInput) {
       // The list of dimension types is dropped, as by any press outside it.
       if (choosing) dims.setAuthoring(IDLE);
       const paper = clientPointToSvg(svg, request.x, request.y);
-      asked = targetAt(svg, at, paper, composed, editingDimension);
+      asked = targetAt(svg, at, paper, composed);
       paperAt.current = onPaper(paper, composed);
     }
     setMenu({ ...at, touch, asked, revisions });
