@@ -235,26 +235,37 @@ export function usePickOverlays({
     facePickRefusal === null;
   const proposalArmed =
     proposalContext && onScreen && hoveredFaceOrdinal !== null;
+  /** The face an open right-click menu is about. */
+  const [menuFace, noteMenuFace] = useState<number | null>(null);
   // LAZY on purpose: nothing is requested until the pointer first addresses a
   // face. Same request/key as every other overlay (`staleTime: Infinity`), so
   // this is one shared cache entry — the first idle hover warms the very entry
   // the Sketch, measure, hole and datum flows all go on to reuse.
-  const proposalFaces = useDrawnOverlay(drawnBody, proposalArmed);
+  const proposalFaces = useDrawnOverlay(
+    drawnBody,
+    proposalArmed || (proposalContext && onScreen && menuFace !== null),
+  );
   /**
    * The hovered face, resolved to one a sketch can actually sit on. A
    * non-planar face carries no signature and is NOT proposable — the same rule
    * `FacePickOverlay` applies, so the two surfaces offer exactly the same set
    * and hovering a fillet proposes nothing rather than proposing a dead end.
    */
-  const proposedFace = useMemo(() => {
-    if (!proposalArmed) return null;
-    const faces = proposalFaces.overlay?.faces;
-    if (faces === undefined) return null;
-    const hit = faces.find(
-      (candidate) => candidate.index === hoveredFaceOrdinal,
-    );
-    return hit !== undefined && isPickableFace(hit) ? hit : null;
-  }, [proposalArmed, proposalFaces.overlay, hoveredFaceOrdinal]);
+  const proposalList = proposalFaces.overlay?.faces;
+  const sketchableFace = useCallback(
+    (ordinal: number) => {
+      const hit = proposalList?.find((face) => face.index === ordinal);
+      return hit !== undefined && isPickableFace(hit) ? hit : null;
+    },
+    [proposalList],
+  );
+  const proposedFace = useMemo(
+    () =>
+      proposalArmed && hoveredFaceOrdinal !== null
+        ? sketchableFace(hoveredFaceOrdinal)
+        : null,
+    [proposalArmed, sketchableFace, hoveredFaceOrdinal],
+  );
 
   // The fillet/chamfer edge preview (FILLET-RULES): what the open dialog's
   // selector takes, from the same body its edge picks come from.
@@ -483,6 +494,9 @@ export function usePickOverlays({
     selectedFaceIndices,
     preselectedFaceIndices,
     preselectedSketchFace,
+    onScreen,
+    sketchableFace,
+    noteMenuFace,
   };
 }
 

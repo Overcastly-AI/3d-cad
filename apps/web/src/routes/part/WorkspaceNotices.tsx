@@ -7,6 +7,7 @@ import { RailDock } from "../../components/ChromeRail";
 import { HistoryErrorAlert } from "../../components/HistoryErrorAlert";
 import { useLoftImportNotice } from "../../features/loftImport";
 import { draftAge } from "../sketchDraft";
+import type { Appearances } from "./useAppearances";
 import type { ActionFlags } from "./useActionFlags";
 import type { TimelineHistory } from "./useTimelineHistory";
 import type { PartBody } from "./usePartBody";
@@ -245,17 +246,26 @@ export function DraftRestoredNote({
 }
 
 /**
- * A failed tree action (rename/delete), honest and dismissible.
+ * A failed tree action (rename/delete), or a look that was not saved once its
+ * panel is closed; honest and dismissible.
  */
 export function TreeActionErrorNote({
   treeActions,
+  appearances,
 }: {
   treeActions: Pick<TreeActions, "treeActionError" | "setTreeActionError">;
+  appearances: Pick<Appearances, "open" | "error" | "clearError">;
 }) {
-  const { treeActionError, setTreeActionError } = treeActions;
+  const message =
+    treeActions.treeActionError ??
+    (appearances.open ? null : appearances.error);
+  const dismiss =
+    treeActions.treeActionError === null
+      ? appearances.clearError
+      : () => treeActions.setTreeActionError(null);
   return (
     <>
-      {treeActionError !== null ? (
+      {message !== null ? (
         <div
           role="alert"
           data-testid="tree-action-error"
@@ -265,11 +275,11 @@ export function TreeActionErrorNote({
             Action failed
           </span>
           <span className="mt-1 block font-body text-xs text-mist">
-            {treeActionError}
+            {message}
           </span>
           <button
             type="button"
-            onClick={() => setTreeActionError(null)}
+            onClick={dismiss}
             data-testid="tree-action-error-dismiss"
             className="mt-2 font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
           >

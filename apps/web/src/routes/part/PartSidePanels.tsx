@@ -17,9 +17,9 @@ import type { MaterialControls } from "./useMaterialControls";
 import type { PartVersions } from "./usePartVersions";
 import type { PartParameters } from "./usePartParameters";
 import type { CutListToggle } from "./useCutListToggle";
-import { AppearancePanel } from "../../components/AppearancePanel";
+import { MaterialPicker } from "../../components/MaterialPicker";
 import { SectionPanel } from "../../components/SectionPanel";
-import type { BodyInfo } from "../../features/bodies";
+import { type BodyInfo, bodyPickLabel } from "../../features/bodies";
 import type { DatumPlaneOption } from "../../sketch/plane";
 import type { SectionView } from "./useSectionView";
 import type { Appearances } from "./useAppearances";
@@ -55,7 +55,7 @@ export function InspectorRail({
   cutList: Pick<CutListToggle, "open">;
   /** The section view (benchmark 2026-12, item 11); its panel shows while on. */
   sectionView?: SectionView;
-  /** The Appearance panel's state and write. */
+  /** The material picker's state and writes. */
   appearances?: Appearances;
   bodies?: readonly BodyInfo[];
   datums?: readonly DatumPlaneOption[];
@@ -67,6 +67,16 @@ export function InspectorRail({
   const versionActions = { onShowVersions: partVersions.openPanel };
   return (
     <>
+      {appearances?.open ? (
+        <MaterialPicker
+          bodies={bodies.map((body) => ({
+            id: body.baseFeatureId,
+            label: bodyPickLabel(body),
+          }))}
+          appearances={appearances}
+          material={materialControls}
+        />
+      ) : null}
       <ChromeRail side="right">
         {sectionView?.active ? (
           <FloatingPanel side="right" title="Section" id="section" holds>
@@ -85,22 +95,6 @@ export function InspectorRail({
               onFlip={sectionView.setFlip}
               onTogglePickFace={sectionView.togglePickFace}
               onClose={sectionView.close}
-            />
-          </FloatingPanel>
-        ) : null}
-        {appearances?.open ? (
-          <FloatingPanel side="right" title="Appearance" id="appearance" holds>
-            <AppearancePanel
-              bodies={bodies.map((body) => ({
-                id: body.baseFeatureId,
-                label: body.label,
-              }))}
-              appearances={appearances.appearances}
-              busy={appearances.busy}
-              error={appearances.error}
-              onApply={appearances.apply}
-              onClose={appearances.close}
-              faces={appearances.faces}
             />
           </FloatingPanel>
         ) : null}
@@ -179,7 +173,14 @@ export function InspectorRail({
             <BodyInspector
               properties={bodyProperties}
               build={build}
-              material={materialControls}
+              material={
+                appearances === undefined
+                  ? materialControls
+                  : {
+                      ...materialControls,
+                      onOpenPicker: () => appearances.openOn("material"),
+                    }
+              }
             />
           </FloatingPanel>
         ) : showExportOnly ? (

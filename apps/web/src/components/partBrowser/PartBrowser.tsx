@@ -98,6 +98,8 @@ export interface PartBrowserProps {
   build: PartBuild;
   bodies: readonly BodyInfo[];
   lumpsByFeature?: ReadonlyMap<string, number> | undefined;
+  /** What each body is made of, by body; none for one with no material. */
+  materialNames?: ReadonlyMap<string, string> | undefined;
   selectedFeatureId: string | null;
   /** What the open command will change (a pattern's or mirror's scope). */
   scopedFeatureIds?: readonly string[] | undefined;
@@ -179,6 +181,7 @@ export function PartBrowser(props: PartBrowserProps) {
     build,
     bodies,
     lumpsByFeature,
+    materialNames,
     selectedFeatureId,
     scopedFeatureIds = NO_IDS,
     plugins,
@@ -1028,6 +1031,7 @@ export function PartBrowser(props: PartBrowserProps) {
                         key={key}
                         body={body}
                         lumps={lumpsByFeature?.get(body.baseFeatureId)}
+                        material={materialNames?.get(body.baseFeatureId)}
                         selected={selectedKey === key}
                         tabStop={tabKey === key}
                         lit={menuKey === key}
