@@ -9,8 +9,8 @@ the user thinks is the same defect class as a register showing a stale name):
   travel stop, plus the header's display unit, material assignment and body
   renames. The
   feature *ids* are new, and every id reference INSIDE the copied params is
-  rewritten to the new ids (:func:`remap_ids`), so the copy is a self-contained
-  tree and not one wired back into the original.
+  rewritten to the new ids (:mod:`documents.id_remap`), so the copy is a
+  self-contained tree and not one wired back into the original.
 - **An assembly** — the instance list and the mates. NOT the referenced parts:
   an instance is a reference, so both assemblies point at the same parts, and
   editing a part still shows up in both. That is the behaviour a user wants (you
@@ -44,12 +44,9 @@ Routes live here rather than in ``documents.parts`` / ``.assemblies`` /
 naming rule, and splitting them across three modules would have duplicated both.
 """
 
-import json
-import re
 import uuid
 from collections.abc import Sequence
 from copy import deepcopy
-from typing import Any, cast
 
 from fastapi import APIRouter, status
 from loft_wire.assemblies import (
@@ -74,7 +71,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from documents.assembly_history import ordered_mirrors, ordered_patterns
-from documents.custom_features import member_id_mapping, remap_member_name
 from documents.db import (
     Annotation,
     Assembly,
@@ -89,6 +85,12 @@ from documents.db import (
     Part,
     Sheet,
     View,
+)
+from documents.id_remap import (
+    entry_ids,
+    member_id_mapping,
+    naming_ids_of_copy,
+    remap_ids,
 )
 from documents.occurrences import OccurrenceWalk, occurrence_remap
 from documents.parts import (
@@ -107,99 +109,6 @@ _MATE_PARAMS: TypeAdapter[MateParams] = TypeAdapter(MateParams)
 parts_router = APIRouter(prefix="/api/v1/parts", tags=["parts"])
 assemblies_router = APIRouter(prefix="/api/v1/assemblies", tags=["assemblies"])
 drawings_router = APIRouter(prefix="/api/v1/drawings", tags=["drawings"])
-
-
-_TOPO_PLAIN = re.compile(
-    r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(?!#)(.+)$",
-    re.DOTALL,
-)
-_TOPO_HASHED = re.compile(r"^[0-9a-f-]{36}:#")
-
-
-def _remap_face_name(name: str, mapping: dict[str, str]) -> str | None:
-    """One face name through *mapping*; ``None`` when it cannot be carried over."""
-    if _TOPO_HASHED.match(name):
-        # A digested label is not rewritten, matching the .loft import; one from
-        # a document that is not being copied (a mate's part) needs no rewrite.
-        return None if name[:36] in mapping else name
-    match = _TOPO_PLAIN.match(name)
-    if match is None:
-        return None
-    new = mapping.get(match.group(1))
-    return name if new is None else f"{new}:{match.group(2)}"
-
-
-def remap_topo_name(name: str, mapping: dict[str, str]) -> str | None:
-    """Rewrite a history-based ``topo_name`` onto the copy's feature ids.
-
-    A face name is ``"{feature_uuid}:label"``; an edge name is the JSON array of
-    its two face names, sorted. The uuid prefix goes through *mapping* so the
-    copy's picks keep the named resolution tier. A hashed name
-    (``"{uuid}:#digest"``) of a copied feature, or an edge name holding one,
-    becomes ``None`` (the geometric tiers take over) rather than a guess.
-    """
-    if name.startswith("["):
-        try:
-            parsed: Any = json.loads(name)
-        except ValueError:
-            return None
-        if not isinstance(parsed, list) or not all(
-            isinstance(item, str) for item in cast(list[Any], parsed)
-        ):
-            return None
-        faces = [_remap_face_name(item, mapping) for item in cast(list[str], parsed)]
-        if any(face is None for face in faces):
-            return None
-        return json.dumps(sorted(cast(list[str], faces)), separators=(",", ":"))
-    return _remap_face_name(name, mapping)
-
-
-def _is_topo_key(key: Any) -> bool:
-    return isinstance(key, str) and (key == "topo_name" or key.endswith("_topo_name"))
-
-
-def remap_ids(value: Any, mapping: dict[str, str]) -> Any:
-    """Rewrite every old id STRING inside a JSON params payload to its new id.
-
-    Feature params, mate params and annotation params all reference their
-    siblings by id, serialized as plain strings (``FeatureRef.feature_id``,
-    ``SubshapeRef.feature_id``, ``MateFaceRef.instance_id``, …). A copy that
-    kept those strings would be a document wired back into the one it was copied
-    from — the "silently copies less than the user thinks" failure, in its worst
-    form: it would look right until the original was edited.
-
-    Rewriting by VALUE rather than by field path is deliberate. The alternative —
-    re-validating each params blob against its DTO and walking known ref fields —
-    would need this module to know every params union in the product, and would
-    silently stop copying correctly the day a new verb adds a reference field.
-    Matching on the id string cannot miss one: the ids are freshly minted uuid4s
-    for this operation, so a collision with an unrelated string is not a risk
-    worth trading correctness-by-default for.
-
-    Keys are remapped as well as values — some payloads key maps by id.
-
-    ``topo_name`` values (and ``*_topo_name``) are NOT whole ids but
-    ``"{uuid}:label"``; they go through :func:`remap_topo_name`.
-    """
-    if isinstance(value, str):
-        return mapping.get(value, value)
-    if isinstance(value, list):
-        items = cast(list[Any], value)
-        return [remap_ids(item, mapping) for item in items]
-    if isinstance(value, dict):
-        entries = cast(dict[Any, Any], value)
-        return {
-            (mapping.get(key, key) if isinstance(key, str) else key): (
-                (remap_topo_name(item, mapping) if isinstance(item, str) else item)
-                if _is_topo_key(key)
-                # A generated member's name may hold an id as one segment.
-                else remap_member_name(item, mapping)
-                if key == "name" and isinstance(item, str) and "/" in item
-                else remap_ids(item, mapping)
-            )
-            for key, item in entries.items()
-        }
-    return value
 
 
 async def taken_names(
@@ -273,8 +182,10 @@ async def duplicate_part(
     new_id = {feature.id: uuid.uuid4() for feature in features}
     mapping = {str(old): str(new) for old, new in new_id.items()}
     # A custom feature's members are named after it: they follow its id.
-    mapping |= member_id_mapping(
-        ((feature.id, feature.type, feature.params) for feature in features), mapping
+    stored = [(feature.id, feature.type, feature.params) for feature in features]
+    mapping |= member_id_mapping(stored, mapping)
+    copy.naming_ids = (
+        naming_ids_of_copy(source.naming_ids, mapping, entry_ids(stored)) or None
     )
     # Per-body overrides are keyed by the id of the feature that CREATED the body
     # (`bodies[].base_feature_id`), so they must follow the new ids or the copy

@@ -26,10 +26,9 @@ What an import guarantees:
   install -> file -> install keeps the ids its drawings and scripts know. If ANY
   of them already exists here (the same file imported twice, or a part that
   never left), ALL of them are re-minted through
-  :func:`~documents.duplicate.remap_ids` — a partial remap would leave a tree
-  wired to somebody else's features. A re-mint also rewrites the feature id
-  embedded in each picked subshape's ``topo_name`` (and drops the hashed ones,
-  whose digest hides the old id), so the named tier keeps working.
+  :func:`~documents.id_remap.remap_ids` — a partial remap would leave a tree
+  wired to somebody else's features — and the part remembers the old ones
+  (``naming_ids``), which the digests inside its picks' names are made of.
 * **Name.** A taken name becomes "<name> copy" (:func:`copy_name`), the
   duplicate rule, so importing the same file twice gives a copy.
 * **One transaction.** The part, its features and their edges commit together
@@ -37,9 +36,8 @@ What an import guarantees:
   documents never imports the kernel, so the gateway rebuilds it.
 """
 
-import json
-import re
 import uuid
+from collections.abc import Sequence
 from typing import Any, NoReturn, cast
 
 from fastapi import APIRouter, status
@@ -67,7 +65,7 @@ from loft_wire.versions import MAX_PART_VERSIONS_TOTAL_BYTES
 from loft_wire.workspace import copy_name
 from py_kit import ConflictError, ValidationApiError, get_logger
 from py_kit.db import SessionDep
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,11 +75,10 @@ from documents.custom_features import (
     check_stored_custom,
     check_tree_size,
     expanded_size,
-    member_id_mapping,
     refresh_expansions,
-    remap_member_name,
 )
-from documents.duplicate import remap_ids, taken_names
+from documents.duplicate import taken_names
+from documents.earlier import stored_members
 from documents.expansion import off_loop
 from documents.features import (
     part_appearances,
@@ -91,17 +88,18 @@ from documents.features import (
     reject_import_with_prior_body,
     validate_references,
 )
+from documents.id_remap import (
+    entry_ids,
+    member_id_mapping,
+    naming_ids_of_copy,
+    remap_ids,
+)
 from documents.parameters import resolved_rows, stored_parameters
 from documents.parts import Principal, get_owned_part
 
 _logger = get_logger("documents.loft_file")
 
 router = APIRouter(prefix="/api/v1/parts", tags=["parts"])
-
-_UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-
-#: Params keys that hold a history-based subshape name (loft_wire.signatures).
-_TOPO_NAME_KEYS = frozenset({"topo_name", "end_a_topo_name"})
 
 
 # --- export -----------------------------------------------------------------------
@@ -150,6 +148,7 @@ async def build_loft_tree(session: AsyncSession, part: db.Part) -> LoftTree:
                 expressions=row.expressions,
             )
         )
+    entries = _entries(features)
     return LoftTree(
         name=part.name,
         length_unit=cast(LengthUnit, part.length_unit),
@@ -160,61 +159,29 @@ async def build_loft_tree(session: AsyncSession, part: db.Part) -> LoftTree:
         body_names=part_body_names(part),
         appearances=part_appearances(part),
         face_appearances=part_face_appearances(part),
+        naming_ids={
+            uuid.UUID(entry): uuid.UUID(first)
+            for entry, first in (part.naming_ids or {}).items()
+            if entry in entries
+        },
     )
 
 
+def _entries(features: Sequence[LoftTreeFeature]) -> set[str]:
+    return entry_ids((f.id, f.type, f.params) for f in features)
+
+
+def _naming_ids(tree: LoftTree) -> dict[str, str]:
+    """The file's ``naming_ids`` for the entries its tree holds."""
+    entries = _entries(tree.features)
+    return {
+        str(entry): str(first)
+        for entry, first in tree.naming_ids.items()
+        if str(entry) in entries
+    }
+
+
 # --- import -----------------------------------------------------------------------
-
-
-def _rewrite_topo_name(name: str, mapping: dict[str, str]) -> str | None:
-    """Re-point a ``topo_name`` at the re-minted feature ids, or drop it.
-
-    A face name is ``{feature_uuid}:{label}`` and an edge name a JSON pair of
-    face names (``geometry.kernel.naming``). Every uuid in it is rewritten and a
-    pair is sorted again, as the kernel writes it. A HASHED name
-    (``{uuid}:#{digest}``) is dropped: its digest covers a label that names the
-    OLD ids, so it can never match again. Dropping it costs only the named
-    tier — the resolver falls back to the geometric ones, never to a wrong pick.
-    """
-    if ":#" in name:
-        return None
-    rewritten = _UUID_RE.sub(lambda m: mapping.get(m.group(0), m.group(0)), name)
-    if rewritten.startswith("["):
-        try:
-            pair: Any = json.loads(rewritten)
-        except ValueError:
-            return rewritten
-        if isinstance(pair, list):
-            items = cast(list[Any], pair)
-            if all(isinstance(item, str) for item in items):
-                names = sorted(cast(list[str], items))
-                return json.dumps(names, separators=(",", ":"))
-    return rewritten
-
-
-def remap_loft_params(value: Any, mapping: dict[str, str]) -> Any:
-    """:func:`remap_ids`, plus the ``topo_name`` rewrite a re-mint needs.
-
-    No mapping (the ids were kept) means no change at all — a hashed name is
-    still valid then, because the ids its digest covers are the ids it has.
-    """
-    if not mapping:
-        return value
-    if isinstance(value, dict):
-        entries = cast(dict[str, Any], value)
-        out: dict[str, Any] = {}
-        for key, item in entries.items():
-            if key in _TOPO_NAME_KEYS and isinstance(item, str):
-                out[key] = _rewrite_topo_name(item, mapping)
-            elif key == "name" and isinstance(item, str) and "/" in item:
-                # A generated member's name may hold an id as one segment.
-                out[key] = remap_member_name(item, mapping)
-            else:
-                out[mapping.get(key, key)] = remap_loft_params(item, mapping)
-        return out
-    if isinstance(value, list):
-        return [remap_loft_params(item, mapping) for item in cast(list[Any], value)]
-    return remap_ids(value, mapping)
 
 
 def _refuse(
@@ -337,7 +304,7 @@ def validated_rows(
         zip(tree.features, current, strict=True)
     ):
         create = _feature_create(
-            feature, version, cast(JsonObject, remap_loft_params(params, mapping))
+            feature, version, cast(JsonObject, remap_ids(params, mapping))
         )
         try:
             row_id = uuid.UUID(mapping.get(str(feature.id), str(feature.id)))
@@ -366,12 +333,33 @@ def validated_rows(
     return rows, edges
 
 
+class _MemberId(BaseModel):
+    """What the id remap reads of a stored member, before the full check."""
+
+    id: uuid.UUID
+    role: str
+    index: int
+    name: str | None = None
+
+
+def _check_members(feature: LoftTreeFeature) -> None:
+    """Refuse a custom feature whose stored members do not even name themselves:
+    their ids are read before its params are validated in full."""
+    if feature.type != "custom":
+        return
+    try:
+        for member in stored_members(feature.params):
+            _MemberId.model_validate(member)
+    except ValidationError:
+        _refuse(feature, "its generated members are invalid.", "loft_feature_invalid")
+
+
 def check_tree(tree: LoftTree) -> list[tuple[int, JsonObject]]:
     """The tree-level checks, then every feature's params at the current version.
 
-    Duplicate feature ids and a travel stop naming a feature the tree does not
-    hold are refused; so is a feature this build cannot read (too new, unknown
-    type).
+    Duplicate feature ids, two features named alike and a travel stop naming a
+    feature the tree does not hold are refused; so is a feature this build cannot
+    read (too new, unknown type).
     """
     file_ids = [feature.id for feature in tree.features]
     if len(set(file_ids)) != len(file_ids):
@@ -386,7 +374,17 @@ def check_tree(tree: LoftTree) -> list[tuple[int, JsonObject]]:
             "The .loft tree's rollback bar names a feature it does not hold.",
             code="loft_rollback_invalid",
         )
-    return [_current_params(feature) for feature in tree.features]
+    current = [_current_params(feature) for feature in tree.features]
+    for feature in tree.features:
+        _check_members(feature)
+    entries, first = _entries(tree.features), _naming_ids(tree)
+    if len({first.get(entry, entry) for entry in entries}) != len(entries):
+        # Two features whose faces would share names.
+        raise ValidationApiError(
+            "The .loft tree's naming_ids give two features one id.",
+            code="loft_naming_ids_invalid",
+        )
+    return current
 
 
 def remap_tree(tree: LoftTree, mapping: dict[str, str]) -> LoftTree:
@@ -404,7 +402,7 @@ def remap_tree(tree: LoftTree, mapping: dict[str, str]) -> LoftTree:
                 feature.model_copy(
                     update={
                         "id": new(feature.id),
-                        "params": remap_loft_params(feature.params, mapping),
+                        "params": remap_ids(feature.params, mapping),
                     }
                 )
                 for feature in tree.features
@@ -437,6 +435,12 @@ def remap_tree(tree: LoftTree, mapping: dict[str, str]) -> LoftTree:
                 )
                 or []
             ],
+            "naming_ids": {
+                uuid.UUID(entry): uuid.UUID(first)
+                for entry, first in naming_ids_of_copy(
+                    _naming_ids(tree), mapping, _entries(tree.features)
+                ).items()
+            },
         }
     )
 
@@ -560,6 +564,12 @@ async def import_loft(
     rows, edges = validated_rows(tree, current, part_id=part_id, mapping=mapping)
     parameters = resolved_rows(list(tree.parameters))
     versions = [_imported_version(version, mapping) for version in request.versions]
+    # The versions' too: restoring one brings its features back with these ids.
+    naming_ids = {
+        str(entry): str(first)
+        for each in (*(version.tree for version in versions), remap_tree(tree, mapping))
+        for entry, first in _naming_ids(each).items()
+    }
 
     part = db.Part(
         id=part_id,
@@ -579,6 +589,7 @@ async def import_loft(
         face_appearances=remap_face_appearances(
             [face.model_dump(mode="json") for face in tree.face_appearances], mapping
         ),
+        naming_ids=naming_ids or None,
         parameters=parameters,
         tree_version=1,
     )

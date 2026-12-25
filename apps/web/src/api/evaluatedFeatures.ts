@@ -14,17 +14,24 @@ import type { FeatureResponse } from "./partTypes";
 export type EvaluatedFeatureInput =
   components["schemas"]["EvaluatedFeatureInput"];
 
+/** In a copy of a part, what keeps its stored picks matching; else nothing. */
+function namingId(row: FeatureResponse, id: string) {
+  const first = row.naming_ids?.[id];
+  return first === undefined ? {} : { naming_id: first };
+}
+
 export function evaluatedFeatures(
   features: readonly FeatureResponse[],
 ): EvaluatedFeatureInput[] {
   return features.flatMap((row): EvaluatedFeatureInput[] => {
     const feature = row.feature;
     if (feature.type !== "custom") {
-      return [{ id: row.id, feature }];
+      return [{ id: row.id, feature, ...namingId(row, row.id) }];
     }
     return (feature.params.expansion ?? []).map((member) => ({
       id: member.id,
       feature: { ...member.feature, suppressed: feature.suppressed ?? false },
+      ...namingId(row, member.id),
     }));
   });
 }

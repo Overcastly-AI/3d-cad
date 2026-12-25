@@ -275,7 +275,7 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 
 An agent built and changed real parts in Loft: one model family, six briefs.
 
-- [ ] **DUPLICATE-NESTED-UUIDS** (backend-builder; blocking, now a note):
+- [x] **DUPLICATE-NESTED-UUIDS** (backend-builder; blocking, now a note):
       Duplicate leaves the source part's ids inside nested face names. A
       shelled box with a hole in its inside floor goes from 15,526.867 to
       15,552.000 mm³ with `subshape_unresolved` before any edit; a `.loft` copy
@@ -289,7 +289,7 @@ An agent built and changed real parts in Loft: one model family, six briefs.
       caught all three, with 1 false alarm in 3 good edits. _Accept:_ those
       three edits each return a named warning through loft-script with the
       feature and the size in mm, and the three good edits return none.
-- [ ] **SCRIPT-ASSEMBLY-CALLS** (backend-builder): loft-script refuses assembly
+- [x] **SCRIPT-ASSEMBLY-CALLS** (backend-builder): loft-script refuses assembly
       evaluate and interference with `ContractMismatch`, because the contract
       says `EvaluateAssemblyRequest-Input`. _Accept:_ a loft-script test
       evaluates a bolted plate and block and gets 0 clashes with M6x25 and 2
@@ -471,6 +471,9 @@ One line each. The founder triages weekly; most are closed without work.
 - ROLLBACK-MOVE-MARKER: while rolled back, the marker follows its feature, so moving that feature down also builds the row it passed.
 - ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and then cannot be moved back by itself (undo works).
 - ROLLBACK-MOVE-UNDO: while rolled back, undoing a move sends the marker to the end.
+- BODY-NAMES-REGION-EXPORT: a renamed second region of an extrude or revolve keeps its name in the Bodies list, but a STEP export writes the default one (`GET /parts/{id}/body-names` drops ids that are not a feature's or member's), on originals and copies alike.
+- COPY-DORMANT-MEMBERS: a material or color set on a generated member that the plugin does not make right now (a stud, after the wall was shortened) comes back on the original when the member does, but not on a copy.
+- DUPLICATE-STALE-NAMES: a part duplicated or re-imported before DUPLICATE-NESTED-UUIDS still holds its source's ids in some picks; duplicate the source again or re-pick them. An operator command could clear only the names that hold an id the part does not have and let the backfill rename picks that still match exactly; not automatic, because on an edited copy a cleared name can resolve to another face.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
 - LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.

@@ -927,6 +927,7 @@ class ShellDefinition:
         kept = [not any(face.IsSame(o.wrapped) for o in opened) for face in faces]
         self._kept = [face for face, keep in zip(faces, kept, strict=True) if keep]
         self._open = bool(opened)
+        self.opened = opened
         self._faces = faces
         self._near = _Nearest(faces, 2 * thickness_mm, kept)
         # The opened faces' edges and vertices: the rim, where OCCT extends the

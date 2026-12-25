@@ -72,11 +72,15 @@ comparison bounds here.
 # pyright: reportUnknownVariableType=false, reportAttributeAccessIssue=false
 # pyright: reportUnknownArgumentType=false, reportUnknownParameterType=false
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from build123d import CenterOf, Face, Solid, Vector
+from build123d import CenterOf, Compound, Face, Solid, Vector
 from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeVertex
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.GeomAbs import GeomAbs_Plane
+from OCP.gp import gp_Pnt
 from OCP.TopAbs import TopAbs_REVERSED
 
 from geometry.kernel.faces import NORMAL_MAX_ANGLE_TOL
@@ -185,15 +189,15 @@ def _boxes_meet(a: Face, b: Face) -> bool:
     )
 
 
-def _facing_gap(a: _PlanarFace, b: _PlanarFace) -> float | None:
+def _facing_gap(a: _PlanarFace, b: _PlanarFace, expected: float = 0.0) -> float | None:
     """The signed gap between two antiparallel faces' planes, or ``None``.
 
     ``None`` when the pair cannot be a slit: the normals are not antiparallel to
     within :data:`~geometry.kernel.faces.NORMAL_MAX_ANGLE_TOL` (the face-resolver's
     ``1 - cos(theta)`` bound, mirrored for opposite sense — a face normal points OUT
     of the material, so two faces with no material between them point at each
-    other), or their supporting planes are further apart than the kernel linear
-    tolerance. Otherwise the gap along *a*'s normal, which the overlap test uses to
+    other), or the gap is not *expected* to within the kernel linear tolerance.
+    Otherwise the gap along *a*'s normal, which the overlap test uses to
     bring *b* onto *a*'s plane (see :func:`_overlap`).
     """
     sense = (
@@ -208,7 +212,7 @@ def _facing_gap(a: _PlanarFace, b: _PlanarFace) -> float | None:
         + (b.point[1] - a.point[1]) * a.normal[1]
         + (b.point[2] - a.point[2]) * a.normal[2]
     )
-    return gap if abs(gap) <= KERNEL_LINEAR_TOL_MM else None
+    return gap if abs(gap - expected) <= KERNEL_LINEAR_TOL_MM else None
 
 
 def _overlap(a: Face, b: Face, gap: float, normal: _Xyz) -> ZeroWidthSlit | None:
@@ -278,3 +282,43 @@ def find_zero_width_slits(body: BodyShape) -> list[ZeroWidthSlit]:
                 if slit is not None:
                     slits.append(slit)
     return sorted(slits, key=lambda slit: slit.sort_key)
+
+
+def find_walls_of(
+    body: Solid, width_mm: float, opened: Sequence[Face]
+) -> list[ZeroWidthSlit]:
+    """Every part of *body* exactly *width_mm* thick between two planar faces that
+    are not in *opened*, largest first; ``at`` is in the middle of the wall.
+
+    An inward offset by half that width closes to a zero-width slit there. Read
+    from the body, it says so whatever the kernel's offset did: OCCT either leaves
+    the slit or raises, by the hash order of its shapes in memory
+    (SHELL-REFUSAL-FLIP).
+    """
+    kept = [
+        face
+        for face in _planar_faces(body)
+        if not any(face.face.wrapped.IsSame(o.wrapped) for o in opened)
+    ]
+    boundary = Compound(list(body.shells())).wrapped
+    walls: list[ZeroWidthSlit] = []
+    for index, first in enumerate(kept):
+        for second in kept[index + 1 :]:
+            gap = _facing_gap(first, second, -width_mm)
+            if gap is None:
+                continue
+            across = _overlap(first.face, second.face, gap, first.normal)
+            if across is None:
+                continue
+            x, y, z = (
+                at - n * width_mm / 2
+                for at, n in zip(across.at, first.normal, strict=True)
+            )
+            # Solid all the way: nothing nearer the middle than the two faces.
+            near = BRepExtrema_DistShapeShape(
+                BRepBuilderAPI_MakeVertex(gp_Pnt(x, y, z)).Vertex(),
+                boundary,
+            )
+            if near.Value() >= width_mm / 2 - KERNEL_LINEAR_TOL_MM:
+                walls.append(ZeroWidthSlit(area_mm2=across.area_mm2, at=(x, y, z)))
+    return sorted(walls, key=lambda wall: wall.sort_key)

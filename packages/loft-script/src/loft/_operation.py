@@ -29,7 +29,9 @@ class Operation(NamedTuple):
     the pydantic class, so these are exactly the class names in
     ``loft_wire`` — which is what makes the contract-parity test possible:
     it can check that the class the library SENDS is the class the contract
-    declares, a property a 2xx status cannot establish.
+    declares, a property a 2xx status cannot establish. The exception is a class
+    whose JSON differs when read and when written, which FastAPI declares as two
+    components: compare a body with :attr:`request_class`.
     """
 
     operation_id: str
@@ -39,6 +41,17 @@ class Operation(NamedTuple):
     response_model: str | None
     path_params: tuple[str, ...]
     required_query: tuple[str, ...]
+
+    @property
+    def request_class(self) -> str | None:
+        """The pydantic class behind :attr:`request_model`.
+
+        ``"X-Input"`` is class ``X`` as a request reads it. No class name holds a
+        hyphen, so nothing else can be meant; ``"X-Output"`` is not a request's.
+        """
+        if self.request_model is None:
+            return None
+        return self.request_model.removesuffix("-Input")
 
     def url(self, **params: object) -> str:
         """Substitute path parameters, refusing anything the route does not declare.
