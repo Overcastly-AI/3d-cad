@@ -470,6 +470,8 @@ VISION's delegated log; reverse any there. Open for the founder:
 One line each. The founder triages weekly; most are closed without work.
 
 - Material picker: a swatch cannot be dragged onto a body or face yet; pick the target, then click.
+- Renaming a body to "Body 3" while another has that default name shows two "Body 3" rows; each still saves to its own body.
+- After Esc closes a menu opened by right-click in the 3D view, keyboard focus is left on the page body.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
 - Material picker: building products are always listed; they should follow the Building add-on switch once it exists.
 - ROLLBACK-MOVE-MARKER: while rolled back, the marker follows its feature, so moving that feature down also builds the row it passed.
