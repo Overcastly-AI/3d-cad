@@ -4881,6 +4881,8 @@ export interface components {
              * @description Extension + dimension lines
              */
             lines: components["schemas"]["ComposedDimLine"][];
+            /** @description The point `DimensionPlacement.offset_mm` is measured from; null for a dimension without a dimension line to move */
+            offset_anchor?: components["schemas"]["ComposedPoint"] | null;
             /** @description The stamped value */
             text: components["schemas"]["ComposedDimText"];
             /** @description The point `DimensionPlacement.text_offset` is measured from; null for a linear dimension whose text sits on its line */
@@ -6544,6 +6546,8 @@ export interface components {
              * @default 0
              */
             offset_mm: number;
+            /** @description The way a positive `offset_mm` goes on the paper: a direction (x right, y down), of which only the side of the dimension line counts. Null: away from the view's centre, which is no answer for a size whose middle is that centre. */
+            offset_toward?: components["schemas"]["SheetPoint"] | null;
             /** @description Where `text_pos` would be if the sheet were large enough; set while a smaller sheet holds it at the border, so a larger one puts it back. */
             text_home?: components["schemas"]["SheetPoint"] | null;
             /** @description Where the text sits from what it measures: millimetres of paper (x right, y down) from the circle's centre, from an angle's corner, or from where a linear value sits by itself. It follows the view when the view moves or changes scale, and wins over `text_pos`, which is a fixed point of the sheet. */

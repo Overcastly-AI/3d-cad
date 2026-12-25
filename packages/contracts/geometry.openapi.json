@@ -2615,6 +2615,17 @@
             "title": "Lines",
             "type": "array"
           },
+          "offset_anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComposedPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The point `DimensionPlacement.offset_mm` is measured from; null for a dimension without a dimension line to move"
+          },
           "text": {
             "$ref": "#/components/schemas/ComposedDimText",
             "description": "The stamped value"
@@ -4435,6 +4446,17 @@
             "description": "Signed offset of the dimension line from the geometry (mm)",
             "title": "Offset Mm",
             "type": "number"
+          },
+          "offset_toward": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SheetPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The way a positive `offset_mm` goes on the paper: a direction (x right, y down), of which only the side of the dimension line counts. Null: away from the view's centre, which is no answer for a size whose middle is that centre."
           },
           "text_home": {
             "anyOf": [

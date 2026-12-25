@@ -78,6 +78,18 @@ export function awayNormal(
   return dot(n0, sub(mid(a, b), viewAnchor)) >= 0 ? n0 : neg(n0);
 }
 
+/** The side a positive offset is on, as it is stored with the offset. The composer's
+ * own rule cannot tell for a size whose middle is the view centre, as an overall size
+ * is: rounding decides there, and not always as it did here. */
+export function offsetToward(
+  target: Extract<PlaceTarget, { mode: "offset" }>,
+): { x_mm: number; y_mm: number } | null {
+  const away = awayNormal(target.span.a, target.span.b, target.viewAnchor);
+  if (away === null) return null;
+  const round = (n: number) => Math.round(n * 1e6) / 1e6 + 0;
+  return { x_mm: round(away.x), y_mm: round(away.y) };
+}
+
 /**
  * The signed `offset_mm` that puts the dimension line under `pointer` — the
  * perpendicular distance from the span's midpoint, positive on the `away` side.
@@ -417,17 +429,12 @@ export function ghostFor(target: PlaceTarget): PlacementGhost | null {
  * hand-placed at all, so there is no stored `offset_mm` to read — the composer
  * auto-placed them. Their geometry, however, is on the paper either way.
  *
- * The construction is `_place_linear_between`'s, run backwards. A witness line
- * runs from `p + n*gap` to `p + n*(|offset| + overrun)`, so its own direction is
- * `n` and its start, walked back one gap, is the MEASURED endpoint. With both
- * endpoints in hand the signed offset is just {@link offsetAt} of the dimension
- * line's midpoint — the same function the live drag uses, so a re-placement and
- * a first placement cannot disagree about which side "away" is. Only
- * `dimensionGapMm` is borrowed from the tokens, and `linearGhost` already
- * depends on it for the forward direction.
+ * The composer says what the offset is measured from (`offset_anchor`). The witness
+ * lines do not: an overall size is witnessed from the ends of its edges and measured
+ * from their middles, and a drag read off the ends printed half a part away. The
+ * dimension line is as long as the span and runs beside it, so the two give it back.
  *
- * Null when the annotation is not a linear one this can invert (fewer than two
- * witness lines, no dimension line, or a degenerate span) — the caller then
+ * Null when the annotation has no dimension line this can move, and the caller then
  * leaves the dimension alone rather than moving it somewhere invented.
  */
 export function offsetPlacementFromComposed(
@@ -439,18 +446,15 @@ export function offsetPlacementFromComposed(
     y2: number;
   }[],
   viewAnchor: Point2D,
+  offsetAnchor: { x_mm: number; y_mm: number } | null | undefined,
 ): Extract<PlaceTarget, { mode: "offset" }> | null {
-  const witness = lines.filter((l) => l.role === "extension");
   const dim = lines.find((l) => l.role === "dimension");
-  if (witness.length < 2 || dim === undefined) return null;
-  const first = witness[0]!;
-  const second = witness[1]!;
-  const n = unit({ x: first.x2 - first.x1, y: first.y2 - first.y1 });
-  if (n === null) return null;
-  const back = mul(n, drawing.dimensionGapMm);
-  const a = sub({ x: first.x1, y: first.y1 }, back);
-  const b = sub({ x: second.x1, y: second.y1 }, back);
-  if (hyp(sub(b, a)) < 1e-9) return null;
+  if (dim === undefined || !offsetAnchor) return null;
+  const from = { x: offsetAnchor.x_mm, y: offsetAnchor.y_mm };
+  const half = mul({ x: dim.x2 - dim.x1, y: dim.y2 - dim.y1 }, 0.5);
+  if (hyp(half) < 1e-9) return null;
+  const a = sub(from, half);
+  const b = add(from, half);
   const dimMid = mid({ x: dim.x1, y: dim.y1 }, { x: dim.x2, y: dim.y2 });
   return {
     mode: "offset",

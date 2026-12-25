@@ -50,6 +50,7 @@ import type { Point2D } from "./layout";
 import {
   meetingPoint,
   offsetAt,
+  offsetToward,
   perpendicularFoot,
   type PlaceTarget,
 } from "./placement";
@@ -913,7 +914,10 @@ export function withPlacement(
     const oriented = withOrientation(base, target);
     return offset_mm === 0
       ? oriented
-      : { ...oriented, placement: { offset_mm } };
+      : {
+          ...oriented,
+          placement: { offset_mm, offset_toward: offsetToward(target) },
+        };
   }
   const { textPos: at, anchor: from } = target;
   return {

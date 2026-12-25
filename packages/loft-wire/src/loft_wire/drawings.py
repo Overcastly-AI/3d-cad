@@ -55,6 +55,7 @@ from loft_wire.drawing_centres import EdgeToCentreMeasurement as EdgeToCentreMea
 from loft_wire.drawing_centres import LinearOrientation as LinearOrientation
 from loft_wire.drawing_dims import ComposedDimLine as ComposedDimLine
 from loft_wire.drawing_dims import ComposedDimText as ComposedDimText
+from loft_wire.drawing_dims import ComposedPoint as ComposedPoint
 from loft_wire.drawing_dims import ComposedTextRun as ComposedTextRun
 from loft_wire.drawing_dims import DimensionPlacement as DimensionPlacement
 from loft_wire.drawing_dims import DimensionStyle as DimensionStyle
@@ -1300,13 +1301,6 @@ def flat_pattern_filename(request: FlatPatternDxfRequest) -> str:
 # dimensions}.ts` (parity-gated).
 
 
-class ComposedPoint(BaseModel):
-    """A 2D point in FINAL sheet-SVG space (mm, y-DOWN, top-left origin)."""
-
-    x_mm: float = Field(description="X on the sheet (mm, SVG space)")
-    y_mm: float = Field(description="Y on the sheet (mm, SVG space, y-down)")
-
-
 #: Shared help text for the placed-edge ``edge_role`` field — carried THROUGH
 #: composition from the source :class:`ProjectedViewEdge` (sheet-metal.md §6/§7) so a
 #: serializer / the frontend can style a flat-pattern ``bend`` fold line as its own
@@ -1413,6 +1407,12 @@ class ComposedMeasuredDimension(BaseModel):
         **house.ADDITIVE,
         description="The point `DimensionPlacement.text_offset` is measured from; null "
         "for a linear dimension whose text sits on its line",
+    )
+    offset_anchor: ComposedPoint | None = Field(
+        default=None,
+        **house.ADDITIVE,
+        description="The point `DimensionPlacement.offset_mm` is measured from; null "
+        "for a dimension without a dimension line to move",
     )
 
 

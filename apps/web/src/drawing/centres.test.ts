@@ -25,7 +25,8 @@ import {
   initialOrientation,
   orientationAt,
 } from "./centres";
-import { alongGhost, ghostFor } from "./placement";
+import type { Point2D } from "./layout";
+import { alongGhost, ghostFor, offsetAt } from "./placement";
 
 const vec = (x: number, y: number, z: number) => ({ x, y, z });
 
@@ -227,17 +228,34 @@ describe("Fusion's placement rule for centre to centre", () => {
     ).toBeCloseTo(-95 + 11 + 97.5, 9);
   });
 
-  it("a placed vertical dimension reads back to the same placement", () => {
-    const vertical = { ...pair, orientation: "vertical" as const };
-    const span = centreSpan(vertical);
-    const ghost = alongGhost(vertical, span, VIEW_ANCHOR, 20)!;
+  it.each([
+    ["horizontal", 20],
+    ["vertical", 20],
+    ["vertical", -20],
+    // Through one of the two centres, which then has no witness line.
+    ["horizontal", "p"],
+    ["vertical", "q"],
+  ] as const)("a placed %s dimension at %s reads back the same", (axis, at) => {
+    const placed = { ...pair, orientation: axis };
+    const span = centreSpan(placed);
+    const offsetMm =
+      typeof at === "number"
+        ? at
+        : offsetAt(span.a, span.b, VIEW_ANCHOR, pair[at]);
     const back = centrePlacementFromComposed(
-      ghost.lines,
+      alongGhost(placed, span, VIEW_ANCHOR, offsetMm)!.lines,
       VIEW_ANCHOR,
-      "vertical",
+      axis,
       1.4,
+      {
+        x_mm: (pair.p.x + pair.q.x) / 2,
+        y_mm: (pair.p.y + pair.q.y) / 2,
+      },
     );
-    expect(back?.offsetMm).toBeCloseTo(20, 9);
-    expect(back?.centres?.p.x).toBeCloseTo(vertical.q.x, 9);
+    expect(back?.offsetMm).toBeCloseTo(offsetMm, 9);
+    const xs = [back!.centres!.p, back!.centres!.q].map((c) => [c.x, c.y]);
+    const near = (c: Point2D) =>
+      xs.some(([x, y]) => Math.hypot(x! - c.x, y! - c.y) < 1e-6);
+    expect(near(pair.p) && near(pair.q)).toBe(true);
   });
 });

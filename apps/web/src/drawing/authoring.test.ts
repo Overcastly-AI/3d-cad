@@ -262,7 +262,7 @@ describe("re-placing a dimension already on the paper", () => {
     state = setPlacementOffset(state, -25);
     const commit = commitParams(state);
     // Not merged into the stale -30.48 it was carrying.
-    expect(commit?.params.placement).toEqual({ offset_mm: -25 });
+    expect(commit?.params.placement).toMatchObject({ offset_mm: -25 });
   });
 
   it("commits NOTHING when it was never moved", () => {
@@ -361,7 +361,7 @@ describe("dimension placement", () => {
       (state as { base: DimensionParams }).base,
       (state as { target: PlaceTarget }).target,
     );
-    expect(params.placement).toEqual({ offset_mm: 24 });
+    expect(params.placement).toMatchObject({ offset_mm: 24 });
   });
 
   it("nudges the offset by the keyboard step, coarse on Shift", () => {
@@ -421,7 +421,7 @@ describe("dimension placement", () => {
     );
     // -30.48 is what the review found persisted from a hand placement; -25.00
     // is what a precision tool has to be able to store.
-    expect(params.placement).toEqual({ offset_mm: -25 });
+    expect(params.placement).toMatchObject({ offset_mm: -25 });
 
     // A half-typed value never moves the ghost to nowhere.
     expect(placementOffsetMm(setPlacementOffset(state, Number.NaN))).toBe(-25);
@@ -504,7 +504,9 @@ describe("dimension placement", () => {
     expect(commitParams(untouched)?.params.placement).toBeUndefined();
     // …and the moment it IS moved, the placement goes with it.
     const nudged = nudgePlacement(untouched, 0, -1);
-    expect(commitParams(nudged)?.params.placement).toEqual({ offset_mm: 12 });
+    expect(commitParams(nudged)?.params.placement).toMatchObject({
+      offset_mm: 12,
+    });
   });
 
   it("Escape from a placement keeps the pick that led to it", () => {

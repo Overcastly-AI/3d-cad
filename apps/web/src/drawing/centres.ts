@@ -179,7 +179,8 @@ export function moveCentrePlacement(
  * from its own centre (one gap out) to past the dimension line, so walking it
  * back one gap along its OWN direction recovers that centre — whichever side
  * of the centre the dimension line sits. A centre the dimension line passes
- * through has no witness line; its dimension-line end is the centre.
+ * through has no witness line: it lies as far to the other side of the offset's
+ * anchor, the middle of the two, as its partner lies to this one.
  */
 export function centrePlacementFromComposed(
   lines: readonly {
@@ -192,26 +193,37 @@ export function centrePlacementFromComposed(
   viewAnchor: Point2D,
   orientation: "horizontal" | "vertical",
   gapMm: number,
+  offsetAnchor: { x_mm: number; y_mm: number } | null | undefined,
 ): Extract<PlaceTarget, { mode: "offset" }> | null {
   const dim = lines.find((l) => l.role === "dimension");
-  if (dim === undefined) return null;
+  if (dim === undefined || !offsetAnchor) return null;
   const witness = lines.filter((l) => l.role === "extension");
   const along = (pt: Point2D): number =>
     orientation === "horizontal" ? pt.x : pt.y;
-  const centreAt = (end: Point2D): Point2D => {
+  const centreAt = (end: Point2D): Point2D | null => {
     const w = witness.find(
       (l) => Math.abs(along({ x: l.x1, y: l.y1 }) - along(end)) < 1e-6,
     );
-    if (w === undefined) return end;
+    if (w === undefined) return null;
     const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
-    if (len < 1e-9) return end;
+    if (len < 1e-9) return null;
     return {
       x: w.x1 - ((w.x2 - w.x1) / len) * gapMm,
       y: w.y1 - ((w.y2 - w.y1) / len) * gapMm,
     };
   };
-  const p = centreAt({ x: dim.x1, y: dim.y1 });
-  const q = centreAt({ x: dim.x2, y: dim.y2 });
+  const from = { x: offsetAnchor.x_mm, y: offsetAnchor.y_mm };
+  const across = (c: Point2D): Point2D => ({
+    x: 2 * from.x - c.x,
+    y: 2 * from.y - c.y,
+  });
+  const half = { x: (dim.x2 - dim.x1) / 2, y: (dim.y2 - dim.y1) / 2 };
+  const seenP = centreAt({ x: dim.x1, y: dim.y1 });
+  const seenQ = centreAt({ x: dim.x2, y: dim.y2 });
+  const p =
+    seenP ??
+    (seenQ ? across(seenQ) : { x: from.x - half.x, y: from.y - half.y });
+  const q = seenQ ?? across(p);
   const centres: CentrePair = { p, q, orientation };
   const span = centreSpan(centres);
   if (Math.hypot(span.b.x - span.a.x, span.b.y - span.a.y) < 1e-9) return null;

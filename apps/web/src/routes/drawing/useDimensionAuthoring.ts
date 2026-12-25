@@ -304,11 +304,12 @@ export function useDimensionAuthoring(
       const row = dimensions.find((d) => d.id === event.dimensionId);
       if (row === undefined) return;
       const params = row.dimension;
-      // A horizontal / vertical centre-to-centre dimension witnesses square to
+      // A horizontal / vertical dimension between two points witnesses square to
       // its axis, not to the span, so it is read back by its own rule.
       const along =
         params.type === "linear" &&
-        params.measurement.mode === "centre_to_centre" &&
+        (params.measurement.mode === "centre_to_centre" ||
+          params.measurement.mode === "point_to_point") &&
         params.measurement.orientation !== undefined &&
         params.measurement.orientation !== "aligned"
           ? params.measurement.orientation
@@ -320,11 +321,16 @@ export function useDimensionAuthoring(
               event.viewAnchor,
               along,
               drawing.dimensionGapMm,
+              event.dim.offset_anchor,
             )
           : event.dim.dimension_type === "linear" ||
               // A diameter across a sectioned bore has a dimension line too.
               (params.type === "diameter" && params.edge.curve === "line")
-            ? offsetPlacementFromComposed(event.dim.lines, event.viewAnchor)
+            ? offsetPlacementFromComposed(
+                event.dim.lines,
+                event.viewAnchor,
+                event.dim.offset_anchor,
+              )
             : textPlacementFromComposed(
                 event.dim.lines,
                 event.dim.text,
