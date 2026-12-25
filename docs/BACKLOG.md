@@ -465,6 +465,7 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- MATERIAL-UNDO: a material change is not in the undo history (`documents/parts.py` records only appearances), from the picker or the dropdown, so Undo after one takes back the last feature instead.
 - Material picker: a swatch cannot be dragged onto a body or face yet; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
 - Material picker: building products are always listed; they should follow the Building add-on switch once it exists.

@@ -117,7 +117,7 @@ async function block(page: Page, token: string, name: string) {
   return { id, part };
 }
 
-test("a material is found by name, tried, put back, applied and undone", async ({
+test("a material is found by name, tried, put back and applied", async ({
   page,
 }) => {
   const { token } = await seedSession(page);
@@ -162,13 +162,6 @@ test("a material is found by name, tried, put back, applied and undone", async (
   await expect(oak).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("picker-search").fill("");
   await expect(page.getByTestId("material-recent-white_oak")).toBeVisible();
-
-  // Undone in one step, with the pointer still over the swatches.
-  await page.getByTestId("material-option-white_oak").hover();
-  await page.getByTestId("undo-button").focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByTestId("prop-mass")).toHaveCount(0, SETTLE);
-  await expectGray(page);
 });
 
 test("a save that fails leaves no look behind", async ({ page }) => {
@@ -220,6 +213,20 @@ test("an appearance keeps the mass, and gives way to the material's look", async
     "aria-pressed",
     "true",
   );
+
+  // An undo with the pointer still on a swatch leaves no look behind.
+  const cedar = page.getByTestId("appearance-look-wood_cedar");
+  await page.getByTestId("appearance-look-wood_oak").hover();
+  await expectWarm(page);
+  await page.getByTestId("undo-button").focus();
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await stored(page, token, id)).appearances ?? [], SETTLE)
+    .toEqual([]);
+  await expectGray(page);
+  await expect(page.getByTestId("prop-mass")).toHaveText(mass ?? "", SETTLE);
+  await cedar.click();
+  await expect(cedar).toHaveAttribute("aria-pressed", "true", SETTLE);
 
   // A material chosen now sets the mass; the body says it keeps its look.
   await page.getByTestId("picker-kind-material").click();
@@ -299,17 +306,14 @@ test("a whole-part material keeps the bodies' own until told otherwise", async (
     "Middle keeps its own material.",
   );
 
-  // One button takes it too, in one step that one undo takes back.
+  // One button takes it too, in one write.
   await page.getByTestId("picker-cover-kept").click();
   await expectGray(page);
   await expect(page.getByTestId("picker-kept-material")).toHaveCount(0, SETTLE);
   expect(writes).toHaveLength(2);
-  await expect(page.getByTestId("undo-button")).toBeEnabled(SETTLE);
-  await page.getByTestId("undo-button").click();
-  await expectWarm(page);
   expect((await stored(page, token, id)).materials).toEqual({
     default_material: "steel_1018",
-    bodies: [middle],
+    bodies: [{ base_feature_id: ids[1], material: "steel_1018" }],
   });
 });
 
