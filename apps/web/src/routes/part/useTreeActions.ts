@@ -4,16 +4,9 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import {
-  type MouseEvent as ReactMouseEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useMeasureStore } from "../../measure/store";
-import { useSketchStore } from "../../sketch/store";
 import {
   type BooleanParams,
   deleteFeature,
@@ -40,7 +33,7 @@ import type { EditorSeat } from "./useEditorSeat";
 import type { TreeWrites } from "./useTreeWrites";
 import type { EditorRepick } from "./useEditorRepick";
 
-type TreeActionsParams = Pick<PartDocument, "partId" | "queryClient" | "mode"> &
+type TreeActionsParams = Pick<PartDocument, "partId" | "queryClient"> &
   Pick<FeatureCatalog, "features"> &
   Pick<EditorSeat, "selectedFeatureId" | "setSelectedFeatureId"> &
   Pick<
@@ -58,7 +51,6 @@ type TreeActionsParams = Pick<PartDocument, "partId" | "queryClient" | "mode"> &
 export function useTreeActions({
   partId,
   queryClient,
-  mode,
   features,
   selectedFeatureId,
   setSelectedFeatureId,
@@ -195,10 +187,6 @@ export function useTreeActions({
   // the feature-tree row menu (edit / suppress / rename / delete). Both hold
   // only WIRED actions — a decorative menu row is a defect (mandate 3a).
   // ---------------------------------------------------------------------
-  const [viewportMenu, setViewportMenu] = useState<{
-    x: number;
-    y: number;
-  } | null>(null);
   const [treeMenu, setTreeMenu] = useState<{
     x: number;
     y: number;
@@ -521,31 +509,9 @@ export function useTreeActions({
     ],
   );
 
-  // Viewport right-click: open the menu at the pointer when the view rig owns
-  // the camera (mode off), or while sketching, where it is the SKETCH's menu
-  // (Break link, construction, delete), acting on the selection or, with
-  // nothing selected, on the entity under the pointer — Fusion's right-click.
-  // The plane-pick step owns its own gestures.
-  const openViewportMenu = useCallback(
-    (event: ReactMouseEvent) => {
-      if (mode !== "off" && mode !== "draw") return;
-      if (mode === "draw") {
-        const sketch = useSketchStore.getState();
-        if (sketch.selection.length === 0 && sketch.hoverPick !== null) {
-          sketch.togglePick(sketch.hoverPick);
-        }
-      }
-      event.preventDefault();
-      setTreeMenu(null);
-      setViewportMenu({ x: event.clientX, y: event.clientY });
-    },
-    [mode],
-  );
-
   // Feature-row right-click: open the row menu at the pointer.
   const openTreeMenu = useCallback(
     (feature: FeatureResponse, x: number, y: number) => {
-      setViewportMenu(null);
       setTreeMenu({ x, y, feature });
     },
     [],
@@ -560,8 +526,6 @@ export function useTreeActions({
     skippedUpdates,
     setSkippedUpdates,
     selectBody,
-    viewportMenu,
-    setViewportMenu,
     treeMenu,
     setTreeMenu,
     renamingId,
@@ -576,7 +540,6 @@ export function useTreeActions({
     deleteFeatureFromKey,
     commitRename,
     reorderTree,
-    openViewportMenu,
     openTreeMenu,
   };
 }

@@ -7,7 +7,7 @@ env-driven config, structlog JSON logging, FastAPI app factory with
 builds on this package.
 """
 
-from py_kit.admission import AdmissionGate, AdmissionStats
+from py_kit.admission import AdmissionGate, AdmissionStats, JobKind
 from py_kit.app import REQUEST_ID_HEADER, ReadinessCheck, create_app
 from py_kit.body_limit import (
     REQUEST_TOO_LARGE_CODE,
@@ -63,6 +63,7 @@ __all__ = [
     "ClientGoneError",
     "ConflictError",
     "InternalError",
+    "JobKind",
     "NotFoundError",
     "Operation",
     "QueueClient",

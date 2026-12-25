@@ -5,8 +5,8 @@ lazy baseline, redo-tail truncation, bounded pruning, verbatim adjacent-
 snapshot restore — live ONCE in :mod:`documents.history_core` (shared with
 assembly history since UR3); this module contributes only what is
 part-specific: how a part's mutable child state (ordered features +
-``feature_dependencies`` edges + the rollback bar + the parameter table)
-serializes and restores.
+``feature_dependencies`` edges + the rollback bar + the parameter table + the
+materials, colors, body names and display unit) serializes and restores.
 
 The load-bearing decision (stated in full in the core's docstring): restore
 is **verbatim** — every feature id, dependency edge, order_index and
@@ -38,6 +38,20 @@ from documents.history_core import (
 from documents.history_core import (
     DocumentHistory,
 )
+
+#: The part's own columns a user edits outside the feature tree, in the order a
+#: snapshot holds them. A snapshot written before a column joined the history has
+#: no key for it: restoring that snapshot leaves the column as it is.
+_HEADER_COLUMNS = (
+    "appearances",
+    "face_appearances",
+    "materials",
+    "body_names",
+    "length_unit",
+)
+#: Those that cannot change what the part evaluates to. Not the material: mass
+#: comes from it.
+_DISPLAY_COLUMNS = frozenset(_HEADER_COLUMNS) - {"materials"}
 
 
 async def _serialize_state(session: AsyncSession, part: db.Part) -> dict[str, Any]:
@@ -106,9 +120,7 @@ async def _serialize_state(session: AsyncSession, part: db.Part) -> dict[str, An
         ],
         # The parameter table (PART-PARAMETERS): tree state, so a PUT undoes.
         "parameters": copy.deepcopy(part.parameters),
-        # The colours of bodies and faces (APPEARANCE-UNDO).
-        "appearances": copy.deepcopy(part.appearances),
-        "face_appearances": copy.deepcopy(part.face_appearances),
+        **{column: copy.deepcopy(getattr(part, column)) for column in _HEADER_COLUMNS},
     }
 
 
@@ -162,17 +174,15 @@ async def _apply_state(
     part.rollback_feature_id = uuid.UUID(bar) if bar is not None else None
     # A snapshot taken before migration 0018 has no table: the part had none.
     part.parameters = copy.deepcopy(state.get("parameters", []))
-    # A snapshot from before colours were part of the history does not know them,
-    # so restoring it leaves the part's colours as they are.
-    if "appearances" in state:
-        part.appearances = copy.deepcopy(state["appearances"])
-        part.face_appearances = copy.deepcopy(state.get("face_appearances"))
+    for column in _HEADER_COLUMNS:
+        if column in state:
+            setattr(part, column, copy.deepcopy(state[column]))
 
 
 def same_geometry(before: dict[str, Any], after: dict[str, Any]) -> bool:
-    """Whether two serialized states differ in nothing but colours, so what the
-    part evaluated to in one still holds in the other."""
-    keys = {*before, *after} - {"appearances", "face_appearances"}
+    """Whether two serialized states differ only in how the part is shown (colors,
+    body names, display unit), so what it evaluated to in one holds in the other."""
+    keys = {*before, *after} - _DISPLAY_COLUMNS
     return all(before.get(key) == after.get(key) for key in keys)
 
 
