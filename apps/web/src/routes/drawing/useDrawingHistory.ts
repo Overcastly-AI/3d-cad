@@ -7,6 +7,7 @@
 import { useCallback, useRef, useState } from "react";
 
 import {
+  type DrawingTreeResponse,
   StaleDrawingVersionError,
   stepDrawingHistory,
 } from "../../api/drawings";
@@ -37,22 +38,36 @@ export function useDrawingHistory(
 ) {
   const canUndo = tree?.can_undo ?? false;
   const canRedo = tree?.can_redo ?? false;
-  const [hold, setHold] = useState<HistoryStep | null>(null);
-  const inFlight = useRef(false);
+  // Steps pressed and not done yet. One that fails takes the rest with it: they
+  // were meant for the drawing it would have made.
+  const waiting = useRef(new Set<object>());
   const [historyError, setHistoryError] = useState<HistoryStepError | null>(
     null,
   );
 
   const run = useCallback(
     (step: HistoryStep) => {
-      if (inFlight.current || writing || tree === undefined) return;
-      inFlight.current = true;
-      setHold(step);
+      if (tree === undefined) return;
+      // The buttons and `writing` tell of the drawing before the steps in flight.
+      if (
+        waiting.current.size === 0 &&
+        (writing || !(step === "undo" ? canUndo : canRedo))
+      ) {
+        return;
+      }
+      const press = {};
+      waiting.current.add(press);
       setHistoryError(null);
       const key = ["drawing", drawingId];
       // In the queue with every other edit: one made while the step is on its way
       // is sent against the version the step makes.
       void inTurn(async (now) => {
+        const doc = queryClient.getQueryData<DrawingTreeResponse>(key);
+        const possible = step === "undo" ? doc?.can_undo : doc?.can_redo;
+        if (!waiting.current.has(press) || possible === false) {
+          waiting.current.delete(press);
+          return;
+        }
         try {
           const outcome = await executeHistoryStep(step, {
             version: () => now.version,
@@ -69,26 +84,33 @@ export function useDrawingHistory(
             resync: () => queryClient.invalidateQueries({ queryKey: key }),
             owner: signedInUserId,
           });
+          if (outcome.kind !== "restored" && outcome.kind !== "noop") {
+            waiting.current.clear();
+          }
           if (outcome.kind === "failed") {
             setHistoryError({ step, message: outcome.message });
           } else if (outcome.kind === "stale") {
             setHistoryError(historyResyncNotice(step, "drawing"));
           }
         } finally {
-          inFlight.current = false;
-          setHold(null);
+          waiting.current.delete(press);
         }
       });
     },
-    [writing, tree, drawingId, queryClient, inTurn, onRestored],
+    [
+      writing,
+      tree,
+      canUndo,
+      canRedo,
+      drawingId,
+      queryClient,
+      inTurn,
+      onRestored,
+    ],
   );
 
-  const undo = useCallback(() => {
-    if (canUndo) run("undo");
-  }, [canUndo, run]);
-  const redo = useCallback(() => {
-    if (canRedo) run("redo");
-  }, [canRedo, run]);
+  const undo = useCallback(() => run("undo"), [run]);
+  const redo = useCallback(() => run("redo"), [run]);
 
   // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y. A focused text field keeps its own
   // undo, and a pick or placement in progress owns the keys, as the band says.
@@ -111,7 +133,8 @@ export function useDrawingHistory(
     history: {
       canUndo,
       canRedo,
-      hold,
+      // The buttons take presses while a step is in flight.
+      hold: null,
       holdReason: writing ? "Saving…" : null,
       ...(lockReason !== null ? { lockReason } : {}),
       onUndo: undo,

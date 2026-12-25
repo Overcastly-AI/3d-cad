@@ -215,6 +215,34 @@ describe("edits of a drawing", () => {
     expect(result.current.release.unsaved).toEqual([]);
   });
 
+  it("undoes once for each press, and stops at a step that fails", async () => {
+    const { result } = setup();
+    const versions: number[] = [];
+    vi.mocked(stepDrawingHistory).mockImplementation(async (_d, _s, at) => {
+      versions.push(at);
+      return treeOf(at + 1, sheet);
+    });
+    act(() => {
+      result.current.history.onUndo();
+      result.current.history.onUndo();
+      // Nothing to redo until those are done, and the server says there is not.
+      result.current.history.onRedo();
+    });
+    expect(await act(() => result.current.inTurn((now) => now.version))).toBe(
+      3,
+    );
+    expect(versions).toEqual([1, 2]);
+
+    vi.mocked(stepDrawingHistory).mockClear();
+    vi.mocked(stepDrawingHistory).mockRejectedValue(new Error("offline"));
+    act(() => {
+      result.current.history.onUndo();
+      result.current.history.onUndo();
+    });
+    await act(() => result.current.inTurn(() => undefined));
+    expect(stepDrawingHistory).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["Pdf", "Dxf", "Svg"] as const)(
     "exports a %s only once the edit before it is saved",
     async (format) => {

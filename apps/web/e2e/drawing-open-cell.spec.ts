@@ -82,6 +82,24 @@ test("a revision is not taken for the one now in its place", async ({
   await expect(print(page)).toContainText("Cthird");
 });
 
+test("Ctrl+Z twice undoes twice, however slow the first is", async ({
+  page,
+}) => {
+  await sheetWith(page, ["first", "second"]);
+  let go = () => undefined as void;
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route("**/undo*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  const asked = page.waitForRequest("**/undo*");
+  await page.keyboard.press("Control+z");
+  await asked;
+  await page.keyboard.press("Control+z");
+  go();
+  await expect(rows(page)).toHaveCount(0);
+});
+
 test("text for a revision that was undone is handed back", async ({ page }) => {
   const release = await sheetWith(page, ["first", "second"]);
   await page.getByTestId("undo-button").click();
