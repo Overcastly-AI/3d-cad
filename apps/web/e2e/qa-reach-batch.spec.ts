@@ -408,8 +408,7 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     // The tree's delete warning must know about the scope edge; if it says
     // "nothing else depends on it" the user is one click from a tree the
     // server refuses or a pattern with no source.
-    // NB the Pattern1 row's badge also reads "Hole1" (`pattern · Hole1`), so
-    // the row is addressed by its own select control, not by text.
+    // By its own control: the pattern's row also says "Hole1", as its subject.
     const row = page
       .getByTestId("feature-row")
       .filter({ has: page.getByTestId("feature-select-2") });
