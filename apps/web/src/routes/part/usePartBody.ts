@@ -6,7 +6,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { fetchBodyMesh, MeshNotFoundError } from "../../api/mesh";
 import {
@@ -14,6 +14,8 @@ import {
   useEditPreview,
 } from "../../features/editPreview";
 import { useSketchStore } from "../../sketch/store";
+import { bodyKey, usePartViewStore } from "../../viewport/partView";
+import type { DrawnBody } from "./bodyOverlay";
 import { type OpenEditor } from "./openEditor";
 import type { PartDocument } from "./usePartDocument";
 
@@ -106,6 +108,32 @@ export function usePartBody({
 
   const hasBody = body.data !== undefined;
 
+  /** What the viewport was asked to draw: every pick reads its data for this
+   * body, and only once its mesh is on screen (`bodyOverlay`). */
+  const drawnEvaluation = inputMeshGlbId === null ? evaluation.data : input;
+  const builtFrom = drawnEvaluation?.tree_version;
+  const drawnBody = useMemo<DrawnBody>(
+    () => ({
+      partId,
+      meshId: viewMeshGlbId,
+      builtFrom,
+      beforeId: drawnBeforeId,
+    }),
+    [partId, viewMeshGlbId, builtFrom, drawnBeforeId],
+  );
+  const drawnBodies = drawnEvaluation?.bodies;
+  useEffect(() => {
+    if (viewMeshGlbId === null || drawnBodies === undefined) return;
+    usePartViewStore.getState().setMeshBodies(
+      viewMeshGlbId,
+      drawnBodies.map((entry) => ({
+        key: bodyKey(entry.base_feature_id),
+        label: "",
+        lumps: entry.lumps,
+      })),
+    );
+  }, [viewMeshGlbId, drawnBodies]);
+
   /**
    * PICK-2 — does ANY pick have something to pick? This is the exact predicate
    * all six pick overlays are fetched on (`meshGlbId !== null`: face pick,
@@ -129,6 +157,8 @@ export function usePartBody({
     setEditorState,
     displayTree,
     drawnBeforeId,
+    drawnBody,
+    drawnBodyCount: drawnBodies?.length ?? 0,
     pickBody,
     inputEvaluation: input,
     viewMeshGlbId,

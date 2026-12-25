@@ -92,7 +92,8 @@ export interface PreviewedEditor {
  * - `tip`: nothing is being edited, so the whole part.
  * - `loading`: the body before the feature is on its way. Nothing is offered:
  *   the body still on screen is the tip.
- * - `ready`: the body before the feature is the one drawn.
+ * - `ready`: the body before the feature is known, and the one to draw. It is
+ *   on screen once its mesh has parsed (`routes/part/bodyOverlay`).
  * - `none`: no body comes before the feature. The tip stays drawn and nothing
  *   on it may be picked.
  * - `failed`: the body before the feature could not be read.
@@ -176,7 +177,7 @@ export function useEditPreview(
   else if (tree === undefined) pickBody = "loading";
   else if (previewed === null) pickBody = "none";
   else if (inputBody.isError) pickBody = "failed";
-  else if (input === null || inputBody.isPlaceholderData) pickBody = "loading";
+  else if (input === null) pickBody = "loading";
   else if (inputMeshGlbId === null) pickBody = "none";
   return {
     inputMeshGlbId,

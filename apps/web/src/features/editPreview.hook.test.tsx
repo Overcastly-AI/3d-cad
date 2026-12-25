@@ -155,7 +155,7 @@ describe("useEditPreview", () => {
     expect(bodyless.result.current.drawnBeforeId).toBeNull();
   });
 
-  it("holds the input body across a save of the same edit, offering nothing", async () => {
+  it("holds the input body across a save of the same edit", async () => {
     let calls = 0;
     const { result, rerender } = editing(() => {
       calls += 1;
@@ -166,6 +166,6 @@ describe("useEditPreview", () => {
     await waitFor(() => expect(result.current.pickBody).toBe("ready"));
     rerender({ tree: { ...TREE, tree_version: 10 } });
     expect(result.current.inputMeshGlbId).toBe("input-mesh");
-    expect(result.current.pickBody).toBe("loading");
+    expect(result.current.drawnBeforeId).toBe("f");
   });
 });

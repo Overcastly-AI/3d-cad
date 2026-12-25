@@ -142,12 +142,12 @@ export function PartPage() {
     evaluation,
   });
   const {
-    meshGlbId,
     bodyProperties,
     editor,
     setEditorState,
     displayTree,
     drawnBeforeId,
+    drawnBody,
     pickBody,
     viewMeshGlbId,
     body,
@@ -191,8 +191,7 @@ export function PartPage() {
   const measureSession = useMeasureSession({
     partId,
     tree,
-    treeVersion,
-    meshGlbId,
+    drawnBody,
   });
   const { measureActive } = measureSession;
   const sketchPersistence = useSketchPersistence({
@@ -379,10 +378,9 @@ export function PartPage() {
     tree,
     treeVersion,
     evaluation,
-    meshGlbId,
     editor,
     displayTree,
-    drawnBeforeId,
+    drawnBody,
     pickBody,
     hasBody,
     hasPickTargets,
@@ -410,14 +408,11 @@ export function PartPage() {
     preselectedFaceIndices,
   } = pickOverlays;
   const sketch3dScene = useSketch3DScene({
-    partId,
     features,
     results: evaluation.data?.features,
     editor,
     solved,
-    treeVersion,
-    meshGlbId,
-    drawnBeforeId,
+    drawnBody,
     picksReady: pickOverlays.picksReady,
     anchorFeatureId: pickAnchorFeatureId,
   });
@@ -783,13 +778,10 @@ export function PartPage() {
     acceptExtrudeProposal,
   } = sketchEntry;
   const patternPicking = usePatternPicking({
-    partId,
     mode,
     tree,
-    treeVersion,
     editor,
-    meshGlbId,
-    drawnBeforeId,
+    drawnBody,
     pickBody,
     pickAnchorFeatureId,
     scopedFeatureIds,
@@ -881,9 +873,7 @@ export function PartPage() {
   // a part's display metadata, both read in the Inspect group.
   const sectionView = useSectionView({
     partId,
-    treeVersion,
-    meshGlbId,
-    drawnBeforeId,
+    drawnBody,
     hasBody,
     datums: featureCatalog.datumPlaneOptions,
     bodyProperties,
@@ -893,11 +883,10 @@ export function PartPage() {
     part,
     queryClient,
     viewMeshGlbId,
-    meshGlbId,
+    drawnBeforeId,
     body,
-    editor,
     features: tree.data?.features,
-    bodyCount: bodies.length,
+    bodyCount: partBody.drawnBodyCount,
     preselected: preselectedFaceIndices,
     idle: mode === "off" && editor === null && !measureActive,
   });
@@ -1311,9 +1300,7 @@ export function PartPage() {
               ) : null}
               <AppearanceFaces
                 appearances={appearancePanel}
-                partId={partId}
-                treeVersion={treeVersion}
-                meshGlbId={meshGlbId}
+                drawnBody={drawnBody}
               />
               <PartViewportLayers
                 partDocument={partDocument}

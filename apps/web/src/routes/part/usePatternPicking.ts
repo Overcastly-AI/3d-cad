@@ -13,7 +13,6 @@
  * body before the pattern while editing), as every other pick reads it, so the
  * faces offered are the ones the kernel re-finds on rebuild.
  */
-import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { OverlayFace, Vec3 } from "../../api/parts";
@@ -26,17 +25,14 @@ import {
 } from "../../features/patternGrid";
 import { scopeRemoves } from "../../features/patternScope";
 import type { GhostFaces } from "../../viewport/FeatureGhosts";
-import { bodyOverlayQuery } from "./bodyOverlay";
+import { useDrawnOverlay } from "./bodyOverlay";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 import type { PickOverlays } from "./usePickOverlays";
 import type { EditorSeat } from "./useEditorSeat";
 
-type PatternPickingParams = Pick<
-  PartDocument,
-  "partId" | "mode" | "tree" | "treeVersion"
-> &
-  Pick<PartBody, "editor" | "meshGlbId" | "drawnBeforeId" | "pickBody"> &
+type PatternPickingParams = Pick<PartDocument, "mode" | "tree"> &
+  Pick<PartBody, "editor" | "drawnBody" | "pickBody"> &
   Pick<PickOverlays, "pickAnchorFeatureId"> &
   Pick<EditorSeat, "scopedFeatureIds">;
 
@@ -48,30 +44,23 @@ export interface AxisFaceMark {
 }
 
 export function usePatternPicking({
-  partId,
   mode,
   tree,
-  treeVersion,
   editor,
-  meshGlbId,
-  drawnBeforeId,
+  drawnBody,
   pickBody,
   pickAnchorFeatureId,
   scopedFeatureIds,
 }: PatternPickingParams) {
   const open = mode === "off" && editor?.kind === "pattern";
-  const editingId =
-    open && editor.mode === "edit" ? (editor.featureId ?? null) : null;
-  const overlayQuery = useQuery({
-    ...bodyOverlayQuery(partId, treeVersion, meshGlbId, editingId),
-    enabled:
-      open &&
-      tree.data !== undefined &&
-      (pickBody === "tip" ? meshGlbId !== null : pickBody === "ready"),
-  });
+  const picking = useDrawnOverlay(
+    drawnBody,
+    open && (pickBody === "tip" || pickBody === "ready"),
+  );
   const faces = useMemo(
-    () => (open ? (overlayQuery.data?.faces ?? null) : null),
-    [open, overlayQuery.data],
+    () =>
+      open && pickBody !== "loading" ? (picking.overlay?.faces ?? null) : null,
+    [open, pickBody, picking.overlay],
   );
 
   /**
@@ -104,11 +93,11 @@ export function usePatternPicking({
    * pattern, whose ghost is the body. The drawn body's own overlay is read: it
    * is the tip until the body before an edited pattern lands.
    */
-  const drawnOverlay = useQuery({
-    ...bodyOverlayQuery(partId, treeVersion, meshGlbId, drawnBeforeId),
-    enabled: open && scopedFeatureIds !== null && meshGlbId !== null,
-  });
-  const drawnFaces = drawnOverlay.data?.faces;
+  const drawnOverlay = useDrawnOverlay(
+    drawnBody,
+    open && scopedFeatureIds !== null,
+  );
+  const drawnFaces = drawnOverlay.overlay?.faces;
   const features = tree.data?.features;
   const ghostFaces = useMemo<
     (GhostFaces & { faceCount: number }) | null
