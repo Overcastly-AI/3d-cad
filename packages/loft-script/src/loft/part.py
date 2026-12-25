@@ -8,7 +8,7 @@ same order, as the part you model in the browser.
 State, and why there is so little of it
 ---------------------------------------
 A :class:`Part` holds an id and a CACHED ``tree_version`` — and the cache is an
-optimisation, never a requirement. Every write sends the version it last saw as
+optimization, never a requirement. Every write sends the version it last saw as
 ``expected_tree_version``; if the document moved underneath (another script, a
 collaborator, a browser tab), the gateway answers ``stale_tree_version`` and
 :meth:`Part._write` refetches and retries exactly once. So an agent that
@@ -627,7 +627,7 @@ class Part:
         *path* is the picked curves in any order, each ``(sketch, entity_id)``
         or a picked edge's ref; they must chain into one unbranched path, open
         or closed, or :meth:`evaluate` raises ``sweep_path_not_connected``.
-        Sharp corners are mitred. ``operation="add"`` joins the tube to the
+        Sharp corners are mitered. ``operation="add"`` joins the tube to the
         body (``merge=False`` makes it a new body); ``"cut"`` removes it from
         every body it meets, or from ``cut_bodies`` (:meth:`extrude`). The
         diameter and wall may be formulas over the part's parameters.
@@ -968,7 +968,7 @@ class Part:
 
         ``part.export("bracket.step")`` — the line a script actually wants to
         write. An unknown suffix raises here, naming the formats, rather than
-        travelling to the gateway to come back as a 422 about a query parameter.
+        traveling to the gateway to come back as a 422 about a query parameter.
         """
         target = Path(path)
         resolved = format or EXPORT_SUFFIXES.get(target.suffix.lower())

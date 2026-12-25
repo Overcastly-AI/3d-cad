@@ -20,7 +20,7 @@ Both files describe the SAME two-body part (a notched 30x20x10 block and a
 
 A 20x16x8 plate with a 3 mm break on EVERY edge (26 faces, 48 B-rep edges),
 fused. It exists because the two fixtures above cannot fail for CRAFT-1's
-reason: every face of a notched block meets its neighbours at 90 degrees, so a
+reason: every face of a notched block meets its neighbors at 90 degrees, so a
 mesh crease detector finds all of them and a body with no creases at all is the
 case that was broken. On these bytes `new EdgesGeometry(geometry, 25)` — what
 the viewport shipped — emits **zero** segments, which is

@@ -635,7 +635,7 @@ class MemberMetadata(BaseModel):
         exclude_if=is_none,
         max_length=64,
         description="The bars a pour carries, listed, not drawn (SLAB): each "
-        "by its centreline length, bought in 20 ft sticks lapped 24 in. "
+        "by its centerline length, bought in 20 ft sticks lapped 24 in. "
         "Absent on every other member.",
     )
     anchor_bolts: AnchorBolts | None = Field(

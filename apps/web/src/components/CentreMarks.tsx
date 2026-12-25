@@ -227,7 +227,7 @@ function CentreMark({
         <g
           role="button"
           tabIndex={0}
-          aria-label={`Dimension to this hole centre in the ${VIEW_LABEL[projection]} view`}
+          aria-label={`Dimension to this hole center in the ${VIEW_LABEL[projection]} view`}
           data-testid="drawing-pick-centre"
           data-view={projection}
           data-selected={selected ? "true" : "false"}

@@ -1,0 +1,8 @@
+{
+  "files": {
+    "packages/loft-wire/src/loft_wire/siding.py": {
+      "words": ["Fibre"],
+      "reason": "What a siding member's profile already says in saved parts, which must evaluate byte for byte as before. People read the product's name."
+    }
+  }
+}

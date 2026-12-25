@@ -365,7 +365,7 @@ describe("centreReading", () => {
     expect(reading!.delta.x).toBeCloseTo(24, 12);
     expect(reading!.delta.y).toBeCloseTo(7, 12);
     expect(reading!.delta.z).toBeCloseTo(0, 12);
-    expect(centreReadingLabel(reading!)).toBe("Centre to centre");
+    expect(centreReadingLabel(reading!)).toBe("Center to center");
   });
 
   it("keeps the pick order: delta is B - A", () => {
@@ -382,9 +382,9 @@ describe("centreReading", () => {
     const forward = centreReading(edge(0), vertex, HOLES);
     expect(forward!.kind).toBe("centre_point");
     expect(forward!.distance).toBeCloseTo(Math.hypot(18, 11.5), 12);
-    expect(centreReadingLabel(forward!)).toBe("Centre to point");
+    expect(centreReadingLabel(forward!)).toBe("Center to point");
     const backward = centreReading(vertex, edge(0), HOLES);
-    expect(centreReadingLabel(backward!)).toBe("Point to centre");
+    expect(centreReadingLabel(backward!)).toBe("Point to center");
   });
 
   it("offers no centre reading without a circle, or against a line", () => {
@@ -403,31 +403,31 @@ describe("reading labels", () => {
 
   it("an edge pick names WHICH edge: diameter + centre, length + mid-span", () => {
     expect(describePick(edge(0), HOLES)).toBe(
-      "Edge 1 · Ø8 circle, centre -12, -3.5, 6 mm",
+      "Edge 1 · Ø8 circle, center -12, -3.5, 6 mm",
     );
     expect(describePick(edge(1), HOLES)).toBe(
-      "Edge 2 · Ø8 circle, centre 12, 3.5, 6 mm",
+      "Edge 2 · Ø8 circle, center 12, 3.5, 6 mm",
     );
     expect(describePick(edge(2), HOLES)).toBe(
       "Edge 3 · 60 mm line, mid 0, -15, 6 mm",
     );
     expect(describePick(edge(3), HOLES)).toBe(
-      "Edge 4 · R5 arc, centre 10, 10, 0 mm",
+      "Edge 4 · R5 arc, center 10, 10, 0 mm",
     );
   });
 
   it("labels follow the document unit", () => {
     expect(describePick(edge(0), HOLES, "in")).toBe(
-      "Edge 1 · Ø0.315 circle, centre -0.4724, -0.1378, 0.2362 in",
+      "Edge 1 · Ø0.315 circle, center -0.4724, -0.1378, 0.2362 in",
     );
   });
 
   it("the viewport mark's accessible name carries the same identity", () => {
     expect(measureEdgeLabel(0, HOLES.edges[0] as OverlayEdge)).toBe(
-      "Edge 1, circle, diameter 8, centre at -12, -3.5, 6 millimetres",
+      "Edge 1, circle, diameter 8, center at -12, -3.5, 6 millimeters",
     );
     expect(measureEdgeLabel(2, HOLES.edges[2] as OverlayEdge)).toBe(
-      "Edge 3, line, centred at 0, -15, 6 millimetres",
+      "Edge 3, line, centered at 0, -15, 6 millimeters",
     );
   });
 });

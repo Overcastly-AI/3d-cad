@@ -100,7 +100,7 @@ const WINDOW = {
         { value: "nearer", label: "Nearer the origin" },
         { value: "start", label: "Wall start" },
         { value: "end", label: "Wall end" },
-        { value: "centre", label: "Wall centre" },
+        { value: "centre", label: "Wall center" },
       ],
       default: "nearer",
     },

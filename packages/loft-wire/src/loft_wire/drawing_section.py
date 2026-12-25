@@ -66,7 +66,7 @@ def is_section_cut_edge(edge: EdgeSignature) -> bool:
 
 
 class SectionLinePoint(BaseModel):
-    """A point in a parent view's plane, in MODEL millimetres (scale 1:1).
+    """A point in a parent view's plane, in MODEL millimeters (scale 1:1).
 
     The parent view's own frame (x right, y up, the frame its projected edges use
     divided by the view scale), so a cutting line stays put when the sheet's
@@ -89,7 +89,7 @@ class SectionCutLine(BaseModel):
     ``through`` is the circular rim of a hole the line was snapped through. It is
     re-resolved on every rebuild, so the section follows the hole when a model
     edit moves it (the line keeps its direction and passes through the hole's
-    current centre). Null for a line placed freely.
+    current center). Null for a line placed freely.
     """
 
     parent: SectionParentView = Field(description="The view the line is drawn on")
@@ -97,7 +97,7 @@ class SectionCutLine(BaseModel):
     b: SectionLinePoint = Field(description="Second end of the cutting line")
     through: EdgeSignature | None = Field(
         default=None,
-        description="A hole rim the line passes through the centre of; the line "
+        description="A hole rim the line passes through the center of; the line "
         "follows that hole after a model edit. Null for a free line.",
     )
 
@@ -204,7 +204,7 @@ class ComposedSectionLine(BaseModel):
         description="Filled arrowhead triangles (three points each)"
     )
     letters: list[SectionSheetPoint] = Field(
-        description="Where the section letter is stamped (text centre)"
+        description="Where the section letter is stamped (text center)"
     )
 
 

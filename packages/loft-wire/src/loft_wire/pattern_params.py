@@ -139,7 +139,7 @@ def _is_zero(value: object) -> bool:
 
 _DISTANCE_TYPE_DESCRIPTION = (
     "How `spacing_mm` is read: `spacing` (the default) is the step between "
-    "neighbouring instances; `extent` is the distance from the seed to the last "
+    "neighboring instances; `extent` is the distance from the seed to the last "
     "instance on one side, so the step is `spacing_mm / (count - 1)`."
 )
 _FLIP_DESCRIPTION = (
@@ -300,7 +300,7 @@ class LinearPatternParamsV1(BaseModel):
         "direction` rebuild error)"
     )
     spacing_mm: float = Field(
-        description="Centre-to-centre step between consecutive instances along "
+        description="Center-to-center step between consecutive instances along "
         "`direction` (mm); must be > 0 (a `pattern_bad_spacing` rebuild error "
         "otherwise). Validated at rebuild, not at parse (see module note)."
     )
@@ -482,13 +482,13 @@ class PatternFeaturesScope(BaseModel):
     The v2 reading (design §2/§3): each selected feature's RECORDED RIGID TOOL
     SOLID(S) are PLACED at the pattern's ``k = 1 .. count-1`` placements and that
     feature's OWN operation (``fuse``/``cut``) is re-applied to the active body, in
-    TREE order — never array order (§6: array order is UI-incidental, so honouring
+    TREE order — never array order (§6: array order is UI-incidental, so honoring
     it would make identical models tessellate to different bytes). The placements
     come from the SAME kernel helpers the ``body`` path calls, so what a selection
     repeats can never drift from what a pattern applies.
 
     ``features`` names :class:`FeatureRef`s rather than bare UUIDs so each selection
-    materialises into ``feature_dependencies`` for free (feature-tree §2.3): deleting
+    materializes into ``feature_dependencies`` for free (feature-tree §2.3): deleting
     a patterned feature is a 409-with-dependents, a reorder re-checks the
     strict-backward rule, and a forward/self reference is a write-time 422. A
     non-body-affecting or non-repeatable kind (``sketch``/``datum``, and every
@@ -551,7 +551,7 @@ class PatternParamsV1(BaseModel):
 
     ``scope`` (v2, docs/design/pattern-scope.md) states WHAT is repeated — the whole
     ``body`` (the reading above, kept verbatim) or an explicit selection of
-    ``features``, which DOES materialise ``feature_dependencies``. It defaults to
+    ``features``, which DOES materialize ``feature_dependencies``. It defaults to
     ``body`` and a persisted params blob with no ``scope`` key reads as ``body``
     (:meth:`_legacy_body_scope`), so every pattern authored before v2 evaluates on
     unchanged code.

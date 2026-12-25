@@ -146,7 +146,7 @@ export const OFFSET_SICK_TEXT: Readonly<Record<OffsetSickReason, string>> = {
   collapsed:
     "At this distance part of the chain collapses. The offset keeps its last position.",
   no_corner:
-    "Two neighbouring offset curves no longer meet. The offset keeps its last position.",
+    "Two neighboring offset curves no longer meet. The offset keeps its last position.",
   not_a_chain:
     "Its curves are no longer joined end to end. The offset keeps its last position.",
   unsupported:

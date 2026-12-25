@@ -246,15 +246,15 @@ class PartUpdate(BaseModel):
     appearances: BodyAppearanceList | None = Field(
         default=None,
         description="Replace the part's WHOLE set of body appearances "
-        "(APPEARANCE): one finish and colour per body, keyed by the id of the "
+        "(APPEARANCE): one finish and color per body, keyed by the id of the "
         "feature or plugin member that created it. Omitted/null leaves them "
-        "untouched; an empty list clears them back to the default grey. Display "
+        "untouched; an empty list clears them back to the default gray. Display "
         "metadata only: the recorded evaluate stays current.",
     )
     face_appearances: FaceAppearanceList | None = Field(
         default=None,
         description="Replace the part's WHOLE set of face appearances "
-        "(APPEARANCE-PER-FACE): one finish and colour per face, which overrides "
+        "(APPEARANCE-PER-FACE): one finish and color per face, which overrides "
         "its body's. Omitted/null leaves them untouched; an empty list clears "
         "them. Display metadata only, like `appearances`.",
     )
@@ -332,14 +332,14 @@ class PartResponse(BaseModel):
         default_factory=list[BodyAppearance],
         description="The bodies' appearances (APPEARANCE), one per body, keyed "
         "by the id of the feature or plugin member that created it. Empty when "
-        "every body is drawn in the default grey. An entry naming a body the "
+        "every body is drawn in the default gray. An entry naming a body the "
         "tree no longer makes is inert.",
     )
     face_appearances: list[FaceAppearance] = Field(
         default_factory=list[FaceAppearance],
-        description="The coloured faces (APPEARANCE-PER-FACE), each overriding "
+        description="The colored faces (APPEARANCE-PER-FACE), each overriding "
         "its body's appearance. Empty when no face has its own. An entry whose "
-        "face is gone colours nothing and stays stored.",
+        "face is gone colors nothing and stays stored.",
     )
     tree_version: int = Field(
         ge=0,

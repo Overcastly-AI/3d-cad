@@ -5,11 +5,11 @@ Where we are and what comes next. The orchestrator keeps "Now" true; the
 
 ## Now (2026-11-10)
 
-B7 is roofed, goes up two storeys over a framed stairwell and has its
+B7 is roofed, goes up two stories over a framed stairwell and has its
 ceilings, with drywall bought by the sheet (tenth pass); a shed roof and
 the drawings' widths are in flight. Next, in order: framing and foundation
 plans for a permit desk, IRC span checks, a garage with an overhead door,
-an electrical plan, then catalogue windows.
+an electrical plan, then catalog windows.
 
 ## Shipped
 
@@ -27,7 +27,7 @@ an electrical plan, then catalogue windows.
 - **Scripting:** the `loft-script` Python API (`import loft`).
 - **Files and versions:** the `.loft` part file (format 1.2) and named,
   restorable part versions.
-- **Self-hosting:** air-gapped operation, backup/restore drill, licence gates.
+- **Self-hosting:** air-gapped operation, backup/restore drill, license gates.
 
 ## Next
 

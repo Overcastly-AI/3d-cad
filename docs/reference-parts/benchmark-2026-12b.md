@@ -42,13 +42,13 @@ borderline and needs a decision:
 | December's 15 gaps | 15 open | 4 fixed, 10 partly, 1 open | | |
 
 All Fusion 360 and SolidWorks figures are **estimates** carried over from
-December. No licence was used in either run. Human times and clean counts are
+December. No license was used in either run. Human times and clean counts are
 estimates too.
 
 **What the comparison can and cannot say.** About half of the bracket saving
 is method: one Hole plus a 2 x 2 pattern replaced four typed circles. I also
 knew the parts. Shaft and bracket times include the edit. Machine load was 6
-to 9 while modelling (December: up to 12), and 10 to 15 for the drawing.
+to 9 while modeling (December: up to 12), and 10 to 15 for the drawing.
 
 ## Method
 
@@ -56,10 +56,10 @@ Native stack (SQLite, gateway 8760, Vite 5760), headless Chromium at
 1600x1000, deviceScaleFactor 2, plus a look at 1280x800. All geometry was made
 with mouse and keyboard in the browser. A gesture is one click, key, typed
 value or drag; a native dropdown counts as two. "Clean" drops misfires a
-practised user would not repeat. Time is agent wall clock, from creating the
+practiced user would not repeat. Time is agent wall clock, from creating the
 part. Screenshots: `docs/screenshots/benchmark-2026-12b/`.
 
-This build has no fastener library, so the bolt was modelled by hand.
+This build has no fastener library, so the bolt was modeled by hand.
 
 ## Checks
 
@@ -95,24 +95,24 @@ in December, because the lip was typed and not offset from the rim.
 | 5 | Typed line changes meaning | **Partly** | The angle is relative to the last segment, 0 to 180°, side by cursor (Fusion's rule), and nothing on screen says so. Typing 90 / 180 the SolidWorks way made a garbage profile. Length alone can leave a line about 1° off with no H or V. |
 | 6 | Feature-aware fillet | **Fixed** | "Between Extrude4, Pattern2 and this face": 8 edges and their tangents in one feature, 52 289.95. |
 | 7 | 2D, multi-source, pattern of pattern | **Fixed** | Boss and hole in one 2 x 2 pattern. Pattern of a rib pattern keeps its seed: 50 420.71, as by hand. |
-| 8 | Drawing dimensions | **Partly** | Overall 100, edge to hole centre, placement, "4X Ø9 THRU" and no 3-decimal default. But the Ø14 bore cannot be clicked, section edges cannot be dimensioned, and I found no tolerance or undo. |
+| 8 | Drawing dimensions | **Partly** | Overall 100, edge to hole center, placement, "4X Ø9 THRU" and no 3-decimal default. But the Ø14 bore cannot be clicked, section edges cannot be dimensioned, and I found no tolerance or undo. |
 | 9 | Sections only on origin planes | **Partly** | Line on the parent view, snapped to the bore, with arrows and hatch: three gestures (`08-drawing-section.png`). One section per sheet. |
 | 10 | Digit keys collide with fields | **Open** | F focuses Radius; pressing 4 for isometric set the radius to 4. |
-| 11 | Section view, appearances | **Fixed** | Capped, hatched section that stays on while filleting (`03-section-fillet.png`); per-body finish and colour. No per-face colour; material does not set colour. |
-| 12 | Fully-defined colour, typed positions | **Partly** | Blue is free, white is defined. But redundant dimensions are accepted silently; changing one then fails the sketch and all 12 features after it, with "no conflict was diagnosed" (`06-diverged.png`). |
+| 11 | Section view, appearances | **Fixed** | Capped, hatched section that stays on while filleting (`03-section-fillet.png`); per-body finish and color. No per-face color; material does not set color. |
+| 12 | Fully-defined color, typed positions | **Partly** | Blue is free, white is defined. But redundant dimensions are accepted silently; changing one then fails the sketch and all 12 features after it, with "no conflict was diagnosed" (`06-diverged.png`). |
 | 13 | Feature dialogs | **Partly** | Fillet opens on Pick edges; one click selects, double-click edits; Hole keeps its settings. Enter still fails after clicking an option (Hole > C'bore, Mirror > plane) and after the picks of an assembly Joint, while the button says "Enter". |
 | 14 | Command search, shortcut sheet | **Partly** | `/` and `?` work. Search finds nothing for "plane", "datum", "offset" or "delete". |
-| 15 | Thin edges, no box select | **Partly** | Black edges in the part; window and crossing select in sketch and part. Assembly edges are still thin grey, so a bolt end vanishes into the plate from below. |
+| 15 | Thin edges, no box select | **Partly** | Black edges in the part; window and crossing select in sketch and part. Assembly edges are still thin gray, so a bolt end vanishes into the plate from below. |
 
 ### Other notes from December
 
 | Item | Now |
 | --- | --- |
-| Centre rectangle | **Open.** Not in this build: Rectangle is corner to corner only |
+| Center rectangle | **Open.** Not in this build: Rectangle is corner to corner only |
 | Undo of a typed shape, sketch box select | Fixed |
 | Dimension tool ends after one value | Fixed, it stays armed |
 | Sketch toolbar shifts after the first entity | Open, about 91 px. Selecting a feature also shifts Modify by about 98 px |
-| Face sketch adds a datum, origin at the face centre | Open |
+| Face sketch adds a datum, origin at the face center | Open |
 | Fillet preview is an outline | Fixed, shaded |
 | Draft hidden, no real preview | Partly: on the bar with a body preview, but the neutral plane is an origin plane plus a typed offset |
 | Delete key, timeline right-click | Fixed |
@@ -213,13 +213,13 @@ more of a developer's time.
    shaft edit failed 13 features and named no dimension. Both rivals offer a
    driven dimension straight away.
 5. **Bolting up can go wrong silently (S), and there are no fasteners in this
-   build (L).** Every bolt is modelled by hand.
-6. **Web refuses the part it is meant for (S).** Moulded boxes have draft and
+   build (L).** Every bolt is modeled by hand.
+6. **Web refuses the part it is meant for (S).** Molded boxes have draft and
    fillets; the workaround costs about 15 gestures.
 7. **Sketch framing and perspective (M).** Geometry opens off screen, growth
    follows an unseen cursor, and the body does not line up. It caused one
    wrong-way groove and several extra zooms.
-8. **Line entry (S).** Unlabelled relative angles and near-horizontal lines
+8. **Line entry (S).** Unlabeled relative angles and near-horizontal lines
    with no constraint. The first shaft profile was lost: about 21 gestures.
 9. **Keyboard rhythm (S).** Enter that does nothing after an option click,
    digits going into fields, search without "plane". Small, but constant.
@@ -228,5 +228,5 @@ more of a developer's time.
 
 **Overall.** Loft now makes all three parts exactly, in roughly 1.5 times the
 gestures and 1.3 times the time I estimate for the two rivals; in December it
-was about 2 and 2.5 times. Part modelling is no longer the main reason to
+was about 2 and 2.5 times. Part modeling is no longer the main reason to
 leave. Drawings are.

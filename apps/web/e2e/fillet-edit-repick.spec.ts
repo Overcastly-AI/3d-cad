@@ -137,7 +137,7 @@ async function evaluate(page: Page, fx: Fixture): Promise<Evaluated> {
 
 function mark(page: Page, at: string) {
   return page.locator(
-    `[data-testid^="edge-pick-"][aria-label*="centred at ${at} millimetres"]`,
+    `[data-testid^="edge-pick-"][aria-label*="centered at ${at} millimeters"]`,
   );
 }
 
@@ -152,7 +152,7 @@ async function clickMark(page: Page, at: string): Promise<void> {
 /** The top face's pick mark (the face a top-open shell leaves open). */
 function topFace(page: Page) {
   return page.locator(
-    `[data-testid^="shell-face-"][aria-label*="centred at ${W / 2}, ${D / 2}, ${H} millimetres"]`,
+    `[data-testid^="shell-face-"][aria-label*="centered at ${W / 2}, ${D / 2}, ${H} millimeters"]`,
   );
 }
 

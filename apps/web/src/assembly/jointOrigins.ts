@@ -53,7 +53,7 @@ const round = (n: number) => {
   return r === 0 ? 0 : r;
 };
 const at = (p: Vec3) =>
-  `${round(p.x)}, ${round(p.y)}, ${round(p.z)} millimetres`;
+  `${round(p.x)}, ${round(p.y)}, ${round(p.z)} millimeters`;
 
 const AT_WORD: Record<JointEdgeAt, string> = {
   start: "start",
@@ -74,7 +74,7 @@ export function originCandidates(overlay: OverlayResult): OriginCandidate[] {
       index: face.index,
       signature: face.signature,
       point,
-      label: `Face ${face.index + 1} centre at ${at(point)}`,
+      label: `Face ${face.index + 1} center at ${at(point)}`,
       plane: { normal: face.signature.normal, point },
       standing: true,
     });
@@ -90,7 +90,7 @@ export function originCandidates(overlay: OverlayResult): OriginCandidate[] {
         index,
         signature,
         point,
-        label: `Hole centre, edge ${index + 1}, at ${at(point)}`,
+        label: `Hole center, edge ${index + 1}, at ${at(point)}`,
         plane: null,
         standing: true,
       });

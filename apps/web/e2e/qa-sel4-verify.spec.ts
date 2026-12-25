@@ -689,7 +689,7 @@ test.describe("SEL-4 QA — the hole snap is EXACT and picks the nearest bore", 
     }
     await all[topIndex]?.click();
     await expect(page.getByTestId("hole-position")).toContainText(
-      "Centre of face",
+      "Center of face",
     );
     await page.getByTestId("hole-point-pick").click();
 

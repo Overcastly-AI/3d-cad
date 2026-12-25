@@ -5,7 +5,7 @@ Chromium via Playwright, 1600x1000), with typed keystrokes and clicks, on
 `claude/frontend-workflow-redesign-8ae3su` at `6a11497`. The founder's 30-minute
 cap stopped the run partway through step 1.
 
-**Verdict: not modelled.** Only part of the frame was reached: the down tube,
+**Verdict: not modeled.** Only part of the frame was reached: the down tube,
 seat tube and head tube as swept annuli. The wheel, crankset, fork and
 assembly steps were not attempted. The frame stalled on how tubes are placed,
 which is the core tube-frame workflow.
@@ -129,18 +129,18 @@ stop at "joint the wheel to the dropout" and would not know what to fix.
 | Interference check | worked | 83 clashes in 4.9 s (API) / 5.2 s (UI); the 64 spoke-into-rim slivers total 0.1471 mm³, exactly 64 × 2 mm × ∫(y²/580)dy over ±1 mm by hand |
 | STEP export | worked, flat | 99 ms, 159 kB, 72 NAUO |
 | Assembly drawing + parts list | worked, views off the sheet | layout 9 s; the parts list has the 4 top-level items (`bike2-drawing.png`) |
-| Edit in Place on the frame, project the axle edge | **blocked** | 0 neighbour edges after 90 s (`bike2-edit-in-place.png`) |
+| Edit in Place on the frame, project the axle edge | **blocked** | 0 neighbor edges after 90 s (`bike2-edit-in-place.png`) |
 
 ### Findings, ranked
 
 1. **BIKE2-FAILED-PART-KILLS-PICKS (blocks joints, Edit in Place and
-   on-holes).** Both crank arms fail to build. The modelling error was mine:
+   on-holes).** Both crank arms fail to build. The modeling error was mine:
    the Ø16 BB circle crossed the arm's end edge, and the kernel says so
    honestly (`profile_unsupported`).
    - **Picking.** In any assembly holding that part (the crankset, and the
      bike through it), no `mate-axis` edge glyph is ever offered. The
      on-holes picker sat at "PICKING…" for 40 s. In Bike, Joint mode showed
-     only the 16 face centres of the top-level frame and fork, and none on
+     only the 16 face centers of the top-level frame and fork, and none on
      the wheels or crankset, hovered or not. Project in Edit in Place offered
      0 edges in 90 s, not even on the fork. The same chainring in an
      assembly without the arms offered its rims in 315 ms, and the on-holes
@@ -181,4 +181,4 @@ stop at "joint the wheel to the dropout" and would not know what to fix.
 ### Not reached in round 2
 
 Revolute drag of a wheel or the crank,
-steerer revolute, tyre, and joint limits. All of these wait on finding 1 (rebuild with a valid crank arm).
+steerer revolute, tire, and joint limits. All of these wait on finding 1 (rebuild with a valid crank arm).

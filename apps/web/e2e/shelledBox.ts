@@ -97,7 +97,7 @@ export async function readMarks(page: Page): Promise<Mark[]> {
       const cy = (r.top + r.bottom) / 2;
       const hit = document.elementFromPoint(cx, cy);
       const id = el.getAttribute("data-testid") ?? "?";
-      const at = /centred at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)/.exec(
+      const at = /centered at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)/.exec(
         el.getAttribute("aria-label") ?? "",
       );
       return {

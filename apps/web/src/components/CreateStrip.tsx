@@ -837,7 +837,7 @@ export function CreateStrip({
             checked: appearanceOpen,
             "data-testid": "appearance-tool",
             "aria-label":
-              "Appearance — colour the bodies with a finish or a custom colour",
+              "Appearance — color the bodies with a finish or a custom color",
             available: canMeasure,
             requires: "a body",
             disabled: locked || !canMeasure,

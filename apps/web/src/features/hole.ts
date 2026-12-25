@@ -793,7 +793,7 @@ export function threadPitchError(form: HoleForm): string | null {
     return null;
   }
   const offered = pitches.map(formatThreadNumber).join(", ");
-  return `M${formatThreadNumber(form.threadNominalMm)} is standardised at ${offered} mm. Choose a listed pitch.`;
+  return `M${formatThreadNumber(form.threadNominalMm)} is standardized at ${offered} mm. Choose a listed pitch.`;
 }
 
 /**
@@ -1056,7 +1056,7 @@ export function positionReadout(form: HoleForm): string {
     Math.abs(c.y - y) < 1e-6 &&
     Math.abs(c.z - z) < 1e-6;
   const coords = `${round(x)}, ${round(y)}, ${round(z)} mm`;
-  return onCentroid ? `Centre of face (${coords})` : coords;
+  return onCentroid ? `Center of face (${coords})` : coords;
 }
 
 /**

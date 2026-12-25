@@ -22,7 +22,7 @@ export function AppearanceFaceTarget({ faces }: { faces: FaceAppearances }) {
     >
       <p className={count === 0 ? TEXT : "font-body text-xs text-mist"}>
         {count === 0
-          ? "Click the faces to colour. Click one again to let it go."
+          ? "Click the faces to color. Click one again to let it go."
           : count === 1
             ? "1 face selected"
             : `${count} faces selected`}
@@ -60,7 +60,7 @@ export function FaceColourNotes({
     return null;
   }
   return (
-    <PanelSection eyebrow="Face colours">
+    <PanelSection eyebrow="Face colors">
       <ul
         className="flex flex-col gap-1.5 px-3 py-1.5"
         role="list"
@@ -70,8 +70,8 @@ export function FaceColourNotes({
           <li className="flex items-center gap-2">
             <span className={TEXT}>
               {shown === 1
-                ? "1 face keeps its own colour over its body's."
-                : `${shown} faces keep their own colour over their body's.`}
+                ? "1 face keeps its own color over its body's."
+                : `${shown} faces keep their own color over their body's.`}
             </span>
             <button
               type="button"

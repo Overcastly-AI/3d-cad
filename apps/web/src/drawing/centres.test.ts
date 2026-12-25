@@ -86,7 +86,7 @@ describe("hole-centre picks", () => {
   it("waits after one centre, then pairs with a second centre", () => {
     const one = pickCentre(IDLE, centreA());
     expect(one.kind).toBe("one-centre");
-    expect(pickHint(one)).toMatch(/second centre, or an edge/);
+    expect(pickHint(one)).toMatch(/second center, or an edge/);
     expect(menuActions(one)).toEqual([]);
     const two = pickCentre(one, centreB());
     expect(two.kind).toBe("centre-pair-ready");
@@ -103,7 +103,7 @@ describe("hole-centre picks", () => {
     // Edge first: its menu's "Distance to centre" arms the centre pick.
     const armed = armCentre(pickEdge(IDLE, left()));
     expect(armed.kind).toBe("arming-centre");
-    expect(pickHint(armed)).toBe("Pick the hole centre");
+    expect(pickHint(armed)).toBe("Pick the hole center");
     const edgeFirst = pickCentre(armed, centreA());
     const centreFirst = pickEdge(pickCentre(IDLE, centreA()), left());
     for (const state of [edgeFirst, centreFirst]) {

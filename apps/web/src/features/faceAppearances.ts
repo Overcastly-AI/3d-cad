@@ -148,8 +148,8 @@ export function hiddenFaceColours(
     if (indices.length === 0) return [];
     const text =
       indices.length === 1
-        ? `1 coloured face ${WHY[state][0]}. Its colour is kept but not shown.`
-        : `${indices.length} coloured faces ${WHY[state][1]}. Their colours are kept but not shown.`;
+        ? `1 colored face ${WHY[state][0]}. Its color is kept but not shown.`
+        : `${indices.length} colored faces ${WHY[state][1]}. Their colors are kept but not shown.`;
     return [{ text, indices }];
   });
 }

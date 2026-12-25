@@ -62,7 +62,7 @@ async function edgeAt(
     .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("aria-label")));
   for (const label of labels) {
     const m =
-      /^Edge (\d+), .*centred at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+) millimetres/.exec(
+      /^Edge (\d+), .*centered at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+) millimeters/.exec(
         label ?? "",
       );
     if (

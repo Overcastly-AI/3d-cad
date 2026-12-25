@@ -294,7 +294,7 @@ def _check_bends(
             continue
         away = (face.center() - seat).length
         where = (
-            f" (its centre sits {away:.4g} mm off the path; draw it on the path)"
+            f" (its center sits {away:.4g} mm off the path; draw it on the path)"
             if away > 1e-6
             else ""
         )

@@ -450,7 +450,7 @@ def printed_length_unit(
         on_house = on_house or kind is not None
         result = results.get(key)
         if kind is not None and result is not None and result.auto_dimensions:
-            printed.add(house if imperial else "MILLIMETRES")
+            printed.add(house if imperial else "MILLIMETERS")
         for inp, measured in dims_by_view.get(key, ()):
             if measured.value is None or measured.unit != "mm":
                 continue
@@ -466,7 +466,7 @@ def printed_length_unit(
     return printed.pop() if len(printed) == 1 else None
 
 
-_UNIT_WORDS = {"mm": "MILLIMETRES", "in": "INCHES"}
+_UNIT_WORDS = {"mm": "MILLIMETERS", "in": "INCHES"}
 
 
 def is_house_sheet(layout: SheetLayout) -> bool:

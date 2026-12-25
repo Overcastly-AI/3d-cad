@@ -51,4 +51,20 @@ describe("command search ranking", () => {
     expect(sh).toContain("sheet");
     expect(commandScore(COMMANDS[0]!, "zzz")).toBe(0);
   });
+
+  it("finds an American name typed in British spelling, whole or half typed", () => {
+    const commands = [
+      entry("appearance", "Appearance", { keywords: ["color", "finish"] }),
+      entry("rect", "Center rectangle"),
+      entry("versions", "Versions", { keywords: ["history"] }),
+    ];
+    const found = (query: string) =>
+      rankCommands(commands, query).map((c) => c.id);
+    expect(found("colour")).toEqual(["appearance"]);
+    expect(found("color")).toEqual(["appearance"]);
+    expect(found("colou")).toEqual(["appearance"]);
+    expect(found("Centre rect")).toEqual(["rect"]);
+    expect(found("center rect")).toEqual(["rect"]);
+    expect(found("storey")).toEqual([]);
+  });
 });

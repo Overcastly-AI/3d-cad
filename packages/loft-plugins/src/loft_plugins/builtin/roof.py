@@ -196,7 +196,7 @@ MANIFEST_V1 = PluginManifest(
             24.0,
             12.0,
             48.0,
-            "On centres, from the first end rafter; both end rafters sit flush.",
+            "On center, from the first end rafter; both end rafters sit flush.",
         ),
         _length(
             "overhang_mm",

@@ -95,7 +95,7 @@ describe("declared constants", () => {
   });
 
   it("prints the modelling accelerators from the shared table", () => {
-    const printed = group("Modelling").shortcuts.map((s) => s.keys);
+    const printed = group("Modeling").shortcuts.map((s) => s.keys);
     for (const entry of PART_CREATE_SHORTCUTS) {
       expect(printed).toContain(entry.keys);
     }
@@ -283,7 +283,7 @@ describe("the modelling letters", () => {
   });
 
   it("prints every letter on the sheet, in the band's own order", () => {
-    const modelling = group("Modelling").shortcuts.map((s) => s.keys);
+    const modelling = group("Modeling").shortcuts.map((s) => s.keys);
     // The five are reachable from the one surface that teaches the keyboard.
     for (const [id] of FLOW_B2) {
       const key = partVerbKey(id);

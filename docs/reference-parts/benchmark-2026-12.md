@@ -8,12 +8,12 @@ Screenshots: `docs/screenshots/benchmark-2026-12/`.
 
 **How the numbers were taken.** Gestures are counted from a log the driver
 writes for every click, key, typed field and drag (a typed value is one
-gesture). "Clean" gestures drop the ones spent on a misfire that a practised
+gesture). "Clean" gestures drop the ones spent on a misfire that a practiced
 user would not repeat; "logged" keeps everything. Time is the agent's wall
 clock from "create part" to the last feature. It includes the agent reading
-each screenshot, so it overstates what a practised human needs; a human
+each screenshot, so it overstates what a practiced human needs; a human
 estimate is given beside it. Fusion 360 and SolidWorks figures are
-**estimates** from how those tools work (no licence was used), counted the
+**estimates** from how those tools work (no license was used), counted the
 same way.
 
 Each part was checked against an independent build123d script
@@ -22,7 +22,7 @@ Each part was checked against an independent build123d script
 ## Part 1: mounting bracket
 
 **Spec.** Plate 100 x 60 x 8 on XY, corner at the origin. Four Ø9 through
-holes 10 from each edge. A Ø30 x 15 boss centred on the top face, with a
+holes 10 from each edge. A Ø30 x 15 boss centered on the top face, with a
 Ø14 through bore. R5 on the four vertical plate corners (picked edges), R2
 at the boss root (picked edge). Edit: plate 8 -> 10.
 
@@ -38,28 +38,28 @@ Edit 8 -> 10: all 8 rebuilt, app 64 078.44, script 64 078.44, extents
 | Steps | 8 features (a face sketch adds a datum) | 6 (two radius sets in one Fillet) | 7 (two Fillet features) |
 
 Where the clean count goes: 8 hole-position dimensions at 4 gestures each
-(select centre, shift-select edge, D, Enter) are 32 of the 105. In
+(select center, shift-select edge, D, Enter) are 32 of the 105. In
 SolidWorks Smart Dimension is 3 clicks and a typed value with no tool
 switch, and most users would draw one hole and use a sketch pattern or the
 Hole Wizard's multi-point placement; in Fusion the same.
 
 **Fusion 360 path (estimate, ~45 gestures).** Create Sketch, click XY (2).
-Centre rectangle from the origin, Tab-type 100 and 60 (5). Circle x4 with
+Center rectangle from the origin, Tab-type 100 and 60 (5). Circle x4 with
 typed Ø9 (8), or one and a rectangular sketch pattern (6). Dimension 2
 positions + Equal/Symmetric (8). Finish, E, type 8, Enter (4). Sketch on the
-top face, circle at the projected centre, Ø30 (5). E, 15, Enter (3). Hole:
-click face, snap to the boss centre, Ø14, Through All (5). Fillet: click 4
+top face, circle at the projected center, Ø30 (5). E, 15, Enter (3). Hole:
+click face, snap to the boss center, Ø14, Through All (5). Fillet: click 4
 edges + 1 edge, R5 — then a second fillet set in the same dialog, R2 (9).
 
 **SolidWorks path (estimate, ~45 gestures).** Same shape; the Hole Wizard
-places the bore by snapping to the boss's centre point on its Positions tab,
+places the bore by snapping to the boss's center point on its Positions tab,
 and one Fillet feature takes two radii only via "Multiple radius fillet"
 (otherwise two features).
 
 ### Blocked, worked around or guessed (bracket)
 
-1. **No centre rectangle.** Rectangle is corner-to-corner only, so the plate
-   cannot be centred on the origin in one gesture. Drew it from the origin
+1. **No center rectangle.** Rectangle is corner-to-corner only, so the plate
+   cannot be centered on the origin in one gesture. Drew it from the origin
    instead. SolidWorks and Fusion both ship Center Rectangle in the same
    flyout.
 2. **The first typed rectangle landed in the wrong place.** First corner
@@ -74,11 +74,11 @@ and one Fillet feature takes two radii only via "Multiple radius fillet"
    sketch space selects nothing and does not pan. SolidWorks and Fusion
    both box-select with left-drag.
 5. **Dimensions are selection-first constraints, not a Smart Dimension
-   tool.** Distance is "pick centre, Shift-pick edge, press D, Enter"; the
+   tool.** Distance is "pick center, Shift-pick edge, press D, Enter"; the
    dimension appears with a prefilled value. It works, but there is no
    single tool that you click entity-then-place like Smart Dimension, and
    `D` is shown for both Distance and Diameter in the menu.
-6. **Fully-defined colour is absent.** At DOF 0 the lines stay the same
+6. **Fully-defined color is absent.** At DOF 0 the lines stay the same
    white as at DOF 8; the only signal is the "DOF 0 · CONVERGED" text in the
    bottom panel. SolidWorks turns under-defined geometry blue and defined
    black, Fusion blue/black likewise.
@@ -86,8 +86,8 @@ and one Fillet feature takes two radii only via "Multiple radius fillet"
    the "· N applied" counter widens the header and every button moves right
    by ~90 px; a click on where Finish was opened the Relational menu.
 8. **Sketching on a face makes a datum (`Plane1`) and puts the sketch
-   origin at the face centre**, not the part origin. The boss landed where
-   I wanted only because the face centre happened to be the plate centre.
+   origin at the face center**, not the part origin. The boss landed where
+   I wanted only because the face center happened to be the plate center.
    SolidWorks and Fusion keep the part origin projected into a face sketch
    and add no datum feature.
 9. **Enter did not create the Hole after a viewport pick.** Focus left the
@@ -107,7 +107,7 @@ and one Fillet feature takes two radii only via "Multiple radius fillet"
 12. **The fillet preview is a thin orange outline,** not a shaded preview of
     the rounded body.
 13. **Edges are thin and low-contrast.** Edge lines are drawn, but they are
-    1 px and grey on grey. On a plain or selected (gold) body the plate's
+    1 px and gray on gray. On a plain or selected (gold) body the plate's
     top corners and the holes read mostly by shading. SolidWorks defaults to
     "Shaded with edges" in black, and Fusion to "Shaded with visible edges
     only".
@@ -173,7 +173,7 @@ Chamfer with 5 edges.
    0/90 degrees.
 3. **No diameter dimension for a revolve profile.** Radii were dimensioned
    from the axis line as 15, 12.5, 10. SolidWorks' "linear diameter"
-   (dimension to a centreline, then across) and Fusion's equivalent give
+   (dimension to a centerline, then across) and Fusion's equivalent give
    the Ø the drawing wants.
 4. **The Dimension tool ends after one value.** D with nothing selected
    arms a click-click dimension tool (good), but after Enter it exits, so
@@ -214,7 +214,7 @@ Chamfer with 5 edges.
 "15" radius, type 16, Finish: all 13 features rebuilt, the cross hole still
 went through, the pattern and chamfers followed (6 gestures).
 
-## Part 3: moulded enclosure half
+## Part 3: molded enclosure half
 
 Spec: a 120 x 80 x 35 block with 1.5° draft on the four sides (neutral
 plane at the top), R6 vertical corners, R3 bottom edges, shelled to 2 mm
@@ -224,7 +224,7 @@ the corners, Ø2.5 x 15 blind pilot holes in the bosses, four 1.2 x 12 ribs
 across the floor at x = 30/50/70/90, and R0.5 fillets at the rib roots
 (8 edges).
 
-**Result: modelled, and the geometry is correct.** There are 25 features.
+**Result: modeled, and the geometry is correct.** There are 25 features.
 I checked each stage against an independent build123d script that uses the
 same OCCT operations:
 
@@ -250,13 +250,13 @@ into the wall's inner R1; I accepted it.
 | Edit | 4 gestures, nothing broke; lip and bosses did not follow (by design of my sketches) | 3, everything follows if the lip is an offset of projected edges | same |
 
 **Fusion 360 path (estimate):**
-1. Sketch a rectangle with a centre point, then extrude 35.
+1. Sketch a rectangle with a center point, then extrude 35.
 2. Apply Draft by picking the top face as the pull direction and the 4 sides.
 3. Fillet R6 and R3 in one Fillet with two radius sets.
 4. Shell with the top face picked.
 5. Sketch the rim and Project/Offset the edge 1 mm and 2 mm, then extrude 1.5.
 6. Sketch 4 points and extrude the bosses, or make one and use a rectangular pattern (2 x 2 in one feature).
-7. Add the pilot holes with Hole at the boss-centre points (multiple points in one feature).
+7. Add the pilot holes with Hole at the boss-center points (multiple points in one feature).
 8. Rib: sketch one line and use the Rib or Web command with a thickness, then pattern it.
 9. Fillet the rib roots with "rule fillet" or with a window/chain select.
 
@@ -300,8 +300,8 @@ sketch points, and Convert Entities + Offset for the lip. Its Fillet uses
 7. **Hole takes one point per feature and forgets its settings.** It
    reopens at Ø6 / Through all every time, so the four pilot holes took
    four Hole features (6 gestures each). The face's coordinates are now
-   reported from the part origin ("Centre of face (10, 10, 33 mm)"), which
-   is better than the face-centre origin seen on the bracket.
+   reported from the part origin ("Center of face (10, 10, 33 mm)"), which
+   is better than the face-center origin seen on the bracket.
 8. **The Hole shortcut missed once after a create.** Pressing O right after
    Enter-to-create did not open Hole, so the "2.5" I typed next went to the
    view shortcuts: 2 = top, 5 = perspective. The click that followed
@@ -353,9 +353,9 @@ Grades: **good** = present and good, **rough** = present but rough,
 | Item | Grade | Evidence |
 | --- | --- | --- |
 | Shaded model, lighting | good | Clean shading, soft shadow, ortho/persp toggle (screenshot 01). |
-| Edges and silhouettes | rough | 1 px grey edges, faint on grey and on the gold selection colour; no black "shaded with edges" mode. |
+| Edges and silhouettes | rough | 1 px gray edges, faint on gray and on the gold selection color; no black "shaded with edges" mode. |
 | Section view in the part | missing | No section/cut-plane tool in the part workspace (searched toolbar labels); only drawings have sections. |
-| Appearances / colours | missing | Material sets mass only; no per-body or per-face colour. |
+| Appearances / colors | missing | Material sets mass only; no per-body or per-face color. |
 | View cube | good | Present, clickable, with named standard views on 0-4 and ortho/persp on 5. |
 | Zoom to fit | good | Button and the 0 key. |
 | Normal-to | missing | No "normal to face/sketch" command; entering a sketch reorients, but on an offset plane it frames the plane, not the part. |
@@ -369,7 +369,7 @@ Grades: **good** = present and good, **rough** = present but rough,
 | Auto-constraints | rough | A typed rectangle gets H/V and coincident; a typed line chain does not get H/V. |
 | Dimension as you draw | good | Rectangle W/H, circle diameter and line length/angle can be typed while drawing. |
 | Trim / extend / offset / mirror | rough | Sketch Modify has six tools and I used sketch fillet (U). I did not exercise the others; there is no Offset Entities from model edges, which is what blocked the lip. |
-| Fully-defined colouring | missing | Under-defined and fully defined geometry look the same; only a "DOF 0" readout. |
+| Fully-defined coloring | missing | Under-defined and fully defined geometry look the same; only a "DOF 0" readout. |
 | Live preview | rough | Extrude has a shaded preview with drag arrow and on-canvas value; Fillet shows an outline; Draft shows protractor gauges, not the body. |
 | Drag handles | rough | Extrude only. |
 | Edit in place with rollback | good | Double-click a feature or sketch; later features roll back and rebuild. All three early edits rebuilt exactly. |
@@ -386,14 +386,14 @@ Path:
 1. Go to Drawings, name the drawing and click Create, then open it.
 2. Pick the source part, sheet size and scale.
 3. Press L: front, top, right and iso views land on A4 at 1:1 in third
-   angle, with hidden lines dashed and centre marks on every hole.
+   angle, with hidden lines dashed and center marks on every hole.
 
 Screenshots: 07-drawing-bracket-sheet1.png and
 07b-drawing-section-sheet2.png. Total: 9 gestures to four views and a title
 block.
 
 Dimensions: click an edge and choose Linear / Angle / Distance to edge /
-Distance to centre from a menu; a circle offers Diameter or Radius.
+Distance to center from a menu; a circle offers Diameter or Radius.
 - 3 of my 6 clicks made a dimension; 3 landed on nothing.
 - The first linear, on the plate edge, read **90.000**: the straight segment
   between the R5 corners, not the 100 overall a drafter means.
@@ -403,7 +403,7 @@ Distance to centre from a menu; a circle offers Diameter or Radius.
 - Default precision is 3 decimals.
 
 Section: on a new sheet, press S. The cutting plane can only be XY, XZ or YZ
-through the part origin. The bracket is modelled from its corner, so the
+through the part origin. The bracket is modeled from its corner, so the
 XZ section cut along the plate's edge, not through the boss and Ø14 bore.
 It lands on its own sheet with no section line or arrows on a parent view.
 
@@ -427,8 +427,8 @@ Steps:
    sketch+extrudes, 2 237.99 mm³ (exact).
 2. Create the assembly and add the bracket and the bolt (bracket
    auto-grounded).
-3. Joint (J): origin A at the hole's top centre and origin B at the
-   bolt-head underside centre. The preview showed the bolt seated, head on
+3. Joint (J): origin A at the hole's top center and origin B at the
+   bolt-head underside center. The preview showed the bolt seated, head on
    the plate, shank through the Ø9 hole.
 4. Choose Rigid, then OK, and run Check interference (I).
 
@@ -440,13 +440,13 @@ Results:
 - About 12 gestures. Screenshot 08-assembly-bracket-bolt.png.
 
 This is the strongest flow in the benchmark: the Fusion-style joint, with
-snap origins on hole centres, is quick and the result was right first time.
+snap origins on hole centers, is quick and the result was right first time.
 
 Against SolidWorks mates, it lacks:
 - a concentric + coincident pair as the everyday default; they exist under
   More, but Joint is the advertised path
-- a mate on the hole's cylindrical face rather than its centre point
-- Smart Fasteners / Toolbox (a bolt must be modelled). Since added: Insert
+- a mate on the hole's cylindrical face rather than its center point
+- Smart Fasteners / Toolbox (a bolt must be modeled). Since added: Insert
   fastener, RESEARCH §36
 - a mate reference in the part
 - patterns driven by the part's hole pattern (not tested)
@@ -515,7 +515,7 @@ Size: S = days, M = 1-2 weeks, L = a month or more.
    - What the engineer sees: the bracket's section cut its edge, not the
      bore; the section lands on its own sheet with no cutting line.
    - What Fusion/SW do: draw a section line anywhere on a parent view
-     (through a hole centre), with arrows and the A-A label.
+     (through a hole center), with arrows and the A-A label.
 10. **Digit keys collide with focused fields (S).**
     - What the engineer sees: "4" set an extrude to 1.54; "3" set a fillet
       to R3 through the on-canvas tag while the panel still said 0.5;
@@ -525,10 +525,10 @@ Size: S = days, M = 1-2 weeks, L = a month or more.
       it.
 11. **No section view or appearances in the part (M).**
     - What the engineer sees: no way to look inside the enclosure to check
-      the ribs or the hole depth, and every part is the same grey.
+      the ribs or the hole depth, and every part is the same gray.
     - What Fusion/SW do: Section Analysis / Section View on any plane or
       face, and per-body/face appearances.
-12. **No fully-defined colouring; positions are typed, not dimensioned
+12. **No fully-defined coloring; positions are typed, not dimensioned
     (S).**
     - What the engineer sees: under-defined geometry looks the same as
       fully defined; the grooves, keyway and bosses did not follow the
@@ -547,9 +547,9 @@ Size: S = days, M = 1-2 weeks, L = a month or more.
     - What the engineer sees: Ctrl+K and Shift+? do nothing, and Draft is
       buried in Modify > more.
     - What Fusion/SW do: S-key / command search in both, plus a
-      customisable shortcut list.
+      customizable shortcut list.
 15. **Thin, low-contrast edges and no box select (S).**
-    - What the engineer sees: the model reads as a grey blob at a glance,
+    - What the engineer sees: the model reads as a gray blob at a glance,
       and there is no window select in the part or the sketch.
     - What Fusion/SW do: black edges by default, and window/lasso select
       everywhere.
@@ -558,10 +558,10 @@ Size: S = days, M = 1-2 weeks, L = a month or more.
 
 | Area | Was | Proposed | Evidence (this run) |
 | --- | --- | --- | --- |
-| Sketching and constraints | ➖ | ❌ | No multi-loop profiles, no Offset/Convert from model edges, typed line chain misreads after segment 1, no fully-defined colouring. |
-| Part modelling | ➖ | ➖ | All three parts modelled and every stage matched an OCCT script; but no Through All, no 2D pattern, Draft has no real preview. |
+| Sketching and constraints | ➖ | ❌ | No multi-loop profiles, no Offset/Convert from model edges, typed line chain misreads after segment 1, no fully-defined coloring. |
+| Part modeling | ➖ | ➖ | All three parts modeled and every stage matched an OCCT script; but no Through All, no 2D pattern, Draft has no real preview. |
 | Selection and picking | ❌ | ❌ | Rib-root fillets: 15 min, 3 features, two silent wrong picks; re-frame after first pick; orbit coast eats clicks. |
-| Assemblies | ➖ | ➖ | Joint on hole centres seated a bolt first time, 0 DOF, clash-free, centroid checks; no concentric-on-face default or fasteners. |
+| Assemblies | ➖ | ➖ | Joint on hole centers seated a bolt first time, 0 DOF, clash-free, centroid checks; no concentric-on-face default or fasteners. |
 | Drawings | ➖ | ❌ | 3 of 6 dimension clicks worked, overall size reads 90 not 100, sections only on origin planes, title block not editable. |
 | Workspace and documents | ➖ | ➖ | Registers, timeline rollback, rename/suppress/reorder good; no command search, no section view or appearances in the part. |
 | Performance on real parts | ❌ | ❌ | Not measured here; 25-feature enclosure rebuilt in seconds, but the host was at load 12 (other builders). |

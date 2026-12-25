@@ -426,6 +426,11 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: ESLint + Prettier check
         run: pnpm run lint
+      # Here because it reads the web's strings with the TypeScript parser.
+      - name: American English in what people read (+ prove the gate can fail)
+        run: |
+          python3 scripts/check-spelling.py --self-test
+          python3 scripts/check-spelling.py
       - name: Typecheck
         run: pnpm -r --if-present run typecheck
       - name: Unit tests

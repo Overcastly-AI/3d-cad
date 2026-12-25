@@ -64,7 +64,7 @@ async function seedCube(page: Page): Promise<Fixture> {
 /** Click the pick node of the edge whose mid-span is at (x, y, z). */
 async function pickEdgeAt(page: Page, x: number, y: number, z: number) {
   const node = page.locator(
-    `[data-testid^="edge-pick-"][aria-label*="centred at ${x}, ${y}, ${z} millimetres"]`,
+    `[data-testid^="edge-pick-"][aria-label*="centered at ${x}, ${y}, ${z} millimeters"]`,
   );
   await expect(node).toHaveCount(1, { timeout: 20_000 });
   await node.click();

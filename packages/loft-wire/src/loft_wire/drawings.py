@@ -311,7 +311,7 @@ class LinearDimensionParams(DimensionStyle):
     type: Literal["linear"] = "linear"
     measurement: LinearMeasurement = Field(
         description="What is measured (an edge's length, two endpoints, the "
-        "perpendicular distance between two parallel edges, or a hole centre's)"
+        "perpendicular distance between two parallel edges, or a hole center's)"
     )
     placement: DimensionPlacement = Field(
         default_factory=DimensionPlacement, description="Authored 2D placement"
@@ -480,7 +480,7 @@ class MeasuredDimension(BaseModel):
         description="Where the dimension's reference(s) landed on the CURRENT body "
         "(topological-naming §11) — the re-anchored signatures + whether the match "
         "was `exact` or `durable`. Null when the dimension could not be resolved at "
-        "all (`error` set) or for a caller-synthesised value. Additive: a consumer "
+        "all (`error` set) or for a caller-synthesized value. Additive: a consumer "
         "that ignores it reads the same value it always did.",
     )
     hole: HoleCallout | None = Field(
@@ -637,7 +637,7 @@ class ViewCreate(WritesReferences):
         "anchor (bounds-aware auto-layout), so `position` rides along for "
         "persistence but does not drive anchoring; False = the composer HONORS "
         "`position` verbatim (the drag-to-place seam). Additive — an omitted value "
-        "keeps the auto-layout behaviour byte-identical.",
+        "keeps the auto-layout behavior byte-identical.",
     )
     clear_title_block: bool = Field(
         default=False,
@@ -935,7 +935,7 @@ class DrawingViewResult(house.HouseViewResult):
 class DrawingDimensionInput(BaseModel):
     """A dimension to MEASURE against a view in a drawing-evaluate request (§3/§5).
 
-    The evaluate-request analogue of a persisted :class:`DimensionResponse`: it
+    The evaluate-request analog of a persisted :class:`DimensionResponse`: it
     pairs the authored dimension params with the ``view`` whose projection frame
     supplies the §3.2 foreshortening reference — the geometry-request twin of the
     ``view_id`` a stored dimension carries (here the standard :data:`ViewProjection`
@@ -1025,7 +1025,7 @@ class EvaluateDrawingViewsRequest(house.HouseEvaluateInput, PartMassInput):
         description="Dimensions to measure against the evaluated body, each tagged "
         "with its view (design §3/§5), bounded by MAX_DRAWING_DIMENSIONS (work "
         "bound, audit G2). Empty (the default) → no measurement and the "
-        "response is projected edges only, byte-for-byte the slice-#3 behaviour "
+        "response is projected edges only, byte-for-byte the slice-#3 behavior "
         "(fully backward-compatible).",
     )
     section_params: dict[int, SectionViewParams] = Field(
@@ -1050,7 +1050,7 @@ class EvaluateDrawingViewsResult(PartMassResult, DrawnPart):
     order — each either its canonically-ordered 2D edges or a typed per-view
     projection error. ``part_error`` is set ONLY when the part tree produced no
     body: nothing to project, so ``views`` is empty and the failing feature's error
-    rides here (the analogue of the assembly per-instance ``no_body``). A feature/HLR
+    rides here (the analog of the assembly per-instance ``no_body``). A feature/HLR
     failure is a 200 with a typed error, never a 500 — the py-kit error envelope
     stays reserved for transport/validation failures of this call itself.
     """
@@ -1129,16 +1129,16 @@ class SheetViewPlacement(BaseModel):
 
     * ``auto_place`` (default ``True``): the composer DERIVES the anchor. The
       standard front/top/right/iso quartet is laid out by ``boundsAwareLayout`` (the
-      on-screen renderer's behaviour); an ADDITIVE ``section`` / ``flat_pattern``
+      on-screen renderer's behavior); an ADDITIVE ``section`` / ``flat_pattern``
       view is placed in a FREE slot that never overlaps the already-placed views
-      (previously it was dropped dead-centre and collided with the quartet). Here
+      (previously it was dropped dead-center and collided with the quartet). Here
       ``position`` is carried for generality/persistence but does not drive anchoring.
     * ``auto_place = False``: the composer HONORS ``position`` verbatim — the view is
-      centred at that authored sheet point. This is the seam a drag-to-place UI
+      centered at that authored sheet point. This is the seam a drag-to-place UI
       drives (the frontend follow-up): documents stores the dragged position and the
       backend respects it, so a hand-placed view lands exactly where authored.
 
-    ``position`` (when honored) is the view CENTRE in sheet millimetres, y-UP from the
+    ``position`` (when honored) is the view CENTER in sheet millimeters, y-UP from the
     bottom-left origin — the SAME frame the auto anchors use, so an authored and an
     auto-placed view are directly comparable.
     """
@@ -1154,7 +1154,7 @@ class SheetViewPlacement(BaseModel):
         description="True (default): the composer derives the anchor (bounds-aware "
         "for the standard quartet, a non-overlapping free slot for section/"
         "flat_pattern). False: honor `position` verbatim (the drag-to-place seam, "
-        "FINDINGS #6). Additive — an omitted value keeps the auto-layout behaviour "
+        "FINDINGS #6). Additive — an omitted value keeps the auto-layout behavior "
         "byte-identical.",
     )
     aligned: AlignedField = None
@@ -1249,7 +1249,7 @@ class FlatPatternDxfRequest(EvaluateTreeRequest):
     """Export a sheet-metal part's flat pattern as a PROFILE-ONLY DXF.
 
     The artifact a laser/turret/waterjet vendor asks for by name: the cut outline
-    and the fold lines at 1:1 in millimetres, and nothing else — no sheet border,
+    and the fold lines at 1:1 in millimeters, and nothing else — no sheet border,
     no title block, no bend table, no dimensions. Distinct from
     :class:`ComposeDrawingRequest`'s ``format="dxf"``, which serializes a whole
     DRAWING SHEET; there the cut geometry is a handful of entities inside an A4
@@ -1461,7 +1461,7 @@ class ComposedView(ComposedViewSetup):
 
     ``failed`` marks a view with no projection (an HLR failure or an absent
     result): the serializer stamps a "VIEW FAILED" placeholder at ``anchor`` and
-    ``edges``/``dimensions`` are empty. ``anchor`` is the view-centre in SVG space
+    ``edges``/``dimensions`` are empty. ``anchor`` is the view-center in SVG space
     (the placeholder + caption reference it); ``label``/``label_pos`` are the
     stamped caption ("FRONT") and its position.
 
@@ -1485,7 +1485,7 @@ class ComposedView(ComposedViewSetup):
         "prints its reason instead of a bare 'VIEW FAILED'. Null on success or when "
         "the view had no evaluated result at all (no typed reason to carry).",
     )
-    anchor: ComposedPoint = Field(description="View-centre in SVG space")
+    anchor: ComposedPoint = Field(description="View-center in SVG space")
     label: str = Field(description="Caption text (e.g. 'FRONT')")
     label_pos: ComposedPoint = Field(description="Caption position (SVG space)")
     edges: list[ComposedEdge] = Field(
@@ -1502,7 +1502,7 @@ class ComposedView(ComposedViewSetup):
     )
     centre_marks: list[ComposedCentreMark] = Field(
         default_factory=list["ComposedCentreMark"],
-        description="Automatic centre marks, one per circle centre seen end-on "
+        description="Automatic center marks, one per circle center seen end-on "
         "(QA-DRAWING-CENTRE-MARKS); empty for a view with no circles.",
     )
     section_lines: list[ComposedSectionLine] = Field(
@@ -1580,7 +1580,7 @@ class ComposedLayoutIssue(BaseModel):
     Auto-layout used to pack the standard quartet to near-tangency and then export
     the collision that the next design change produced — an overlapping print,
     silently, in SVG/PDF/DXF alike. Composition now MEASURES every pair of placed
-    views and reports what it found here, in millimetres, and the serializers stamp
+    views and reports what it found here, in millimeters, and the serializers stamp
     the issues as a banner on the sheet so a colliding print is never silent.
 
     ``views`` names the two projections; ``overlap_x_mm``/``overlap_y_mm`` are the
@@ -1720,7 +1720,7 @@ class ComposedSheet(house.HouseComposedSheet, SheetBlocks):
         default_factory=list["ComposedLayoutIssue"],
         description="Measured layout diagnostics (audit N2): overlapping or "
         "sub-clearance view pairs, then any single view whose ink leaves the drafting "
-        "border (off_sheet), each with millimetre numbers and a plain-language "
+        "border (off_sheet), each with millimeter numbers and a plain-language "
         "message. EMPTY for a clean sheet — additive, so a clean sheet composes "
         "byte-identically. Non-empty ⇒ the serializers stamp a banner on the print.",
     )
@@ -1793,7 +1793,7 @@ class EvaluateAssemblyDrawingViewsResult(DrawnAssemblyParts):
     instance occludes another) or a typed per-view error (``view_projection_failed``
     for an HLR failure, ``assembly_view_unsupported_projection`` for a flat_pattern /
     section view kind). ``assembly_error`` is set ONLY when NO instance produced a
-    body (nothing to project); ``views`` is then empty (the assembly analogue of the
+    body (nothing to project); ``views`` is then empty (the assembly analog of the
     part ``part_error``). ``status`` / ``diagnosis`` / ``instance_errors`` /
     ``mate_errors`` echo the SAME solve context ``evaluate_assembly`` reports, so a
     bad instance or mate is a typed per-entry error inside a 200 — never a 500, never
@@ -1825,5 +1825,5 @@ class EvaluateAssemblyDrawingViewsResult(DrawnAssemblyParts):
     assembly_error: FeatureError | None = Field(
         default=None,
         description="Set when NO instance produced a body (nothing to project); "
-        "`views` is then empty (the assembly analogue of the part `part_error`)",
+        "`views` is then empty (the assembly analog of the part `part_error`)",
     )

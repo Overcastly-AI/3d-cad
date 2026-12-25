@@ -390,7 +390,7 @@ export function BendSchedulePanel({ rows }: { rows: readonly BendTableRow[] }) {
       >
         <caption className="sr-only">
           Fold instructions per bend, in fold-position order: fold angle, inner
-          radius in millimetres, direction, and bend allowance in millimetres.
+          radius in millimeters, direction, and bend allowance in millimeters.
         </caption>
         <thead>
           <tr className="border-b border-hairline">
@@ -875,7 +875,7 @@ export function DimensionsPanel({
           Click a highlighted edge on a view to add a dimension — a circle takes
           a diameter or radius, a straight edge a linear; pick a second edge for
           an angle or the distance across (a wall thickness). Pick a hole&apos;s
-          centre mark to dimension its position from an edge or another hole.
+          center mark to dimension its position from an edge or another hole.
         </p>
       ) : (
         <>

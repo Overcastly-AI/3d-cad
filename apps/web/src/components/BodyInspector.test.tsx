@@ -49,7 +49,7 @@ const PROPERTIES: ShapeProperties = {
 const LIBRARY: Material[] = [
   {
     key: "aluminium_6061",
-    name: "Aluminium 6061",
+    name: "Aluminum 6061",
     density_kg_m3: 2700,
     source: "ASM Metals Reference Book, typical",
   },

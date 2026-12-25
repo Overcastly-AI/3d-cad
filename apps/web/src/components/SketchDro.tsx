@@ -146,7 +146,7 @@ export function SketchDro({ solving }: SketchDroProps) {
           label="Snap"
           caption={snapCaption}
           selected={snapEnabled && !snapSuppressed}
-          aria-label={`Snap — endpoints, midpoints, centres and intersections always snap; grid ${stepLabel} is ${snapEnabled ? "on" : "off"} (G to toggle); hold ${primaryModifier} to place freehand`}
+          aria-label={`Snap — endpoints, midpoints, centers and intersections always snap; grid ${stepLabel} is ${snapEnabled ? "on" : "off"} (G to toggle); hold ${primaryModifier} to place freehand`}
           data-testid="dro-snap"
           data-snap-suppressed={snapSuppressed || undefined}
           // Never wraps: a caption that wrapped would change the DRO's height.
