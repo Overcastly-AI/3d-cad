@@ -15,6 +15,7 @@ import {
 } from "react";
 
 import type {
+  DimensionParams,
   DrawingBomLine,
   SheetResponse,
   SheetSize,
@@ -71,6 +72,8 @@ import {
   toleranceTypes,
 } from "../../drawing/tolerance";
 import { rowKey } from "../../drawing/views";
+import { sameValue } from "../../lib/saveEdit";
+import { basisOf } from "../../lib/saveOver";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import {
   type MenuRequest,
@@ -214,8 +217,15 @@ export function useDrawingMenus(input: DrawingMenusInput) {
           return;
         }
         const unit = sheet?.dimension_unit ?? "mm";
-        const result = applyDraft(params, { ...draftOf(params, unit), type });
-        if (result.ok) release.handleSaveDimension(id, result.dimension);
+        const plain = (now: DimensionParams) => {
+          const result = applyDraft(now, { ...draftOf(now, unit), type });
+          return result.ok ? result.dimension : now;
+        };
+        release.handleChangeDimension(id, {
+          basis: basisOf(params),
+          edit: plain,
+          changed: (opened, now) => !sameValue(opened.tolerance, now.tolerance),
+        });
       },
       move: measured?.error ? null : () => dims.handleMoveFromPanel(id),
       remove: () => dims.handleDeleteDimension(id),

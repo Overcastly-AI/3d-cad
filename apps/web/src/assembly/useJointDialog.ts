@@ -23,6 +23,7 @@ import {
   type MateResponse,
   updateMate,
 } from "../api/assemblies";
+import { basisOf, ChangedElsewhereError } from "../lib/saveOver";
 import { useJointDialogStore } from "./jointDialogStore";
 import {
   applyJointEdit,
@@ -34,6 +35,8 @@ import {
 } from "./joints";
 import { useMateAuthoringStore } from "./mateStore";
 import type { Placement } from "./placement";
+import { movedOn } from "../lib/saveEdit";
+import { saveOverGraph } from "./saveOverGraph";
 
 /** The draft joint's id in a preview request; never stored. */
 export const PREVIEW_MATE_ID = "00000000-0000-4000-8000-00000000a11e";
@@ -225,22 +228,36 @@ export function useJointDialog({
     store.setError(null);
     void (async () => {
       try {
-        const reply =
-          current.mode === "create"
-            ? await createMate(assemblyId, {
-                expected_version: docVersion,
-                mate: buildJointMate(
+        const edited = current.mode === "edit" ? current : null;
+        const reply = await saveOverGraph<JointMate>({
+          assemblyId,
+          what: "This joint",
+          basis: edited?.basis ?? basisOf<JointMate>(null),
+          docVersion,
+          shown: { mates: [...mates] },
+          find: (graph) => {
+            const mate = graph.mates?.find(
+              (row) => row.id === edited?.mateId,
+            )?.mate;
+            return mate !== undefined && isJoint(mate) ? mate : null;
+          },
+          payload: (now) =>
+            current.mode === "create"
+              ? buildJointMate(store.draft, result.parsed, current.a, current.b)
+              : applyJointEdit(
+                  now ?? current.joint,
                   store.draft,
                   result.parsed,
-                  current.a,
-                  current.b,
                 ),
-              })
-            : await updateMate(
-                assemblyId,
-                current.mateId,
-                jointUpdate(store.draft, result.parsed, docVersion),
-              );
+          send: (version, mate) =>
+            edited === null
+              ? createMate(assemblyId, { expected_version: version, mate })
+              : updateMate(
+                  assemblyId,
+                  edited.mateId,
+                  jointUpdate(store.draft, result.parsed, version),
+                ),
+        });
         setHeld({ placements: snapshot, version: reply.doc_version });
         useJointDialogStore.getState().close();
         if (current.mode === "create") {
@@ -250,12 +267,17 @@ export function useJointDialog({
       } catch (error) {
         const live = useJointDialogStore.getState();
         live.setSubmitting(false);
+        if (error instanceof ChangedElsewhereError) {
+          // The next OK is from a user who knows.
+          live.adoptStored(error.now as JointMate);
+        }
+        if (movedOn(error)) void refreshGraph();
         live.setError(
           error instanceof Error ? error.message : "The joint was refused.",
         );
       }
     })();
-  }, [assemblyId, docVersion, unit, previewPlacements, refreshGraph]);
+  }, [assemblyId, docVersion, unit, mates, previewPlacements, refreshGraph]);
 
   /** Re-open a stored joint (the tree row's double-click). */
   const openEdit = useCallback(

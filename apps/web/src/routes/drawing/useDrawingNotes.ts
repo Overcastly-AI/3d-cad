@@ -9,6 +9,7 @@ import { drawing } from "@loft/design";
 
 import { createAnnotation, deleteAnnotation } from "../../api/drawings";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
+import { noteRemoval } from "../../drawing/editOf";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
 /** A point of the paper (mm, y down). */
@@ -61,6 +62,7 @@ export function useDrawingNotes(
             expected_version: version,
           }),
         "The note could not be added.",
+        "new",
       ).then(() => setNoteBusy(false));
       setAsked(null);
     },
@@ -74,6 +76,7 @@ export function useDrawingNotes(
       void write(
         ({ version }) => deleteAnnotation(drawingId, annotationId, version),
         "The note could not be deleted.",
+        noteRemoval(annotationId),
       ).then(() => setNoteBusy(false));
     },
     [noteBusy, drawingId, write],

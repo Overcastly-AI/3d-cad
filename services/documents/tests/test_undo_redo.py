@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 import sqlalchemy as sa
+from documents import history_core
 from documents.db import FeatureDependency, PartSnapshot
 from documents.history import HISTORY_MAX
 from documents.main import DocumentsSettings, build_app
@@ -574,43 +575,83 @@ def test_rollback_bar_round_trips_through_snapshots(client: TestClient) -> None:
 # --- bounded ring -----------------------------------------------------------------
 
 
-def test_ring_prunes_oldest_at_cap(client: TestClient, any_db_url: str) -> None:
-    """50+ mutations: the ring holds HISTORY_MAX snapshots, seqs stay
+def test_ring_prunes_oldest_at_cap(
+    client: TestClient, any_db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Past the cap: the ring holds cap snapshots, seqs stay
     contiguous, undo works across the whole retained window and stops
     cleanly at the (shifted) floor."""
+    cap = 20
+    monkeypatch.setattr(history_core, "HISTORY_MAX", cap)
+    monkeypatch.setattr(history_core, "HISTORY_MIN", cap)
     part_id = _create_part(client)
     sketch_id: str = _create_feature(
         client, part_id, "Rename 0", _sketch_envelope(), 0
     )["feature"]["id"]
-    renames = HISTORY_MAX + 5  # 55 → 56 appends + baseline = 57 states
+    renames = cap + 5
     for i in range(1, renames + 1):
         _rename_feature(client, part_id, sketch_id, f"Rename {i}", i)
 
     count, floor, top = _snapshot_stats(any_db_url)
-    assert count == HISTORY_MAX
+    assert count == cap
     assert top == renames + 1  # baseline seq 0 + one append per mutation
-    assert floor == top - (HISTORY_MAX - 1)
+    assert floor == top - (cap - 1)
 
-    # Undo across the ENTIRE retained window (HISTORY_MAX - 1 steps)...
+    # Undo across the ENTIRE retained window (cap - 1 steps)...
     version = renames + 1
     tree = _tree(client, part_id)
-    for _ in range(HISTORY_MAX - 1):
+    for _ in range(cap - 1):
         assert tree["can_undo"] is True
         tree = _undo(client, part_id, version)
         version += 1
     # ...landing on the ring's floor: the state after mutation #6 (0..6
     # dropped by pruning — you can undo within the window, not before it).
     assert tree["can_undo"] is False
-    assert tree["features"][0]["name"] == f"Rename {renames - (HISTORY_MAX - 1)}"
+    assert tree["features"][0]["name"] == f"Rename {renames - (cap - 1)}"
     assert tree["features"][0]["id"] == sketch_id  # identity survives the walk
 
     # Below the floor: clean no-op, and redo still walks forward fine.
     assert _undo(client, part_id, version) == tree
     redone = _redo(client, part_id, version)
-    assert redone["features"][0]["name"] == f"Rename {renames - (HISTORY_MAX - 2)}"
+    assert redone["features"][0]["name"] == f"Rename {renames - (cap - 2)}"
 
 
 # --- failed mutations record nothing ----------------------------------------------
+
+
+def test_steps_kept_counts_the_whole_ring(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Oldest go first, by what all of them take, never under 50."""
+    monkeypatch.setattr(history_core, "HISTORY_MAX_BYTES", 1000)
+    assert history_core.steps_kept([1] * 300) == HISTORY_MAX
+    assert history_core.steps_kept([1] * 7) == 7
+    assert history_core.steps_kept([10] * 200) == 100
+    # One large newest snapshot takes its own size off, not everyone's.
+    assert history_core.steps_kept([500] + [5] * 199) == 101
+    assert history_core.steps_kept([5000] * 200) == history_core.HISTORY_MIN == 50
+
+
+def test_the_ring_is_trimmed_by_its_stored_size(
+    client: TestClient, any_db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ring is measured as stored, on both databases, and trimmed from the
+    oldest down to the steps every document keeps."""
+    monkeypatch.setattr(history_core, "HISTORY_MIN", 5)
+    part_id = _create_part(client)
+    sketch_id: str = _create_feature(
+        client, part_id, "Rename 0", _sketch_envelope(), 0
+    )["feature"]["id"]
+    for i in range(1, 20):
+        _rename_feature(client, part_id, sketch_id, f"Rename {i}", i)
+    assert _snapshot_stats(any_db_url)[0] == 21
+    # Room for all of them, then for none.
+    monkeypatch.setattr(history_core, "HISTORY_MAX_BYTES", 10_000_000)
+    _rename_feature(client, part_id, sketch_id, "Rename 20", 20)
+    assert _snapshot_stats(any_db_url)[0] == 22
+    monkeypatch.setattr(history_core, "HISTORY_MAX_BYTES", 1)
+    _rename_feature(client, part_id, sketch_id, "Rename 21", 21)
+    assert _snapshot_stats(any_db_url) == (5, 18, 22)
+    tree = _undo(client, part_id, 22)
+    assert tree["features"][0]["name"] == "Rename 20"
 
 
 def test_failed_mutation_records_no_history(

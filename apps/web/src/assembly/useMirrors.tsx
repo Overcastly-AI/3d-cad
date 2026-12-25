@@ -17,6 +17,7 @@ import {
 } from "react";
 
 import {
+  type ComponentMirror,
   createMirror,
   deleteMirror,
   type MirrorResponse,
@@ -34,6 +35,15 @@ import {
   newMirrorForm,
 } from "./mirrors";
 import { usePatternPickStore } from "./patternStore";
+import {
+  acknowledge,
+  type Basis,
+  basisOf,
+  ChangedElsewhereError,
+} from "../lib/saveOver";
+import { movedOn } from "../lib/saveEdit";
+import { mirrorRemoval, saveGraphEdit } from "./saveGraphEdit";
+import { saveOverGraph } from "./saveOverGraph";
 import type { CopyToolInput } from "./usePatterns";
 
 export interface UseMirrorsInput extends CopyToolInput {
@@ -43,6 +53,8 @@ export interface UseMirrorsInput extends CopyToolInput {
 interface DialogState {
   mirrorId: string | null;
   form: MirrorForm;
+  /** The stored mirror a save replaces. */
+  basis: Basis<ComponentMirror>;
 }
 
 export interface Mirrors {
@@ -100,12 +112,17 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
     setDialog({
       mirrorId: null,
       form: newMirrorForm(seed === null ? [] : [seed]),
+      basis: basisOf<ComponentMirror>(null),
     });
   }, []);
 
   const openEdit = useCallback((mirror: MirrorResponse) => {
     setError(null);
-    setDialog({ mirrorId: mirror.id, form: formFromMirror(mirror.mirror) });
+    setDialog({
+      mirrorId: mirror.id,
+      form: formFromMirror(mirror.mirror),
+      basis: basisOf(mirror.mirror),
+    });
   }, []);
 
   const submit = useCallback(() => {
@@ -119,19 +136,28 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
     setError(null);
     void (async () => {
       try {
-        if (dialog.mirrorId === null) {
-          await createMirror(assemblyId, built.mirror, docVersion);
-        } else {
-          await updateMirror(
-            assemblyId,
-            dialog.mirrorId,
-            built.mirror,
-            docVersion,
-          );
-        }
+        const id = dialog.mirrorId;
+        await saveOverGraph<ComponentMirror>({
+          assemblyId,
+          what: "This mirror",
+          basis: dialog.basis,
+          docVersion,
+          shown: { mirrors: [...mirrors] },
+          find: (graph) => graph.mirrors?.find((row) => row.id === id)?.mirror,
+          payload: () => built.mirror,
+          send: (version, mirror) =>
+            id === null
+              ? createMirror(assemblyId, mirror, version)
+              : updateMirror(assemblyId, id, mirror, version),
+        });
         await refreshGraph();
         close();
       } catch (failure) {
+        if (failure instanceof ChangedElsewhereError) {
+          // The next OK is from a user who knows.
+          acknowledge(dialog.basis, failure.now as ComponentMirror);
+        }
+        if (movedOn(failure)) void refreshGraph();
         setError(
           failure instanceof Error
             ? failure.message
@@ -141,16 +167,23 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
         setWriting(false);
       }
     })();
-  }, [dialog, writing, assemblyId, docVersion, refreshGraph, close]);
+  }, [dialog, writing, mirrors, assemblyId, docVersion, refreshGraph, close]);
 
   const remove = useCallback(
     (mirror: MirrorResponse) => {
       setWriting(true);
+      onError(null);
       void (async () => {
         try {
-          await deleteMirror(assemblyId, mirror.id, docVersion);
+          await saveGraphEdit(
+            assemblyId,
+            mirrorRemoval(mirror.id),
+            { doc_version: docVersion, mirrors: [...mirrors] },
+            (version) => deleteMirror(assemblyId, mirror.id, version),
+          );
           await refreshGraph();
         } catch (failure) {
+          if (movedOn(failure)) void refreshGraph();
           onError(
             failure instanceof Error
               ? failure.message
@@ -161,7 +194,7 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
         }
       })();
     },
-    [assemblyId, docVersion, refreshGraph, onError],
+    [assemblyId, docVersion, mirrors, refreshGraph, onError],
   );
 
   const states = useMemo(

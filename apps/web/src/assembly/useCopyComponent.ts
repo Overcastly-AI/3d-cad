@@ -12,11 +12,9 @@
  */
 import { useCallback, useRef, useState } from "react";
 
-import {
-  copyInstance,
-  type InstanceResponse,
-  StaleAssemblyVersionError,
-} from "../api/assemblies";
+import { copyInstance, type InstanceResponse } from "../api/assemblies";
+import { movedOn } from "../lib/saveEdit";
+import { addToGraph } from "./saveGraphEdit";
 
 /** Why Copy is unavailable, or null when the selection can be copied. */
 export function copyBlocker(
@@ -58,13 +56,13 @@ export function useCopyComponent({
       setCopying(true);
       onError(null);
       try {
-        const reply = await copyInstance(assemblyId, instanceId, {
-          expected_version: docVersion,
-        });
+        const reply = await addToGraph(assemblyId, docVersion, (version) =>
+          copyInstance(assemblyId, instanceId, { expected_version: version }),
+        );
         await refreshGraph();
         return reply.instance;
       } catch (error) {
-        if (error instanceof StaleAssemblyVersionError) void refreshGraph();
+        if (movedOn(error)) void refreshGraph();
         onError(
           error instanceof Error
             ? error.message
