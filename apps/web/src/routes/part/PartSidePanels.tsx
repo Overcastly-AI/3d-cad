@@ -314,10 +314,7 @@ export function InspectorRail({
                   ? materialControls
                   : {
                       ...materialControls,
-                      onOpenPicker: (body) =>
-                        appearances.openOn("material", {
-                          bodies: body === null ? null : [body],
-                        }),
+                      onOpenPicker: () => appearances.openOn("material"),
                     }
               }
             />

@@ -48,8 +48,9 @@ export interface MaterialControls {
   onAssignDefault: (material: MaterialKey | null) => void;
   /** Set ONE body's override (null falls back to the document default). */
   onAssignBody: (baseFeatureId: string, material: MaterialKey | null) => void;
-  /** Open the picker, by eye, on a body or on the whole part (null). */
-  onOpenPicker?: (baseFeatureId: string | null) => void;
+  /** Open the picker on the whole part. A body row has no room for a swatch
+   * beside the longest name; a body is reached from its right-click menu. */
+  onOpenPicker?: () => void;
 }
 
 export interface MaterialSectionProps extends MaterialControls {
@@ -74,7 +75,7 @@ function shortName(name: string): string {
   return name.length > 48 ? `${name.slice(0, 47)}…` : name;
 }
 
-/** The row's material as a swatch, which opens the picker. */
+/** The part's material as a swatch, which opens the picker. */
 function PickerButton({
   material,
   label,
@@ -178,7 +179,7 @@ export function MaterialSection({
               label="Choose the part's material by eye"
               disabled={unavailable}
               data-testid="material-pick"
-              onClick={() => onOpenPicker(null)}
+              onClick={onOpenPicker}
             />
           )
         }
@@ -218,19 +219,8 @@ export function MaterialSection({
               disabled={busy || unavailable}
               options={bodyOptions(row)}
               trailing={
-                <span className="flex items-center gap-1.5">
-                  <span data-testid={`material-body-mass-${row.ordinal}`}>
-                    {row.massG !== null ? formatBodyMass(row.massG) : "—"}
-                  </span>
-                  {onOpenPicker === undefined ? null : (
-                    <PickerButton
-                      material={row.material}
-                      label={`Choose the material of ${row.name} by eye`}
-                      disabled={unavailable}
-                      data-testid={`material-pick-${row.ordinal}`}
-                      onClick={() => onOpenPicker(row.baseFeatureId)}
-                    />
-                  )}
+                <span data-testid={`material-body-mass-${row.ordinal}`}>
+                  {row.massG !== null ? formatBodyMass(row.massG) : "—"}
                 </span>
               }
               onChange={(event) =>

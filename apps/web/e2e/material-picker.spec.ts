@@ -255,7 +255,8 @@ test("several bodies take a material in one step, by keyboard", async ({
   await openPart(page, id);
   const writes = watchWrites(page);
 
-  await page.getByTestId("material-pick-1").click();
+  await page.getByTestId("body-select-0").click({ button: "right" });
+  await page.getByTestId("body-ctx-material").click();
   await expect(page.getByTestId("picker-targets")).not.toContainText("Whole");
   await page.getByTestId("picker-targets").click();
   await page.getByTestId(`appearance-target-${ids[2]}`).click();
@@ -361,7 +362,8 @@ test.describe("pictures", () => {
     const { token } = await seedSession(page);
     await prefer(page, "realistic");
     await openPart(page, await seedWoodFrame(page, token));
-    await page.getByTestId("material-pick-1").click();
+    await page.getByTestId("body-select-0").click({ button: "right" });
+    await page.getByTestId("body-ctx-material").click();
     await swatchesDrawn(page);
     await page.getByTestId("picker-targets").click();
     await page.getByTestId("picker-search").fill("wood");
