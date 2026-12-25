@@ -295,7 +295,6 @@ for (const size of [
       // --- 1. The tree panel ALONE (no editor open) — the resting chrome. ---
       const treePanel = '[data-viewport-chrome="panel-tree"]';
       const restingTree = await box(page, treePanel);
-      await openGroup(page, "origin");
       const origin = await box(page, testId("origin-section"));
       report("tree panel, editor closed", restingTree);
       report("origin section", origin);
@@ -306,6 +305,10 @@ for (const size of [
           path: `${SCREENSHOT_DIR}/fb19-tree-${SHOT_TAG}-${size.width}.png`,
         }),
       );
+
+      // Origin is closed at rest, so the height above is what it costs. Its
+      // rows are opened here for the floor checks in 3.
+      await openGroup(page, "origin");
 
       // --- 2. The extrude editor open on the existing feature. ---
       await (await showFeature(page, 1)).dblclick();

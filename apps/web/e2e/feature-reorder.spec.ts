@@ -371,7 +371,7 @@ test.describe("feature tree reorder", () => {
           label: el?.getAttribute("aria-label") ?? "",
         };
       });
-    await (await showFeature(page, 0)).focus();
+    await page.getByTestId("browser-group-origin").focus();
     let focused = await readAt();
     for (
       let step = 0;

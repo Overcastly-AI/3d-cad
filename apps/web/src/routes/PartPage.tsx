@@ -100,6 +100,7 @@ import { FacePickOverlay } from "../viewport/FacePickOverlay";
 import { useSectionView } from "./part/useSectionView";
 import { useAppearances } from "./part/useAppearances";
 import { AppearanceFaces } from "./part/AppearanceFaces";
+import { usePartBrowserStore } from "../features/partBrowserStore";
 
 /**
  * The part workspace: feature tree left, viewport hero, sketch mode inside
@@ -629,6 +630,8 @@ export function PartPage() {
   const pickFeature = useCallback(
     (feature: FeatureResponse) => {
       if (pickFromTree(feature)) return;
+      // A chip or row names the feature, so its body is no longer the pick.
+      usePartBrowserStore.getState().pickBody(null);
       setSelectedFeatureId(feature.id);
     },
     [setSelectedFeatureId],

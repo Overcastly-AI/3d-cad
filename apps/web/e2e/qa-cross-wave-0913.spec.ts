@@ -427,7 +427,7 @@ test.describe("one Escape backs out ONE step", () => {
     // flight and not a state flag set by a test. The row itself is
     // the handle, and no click comes first, which matters: a click anywhere
     // else withdraws the offers this case needs standing.
-    const grip = page.getByTestId("feature-select-1");
+    const grip = page.getByTestId("feature-select-0");
     const gripBox = await grip.boundingBox();
     const lastRow = await lastFeatureRow(page).boundingBox();
     if (gripBox === null || lastRow === null) throw new Error("no rows");

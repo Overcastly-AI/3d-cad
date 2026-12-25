@@ -2,7 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
-import { showFeature } from "./partBrowser";
+import { featureRow, showFeature } from "./partBrowser";
 
 /**
  * PLUGIN-UI (RESEARCH §23), against the real stack: the twisted prism plugin
@@ -229,13 +229,13 @@ test.describe("plugin UI: the twisted prism", () => {
     await expect(editor).toBeHidden();
 
     // Delete it, then undo: the one row comes back with its members.
-    await rows.nth(1).click({ button: "right" });
+    await featureRow(page, 1).click({ button: "right" });
     await page.getByTestId("tree-ctx-delete").click();
     await page.getByTestId("feature-delete-confirm-action").click();
     await expect(rows).toHaveCount(1, { timeout: 30_000 });
     await page.getByTestId("undo-button").click();
     await expect(rows).toHaveCount(2, { timeout: 30_000 });
-    await expect(rows.nth(1)).toContainText("Twisted prism 1");
+    await expect(featureRow(page, 1)).toContainText("Twisted prism 1");
     await expectSolved(page);
     expect(sweepTwist((await customRows(page, seeded))[0])).toBe(90);
   });

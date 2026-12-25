@@ -256,7 +256,7 @@ Plan, pictures and the ten slices: `docs/design/workspace-redesign/README.md`.
 The timeline stays (with a switch to hide it), identical components group, and
 Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 
-- [ ] **UI-PART-BROWSER** (frontend-builder; slice 4, first): one browser with
+- [x] **UI-PART-BROWSER** (frontend-builder; slice 4, first): one browser with
       sketches under their features, icons, status only when wrong, the failure
       pinned, search. _Accept:_ matches `shots/1` and `shots/3`; every action
       now on a row is in its right-click menu and on the keyboard.
@@ -1143,3 +1143,5 @@ One line each. The founder triages weekly; most are closed without work.
 - REVISION-ID: revision table rows have no stable id, so an open cell follows its row by what the row says and refuses when two rows read the same; an `id` on `Revision` (loft-wire, filled in for stored rows) would make that exact.
 - EDIT-FIRST-BODY: editing the feature that makes the first body (or anything before it) still draws the finished part, since no body comes before it; nothing on it can be picked. Fusion shows an empty scene with the preview.
 - SKETCH-REPLANE: a saved sketch cannot be moved to another plane or face; its plane is set when it is made.
+- BROWSER-WIDTH: the part browser is 320 px wide, not the mock-up's 280, because it shares its column with the feature editors.
+- BROWSER-NESTED-MOVE: a sketch under its feature moves only with that feature; nothing on screen moves it alone in the build order.

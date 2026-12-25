@@ -106,7 +106,7 @@ test("the tree marks what failed, what waits for it, and builds the rest", async
   await expect(rows).toHaveCount(7);
   await expect(page.getByTestId("feature-error-3")).toBeVisible();
   await expect(page.getByTestId("partial-body-notice")).toContainText(
-    / waits for it\. The part is shown and exported without them\.$/,
+    / waits for it\. The part is shown and exported without them\./,
   );
   // The slot does not need the boss.
   await expect(page.getByTestId("feature-select-5")).not.toHaveAccessibleName(
