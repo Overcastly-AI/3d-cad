@@ -210,6 +210,30 @@ for (const then of ["reloads", "draws on"]) {
   });
 }
 
+test("a body renamed here is no other window's change", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { dims } = await openCube(page);
+  await openSketch(page);
+  const state = await cutOff(page);
+  await widen(page, "28");
+  await expect.poll(dims, SLOW).toContain(28);
+  await expect(refusal(page)).toBeVisible(SLOW);
+  expect(state.lost).toBe(1);
+  await page.unrouteAll();
+  await page.getByTestId("body-select-0").click({ button: "right" });
+  await page.getByTestId("body-ctx-rename").click();
+  const name = page.getByTestId("body-rename-0");
+  await name.fill("Block");
+  const renamed = page.waitForResponse(
+    (reply) => reply.request().method() === "PATCH" && reply.ok(),
+  );
+  await name.press("Enter");
+  await renamed;
+  await widen(page, "31");
+  await expect.poll(dims, SLOW).toContain(31);
+  await expect(refusal(page)).toHaveCount(0);
+});
+
 test("the same for a feature's OK", async ({ page }) => {
   test.setTimeout(120_000);
   const { depth, tree, send } = await openCube(page);
