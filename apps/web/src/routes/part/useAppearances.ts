@@ -1,15 +1,14 @@
 /**
  * The part's APPEARANCES (APPEARANCE, APPEARANCE-PER-FACE): the Appearance
  * panel's state, what it colours (the part, a body, or picked faces), the
- * wholesale write under the tree-version guard (retried once on a stale
- * version, as body renames are), and the tints the viewport paints.
+ * wholesale write under the tree-version guard (`savePart.ts`), and the tints the viewport paints.
  *
  * Which faces the stored colours are on is geometry's answer, asked for only
  * when it can differ from "each body in its colour": a part with coloured
  * faces, or with several bodies.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { placeAppearances } from "../../api/appearances";
 import type { BodyLumpInfo } from "../../api/materials";
@@ -18,8 +17,6 @@ import type { FeatureTreeResponse } from "../../api/parts";
 import {
   type AppearanceChoice,
   type GrainTurn,
-  sameAppearances,
-  withAppearance,
 } from "../../features/appearances";
 import {
   hiddenFaceColours,
@@ -29,13 +26,16 @@ import { type LookPreview, useLookPreview } from "../../features/lookPreview";
 import type { PickKind, PickTargets } from "../../features/materialPick";
 import { useDisplayStyle } from "../../viewport/looks/displayStyle";
 import { notSaved } from "../../lib/notSaved";
+import { ChangedElsewhereError } from "../../lib/saveOver";
 import {
   type AppearancePlan,
-  AppearanceRefusedError,
+  bodyColourPlan,
   dropFaceColoursPlan,
   faceColourPlan,
+  type LastAppearance,
   saveAppearances,
 } from "./saveAppearances";
+import { EditRefusedError } from "./savePart";
 import type { PartBody } from "./usePartBody";
 import type { PartDocument } from "./usePartDocument";
 import { usePublishedLooks } from "./usePublishedLooks";
@@ -111,7 +111,6 @@ export function useAppearances({
   const [scope, setScope] = useState<AppearanceScope>("bodies");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   // Face numbers mean nothing on another mesh, so a pick is kept with its own.
   const [picks, setPicks] = useState<{
     mesh: string | null;
@@ -229,19 +228,19 @@ export function useAppearances({
       (!placing || settled || placed.isError),
   });
 
+  const last = useRef<LastAppearance["current"]>(null);
+  const shownPart = part.data;
   /** Resolves to whether anything was stored. */
   const write = useCallback(
     async (plan: AppearancePlan): Promise<boolean> => {
       setBusy(true);
       setError(null);
-      setNotice(null);
       try {
-        const saved = await saveAppearances(partId, plan);
-        setNotice(saved?.notice ?? null);
-        return saved !== null;
+        return await saveAppearances(partId, plan, shownPart, last);
       } catch (failure) {
         setError(
-          failure instanceof AppearanceRefusedError
+          failure instanceof EditRefusedError ||
+            failure instanceof ChangedElsewhereError
             ? failure.message
             : notSaved("The appearance", failure),
         );
@@ -255,19 +254,13 @@ export function useAppearances({
         setBusy(false);
       }
     },
-    [partId, queryClient],
+    [partId, queryClient, shownPart],
   );
 
   const apply = useCallback(
     (bodyIds: readonly string[], choice: AppearanceChoice | GrainTurn | null) =>
-      write((now) => {
-        const stored = now.appearances ?? [];
-        const next = withAppearance(stored, bodyIds, choice);
-        return sameAppearances(next, stored)
-          ? null
-          : { change: { appearances: next } };
-      }),
-    [write],
+      write(bodyColourPlan(appearances, bodyIds, choice)),
+    [write, appearances],
   );
   const entries = useMemo(() => answer?.entries ?? [], [answer]);
   // An edit starts from what each stored colour is on now, so it waits for it.
@@ -336,7 +329,6 @@ export function useAppearances({
       setScope(faces.length > 0 ? "faces" : "bodies");
       setPicked(faces);
       setError(null);
-      setNotice(null);
       setOpen(true);
     },
     [setPicked, viewMeshGlbId],
@@ -411,7 +403,6 @@ export function useAppearances({
       apply: applyToFaces,
       hidden,
       drop: dropFaceColours,
-      notice,
       failure:
         faceAppearances.length > 0 && placed.isError
           ? "The face colors could not be placed on this part, so they are not shown."

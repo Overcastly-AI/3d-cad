@@ -8,7 +8,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useMeasureStore } from "../../measure/store";
 import {
-  type BooleanParams,
   deleteFeature,
   renameFeature,
   type FeatureResponse,
@@ -35,6 +34,7 @@ import {
   featureRemoval,
   featureRename,
   featureSuppression,
+  keptAsOne,
   saveTreeEdit,
   withFeature,
 } from "./saveTreeEdit";
@@ -70,44 +70,46 @@ export function useTreeActions({
   // Guided recovery for a `boolean_disjoint` rebuild error (MB-4c): re-run the
   // failing boolean with `allow_disjoint` on, so its disconnected pieces become
   // ONE multi-lump body instead of a dead-end error. An in-place PATCH of the
-  // existing boolean feature (never a second boolean) — freshest tree version,
-  // retry once on a stale-version race, then refresh the tree + body.
+  // existing boolean feature (never a second boolean), then refresh the tree + body.
+  const [treeActionError, setTreeActionError] = useState<string | null>(null);
   const [disjointRecovering, setDisjointRecovering] = useState(false);
   const keepAsOneBody = useCallback(
     (feature: FeatureResponse) => {
       if (feature.feature.type !== "boolean") return;
       setDisjointRecovering(true);
+      setTreeActionError(null);
       beginTreeWrite();
       void (async () => {
         try {
-          // Only the flag is this action's: the rest is the boolean as stored.
-          const attempt = async () => {
-            const now = await fetchFeatureTree(partId);
-            const stored =
-              now.features.find((f) => f.id === feature.id)?.feature ??
-              feature.feature;
-            if (stored.type !== "boolean") throw new Error("Not a boolean.");
-            const params: BooleanParams = {
-              ...stored.params,
-              allow_disjoint: true,
-            };
-            return updateFeature(partId, feature.id, {
-              expected_tree_version: now.tree_version,
-              feature: { ...stored, params },
-            });
-          };
-          let response;
-          try {
-            response = await attempt();
-          } catch {
-            response = await attempt();
-          }
-          noteWrittenTreeVersion(response.tree_version);
+          const version = await saveTreeEdit(
+            partId,
+            queryClient,
+            keptAsOne(feature),
+            (at, now) => {
+              // Only the flag is this action's: the rest is as stored.
+              const stored = now.features.find((f) => f.id === feature.id);
+              const boolean = stored?.feature ?? feature.feature;
+              if (boolean.type !== "boolean") throw new Error("Not a boolean.");
+              return updateFeature(partId, feature.id, {
+                expected_tree_version: at,
+                feature: {
+                  ...boolean,
+                  params: { ...boolean.params, allow_disjoint: true },
+                },
+              });
+            },
+          );
+          noteWrittenTreeVersion(version);
           setSelectedFeatureId(feature.id);
           await refreshTreeAndBody();
-        } catch {
-          // A hard failure leaves the boolean_disjoint error row in place — the
-          // recovery button reappears so the user can retry. Nothing changed.
+        } catch (error) {
+          // The boolean_disjoint error row stays in place, and its button with it.
+          setTreeActionError(
+            error instanceof Error
+              ? error.message
+              : "The pieces could not be kept as one body.",
+          );
+          await refreshTreeAndBody();
         } finally {
           setDisjointRecovering(false);
           endTreeWrite();
@@ -132,7 +134,6 @@ export function useTreeActions({
   // retries once (OCC soft-resync, matching moveRollback / keepAsOneBody) so the
   // toggle can never leave the UI out of sync.
   const [suppressingId, setSuppressingId] = useState<string | null>(null);
-  const [treeActionError, setTreeActionError] = useState<string | null>(null);
   const toggleSuppress = useCallback(
     (feature: FeatureResponse) => {
       if (suppressingId !== null) return;

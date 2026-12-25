@@ -8,14 +8,8 @@ import {
   type FeatureResponse,
   type FeatureTreeResponse,
   fetchFeatureTree,
-  fetchPart,
-  type PartResponse,
 } from "../../api/parts";
-import {
-  FeatureChangedError,
-  writeFromFreshPart,
-  writeOverFeature,
-} from "./writeFromFresh";
+import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
 
 import { basisOf } from "../../lib/saveOver";
 
@@ -51,35 +45,6 @@ function serve(now: FeatureTreeResponse, cached: FeatureTreeResponse) {
   });
   return { client, send };
 }
-
-describe("writeFromFreshPart", () => {
-  it("plans again from what the part holds when it changed in between", async () => {
-    let names = ["Post"];
-    let version = 1;
-    vi.mocked(fetchPart).mockImplementation(
-      async () =>
-        ({
-          tree_version: version,
-          body_names: names,
-        }) as unknown as PartResponse,
-    );
-    let raced = false;
-    await writeFromFreshPart(
-      "p",
-      (part) => [...(part.body_names as unknown as string[]), "Rib"],
-      async (next, at) => {
-        if (!raced) {
-          raced = true;
-          names = [...names, "Beam"];
-          version = 2;
-        }
-        if (at !== version) throw new Error("stale");
-        names = next;
-      },
-    );
-    expect(names).toEqual(["Post", "Beam", "Rib"]);
-  });
-});
 
 describe("writeOverFeature", () => {
   it("retries when the part changed but the feature did not", async () => {

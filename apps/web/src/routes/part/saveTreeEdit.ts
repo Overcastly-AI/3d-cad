@@ -37,6 +37,17 @@ export const featureSuppression = (
   return { what: name, of, done: (tree) => of(tree) === suppressed };
 };
 
+/** A boolean's separate pieces become one body. */
+export const keptAsOne = ({ id, name }: FeatureResponse): TreeEdit => {
+  const of = (tree: FeatureTreeResponse) => {
+    const feature = featureIn(tree, id)?.feature;
+    return feature?.type === "boolean"
+      ? (feature.params.allow_disjoint ?? false)
+      : null;
+  };
+  return { what: name, of, done: (tree) => of(tree) === true };
+};
+
 export const featureRemoval = ({ id, name }: FeatureResponse): TreeEdit => ({
   what: name,
   of: (tree) => featureIn(tree, id)?.feature,
@@ -66,7 +77,10 @@ export async function saveTreeEdit(
   partId: string,
   queryClient: QueryClient,
   edit: TreeEdit,
-  send: (version: number) => Promise<{ tree_version: number }>,
+  send: (
+    version: number,
+    tree: FeatureTreeResponse,
+  ) => Promise<{ tree_version: number }>,
   shownIn: (tree: FeatureTreeResponse) => FeatureTreeResponse = (tree) => tree,
   readFirst = false,
 ): Promise<number> {

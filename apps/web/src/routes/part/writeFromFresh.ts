@@ -9,11 +9,9 @@ import {
   createFeature,
   type FeatureCreate,
   fetchFeatureTree,
-  fetchPart,
   type FeatureMutationResponse,
   type FeatureResponse,
   type FeatureTreeResponse,
-  type PartResponse,
 } from "../../api/parts";
 import { sameStored } from "../../lib/changedElsewhere";
 import { sameValue } from "../../lib/saveEdit";
@@ -26,28 +24,6 @@ import {
   saveOver,
 } from "../../lib/saveOver";
 import { pressedAgain } from "../../lib/saveRule";
-
-/**
- * Write a list or map that lives on the part's row. *plan* gets the part as it
- * is now and returns what to store, or null for nothing to do; *send* writes it
- * at that version. Planned and sent once more if the part changed in between.
- */
-export async function writeFromFreshPart<T>(
-  partId: string,
-  plan: (part: PartResponse) => T | null,
-  send: (next: T, version: number) => Promise<unknown>,
-): Promise<void> {
-  const attempt = async () => {
-    const part = await fetchPart(partId);
-    const next = plan(part);
-    if (next !== null) await send(next, part.tree_version);
-  };
-  try {
-    await attempt();
-  } catch {
-    await attempt();
-  }
-}
 
 /** What a one-press command that adds a feature sent last, unanswered or not. */
 export interface LastFeature {
