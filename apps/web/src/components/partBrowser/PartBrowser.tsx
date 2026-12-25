@@ -98,8 +98,6 @@ export interface PartBrowserProps {
   bodies: readonly BodyInfo[];
   lumpsByFeature?: ReadonlyMap<string, number> | undefined;
   selectedFeatureId: string | null;
-  /** An editor shares the column, so the list is shorter while it is open. */
-  editorOpen?: boolean;
   /** What the open command will change (a pattern's or mirror's scope). */
   scopedFeatureIds?: readonly string[] | undefined;
   plugins?: readonly PluginManifest[] | undefined;
@@ -159,6 +157,15 @@ type RowThing =
   | { is: "feature"; feature: FeatureResponse }
   | { is: "member"; owner: FeatureResponse };
 
+/** The nearest ancestor that scrolls. */
+function scrollerOf(element: HTMLElement | null): HTMLElement | null {
+  let at = element?.parentElement ?? null;
+  while (at !== null && !/auto|scroll/.test(getComputedStyle(at).overflowY)) {
+    at = at.parentElement;
+  }
+  return at;
+}
+
 export function PartBrowser(props: PartBrowserProps) {
   const {
     partName,
@@ -169,7 +176,6 @@ export function PartBrowser(props: PartBrowserProps) {
     bodies,
     lumpsByFeature,
     selectedFeatureId,
-    editorOpen = false,
     scopedFeatureIds = NO_IDS,
     plugins,
     repairs = NO_REPAIRS,
@@ -475,8 +481,7 @@ export function PartBrowser(props: PartBrowserProps) {
   const renamingFeature = renamingKey?.startsWith("feature:") === true;
   useEffect(() => {
     if (revealId === null || !known) return;
-    // After the row above has opened.
-    const frame = requestAnimationFrame(() => {
+    const show = () => {
       const row = elementOf(featureKey(revealId));
       const note = selectedFailed
         ? treeRef.current?.querySelector(
@@ -485,9 +490,26 @@ export function PartBrowser(props: PartBrowserProps) {
         : null;
       note?.scrollIntoView?.({ block: "nearest" });
       row?.scrollIntoView?.({ block: "nearest" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [revealId, known, selectedFailed, renamingFeature, editorOpen, elementOf]);
+    };
+    // After the row above has opened, and again whenever the list gets
+    // shorter: an editor opening in the same column must not cover the row it
+    // edits, and it takes its height some frames later.
+    const frame = requestAnimationFrame(show);
+    const list = scrollerOf(treeRef.current);
+    let height = list?.clientHeight ?? 0;
+    const observer =
+      list === null || typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            if (list.clientHeight < height) show();
+            height = list.clientHeight;
+          });
+    if (list !== null) observer?.observe(list);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [revealId, known, selectedFailed, renamingFeature, elementOf]);
 
   // "Go to it", and the row that takes over from a deleted one.
   useLayoutEffect(() => {

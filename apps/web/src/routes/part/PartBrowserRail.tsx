@@ -329,7 +329,6 @@ export function PartBrowserRail({
             bodies={bodies}
             lumpsByFeature={lumpsByFeature}
             selectedFeatureId={selectedFeatureId}
-            editorOpen={editorOpen}
             scopedFeatureIds={scopedFeatureIds ?? undefined}
             plugins={plugins}
             repairs={{
