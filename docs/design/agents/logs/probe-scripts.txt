@@ -1,0 +1,217 @@
+######## ag.py
+# what the agent ended up writing once and reusing: not in loft-script today
+import loft, uuid, math
+from loft import _operations as ops
+from loft_wire.features import *
+from loft_wire.overlay import OverlayRequest, OverlayResult
+from loft_wire.signatures import *
+from loft_wire.edge_selectors import *
+from loft_wire.geometry import Vec3
+from loft_wire.hole_params import *
+def conn(st): return loft.connect("http://127.0.0.1:8470", token=st.token)
+def tree(p): return p.session.transport.call(ops.GET_PARTS_PART_ID_EVALUATION_REQUEST, EvaluateTreeRequest, path_params={"part_id": p.id})
+def overlay(p): return p.session.transport.call(ops.POST_GEOMETRY_OVERLAY, OverlayResult, body=OverlayRequest(tree=tree(p)))
+def fref(i): return FeatureRef(kind="feature", feature_id=uuid.UUID(str(i)))
+def face(p, anchor, **k):
+    """planar face by normal and position: n=(0,0,1), z=10"""
+    n=k.pop('n'); hits=[f for f in overlay(p).faces if f.planar and all(abs(a-b)<1e-6 for a,b in zip((f.signature.normal.x,f.signature.normal.y,f.signature.normal.z),n)) and all(abs(getattr(f.signature.centroid,a)-v)<1e-6 for a,v in k.items())]
+    if len(hits)!=1: raise SystemExit(f"wanted 1 face, matched {len(hits)}")
+    return SubshapeRef(kind="subshape", feature_id=uuid.UUID(str(anchor)), subshape_type="face", selector=SelectorV1(signature=hits[0].signature))
+from loft_wire.assemblies import *
+def asm_req(s,a): return s.transport.call(ops.GET_ASSEMBLIES_ASSEMBLY_ID_EVALUATION_REQUEST, EvaluateAssemblyRequest, path_params={"assembly_id": a})
+def asm_post(s, op, model, body):
+    # loft-script refuses this call itself (contract_mismatch), so go under it
+    t=s.transport; r=t._client.request(op.method, t.base_url+op.path, json=body.model_dump(mode="json"), headers=t._headers())
+    if not r.is_success: print("HTTP", r.status_code, r.text[:800]); raise SystemExit(1)
+    return model.model_validate_json(r.content)
+def rim(p, x, z, r): return next(e.signature for e in overlay(p).edges if e.kind=="circle" and abs(e.signature.midpoint.z-z)<1e-6 and abs(e.signature.end_a.z-z)<1e-6 and abs(e.signature.length_mm-2*math.pi*r)<1e-6 and abs(e.signature.midpoint.x-x)<r+1)
+def upd(p, n, **k):
+    f = {f.name: f for f in p.features()}[n]; p.update_feature(f.id, feature=f.feature.model_copy(update={"params": f.feature.params.model_copy(update=k)}))
+def look(p, tag):
+    ev = p.evaluate(); print(tag, round(ev.properties.volume, 3), "faces", ev.properties.topology.faces, [(x.warning.code) for x in ev.result.features if x.warning], [(x.error.code) for x in ev.result.features if x.error], [x.subshape_resolution.worst_tier for x in ev.result.features if x.subshape_resolution]); return ev
+
+######## errs.py
+import sys,uuid; sys.path.insert(0,"/tmp/claude-0/s/117519320539/scratchpad/agentux")
+from ag import *; from loft_wire.revolve_axis import *; from loft_wire.pattern_params import *; from pydantic import ValidationError
+s=loft.register("http://127.0.0.1:8470",email=f"err-{uuid.uuid4().hex[:6]}@example.com",password="agent-pw-12345")
+def new(w=40,h=25,d=10):
+    p=s.new_part("E"+uuid.uuid4().hex[:5]); k=p.sketch(on="XY"); k.rect(w,h); k.solve(); e=p.extrude(k,d,name="Box"); return p,k,e
+def edges(p,m): return PickedEdgesSelector(kind="edges",refs=[EdgeSubshapeRef(kind="subshape",feature_id=p.features()[-1].id,subshape_type="edge",selector=EdgeSelectorV1(signature=e.signature)) for e in overlay(p).edges if m(e.signature)])
+def F(p,n,c,**k): p.create_feature(n,c(type=n.lower(),version=1,params=k["params"]))
+cases=[]
+def case(t): 
+    def d(f): cases.append((t,f)); return f
+    return d
+@case("fillet radius too large (12.5 is the limit on the 25 mm side)")
+def _():
+    p,k,e=new(); F(p,"Fillet",FilletFeature,params=FilletParamsV1(radius_mm=14,edges=AxisParallelEdgesSelector(kind="axis_parallel",axis="Z"))); return p
+@case("chamfer too large")
+def _():
+    p,k,e=new(); F(p,"Chamfer",ChamferFeature,params=ChamferParamsV1(distance_mm=30,edges=AxisParallelEdgesSelector(kind="axis_parallel",axis="Z"))); return p
+@case("shell too thick (max just under 12.5 with the top open)")
+def _():
+    p,k,e=new(); F(p,"Shell",ShellFeature,params=ShellParamsV1(thickness_mm=13,faces=FaceSelector(kind="faces",refs=[face(p,e.id,n=(0,0,1),z=10)]))); return p
+@case("blind hole deeper than the part (10)")
+def _():
+    p,k,e=new(); F(p,"Hole",HoleFeature,params=HoleParamsV1(face=face(p,e.id,n=(0,0,1),z=10),position=HolePoint(x=20,y=12,z=10),diameter_mm=5,depth=HoleBlindDepth(kind="blind",depth_mm=12))); return p
+@case("hole point off the face")
+def _():
+    p,k,e=new(); F(p,"Hole",HoleFeature,params=HoleParamsV1(face=face(p,e.id,n=(0,0,1),z=10),position=HolePoint(x=60,y=12,z=10),diameter_mm=5,depth=HoleThroughAll())); return p
+@case("hole half over the edge")
+def _():
+    p,k,e=new(); F(p,"Hole",HoleFeature,params=HoleParamsV1(face=face(p,e.id,n=(0,0,1),z=10),position=HolePoint(x=1,y=12,z=10),diameter_mm=5,depth=HoleThroughAll())); return p
+@case("cut aimed away from the body")
+def _():
+    p,k,e=new(); k=p.sketch(on="XY"); k.circle((20,12),diameter=5); k.solve(); p.extrude(k,10,operation="cut",direction="reverse"); return p
+@case("boss that floats off the body")
+def _():
+    p,k,e=new(); k=p.sketch(on="XZ"); k.rect(5,5,at=(5,20)); k.solve(); p.extrude(k,5); return p
+@case("open profile (gap 0.5)")
+def _():
+    p=s.new_part("O"+uuid.uuid4().hex[:5]); k=p.sketch(on="XY"); k.line((0,0),(10,0)); k.line((10,0),(10,10)); k.line((10,10),(0,0.5)); k.solve(); p.extrude(k,5); return p
+@case("over-constrained sketch: two lengths on one line")
+def _():
+    p=s.new_part("O"+uuid.uuid4().hex[:5]); k=p.sketch(on="XY"); r=k.rect(40,25); k.distance(r.bottom,50); k.solve(); return p
+@case("tap M6 on a 6.6 bore")
+def _():
+    p,k,e=new(); F(p,"Hole",HoleFeature,params=HoleParamsV1(face=face(p,e.id,n=(0,0,1),z=10),position=HolePoint(x=20,y=12,z=10),diameter_mm=6.6,depth=HoleThroughAll(),thread=IsoMetricThread(standard="iso_metric",nominal_diameter_mm=6,pitch_mm=1))); return p
+@case("revolve axis crosses the profile")
+def _():
+    p=s.new_part("R"+uuid.uuid4().hex[:5]); k=p.sketch(on="XZ"); k.rect(20,10,at=(0,-3)); k.solve(); F(p,"Revolve",RevolveFeature,params=RevolveParamsV1(profile=fref(k.id),axis=OriginAxis(kind="origin_axis",axis="X"),operation="add")); return p
+@case("revolve axis out of the sketch plane")
+def _():
+    p=s.new_part("R"+uuid.uuid4().hex[:5]); k=p.sketch(on="XY"); k.rect(20,10,at=(0,3)); k.solve(); F(p,"Revolve",RevolveFeature,params=RevolveParamsV1(profile=fref(k.id),axis=OriginAxis(kind="origin_axis",axis="Z"),operation="add")); return p
+@case("unknown name in a formula")
+def _():
+    p=s.new_part("P"+uuid.uuid4().hex[:5]); p.set_parameter("Width","40"); p.set_parameter("H","width/2"); return p
+@case("delete a feature others use")
+def _():
+    p,k,e=new(); F(p,"Hole",HoleFeature,params=HoleParamsV1(face=face(p,e.id,n=(0,0,1),z=10),position=HolePoint(x=20,y=12,z=10),diameter_mm=5,depth=HoleThroughAll())); p.delete_feature(e.id); return p
+@case("a picked edge the edit removed")
+def _():
+    p,k,e=new(); F(p,"Fillet",FilletFeature,params=FilletParamsV1(radius_mm=2,edges=edges(p,lambda g:abs(g.midpoint.x-40)<1e-6 and abs(g.midpoint.y-25)<1e-6))); 
+    k2=p.sketch(on="XY"); k2.rect(10,10,at=(35,20)); k2.solve(); p.extrude(k2,10,operation="cut",name="Notch"); p.session.transport.call(ops.PUT_PARTS_PART_ID_FEATURES_ORDER,FeatureTreeResponse,path_params={"part_id":p.id},body=FeatureOrderUpdate(expected_tree_version=p.evaluate().tree_version,feature_ids=[f.id for f in sorted(p.features(),key=lambda f:f.name=="Fillet")])); return p
+for t,f in cases:
+    try:
+        p=f(); ev=p.evaluate(); msg=[("error" if x.error else "warning",(x.error or x.warning).code,(x.error or x.warning).message) for x in ev.result.features if x.error or x.warning]
+        print("-",t,"\n   ",msg or f"NOTHING SAID, volume {ev.properties and round(ev.properties.volume,1)}")
+    except loft.LoftError as e: print("-",t,"\n   ",type(e).__name__,e.code,"|",e.message,"|",str(e.details)[:300])
+    except ValidationError as e: print("-",t,"\n    ValidationError",str(e)[:300])
+    except Exception as e: print("-",t,"\n   PROBE BROKE",type(e).__name__,str(e)[:200])
+
+######## stable.py
+import sys; sys.path[:0]=["/tmp/claude-0/s/117519320539/scratchpad/agentux","/home/user/3d-cad/.claude/worktrees/agent-a22094bf5be3bd1e9/docs/design/agents/probes"]
+from ag import *; import state, aids, time; st=state.S; s=conn(st)
+def key(f):
+    g=f.signature or (f.cylinder); return None if g is None else (("p",)+tuple(round(getattr(g.normal,a),4) for a in "xyz")+tuple(round(getattr(g.centroid,a),4) for a in "xyz")) if f.planar else ("c",round(g.radius_mm,4))+tuple(round(getattr(g.centroid,a),4) for a in "xyz")
+print("edit | faces before | same coordinates after | same name after (and same kind)")
+tot=[0,0,0]
+for t,i,n,k,back in (("A: base 8 to 10",st.A,"Base",dict(distance_mm=10.),dict(distance_mm=8.)),("A: upright 8 to 12",st.A,"Upright",dict(distance_mm=12.),dict(distance_mm=8.)),("A: root fillet 6 to 9",st.A,"Root fillet",dict(radius_mm=9.),dict(radius_mm=6.)),("E1: wall 2 to 3",st.enc2,"Shell1",dict(thickness_mm=3.),dict(thickness_mm=2.)),("D: plate 10 to 12",st.plate,"Extrude",dict(distance_mm=12.),dict(distance_mm=10.))):
+    p=s.part(i); b=aids.faces(p); upd(p,n,**k); a=aids.faces(p); assert not [r for r in p.evaluate().result.features if r.error],t; upd(p,n,**back)
+    ka={key(f) for _,f in a}; na={}
+    for x,f in a: na.setdefault(x,[]).append(f)
+    c=sum(key(f) in ka for _,f in b); m=sum(bool(x) and len(na.get(x,[]))==1 and na[x][0].planar==f.planar for x,f in b); print(f"{t} | {len(b)} | {c} | {m}"); tot=[u+v for u,v in zip(tot,(len(b),c,m))]
+print("total",tot)
+p=s.import_loft(s.part(st.A).loft_bytes()); t=time.time(); lo,hi,n=6.,40.,0
+while hi-lo>.5:
+    m=(lo+hi)/2; upd(p,"Root fillet",radius_mm=m); n+=1; bad=[r.error.message for r in p.evaluate().result.features if r.error]
+    if bad: hi=m; last=bad[0]
+    else: lo=m
+print(f"largest root fillet that builds: {lo:.2f} to {hi:.2f} mm, {n} tries, {time.time()-t:.1f} s; the app's message at the limit: {last}")
+for q in ("end of Base","side e3 of Upright","the start of Upright"): print(q,"->",[x for x,_ in aids.find(s.part(st.A),q)])
+
+######## checks.py
+import sys; sys.path[:0]=["/tmp/claude-0/s/117519320539/scratchpad/agentux","/home/user/3d-cad/.claude/worktrees/agent-a22094bf5be3bd1e9/docs/design/agents/probes"]
+from ag import *; import state, aids, time; st=state.S; s=conn(st)
+def run(title,pid,edits,copy=False):
+    src=s.part(pid); p=s.import_loft(src.loft_bytes()) if copy else src
+    b=aids.snapshot(p); t=time.time()
+    for n,k in edits: 
+        if callable(k): k=k({f.name:f for f in p.features()}[n].feature.params)
+        upd(p,n,**k)
+    a=aids.snapshot(p); print("\n"+title); print("   what loft-script says by itself:", [r.status for r in p.evaluate().result.features].count("ok"),"of",len(a[2]) and len(p.features()) or len(p.features()),"features ok, no exception from evaluate(strict=True):", end=" ")
+    try: p.evaluate(strict=True); print("true")
+    except loft.LoftError as e: print("false,",e.code)
+    for l in aids.check(b,a): print("  ",l)
+import state as _
+hx=lambda x: (lambda P: dict(position=P.position.model_copy(update={"x":x})))
+upd(s.part(st.enc2),"Shell1",thickness_mm=2.0)
+run("E1 on a .loft copy: wall 2 to 3 (root rounds lost)",st.enc2,[("Shell1",dict(thickness_mm=3.0))],True)
+run("E1 on the original: wall 2 to 3 (rounds kept)",st.enc2,[("Shell1",dict(thickness_mm=3.0))]); upd(s.part(st.enc2),"Shell1",thickness_mm=2.0)
+run("E2 as asked: hole to x=13 (fine)",st.plate3,[("Hole2",hx(12.9))],True)
+run("E2 too far: hole to x=3 (breaks out of the end)",st.plate3,[("Hole2",hx(3))],True)
+run("E3 by bigger holes (0.12 mm web)",st.plate2,[("Extrude1",dict(distance_mm=14.)),("Extrude2",dict(distance_mm=14.)),("Sketch2",lambda P:dict(entities=[e.model_copy(update={"radius":21.879326842750334}) for e in P.entities]))],True)
+run("E3 by thickness 11.2 to 10 (fine)",st.plate2,[("Extrude1",dict(distance_mm=10.)),("Extrude2",dict(distance_mm=10.))],True)
+run("cut depth forgotten: E3 14 thick, pockets still 11.2 deep",st.plate2,[("Extrude1",dict(distance_mm=14.))],True)
+
+######## dup.py
+"""Minimal repro, API only: does an edit behave the same on a part and on its duplicate?"""
+import sys,uuid,math; sys.path.insert(0,"/tmp/claude-0/s/117519320539/scratchpad/agentux")
+from ag import *
+s=loft.register("http://127.0.0.1:8470",email=f"dup-{uuid.uuid4().hex[:6]}@example.com",password="agent-pw-12345")
+def dup(p):
+    r=s.transport._client.request("POST",s.transport.base_url+f"/api/v1/parts/{p.id}/duplicate",headers=s.transport._headers()); return s.part((r.json().get("part") or r.json())["id"])
+def st(p):
+    ev=p.evaluate(); return round(ev.properties.volume,3),[ (x.status,(x.error or x.warning).code) for x in ev.result.features if x.error or x.warning],[x.subshape_resolution.worst_tier for x in ev.result.features if x.subshape_resolution]
+def run(tag,build,edit):
+    p=s.new_part(tag+uuid.uuid4().hex[:4]); build(p); c=dup(p); print(tag,"\n  before  ",st(p),st(c)); edit(p); edit(c); print("  original",st(p)); print("  copy    ",st(c))
+def box(p):
+    k=p.sketch(on="XY"); k.rect("W","H") ; k.solve(); return p.extrude(k,30,name="Box")
+def base(p):
+    p.set_parameter("W","60"); p.set_parameter("H","40"); return box(p)
+def fil(p,m,r=2,anchor=None):
+    es=[e for e in overlay(p).edges if m(e)]; assert es,"no edge"
+    p.create_feature("Fillet",FilletFeature(type="fillet",version=1,params=FilletParamsV1(radius_mm=r,edges=PickedEdgesSelector(kind="edges",refs=[EdgeSubshapeRef(kind="subshape",feature_id=p.features()[-1].id,subshape_type="edge",selector=EdgeSelectorV1(signature=e.signature)) for e in es]))))
+# 1 plain box, one picked vertical edge, width edit
+def b1(p): base(p); fil(p,lambda e:e.kind=="line" and abs(e.signature.midpoint.x-60)<1e-6 and abs(e.signature.midpoint.y-40)<1e-6)
+run("picked edge on a box",b1,lambda p:p.set_parameter("W","80"))
+# 2 shelled, rib splits the floor, fillet rule rib x floor
+def ribbed(p):
+    e=base(p); p.create_feature("Shell",ShellFeature(type="shell",version=1,params=ShellParamsV1(thickness_mm=2,faces=FaceSelector(kind="faces",refs=[face(p,e.id,n=(0,0,1),z=30)]))))
+    k=p.sketch(on="XY",name="RibS"); k.rect(1.2,40,at=(30,0),dimension=False,ground=False); k.solve(); p.extrude(k,12,name="Rib")
+def b2(p):
+    ribbed(p); ids={f.name:f.id for f in p.features()}
+    fl=max((f for f in overlay(p).faces if f.planar and f.signature.normal.z>.99 and abs(f.signature.centroid.z-2)<1e-6),key=lambda f:f.signature.area_mm2)
+    p.create_feature("Root",FilletFeature(type="fillet",version=1,params=FilletParamsV1(radius_mm=.5,edges=BetweenEdgesSelector(kind="between",a=EdgeRuleSide(features=[fref(ids["Rib"])]),b=EdgeRuleSide(faces=[SubshapeRef(kind="subshape",feature_id=ids["Rib"],subshape_type="face",selector=SelectorV1(signature=fl.signature))]),convexity="concave"))))
+run("rib roots by rule, wall 2 to 3",b2,lambda p:upd(p,"Shell",thickness_mm=3.0))
+# 3 same part, the two root edges picked by hand
+def b3(p): ribbed(p); fil(p,lambda e:e.kind=="line" and abs(e.signature.midpoint.z-2)<1e-6 and abs(e.signature.midpoint.x-31.2)<1e-6,.5)
+run("rib root picked, wall 2 to 3",b3,lambda p:upd(p,"Shell",thickness_mm=3.0))
+# 4 hole on a split floor
+def b4(p):
+    ribbed(p); fl=max((f for f in overlay(p).faces if f.planar and f.signature.normal.z>.99 and abs(f.signature.centroid.z-2)<1e-6),key=lambda f:f.signature.area_mm2)
+    p.create_feature("Hole",HoleFeature(type="hole",version=1,params=HoleParamsV1(face=SubshapeRef(kind="subshape",feature_id=p.features()[-1].id,subshape_type="face",selector=SelectorV1(signature=fl.signature)),position=HolePoint(x=fl.signature.centroid.x,y=fl.signature.centroid.y,z=2),diameter_mm=4,depth=HoleThroughAll())))
+run("hole in the split floor, wall 2 to 3",b4,lambda p:upd(p,"Shell",thickness_mm=3.0))
+
+######## step.py
+"""Runs one agent step, logs code + everything the agent saw. usage: step.py LOG 'intent' < code"""
+import sys,io,time,json,traceback,contextlib,os,warnings
+sys.path.insert(0,os.path.dirname(__file__))
+log,intent=sys.argv[1],sys.argv[2]; code=sys.stdin.read()
+import loft, loft.transport as T
+calls=[]
+o=T.Transport._send if hasattr(T.Transport,'_send') else None
+if o:
+    def _send(self,op,*a,**k):
+        t=time.time()
+        try: return o(self,op,*a,**k)
+        finally: calls.append((getattr(op,'method','?'),getattr(op,'path',str(op)),round(time.time()-t,2)))
+    T.Transport._send=_send
+buf=io.StringIO(); ok=True; t0=time.time()
+import state
+g={'loft':loft,'st':state.S,'__name__':'step'}
+with contextlib.redirect_stdout(buf), warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter('always')
+    try: exec(compile(code,'step','exec'),g)
+    except loft.LoftError as e: ok=False; print('ERROR',type(e).__name__,json.dumps(e.as_dict(),default=str))
+    except Exception as e:
+        ok=False; tb=traceback.extract_tb(e.__traceback__); print('EXC',type(e).__name__,str(e)[:3000],'at line',[f.lineno for f in tb if f.filename=='step'])
+for x in w: 
+    if 'Loft' in type(x.message).__name__ or 'Incomplete' in type(x.message).__name__ or 'Omitted' in type(x.message).__name__: print('WARN',x.message,file=buf)
+state.save()
+out=buf.getvalue(); n=0
+if os.path.exists(log): n=open(log).read().count('\n## step ')
+with open(log,'a') as f:
+    f.write(f"\n## step {n+1}: {intent}\n\n```python\n{code.strip()}\n```\n\n{'ok' if ok else 'FAILED'}, {time.time()-t0:.1f}s, {len(calls)} calls, {len(out)} chars back\n\n```\n{out[:6000].rstrip()}{' ...[cut in log]' if len(out)>6000 else ''}\n```\n")
+print(out); print('--',n+1,'ok' if ok else 'FAILED',len(calls),'calls',round(time.time()-t0,1),'s',len(out),'chars')
+

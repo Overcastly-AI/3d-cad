@@ -1,0 +1,11 @@
+edit | faces before | same coordinates after | same name after (and same kind)
+A: base 8 to 10 | 26 | 10 | 26
+A: upright 8 to 12 | 26 | 13 | 26
+A: root fillet 6 to 9 | 26 | 21 | 26
+E1: wall 2 to 3 | 43 | 14 | 38
+D: plate 10 to 12 | 8 | 1 | 8
+total [129, 59, 124]
+largest root fillet that builds: 12.38 to 12.64 mm, 7 tries, 5.4 s; the app's message at the limit: The 12.6406 mm radius may not fit next to a picked edge. Try a smaller radius or other edges.
+end of Base -> ['Base end', 'Root fillet fillet ["Base end","Upright end"]']
+side e3 of Upright -> ['Top corners fillet ["Upright side e3","Upright side e4"]', 'Upright side e3', 'Top corners fillet ["Upright side e2","Upright side e3"]']
+the start of Upright -> ['Upright start']
