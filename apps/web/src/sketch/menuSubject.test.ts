@@ -46,6 +46,24 @@ describe("what a right-click in a sketch is about", () => {
     });
   });
 
+  it("is the line right under the pointer, not a selected one close by", () => {
+    useSketchStore.setState({
+      entities: [line("e1", 10), line("e2", 11.5)],
+      selection: [pick("e1"), pick("e3")],
+      tool: "select",
+    });
+    const subject = ask(at(30, 11.5));
+    expect(subject).toMatchObject({ kind: "picks", picks: [pick("e2")] });
+    // The same thing a left click there takes.
+    useSketchStore.getState().selectAt({ x: 30, y: 11.5 }, 2);
+    expect(useSketchStore.getState().selection).toEqual([pick("e2")]);
+    // And the selected one when IT is the nearest.
+    useSketchStore.setState({ selection: [pick("e1"), pick("e3")] });
+    expect(ask(at(30, 10.2))).toMatchObject({
+      picks: [pick("e1"), pick("e3")],
+    });
+  });
+
   it("is empty space away from the ink, and on an axis nobody selected", () => {
     expect(ask(at(90, 90))).toEqual({ kind: "empty" });
     expect(ask(at(30, 0))).toEqual({ kind: "empty" });

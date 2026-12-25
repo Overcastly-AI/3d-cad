@@ -52,15 +52,19 @@ export function sketchSubject(
     point,
     toleranceMm,
   );
-  const near = [
-    ...drawn,
-    ...datumPickCandidates(
+  // The nearest thing, as a left click there takes it. Something selected that
+  // is merely close by does not count, or Delete would remove the wrong line.
+  const nearest =
+    drawn[0] ??
+    datumPickCandidates(
       point,
       toleranceMm,
       datumFrame(state.datumFrameHalfMm),
-    ),
-  ];
-  if (near.some((pick) => selection.some((held) => samePick(held, pick)))) {
+    )[0];
+  if (
+    nearest !== undefined &&
+    selection.some((held) => samePick(held, nearest))
+  ) {
     return { kind: "picks", picks: [...selection], at: point };
   }
   // The origin and the axes run across the whole view, so a right-click that
