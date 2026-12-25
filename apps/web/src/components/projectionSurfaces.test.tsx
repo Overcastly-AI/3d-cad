@@ -12,7 +12,7 @@ import type {
   FeatureTreeResponse,
 } from "../api/parts";
 import { useEdgePickStore } from "../features/edgePickStore";
-import { sketchMenuSections } from "../routes/part/contextMenus";
+import { sketchMenuSections } from "../routes/part/sketchMenu";
 import { isProjected } from "../sketch/project";
 import { useSketchStore } from "../sketch/store";
 import { makeBuild } from "../test/partBuildFixture";

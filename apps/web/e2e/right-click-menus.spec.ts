@@ -1,0 +1,270 @@
+import { expect, type Locator, type Page, test } from "./fixtures";
+
+import { createFeature, seedCube } from "./partSeed";
+import { createPartViaApi, seedSession } from "./support";
+
+/**
+ * Right-click menus in the 3D view and in a sketch, by the rules of
+ * docs/design/workspace-redesign/right-click.md: real right-clicks, holds and
+ * key presses in the running app. That a right-drag pans and opens nothing is
+ * `viewport-gestures` (part) and `sketch-orbit` (sketch).
+ */
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+const line = (id: string, start: Point, end: Point) => ({
+  id,
+  kind: "line",
+  start,
+  end,
+});
+
+/** Two level lines, a slanted one, and a circle, all apart from each other. */
+const SKETCH = {
+  plane: { kind: "datum_plane", plane: "XY" },
+  entities: [
+    line("e1", { x: 5, y: 10 }, { x: 45, y: 10 }),
+    line("e2", { x: 5, y: 20 }, { x: 45, y: 23 }),
+    line("e3", { x: 55, y: 8 }, { x: 75, y: 26 }),
+    { id: "e4", kind: "circle", center: { x: 90, y: 16 }, radius: 8 },
+  ],
+  constraints: [
+    { kind: "horizontal", entity: "e1" },
+    { kind: "distance", entity: "e1", value_mm: 40 },
+  ],
+};
+
+const ON_E1 = { x: 15, y: 10 };
+const ON_E2 = { x: 15, y: 20.75 };
+const ON_E3 = { x: 65, y: 17 };
+const EMPTY = { x: 30, y: 32 };
+
+const menuOf = (page: Page): Locator =>
+  page.getByTestId("viewport-context-menu");
+const headingOf = (page: Page): Locator =>
+  page.getByTestId("viewport-context-menu-heading");
+const rowsOf = (page: Page): Locator => menuOf(page).getByRole("menuitem");
+
+async function openPart(
+  page: Page,
+  name: string,
+  seed?: (token: string, partId: string) => Promise<unknown>,
+): Promise<void> {
+  const { token } = await seedSession(page);
+  const part = await createPartViaApi(page, token, name);
+  await seed?.(token, part.id);
+  await page.goto(`/parts/${part.id}`);
+  await expect(page.getByTestId("viewport")).toBeVisible();
+}
+
+/** Open a seeded sketch; answers with where a sketch point is on screen. */
+async function openSketch(
+  page: Page,
+  name: string,
+): Promise<(at: Point) => Point> {
+  await openPart(page, name, (token, partId) =>
+    createFeature(page, token, partId, {
+      name: "Sketch1",
+      feature: { type: "sketch", version: 1, params: SKETCH },
+      expected_tree_version: 0,
+    }),
+  );
+  await page.getByTestId("feature-row").first().click({ button: "right" });
+  await page.getByTestId("tree-ctx-edit").click();
+  await expect(page.getByTestId("sketch-strip")).toBeVisible();
+  await expect(page.getByTestId("sketch-dro")).toBeVisible();
+
+  await page.keyboard.press("g"); // snapping off, for raw readings
+  const readout = async (axis: "x" | "y") =>
+    Number.parseFloat(await page.getByTestId(`dro-${axis}`).innerText());
+  const read = async (screen: Point, not?: Point): Promise<Point> => {
+    await page.mouse.move(screen.x + 2, screen.y);
+    await page.mouse.move(screen.x, screen.y);
+    let at = { x: NaN, y: NaN };
+    await expect
+      .poll(
+        async () => {
+          at = { x: await readout("x"), y: await readout("y") };
+          return Number.isFinite(at.x) && at.x !== not?.x;
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
+    return at;
+  };
+  const s1 = { x: 640, y: 380 };
+  const s2 = { x: 940, y: 640 };
+  // The view eases onto the sheet: read until two passes agree.
+  let p1 = await read(s1);
+  await expect
+    .poll(async () => {
+      const last = p1;
+      await page.mouse.move(s2.x, s2.y);
+      p1 = await read(s1);
+      return Math.hypot(p1.x - last.x, p1.y - last.y);
+    })
+    .toBeLessThan(0.02);
+  const p2 = await read(s2, p1);
+  await page.keyboard.press("g");
+  const kx = (s2.x - s1.x) / (p2.x - p1.x);
+  const ky = (s2.y - s1.y) / (p2.y - p1.y);
+  return (at) => ({
+    x: s1.x + (at.x - p1.x) * kx,
+    y: s1.y + (at.y - p1.y) * ky,
+  });
+}
+
+const rightClick = (page: Page, at: Point) =>
+  page.mouse.click(at.x, at.y, { button: "right" });
+
+const selection = (page: Page): Locator =>
+  page.getByTestId("selection-readout");
+
+/** Select these, one after another. */
+async function select(page: Page, places: readonly Point[]): Promise<void> {
+  for (const [index, at] of places.entries()) {
+    await page.mouse.click(at.x, at.y);
+    if (index === 0) await page.keyboard.down("Shift");
+  }
+  await page.keyboard.up("Shift");
+  await expect(selection(page)).toContainText(`${places.length} ent`);
+}
+
+/** One finger, down at `at`, held for `ms`, then lifted. */
+async function hold(page: Page, at: Point, ms: number): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [at],
+  });
+  await page.waitForTimeout(ms);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await cdp.detach();
+}
+
+test.describe("the part's empty-space menu", () => {
+  test("lists the view and the create commands, and says why one is gray", async ({
+    page,
+  }) => {
+    await openPart(page, "Right-click: empty part");
+    await rightClick(page, { x: 1000, y: 700 });
+    await expect(rowsOf(page).first()).toHaveAccessibleName("New sketch");
+    const section = page.getByTestId("ctx-section");
+    await expect(section).toHaveAttribute("aria-disabled", "true");
+    await expect(section).toContainText("Needs a body");
+    await expect(page.getByTestId("ctx-show-all")).toHaveCount(0);
+
+    await page.getByTestId("ctx-new-sketch").click();
+    await expect(menuOf(page)).toHaveCount(0);
+    await expect(page.getByTestId("plane-XY")).toBeVisible();
+  });
+
+  test("repeats the last command from the top row", async ({ page }) => {
+    await openPart(page, "Right-click: repeat");
+    await page.getByTestId("tool-datum").click();
+    await expect(page.getByTestId("datum-editor")).toBeVisible();
+    await page.getByTestId("datum-cancel").click();
+
+    await rightClick(page, { x: 1000, y: 700 });
+    await expect(rowsOf(page).first()).toHaveAccessibleName("Repeat Plane");
+    // It stands in for the command's own row.
+    await expect(menuOf(page).getByText("Plane", { exact: true })).toHaveCount(
+      0,
+    );
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("datum-editor")).toBeVisible();
+  });
+
+  test("Shift+F10 opens it, and the arrows walk into More", async ({
+    page,
+  }) => {
+    await openPart(page, "Right-click: keyboard");
+    await page.keyboard.press("Shift+F10");
+    await expect(menuOf(page)).toBeVisible();
+    await expect(page.getByTestId("ctx-new-sketch")).toBeFocused();
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByTestId("ctx-view-front")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(menuOf(page)).toHaveCount(0);
+    await expect(page.getByTestId("viewport")).toHaveAttribute(
+      "data-view",
+      "front",
+    );
+  });
+
+  test("a held finger opens it with 40 px rows; a tap does not", async ({
+    page,
+  }) => {
+    await openPart(page, "Right-click: touch");
+    await hold(page, { x: 1000, y: 700 }, 120);
+    await expect(menuOf(page)).toHaveCount(0);
+    await hold(page, { x: 1000, y: 700 }, 800);
+    await expect(menuOf(page)).toBeVisible();
+    const row = await page.getByTestId("ctx-new-sketch").boundingBox();
+    expect(row?.height ?? 0).toBeGreaterThanOrEqual(40);
+  });
+
+  test("on a face, it is about the face", async ({ page }) => {
+    await openPart(page, "Right-click: face", (token, partId) =>
+      seedCube(page, token, partId),
+    );
+    await expect(page.getByTestId("body-inspector")).toBeVisible({
+      timeout: 30_000,
+    });
+    const box = await page.getByTestId("viewport").boundingBox();
+    const middle = {
+      x: (box?.x ?? 0) + (box?.width ?? 0) / 2,
+      y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+    };
+    await page.mouse.move(middle.x, middle.y);
+    await expect(page.getByTestId("sketch-proposal")).toBeVisible();
+    await rightClick(page, middle);
+    await expect(headingOf(page)).toHaveText("Face");
+    await page.getByTestId("ctx-sketch-here").click();
+    await expect(page.getByTestId("sketch-step")).toContainText("Face", {
+      timeout: 30_000,
+    });
+  });
+});
+
+test.describe("closing a sketch menu changes nothing", () => {
+  test("Escape brings the old selection back (CTXMENU-SELECT-STICKS)", async ({
+    page,
+  }) => {
+    const at = await openSketch(page, "Right-click: selection");
+    await select(page, [at(ON_E1), at(ON_E2)]);
+
+    // Another line: the menu is about that one, and only while it is open.
+    await rightClick(page, at(ON_E3));
+    await expect(menuOf(page)).toBeVisible();
+    await expect(selection(page)).toContainText("1 ent");
+    await page.keyboard.press("Escape");
+    await expect(menuOf(page)).toHaveCount(0);
+    await expect(selection(page)).toContainText("2 ent");
+
+    // One of the selected lines: the menu is about both.
+    await rightClick(page, at(ON_E1));
+    await expect(menuOf(page)).toBeVisible();
+    await expect(selection(page)).toContainText("2 ent");
+    await page.keyboard.press("Escape");
+    await expect(menuOf(page)).toHaveCount(0);
+
+    // A click on the sheet closes it, and does nothing else.
+    await rightClick(page, at(ON_E3));
+    await expect(selection(page)).toContainText("1 ent");
+    const empty = at(EMPTY);
+    await page.mouse.click(empty.x, empty.y);
+    await expect(menuOf(page)).toHaveCount(0);
+    await expect(selection(page)).toContainText("2 ent");
+    await page.mouse.click(empty.x, empty.y);
+    await expect(selection(page)).toContainText("nothing selected");
+  });
+});

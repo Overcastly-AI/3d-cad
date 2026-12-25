@@ -4,6 +4,8 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
+import { type RefObject, useEffect } from "react";
+
 import { BuildToolGroup } from "../../components/BuildToolGroup";
 import { CommandSearchHost } from "../../components/CommandSearch";
 import {
@@ -14,6 +16,13 @@ import { SketchCommandSearch } from "../../components/SketchCommandSearch";
 import type { PluginManifest } from "../../api/plugins";
 import { useCommandActionStore } from "../../features/commandActions";
 import { SketchStrip } from "../../components/SketchStrip";
+import type { CommandEntry } from "../../shortcuts/commandSearch";
+import {
+  commandEntries,
+  PART_COMMANDS,
+  viewActions,
+} from "../../shortcuts/commands";
+import { lastFirst, useLastCommandStore } from "../../shortcuts/lastCommand";
 import { useSketchStore } from "../../sketch/store";
 import type { PartDocument } from "./usePartDocument";
 import type { TimelineHistory } from "./useTimelineHistory";
@@ -65,6 +74,7 @@ export function PartCommandBand({
   openCreatePlugin,
   partDrawing,
   search,
+  commandsRef,
 }: {
   partDocument: Pick<PartDocument, "mode" | "tree">;
   timelineHistory: Pick<
@@ -156,6 +166,12 @@ export function PartCommandBand({
   partDrawing?: { drawingBusy: boolean; openDrawing: () => void };
   /** The tree's verbs for the `/` search; absent while a command is open. */
   search?: PartSearchExtras | undefined;
+  /**
+   * Filled with the workspace's commands, as the search lists them, for the
+   * right-click menu: only the views while a command is open, and nothing while
+   * a sketch is drawn.
+   */
+  commandsRef?: RefObject<readonly CommandEntry[]> | undefined;
 }) {
   const { mode, tree } = partDocument;
   const { canUndo, canRedo, historyStep, triggerUndo, triggerRedo } =
@@ -294,12 +310,22 @@ export function PartCommandBand({
       ) : null,
   };
 
+  const commands =
+    search === undefined || mode !== "off" ? null : partCommands(strip, search);
+  useEffect(() => {
+    if (commandsRef === undefined) return;
+    commandsRef.current =
+      commands ??
+      (mode === "off" ? commandEntries(PART_COMMANDS, viewActions()) : []);
+  });
+  const last = useLastCommandStore((state) => state.part);
+
   return (
     <>
       {mode === "off" ? (
         <>
           <CommandSearchHost
-            commands={search === undefined ? null : partCommands(strip, search)}
+            commands={commands === null ? null : lastFirst(commands, last)}
           />
           <CreateStrip {...strip} />
         </>
