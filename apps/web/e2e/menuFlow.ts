@@ -77,11 +77,12 @@ export async function touch(
   await cdp.detach();
 }
 
-/** One finger's way from `from` to `to`, in ten steps. */
+/** One finger's way from `from` to `to`. It sets off briskly, as a finger does:
+ * creeping under the hold's 8 px while the page is busy is a hold, not a drag. */
 export const swipe = (from: Point, to: Point): Point[][] =>
-  Array.from({ length: 11 }, (_, i) => [
+  [0, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((part) => [
     {
-      x: from.x + ((to.x - from.x) * i) / 10,
-      y: from.y + ((to.y - from.y) * i) / 10,
+      x: from.x + (to.x - from.x) * part,
+      y: from.y + (to.y - from.y) * part,
     },
   ]);

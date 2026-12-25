@@ -64,6 +64,7 @@ for (const [name, thing, press] of things) {
     const at = await press(page);
     // Left, for a dimension moves only square to what it measures.
     await touch(page, swipe(at, by(at, -25, 0)));
+    await expect(page.getByRole("menu")).toHaveCount(0);
     // A dimension's line goes under the finger, and its value sits beside it.
     const near = name === "dimension" ? 3 : 1;
     const wanted = before.x - 25 * before.perPx;
@@ -89,6 +90,7 @@ for (const [name, thing, press] of things) {
     const before = await centreMm(thing(page));
     const at = await press(page);
     await touch(page, swipe(at, by(at, -25, 0)), "cancel");
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(page.getByTestId("dimension-ghost")).toHaveCount(0);
     await expect
       .poll(async () => (await centreMm(thing(page))).x)
@@ -99,6 +101,7 @@ for (const [name, thing, press] of things) {
 
     // And the next drag is an ordinary one.
     await touch(page, swipe(at, by(at, -25, 0)));
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await expect
       .poll(async () => (await centreMm(thing(page))).x, { timeout: 30_000 })
       .toBeLessThan(before.x - 20 * before.perPx);
