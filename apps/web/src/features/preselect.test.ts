@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { EdgeSignature, PlanarFaceSignature } from "../api/parts";
 import {
+  preselectedBlendEdges,
   preselectedEdges,
   preselectedFace,
   preselectedFaces,
@@ -134,6 +135,55 @@ describe("the store", () => {
     const state = usePreselectStore.getState();
     expect(preselectedFaces(state, "extrude-1")).toEqual([]);
     expect(preselectedEdges(state, "extrude-1")).toEqual([]);
+  });
+});
+
+describe("a face clicked with no command open", () => {
+  const click = { mesh: "m1", face: 4 };
+  const now = () => usePreselectStore.getState();
+  beforeEach(() => now().clear());
+
+  it("is the whole selection, and seeds a command once it is described", () => {
+    now().rememberEdges([edge(0)], "extrude-1");
+    now().clickFace(click);
+    expect(preselectedEdges(now(), "extrude-1")).toEqual([]);
+    const { signature } = picked(10, "extrude-1");
+    now().describeClicked(click, {
+      anchorId: "extrude-1",
+      signature,
+      edges: [edge(20)],
+    });
+    expect(preselectedFace(now(), "extrude-1")?.signature).toBe(signature);
+    expect(preselectedBlendEdges(now(), "extrude-1")).toEqual([edge(20)]);
+    // No edge was picked, so a flange or a pipe takes none.
+    expect(preselectedEdges(now(), "extrude-1")).toEqual([]);
+    // Another body: nothing carries over.
+    expect(preselectedBlendEdges(now(), "fillet-1")).toEqual([]);
+  });
+
+  it("gives Fillet its edges even when it is round", () => {
+    now().clickFace(click);
+    now().describeClicked(click, {
+      anchorId: "extrude-1",
+      signature: null,
+      edges: [edge(20)],
+    });
+    expect(preselectedFace(now(), "extrude-1")).toBeNull();
+    expect(preselectedBlendEdges(now(), "extrude-1")).toHaveLength(1);
+  });
+
+  it("ignores an answer about an earlier click, and yields to a pick", () => {
+    now().clickFace(click);
+    const later = { mesh: "m1", face: 5 };
+    now().clickFace(later);
+    now().describeClicked(click, {
+      anchorId: "extrude-1",
+      signature: picked(10, "extrude-1").signature,
+      edges: [],
+    });
+    expect(now().faces).toEqual([]);
+    now().rememberFaces([picked(0, "extrude-1")]);
+    expect(now().clicked).toBeNull();
   });
 });
 

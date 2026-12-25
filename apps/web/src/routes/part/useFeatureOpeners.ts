@@ -8,7 +8,11 @@ import { useCallback } from "react";
 
 import { useMeasureStore } from "../../measure/store";
 import { type FeatureResponse } from "../../api/parts";
-import { defaultDatumForm, defaultFormForKind } from "../../features/datum";
+import {
+  defaultDatumForm,
+  defaultFormForKind,
+  faceMidplaneSide,
+} from "../../features/datum";
 import { isStraightEdge } from "../../features/datumAngle";
 import {
   defaultExtrudeForm,
@@ -51,6 +55,7 @@ import { defaultDraftForm } from "../../features/draft";
 import { defaultHoleForm } from "../../features/hole";
 import { rememberedHoleSettings } from "../../features/holeSettings";
 import {
+  preselectedBlendEdges,
   preselectedEdges,
   preselectedFace,
   preselectedFaces,
@@ -124,6 +129,7 @@ export function useFeatureOpeners({
         typeof seedProfileId === "string" ? seedProfileId : null,
       );
       if (profileId === null) return;
+      const face = preselectedFace(usePreselectStore.getState(), bodyFeatureId);
       useMeasureStore.getState().deactivate();
       setEditorError(null);
       setSelectedFeatureId(null);
@@ -133,13 +139,17 @@ export function useFeatureOpeners({
         // The seat of the seeded profile decides the direction default: a sketch
         // on a model face cuts INTO the material, a datum plane has no material
         // side to infer one from (FB-4).
-        initial: defaultExtrudeForm(
-          profileId,
-          optionProvenance(profiles, profileId),
-        ),
+        initial: {
+          ...defaultExtrudeForm(
+            profileId,
+            optionProvenance(profiles, profileId),
+          ),
+          // Where To Face stops, should it be chosen.
+          ...(face === null ? {} : { toFace: faceMidplaneSide(face) }),
+        },
       });
     },
-    [tree.data],
+    [tree.data, bodyFeatureId],
   );
 
   const openCreateRevolve = useCallback(() => {
@@ -280,7 +290,7 @@ export function useFeatureOpeners({
   // (FILLET-RULES: edge pick is the default, as in Fusion 360 and SolidWorks;
   // a rule is one click away), seeded with those picks when there are any.
   const openCreateFillet = useCallback(() => {
-    const picked = preselectedEdges(
+    const picked = preselectedBlendEdges(
       usePreselectStore.getState(),
       bodyFeatureId,
     );
@@ -296,7 +306,7 @@ export function useFeatureOpeners({
   }, [bodyFeatureId]);
 
   const openCreateChamfer = useCallback(() => {
-    const picked = preselectedEdges(
+    const picked = preselectedBlendEdges(
       usePreselectStore.getState(),
       bodyFeatureId,
     );

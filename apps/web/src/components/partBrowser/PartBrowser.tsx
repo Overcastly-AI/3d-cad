@@ -101,6 +101,8 @@ export interface PartBrowserProps {
   /** What each body is made of, by body; none for one with no material. */
   materialNames?: ReadonlyMap<string, string> | undefined;
   selectedFeatureId: string | null;
+  /** The feature that made the face selected in the 3D view. */
+  faceMakerId?: string | null;
   /** What the open command will change (a pattern's or mirror's scope). */
   scopedFeatureIds?: readonly string[] | undefined;
   plugins?: readonly PluginManifest[] | undefined;
@@ -179,6 +181,7 @@ export function PartBrowser(props: PartBrowserProps) {
     lumpsByFeature,
     materialNames,
     selectedFeatureId,
+    faceMakerId = null,
     scopedFeatureIds = NO_IDS,
     plugins,
     repairs = NO_REPAIRS,
@@ -465,10 +468,11 @@ export function PartBrowser(props: PartBrowserProps) {
 
   // Selected somewhere else (the 3D view, the timeline, a new feature): open
   // what holds it and bring it into view, with the reason if it failed.
-  const selectedRow = rows.find((row) => row.feature.id === selectedFeatureId);
+  const shownId = selectedFeatureId ?? faceMakerId;
+  const selectedRow = rows.find((row) => row.feature.id === shownId);
   const selectedFailed =
     selectedRow !== undefined && statusOf(selectedRow) === "failed";
-  const revealId = bodyPicked === null ? selectedFeatureId : null;
+  const revealId = bodyPicked === null ? shownId : null;
   const revealOwner = selectedRow?.ownerId ?? null;
   const reveal = useCallback(
     (ownerId: string | null) => {
@@ -819,6 +823,7 @@ export function PartBrowser(props: PartBrowserProps) {
         data-feature-id={feature.id}
         data-build-index={index}
         data-under={row.ownerId ?? undefined}
+        data-made-face={faceMakerId === feature.id || undefined}
         data-scoped={scopedFeatureIds.includes(feature.id) || undefined}
         data-rolled-back={status === "rolled back" || undefined}
         data-suppressed={
@@ -839,6 +844,7 @@ export function PartBrowser(props: PartBrowserProps) {
           waiting={waiting}
           subject={scopeBadgeSuffix(feature.feature, features)}
           scoped={scopedFeatureIds.includes(feature.id)}
+          madeFace={faceMakerId === feature.id}
           selected={selectedKey === key}
           tabStop={tabKey === key}
           lit={menuKey === key}

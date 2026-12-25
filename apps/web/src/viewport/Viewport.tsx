@@ -34,6 +34,8 @@ import { armedPickStore } from "./armedPicks";
 import { BenchBackdrop } from "./BenchBackdrop";
 import { cameraEaseStep } from "./cameraEase";
 import { publishViewQuaternion } from "./cameraOrientation";
+import type { BodyHit } from "./bodyProbe";
+import { useBodyClick } from "./useBodyClick";
 import { type MenuRequest, useMenuGesture } from "./useMenuGesture";
 import {
   fitDistance,
@@ -1038,6 +1040,11 @@ export interface ViewportProps {
    * whole-body select. Null/every-face falls back to the whole-body state.
    */
   bodySelectedFaces?: readonly number[] | null;
+  /** The body selected in the browser, by key; all of it lights. */
+  selectedBody?: string | null;
+  /** A click on the body, or (null) on empty space; absent while something
+   * else has the clicks. */
+  onBodyClick?: ((hit: BodyHit | null) => void) | undefined;
   /**
    * The scene's menu was asked for: a right-click, a hold, Shift+F10 or the
    * menu key (`useMenuGesture`). The workspace opens its menu there.
@@ -1082,6 +1089,8 @@ export function Viewport({
   bodyInteractive = false,
   bodySelected = false,
   bodySelectedFaces = null,
+  selectedBody = null,
+  onBodyClick,
   onContextMenu,
   onFaceHover,
   groundShadow = true,
@@ -1256,6 +1265,7 @@ export function Viewport({
 
   // Right-drag pans; a right-click, a hold or Shift+F10 opens the menu.
   const menuGesture = useMenuGesture(containerRef, onContextMenu);
+  useBodyClick(containerRef, onBodyClick);
 
   /**
    * VP-1 — the orbit rig's button map. `rotateEnabled` says whether orbit may
@@ -1452,6 +1462,7 @@ export function Viewport({
           interactive={bodyInteractive}
           selected={bodySelected}
           selectedFaceIndices={bodySelectedFaces}
+          selectedBody={selectedBody}
           onHighlightChange={handleHighlight}
           onFaceSelectionChange={handleFaceSelection}
           onFaceHoverChange={handleFaceHover}

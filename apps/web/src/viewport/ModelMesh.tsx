@@ -88,6 +88,11 @@ export interface ModelMeshProps {
    * loaded / a body-less feature) falls back to the whole-body select state.
    */
   selectedFaceIndices?: readonly number[] | null;
+  /**
+   * The body selected in the browser, by key: every face of it lights, when
+   * the mesh can be split into bodies, and `selectedFaceIndices` otherwise.
+   */
+  selectedBody?: string | null;
   /** Report the current highlight so the viewport can stamp a QA hook. */
   onHighlightChange?: (highlight: BodyHighlight) => void;
   /**
@@ -144,6 +149,7 @@ export function ModelMesh({
   interactive = false,
   selected = false,
   selectedFaceIndices = null,
+  selectedBody = null,
   onHighlightChange,
   onFaceSelectionChange,
   onFaceHoverChange,
@@ -181,21 +187,7 @@ export function ModelMesh({
   const placedTints = useBodyTintStore((state) => state.faces);
   const gl = useThree((state) => state.gl);
 
-  // The selected feature's face set — null unless a non-empty ordinal list
-  // arrived (an unloaded overlay / a body-less feature leaves it null).
-  const faceSet = useMemo<ReadonlySet<number> | null>(
-    () =>
-      selectedFaceIndices && selectedFaceIndices.length > 0
-        ? new Set(selectedFaceIndices)
-        : null,
-    [selectedFaceIndices],
-  );
   const totalFaces = geometry === null ? 0 : faceCount(geometry);
-  // Localize only when the selected feature owns a PROPER subset of the faces
-  // (a feature that owns every face — the base extrude of a plain box — reads
-  // as the whole-body select state instead, so the two stay distinct).
-  const localized =
-    selected && faceSet !== null && totalFaces > 0 && faceSet.size < totalFaces;
 
   // -------------------------------------------------------------------
   // Per-body view state (UI-W2, part half). The evaluate ships ONE fused GLB,
@@ -213,6 +205,21 @@ export function ModelMesh({
     () => (lumps === null ? null : bodyFaceSets(lumps, partBodies)),
     [lumps, partBodies],
   );
+  // The selected feature's face set — null unless a non-empty ordinal list
+  // arrived (an unloaded overlay / a body-less feature leaves it null).
+  const faceSet = useMemo<ReadonlySet<number> | null>(() => {
+    const body = partBodies.findIndex((one) => one.key === selectedBody);
+    // The one body of a part is the whole mesh, split or not.
+    if (body !== -1 && partBodies.length === 1) return null;
+    const lit = perBodyFaces?.[body] ?? selectedFaceIndices;
+    return lit && lit.length > 0 ? new Set(lit) : null;
+  }, [selectedFaceIndices, selectedBody, partBodies, perBodyFaces]);
+  // Localize only when the selected feature owns a PROPER subset of the faces
+  // (a feature that owns every face — the base extrude of a plain box — reads
+  // as the whole-body select state instead, so the two stay distinct).
+  const localized =
+    selected && faceSet !== null && totalFaces > 0 && faceSet.size < totalFaces;
+
   const bodyFaceState = useMemo(() => {
     const ghosted = new Set<number>();
     const hiddenFaces = new Set<number>();

@@ -64,8 +64,8 @@ interface ViewportMenuParams {
   /** A menu about a face is open (null: none), so its details are wanted. */
   onMenuFace: (face: number | null) => void;
   sketchOnFace: (face: SketchableFace) => void;
-  /** The face New sketch would sit on: the last one selected, if flat. */
-  selectedFace: SketchableFace | null;
+  /** The last face selected: the one the keyboard's menu is about. */
+  selectedFace: OverlayFace | null;
   colorFace: (face: number) => void;
   picker: Pick<Appearances, "openOn">;
 }

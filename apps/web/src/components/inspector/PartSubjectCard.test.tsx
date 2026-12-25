@@ -1,10 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FeatureResponse, OverlayFace } from "../../api/parts";
 import { computeBodies } from "../../features/bodies";
 import type { PartSubject } from "../../features/partSubject";
-import { partSubject } from "../../features/partSubject";
+import { makerOf, partSubject } from "../../features/partSubject";
+import type { MadeFaces } from "../../routes/part/usePickOverlays";
 import { usePartBrowserStore } from "../../features/partBrowserStore";
 import { cleanCube } from "../../test/partBuildFixture";
 import { DocumentUnitProvider } from "../../units/documentUnit";
@@ -87,7 +88,11 @@ const material: MaterialControls = {
   onOpenPicker: vi.fn(),
 };
 
-function show(subject: PartSubject, isWhole = false) {
+function show(
+  subject: PartSubject,
+  isWhole = false,
+  madeFaces: MadeFaces = "some",
+) {
   if (subject.is === "part") throw new Error("nothing is selected");
   const on = {
     onSelect: vi.fn(),
@@ -101,6 +106,10 @@ function show(subject: PartSubject, isWhole = false) {
     <DocumentUnitProvider unit="mm">
       <PartSubjectCard
         subject={subject}
+        madeBy={
+          subject.is === "faces" ? makerOf(subject.faces, FEATURES) : undefined
+        }
+        madeFaces={madeFaces}
         features={FEATURES}
         plugins={undefined}
         build={cleanCube()}
@@ -206,6 +215,20 @@ describe("a selected feature", () => {
     ).toEqual(["Base", "Lid"]);
   });
 
+  it("says so when no face it made is left", () => {
+    show({ is: "feature", feature: BASE }, false, "none");
+    expect(screen.getByTestId("selected-no-faces")).toHaveTextContent(
+      "No face it made is left on the part.",
+    );
+    cleanup();
+    // A sketch never makes one, and before geometry answers nobody knows.
+    show({ is: "feature", feature: SKETCH }, false, "none");
+    expect(screen.queryByTestId("selected-no-faces")).toBeNull();
+    cleanup();
+    show({ is: "feature", feature: BASE }, false, "not known");
+    expect(screen.queryByTestId("selected-no-faces")).toBeNull();
+  });
+
   it("sends a long list to the browser", () => {
     const users = Array.from({ length: 5 }, (_, i) =>
       made(`u${i}`, `Boss ${i}`, "extrude", from("s1")),
@@ -214,6 +237,8 @@ describe("a selected feature", () => {
       <DocumentUnitProvider unit="mm">
         <PartSubjectCard
           subject={{ is: "feature", feature: SKETCH }}
+          madeBy={undefined}
+          madeFaces="none"
           features={[SKETCH, ...users]}
           plugins={undefined}
           build={cleanCube()}
@@ -247,6 +272,22 @@ describe("a selected face", () => {
     expect(on.onSketch).toHaveBeenCalledWith(top);
     press("Hole");
     expect(on.onHole).toHaveBeenCalled();
+  });
+
+  it("is a hole's wall by its diameter, with no area nobody has measured", () => {
+    const wall = {
+      index: 7,
+      planar: false,
+      feature_id: "e1",
+      cylinder: { radius_mm: 5 },
+    } as unknown as OverlayFace;
+    show({ is: "faces", faces: [wall] });
+    expect(screen.getByRole("heading")).toHaveTextContent("Cylindrical face");
+    expect(screen.getByTestId("selected-size")).toHaveTextContent("Diameter");
+    expect(screen.getByTestId("selected-size")).toHaveTextContent("10");
+    expect(screen.queryByTestId("selected-area")).toBeNull();
+    expect(screen.queryByTestId("selected-sketch")).toBeNull();
+    expect(screen.getByTestId("made-by")).toHaveTextContent("Base");
   });
 
   it("adds several up, and offers nothing that needs one", () => {

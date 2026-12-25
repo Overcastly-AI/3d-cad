@@ -30,7 +30,13 @@ import {
 import { type PartBuild, waitingReason } from "../../features/partBuild";
 import { usePartBrowserStore } from "../../features/partBrowserStore";
 import { featureLinks, type PartSubject } from "../../features/partSubject";
-import { formatArea } from "../../lib/format";
+import { formatArea, formatLength } from "../../lib/format";
+import { isCustomRow } from "../../features/customFeature";
+import {
+  BODY_AFFECTING_FEATURE_TYPES,
+  isPickableFace,
+} from "../../features/face";
+import type { MadeFaces } from "../../routes/part/usePickOverlays";
 import type { Appearances } from "../../routes/part/useAppearances";
 import { useDocumentLengthUnit } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
@@ -52,6 +58,10 @@ const LINKS_SHOWN = 4;
 
 export interface PartSubjectCardProps {
   subject: Exclude<PartSubject, { is: "part" }>;
+  /** The feature that made the selected face. */
+  madeBy: FeatureResponse | undefined;
+  /** Whether the selected feature made any face that is left. */
+  madeFaces: MadeFaces;
   features: readonly FeatureResponse[];
   plugins: readonly PluginManifest[] | undefined;
   build: PartBuild;
@@ -167,9 +177,16 @@ function bodyMaterialNote(
   );
 }
 
+/** Why selecting a feature lights nothing on the model. */
+const NO_FACES: Partial<Record<MadeFaces, string>> = {
+  none: "No face it made is left on the part.",
+  untold: "This part has too many faces to show which ones it made.",
+};
+
 function FeatureCard({
   subject: { feature },
   features,
+  madeFaces,
   plugins,
   build,
   onSelect,
@@ -187,6 +204,11 @@ function FeatureCard({
         : feature.feature.suppressed === true
           ? "Suppressed"
           : null;
+  const note =
+    BODY_AFFECTING_FEATURE_TYPES.has(feature.feature.type) ||
+    isCustomRow(feature)
+      ? NO_FACES[madeFaces]
+      : undefined;
   const link = (one: FeatureResponse, testId: string) => ({
     key: one.id,
     text: one.name,
@@ -206,6 +228,11 @@ function FeatureCard({
           data-testid="selected-state"
         >
           {state}
+        </p>
+      )}
+      {note === undefined || state !== null ? null : (
+        <p className={CARD_NOTE} data-testid="selected-no-faces">
+          {note}
         </p>
       )}
       <PanelRow label="Step" data-testid="selected-step">
@@ -242,9 +269,14 @@ function FeatureCard({
   );
 }
 
+function faceKind(face: OverlayFace): string {
+  if (face.planar) return "Flat face";
+  return face.cylinder ? "Cylindrical face" : "Curved face";
+}
+
 function FaceCard({
   subject: { faces },
-  features,
+  madeBy,
   material,
   faces: looks,
   onSelect,
@@ -255,15 +287,11 @@ function FaceCard({
 }: CardOf<"faces">) {
   const unit = useDocumentLengthUnit();
   const one = faces.length === 1 ? faces[0] : undefined;
-  const area = faces.reduce(
-    (sum, face) => sum + (face.signature?.area_mm2 ?? 0),
-    0,
-  );
-  const owners = new Set(faces.map((face) => face.feature_id ?? null));
-  const maker =
-    owners.size === 1
-      ? features.find((feature) => owners.has(feature.id))
-      : undefined;
+  const flat = faces.filter(isPickableFace);
+  const area = flat.reduce((sum, face) => sum + face.signature.area_mm2, 0);
+  const radius = one?.cylinder?.radius_mm;
+  // A blend is asked for by its radius, a hole or a shaft by its diameter.
+  const rounded = madeBy?.feature.type === "fillet";
   const winners = winningEntries(looks.entries);
   const own = faces.map((face) =>
     faceAppearanceOf(looks.stored, winners, face.index),
@@ -277,7 +305,7 @@ function FaceCard({
     <div data-testid="selected-face">
       <PanelHead
         kind={one ? "Face" : "Faces"}
-        name={one ? "Flat face" : `${faces.length} flat faces`}
+        name={one ? faceKind(one) : `${faces.length} flat faces`}
         onClear={onClear}
       />
       <MaterialButton
@@ -288,15 +316,27 @@ function FaceCard({
         onClick={() => onFaceLook(faces.map((face) => face.index))}
         data-testid="selected-look"
       />
-      <PanelRow
-        label={one ? "Area" : "Total area"}
-        unit={areaUnitLabel(unit)}
-        data-testid="selected-area"
-      >
-        {formatArea(area, unit)}
-      </PanelRow>
-      <MadeBy feature={maker} onSelect={onSelect} />
-      {one === undefined ? null : (
+      {radius === undefined ? null : (
+        <PanelRow
+          label={rounded ? "Radius" : "Diameter"}
+          unit={unit}
+          data-testid="selected-size"
+        >
+          {formatLength(rounded ? radius : 2 * radius, unit)}
+        </PanelRow>
+      )}
+      {/* Geometry gives the area of flat faces only. */}
+      {flat.length < faces.length ? null : (
+        <PanelRow
+          label={one ? "Area" : "Total area"}
+          unit={areaUnitLabel(unit)}
+          data-testid="selected-area"
+        >
+          {formatArea(area, unit)}
+        </PanelRow>
+      )}
+      <MadeBy feature={madeBy} onSelect={onSelect} />
+      {one === undefined || flat.length === 0 ? null : (
         <div className={CARD_ACTIONS}>
           <Button onClick={() => onSketch(one)} data-testid="selected-sketch">
             <VerbGlyph verb="sketch" size={14} />

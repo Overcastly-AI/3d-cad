@@ -8,11 +8,12 @@ import type { FeatureResponse, OverlayFace } from "../../api/parts";
 import type { BodyInfo } from "../../features/bodies";
 import { isPickableFace } from "../../features/face";
 import { usePartBrowserStore } from "../../features/partBrowserStore";
-import { partSubject } from "../../features/partSubject";
-import { usePreselectStore } from "../../features/preselect";
+import { makerOf, partSubject } from "../../features/partSubject";
 import { useGlobalKeys } from "../../lib/modalGate";
 import type { SketchMode } from "../../sketch/store";
+import type { MadeFaces } from "./usePickOverlays";
 import type { SketchEntry } from "./useSketchEntry";
+import type { useSelectedFaces } from "./useSelectedFaces";
 
 export function usePartSelection({
   mode,
@@ -22,8 +23,8 @@ export function usePartSelection({
   features,
   bodies,
   selectedFeatureId,
-  setSelectedFeatureId,
-  faces,
+  selectedFaces,
+  madeFaces,
   select,
   edit,
   sketchOn,
@@ -37,14 +38,15 @@ export function usePartSelection({
   features: readonly FeatureResponse[];
   bodies: readonly BodyInfo[];
   selectedFeatureId: string | null;
-  setSelectedFeatureId: (id: string | null) => void;
-  faces: readonly OverlayFace[];
+  selectedFaces: ReturnType<typeof useSelectedFaces>;
+  madeFaces: MadeFaces;
   select: (feature: FeatureResponse) => void;
   edit: (feature: FeatureResponse) => void;
   sketchOn: SketchEntry["acceptSketchProposal"];
   hole: () => void;
 }) {
   const pickedBody = usePartBrowserStore((state) => state.pickedBody);
+  const { faces, clicked, clear } = selectedFaces;
   const commandOpen = mode !== "off" || editorOpen;
   const subject = useMemo(
     () =>
@@ -58,14 +60,15 @@ export function usePartSelection({
       }),
     [features, bodies, selectedFeatureId, pickedBody, faces, commandOpen],
   );
-  const clear = () => {
-    usePartBrowserStore.getState().pickBody(null);
-    usePreselectStore.getState().clear();
-    setSelectedFeatureId(null);
-  };
+  /** The feature that made the selected face or faces, if one made them all. */
+  const madeBy = useMemo(
+    () =>
+      subject.is === "faces" ? makerOf(subject.faces, features) : undefined,
+    [subject, features],
+  );
   useGlobalKeys(
     "clear the selection",
-    subject.is !== "part" && !measuring && !pickerOpen
+    (subject.is !== "part" || clicked) && !measuring && !pickerOpen
       ? (event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();
@@ -75,6 +78,8 @@ export function usePartSelection({
   );
   return {
     subject,
+    madeBy,
+    madeFaces,
     clear,
     select,
     edit,

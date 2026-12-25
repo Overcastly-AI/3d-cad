@@ -36,6 +36,15 @@ export function rowOf(
   );
 }
 
+/** The feature that made all of *faces*; undefined when several did. */
+export function makerOf(
+  faces: readonly OverlayFace[],
+  features: readonly FeatureResponse[],
+): FeatureResponse | undefined {
+  const makers = new Set(faces.map((face) => rowOf(face.feature_id, features)));
+  return makers.size === 1 ? [...makers][0] : undefined;
+}
+
 export function partSubject({
   features,
   bodies,

@@ -475,6 +475,15 @@ describe("PartBrowser rows", () => {
     );
   });
 
+  it("marks what made the face selected in the 3D view, and brings it out", () => {
+    usePartBrowserStore.getState().setOpen("group:features", false);
+    renderPanel(part(), solved("f1", "f2", "f4"), { faceMakerId: "f2" });
+    expect(row("Base, extrude, made the selected face")).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+  });
+
   it("lights the picked body and not also its feature", () => {
     usePartBrowserStore.setState({
       pickedBody: { key: "body:f2", featureId: "f2" },

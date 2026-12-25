@@ -19,11 +19,9 @@ import { useEdgePreview } from "./useEdgePreview";
 import { useRibPreview } from "./useRibPreview";
 import { useSketchStore } from "../../sketch/store";
 import { useFacePickStore } from "../../features/facePickStore";
-import { preselectedFaces, usePreselectStore } from "../../features/preselect";
 import {
   anchorBodyFeatureId,
   faceOrdinalOfSignature,
-  faceSignatureKey,
   isPickableFace,
   lastBodyFeatureId,
 } from "../../features/face";
@@ -32,14 +30,18 @@ import { PICK_BODY_UNREAD, pickRefusal } from "../../viewport/pickTargets";
 import { highlightedFeatureIds } from "../../viewport/scopeHighlight";
 import { withMemberIds } from "../../features/customFeature";
 import { useDrawnOverlay, useOnScreen } from "./bodyOverlay";
-import type { OverlayFace } from "../../api/parts";
+import { useSelectedFaces } from "./useSelectedFaces";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 import type { PickState } from "./usePickState";
 import type { MeasureSession } from "./useMeasureSession";
 import type { EditorSeat } from "./useEditorSeat";
 
-const NO_LIT_FACES: readonly OverlayFace[] = [];
+/**
+ * `untold`: geometry does not say who made the faces of a very large part
+ * (`OverlayFace.feature_id`).
+ */
+export type MadeFaces = "some" | "none" | "untold" | "not known";
 
 type PickOverlaysParams = Pick<
   PartDocument,
@@ -59,7 +61,10 @@ type PickOverlaysParams = Pick<
     "facePicking" | "datumFacePick" | "holePick" | "holePreview"
   > &
   Pick<MeasureSession, "measureActive"> &
-  Pick<EditorSeat, "selectedFeatureId" | "scopedFeatureIds">;
+  Pick<
+    EditorSeat,
+    "selectedFeatureId" | "setSelectedFeatureId" | "scopedFeatureIds"
+  >;
 
 export function usePickOverlays({
   partId,
@@ -79,6 +84,7 @@ export function usePickOverlays({
   holePreview,
   measureActive,
   selectedFeatureId,
+  setSelectedFeatureId,
   scopedFeatureIds,
 }: PickOverlaysParams) {
   // THE BODY ON SCREEN: the tip, or the body before the feature being edited.
@@ -377,8 +383,7 @@ export function usePickOverlays({
   // `viewport/scopeHighlight.ts` for why `This body` paints nothing.
   // ---------------------------------------------------------------------
   // A feature past the displayed stop is not in the body on screen, so it
-  // lights nothing. The fillet under edit (its input body drawn) owns no face
-  // there, and would otherwise fall back to warming the whole body.
+  // lights nothing.
   const highlightFeatureIds = useMemo(() => {
     // A custom feature's faces are its members' (PLUGIN-UI).
     const ids = withMemberIds(
@@ -395,6 +400,8 @@ export function usePickOverlays({
   const selectionActive =
     mode === "off" && highlightFeatureIds.length > 0 && !measureActive;
   const selectionOverlay = useDrawnOverlay(drawnBody, selectionActive);
+  /** The lit features' faces. Null when they have none, or until it is known:
+   * lighting the whole body instead would claim every face for them. */
   const selectedFaceIndices = useMemo<number[] | null>(() => {
     if (!selectionActive) return null;
     const faces = selectionOverlay.overlay?.faces;
@@ -411,70 +418,25 @@ export function usePickOverlays({
       .map((face) => face.index);
     return owned.length > 0 ? owned : null;
   }, [selectionActive, highlightFeatureIds, selectionOverlay.overlay]);
+  /** Whether the lit features made any face of the body on screen. */
+  const madeFaces: MadeFaces = !selectionActive
+    ? "not known"
+    : selectedFaceIndices !== null
+      ? "some"
+      : selectionOverlay.overlay === null
+        ? "not known"
+        : selectionOverlay.overlay.faces.some((face) => face.feature_id != null)
+          ? "none"
+          : "untold";
 
-  // ---------------------------------------------------------------------
-  // Pre-selection highlight (UI-W3). A selection you cannot see is a trap: the
-  // next command would prefill itself from something invisible. So the faces
-  // the cursor has picked STAY lit after the editor that picked them closes —
-  // the same feature-localized brass a tree selection lights, on the same
-  // cached overlay (the pick already fetched it, so this costs no request).
-  // A tree selection wins while one is active: one highlight, one meaning.
-  // ---------------------------------------------------------------------
-  const preselectedFaceSet = usePreselectStore((s) => s.faces);
-  const facesProvisional = usePreselectStore((s) => s.facesProvisional);
-  const livePreselectedFaces = useMemo(
-    () =>
-      preselectedFaces(
-        { faces: preselectedFaceSet, facesProvisional },
-        bodyFeatureId,
-      ),
-    [preselectedFaceSet, facesProvisional, bodyFeatureId],
-  );
-  const preselectHighlightActive =
-    mode === "off" &&
-    !measureActive &&
-    selectedFeatureId === null &&
-    livePreselectedFaces.length > 0;
-  const preselectOverlay = useDrawnOverlay(drawnBody, preselectHighlightActive);
-  /** The lit faces themselves; the right panel is about them. */
-  const preselectedOverlayFaces = useMemo<readonly OverlayFace[]>(() => {
-    if (!preselectHighlightActive) return NO_LIT_FACES;
-    const faces = preselectOverlay.overlay?.faces;
-    if (faces === undefined) return NO_LIT_FACES;
-    const keys = new Set(
-      livePreselectedFaces.map((face) => faceSignatureKey(face.signature)),
-    );
-    return faces.filter(
-      (face) =>
-        isPickableFace(face) && keys.has(faceSignatureKey(face.signature)),
-    );
-  }, [
-    preselectHighlightActive,
-    livePreselectedFaces,
-    preselectOverlay.overlay,
-  ]);
-  const preselectedFaceIndices = useMemo<number[] | null>(
-    () =>
-      preselectedOverlayFaces.length > 0
-        ? preselectedOverlayFaces.map((face) => face.index)
-        : null,
-    [preselectedOverlayFaces],
-  );
-  /** The lit face New sketch sits on: the LAST pick (`preselectedFace`). */
-  const preselectedSketchFace = useMemo(() => {
-    const last = livePreselectedFaces.at(-1);
-    if (!preselectHighlightActive || last === undefined) return null;
-    const key = faceSignatureKey(last.signature);
-    return (
-      preselectOverlay.overlay?.faces
-        .filter(isPickableFace)
-        .find((face) => faceSignatureKey(face.signature) === key) ?? null
-    );
-  }, [
-    preselectHighlightActive,
-    livePreselectedFaces,
-    preselectOverlay.overlay,
-  ]);
+  const selectedFaces = useSelectedFaces({
+    drawnBody,
+    onScreen,
+    bodyFeatureId,
+    idle: mode === "off" && !measureActive && selectedFeatureId === null,
+    editorOpen: editor !== null,
+    setSelectedFeatureId,
+  });
 
   return {
     picksReady,
@@ -500,9 +462,8 @@ export function usePickOverlays({
     shellPicking,
     highlightFeatureIds,
     selectedFaceIndices,
-    preselectedOverlayFaces,
-    preselectedFaceIndices,
-    preselectedSketchFace,
+    madeFaces,
+    selectedFaces,
     onScreen,
     sketchableFace,
     noteMenuFace,

@@ -52,6 +52,25 @@ export interface PreselectedFace {
   anchorId: string;
 }
 
+/**
+ * A face clicked with no command open. A curved face has no signature, so the
+ * click is kept as the face's number, which means something only in the mesh
+ * it was clicked on.
+ */
+export interface ClickedFace {
+  mesh: string;
+  face: number;
+}
+
+/** What the pick data says about a clicked face, once it is here. */
+export interface ClickedFaceFacts {
+  /** The body-affecting feature it was picked on. */
+  anchorId: string;
+  /** Null for a curved face, which no command can take as a face yet. */
+  signature: PlanarFaceSignature | null;
+  edges: readonly EdgeSignature[];
+}
+
 /** The picks, as stored. Read them through the helpers below, never raw. */
 export interface PreselectSelection {
   /** Faces picked in the viewport, in pick order (newest last). */
@@ -64,6 +83,12 @@ export interface PreselectSelection {
   facesProvisional: boolean;
   /** The edges were picked in a command that has not been saved (rule 3). */
   edgesProvisional: boolean;
+  /** The face clicked with no command open. */
+  clicked: ClickedFace | null;
+  /** Its edges. Fillet and Chamfer take them; a command that takes single
+   * edges (a flange, a pipe) does not, because no edge was picked. */
+  clickedEdges: readonly EdgeSignature[];
+  clickedAnchorId: string | null;
 }
 
 /** How a pick was made: inside a still-open command, or as a settled one. */
@@ -84,6 +109,10 @@ export interface PreselectState extends PreselectSelection {
     anchorId: string | null,
     options?: RememberOptions,
   ) => void;
+  /** Select a clicked face and nothing else. */
+  clickFace: (clicked: ClickedFace) => void;
+  /** The pick data of that click has arrived. */
+  describeClicked: (clicked: ClickedFace, facts: ClickedFaceFacts) => void;
   /** The open command SAVED: its picks become a real pre-selection. */
   settle: () => void;
   /** The open command ended without a save: forget what it picked. */
@@ -98,18 +127,37 @@ const EMPTY: PreselectSelection = {
   edgeAnchorId: null,
   facesProvisional: false,
   edgesProvisional: false,
+  clicked: null,
+  clickedEdges: [],
+  clickedAnchorId: null,
 };
 
 export const usePreselectStore = create<PreselectState>((set, get) => ({
   ...EMPTY,
   rememberFaces: (faces, options = {}) =>
-    set({ faces: [...faces], facesProvisional: options.provisional === true }),
+    set({
+      faces: [...faces],
+      facesProvisional: options.provisional === true,
+      clicked: null,
+      clickedEdges: [],
+      clickedAnchorId: null,
+    }),
   rememberEdges: (edges, anchorId, options = {}) =>
     set({
       edges: [...edges],
       edgeAnchorId: anchorId,
       edgesProvisional: options.provisional === true,
     }),
+  clickFace: (clicked) => set({ ...EMPTY, clicked }),
+  describeClicked: (clicked, { anchorId, signature, edges }) => {
+    if (get().clicked !== clicked) return;
+    set({
+      faces: signature === null ? [] : [{ signature, anchorId }],
+      facesProvisional: false,
+      clickedEdges: edges,
+      clickedAnchorId: anchorId,
+    });
+  },
   settle: () => set({ facesProvisional: false, edgesProvisional: false }),
   dropProvisional: () => {
     const state = get();
@@ -171,4 +219,18 @@ export function preselectedEdges(
   const edges = state.edges;
   if (limit === undefined || edges.length <= limit) return edges;
   return edges.slice(edges.length - limit);
+}
+
+/**
+ * The edges Fillet and Chamfer open with: the ones picked, or else the ones
+ * around the clicked face, as in Fusion.
+ */
+export function preselectedBlendEdges(
+  state: EdgeReading &
+    Pick<PreselectSelection, "clickedEdges" | "clickedAnchorId">,
+  bodyFeatureId: string | null,
+): readonly EdgeSignature[] {
+  const picked = preselectedEdges(state, bodyFeatureId);
+  if (picked.length > 0 || bodyFeatureId === null) return picked;
+  return state.clickedAnchorId === bodyFeatureId ? state.clickedEdges : [];
 }
