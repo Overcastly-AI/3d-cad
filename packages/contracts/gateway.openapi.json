@@ -1,6 +1,82 @@
 {
   "components": {
     "schemas": {
+      "AddonSetting": {
+        "description": "One add-on and the caller's switch for it.",
+        "properties": {
+          "chosen": {
+            "description": "The caller has set this switch, either way. False is the default, which is when opening a part that uses the add-on offers it.",
+            "title": "Chosen",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "One line on what it adds.",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Its commands are offered. Off by default.",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Stable add-on id, e.g. 'construction'.",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "description": "Its name in Settings, e.g. 'Construction'.",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "enabled",
+          "chosen"
+        ],
+        "title": "AddonSetting",
+        "type": "object"
+      },
+      "AddonUpdate": {
+        "description": "Turn one add-on on or off for the caller.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "AddonUpdate",
+        "type": "object"
+      },
+      "AddonsResponse": {
+        "description": "Every add-on this server has, by name, with the caller's switches.",
+        "properties": {
+          "addons": {
+            "items": {
+              "$ref": "#/components/schemas/AddonSetting"
+            },
+            "title": "Addons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "addons"
+        ],
+        "title": "AddonsResponse",
+        "type": "object"
+      },
       "AllEdgesSelector": {
         "description": "Every edge of the target body (the whole-body round-over).",
         "properties": {
@@ -18476,6 +18552,39 @@
         "title": "PlanarFaceSignature",
         "type": "object"
       },
+      "PluginAddon": {
+        "description": "The add-on a plugin belongs to: a set of tools a user turns on together\nin Settings. Every plugin of one add-on states it alike, so an add-on needs\nno list of its own (ADD-ONS, :mod:`loft_wire.addons`).",
+        "properties": {
+          "description": {
+            "description": "One line on what it adds.",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "description": "Stable add-on id, e.g. 'construction'.",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "description": "Its name in Settings, e.g. 'Construction'.",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description"
+        ],
+        "title": "PluginAddon",
+        "type": "object"
+      },
       "PluginCatalog": {
         "description": "Every released version of every installed plugin (``GET /api/v1/plugins``),\nordered by id, newest version first.",
         "properties": {
@@ -18496,6 +18605,17 @@
       "PluginManifest": {
         "description": "One released version of a plugin: what the toolbar and form are built\nfrom (``GET /api/v1/plugins``). Immutable once released: a change to what\nthe plugin builds from existing inputs is a new version.",
         "properties": {
+          "addon": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginAddon"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The add-on this tool comes with: it is offered only while the user has that add-on on. Null is a standard tool. Features already in a part never depend on it."
+          },
           "description": {
             "description": "One-line help for the tool.",
             "maxLength": 500,
@@ -26378,6 +26498,92 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/addons": {
+      "get": {
+        "description": "Every add-on this server has, by name, and whether you have it on. An\nadd-on is a set of tools; off hides its commands and never changes a part.",
+        "operationId": "list_addons_api_v1_addons_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddonsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Addons",
+        "tags": [
+          "addons"
+        ]
+      }
+    },
+    "/api/v1/addons/{addon_id}": {
+      "put": {
+        "description": "Turn one add-on on or off for you, on every computer you sign in from.",
+        "operationId": "set_addon_api_v1_addons__addon_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "addon_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "title": "Addon Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddonUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddonsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Addon",
+        "tags": [
+          "addons"
+        ]
+      }
+    },
     "/api/v1/assemblies": {
       "get": {
         "description": "The caller's assemblies, oldest first.",

@@ -70,6 +70,7 @@ from loft_wire.sketch import Point2D
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError
 from loft_plugins.builtin import floor as floor_v1
 from loft_plugins.builtin import sheathing
+from loft_plugins.builtin.addons import CONSTRUCTION
 from loft_plugins.builtin.building_outline import FLOOR_MANIFEST_V1_3
 from loft_plugins.builtin.house import floor_values_v1_4
 
@@ -182,6 +183,7 @@ FLOOR_MANIFEST_V1_4 = PluginManifest(
     id="loft.floor",
     version="1.4.0",
     title=FLOOR_MANIFEST_V1_3.title,
+    addon=CONSTRUCTION,
     description="A framed platform floor on a foundation or on the walls of "
     "the story below: sill plates (on a foundation), rim joists, joists "
     "spanning between the walls they bear on, a framed stairwell and a "

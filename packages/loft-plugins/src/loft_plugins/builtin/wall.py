@@ -96,6 +96,7 @@ from loft_plugins.api import (
     PluginError,
     lumber_options,
 )
+from loft_plugins.builtin.addons import CONSTRUCTION
 
 #: Rounding of an input's inch value (see the module docstring).
 _INCH_DIGITS = 9
@@ -150,6 +151,7 @@ MANIFEST_V1 = PluginManifest(
     id="loft.wall",
     version="1.0.0",
     title="Wall",
+    addon=CONSTRUCTION,
     description="A framed stud wall: bottom plate, studs on a layout and a "
     "single or double top plate, with a cut list (Chief Architect, Medeek Wall).",
     inputs=[

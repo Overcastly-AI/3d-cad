@@ -92,6 +92,7 @@ from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError
 from loft_plugins.builtin import floor as floor_v1
 from loft_plugins.builtin import house
 from loft_plugins.builtin import wall as wall_v1
+from loft_plugins.builtin.addons import CONSTRUCTION
 
 #: A wall sheathing panel's width and a subfloor panel's (in): a sheet's.
 PANEL_WIDTH = 48.0
@@ -677,6 +678,7 @@ WALL_MANIFEST_V1_2 = PluginManifest(
     id="loft.wall",
     version="1.2.0",
     title=wall_v1.MANIFEST_V1_1.title,
+    addon=CONSTRUCTION,
     description="A framed stud wall: bottom plate, studs on a layout, a single "
     "or double top plate and optional exterior sheathing, with a cut list "
     "(Chief Architect, Medeek Wall).",
@@ -782,6 +784,7 @@ FLOOR_MANIFEST_V1_1 = PluginManifest(
     id="loft.floor",
     version="1.1.0",
     title=floor_v1.MANIFEST_V1.title,
+    addon=CONSTRUCTION,
     description="A framed platform floor: sill plates, rim joists, joists on "
     "a layout and a subfloor, with a cut list (Chief Architect, Medeek "
     "Foundation).",

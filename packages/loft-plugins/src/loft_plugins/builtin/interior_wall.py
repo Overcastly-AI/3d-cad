@@ -109,6 +109,7 @@ from loft_plugins.api import (
 )
 from loft_plugins.builtin import building_outline, house, sheathing
 from loft_plugins.builtin import wall as wall_v1
+from loft_plugins.builtin.addons import CONSTRUCTION
 from loft_plugins.builtin.outline import (
     Axis,
     Outline,
@@ -1106,6 +1107,7 @@ INTERIOR_MANIFEST_V1 = PluginManifest(
     id=INTERIOR_WALL,
     version="1.0.0",
     title="Interior wall",
+    addon=CONSTRUCTION,
     description="Partitions on sketch lines inside an outline's walls: 2x4 "
     "studs, plates and gypsum on both faces, each centered on its line and "
     "running between the walls it meets, which frame its backing (Chief "
@@ -1272,6 +1274,7 @@ WALL_MANIFEST_V1_4 = PluginManifest(
     id="loft.wall",
     version="1.4.0",
     title=building_outline.WALL_MANIFEST_V1_3.title,
+    addon=CONSTRUCTION,
     description=building_outline.WALL_MANIFEST_V1_3.description
     + " They frame the backing of the partitions that meet them, may be "
     "finished with gypsum inside, and may stand on a slab, each bottom plate "

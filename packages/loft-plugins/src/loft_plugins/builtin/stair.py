@@ -117,6 +117,7 @@ from loft_wire.plugins import (
 from loft_wire.sketch import Point2D, SketchLine
 
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError, lumber_options
+from loft_plugins.builtin.addons import CONSTRUCTION
 from loft_plugins.builtin.deck import board_count, equal_centres
 
 STAIR: Final = "loft.stair"
@@ -217,6 +218,7 @@ MANIFEST_V1 = PluginManifest(
     id=STAIR,
     version="1.0.0",
     title="Stair",
+    addon=CONSTRUCTION,
     description="A straight stair of cut stringers, treads, optional risers "
     "and a handrail, laid out to IRC R311.7, on a deck edge or at a typed "
     "rise (Chief Architect's Stair tool, Revit's Stair by Component).",

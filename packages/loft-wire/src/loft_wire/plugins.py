@@ -7,8 +7,8 @@ The expanders live in ``packages/loft-plugins``; this module holds only the
 wire half, so documents, the gateway, the web (through the generated client)
 and ``loft-script`` read one definition:
 
-* :class:`PluginManifest` — id, semver version, title, toolbar group, typed
-  inputs and the member roles it emits. Served at ``GET /api/v1/plugins`` and
+* :class:`PluginManifest` — id, semver version, title, toolbar group, add-on,
+  typed inputs and the member roles it emits. Served at ``GET /api/v1/plugins`` and
   rendered into a form by the web, so no form is hand-written per plugin.
 * the input kinds (:data:`PluginInput`): length, angle, count, choice,
   profile, feature reference, feature list (several picks, as a roof's
@@ -729,6 +729,22 @@ class MemberMetadata(BaseModel):
 # --- The manifest ----------------------------------------------------------------
 
 
+AddonId = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_]*$"),
+]
+
+
+class PluginAddon(BaseModel):
+    """The add-on a plugin belongs to: a set of tools a user turns on together
+    in Settings. Every plugin of one add-on states it alike, so an add-on needs
+    no list of its own (ADD-ONS, :mod:`loft_wire.addons`)."""
+
+    id: AddonId = Field(description="Stable add-on id, e.g. 'construction'.")
+    title: Label = Field(description="Its name in Settings, e.g. 'Construction'.")
+    description: Description = Field(description="One line on what it adds.")
+
+
 class PluginManifest(BaseModel):
     """One released version of a plugin: what the toolbar and form are built
     from (``GET /api/v1/plugins``). Immutable once released: a change to what
@@ -743,6 +759,12 @@ class PluginManifest(BaseModel):
         description="Where the tool is offered: `build` in a part's Build "
         "toolbar, `fastener` in an assembly's Insert fastener only "
         "(FASTENER-LIBRARY).",
+    )
+    addon: PluginAddon | None = Field(
+        default=None,
+        description="The add-on this tool comes with: it is offered only while "
+        "the user has that add-on on. Null is a standard tool. Features already "
+        "in a part never depend on it.",
     )
     inputs: list[PluginInput] = Field(min_length=1, max_length=MAX_PLUGIN_INPUTS)
     members: list[PluginMemberRole] = Field(

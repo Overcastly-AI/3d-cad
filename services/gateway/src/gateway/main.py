@@ -25,6 +25,7 @@ from py_kit import BaseServiceSettings, create_app
 from py_kit.db import DatabaseState, postgres_readiness
 from py_kit.ratelimit import RateLimiter
 
+from gateway.addons import router as addons_router
 from gateway.affinity import parse_worker_urls
 from gateway.assemblies import router as assemblies_router
 from gateway.assembly_mirrors import router as assembly_mirrors_router
@@ -242,6 +243,7 @@ def build_app(
     app.include_router(versions_router)
     app.include_router(parameters_router)
     app.include_router(price_book_router)
+    app.include_router(addons_router)
     app.include_router(materials_router)
     app.include_router(plugins_router)
     app.include_router(features_router)

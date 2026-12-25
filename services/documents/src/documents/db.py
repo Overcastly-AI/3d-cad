@@ -1496,5 +1496,5 @@ class PriceBookEntryRow(Base):
         )
 
 
-# Registered on Base.metadata too; its own module, this one is at the size limit.
-from documents.db_drawing_history import DrawingSnapshot as DrawingSnapshot  # noqa: E402, I001
+from documents.db_addons import UserAddon as UserAddon  # noqa: E402, I001
+from documents.db_drawing_history import DrawingSnapshot as DrawingSnapshot  # noqa: E402

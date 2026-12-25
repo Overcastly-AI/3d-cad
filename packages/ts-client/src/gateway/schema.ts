@@ -1,6 +1,47 @@
 // GENERATED — do not edit; run `just gen`.
 // Types for the gateway service (source contract: packages/contracts/gateway.openapi.json).
 export interface paths {
+    "/api/v1/addons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Addons
+         * @description Every add-on this server has, by name, and whether you have it on. An
+         *     add-on is a set of tools; off hides its commands and never changes a part.
+         */
+        get: operations["list_addons_api_v1_addons_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/addons/{addon_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Addon
+         * @description Turn one add-on on or off for you, on every computer you sign in from.
+         */
+        put: operations["set_addon_api_v1_addons__addon_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assemblies": {
         parameters: {
             query?: never;
@@ -2751,6 +2792,53 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddonSetting
+         * @description One add-on and the caller's switch for it.
+         */
+        AddonSetting: {
+            /**
+             * Chosen
+             * @description The caller has set this switch, either way. False is the default, which is when opening a part that uses the add-on offers it.
+             */
+            chosen: boolean;
+            /**
+             * Description
+             * @description One line on what it adds.
+             */
+            description: string;
+            /**
+             * Enabled
+             * @description Its commands are offered. Off by default.
+             */
+            enabled: boolean;
+            /**
+             * Id
+             * @description Stable add-on id, e.g. 'construction'.
+             */
+            id: string;
+            /**
+             * Title
+             * @description Its name in Settings, e.g. 'Construction'.
+             */
+            title: string;
+        };
+        /**
+         * AddonUpdate
+         * @description Turn one add-on on or off for the caller.
+         */
+        AddonUpdate: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /**
+         * AddonsResponse
+         * @description Every add-on this server has, by name, with the caller's switches.
+         */
+        AddonsResponse: {
+            /** Addons */
+            addons: components["schemas"]["AddonSetting"][];
+        };
         /**
          * AllEdgesSelector
          * @description Every edge of the target body (the whole-body round-over).
@@ -13828,6 +13916,29 @@ export interface components {
             topo_name?: string | null;
         };
         /**
+         * PluginAddon
+         * @description The add-on a plugin belongs to: a set of tools a user turns on together
+         *     in Settings. Every plugin of one add-on states it alike, so an add-on needs
+         *     no list of its own (ADD-ONS, :mod:`loft_wire.addons`).
+         */
+        PluginAddon: {
+            /**
+             * Description
+             * @description One line on what it adds.
+             */
+            description: string;
+            /**
+             * Id
+             * @description Stable add-on id, e.g. 'construction'.
+             */
+            id: string;
+            /**
+             * Title
+             * @description Its name in Settings, e.g. 'Construction'.
+             */
+            title: string;
+        };
+        /**
          * PluginCatalog
          * @description Every released version of every installed plugin (``GET /api/v1/plugins``),
          *     ordered by id, newest version first.
@@ -13843,6 +13954,8 @@ export interface components {
          *     the plugin builds from existing inputs is a new version.
          */
         PluginManifest: {
+            /** @description The add-on this tool comes with: it is offered only while the user has that add-on on. Null is a standard tool. Features already in a part never depend on it. */
+            addon?: components["schemas"]["PluginAddon"] | null;
             /**
              * Description
              * @description One-line help for the tool.
@@ -18375,6 +18488,61 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_addons_api_v1_addons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddonsResponse"];
+                };
+            };
+        };
+    };
+    set_addon_api_v1_addons__addon_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addon_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddonUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddonsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_assemblies_api_v1_assemblies_get: {
         parameters: {
             query?: never;

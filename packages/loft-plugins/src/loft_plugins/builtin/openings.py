@@ -80,6 +80,7 @@ from loft_plugins.api import (
     PluginError,
     lumber_options,
 )
+from loft_plugins.builtin.addons import CONSTRUCTION
 from loft_plugins.builtin.house import is_outline_wall, wall_specs_of
 from loft_plugins.builtin.interior_wall import INTERIOR_WALL, partition_specs_of
 from loft_plugins.builtin.sheathing import FacePlane, face_plane, loops_entities
@@ -195,6 +196,7 @@ WINDOW_MANIFEST_V1 = PluginManifest(
     id="loft.window",
     version="1.0.0",
     title="Window",
+    addon=CONSTRUCTION,
     description="A window hosted in a wall: its wall frames the rough opening "
     "with kings, jacks, a header, a sill and cripples (Revit, Chief Architect).",
     inputs=_inputs("window", (24.0, 36.0), (0.5, 0.5)),
@@ -205,6 +207,7 @@ DOOR_MANIFEST_V1 = PluginManifest(
     id="loft.door",
     version="1.0.0",
     title="Door",
+    addon=CONSTRUCTION,
     description="A door hosted in a wall: its wall frames the rough opening "
     "with kings, jacks, a header and cripples, and cuts the bottom plate.",
     inputs=_inputs("door", (36.0, 80.0), (2.0, 2.5)),

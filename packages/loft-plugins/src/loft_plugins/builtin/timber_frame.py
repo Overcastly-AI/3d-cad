@@ -91,6 +91,7 @@ from loft_wire.plugins import (
 from loft_wire.sketch import Point2D, SketchCircle, SketchLine
 
 from loft_plugins.api import ExpandInputs, Member, Plugin, PluginError, lumber_options
+from loft_plugins.builtin.addons import CONSTRUCTION
 
 #: Joint constants (in): buildings.md B6.
 TENON_THICKNESS = 1.5
@@ -177,6 +178,7 @@ MANIFEST_V1 = PluginManifest(
     id="loft.timber_frame",
     version="1.0.0",
     title="Timber frame",
+    addon=CONSTRUCTION,
     description="Bents of posts and tie beams with girts between them, every "
     "joint a pegged mortise and tenon, with a cut list (Cadwork, hsbCAD).",
     inputs=[

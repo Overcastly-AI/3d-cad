@@ -17,6 +17,26 @@ from typing import Final
 
 from loft._operation import Operation
 
+GET_ADDONS: Final = Operation(
+    operation_id="list_addons_api_v1_addons_get",
+    method="GET",
+    path="/api/v1/addons",
+    request_model=None,
+    response_model="AddonsResponse",
+    path_params=(),
+    required_query=(),
+)
+
+PUT_ADDONS_ADDON_ID: Final = Operation(
+    operation_id="set_addon_api_v1_addons__addon_id__put",
+    method="PUT",
+    path="/api/v1/addons/{addon_id}",
+    request_model="AddonUpdate",
+    response_model="AddonsResponse",
+    path_params=("addon_id",),
+    required_query=(),
+)
+
 GET_ASSEMBLIES: Final = Operation(
     operation_id="list_assemblies_api_v1_assemblies_get",
     method="GET",
@@ -1342,6 +1362,8 @@ PUT_PRICE_BOOK: Final = Operation(
 #: without importing each constant by name.
 OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
     {
+        "list_addons_api_v1_addons_get": GET_ADDONS,
+        "set_addon_api_v1_addons__addon_id__put": PUT_ADDONS_ADDON_ID,
         "list_assemblies_api_v1_assemblies_get": GET_ASSEMBLIES,
         "create_assembly_api_v1_assemblies_post": POST_ASSEMBLIES,
         "import_assembly_step_api_v1_assemblies_import_post": POST_ASSEMBLIES_IMPORT,

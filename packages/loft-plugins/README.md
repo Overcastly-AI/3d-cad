@@ -10,6 +10,9 @@ a base feature (sketch, datum, extrude, sweep, ...) with a role and an index.
 - **Pinned.** A stored custom feature pins `plugin_id` + `plugin_version`;
   every released version's expander stays in `builtin/` forever. A change to
   what existing inputs build is a new version.
+- **Add-ons.** `PluginManifest.addon` names the add-on a tool comes with
+  (`builtin/addons.py`). Settings, the toolbar and the search read it from the
+  manifest, so a new add-on needs nothing else; `None` is a standard tool.
 - **Stable ids.** Member `n` of role `r` of feature `f` is
   `uuid5(<f>/<r>/<n>)` (`loft_wire.plugins.member_id`).
 - **Bounded.** 5,000 members and 2 s per custom feature, else a typed error.
