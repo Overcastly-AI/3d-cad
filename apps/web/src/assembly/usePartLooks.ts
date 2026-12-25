@@ -16,7 +16,7 @@ import type { FeatureTreeResponse } from "../api/parts";
 import { computeBodies } from "../features/bodies";
 import { useDisplayStyle } from "../viewport/looks/displayStyle";
 import { type MeshLooks, placedLooks } from "../viewport/looks/faceLooks";
-import { bodyLook } from "../viewport/looks/lookTypes";
+import { bodyLook, type DrawnLook } from "../viewport/looks/lookTypes";
 import {
   COUNTED,
   type PartColourInputs,
@@ -49,7 +49,22 @@ export function plainLooks(
     stored.appearances.find((entry) => entry.base_feature_id === id),
     material,
   );
-  return { looks: { kind: "whole", body: { id, look } }, meshGlbId: null };
+  return wholeLooks(id, look);
+}
+
+const whole = new Map<string, PartLooks>();
+
+/** One object for one look of one body, however often it is worked out: the
+ * mesh made for it is found by it, so every edit of the assembly would
+ * otherwise make another. */
+function wholeLooks(id: string, look: DrawnLook): PartLooks {
+  const key = `${id} ${look.look} ${look.color} ${look.turned}`;
+  let held = whole.get(key);
+  if (held === undefined) {
+    held = { looks: { kind: "whole", body: { id, look } }, meshGlbId: null };
+    whole.set(key, held);
+  }
+  return held;
 }
 
 /** The looks for one occurrence, or null when its mesh is not the one they are
