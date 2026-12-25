@@ -181,6 +181,28 @@ test.describe("the part's empty-space menu", () => {
     await expect(page.getByTestId("plane-XY")).toBeVisible();
   });
 
+  test("opened while the part loads, its rows come alive in place", async ({
+    page,
+  }) => {
+    const { token } = await seedSession(page);
+    const part = await createPartViaApi(page, token, "Right-click: loading");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**/parts/${part.id}/features*`, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("viewport")).toBeVisible();
+    await rightClick(page, { x: 1000, y: 700 });
+    const section = page.getByTestId("ctx-section");
+    await expect(section).toContainText("Loading the part");
+    release();
+    await expect(section).toContainText("Needs a body");
+    await page.getByTestId("ctx-new-sketch").click();
+    await expect(page.getByTestId("plane-XY")).toBeVisible();
+  });
+
   test("repeats the last command from the top row", async ({ page }) => {
     await openPart(page, "Right-click: repeat");
     await page.getByTestId("tool-datum").click();
@@ -203,7 +225,11 @@ test.describe("the part's empty-space menu", () => {
     await openPart(page, "Right-click: keyboard");
     await page.keyboard.press("Shift+F10");
     await expect(menuOf(page)).toBeVisible();
-    await expect(page.getByTestId("ctx-new-sketch")).toBeFocused();
+    // It may open while the part still loads, with New sketch gray at first.
+    const first = page.getByTestId("ctx-new-sketch");
+    await expect(first).not.toHaveAttribute("aria-disabled");
+    await page.keyboard.press("Home");
+    await expect(first).toBeFocused();
     await page.keyboard.press("End");
     await page.keyboard.press("ArrowRight");
     await expect(page.getByTestId("ctx-view-front")).toBeFocused();
@@ -341,6 +367,47 @@ test.describe("the sketch's menus", () => {
     );
   });
 
+  test("acts on the line under the pointer, not a selected one close by", async ({
+    page,
+  }) => {
+    const at = await openSketch(page, "Right-click: close lines");
+    // A line 6 px above e1: inside the 8 px a click may miss by.
+    await page.evaluate(
+      async (gap) => {
+        const path = "/src/sketch/store.ts";
+        const { useSketchStore } = await import(/* @vite-ignore */ path);
+        const { entities, revision } = useSketchStore.getState();
+        useSketchStore.setState({
+          entities: [
+            ...entities,
+            {
+              id: "e9",
+              kind: "line",
+              start: { x: 5, y: 10 + gap },
+              end: { x: 45, y: 10 + gap },
+              construction: false,
+            },
+          ],
+          revision: revision + 1,
+        });
+      },
+      6 / Math.abs(at({ x: 0, y: 1 }).y - at({ x: 0, y: 0 }).y),
+    );
+    const on = at(ON_E1);
+    await page.mouse.click(on.x, on.y + 2);
+    await rightClick(page, { x: on.x + 30, y: on.y - 6 });
+    await page.getByTestId("ctx-sketch-delete").click();
+    const left = await page.evaluate(async () => {
+      const path = "/src/sketch/store.ts";
+      const { useSketchStore } = await import(/* @vite-ignore */ path);
+      return useSketchStore
+        .getState()
+        .entities.map((e: { id: string }) => e.id);
+    });
+    expect(left).toContain("e1");
+    expect(left).not.toContain("e9");
+  });
+
   test("Shift+F10 opens it on the selection, beside it", async ({ page }) => {
     const at = await openSketch(page, "Right-click: sketch keyboard");
     await select(page, [at(ON_E3)]);
@@ -394,6 +461,40 @@ test.describe("while a command is open", () => {
       "false",
     );
     await expectSketchEntities(page, 2);
+  });
+
+  test("a point taken back after a save keeps the lines joined", async ({
+    page,
+  }) => {
+    const at = await openSketch(page, "Right-click: undo after a save");
+    await page.keyboard.press("g"); // off, so the first line is a little askew
+    await page.keyboard.press("l");
+    const click = async (sketch: Point) => {
+      const p = at(sketch);
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.click(p.x, p.y);
+    };
+    const solved = page.waitForResponse((r) => r.url().includes("/evaluate"));
+    await click({ x: 10, y: 34 });
+    await click({ x: 40, y: 35.2 });
+    await click({ x: 52, y: 27 });
+    await solved;
+    await page.waitForTimeout(1500); // the answer to the LAST edit, adopted
+    const aside = at({ x: 62, y: 34 });
+    await rightClick(page, aside);
+    await page.getByTestId("ctx-command-undo-point").click();
+    await click({ x: 56, y: 40 });
+    const joints = await page.evaluate(async () => {
+      const path = "/src/sketch/store.ts";
+      const { useSketchStore } = await import(/* @vite-ignore */ path);
+      const { entities, constraints } = useSketchStore.getState();
+      const last = entities.at(-1).id;
+      return constraints.filter(
+        (c: { kind: string; a: { entity: string } }) =>
+          c.kind === "coincident" && c.a.entity === last,
+      ).length;
+    });
+    expect(joints).toBe(1);
   });
 
   test("a feature: OK, Cancel and Clear picks", async ({ page }) => {

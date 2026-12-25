@@ -1,5 +1,5 @@
 import { ContextMenu } from "@loft/design";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { useMeasureStore } from "../measure/store";
 import { MeasureReadout } from "../components/MeasureReadout";
@@ -25,7 +25,6 @@ import { undoRedoStep } from "../lib/undoRedoShortcut";
 import { ProposalNote } from "../viewport/ProposalNote";
 import { useSketchStore } from "../sketch/store";
 import { TOOL_SHORTCUTS } from "../sketch/tools";
-import type { CommandEntry } from "../shortcuts/commandSearch";
 import { KEY_MEASURE, KEY_SNAP } from "../shortcuts/registry";
 import { LeaveSketchPrompt } from "./LeaveSketchPrompt";
 import { SketchScene } from "../viewport/SketchScene";
@@ -405,6 +404,7 @@ export function PartPage() {
     highlightFeatureIds,
     selectedFaceIndices,
     preselectedFaceIndices,
+    preselectedSketchFace,
   } = pickOverlays;
   const sketch3dScene = useSketch3DScene({
     features,
@@ -959,7 +959,6 @@ export function PartPage() {
 
   // The `/` search runs what the band runs, plus the tree's own verbs; it is
   // locked, like the accelerators above, while a command is open.
-  const commandsRef = useRef<readonly CommandEntry[]>([]);
   const commandSearch =
     editor !== null
       ? undefined
@@ -1020,7 +1019,6 @@ export function PartPage() {
 
   const { openViewportMenu, menuFace, viewportMenu } = useViewportMenu({
     mode,
-    commandsRef,
     finishSketch: sketchPersistence.finishSketch,
     command: activeCommand,
     cancelCommand: closeEditor,
@@ -1036,8 +1034,7 @@ export function PartPage() {
     hoveredFace: hoveredFaceOrdinal,
     sketchableFace: proposedFace,
     sketchOnFace: acceptSketchProposal,
-    selectedFace: preselectedFaceIndices?.[0] ?? null,
-    sketchOnSelectedFace: startSketch,
+    selectedFace: preselectedSketchFace,
     colorFace: appearancePanel.openOnFace,
   });
   useNoteLastPartCommand({
@@ -1118,7 +1115,6 @@ export function PartPage() {
             openCreatePlugin={pluginFeature.openCreatePlugin}
             partDrawing={partDrawing}
             search={commandSearch}
-            commandsRef={commandsRef}
           />
         </TopToolbar>
         {/* Full-bleed scene: the canvas owns the frame; the tree + inspector

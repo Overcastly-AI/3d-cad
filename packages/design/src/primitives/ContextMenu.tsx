@@ -254,10 +254,11 @@ function OpenMenu({
   const subRowRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const menuId = useId();
   const [pos, setPos] = useState({ left: x, top: y });
-  /** The open submenu's row, and whether the keyboard should walk into it. */
-  const [sub, setSub] = useState<{ index: number; enter: boolean } | null>(
-    null,
-  );
+  /**
+   * The open submenu's row, and whether the keyboard should walk into it. By
+   * key: the rows of an open menu may change above it.
+   */
+  const [sub, setSub] = useState<{ key: string; enter: boolean } | null>(null);
   const [subPos, setSubPos] = useState<{ left: number; top: number } | null>(
     null,
   );
@@ -266,7 +267,10 @@ function OpenMenu({
   );
 
   const items = sections.flatMap((section) => section.items);
-  const subItems = (sub === null ? undefined : items[sub.index]?.submenu) ?? [];
+  const subAt = items.findIndex((item) => item.key === sub?.key);
+  const subIndex = subAt < 0 ? null : subAt;
+  const subItems =
+    (subIndex === null ? undefined : items[subIndex]?.submenu) ?? [];
   useImperativeHandle(elementRef, () => cardRef.current as HTMLDivElement, []);
 
   // Clamp inside the window once measured.
@@ -282,7 +286,6 @@ function OpenMenu({
 
   // The submenu sits beside its row: on the right, or on the left when the
   // right has no room.
-  const subIndex = sub?.index ?? null;
   useLayoutEffect(() => {
     if (subIndex === null) {
       setSubPos(null);
@@ -381,7 +384,7 @@ function OpenMenu({
     if (item === undefined || !selectable(item)) return;
     clearTimeout(hoverTimer.current);
     if (item.submenu === undefined) activate(item);
-    else setSub({ index, enter });
+    else setSub({ key: item.key, enter });
   };
   const closeSub = () => {
     focusRow(subIndex);
@@ -406,7 +409,9 @@ function OpenMenu({
     clearTimeout(hoverTimer.current);
     hoverTimer.current = setTimeout(() => {
       row.focus({ preventScroll: true });
-      setSub(item.submenu === undefined ? null : { index, enter: false });
+      setSub(
+        item.submenu === undefined ? null : { key: item.key, enter: false },
+      );
     }, SUBMENU_DELAY_MS);
   };
 
@@ -574,11 +579,11 @@ function OpenMenu({
           })}
         </div>
       ))}
-      {sub === null ? null : (
+      {subIndex === null ? null : (
         <div
           ref={subRef}
           role="menu"
-          aria-label={items[sub.index]?.label}
+          aria-label={items[subIndex]?.label}
           data-testid={testid === undefined ? undefined : `${testid}-submenu`}
           onPointerMove={() => clearTimeout(hoverTimer.current)}
           style={{

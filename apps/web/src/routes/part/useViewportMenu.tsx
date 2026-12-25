@@ -1,15 +1,16 @@
 /**
  * The right-click menu of the 3D view and of a sketch: works out what was
- * asked about, builds that menu once, and gives the selection back when it
- * closes without a choice. The rows are in `viewportMenu` and `sketchMenu`.
+ * asked about, and gives the selection back when the menu closes without a
+ * choice. The thing asked about is settled when the menu opens; its rows are
+ * rebuilt while it is open, so a command that becomes ready is not left gray. The rows are in `viewportMenu` and `sketchMenu`.
  */
 import type { ContextMenuItem, ContextMenuSection } from "@loft/design";
-import { type RefObject, useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { RightClickMenu } from "../../components/RightClickMenu";
 import type { OverlayFace, PlanarFaceSignature } from "../../api/parts";
-import type { CommandEntry } from "../../shortcuts/commandSearch";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
+import { useWorkspaceCommands } from "../../shortcuts/workspaceCommands";
 import { datumFrame, withDatums } from "../../sketch/datum";
 import { lendSelection } from "../../sketch/menuSelection";
 import {
@@ -43,8 +44,6 @@ type SketchableFace = OverlayFace & { signature: PlanarFaceSignature };
 
 interface ViewportMenuParams {
   mode: SketchMode;
-  /** The workspace's commands as the search lists them (`PartCommandBand`). */
-  commandsRef: RefObject<readonly CommandEntry[]>;
   finishSketch: () => void;
   /** The open command, as the band names it ("Fillet"), or null. */
   command: string | null;
@@ -61,18 +60,28 @@ interface ViewportMenuParams {
   /** The same face when a sketch can sit on it. */
   sketchableFace: SketchableFace | null;
   sketchOnFace: (face: SketchableFace) => void;
-  /** The face selected before any command, for the menu key. */
-  selectedFace: number | null;
-  sketchOnSelectedFace: () => void;
+  /** The face New sketch would sit on: the last one selected, if flat. */
+  selectedFace: SketchableFace | null;
   colorFace: (face: number) => void;
 }
 
-interface OpenMenu extends PartMenu {
+/** What an open menu is about. */
+type Asked =
+  | { about: "plane" | "sketch-command" | "command" | "measure" }
+  | { about: "sketch"; subject: SketchSubject; markText: string | null }
+  | {
+      about: "part";
+      /** The face the menu is about, lit while it is open. */
+      face: number | null;
+      /** The same face when a sketch can sit on it. */
+      flat: SketchableFace | null;
+    };
+
+interface OpenMenu {
   x: number;
   y: number;
   touch: boolean;
-  /** The face the menu is about, lit while it is open. */
-  face: number | null;
+  asked: Asked;
   /** Give back what opening it changed. */
   restore: () => void;
 }
@@ -132,122 +141,165 @@ function reporting(
   }));
 }
 
+/** Everything the rows are made from that can change while a menu is open. */
+const readLive = () => ({
+  commands: useWorkspaceCommands.getState().commands,
+  sketch: useSketchStore.getState(),
+  last: useLastCommandStore.getState(),
+  body: usePartViewStore.getState(),
+  projection: useViewCommandStore.getState().projection,
+});
+type Live = ReturnType<typeof readLive>;
+
+const useLive = (): Live => ({
+  commands: useWorkspaceCommands((s) => s.commands),
+  sketch: useSketchStore(),
+  last: useLastCommandStore(),
+  body: usePartViewStore(),
+  projection: useViewCommandStore((s) => s.projection),
+});
+
+/** What the workspace is doing, which decides the kind of menu. */
+function aboutNow(params: ViewportMenuParams, live: Live): Asked["about"] {
+  if (params.mode === "plane") return "plane";
+  if (params.mode === "draw") {
+    return sketchCommandMenu(live.sketch, sketchFit.current) === null
+      ? "sketch"
+      : "sketch-command";
+  }
+  if (params.command !== null) return "command";
+  return params.measuring ? "measure" : "part";
+}
+
+/** The menu's rows now, or null once what it was about is over. */
+function menuFor(
+  asked: Asked,
+  params: ViewportMenuParams,
+  live: Live,
+): PartMenu | null {
+  const { commands, sketch, last, body } = live;
+  if (asked.about !== aboutNow(params, live)) return null;
+  switch (asked.about) {
+    case "plane":
+      return planePickMenu(params.cancelPlanePick, !params.escapeTaken);
+    case "sketch-command":
+      return sketchCommandMenu(sketch, sketchFit.current);
+    case "command":
+      return editorMenu({
+        label: params.command ?? "",
+        commands,
+        cancel: params.cancelCommand,
+        escCancels: !params.escapeTaken,
+      });
+    case "measure":
+      return measureMenu(commands);
+    case "sketch":
+      return sketchMenu({
+        subject: asked.subject,
+        state: sketch,
+        commands: sketchCommands({
+          hasSelection: sketch.selection.length > 0,
+          canUndo: sketch.past.length > 0,
+          canRedo: sketch.future.length > 0,
+          finish: params.finishSketch,
+        }),
+        last: last.sketch,
+        markText: asked.markText,
+        fit: sketchFit.current,
+      });
+    case "part": {
+      const { face, flat } = asked;
+      const input: ViewportMenuInput = {
+        commands,
+        last: last.part,
+        projection: live.projection,
+        sectioning: params.sectioning,
+        showAll:
+          hiddenBodyCount(body.view, body.bodies) > 0 ? body.showAll : null,
+      };
+      return face === null
+        ? emptySpaceMenu(input)
+        : faceMenu(input, {
+            sketchHere: flat === null ? null : () => params.sketchOnFace(flat),
+            colorFace: () => params.colorFace(face),
+          });
+    }
+  }
+}
+
+function LiveMenu({
+  menu,
+  params,
+  onChosen,
+  onClose,
+}: {
+  menu: OpenMenu;
+  params: ViewportMenuParams;
+  onChosen: () => void;
+  onClose: () => void;
+}) {
+  const rows = menuFor(menu.asked, params, useLive());
+  const over = rows === null;
+  useEffect(() => {
+    if (over) onClose();
+  }, [over, onClose]);
+  if (rows === null) return null;
+  return (
+    <RightClickMenu
+      x={menu.x}
+      y={menu.y}
+      touch={menu.touch}
+      heading={rows.heading}
+      aria-label={rows.heading?.label ?? "Viewport actions"}
+      data-testid="viewport-context-menu"
+      sections={reporting(rows.sections, onChosen)}
+      onClose={onClose}
+    />
+  );
+}
+
 export function useViewportMenu(params: ViewportMenuParams) {
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const chosen = useRef(false);
 
   const open = (request: MenuRequest) => {
-    const place = (at: { x: number; y: number } | null) => ({
-      x: at?.x ?? request.x,
-      y: at?.y ?? request.y,
-      touch: request.from === "touch",
-    });
-    const show = (next: OpenMenu) => {
-      if (next.sections.length === 0) {
-        next.restore();
-        return;
-      }
-      chosen.current = false;
-      setMenu({
-        ...next,
-        sections: reporting(next.sections, () => {
-          chosen.current = true;
-        }),
-      });
-    };
-
-    /** The click is about the open command, so nothing else is touched. */
-    const showCommand = (command: PartMenu) =>
-      show({ ...place(null), ...command, face: null, restore: () => {} });
-
-    if (params.mode === "plane") {
-      showCommand(planePickMenu(params.cancelPlanePick, !params.escapeTaken));
-      return;
-    }
-    if (params.mode === "draw") {
-      const open = sketchCommandMenu(
-        useSketchStore.getState(),
-        sketchFit.current,
-      );
-      if (open !== null) {
-        showCommand(open);
-        return;
-      }
+    const fromKeys = request.from === "keyboard";
+    let at: { x: number; y: number } | null = null;
+    let restore = () => {};
+    let asked: Asked;
+    const about = aboutNow(params, readLive());
+    if (about === "sketch") {
       const subject = sketchSubject(
         sketchAsk(request),
         useSketchStore.getState(),
       );
       const mark = subject.kind === "constraint" ? markOf(subject.index) : null;
-      const restore = lendSelection(subject);
-      const state = useSketchStore.getState();
-      show({
-        ...place(request.from === "keyboard" ? besideSubject(subject) : null),
-        ...sketchMenu({
-          subject,
-          state,
-          commands: sketchCommands({
-            hasSelection: state.selection.length > 0,
-            canUndo: state.past.length > 0,
-            canRedo: state.future.length > 0,
-            finish: params.finishSketch,
-          }),
-          last: useLastCommandStore.getState().sketch,
-          markText: mark?.textContent ?? null,
-          fit: sketchFit.current,
-        }),
-        face: null,
-        restore,
-      });
-      return;
-    }
-    const commands = params.commandsRef.current;
-    if (params.command !== null) {
-      showCommand(
-        editorMenu({
-          label: params.command,
-          commands,
-          cancel: params.cancelCommand,
-          escCancels: !params.escapeTaken,
-        }),
-      );
-      return;
-    }
-    if (params.measuring) {
-      showCommand(measureMenu(commands));
-      return;
-    }
-
-    const body = usePartViewStore.getState();
-    const input: ViewportMenuInput = {
-      commands,
-      last: useLastCommandStore.getState().part,
-      projection: useViewCommandStore.getState().projection,
-      sectioning: params.sectioning,
-      showAll:
-        hiddenBodyCount(body.view, body.bodies) > 0 ? body.showAll : null,
-    };
-    const fromKeys = request.from === "keyboard";
-    const face = !params.facesLive
-      ? null
-      : fromKeys
-        ? params.selectedFace
-        : params.hoveredFace;
-    const flat = params.sketchableFace;
-    const sketchHere = fromKeys
-      ? params.sketchOnSelectedFace
-      : flat === null || flat.index !== face
+      asked = { about, subject, markText: mark?.textContent ?? null };
+      if (fromKeys) at = besideSubject(subject);
+      restore = lendSelection(subject);
+    } else if (about === "part") {
+      const flat = fromKeys ? params.selectedFace : params.sketchableFace;
+      const face = !params.facesLive
         ? null
-        : () => params.sketchOnFace(flat);
-    show({
-      ...place(null),
-      ...(face === null
-        ? emptySpaceMenu(input)
-        : faceMenu(input, {
-            sketchHere,
-            colorFace: () => params.colorFace(face),
-          })),
-      face,
-      restore: () => {},
+        : fromKeys
+          ? (params.selectedFace?.index ?? null)
+          : params.hoveredFace;
+      asked = { about, face, flat: flat?.index === face ? flat : null };
+    } else {
+      asked = { about };
+    }
+    const rows = menuFor(asked, params, readLive());
+    if (rows === null || rows.sections.length === 0) {
+      restore();
+      return;
+    }
+    chosen.current = false;
+    setMenu({
+      x: at?.x ?? request.x,
+      y: at?.y ?? request.y,
+      touch: request.from === "touch",
+      asked,
+      restore,
     });
   };
 
@@ -255,21 +307,20 @@ export function useViewportMenu(params: ViewportMenuParams) {
     if (menu !== null && !chosen.current) menu.restore();
     setMenu(null);
   }, [menu]);
+  const noteChosen = useCallback(() => {
+    chosen.current = true;
+  }, []);
 
   return {
     openViewportMenu: open,
     /** The face the open menu is about. */
-    menuFace: menu?.face ?? null,
+    menuFace: menu?.asked.about === "part" ? menu.asked.face : null,
     viewportMenu:
       menu === null ? null : (
-        <RightClickMenu
-          x={menu.x}
-          y={menu.y}
-          touch={menu.touch}
-          heading={menu.heading}
-          aria-label={menu.heading?.label ?? "Viewport actions"}
-          data-testid="viewport-context-menu"
-          sections={menu.sections}
+        <LiveMenu
+          menu={menu}
+          params={params}
+          onChosen={noteChosen}
           onClose={close}
         />
       ),
