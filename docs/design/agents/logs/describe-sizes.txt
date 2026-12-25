@@ -1,0 +1,45 @@
+part          features faces | tree   overlay  describe (chars) | faces with a name, unique names
+A bracket     10     26 |  12503   89353   1865 | 26/26 named, 26 unique
+C shaft        5     20 |   5231   51997   1030 | 18/20 named, 18 unique
+D plate        3      8 |   2582   25437    483 | 8/8 named, 8 unique
+D block        3     10 |   2654   25746    553 | 10/10 named, 10 unique
+E1 housing     9     43 |   5606  151901   2792 | 43/43 named, 38 unique
+E2 bar         5      9 |   2947   28576    623 | 9/9 named, 9 unique
+E3 plate       5     11 |   2519   41994    732 | 11/11 named, 11 unique
+Motor mount bracket: 80 x 60 x 80 mm, 71589.6 mm3, mass no material
+Base sketch [sketch] {} ok
+Base [extrude] {'distance_mm': 8.0, 'operation': 'add'} ok
+Back plane [datum] {'base': 'XZ', 'offset_mm': -60.0} ok
+Upright sketch [sketch] {} ok
+Upright [extrude] {'distance_mm': 8.0, 'operation': 'add'} ok
+Slot sketch [sketch] {} ok
+Slots [extrude] {'distance_mm': 8.0, 'operation': 'cut', 'extent': 'through_all', 'cut_bodies': 'all'} ok
+Root fillet [fillet] {'radius_mm': 6.0} ok
+Top corners [fillet] {'radius_mm': 8.0} ok
+Front corners [fillet] {'radius_mm': 5.0} ok
+Upright side e4: faces -X at x=-40
+Base end: faces +Z at z=8
+Front corners fillet ["Base side e1","Upright side e4"]: round dia 10 axis at (-35, 5, 0)
+Root fillet fillet ["Base end","Upright end"]: bore dia 12 axis at (-40, 46, 14)
+Base start: faces -Z at z=0
+Upright end: faces -Y at y=52
+Upright start: faces +Y at y=60
+Top corners fillet ["Upright side e3","Upright side e4"]: round dia 16 axis at (-32, 60, 72)
+Base side e1: faces -Y at y=0
+Upright side e2: faces +X at x=40
+Front corners fillet ["Base side e1","Upright side e2"]: round dia 10 axis at (35, 5, 0)
+Slots side e2: bore dia 9 axis at (-25, 32, 0)
+Slots side e3: faces +X at x=-29.5
+Slots side e1: faces -X at x=-20.5
+Slots side e4: bore dia 9 axis at (-25, 16, 0)
+Slots side e6: bore dia 9 axis at (25, 32, 0)
+Slots side e7: faces +X at x=20.5
+Slots side e8: bore dia 9 axis at (25, 16, 0)
+Slots side e5: faces -X at x=29.5
+Upright side e3: faces +Z at z=80
+Top corners fillet ["Upright side e2","Upright side e3"]: round dia 16 axis at (32, 60, 72)
+Upright side e7: bore dia 5.5 axis at (-23.58, 60, 67.58)
+Upright side e8: bore dia 5.5 axis at (-23.58, 60, 20.42)
+Upright side e5: bore dia 38.1 axis at (0, 60, 44)
+Upright side e6: bore dia 5.5 axis at (23.58, 60, 67.58)
+Upright side e9: bore dia 5.5 axis at (23.58, 60, 20.42)

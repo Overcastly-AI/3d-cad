@@ -9,7 +9,8 @@
     "",
     "bounding_box: unchanged. topology: b2-walls-door-moved-24's + 1 face + 3 edges = 385, 771, 64.",
     "",
-    "MESH counts are the kernel's, recorded."
+    "MESH counts are the kernel's, recorded.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 771 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 770. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "Measured 2026-10-17: 1.2e-7 mm^3 on the volume, 7.5e-9 mm^2 on the area, <= 1.6e-12 mm on the centroid and centre of mass, 8.7e-11 g on the mass. 1e-6 is b2-walls-door-moved-24's bound, 8x the worst.",
@@ -44,7 +45,7 @@
   },
   "topology": {
     "faces": 385,
-    "edges": 771,
+    "edges": 770,
     "shells": 64
   },
   "mesh": {

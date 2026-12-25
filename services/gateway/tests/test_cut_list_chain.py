@@ -31,6 +31,8 @@ from geometry.main import build_app as build_geometry_app
 from loft_plugins import REGISTRY, PluginRegistry
 from loft_plugins.testing_deck import DECK_B1
 from loft_wire.cut_list import CutListResponse
+from loft_wire.incomplete import INCOMPLETE_HEADER
+from loft_wire.omitted_occurrences import decode_omitted_header
 from py_kit.db import async_dsn
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.orm import DeclarativeBase
@@ -321,6 +323,70 @@ def test_the_b1_cut_list_through_the_gateway(tmp_path: Path) -> None:
             assert foreign.status_code == 404
             anonymous = await client.get(f"/api/v1/parts/{part_id}/cut-list")
             assert anonymous.status_code == 401
+
+    asyncio.run(scenario())
+
+
+def test_a_cut_list_missing_a_failed_body_says_so(tmp_path: Path) -> None:
+    """A deck whose extra block (a New Body) fails: the lines are those of the deck
+    alone, so without the last row someone would buy too little."""
+
+    async def scenario() -> None:
+        async with _chain(tmp_path) as client:
+            owner = await _register(client, "short@example.com")
+            part_id = await _deck(client, owner)
+
+            async def add(name: str, version: int, feature: dict[str, Any]) -> str:
+                created = await client.post(
+                    f"/api/v1/parts/{part_id}/features",
+                    json={
+                        "name": name,
+                        "feature": {"version": 1, **feature},
+                        "expected_tree_version": version,
+                    },
+                    headers=owner,
+                )
+                assert created.status_code == 201, created.text
+                return created.json()["feature"]["id"]
+
+            line = {"kind": "line", "start": {"x": 0, "y": 0}, "end": {"x": 90, "y": 0}}
+            plane = {"kind": "datum_plane", "plane": "XY"}
+            open_sketch = {"plane": plane, "entities": [{"id": "a", **line}]}
+            sketch = await add(
+                "Open",
+                1,
+                {"type": "sketch", "params": {**open_sketch, "constraints": []}},
+            )
+            block = {
+                "profile": {"kind": "feature", "feature_id": sketch},
+                "distance_mm": 90,
+                "operation": "add",
+                "merge": False,
+                "direction": "normal",
+            }
+            await add("Block", 2, {"type": "extrude", "params": block})
+            assembly_id, _, _ = await _assembly(client, owner, part_id)
+
+            for url, name, times in (
+                (f"/api/v1/parts/{part_id}/cut-list", "B1 deck", 1),
+                (f"/api/v1/assemblies/{assembly_id}/cut-list", "Two decks", 2),
+            ):
+                response = await client.get(url, headers=owner)
+                cut_list = CutListResponse.model_validate_json(response.content)
+                assert _table(cut_list, scale=times) == B1_TABLE
+                assert cut_list.incomplete is not None
+                [part] = cut_list.incomplete.parts
+                assert (part.name, part.occurrences) == ("B1 deck", times)
+                csv = await client.get(f"{url}/csv", headers=owner)
+                disposition = csv.headers["content-disposition"]
+                assert f'filename="{name} cut list-partial.csv"' in disposition
+                header = decode_omitted_header(csv.headers[INCOMPLETE_HEADER])
+                assert [p.name for p in header.parts] == ["B1 deck"]
+                last = csv.text.splitlines()[-1]
+                assert "NOT COMPLETE: pieces may be missing from this list." in last
+                assert "B1 deck: 1 feature was not built" in last
+                if times == 1:
+                    assert csv.text.startswith(B1_CSV)
 
     asyncio.run(scenario())
 

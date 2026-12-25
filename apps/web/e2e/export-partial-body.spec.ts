@@ -188,9 +188,9 @@ test.describe("export of a partially built part — 1280x800", () => {
     await expect(strip).toHaveAttribute("data-export-state", "feature-error");
     await expect(page.getByTestId("part-export-status")).toHaveText("Partial");
     const notice = page.getByTestId("part-export-notice");
-    await expect(notice).toContainText("Fillet1 failed");
-    await expect(notice).toContainText("the file stops at Extrude1");
-    await expect(notice).toContainText("2 features are excluded");
+    await expect(notice).toContainText(
+      "The file leaves out 2 features (Fillet1 failed, 1 waits for it)",
+    );
 
     // THE USER'S OWN MECHANISM. A real pointer at the cell's centre, not
     // `force` and not `locator.click()` on an occluded target — the cell has to
@@ -230,7 +230,7 @@ test.describe("export of a partially built part — 1280x800", () => {
     shape.max.forEach((v) => expect(v).toBeCloseTo(20, 6));
   });
 
-  test("the command band names the truncation point too — a collapsed panel cannot hide it", async ({
+  test("the command band says what is left out too — a collapsed panel cannot hide it", async ({
     page,
   }) => {
     // EXPORT-1's lesson applied to EXPORT-3: the band is the export surface
@@ -250,7 +250,7 @@ test.describe("export of a partially built part — 1280x800", () => {
     const bandCell = page.getByTestId("part-export-band-step");
     await expect(bandCell).toBeEnabled();
     await expect(bandCell).toHaveAccessibleName("Export STEP (exact B-rep)");
-    await expect(bandCell).toHaveAccessibleDescription(/stops at Extrude1/);
+    await expect(bandCell).toHaveAccessibleDescription(/2 features left out/);
     await expect(bandCell).toHaveAccessibleDescription(/marked partial/);
   });
 
@@ -274,7 +274,7 @@ test.describe("export of a partially built part — 1280x800", () => {
       "Fillet1 failed",
     );
     await expect(page.getByTestId("part-export-notice")).toContainText(
-      "Nothing was built before Fillet1",
+      "Fillet1 failed and nothing else made a body",
     );
 
     // EVERY format is held, and the CLIENT is what holds them.

@@ -8,7 +8,8 @@
     "Centroid: y = 20 and z = 7 by symmetry (all three bores sit on the plate's y centreline and run its full depth). x is NOT 50 and that is the point of the part: the two mounting holes are symmetric about x = 50 in POSITION but not in SIZE (Ø7 at x=18 against Ø6.6 at x=82), so the x centroid is a single number that moves the moment either hole is drilled anywhere but at its picked station. x = (56000*50 - 14*pi*(225*50 + 12.25*18 + 10.89*82)) / (56000 - 3473.96*pi) = 50.04245441354795 mm (measured deviation 2.1e-14).",
     "AABB unchanged by the bores: (0,0,0)-(100,40,14). As the sibling revision golden notes, a hole drilled from the STALE z=10 plane would still reach the bottom under through_all, so the bbox alone cannot catch a mis-anchored drill — the x centroid can, and does.",
     "Topology: 6 plate planar faces + 3 cylindrical bore faces = 9 faces; 12 plate edges + 3 per bore (top circle, bottom circle, cylindrical seam) = 21 edges; 1 shell.",
-    "Mesh (linear_deflection 0.1): 1542 vertices / 1536 triangles. INDEPENDENTLY CROSS-CHECKED rather than recorded: the same tree with all three face signatures and hole positions authored at the CURRENT state (centroid z = 14, Hole2's face described with Hole1 already at Ø7 — a tier-1 STRICT match that never reaches any resilient tier) produces byte-identical GLB (sha256 85563175ea7ffad3...), identical topology, identical mesh counts and identical mass properties. So the tier-4 rescue lands on exactly the body an exact re-pick would have made, which is the claim this golden exists to make."
+    "Mesh (linear_deflection 0.1): 1542 vertices / 1536 triangles. INDEPENDENTLY CROSS-CHECKED rather than recorded: the same tree with all three face signatures and hole positions authored at the CURRENT state (centroid z = 14, Hole2's face described with Hole1 already at Ø7 — a tier-1 STRICT match that never reaches any resilient tier) produces byte-identical GLB (sha256 85563175ea7ffad3...), identical topology, identical mesh counts and identical mass properties. So the tier-4 rescue lands on exactly the body an exact re-pick would have made, which is the claim this golden exists to make.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 21 edges less 3 seams, the line where a closed face meets itself (3 on cylinders) = 18. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Every bore is a pure boolean cut of a right cylinder from a box, so GProp integrates the analytic quadrics exactly; measured deviation from the closed forms above is 7.3e-12 mm^3 (volume), 0.0 mm^2 (area) and 2.1e-14 mm (centroid) — machine precision. The 1e-9 ceiling matches the sibling revise-thickness-hole-on-moved-face-60x40x16 and hole-through-r5-40x25x10 goldens and the kernel's 1e-7 m linear posture; it is 2-3 orders of magnitude above the observed residual and orders of magnitude below any mis-anchoring this golden exists to catch (drilling Hole2 at the face's area centroid, x = 50.37838219699429, instead of at its picked station moves the part's x centroid by 3.4e-1 mm, eight orders of magnitude outside it).",
@@ -21,6 +22,6 @@
       "max": { "x": 100.0, "y": 40.0, "z": 14.0 }
     }
   },
-  "topology": { "faces": 9, "edges": 21, "shells": 1 },
+  "topology": { "faces": 9, "edges": 18, "shells": 1 },
   "mesh": { "vertices": 1542, "triangles": 1536 }
 }

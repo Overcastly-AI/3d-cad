@@ -15,6 +15,29 @@ export type EvaluateTreeRequest = components["schemas"]["EvaluateTreeRequest"];
 export type OverlayRequest = components["schemas"]["OverlayRequest"];
 export type OverlayResult = components["schemas"]["OverlayResult"];
 export type OverlayEdge = components["schemas"]["OverlayEdge"];
+
+/** An overlay edge with the overlay index it is picked and measured by. */
+export interface OfferedEdge {
+  edge: OverlayEdge;
+  index: number;
+}
+
+/**
+ * The edges a user is OFFERED (SEAM-EDGES): every one but the seams, where a
+ * cylinder or any closed face meets itself. SolidWorks, Fusion 360 and Onshape
+ * have no edge there, so it is never drawn, listed, picked, measured, snapped
+ * to or projected. Each edge KEEPS its overlay index: the index is what a
+ * measurement and a mark name it by, so thinning the list never renumbers it.
+ *
+ * Everything that offers edges starts from this list. Code that looks up an
+ * edge a saved feature already names reads `overlay.edges` itself.
+ */
+export function offeredEdges(edges: readonly OverlayEdge[]): OfferedEdge[] {
+  return edges.flatMap((edge, index) =>
+    edge.seam === true ? [] : [{ edge, index }],
+  );
+}
+
 export type MeasureRequest = components["schemas"]["MeasureRequest"];
 export type MeasureResult = components["schemas"]["MeasureResult"];
 export type MeasureTarget = MeasureRequest["a"];
@@ -71,12 +94,14 @@ export async function fetchEvaluationRequest(
   return { ...data, linear_deflection: MESH_LINEAR_DEFLECTION_MM };
 }
 
-/** The overlay of the part as evaluated ({@link fetchEvaluationRequest}). */
+/** The overlay of the part as evaluated ({@link fetchEvaluationRequest}), and
+ * the tree version it was built from. */
 export async function fetchPartOverlay(
   partId: string,
   beforeFeatureId?: string,
-): Promise<OverlayResult> {
-  return fetchOverlay(await fetchEvaluationRequest(partId, beforeFeatureId));
+): Promise<{ overlay: OverlayResult; treeVersion: number }> {
+  const tree = await fetchEvaluationRequest(partId, beforeFeatureId);
+  return { overlay: await fetchOverlay(tree), treeVersion: tree.tree_version };
 }
 
 /**

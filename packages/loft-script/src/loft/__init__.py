@@ -76,6 +76,7 @@ from loft.errors import (
     UpstreamError,
 )
 from loft.files import LoftArchive, LoftFileError, open
+from loft.incomplete import IncompletePartWarning
 from loft.parameters import Numeric
 from loft.part import Evaluation, Part
 from loft.session import Session, connect, register
@@ -94,6 +95,7 @@ __all__ = [
     "Evaluation",
     "ExportFormat",
     "FeatureFailed",
+    "IncompletePartWarning",
     "InvalidExpression",
     "InvalidRequest",
     "LoftArchive",

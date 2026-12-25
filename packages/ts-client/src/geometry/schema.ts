@@ -1,6 +1,32 @@
 // GENERATED — do not edit; run `just gen`.
 // Types for the geometry service (source contract: packages/contracts/geometry.openapi.json).
 export interface paths {
+    "/api/v1/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appearance
+         * @description The colour of every face of an evaluated feature tree's mesh.
+         *
+         *     Stateless: places the stored body and face appearances on the body
+         *     ``request.tree`` makes, by the persistent names faces are stored under, and
+         *     says for each face entry whether it still colours a face. A colour is no
+         *     input to the tree, so this re-evaluates nothing an ``/evaluate`` of the same
+         *     tree has built. A tree that makes no body is a 422 ``tree_appearance_failed``.
+         */
+        post: operations["appearance_api_v1_appearance_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assembly/evaluate": {
         parameters: {
             query?: never;
@@ -67,7 +93,8 @@ export interface paths {
          *     where SOME occurrences produced no body is still a 200, and the file is
          *     short, so ``X-Loft-Omitted-Occurrences`` names them by part with their
          *     counts (ASM-FAILED-PART-API); a file holding every occurrence sends no such
-         *     header. The py-kit
+         *     header. ``X-Loft-Incomplete`` names the parts whose body lacks features that
+         *     failed. Either way the filename ends in ``-partial``. The py-kit
          *     error envelope stays reserved for transport/validation failures of this call.
          */
         post: operations["export_assembly_route_api_v1_assembly_export_post"];
@@ -503,8 +530,9 @@ export interface paths {
          *
          *     Stateless: documents sends the full ordered, validated, current-version
          *     feature list (rollback bar already applied); the response is per-feature
-         *     statuses plus object-storage artifact references, under the strict-prefix
-         *     rule (§4.3 — first failure ``error``, the rest ``skipped``). A feature
+         *     statuses plus object-storage artifact references. A feature that fails is
+         *     ``error``; a later one that needs it is ``skipped`` with
+         *     ``waiting_for_feature``, and the rest still build (RESEARCH §39). A feature
          *     failure is a **200 with per-feature errors**; the py-kit error envelope
          *     stays reserved for transport/validation failures of this call itself.
          */
@@ -552,9 +580,10 @@ export interface paths {
          *     ordered dispatch + strict-prefix rule as ``POST /api/v1/evaluate``, no
          *     duplicated logic), then exports the resulting kernel body through the
          *     SAME format dispatch parametric shapes use (``export_solid``). A tree that
-         *     produces no body — a strict-prefix failure or a body-less tree — is a
-         *     clean 422 ``tree_export_failed`` envelope (never a 500, never a partial
-         *     file); the failing ``FeatureError`` rides in the envelope details.
+         *     produces no body is a clean 422 ``tree_export_failed`` envelope (never a
+         *     500); the failing ``FeatureError``, if any, rides in the envelope details.
+         *     A body that lacks a failed feature, or one waiting for it, is exported with
+         *     ``-partial`` in its filename and an ``X-Loft-Incomplete`` header.
          *     Deterministic: the STEP timestamp is pinned exactly as on the shape path.
          */
         post: operations["export_tree_api_v1_export_tree_post"];
@@ -1284,6 +1313,30 @@ export interface components {
             type: "angular";
         };
         /**
+         * AppearanceFace
+         * @description Which face an appearance is for.
+         */
+        AppearanceFace: {
+            /**
+             * Base Feature Id
+             * Format: uuid
+             * @description The body the face was named on, by the id of the feature or plugin member that created it, as in a body's appearance. It stays the same when that body is later joined to another
+             */
+            base_feature_id: string;
+            /**
+             * Digests
+             * @description What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over
+             */
+            digests?: {
+                [key: string]: string;
+            };
+            /**
+             * Topo Name
+             * @description The face's persistent name, as geometry reports it
+             */
+            topo_name: string;
+        };
+        /**
          * AssemblySolveDiagnosis
          * @description Structured diagnosis, mirroring ``SketchConstraintDiagnosis`` (design §2.4).
          *
@@ -1620,6 +1673,8 @@ export interface components {
         BodyExtentsResult: {
             /** Bodies */
             bodies?: components["schemas"]["BodyExtent"][];
+            /** @description Set when features of the part failed or wait for one that did: bodies may be missing here. Omitted for a whole part. */
+            incomplete?: components["schemas"]["FeatureError"] | null;
             /**
              * Part Id
              * Format: uuid
@@ -4883,6 +4938,8 @@ export interface components {
             assembly_id: string;
             /** @description Under/over-constrained diagnosis, or null */
             diagnosis?: components["schemas"]["AssemblySolveDiagnosis"] | null;
+            /** @description The parts drawn without some of their features, which failed or wait for one that did. Omitted when every part is whole. */
+            incomplete?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Instance Errors
              * @description Per-instance body-evaluation failures (a bodyless part is DROPPED from the projection, the rest still project) — typed, never a 500
@@ -4987,6 +5044,8 @@ export interface components {
              * @description Each in-context link whose context is this assembly (ASM-A3-IN-CONTEXT): resolved, or why not. The meshes above already use the resolved values. Omitted while empty.
              */
             in_context?: components["schemas"]["InContextStatus"][];
+            /** @description The parts that are placed WITHOUT some of their features, which failed, by part, with how many occurrences each. Omitted when every placed part is whole. */
+            incomplete?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Instances
              * @description One row per placed part, in request order; a sub-assembly contributes a row per part inside it (with a `path`), depth first
@@ -5119,9 +5178,8 @@ export interface components {
          *     ``views`` carries one :class:`DrawingViewResult` per requested view, in request
          *     order — each either its canonically-ordered 2D edges or a typed per-view
          *     projection error. ``part_error`` is set ONLY when the part tree produced no
-         *     body (a strict-prefix feature failure or a body-less tree): there is nothing to
-         *     project, so ``views`` is empty and the failing feature's error rides here (the
-         *     single-part analogue of the assembly per-instance ``no_body``). A feature/HLR
+         *     body: nothing to project, so ``views`` is empty and the failing feature's error
+         *     rides here (the analogue of the assembly per-instance ``no_body``). A feature/HLR
          *     failure is a 200 with a typed error, never a 500 — the py-kit error envelope
          *     stays reserved for transport/validation failures of this call itself.
          */
@@ -5131,6 +5189,8 @@ export interface components {
              * @description One measured result per requested dimension, in request order (design §3/§5). Empty when no dimensions were requested or when `part_error` is set (no body to measure against).
              */
             dimensions?: components["schemas"]["MeasuredDimensionResult"][];
+            /** @description For a drawing of an assembly: the parts drawn without some of their features, then those left out because they have no body. */
+            incomplete_parts?: components["schemas"]["OmittedOccurrences"] | null;
             /**
              * Mass G
              * @description Measured mass (g); null when a body has no material
@@ -5148,6 +5208,8 @@ export interface components {
              * Format: uuid
              */
             part_id: string;
+            /** @description Set when some of the part's features failed or wait for one that did: the views and dimensions show the part without them (none at all when `part_error` is set too). Omitted for a whole part. */
+            part_incomplete?: components["schemas"]["FeatureError"] | null;
             /** Tree Version */
             tree_version: number;
             /**
@@ -5207,7 +5269,7 @@ export interface components {
             features: components["schemas"]["FeatureResult"][];
             /**
              * Last Good Feature Id
-             * @description Which feature the artifact reflects
+             * @description The last feature that built. Earlier ones may have failed: read `features` for what the artifact leaves out
              */
             last_good_feature_id: string | null;
             /**
@@ -5435,6 +5497,11 @@ export interface components {
              */
             name?: string | null;
             /**
+             * Part Appearances
+             * @description The colours of the parts (APPEARANCE-ASSEMBLY-MIXED), one entry per part_key, at any depth. Parts left out carry no colour. The gateway fills it in from the stored parts when it is omitted.
+             */
+            part_appearances?: components["schemas"]["PartAppearances"][];
+            /**
              * Patterns
              * @description Component patterns (ASM-A3), expanded after the solve in order_index order. Omitted while empty, so a request without patterns dumps exactly as before they existed.
              */
@@ -5516,7 +5583,7 @@ export interface components {
             angular_deflection: number;
             /**
              * Appearances
-             * @description The part's body appearances (APPEARANCE): each colours the STEP solids of the body its id created. A body left out carries no colour. EXPORT-only, like `body_names`: a colour is never an input to geometry.
+             * @description The part's body appearances (APPEARANCE): each colours the body its id created. EXPORT-only: a colour is never an input to geometry.
              */
             appearances?: components["schemas"]["BodyAppearance"][];
             /**
@@ -5524,6 +5591,11 @@ export interface components {
              * @description The part's named bodies (BODY-NAMES): each names the STEP solids of the body its id created. A body left out keeps no name of its own. EXPORT-only, like `name`: a name is never an input to geometry.
              */
             body_names?: components["schemas"]["BodyName"][];
+            /**
+             * Face Appearances
+             * @description The part's face appearances (APPEARANCE-PER-FACE): each overrides the colour of the body it is on. Never an input to geometry.
+             */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
             /**
              * Features
              * @description Ordered prefix (rollback already applied), bounded by MAX_TREE_FEATURES (work bound, audit G2)
@@ -5657,6 +5729,41 @@ export interface components {
             twist_angle_deg?: number | null;
             /** @description DEPRECATED with `twist_angle_deg` (read-only legacy). Where the twist axis pierces the sketch plane, in the profile sketch's own (x, y) mm; the axis runs parallel to the extrusion direction. None is the sketch origin; dropped when there is no twist. */
             twist_center?: components["schemas"]["Point2D"] | null;
+        };
+        /**
+         * FaceAppearance
+         * @description One face's appearance. It overrides its body's.
+         */
+        FaceAppearance: {
+            /**
+             * Base Feature Id
+             * Format: uuid
+             * @description The body the face was named on, by the id of the feature or plugin member that created it, as in a body's appearance. It stays the same when that body is later joined to another
+             */
+            base_feature_id: string;
+            /**
+             * Color
+             * @description The face's sRGB colour, '#rrggbb'
+             */
+            color: string;
+            /**
+             * Digests
+             * @description What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over
+             */
+            digests?: {
+                [key: string]: string;
+            };
+            /**
+             * Finish
+             * @description The named finish (how the face is shaded), or 'custom'
+             * @enum {string}
+             */
+            finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Topo Name
+             * @description The face's persistent name, as geometry reports it
+             */
+            topo_name: string;
         };
         /**
          * FaceSelector
@@ -5841,11 +5948,10 @@ export interface components {
         };
         /**
          * FeatureResult
-         * @description Per-feature evaluation status. Strict-prefix rule (§4.3): the first build
-         *     failure is ``error``, every later feature ``skipped``; a feature sent with an
-         *     ``input_error`` is ``error`` and the later ones still build. ``suppressed``
-         *     (§4.3a) is a deliberate skip, distinct from a downstream ``skipped``, so the
-         *     tree UI can show it dimmed rather than red.
+         * @description Per-feature evaluation status. A failed feature is ``error`` and stops only
+         *     what depends on it (RESEARCH §39): a dependent is ``skipped``, with the error
+         *     ``waiting_for_feature`` whose ``upstream_feature_id`` is the feature that FAILED.
+         *     ``suppressed`` (§4.3a) is a deliberate skip, which the tree UI shows dimmed.
          */
         FeatureResult: {
             /**
@@ -6771,6 +6877,8 @@ export interface components {
         InstancePlacementResult: {
             /** @description Typed per-instance failure inside a 200 (the part's failing feature error / no_body), never a transport 4xx (design §4) */
             error?: components["schemas"]["FeatureError"] | null;
+            /** @description Set when the part HAS a body but some of its features failed or wait for one that did (`part_incomplete`): the mesh, the properties and any file show the part without them. Omitted for a whole part. */
+            incomplete?: components["schemas"]["FeatureError"] | null;
             /**
              * Instance Id
              * Format: uuid
@@ -8177,6 +8285,12 @@ export interface components {
              * @description Ordered world-mm points to draw the edge as a polyline (>= 2 points, start..end inclusive). A straight edge is exactly [start, end]; a curved edge is sampled to the request tree's linear_deflection — the SAME tolerance policy as the mesh, no new epsilon.
              */
             polyline: components["schemas"]["Vec3"][];
+            /**
+             * Seam
+             * @description This is not an edge of the part but the seam where a closed face (a cylinder, a sphere, a closed sweep) meets itself. It holds its place in the list so indices do not shift, and it resolves if a saved feature names it, but a client must not draw it, count it or offer it.
+             * @default false
+             */
+            seam: boolean;
             /** @description Stage-1 edge signature (curve/endpoints/midpoint/length) — the SAME fingerprint the fillet/chamfer picked-edge resolver matches against (one enumeration: pick side == resolve side, an order-equality gate proves it). Echo it into an EdgeSubshapeRef to round THIS edge. Unlike the transient index, it survives rebuilds (best-effort, stage 1). */
             signature: components["schemas"]["EdgeSignature"];
             /** @description Edge start vertex, world mm (curve param 0) */
@@ -8248,7 +8362,7 @@ export interface components {
         OverlayResult: {
             /**
              * Edges
-             * @description Pickable edges in body.edges() order — the SAME enumeration measure resolves EdgeTarget.index against
+             * @description Edges in body.edges() order — the SAME enumeration measure resolves EdgeTarget.index against. Offer the ones that are not a `seam`
              */
             edges: components["schemas"]["OverlayEdge"][];
             /**
@@ -8286,6 +8400,21 @@ export interface components {
              * @enum {string}
              */
             kind: "parallel";
+        };
+        /**
+         * PartAppearances
+         * @description One part's colours in an assembly export, for every occurrence of it.
+         */
+        PartAppearances: {
+            /** Appearances */
+            appearances?: components["schemas"]["BodyAppearance"][];
+            /** Face Appearances */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
+            /**
+             * Part Key
+             * @description The ``part_key`` of the occurrences it colours
+             */
+            part_key: string;
         };
         /**
          * PathSketchCurve
@@ -9215,6 +9344,70 @@ export interface components {
              * @enum {string}
              */
             type: "reference";
+        };
+        /**
+         * ResolveAppearancesRequest
+         * @description A feature tree, and the appearances to place on the body it makes.
+         */
+        ResolveAppearancesRequest: {
+            /** Appearances */
+            appearances?: components["schemas"]["BodyAppearance"][];
+            /** Face Appearances */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
+            tree: components["schemas"]["EvaluateTreeRequest"];
+            /**
+             * With Faces
+             * @description Also return the reference to store for each face (the Appearance panel asks for it, to colour a picked face)
+             * @default false
+             */
+            with_faces: boolean;
+        };
+        /**
+         * ResolvedAppearances
+         * @description The colour of every face of a part, for one mesh of it.
+         */
+        ResolvedAppearances: {
+            /**
+             * Entries
+             * @description One per ``face_appearances`` entry sent, in order
+             */
+            entries: components["schemas"]["ResolvedFaceAppearance"][];
+            /**
+             * Face Colors
+             * @description Per face, its colour as an index into ``palette`` (null: the default grey). Empty when nothing is coloured
+             */
+            face_colors: (number | null)[];
+            /**
+             * Faces
+             * @description Per face, the reference to store for it, or null when nothing tells it apart from another face, so it cannot hold a colour of its own (only when ``with_faces`` was sent)
+             */
+            faces?: (components["schemas"]["AppearanceFace"] | null)[];
+            /**
+             * Mesh Glb Id
+             * @description The mesh these face ordinals belong to; draw them on no other
+             */
+            mesh_glb_id: string | null;
+            /**
+             * Palette
+             * @description The colours in use
+             */
+            palette: string[];
+        };
+        /**
+         * ResolvedFaceAppearance
+         * @description What one stored face appearance colours now.
+         */
+        ResolvedFaceAppearance: {
+            /**
+             * Faces
+             * @description The faces it stands for, by the mesh's face ordinal
+             */
+            faces?: number[];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "shown" | "gone" | "merged" | "ambiguous";
         };
         /**
          * Revision
@@ -12093,7 +12286,10 @@ export interface components {
          * @description B-rep entity counts — asserted exactly by the golden-model suite.
          */
         TopologyCounts: {
-            /** Edges */
+            /**
+             * Edges
+             * @description Edges a user can see: a cylinder's seam, where a closed face meets itself, is not one, as in SolidWorks and Fusion 360
+             */
             edges: number;
             /** Faces */
             faces: number;
@@ -12360,6 +12556,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    appearance_api_v1_appearance_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveAppearancesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolvedAppearances"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     evaluate_assembly_route_api_v1_assembly_evaluate_post: {
         parameters: {
             query?: never;
@@ -12411,6 +12640,8 @@ export interface operations {
                 headers: {
                     /** @description attachment; filename="<shape>.<format>" */
                     "Content-Disposition"?: string;
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     /** @description Present only when the file leaves occurrences out because their part produced no body: `OmittedOccurrences` as ASCII-only compact JSON (non-ASCII as \uXXXX escapes), at most 4096 bytes. */
                     "X-Loft-Omitted-Occurrences"?: string;
                     [name: string]: unknown;
@@ -12647,6 +12878,8 @@ export interface operations {
             /** @description The composed drawing artifact bytes (`image/svg+xml`, `application/pdf`, or `image/vnd.dxf` per `format`). `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes. `X-Loft-Artifact-Cache` reports `hit` (served from the content-addressed store) or `miss` (composed fresh). */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12781,6 +13014,8 @@ export interface operations {
             /** @description The profile-only flat pattern as DXF (`image/vnd.dxf`): the cut outline and fold lines at 1:1 in millimetres, on the `VISIBLE` and `BEND` layers, with no sheet border, title block, bend table or dimensions. `Content-Disposition` carries the suggested download filename. Byte-deterministic: identical requests produce identical bytes. */
             200: {
                 headers: {
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12918,6 +13153,8 @@ export interface operations {
                 headers: {
                     /** @description attachment; filename="<shape>.<format>" */
                     "Content-Disposition"?: string;
+                    /** @description Present only when the file shows a part without some of its features, because they failed or wait for one that did: `OmittedOccurrences` naming those parts, as ASCII-only compact JSON of at most 4096 bytes. */
+                    "X-Loft-Incomplete"?: string;
                     [name: string]: unknown;
                 };
                 content: {

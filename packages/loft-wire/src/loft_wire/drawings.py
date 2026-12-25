@@ -126,6 +126,7 @@ from loft_wire.features import (
     document_slug,
 )
 from loft_wire.folders import FOLDER_ID_DESCRIPTION
+from loft_wire.incomplete import DrawnAssemblyParts, DrawnPart
 from loft_wire.names import DRAWING_NAME_MAX_LENGTH as DRAWING_NAME_MAX_LENGTH
 from loft_wire.names import DrawingName as DrawingName
 from loft_wire.signatures import WritesReferences
@@ -1041,16 +1042,15 @@ class EvaluateDrawingViewsRequest(house.HouseEvaluateInput, PartMassInput):
     )
 
 
-class EvaluateDrawingViewsResult(PartMassResult):
+class EvaluateDrawingViewsResult(PartMassResult, DrawnPart):
     """Per-view projected geometry for a part, with an honest whole-part failure
     channel (design §1.5/§4).
 
     ``views`` carries one :class:`DrawingViewResult` per requested view, in request
     order — each either its canonically-ordered 2D edges or a typed per-view
     projection error. ``part_error`` is set ONLY when the part tree produced no
-    body (a strict-prefix feature failure or a body-less tree): there is nothing to
-    project, so ``views`` is empty and the failing feature's error rides here (the
-    single-part analogue of the assembly per-instance ``no_body``). A feature/HLR
+    body: nothing to project, so ``views`` is empty and the failing feature's error
+    rides here (the analogue of the assembly per-instance ``no_body``). A feature/HLR
     failure is a 200 with a typed error, never a 500 — the py-kit error envelope
     stays reserved for transport/validation failures of this call itself.
     """
@@ -1784,7 +1784,7 @@ class EvaluateAssemblyDrawingViewsRequest(BaseModel):
     view_scales: ViewScalesField = Field(default_factory=dict[int, ViewScale])
 
 
-class EvaluateAssemblyDrawingViewsResult(BaseModel):
+class EvaluateAssemblyDrawingViewsResult(DrawnAssemblyParts):
     """Per-view projected geometry for an assembly, plus the solve context (§7).
 
     ``views`` carries one :class:`DrawingViewResult` per requested view, in request

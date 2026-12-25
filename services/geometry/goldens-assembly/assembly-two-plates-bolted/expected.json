@@ -9,7 +9,8 @@
     "combined centroid = (20, 12.5, 10): equal-volume plates, A centroid (20, 12.5, 5), B centroid transformed by +10 z = (20, 12.5, 15); the volume-weighted mean of z is (5 + 15)/2 = 10, x/y unchanged.",
     "combined bounding_box = [0,0,0]..[40,25,20]: union of A's AABB [0,0,0]..[40,25,10] and B's translated AABB [0,0,10]..[40,25,20]; no rotation so the corner-transform union is exact.",
     "combined topology = 16 faces / 36 edges / 2 shells: the analytic roll-up SUMS per-instance counts (8/18/1 each) — it does not boolean-merge the bodies, so the two shells stay distinct (this is a render-time instanced assembly, not one fused solid).",
-    "distinct_mesh_count = 1: both instances share part_key 'part-plate-2holes@1', so the pipeline evaluates + tessellates the plate ONCE and both InstancePlacementResults carry the SAME content-addressed part_mesh_glb_id (the §6.4 shared-mesh dedup contract — the whole point of per-instance-transform-over-shared-mesh)."
+    "distinct_mesh_count = 1: both instances share part_key 'part-plate-2holes@1', so the pipeline evaluates + tessellates the plate ONCE and both InstancePlacementResults carry the SAME content-addressed part_mesh_glb_id (the §6.4 shared-mesh dedup contract — the whole point of per-instance-transform-over-shared-mesh).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 36 edges over every component, less 4 seams, the line where a closed face meets itself = 32. The model and its faces are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "SOLVER tolerance (a numeric mate solve), measured first then set (geometry-gates skill: never copy a bound blindly). All axis/normal correspondences of this joint are vertical (parallel), so the closed-form fast path cannot pin the spin-about-z from directions and correctly defers to the deterministic Levenberg-Marquardt, which converges to a small residual rather than exact zero. Measured deviations vs the analytic values (2026-07-15, build123d 0.11.1 / OCCT 7.9, planegcs 0.8.0, numpy BLAS pinned to 1 thread): B solved position within 1.2e-8 mm of (0,0,10) and orientation within 1e-8 of identity; combined centroid within 1.1e-9 mm, combined AABB within 1.2e-8 mm, combined volume/surface_area exactly 0.0 (pure sums of the exact part values). Documented ceiling 1e-6 = ~85x the observed worst case (1.2e-8), headroom for libm/BLAS/platform variation across CI hosts while staying an order of magnitude TIGHTER than the standing planar 1e-7 kernel bound is NOT the target here — this is the SOLVER's convergence bound, matching the test_assembly_resolve RESOLVE_TOL posture (1e-6). Loosening this bound requires a reviewed justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -40,5 +41,5 @@
       "max": { "x": 40.0, "y": 25.0, "z": 20.0 }
     }
   },
-  "topology": { "faces": 16, "edges": 36, "shells": 2 }
+  "topology": { "faces": 16, "edges": 32, "shells": 2 }
 }

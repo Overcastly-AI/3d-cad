@@ -252,7 +252,11 @@ def test_roundtrip_overrides_are_the_reviewed_ones() -> None:
 #: The refusal goldens, listed so one cannot appear (or vanish) unreviewed: a
 #: golden that EXPECTS a feature error must be one somebody meant.
 REFUSAL_GOLDENS: frozenset[str] = frozenset(
-    {"sweep-twist-arc-path-refused-square10-r40-90deg"}
+    {
+        # An open boss fails and a rule fillet waits for it; the slot is cut.
+        "failed-boss-slot-builds-rounds-wait-80x60x10",
+        "sweep-twist-arc-path-refused-square10-r40-90deg",
+    }
 )
 
 

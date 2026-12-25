@@ -26,6 +26,7 @@ import { SheetCellSelect } from "../components/SheetCellSelect";
 import { SheetIssueStrip } from "../components/SheetIssueStrip";
 import { TopBar } from "../components/TopBar";
 import { TopToolbar } from "../components/TopToolbar";
+import { UnsavedTextAlert } from "../components/UnsavedText";
 import {
   IDLE,
   PLACE_NUDGE_MM,
@@ -36,7 +37,7 @@ import {
 } from "../drawing/authoring";
 import { AUTO_SCALE, sheetSizeOptions } from "../drawing/layout";
 import { parseScale, scaleChoices, sheetScale } from "../drawing/setup";
-import { viewRowsByKey } from "../drawing/views";
+import { viewRowsByKey, withoutDimensions } from "../drawing/views";
 import { drawingSourceName } from "../drawing/source";
 import { capitalise, PARTIAL_POSE_CLAUSE } from "../features/assemblyExport";
 import { isTypingTarget } from "../lib/isTypingTarget";
@@ -56,6 +57,7 @@ import { useDrawingData } from "./drawing/useDrawingData";
 import { useDrawingExport } from "./drawing/useDrawingExport";
 import { useDrawingHistory } from "./drawing/useDrawingHistory";
 import { useDrawingNotes } from "./drawing/useDrawingNotes";
+import { useDrawingWrites } from "./drawing/useDrawingWrites";
 import { useLayoutActions } from "./drawing/useLayoutActions";
 import { usePartsListStructure } from "./drawing/usePartsListStructure";
 import { useSectionLine } from "./drawing/useSectionLine";
@@ -80,8 +82,21 @@ export function DrawingPage() {
   // the reads, then each family of writes, in the order they were declared
   // when this was one function, so every effect still runs in that order.
   // The single error banner every write reports into stays here.
-  const [actionError, setActionError] = useState<string | null>(null);
-  const ctx = { drawingId, queryClient, setActionError };
+  // More than one while an export and a refused edit both have something to say.
+  const [actionErrors, setActionErrors] = useState<readonly string[]>([]);
+  const setActionError = useCallback(
+    (message: string | null) =>
+      setActionErrors((all) =>
+        message === null ? [] : all.includes(message) ? all : [...all, message],
+      ),
+    [],
+  );
+  const { write, inTurn } = useDrawingWrites(
+    drawingId,
+    queryClient,
+    setActionError,
+  );
+  const ctx = { drawingId, queryClient, setActionError, write, inTurn };
   const data = useDrawingData(drawingId);
   const {
     drawingQuery,
@@ -100,6 +115,7 @@ export function DrawingPage() {
     draftedSourceId,
     assemblyPartial,
     assemblyFailedParts,
+    incompleteParts,
     parts,
     sources,
     selectedSourceId,
@@ -119,6 +135,8 @@ export function DrawingPage() {
     measuredById,
     sheetQuery,
     composed,
+    shownViews,
+    sheetRearranged,
     composedByProjection,
     printedById,
     bomQuery,
@@ -180,7 +198,12 @@ export function DrawingPage() {
     releaseBusy,
     handleSheetEdit,
     editingCell,
+    editingId,
+    editingGone,
     setEditingCell,
+    keptText,
+    unsaved,
+    dismissUnsaved,
     handleEditCell,
     handleCommitCell,
     editingDimension,
@@ -214,6 +237,8 @@ export function DrawingPage() {
     anchor,
     hint,
     placingGhost,
+    placedGhosts,
+    movedIds,
     placingOffsetMm,
     handlePickEdge,
     handlePickEndpoint,
@@ -411,6 +436,12 @@ export function DrawingPage() {
   // words. The strip below is the only place they show: nothing is printed on
   // the drawing or its exports (BIKE2-DRAWING-SCALE).
   const layoutIssues = composed?.layout_issues ?? [];
+  const moved = movedIds.join();
+  const paper = useMemo(
+    () =>
+      composed && withoutDimensions(composed, moved ? moved.split(",") : []),
+    [composed, moved],
+  );
   // Which views carry a hand-dragged placement: those are the only ones a
   // "return to auto-layout" fix can act on (the composer honours an
   // `auto_place: false` position verbatim, which is how a collision gets made).
@@ -591,7 +622,7 @@ export function DrawingPage() {
               // narrow widths. Only paid for when the strip is there.
               layoutIssues.length > 0 ||
               assemblyPartial !== null ||
-              assemblyFailedParts.length > 0
+              assemblyFailedParts.length + incompleteParts.length > 0
                 ? "pt-12 sm:pt-12"
                 : ""
             }`}
@@ -628,20 +659,22 @@ export function DrawingPage() {
               busy={releaseBusy}
               fit={fitOffers}
               failedParts={assemblyFailedParts}
+              incompleteParts={incompleteParts}
               onOpenPart={handleOpenPart}
             />
             <div className="relative min-h-0 w-full grow">
               <DrawingSheet
                 svgRef={sheetSvgRef}
-                composed={composed}
-                views={views}
+                composed={paper ?? composed}
+                views={shownViews}
                 resultByProjection={resultByProjection}
                 selectedEdgeKey={selectedEdgeKey}
                 armedEdgeKeys={armedEdgeKeys}
                 selectedVertexKeys={selectedVertexKeys}
                 endpointPickActive={endpointPickActive}
-                placementBusy={releaseBusy}
+                placementBusy={releaseBusy || sheetRearranged}
                 dimensionGhost={placingGhost}
+                placedGhosts={placedGhosts}
                 movingDimensionId={placementReplaces(authoring)}
                 onPickEdge={handlePickEdge}
                 onPickEndpoint={handlePickEndpoint}
@@ -685,10 +718,12 @@ export function DrawingPage() {
                 </SheetCellSelect>
               ) : editingCell !== null ? (
                 <SheetCellEditor
-                  key={editingCell}
+                  key={editingId}
+                  gone={editingGone}
                   svgRef={sheetSvgRef}
                   composed={composed}
                   cellKey={editingCell}
+                  kept={keptText(editingCell)}
                   onCommit={handleCommitCell}
                   onMove={setEditingCell}
                   onClose={() => setEditingCell(null)}
@@ -749,21 +784,22 @@ export function DrawingPage() {
           </div>
         ) : null}
 
+        <UnsavedTextAlert items={unsaved} onDismiss={dismissUnsaved} />
         <HistoryErrorAlert
           error={historyError}
           onDismiss={dismissHistoryError}
         />
-        {actionError ? (
+        {actionErrors.length > 0 ? (
           <div
             role="alert"
             data-testid="drawing-action-error"
             className="absolute bottom-3 left-3 max-w-sm border border-flag bg-anvil px-3 py-2"
           >
             <span className="block font-display text-2xs uppercase tracking-[0.18em] text-flag">
-              Layout failed
+              Not done
             </span>
-            <span className="mt-1 block font-body text-xs text-mist">
-              {actionError}
+            <span className="mt-1 block whitespace-pre-line font-body text-xs text-mist">
+              {actionErrors.join("\n")}
             </span>
             <button
               type="button"

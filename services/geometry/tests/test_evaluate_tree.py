@@ -212,12 +212,12 @@ def test_underconstrained_sketch_is_ok_with_diagnosis() -> None:
     assert solved.dof == 4
 
 
-# --- Strict-prefix partial results (§4.3) -------------------------------------------
+# --- Partial results: a failure stops only what needs it (RESEARCH §39) -------------
 
 
-def test_mid_tree_failure_marks_error_then_skips_downstream() -> None:
-    """First failure → error with upstream_feature_id; everything after →
-    skipped; last_good_feature_id stays at the last ok feature."""
+def test_mid_tree_failure_leaves_an_independent_feature_built() -> None:
+    """The failure → error with upstream_feature_id; a sketch after it that does
+    not use it → ok, and last_good_feature_id is that last built feature."""
     bad = rectangle_params()
     # A sketch-plane FeatureRef that resolves to a NON-datum feature (here an
     # earlier sketch) is unresolvable (datum-planes §6): the plane slot accepts
@@ -236,7 +236,7 @@ def test_mid_tree_failure_marks_error_then_skips_downstream() -> None:
     assert [(r.feature_id, r.status) for r in result.features] == [
         (SKETCH_ID, "ok"),
         (MID_ID, "error"),
-        (TAIL_ID, "skipped"),
+        (TAIL_ID, "ok"),
     ]
     error = result.features[1].error
     assert error is not None
@@ -245,15 +245,15 @@ def test_mid_tree_failure_marks_error_then_skips_downstream() -> None:
     assert result.features[0].error is None
     assert result.features[0].data is not None  # ok sketch keeps its payload
     assert result.features[1].data is None
-    assert result.features[2].error is None  # skipped carries no error of its own
-    assert result.features[2].data is None
-    assert result.last_good_feature_id == SKETCH_ID
+    assert result.features[2].error is None
+    assert result.features[2].data is not None
+    assert result.last_good_feature_id == TAIL_ID
     assert result.mesh_glb_id is None
 
 
 def test_conflicting_sketch_is_feature_error_not_exception() -> None:
     """Solver non-convergence is a diagnosed outcome (§4.3): per-feature
-    error code, downstream skipped, HTTP 200."""
+    error code, an unrelated sketch after it still solved, HTTP 200."""
     result = _post(
         _request(
             [
@@ -263,7 +263,7 @@ def test_conflicting_sketch_is_feature_error_not_exception() -> None:
         )
     )
 
-    assert [r.status for r in result.features] == ["error", "skipped"]
+    assert [r.status for r in result.features] == ["error", "ok"]
     error = result.features[0].error
     assert error is not None
     assert error.code == "sketch_conflicting"
@@ -276,7 +276,7 @@ def test_conflicting_sketch_is_feature_error_not_exception() -> None:
     assert diag.classification == "conflicting"
     assert diag.removable is False
     assert diag.conflicting_constraints  # the offending ids, named typed
-    assert result.last_good_feature_id is None
+    assert result.last_good_feature_id == TAIL_ID  # it needs nothing that failed
 
 
 def test_overconstrained_sketch_is_ok_with_redundant_diagnosis() -> None:
@@ -339,7 +339,7 @@ def test_unregistered_feature_type_is_per_feature_error(
     """A feature that validates against the shared Feature union but has no
     registered handler (a registry gap — every union member is registered in
     this build, so the gap is simulated by unregistering extrude) is a
-    per-feature error under the strict-prefix rule, never a crash."""
+    per-feature error that stops only what needs it, never a crash."""
     monkeypatch.delitem(FEATURE_HANDLERS, "extrude")
     extrude = {
         "id": str(MID_ID),
@@ -365,11 +365,11 @@ def test_unregistered_feature_type_is_per_feature_error(
         )
     ).result
 
-    assert [r.status for r in result.features] == ["ok", "error", "skipped"]
+    assert [r.status for r in result.features] == ["ok", "error", "ok"]
     error = result.features[1].error
     assert error is not None
     assert error.code == "feature_type_unsupported"
-    assert result.last_good_feature_id == SKETCH_ID
+    assert result.last_good_feature_id == TAIL_ID
 
 
 def test_unknown_feature_type_rejected_at_validation(
@@ -499,7 +499,7 @@ def test_sketch_referencing_later_datum_is_reference_unresolved() -> None:
     """Eval-time backstop for the strict-backward rule (datum-planes §6): a
     sketch that references a datum defined AFTER it (documents forbids this at
     write time) fails to resolve its plane — reference_unresolved pinned to the
-    datum id — and everything after is skipped."""
+    datum id — and the datum itself is still resolved."""
     result = _post(
         _request(
             [
@@ -509,7 +509,7 @@ def test_sketch_referencing_later_datum_is_reference_unresolved() -> None:
         )
     )
 
-    assert [r.status for r in result.features] == ["error", "skipped"]
+    assert [r.status for r in result.features] == ["error", "ok"]
     error = result.features[0].error
     assert error is not None
     assert error.code == "reference_unresolved"
@@ -824,7 +824,7 @@ def test_datum_forward_reference_is_reference_unresolved() -> None:
         )
     )
 
-    assert [r.status for r in result.features] == ["error", "skipped"]
+    assert [r.status for r in result.features] == ["error", "ok"]
     error = result.features[0].error
     assert error is not None
     assert error.code == "reference_unresolved"

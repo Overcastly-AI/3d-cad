@@ -1,0 +1,37 @@
+
+E1 on a .loft copy: wall 2 to 3 (root rounds lost)
+   what loft-script says by itself: 9 of 9 features ok, no exception from evaluate(strict=True): true
+   volume 54254.3 -> 74573.3 (+37.5%)
+   gone: 8 x bore dia 1
+   SAYS ok: rule_no_edges
+
+E1 on the original: wall 2 to 3 (rounds kept)
+   what loft-script says by itself: 9 of 9 features ok, no exception from evaluate(strict=True): true
+   volume 54254.3 -> 74605.1 (+37.5%)
+   THIN: -1.00 mm, bore cuts through a face
+
+E2 as asked: hole to x=13 (fine)
+   what loft-script says by itself: 5 of 5 features ok, no exception from evaluate(strict=True): true
+   volume 45086.2 -> 45086.2 (+0.0%)
+
+E2 too far: hole to x=3 (breaks out of the end)
+   what loft-script says by itself: 5 of 5 features ok, no exception from evaluate(strict=True): true
+   volume 45086.2 -> 45103.3 (+0.0%)
+   new: 1 x flat
+   THIN: -0.50 mm, bore to face
+
+E3 by bigger holes (0.12 mm web)
+   what loft-script says by itself: 5 of 5 features ok, no exception from evaluate(strict=True): true
+   volume 55386.0 -> 55386.0 (+0.0%)
+   gone: 4 x bore dia 40
+   new: 4 x bore dia 43.76
+   THIN: 0.12 mm, bore to bore
+
+E3 by thickness 11.2 to 10 (fine)
+   what loft-script says by itself: 5 of 5 features ok, no exception from evaluate(strict=True): true
+   volume 55386.0 -> 49451.8 (-10.7%)
+
+cut depth forgotten: E3 14 thick, pockets still 11.2 deep
+   what loft-script says by itself: 5 of 5 features ok, no exception from evaluate(strict=True): true
+   volume 55386.0 -> 83306.8 (+50.4%)
+   new: 4 x flat

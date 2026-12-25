@@ -288,14 +288,11 @@ class Part(Base):
     body_names: Mapped[list[dict[str, Any]] | None] = mapped_column(
         _JSON_VARIANT, nullable=True
     )
-    #: The bodies' appearances (APPEARANCE): a serialized
-    #: :class:`~loft_wire.appearances.BodyAppearanceList`, one finish and colour
-    #: per body keyed like ``body_names``. NULL is "every body in the default
-    #: grey", which every part older than migration 0033 reads as. Display
-    #: metadata: never sent to geometry's evaluate, only to its STEP export.
-    appearances: Mapped[list[dict[str, Any]] | None] = mapped_column(
-        _JSON_VARIANT, nullable=True
-    )
+    #: The colours of the bodies (:class:`~loft_wire.appearances.BodyAppearance`,
+    #: 0033) and of single faces (:mod:`loft_wire.face_appearances`, 0037). NULL
+    #: is none. Display metadata: never sent to geometry's evaluate.
+    appearances: Mapped[list[dict[str, Any]] | None] = mapped_column(_JSON_VARIANT)
+    face_appearances: Mapped[list[dict[str, Any]] | None] = mapped_column(_JSON_VARIANT)
     #: The parameter table (PART-PARAMETERS, RESEARCH §20): ordered
     #: :class:`~loft_wire.parameters.PartParameter` rows, each with its resolved
     #: ``value``. Always the output of ``resolve_parameters``; '[]' for every

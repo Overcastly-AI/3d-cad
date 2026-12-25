@@ -1,0 +1,30 @@
+- fillet radius too large (12.5 is the limit on the 25 mm side) 
+    [('error', 'fillet_failed', 'The 14 mm radius may not fit next to a picked edge. Try a smaller radius or other edges.')]
+- chamfer too large 
+    [('error', 'chamfer_failed', 'The 30 mm distance may not fit next to a picked edge. Try a smaller distance or other edges.')]
+- shell too thick (max just under 12.5 with the top open) 
+    [('error', 'shell_thickness_too_large', 'A 13 mm wall is too thick for this body: the walls meet, and no cavity is left. The deepest point found is 10 mm from the walls, at (x 12.06, y 13.3, z 10): use a wall under 10 mm.')]
+- blind hole deeper than the part (10) 
+    [('error', 'hole_too_deep', 'The hole does not fit: a 5 mm hole 12 mm deep would break through, or run past the edge of the face. Reduce the depth, move the hole inward, or make it Through All.')]
+- hole point off the face 
+    [('error', 'hole_off_body', 'The hole misses the body, so it removes no material: its point may be off the face, or it may drill into empty space. Move the point onto solid material.')]
+- hole half over the edge 
+    NOTHING SAID, volume 9853.2
+- cut aimed away from the body 
+    [('error', 'cut_removed_nothing', 'This cut misses every body, so it removes no material: the profile may lie beside the part, the cut may point away from it, or the same cut may already be there. Move the profile over the body or flip the direction.')]
+- boss that floats off the body 
+    [('error', 'join_off_body', 'This feature does not touch the body, so Join would leave it floating as a separate piece. Move it onto the body, or make it a New Body.')]
+- open profile (gap 0.5) 
+    [('error', 'profile_not_closed', 'This profile is not closed. Join the ends of its lines so that they form one unbroken loop.')]
+- over-constrained sketch: two lengths on one line 
+    SketchNotSolved sketch_conflicting | The sketch is over-defined: the dimensions 40 mm, 50 mm cannot all hold. Delete one of them, or make a dimension driven. | {'feature_id': 'e5219a16-3fec-45f2-a219-79a7ee61634b', 'removable': False}
+- tap M6 on a 6.6 bore 
+    [('error', 'hole_thread_mismatch', 'A M6x1 thread cannot be tapped in a 6.6 mm hole. Use the 5 mm tap drill, or change the thread.')]
+- revolve axis crosses the profile 
+    [('error', 'axis_intersects_profile', 'The axis passes through the profile, so the revolve would run through itself. Move the axis so that the whole profile is on one side of it; touching is fine.')]
+- revolve axis out of the sketch plane 
+    [('error', 'axis_not_in_sketch_plane', "The Z origin axis points out of the profile's sketch plane. Pick an axis that lies in that plane, or draw a construction line in the sketch.")]
+- unknown name in a formula 
+    InvalidExpression expression_unknown_name | Parameter 'H': unknown name 'width' in expression | {'parameter': 'H'}
+- delete a feature others use 
+    Conflict feature_has_dependents | Feature 'Box' is referenced by 1 other document(s) (features and/or drawing views); delete or re-point them first. | {'dependents': [{'id': '9d2b445b-9bc2-4f09-9efb-751996b4bbcb', 'name': 'Hole', 'kind': 'feature'}]}

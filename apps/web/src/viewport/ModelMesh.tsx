@@ -9,12 +9,12 @@ import {
 import {
   Box3,
   BufferGeometry,
-  Color,
-  Float32BufferAttribute,
   LineBasicMaterial,
   MeshMatcapMaterial,
   Vector3,
 } from "three";
+
+import { meshIdOf } from "../api/mesh";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 
 import { bodyFaceSets, faceLumps } from "./bodyPartition";
@@ -29,10 +29,16 @@ import {
 import { EDGE_CLEARANCE } from "./edgeClearance";
 import { EdgeInk } from "./EdgeInk";
 import { FaceTrace } from "./faceTrace";
-import { bodyView, litFeatureFaces, usePartViewStore } from "./partView";
+import {
+  bodiesOfMesh,
+  bodyView,
+  litFeatureFaces,
+  usePartViewStore,
+} from "./partView";
 import { drawnSurfaceRaycast, hiddenTriangleTest } from "./pickRaycast";
 import { studioMatcap } from "./studioMatcap";
 import { useBodyTintStore } from "./bodyTints";
+import { faceColourAttribute } from "./faceColours";
 import { SectionCap } from "./SectionCap";
 import { useSectionClip, useSectionStore } from "./sectionView";
 
@@ -41,6 +47,8 @@ import { useSectionClip, useSectionStore } from "./sectionView";
 const TINTED = "loftAppearanceTints";
 /** Where a parsed mesh keeps the `faceTints` that came with it. */
 const OWN_TINTS = "loftFaceTints";
+/** Where a parsed mesh keeps the bytes it was parsed from. */
+const SOURCE = "loftSourceGlb";
 
 /**
  * How the body reads: neutral, pointer-hovered, whole-body selected, or
@@ -149,7 +157,13 @@ export function ModelMesh({
   const [hovered, setHovered] = useState(false);
   /** The B-rep face ordinal under the cursor, or null when none is addressed. */
   const [hoveredFace, setHoveredFace] = useState<number | null>(null);
-  const partBodies = usePartViewStore((state) => state.bodies);
+  // The bodies of the mesh ON SCREEN, which while a feature is edited, or until
+  // a new mesh has parsed, need not be the browser's list.
+  const meshId = useMemo(() => {
+    const source = geometry?.userData[SOURCE] as ArrayBuffer | undefined;
+    return source === undefined ? null : meshIdOf(source);
+  }, [geometry]);
+  const partBodies = usePartViewStore((state) => bodiesOfMesh(state, meshId));
   const partView = usePartViewStore((state) => state.view);
   // GHOST-1: a body with no stop of its own ghosts while a sketch is open, so
   // the solid stops standing in front of the work. Read through `bodyView`, the
@@ -163,6 +177,7 @@ export function ModelMesh({
   const clip = useSectionClip();
   // APPEARANCE: each coloured body's matcap multiply, by body key.
   const tints = useBodyTintStore((state) => state.tints);
+  const placedTints = useBodyTintStore((state) => state.faces);
   const gl = useThree((state) => state.gl);
 
   // The selected feature's face set — null unless a non-empty ordinal list
@@ -277,9 +292,16 @@ export function ModelMesh({
   // own colours.
   const faceTints = useMemo<ReadonlyMap<number, string> | null>(() => {
     const own = geometry?.userData[OWN_TINTS] as typeof ownTints | undefined;
-    if (own == null || own.size === 0) return bodyTints;
-    return new Map([...(bodyTints ?? []), ...own]);
-  }, [geometry, bodyTints]);
+    // Colours geometry placed on THIS mesh's faces say the bodies' too.
+    const placed =
+      placedTints !== null && geometry?.userData[SOURCE] === placedTints.glb
+        ? placedTints.tints
+        : bodyTints;
+    if (own == null || own.size === 0) {
+      return placed === null || placed.size === 0 ? null : placed;
+    }
+    return new Map([...(placed ?? []), ...own]);
+  }, [geometry, bodyTints, placedTints]);
 
   /**
    * WHERE THE FEATURE EMPHASIS ACTUALLY LANDS — the selected feature's faces
@@ -510,24 +532,7 @@ export function ModelMesh({
     if (geometry === null) return;
     const colored = faceTints !== null;
     if (faceTints !== null) {
-      const position = geometry.getAttribute("position");
-      const colors = new Float32Array(position.count * 3).fill(1);
-      const starts = faceStarts(geometry);
-      const index = geometry.index;
-      const color = new Color();
-      for (const [face, tint] of faceTints) {
-        const from = starts[face];
-        const to = starts[face + 1];
-        if (from === undefined || to === undefined) continue;
-        color.set(tint);
-        for (let k = from; k < to; k += 1) {
-          const vertex = index === null ? k : index.getX(k);
-          colors[vertex * 3] = color.r;
-          colors[vertex * 3 + 1] = color.g;
-          colors[vertex * 3 + 2] = color.b;
-        }
-      }
-      geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+      geometry.setAttribute("color", faceColourAttribute(geometry, faceTints));
       geometry.userData[TINTED] = true;
     } else if (geometry.userData[TINTED] === true) {
       geometry.deleteAttribute("color");
@@ -695,6 +700,7 @@ export function ModelMesh({
       isCancelled: () => cancelled,
       onGeometry: (next) => {
         next.userData[OWN_TINTS] = ownTints;
+        next.userData[SOURCE] = glb;
         setGeometry(next);
         onGeometry?.(next);
       },
@@ -822,9 +828,9 @@ export function ModelMesh({
    */
   useEffect(() => {
     if (preview) return;
-    setPickGeometry(geometry);
+    setPickGeometry(geometry, meshId);
     return () => setPickGeometry(null);
-  }, [geometry, preview, setPickGeometry]);
+  }, [geometry, meshId, preview, setPickGeometry]);
   /**
    * …and, with it, which of that mesh's face ordinals are switched off — the
    * FOURTH copy of the reason SEL-6 corrected, missed when the other three were

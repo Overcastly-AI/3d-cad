@@ -322,7 +322,11 @@ def test_tubes_ending_past_the_centreline_are_refused_not_shipped_wrong() -> Non
     evaluation = evaluate_tree(_frame_with_tubes_ending_at(110.5))
     errors = [r for r in evaluation.result.features if r.error is not None]
     assert errors, "a body the kernel rejects must not build clean"
-    assert {r.error.code for r in errors if r.error} == {"invalid_body"}
+    first, *later = [r.error for r in errors if r.error]
+    assert first.code == "invalid_body"
+    # The head no longer meets the frame the refused union left behind, and says
+    # which feature to fix (RESEARCH §39).
+    assert [e.upstream_feature_id for e in later] == [errors[0].feature_id]
 
 
 @pytest.fixture(scope="module")

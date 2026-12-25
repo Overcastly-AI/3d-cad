@@ -179,6 +179,25 @@ In flight, specified in the tenth pass:
 
 ## Next
 
+Founder's top three, 2026-12-25 ("Add recommendation to the backlog"), ahead
+of the rest of this section. They answer "how far are we from Fusion?":
+
+1. [ ] **BENCH-3** (qa-tester): rerun the mechanical benchmark from scratch
+       on the bracket, shaft and enclosure, plus two harder parts and an
+       assembly of 50 or more parts. _Accept:_ gestures, time and gaps beside
+       `benchmark-2026-12b.md` (~380 gestures, ~28 min; Fusion estimated at
+       ~240 and ~22), and the scorecard in `docs/VISION.md` re-graded.
+2. [ ] **PERF-BIG-PARTS** (kernel-architect): the next big project, taking in
+       PERF-REBUILD-LOCAL below: first re-measure cold rebuild, single edit
+       and orbit at 100, 200 and 500 features and on a 120-part assembly,
+       then fix the largest cost. _Accept:_ PERF-REBUILD-LOCAL's bounds (200
+       features cold in under 10 s, 100 in under 3 s) and growth close to
+       linear up to 500, goldens unchanged.
+3. [ ] **REAL-USERS** (founder finds the people; product-manager runs it):
+       two or three working engineers each model a real part of their own.
+       _Accept:_ what stopped or slowed each one is written down, with their
+       consent, and ranked here above guesses.
+
 Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 
 - [ ] **FILLET-PARTIAL-RESOLVE**: when some of a fillet's picked edges no
@@ -230,8 +249,81 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       left is the per-feature whole-body passes (merge, face resolve,
       admission, fillet, publish). _Accept:_ 200 features rebuild cold in
       under 10 s and 100 in under 3 s (measured: see §15b).
-- [ ] **MCP-SERVER**: an MCP server over `loft-script`. _Accept:_ an agent
-      creates a sketch, extrudes it, reads mass properties and exports STEP.
+
+### Workspace redesign (founder approved the mock-ups 2026-12-25)
+
+Plan, pictures and the ten slices: `docs/design/workspace-redesign/README.md`.
+The timeline stays (with a switch to hide it), identical components group, and
+Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
+
+- [ ] **UI-PART-BROWSER** (frontend-builder; slice 4, first): one browser with
+      sketches under their features, icons, status only when wrong, the failure
+      pinned, search. _Accept:_ matches `shots/1` and `shots/3`; every action
+      now on a row is in its right-click menu and on the keyboard.
+- [ ] **RIGHT-CLICK** (frontend-builder; founder, 2026-12-25: "embrace the right
+      click more"): a right-click menu on everything that can be selected, in
+      parts, sketches, assemblies and drawings, with the likeliest commands
+      first and Repeat last command. Fixes CTXMENU-SELECT-STICKS. _Accept:_ the
+      map in `docs/design/workspace-redesign/right-click.md` is live, right-drag
+      still pans, and each menu also opens by keyboard and long press.
+- [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
+
+### Agents (founder, 2026-12-25; ranked by measured trials, `docs/design/agents/`)
+
+An agent built and changed real parts in Loft: one model family, six briefs.
+
+- [ ] **DUPLICATE-NESTED-UUIDS** (backend-builder; blocking, now a note):
+      Duplicate leaves the source part's ids inside nested face names. A
+      shelled box with a hole in its inside floor goes from 15,526.867 to
+      15,552.000 mm³ with `subshape_unresolved` before any edit; a `.loft` copy
+      loses picked edges at its next edit. _Accept:_
+      `docs/design/agents/probes/duplicate_repro.py` prints the same volume and
+      no errors three times, and a rib-root fillet on a duplicate and on a
+      `.loft` copy keeps its 8 rounds when the wall goes from 2 to 3 mm.
+- [ ] **AGENT-CHECK** (kernel-architect, backend-builder): after a change,
+      report what changed and what looks wrong. Loft said "ok" to 8 lost
+      rounds, a hole broken out of an end face and a 0.12 mm web; a prototype
+      caught all three, with 1 false alarm in 3 good edits. _Accept:_ those
+      three edits each return a named warning through loft-script with the
+      feature and the size in mm, and the three good edits return none.
+- [ ] **SCRIPT-ASSEMBLY-CALLS** (backend-builder): loft-script refuses assembly
+      evaluate and interference with `ContractMismatch`, because the contract
+      says `EvaluateAssemblyRequest-Input`. _Accept:_ a loft-script test
+      evaluates a bolted plate and block and gets 0 clashes with M6x25 and 2
+      with M6x30.
+- [ ] **AGENT-DESCRIBE** (backend-builder): one short text for a part: size,
+      parameters, features, named faces, plane directions, warnings. The
+      bracket's tree and overlay are 101,856 characters; a prototype needed
+      1,865. An unstated XZ normal (-Y) put a plate on the wrong side.
+      _Accept:_ the bracket describes in under 3,000 characters, with every
+      feature value, every face name and each sketch plane's normal.
+- [ ] **SCRIPT-VERBS** (backend-builder; after AGENT-DESCRIBE): typed
+      loft-script verbs for hole, fillet, chamfer, shell, pattern, mirror,
+      revolve, undo and mates, picking faces and edges by exact name or rule.
+      All three builds needed hand-built wire types. Over five edits 124 of 129
+      faces were found again by name, 59 by coordinates. _Accept:_ briefs A, C
+      and D are scripted without importing `loft_wire` or typing a face
+      coordinate; an ambiguous name is refused with the candidates listed.
+- [ ] **ERRORS-WITH-A-WAY-OUT** (kernel-architect): 2 of 6 numeric-limit errors
+      gave a working value; finding a fillet's limit took 7 calls. _Accept:_
+      too-large fillet, chamfer and shell and a too-deep hole return a value
+      that works when used, and `join_off_body` gives the gap and its direction.
+- [ ] **AGENT-DRAFTS** (backend-builder, frontend-builder; after
+      DUPLICATE-NESTED-UUIDS and AGENT-CHECK): several changes apply to a draft
+      as one step, all or nothing; a person sees the difference and accepts or
+      discards. Two of three builds left debris after a failed step. _Accept:_
+      a failed batch leaves the tree version unchanged; accept makes one
+      restorable version; discard leaves nothing.
+- [ ] **MCP-SERVER** (backend-builder; after the first five): the ten tools in `docs/design/agents/README.md`, with revocable, expiring keys scoped
+      to read, draft, accept or export, and names returned as data. Fusion and
+      Onshape already offer servers. _Accept:_ 15 scored tasks run from one
+      command with no silent failure in three runs; a revoked key fails on its
+      next call; a read key cannot write; a part named with an instruction to
+      delete others cannot cause a delete under the default key.
+- [ ] **DESIGN-RULES** (idea, after AGENT-CHECK): rules stored on a part (mass,
+      clearance, minimum wall, fits), checked after every change by anyone.
+- [ ] **AGENT-POINTING** (idea, not tested): the user's selection reaches the
+      agent, and the agent can highlight what it means.
 
 ### Assemblies (ranked by what stops A1, then A2, then A3 in `docs/reference-parts/assemblies.md`)
 
@@ -373,14 +465,13 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- ADMISSION-ONE-AVERAGE: the geometry server predicts waits from one average over all jobs, so after heavy parts a tiny sketch solve is refused as "25 s of work ahead" and shows Solving for 25 s; average per kind of job, or give sketch solves their own lane (CI, 2026-12-25; part of PERF-BIG-PARTS).
 - ASM-CONE-FACE-ORIGIN: a conical face (countersink, taper) offers no axis yet; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's direction and axis still need an edge, not a cylindrical face.
 - ASM-PATTERN-COPY-PICK: a joint picked on a feature pattern's copy has no history name, so a spacing change breaks it (clearly) instead of following the copy.
 - JOINT-ROW-STALE-ORIGIN: a joint row's origin readout (`useJointDrive`) comes from the stored pick, so an edit that moves the origin leaves it behind; the solve is right.
 - JOINT-THREAD-FLIP-HINT: the joint preview says "B passes through A" for a thread in its tap drill (see ASM-FASTENER-CLASH).
 - UNDO-REDO-E2E-60S: `assembly-undo-redo.spec.ts` runs out its default 60 s on a loaded box (load 11), with or without this change.
-- APPEARANCE-RESTORE-UNDO: undoing a version restore brings back the old tree but keeps the restored colours (appearances are outside the history ring), and entries for bodies the old tree lacks stay listed (`versions.py:330`).
-- APPEARANCE-PRE-COLOUR-VERSION: restoring a version saved before appearances existed resets every body to grey; say so in the restore confirm.
 - FLAT-DXF-E2E: no e2e spec clicks Flat DXF (`export-flat-dxf`, now in Sheet metal ▾).
 - FILLET-LOOP-RULE: a double-clicked loop is stored as its picked edges; it should be stored as a loop rule, as Fusion does, so a loop that gains an edge upstream is re-taken (next wave).
 - FILLET-RULE-PLANE-GAP: a picked face stands for every coplanar face on the body, even across a gap, which is more than Fusion takes.
@@ -642,7 +733,6 @@ One line each. The founder triages weekly; most are closed without work.
 - CARRY-REF-NO-EXPIRY: the carry never expires; a backfill-named pick a user strips by hand (same signature) gets its name back on every save.
 - FEATURES-IMPORTS-BACKFILL: `features.py` now imports `documents.ref_backfill`; new coupling, no cycle today.
 - DUPLICATE-NAMES-NULLED: `duplicate.py:98` nulls hashed topo names in assembly and drawing duplicates, where part ids don't change, so those copies lose the named tier needlessly.
-- DUPLICATE-NESTED-UUIDS: duplicate remaps only the leading uuid of a topo name; nested uuids and `adjacent_topo_names` keep source ids (unlike `loft_file._rewrite_topo_name`), so they fail to match.
 - `.loft` version feature ids that exist only in another part's versions or undo ring pass the import id check, giving a 409 on restore or a 500 on the other part's redo (LOFT-VERSIONS review).
 - The feature-id check in `documents.versions._version_state` is not atomic, so a concurrent claim of an id gives a 500 instead of a 409 (LOFT-VERSIONS review).
 - On SQLite, racing version saves give a 500 (unique seq) because FOR UPDATE is ignored (LOFT-VERSIONS review).
@@ -768,7 +858,9 @@ One line each. The founder triages weekly; most are closed without work.
 - CI: the e2e "planegcs build prerequisites" apt step has no timeout or retry; one hung 45 min on 0fbd6cf, and the orchestrator cannot re-run jobs (403).
 - Shell: a sealed cross-bored plate plus a box varies byte-wise across processes (Arc's sealed hollow face order follows memory addresses), related to SHELL-EDGE-DETERMINISM. A 500+-face solid offset in the child differs from in-process only in signed zeros.
 - LIP-SEAM-UNIFY: a sketch-on-face lip flush with a wall keeps a seam face per wall (34 faces where a unified body has 19); the join's clean unifies 1 of 16 pairs, with or without projection (revise-width-lip-projected-rim-130x80x35).
-- Suppressing the feature a projection is anchored on fails the sketch with `references_suppressed`; Fusion keeps the sketch and marks the projection sick.
+- A sketch projection whose edge a suppressed feature made still fails the sketch with `references_suppressed`; Fusion keeps the sketch and marks the projection sick. (A projection merely picked after a suppressed feature now builds, RESEARCH §39.)
+- After a failed body feature, edge rules, whole-body patterns and mirrors, To Next and ribs always wait (RESEARCH §39), even where the failure is far from them; SolidWorks tries them.
+- After a failed body feature, a sketch with a projection that was ALREADY lost waits too, though the failure is not why.
 - SHELL-SHARP-DEFAULT (433f521): add the reviewer's 4-process sharp-bytes run as test_shell_determinism cases; sharp skips canonical face ordering (stable by OCCT behaviour, not code); the concave-edge analysis runs in-process, off the budget (0.7 s on a 906-face lid); a failing sharp shell says only `shell_failed`, and should suggest Rounded.
 - EDGE-REF-CONCENTRIC (8e34dae) over-refusal (typed, tree kept): Hole rims on resize (Hole naming in progress); circles on unnamed ops (import, boolean tools, unnamed sweep/loft, patterned holes). The name guard keeps unnamed candidates, so one differently named plus one unnamed candidate now resolves to the unnamed one (was ambiguous; untested). `_same_radius` uses 1e-6 mm on a circumcentre radius.
 - SKETCH-PROJECT-EDGES step 2 (3203624): `_current_a` trusts canonical_endpoints' exact order (a near-tie on a rotated part could swap a line's ends); `_a_slot_is_start` could swap ends if the datum rotates more than 90 deg; projection uses active_body, not the ref's feature_id (multi-body parts).
@@ -988,12 +1080,14 @@ One line each. The founder triages weekly; most are closed without work.
 - PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a cancelled pen press can still open Select Other.
 - SKETCH-BOX-POINTS: a sketch box takes curves only; a standalone point inside it is skipped.
 - PICK-TOUCH-HYBRID: a faded pick mark lets a tap through only where the primary input has no hover; on a touch laptop a tap can still land on an unseen mark.
-- APPEARANCE-PER-FACE (benchmark 2026-12): appearances are per body only; per-face colour (Fusion's face override) needs a face-name-keyed list on the wire and a face colour in the STEP writer.
+- APPEARANCE-FACE-COPIES: a body copied by a mirror or a pattern starts uncoloured; Fusion's copies take the seed's face colours.
+- APPEARANCE-JOINED-WALL: when two features' walls join into one face it takes the older feature's name (as feature references do); if a cut then leaves only the newer feature's part, a colour put on it follows the older feature when that one moves.
+- APPEARANCE-UNNAMED-FACES: faces the naming gives no name of their own (the sides of some sweeps, some fillet, shell and boolean faces) are known by their place, so their colour is kept but not shown once their feature moves.
+- APPEARANCE-PINNED-VIEW: for an occurrence pinned to a saved version the assembly page evaluates the part's present features and draws its present colours (`evaluateRequest.ts:105`), while an export uses the version's colours (nothing in the app can pin yet).
+- APPEARANCE-FACE-KEYBOARD: the Appearance panel's face pick gives flat faces a keyboard mark; curved faces take the pointer only.
+- APPEARANCE-NESTED-TWIN: an opposite-hand twin placed by a mirror INSIDE a sub-assembly draws grey (its row names no part); exports colour it.
 - APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.
-- APPEARANCE-ASSEMBLY-MIXED: an assembly instance takes a part's appearance only when its coloured bodies share one colour; mixed-colour multi-body parts and parts inside nested sub-assemblies draw grey, and assembly STEP export carries no colours.
-- APPEARANCE-UNDO: an appearance edit is outside the part history ring, so undo/redo neither reverts a colour nor restores one after undoing a version restore.
 - APPEARANCE-ORPHANS: an appearance whose body's creating feature is deleted stays stored (harmless, never drawn); nothing prunes it.
-- APPEARANCE-MULTIBODY-GREY: in the part viewport a multi-body part whose GLB cannot be partitioned per body draws every body grey rather than guess.
 - E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.
 - FACE-SEAT-FRAMES: face marks (`useSurfaceMarkBurial.ts`) still place their seats inside rendered frames, asking for one per slice; edge marks do it between frames.
 - SEAT-OFFER-SWAP: when the offered edges change to a different set of the same count, edge marks keep the old set's seats until the next pass, which now waits for a moving camera to stop (`useEdgeMarkAnchors.ts:819`); return `fallback` until the current set is published.
@@ -1015,6 +1109,8 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-COPY-FACE-NAMES: some pattern copies have no face name (the 3-hole and 6-hole goldens), so thickening the plate makes a joint at the far end or middle of a copy's bore error; the near end and Concentric hold.
 - WRONG-CAUSE-SPLIT: a cut that leaves the body in pieces is blamed on its profile when a corner of it also touches its own edge off the body (whats_wrong.py `boolean_failed`); keep the "in N pieces" message there.
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
+- DRAWING-EXPORT-NOTES: a second export pressed while one runs is dropped silently (P then D gives only the PDF); Ctrl+Z right after Enter, while that save is in flight, is ignored; the refused-save message doesn't say that the PDF issued beside it lacks the edit.
+- ADDONS-BUILD (founder, 2026-12-25): an Add-ons page switches plugin groups on per user; Building is off by default, on for users who already have parts with building features. The toolbar, search, shortcuts, building materials and house drawing sets follow the switch; stored parts never do.
 - FASTENER-LENGTH-FOLLOW: a placed screw's length stays when its plates get thicker; one that no longer reaches through its nut is flagged in the component list and parts list, but a screw in a tapped hole that loses engagement or bottoms out is not, nor is a stack inside a sub-assembly. Without a shared stack, a nut more than 3 thread diameters past a screw's tip is taken to be something else's and not flagged; nor is a screw or nut placed by hand with no mate. Two opposed joints on one line whose nuts were inserted separately are not flagged either: position can't say whose nut it is. A recessed hole made wider leaves a countersunk head at its old height until it is edited.
 - FASTENER-EDIT-UNEVEN: "Every hole like it" warns of holes whose parts differ when inserting; editing a stack that a pattern repeats does not check the copies' holes.
 - FASTENER-EDIT-MATES: changing a fastener's type can break a mate the user made to its head; the preview shows the fastener but names the broken mate only after OK.
@@ -1041,3 +1137,10 @@ One line each. The founder triages weekly; most are closed without work.
 - MIRROR-GHOST: Mirror shows no ghost of the features it will reflect; `FeatureGhosts` can draw one with a reflected placement.
 - MARK-YIELD-TOUCH: a touch move skips `updateYield` (`pickMarkLayer.tsx`), so a mark that yielded to a mouse keeps yielding to a finger until the next mouse move.
 - PATTERN-GHOST-EMPTY: a pattern previews no ghost, and says nothing, when a scoped feature has no faces left on the body or the overlay request failed (`PatternPreviewLayer.tsx`).
+- SEAM-VERTEX: the point where a seam meets a cylinder's rim is still offered as a vertex (measure, 3D sketch snap, hole point); SolidWorks and Fusion have no vertex on a full circle.
+- SEAM-NUMBERS: edge labels ("Edge 14") use the kernel's numbering, which holds the hidden seams, so numbers can skip.
+- SHELL-SEALED-BYTES: a Shell with no opened face is not byte-reproducible on some bodies: the same sound tree, built twice, differs in the last digits of volume and in the mesh and STEP bytes (seeds 100 and 111 of `test_failed_feature_dependents.py`; older than RESEARCH §39).
+- After a failed body feature in a part of several bodies, a cut of "all" bodies leaves the active body in doubt, so later joins, cuts and shells wait until a feature picks its body.
+- REVISION-ID: revision table rows have no stable id, so an open cell follows its row by what the row says and refuses when two rows read the same; an `id` on `Revision` (loft-wire, filled in for stored rows) would make that exact.
+- EDIT-FIRST-BODY: editing the feature that makes the first body (or anything before it) still draws the finished part, since no body comes before it; nothing on it can be picked. Fusion shows an empty scene with the preview.
+- SKETCH-REPLANE: a saved sketch cannot be moved to another plane or face; its plane is set when it is made.

@@ -14,7 +14,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from geometry.harness import ModelRequest, evaluate_model, load_model_request
+from _seam_views import views_lose_only_seam_lines
+from geometry.harness import (
+    ModelRequest,
+    build_model_solid,
+    evaluate_model,
+    load_model_request,
+)
 from geometry.schemas import (
     BoundingBox,
     TessellationMetadata,
@@ -241,6 +247,16 @@ def check_topology_and_mesh_counts_exact(case: GoldenCase) -> None:
     assert metadata.mesh.vertices == case.expected.mesh.vertices, case.name
     assert metadata.mesh.triangles == case.expected.mesh.triangles, case.name
     assert metadata.mesh.glb_bytes == len(glb), case.name
+
+
+def check_views_lose_only_seam_lines(case: GoldenCase) -> None:
+    """Every line a view stopped drawing with SEAM-EDGES lies on a seam, and on
+    no real edge or outline (:mod:`_seam_views`). Checked beside the counts: the
+    rebuild is then a cached one."""
+    lost, faults = views_lose_only_seam_lines(build_model_solid(case.request))
+    assert faults == [], case.name
+    if case.name == "frame-moto-cradle-tube-od25.4-t1.6":
+        assert lost == 62, "8 front, 16 top, 8 right, 30 isometric"
 
 
 def check_rebuild_is_deterministic_in_process(case: GoldenCase) -> None:

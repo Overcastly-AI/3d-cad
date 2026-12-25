@@ -54,6 +54,7 @@ ONE_PART_TREE_BODY_BYTES: Final = 2 * MAX_INLINE_STEP_CHARS + MAX_LOFT_TREE_BYTE
 #: fails if a new route starts carrying a tree without being listed here.
 LARGE_BODY_ROUTES: Final[frozenset[Operation]] = frozenset(
     {
+        ("POST", "/api/v1/geometry/appearance"),
         ("POST", "/api/v1/geometry/assembly/evaluate"),
         ("POST", "/api/v1/geometry/assembly/export"),
         ("POST", "/api/v1/geometry/assembly/interference"),

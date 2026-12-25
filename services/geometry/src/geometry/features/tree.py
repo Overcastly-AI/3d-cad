@@ -1,8 +1,9 @@
 """Tree evaluation: the ordered dispatch pass, publishing, and the rebuild cache.
 
 :func:`evaluate_tree` is the one funnel every rebuild passes through: it walks
-the request's features under the strict-prefix rule (§4.3), then measures and
-tessellates the last-good body. :func:`warm_rebuild_cache` is the prefetch seam.
+the request's features (§4.3; a failed one stops only what depends on it,
+RESEARCH §39), then measures and tessellates the body.
+:func:`warm_rebuild_cache` is the prefetch seam.
 The rebuild-cache checkpoints and ladder (:class:`_Checkpoint`,
 :func:`_climb_rung`; docs/PERF.md fix #1, PERF-REAL-2) live here because they are
 threaded through the dispatch loop itself.
@@ -14,7 +15,7 @@ threaded through the dispatch loop itself.
 
 import time
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import cast
 
@@ -25,7 +26,6 @@ from loft_wire.features import (
     EvaluateTreeRequest,
     EvaluateTreeResult,
     ExtrudeFeature,
-    FeatureEnvelope,
     FeatureError,
     FeatureResult,
     MirrorFeature,
@@ -33,7 +33,6 @@ from loft_wire.features import (
     PatternFeature,
     PatternFeaturesScope,
     SweepFeature,
-    iter_feature_refs,
 )
 from loft_wire.geometry import MeshStats, ShapeProperties
 from loft_wire.materials import (
@@ -48,6 +47,20 @@ from geometry.features.dispatch import (
     _dispatch,
     _feature_data,
 )
+from geometry.features.failures import (
+    WAITING,
+    blocked_by,
+    body_is_incomplete,
+    explain_failure,
+    left_state_untouched,
+    may_not_repeat,
+    note_built,
+    note_failure,
+    pick_was_lost,
+    references_suppressed,
+    suppressed_anchor,
+    suppressed_reference,
+)
 from geometry.features.state import (
     EvaluationState,
 )
@@ -57,10 +70,11 @@ from geometry.kernel import (
     measure_shape,
     tessellate_glb,
 )
+from geometry.kernel.clock import clock_failures
 from geometry.kernel.fork import weigh_shapes
 from geometry.kernel.healing import body_is_valid
 from geometry.kernel.lumps import lump_count
-from geometry.kernel.naming import BodyNames
+from geometry.kernel.naming import BodyNames, mark_alike
 from geometry.kernel.provenance import FaceProvenance, FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
@@ -223,6 +237,15 @@ class TreeEvaluation:
         default_factory=dict[uuid.UUID, Bounds], repr=False
     )
 
+    @property
+    def active_body_known(self) -> bool:
+        """A preview works on the body shown, whatever failed before it."""
+        return True
+
+    @property
+    def consumed_bodies(self) -> Mapping[uuid.UUID, uuid.UUID]:
+        return {}
+
     def body_face_names(self, body_id: uuid.UUID) -> list[str | None]:
         """Body *body_id*'s face names, as the build's own state reads them
         (:meth:`EvaluationState.body_face_names`)."""
@@ -323,48 +346,17 @@ def tree_no_body_error(
     )
 
 
-def _suppressed_reference_error(
-    feature: FeatureEnvelope, suppressed_ids: set[uuid.UUID]
-) -> FeatureError | None:
-    """A ``references_suppressed`` error if *feature* names a suppressed feature.
-
-    Feature suppress (§4.3a): a suppressed feature is skipped, so a later
-    NON-suppressed feature that DIRECTLY references its output — a profile /
-    plane / operand :class:`FeatureRef`, or a picked face/edge
-    :class:`SubshapeRef`/:class:`EdgeSubshapeRef` anchored on it — can no longer
-    rebuild off a body that omits that feature's contribution. That is a
-    distinct, honest failure from a plain ``reference_unresolved`` (the target
-    exists; it is deliberately suppressed), so it gets its own typed code pinned
-    to the suppressed upstream feature and, like any per-feature error, is a 200
-    with the strict-prefix rule downstream (never a raise). Walks EVERY ref kind
-    the schema carries (:func:`iter_feature_refs`), so a new ref-bearing field is
-    covered without touching this check; the first suppressed ref in deterministic
-    model-field order wins (RESEARCH §9).
-    """
-    for ref in iter_feature_refs(feature):
-        if ref.feature_id in suppressed_ids:
-            return FeatureError(
-                code="references_suppressed",
-                message=(
-                    "This feature uses a suppressed feature. Unsuppress that "
-                    "feature, or edit this one to use something else."
-                ),
-                upstream_feature_id=ref.feature_id,
-            )
-    return None
-
-
 def _blame_invalidated_body(
     results: list[FeatureResult], last_good_feature_id: uuid.UUID | None
 ) -> list[FeatureResult]:
     """Turn the last-good feature's ``ok`` into the typed ``invalid_body`` error.
 
-    Only used by the CM-6b publish-time re-check, and only when NO feature failed
-    on its own: the body every feature reported ``ok`` for is invalid by the time
-    it would be measured, so exactly one result is a lie and it is the one whose
-    artifact the part is showing. Re-stating it as an error is what makes the tree
-    honest end to end — the alternative (all-``ok`` statuses beside a part with no
-    body) reads as a bug in the viewport rather than a defect in the model.
+    Only used by the CM-6b publish-time re-check: the body every built feature
+    reported ``ok`` for is invalid by the time it would be measured, so exactly
+    one result is a lie and it is the one whose artifact the part is showing.
+    Re-stating it as an error is what makes the tree honest end to end — the
+    alternative (all-``ok`` statuses beside a part with no body) reads as a bug in
+    the viewport rather than a defect in the model.
     """
     return [
         FeatureResult(
@@ -552,7 +544,7 @@ def _climb_rung(
     suppressed_ids: set[uuid.UUID],
     last_good_feature_id: uuid.UUID | None,
     ladder: _Ladder,
-) -> None:
+) -> _Checkpoint:
     """Fork the state at rung *position* and continue on the fork (PERF-REAL-2).
 
     Runs at EVERY multiple of the cache's ``rung_spacing`` (default
@@ -578,29 +570,44 @@ def _climb_rung(
     (``test_a_rung_climb_forks_twice_*``) and
     ``test_every_rung_climb_carries_on_with_a_copy_of_the_rung``. The second
     fork costs ~9 ms at 560 faces.
+
+    Returns the stored checkpoint, which the pass keeps: it is the clean state a
+    failure further on is replayed from (:func:`_rewind`), kept or evicted.
     """
     stored, nbytes = state.fork(weigh=True)
     live, _ = stored.fork()
     state.adopt(live)
-    _REBUILD_CACHE.store_rung(
-        ladder.keys,
-        position,
-        _Checkpoint(
-            state=stored,
-            results=list(results),
-            last_good_feature_id=last_good_feature_id,
-            suppressed_ids=frozenset(suppressed_ids),
-            artifacts=None,
-        ),
-        nbytes=nbytes + stored.provenance.nbytes(),
-        speculative=ladder.speculative,
+    rung = _Checkpoint(
+        state=stored,
+        results=list(results),
+        last_good_feature_id=last_good_feature_id,
+        suppressed_ids=frozenset(suppressed_ids),
+        artifacts=None,
     )
+    if not state.failure_may_not_repeat:
+        _REBUILD_CACHE.store_rung(
+            ladder.keys,
+            position,
+            rung,
+            nbytes=nbytes + stored.provenance.nbytes(),
+            speculative=ladder.speculative,
+        )
+    return rung
 
 
 #: A READ-ONLY look at each feature and the state it is about to be dispatched
 #: on, i.e. the body its picks resolve against (DESIGN-INTENT-BACKFILL,
 #: :mod:`geometry.features.ref_backfill`).
 RefObserver = Callable[[EvaluatedFeatureInput, EvaluationState], None]
+
+
+@dataclass(frozen=True)
+class _Pass:
+    """Where one dispatch pass ended: the last feature that built, and how many
+    features of the request the state now covers."""
+
+    last_good_feature_id: uuid.UUID | None
+    position: int
 
 
 def _dispatch_prefix(
@@ -610,52 +617,130 @@ def _dispatch_prefix(
     suppressed_ids: set[uuid.UUID],
     last_good_feature_id: uuid.UUID | None,
     *,
-    offset: int,
+    start: int,
     ladder: _Ladder | None,
     stop: Callable[[], bool] | None = None,
     observer: RefObserver | None = None,
-) -> tuple[uuid.UUID | None, bool, int]:
+) -> _Pass:
     """The ordered dispatch pass (§4.2/§4.3), shared by evaluate and warm.
 
-    Mutates *state*, *results* and *suppressed_ids* in place and returns
-    ``(last_good_feature_id, failed, consumed)``. *stop* is polled BEFORE each
-    feature: a warm that is cancelled or out of budget stops cleanly on a feature
+    Evaluates ``features[start:]`` of the prefix *features*, mutating *state*,
+    *results* and *suppressed_ids* (which cover ``features[:start]``) in place.
+    *stop* is polled BEFORE each feature: a warm that is cancelled or out of
+    budget stops cleanly on a feature
     boundary, having produced a genuine (shorter) prefix — there is no way to
     interrupt one OCCT call, and pretending otherwise would be a lie about the
     bound. ONE implementation on purpose: a speculative warm that dispatched
     features differently from a real evaluation would eventually cache a state a
     real evaluation would not have produced.
 
-    *offset* is the absolute index of ``features[0]`` in the request, because the
-    ladder rungs sit at ABSOLUTE positions (:func:`_climb_rung`): a pass that
+    A FAILED FEATURE stops only what depends on it (RESEARCH §39,
+    :mod:`geometry.features.failures`), and the features after it must build on
+    exactly the state they would have with it suppressed. A failed kernel
+    operation may have rewritten the bodies in place (CM-6b), so the pass goes
+    back to a clean state (:func:`_rewind`) and replays up to the failure, which
+    it then steps over with the result already in hand. The same feature is
+    never tried twice, so a pass replays at most once per failure.
+
+    The ladder rungs sit at ABSOLUTE positions (:func:`_climb_rung`): a pass that
     resumed at 37 must fork after feature 40 exactly as a cold pass does.
     A ``None`` *ladder* climbs no rung: the pass neither reads nor writes the
-    rebuild cache (:func:`dispatch_cold`), and only such a pass passes an
-    *observer* (:func:`_dispatch_one`).
+    rebuild cache (:func:`dispatch_cold`). Only such a pass passes an *observer*
+    (:func:`_dispatch_one`), and it STOPS at the first build failure: what an
+    observer would read off an incomplete body is not evidence.
     """
-    failed = False
-    consumed = 0
-    for item in features:
-        if not failed and stop is not None and stop():
+    position = start
+    known: dict[int, FeatureResult] = {}
+    unrepeatable = False
+    rung: tuple[int, _Checkpoint] | None = None
+    while position < len(features):
+        if stop is not None and stop():
             break
-        consumed += 1
-        if failed:
-            results.append(FeatureResult(feature_id=item.id, status="skipped"))
-            continue
-        _dispatch_one(item, state, results, suppressed_ids, observer)
-        # A feature sent with an input error built nothing and touched no state,
-        # so it is no strict-prefix failure: the features after it build on.
-        if results[-1].status == "error" and item.input_error is None:
-            failed = True
-            continue
-        if results[-1].status == "ok":
-            last_good_feature_id = item.id
-        position = offset + consumed
-        if ladder is not None and position % _REBUILD_CACHE.rung_spacing == 0:
-            _climb_rung(
-                position, state, results, suppressed_ids, last_good_feature_id, ladder
+        item = features[position]
+        clean = True
+        if position in known:
+            results.append(known[position])
+        else:
+            clean = _dispatch_one(item, state, results, suppressed_ids, observer)
+            if results[-1].error is not None:
+                known[position] = results[-1]
+                unrepeatable = (
+                    unrepeatable
+                    or state.failure_may_not_repeat
+                    or may_not_repeat(results[-1].error)
+                )
+        if not clean:
+            if ladder is None:
+                position += 1
+                break
+            position, last_good_feature_id = _rewind(
+                position, rung, ladder, state, results, suppressed_ids
             )
-    return last_good_feature_id, failed, consumed
+            continue
+        result = results[-1]
+        if result.status == "ok":
+            last_good_feature_id = item.id
+            note_built(item, state)
+        elif result.status != "suppressed":
+            note_failure(item, result, state)
+            if ladder is None and item.input_error is None:
+                position += 1
+                break
+        if position in known and unrepeatable:
+            state.failure_may_not_repeat = True
+        position += 1
+        if ladder is not None and position % _REBUILD_CACHE.rung_spacing == 0:
+            rung = (
+                position,
+                _climb_rung(
+                    position,
+                    state,
+                    results,
+                    suppressed_ids,
+                    last_good_feature_id,
+                    ladder,
+                ),
+            )
+    return _Pass(last_good_feature_id, position)
+
+
+def _rewind(
+    position: int,
+    rung: tuple[int, _Checkpoint] | None,
+    ladder: _Ladder,
+    state: EvaluationState,
+    results: list[FeatureResult],
+    suppressed_ids: set[uuid.UUID],
+) -> tuple[int, uuid.UUID | None]:
+    """Take *state* back to a clean one at or before *position*, whose feature
+    just failed and may have rewritten it: the last rung this pass climbed, else
+    the longest cached prefix, else nothing at all. Returns where the pass now
+    stands and the last feature that built by there."""
+    if rung is not None:
+        back, clean = rung[0], rung[1].fork()
+    else:
+        resume = _REBUILD_CACHE.take(ladder.keys[: position + 1])
+        if resume is not None:
+            back, clean = resume.prefix_length, resume.checkpoint
+        else:
+            back, clean = (
+                0,
+                _Checkpoint(
+                    state=EvaluationState(
+                        linear_deflection=state.linear_deflection,
+                        tool_scope_ids=state.tool_scope_ids,
+                    ),
+                    results=[],
+                    last_good_feature_id=None,
+                    suppressed_ids=frozenset(),
+                    artifacts=None,
+                ),
+            )
+    state.adopt(clean.state)
+    results[:] = clean.results
+    suppressed_ids.clear()
+    suppressed_ids.update(clean.suppressed_ids)
+    return back, clean.last_good_feature_id
 
 
 def _dispatch_one(
@@ -664,38 +749,49 @@ def _dispatch_one(
     results: list[FeatureResult],
     suppressed_ids: set[uuid.UUID],
     observer: RefObserver | None = None,
-) -> None:
+) -> bool:
     """Evaluate ONE feature into *state*, appending exactly one result.
 
     The body of :func:`_dispatch_prefix`'s loop, split out so the loop can own
     the rung bookkeeping. The appended status says what happened: ``suppressed``,
-    ``ok`` or ``error``.
+    ``ok``, ``error``, or ``skipped`` for a feature that waits for a failed one.
+    Returns ``False`` when the feature failed in a way that may have changed
+    *state*, which must then not be built on.
     """
+
+    def refuse(error: FeatureError) -> bool:
+        status = "skipped" if error.code == WAITING else "error"
+        results.append(FeatureResult(feature_id=item.id, status=status, error=error))
+        return left_state_untouched(item, error)
+
     if item.feature.suppressed:
         # Skip a suppressed feature entirely: no dispatch, no body mutation,
         # no last-good/prev-body advance — the running body state carries
         # forward as the last non-suppressed body (§4.3a).
         suppressed_ids.add(item.id)
         results.append(FeatureResult(feature_id=item.id, status="suppressed"))
-        return
+        return True
     if item.input_error is not None:
         # Documents could not resolve this feature's inputs (RESEARCH §19): build
         # nothing and report its error. As with suppress, the body carries on.
-        results.append(
-            FeatureResult(feature_id=item.id, status="error", error=item.input_error)
-        )
-        return
-    ref_error = _suppressed_reference_error(item.feature, suppressed_ids)
-    if ref_error is not None:
-        results.append(
-            FeatureResult(feature_id=item.id, status="error", error=ref_error)
-        )
-        return
+        refuse(item.input_error)
+        return True
+    suppressed = suppressed_reference(item.feature, suppressed_ids)
+    if suppressed is not None:
+        return refuse(references_suppressed(suppressed))
+    waiting = blocked_by(item.feature, state)
+    if waiting is not None:
+        return refuse(waiting)
+    # A pick made after a suppressed feature may be of another feature's face, so
+    # it is tried, but only a certain match counts (RESEARCH §39).
+    after_suppressed = suppressed_anchor(item.feature, suppressed_ids)
     # A FRESH tally per feature (EDGE-RESOLVE-WARN-1): whatever the handler's
     # resolvers note lands on THIS feature's result and nowhere else. Read only on
     # success — a feature that failed has no body built on its references, and its
     # error already says so.
-    state.subshape_tally = ResolutionTally()
+    state.subshape_tally = ResolutionTally(
+        strict=after_suppressed is not None or body_is_incomplete(state)
+    )
     state.cut_bodies_met = None
     state.feature_warning = None
     if observer is not None:
@@ -703,46 +799,56 @@ def _dispatch_one(
         # body and names this feature's resolvers are about to see, and writes
         # nothing to the state.
         observer(item, state)
+    of_the_moment = clock_failures()
+    names_before = dict(state.topo_names)
     error = _dispatch(item, state)
-    if error is None:
-        results.append(
-            FeatureResult(
-                feature_id=item.id,
-                status="ok",
-                data=_feature_data(item.id, state),
-                subshape_resolution=state.subshape_tally.summary(),
-                cut_bodies=state.cut_bodies_met,
-                warning=state.feature_warning,
-            )
+    if error is not None:
+        if clock_failures() != of_the_moment:
+            state.failure_may_not_repeat = True
+        if after_suppressed is not None and pick_was_lost(error):
+            return refuse(references_suppressed(after_suppressed))
+        # Whether the state is clean is for the ORIGINAL code to say.
+        clean = left_state_untouched(item, error)
+        refuse(explain_failure(item, error, state))
+        return clean
+    mark_alike(item.id, state.topo_names, names_before)
+    results.append(
+        FeatureResult(
+            feature_id=item.id,
+            status="ok",
+            data=_feature_data(item.id, state),
+            subshape_resolution=state.subshape_tally.summary(),
+            cut_bodies=state.cut_bodies_met,
+            warning=state.feature_warning,
         )
-        # Remember the TYPE of every captured feature, in evaluation order: a
-        # `features`-scope mirror reads it to tell "not in this prefix"
-        # (reference_unresolved) from "in the prefix but not reflectable"
-        # (mirror_feature_unsupported), and the insertion order IS the tree order
-        # its reflected tools are applied in (mirror-semantics §8.1).
-        if item.id in state.tool_scope_ids:
-            state.scoped_feature_types[item.id] = item.feature.type
-        # Advance the last ok body-affecting feature id so the NEXT feature (a
-        # pattern) can tell whether the recorded cut tools came from its
-        # IMMEDIATE predecessor (BACKLOG #3, `_pattern_cut_tools`). Set AFTER
-        # dispatch, so a pattern reads the feature BEFORE it, then this
-        # advances to the pattern itself.
-        if item.feature.type in BODY_AFFECTING_TYPES:
-            state.prev_body_feature_id = item.id
-            # RECORD the body set for per-face feature provenance
-            # (FINDINGS #9): each final face is attributed to the earliest
-            # feature after which it exists in its final form. Taken HERE, not
-            # from a retained snapshot at attribution time (PERF-5b) — see
-            # :class:`FaceProvenanceRecorder`. UNCONDITIONAL since PERF-REAL-3
-            # (see :func:`evaluate_tree`, "ONE LINEAGE"): a state that has not
-            # recorded cannot serve a face pick, so recording only for the pick
-            # made every pick after an open or an edit a full rebuild. The
-            # intermediate body still dies as before; the recorder keeps its
-            # faces and fingerprints them only when somebody reads provenance.
-            if state.bodies:
-                state.provenance.record(item.id, snapshot_shape(state.bodies))
-    else:
-        results.append(FeatureResult(feature_id=item.id, status="error", error=error))
+    )
+    # Remember the TYPE of every captured feature, in evaluation order: a
+    # `features`-scope mirror reads it to tell "not in this prefix"
+    # (reference_unresolved) from "in the prefix but not reflectable"
+    # (mirror_feature_unsupported), and the insertion order IS the tree order
+    # its reflected tools are applied in (mirror-semantics §8.1).
+    if item.id in state.tool_scope_ids:
+        state.scoped_feature_types[item.id] = item.feature.type
+    # Advance the last ok body-affecting feature id so the NEXT feature (a
+    # pattern) can tell whether the recorded cut tools came from its
+    # IMMEDIATE predecessor (BACKLOG #3, `_pattern_cut_tools`). Set AFTER
+    # dispatch, so a pattern reads the feature BEFORE it, then this
+    # advances to the pattern itself.
+    if item.feature.type in BODY_AFFECTING_TYPES:
+        state.prev_body_feature_id = item.id
+        # RECORD the body set for per-face feature provenance
+        # (FINDINGS #9): each final face is attributed to the earliest
+        # feature after which it exists in its final form. Taken HERE, not
+        # from a retained snapshot at attribution time (PERF-5b) — see
+        # :class:`FaceProvenanceRecorder`. UNCONDITIONAL since PERF-REAL-3
+        # (see :func:`evaluate_tree`, "ONE LINEAGE"): a state that has not
+        # recorded cannot serve a face pick, so recording only for the pick
+        # made every pick after an open or an edit a full rebuild. The
+        # intermediate body still dies as before; the recorder keeps its
+        # faces and fingerprints them only when somebody reads provenance.
+        if state.bodies:
+            state.provenance.record(item.id, snapshot_shape(state.bodies))
+    return True
 
 
 def warm_rebuild_cache(
@@ -785,8 +891,8 @@ def warm_rebuild_cache(
     are polled BETWEEN features, so a warm stops within one feature's work of
     being asked to — up to ~200 ms on a 442-face body, which is the honest
     granularity of an uninterruptible OCCT call. A stopped warm still caches what
-    it evaluated; a warm whose tree FAILS caches nothing (see
-    :func:`evaluate_tree` for why a failed prefix is not a resume point).
+    it evaluated, failed features included; only a failure that might not repeat
+    (a time limit) caches nothing (see :func:`evaluate_tree`).
 
     ONE COST WORTH KNOWING ABOUT, since it is the reverse of the intended one: a
     warm that RESUMES from a cached checkpoint holds it for the duration (``take``
@@ -824,7 +930,7 @@ def warm_rebuild_cache(
     ``yield_to=None`` (the default) for a warm that should simply run — the direct
     callers in the tests, not the prefetch route.
 
-    Returns 0 when nothing was cached (a failed tree, cancelled before the first
+    Returns 0 when nothing was cached (a time limit hit, cancelled before the first
     feature, or a cache with no room for speculation).
     """
     target = len(request.features) if prefix_length is None else prefix_length
@@ -892,18 +998,18 @@ def warm_rebuild_cache(
 
     built = start
     while True:
-        last_good, failed, consumed = _dispatch_prefix(
-            request.features[built:target],
+        done = _dispatch_prefix(
+            request.features[:target],
             state,
             results,
             suppressed,
             last_good,
-            offset=built,
+            start=built,
             ladder=_Ladder(keys, speculative=True),
             stop=dispatching,
         )
-        built += consumed
-        if failed:
+        last_good, built = done.last_good_feature_id, done.position
+        if state.failure_may_not_repeat:
             return 0
         if built > 0:
             # The warm owns this state exclusively — nothing was published — so
@@ -1031,21 +1137,28 @@ def dispatch_cold(
             results,
             set(),
             None,
-            offset=0,
+            start=0,
             ladder=None,
             observer=observer,
+        )
+        # It stopped at the first failure; the rest were never looked at.
+        results.extend(
+            FeatureResult(feature_id=item.id, status="skipped")
+            for item in request.features[len(results) :]
         )
         return results
 
 
 def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
-    """Evaluate an ordered feature prefix under the strict-prefix rule (§4.3).
+    """Evaluate an ordered feature prefix (§4.3).
+
+    A FAILED feature is skipped with its error, what depends on it waits, and
+    the rest builds (RESEARCH §39, :mod:`geometry.features.failures`).
 
     Suppressed features (§4.3a) are SKIPPED: the body is built from the
     non-suppressed prefix and each subsequent non-suppressed feature evaluates
-    off the last non-suppressed body. A non-suppressed feature that references a
-    suppressed one is a typed ``references_suppressed`` error
-    (:func:`_suppressed_reference_error`), never a raise.
+    off the last non-suppressed body. A non-suppressed feature that uses a
+    suppressed one is a typed ``references_suppressed`` error, never a raise.
 
     Every evaluation RECORDS the body set's faces after each body-affecting
     feature (:class:`~geometry.kernel.FaceProvenanceRecorder`), which is what
@@ -1084,12 +1197,11 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
     than all of them. The cache is transparent by construction — a frontier hit
     hands over the very shapes a cold rebuild would have built, and a rung hit
     hands over the same fork a cold rebuild continues with at that rung (see
-    :mod:`geometry.rebuild_cache`) — and a miss is only slower. NOT cached as a
-    frontier: a tree that failed (its last-good state is not a resume point, and
-    a failed op may have rewritten its argument in place — CM-6b), and a tree
-    whose publish-time re-check found the body invalidated. The rungs such a tree
-    passed BEFORE its failure stay: each is a fork taken while every feature so
-    far had succeeded, so a later in-place rewrite cannot reach it.
+    :mod:`geometry.rebuild_cache`) — and a miss is only slower. A tree with a
+    failed feature is cached like any other, because its state is the one the
+    tree has with that feature suppressed (RESEARCH §39). NOT cached: anything
+    after a failure that might not repeat (a time limit), and a tree whose
+    publish-time re-check found the body invalidated.
     """
     keys = prefix_keys(
         request,
@@ -1115,15 +1227,15 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
         last_good_feature_id = checkpoint.last_good_feature_id
         suppressed_ids = set(checkpoint.suppressed_ids)
 
-    last_good_feature_id, failed, _consumed = _dispatch_prefix(
-        request.features[start:],
+    last_good_feature_id = _dispatch_prefix(
+        request.features,
         state,
         results,
         suppressed_ids,
         last_good_feature_id,
-        offset=start,
+        start=start,
         ladder=_Ladder(keys, speculative=False),
-    )
+    ).last_good_feature_id
     # A resume that consumed NOTHING is the same tree again, so the artifacts the
     # earlier call derived are still the right answer — provided nothing outside
     # the prefix key feeds them (materials; checked below).
@@ -1147,17 +1259,16 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
         body_is_valid(body) for body in state.bodies.values()
     )
     if body_invalidated:
-        if not failed:
-            # Nothing else failed, so the blame has nowhere else to go: the last
-            # body-affecting feature's own artifact is what turned out unusable.
-            results = _blame_invalidated_body(results, last_good_feature_id)
+        # A failed feature is not why (the pass went back to a clean state after
+        # it): the last feature that built is what turned out unusable.
+        results = _blame_invalidated_body(results, last_good_feature_id)
         last_good_feature_id = None
 
-    # §4.3/§4.4 artifact fields: the LAST-GOOD body — handlers mutate
-    # state.bodies only on success, so even after a mid-tree failure this is
-    # the state after the last ok body-affecting feature ("the viewport
-    # always has something honest to show"). No body (sketch-only tree, or
-    # the first extrude failed) → honestly null, the §6 failure flavour.
+    # §4.3/§4.4 artifact fields: the body WITHOUT whatever failed (a handler
+    # mutates state.bodies only on success), so the viewport always has something
+    # to show, and a result with an `error` is never the whole part. No body
+    # (sketch-only tree, or the first extrude failed) → honestly null, the §6
+    # failure flavour.
     properties: ShapeProperties | None = None
     mesh_glb_id: str | None = None
     glb: bytes | None = None
@@ -1275,10 +1386,11 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
     # (`body`, `unfold_body`, the sketch dict) and a resuming rebuild MUTATES
     # them. See :mod:`geometry.rebuild_cache`: ownership transfer is what makes a
     # hit byte-identical, and the `weakref` hand-back is what makes it safe under
-    # the FastAPI threadpool. NOT offered when anything failed (a failed op may
-    # have rewritten its argument in place — CM-6b) or when the publish-time
-    # re-check found the body invalidated: neither is a state to build on.
-    if not failed and not body_invalidated:
+    # the FastAPI threadpool. A tree with a FAILED feature is offered too: the
+    # pass replayed without it from a clean state (:func:`_dispatch_prefix`). NOT
+    # offered when the failure might not repeat (a time limit), or when the
+    # publish-time re-check found the body invalidated.
+    if not state.failure_may_not_repeat and not body_invalidated:
         _REBUILD_CACHE.store_on_release(
             evaluation,
             keys[len(request.features)],

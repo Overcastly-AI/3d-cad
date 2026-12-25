@@ -559,6 +559,7 @@ describe("HoleEditor — dialling the position in (QA3-1)", () => {
       start: a,
       end: b,
       polyline: [a, b],
+      seam: false,
       signature: {
         curve: "line" as const,
         end_a: a,
@@ -581,6 +582,7 @@ describe("HoleEditor — dialling the position in (QA3-1)", () => {
         start: first,
         end: first,
         polyline: ring,
+        seam: false,
         signature: {
           curve: "circle" as const,
           end_a: first,

@@ -17,6 +17,10 @@ from typing import Annotated, Any, NoReturn
 
 import httpx2 as httpx
 from fastapi import APIRouter, Path, Query, Request, Response
+from loft_wire.appearance_resolve import (
+    ResolveAppearancesRequest,
+    ResolvedAppearances,
+)
 from loft_wire.assemblies import (
     AssemblyGraphResponse,
     EvaluateAssemblyRequest,
@@ -51,6 +55,7 @@ from loft_wire.geometry import (
     export_responses,
     tessellate_responses,
 )
+from loft_wire.incomplete import with_incomplete_header
 from loft_wire.measure import MeasureRequest, MeasureResult
 from loft_wire.omitted_occurrences import (
     OMITTED_OCCURRENCES_HEADER,
@@ -83,7 +88,9 @@ from pydantic import BaseModel, ValidationError
 from gateway.affinity import GeometryPool, forward_geometry, parse_worker_urls
 from gateway.auth import CurrentUser
 from gateway.db import User
+from gateway.disposition import relayed_incomplete
 from gateway.in_context import write_back as store_in_context
+from gateway.part_colours import with_part_colours
 from gateway.parts import forward_documents
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
 from gateway.upstream import raise_upstream_error
@@ -453,16 +460,18 @@ async def export(
     )
 
 
-_ASSEMBLY_EXPORT_RESPONSES = assembly_export_responses(
-    "The exported assembly CAD file, proxied byte-exact from the geometry "
-    "service: STEP AP214 part 21 (`model/step`, exact B-rep with product "
-    "structure — the root PRODUCT named after the assembly, each sub-assembly a "
-    "nested PRODUCT, each part one PRODUCT placed by a named occurrence per "
-    "instance or pattern copy, relative to its parent) or "
-    "binary STL (`model/stl`, faceted mesh). `Content-Disposition` carries the "
-    "suggested download filename; `X-Loft-Omitted-Occurrences` names the "
-    "occurrences the file leaves out because their part produced no body. "
-    "Byte-deterministic: identical requests produce identical files."
+_ASSEMBLY_EXPORT_RESPONSES = with_incomplete_header(
+    assembly_export_responses(
+        "The exported assembly CAD file, proxied byte-exact from the geometry "
+        "service: STEP AP214 part 21 (`model/step`, exact B-rep with product "
+        "structure — the root PRODUCT named after the assembly, each sub-assembly a "
+        "nested PRODUCT, each part one PRODUCT placed by a named occurrence per "
+        "instance or pattern copy, relative to its parent) or "
+        "binary STL (`model/stl`, faceted mesh). `Content-Disposition` carries the "
+        "suggested download filename; `X-Loft-Omitted-Occurrences` names the "
+        "occurrences the file leaves out because their part produced no body. "
+        "Byte-deterministic: identical requests produce identical files."
+    )
 )
 
 
@@ -515,10 +524,13 @@ async def assembly_export(
     multi-instance STEP (AP214 product structure) or STL; a body-less assembly is
     a 422 ``assembly_export_no_body`` envelope, re-surfaced verbatim; a file that
     leaves out bodiless occurrences carries geometry's
-    ``X-Loft-Omitted-Occurrences`` through. A request
-    without a ``name`` takes the stored assembly's (:func:`_named_export`).
+    ``X-Loft-Omitted-Occurrences`` through, and one holding a part without some
+    of its features ``X-Loft-Incomplete``. A request
+    without a ``name`` takes the stored assembly's (:func:`_named_export`), and one
+    without ``part_appearances`` the stored colours of its parts.
     """
     request = await _named_export(request, user, http_request)
+    request = await with_part_colours(request, user, http_request)
     upstream = await _forward(http_request, user, "/api/v1/assembly/export", request)
     if upstream.status_code != 200:
         _raise_upstream_error(upstream)
@@ -531,6 +543,7 @@ async def assembly_export(
         headers[OMITTED_OCCURRENCES_HEADER] = upstream.headers[
             OMITTED_OCCURRENCES_HEADER
         ]
+    headers |= relayed_incomplete(upstream)
     return Response(
         content=upstream.content,
         media_type=EXPORT_MEDIA_TYPES[request.format],
@@ -649,6 +662,22 @@ async def measure(
     if upstream.status_code != 200:
         _raise_upstream_error(upstream)
     return MeasureResult.model_validate_json(upstream.content)
+
+
+@router.post("/appearance", dependencies=[COMPUTE_RATE_LIMIT])
+async def appearance(
+    request: ResolveAppearancesRequest, user: CurrentUser, http_request: Request
+) -> ResolvedAppearances:
+    """The colour of every face of a part's mesh, from its stored appearances.
+
+    Auth-protected and identity-free upstream, as the overlay proxy is. A tree
+    that makes no body is geometry's 422 ``tree_appearance_failed``, re-surfaced
+    verbatim.
+    """
+    upstream = await _forward(http_request, user, "/api/v1/appearance", request)
+    if upstream.status_code != 200:
+        _raise_upstream_error(upstream)
+    return ResolvedAppearances.model_validate_json(upstream.content)
 
 
 @router.post("/overlay", dependencies=[COMPUTE_RATE_LIMIT])

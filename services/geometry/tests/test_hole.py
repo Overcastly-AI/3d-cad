@@ -305,7 +305,7 @@ def test_hole_through_matches_extrude_cut_and_analytic() -> None:
         hole.properties.topology.faces,
         hole.properties.topology.edges,
         hole.properties.topology.shells,
-    ) == (7, 15, 1)
+    ) == (7, 14, 1)
     assert hole.properties.topology.faces == cut.properties.topology.faces
     # The hole is interior — the block envelope is unchanged.
     assert hole.properties.bounding_box.max.x == _approx(40.0)
@@ -521,7 +521,7 @@ def test_counterbore_matches_analytic_and_extrude_cut() -> None:
         result.properties.topology.faces,
         result.properties.topology.edges,
         result.properties.topology.shells,
-    ) == (9, 18, 1)
+    ) == (9, 16, 1)
     # Recess at the top face -> centroid pulled below the mid-plane.
     assert result.properties.centroid.z < 5.0
 
@@ -587,7 +587,7 @@ def test_countersink_matches_analytic_frustum() -> None:
         result.properties.topology.faces,
         result.properties.topology.edges,
         result.properties.topology.shells,
-    ) == (8, 17, 1)
+    ) == (8, 15, 1)
     assert result.properties.centroid.z < 5.0
 
 
@@ -614,13 +614,13 @@ def test_simple_hole_omitted_type_is_byte_identical_to_explicit() -> None:
     r_explicit = client.post("/api/v1/evaluate", json=explicit)
     assert r_omitted.status_code == r_explicit.status_code == 200
     assert r_omitted.content == r_explicit.content
-    # And still the exact slice-1 through-hole geometry (7/15/1, analytic volume).
+    # And still the exact slice-1 through-hole geometry (7/14/1, analytic volume).
     props = EvaluateTreeResult.model_validate(r_omitted.json()).properties
     assert props is not None
     assert props.volume == _approx(THROUGH_VOLUME)
     assert (props.topology.faces, props.topology.edges, props.topology.shells) == (
         7,
-        15,
+        14,
         1,
     )
 
@@ -889,7 +889,7 @@ def test_hole_axis_follows_nonaxis_aligned_face_normal() -> None:
     )
     removed = before - float(drilled.volume)
     assert removed == _kvol(math.pi * RADIUS * RADIUS * 10.0)
-    # A clean through-bore: same 7/15/1 topology as the axis-aligned golden, 1 lump.
+    # A clean through-bore as the aligned golden: 14 edges + the seam, 1 lump.
     assert (
         len(drilled.faces()),
         len(drilled.edges()),
@@ -1514,7 +1514,7 @@ def _tapped_tree(
 
 def test_tapped_hole_removes_exactly_the_tap_drill_bore() -> None:
     """An M10x1.5 tapped through-hole removes EXACTLY π·(8.5/2)²·10 — the ISO tap
-    drill D - P — and keeps the plain through-hole's 7/15/1 topology. The golden
+    drill D - P — and keeps the plain through-hole's 7/14/1 topology. The golden
     `hole-tapped-m10x1.5-40x25x10` pins the same body through the harness; this
     asserts it over the REST evaluate path with the analytic value."""
     result = _post(_tapped_tree(M10_TAP_DRILL, _thread(10.0, 1.5)))
@@ -1526,7 +1526,7 @@ def test_tapped_hole_removes_exactly_the_tap_drill_bore() -> None:
         result.properties.topology.faces,
         result.properties.topology.edges,
         result.properties.topology.shells,
-    ) == (7, 15, 1)
+    ) == (7, 14, 1)
     # A through bore is symmetric about the mid-plane (unlike a recess).
     assert result.properties.centroid.z == _approx(5.0)
 

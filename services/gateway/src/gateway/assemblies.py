@@ -219,6 +219,7 @@ async def get_assembly_extents(
         sub_assembly_faults=result.sub_assembly_faults,
         pattern_errors=[s for s in result.pattern_states if s.error_code is not None],
         omitted=result.omitted,
+        incomplete=result.incomplete,
     )
 
 

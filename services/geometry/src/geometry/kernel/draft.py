@@ -73,6 +73,7 @@ from OCP.gp import gp_Dir, gp_Pln
 from OCP.StdFail import StdFail_NotDone
 from OCP.TopoDS import TopoDS
 
+from geometry.kernel.clock import ClockFailure
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.fillet_guard import TOLERANCE_FLOOR_MM, max_tolerance
 from geometry.kernel.fillet_isolation import (
@@ -98,7 +99,7 @@ class DraftError(RuntimeError):
     applied", never a silently wrong solid."""
 
 
-class DraftTimeoutError(DraftError):
+class DraftTimeoutError(ClockFailure, DraftError):
     """The draft ran past its CPU or wall-clock bound in the blend server
     (:mod:`geometry.kernel.fillet_isolation`) and was killed."""
 

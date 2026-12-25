@@ -6,8 +6,8 @@
 #         the geometry service (:8002), documents service (:8001), and
 #         gateway (:8000); this script boots them as background uvicorn
 #         processes (PIDs saved, cleaned up on exit — never killed by
-#         pattern) or reuses already-healthy ones, so it composes with a
-#         running `just dev` loop. Playwright's webServer config
+#         pattern). It refuses ports already in use unless E2E_REUSE=1,
+#         which tests a running `just dev` loop. Playwright's webServer config
 #         starts/reuses the Vite dev server (:5173) itself.
 #
 # Usage:  scripts/e2e.sh [--geometry-only|--web-only] [-- <playwright args>...]
@@ -41,6 +41,8 @@
 #
 # Env:    GATEWAY_PORT / DOCUMENTS_PORT / GEOMETRY_PORT
 #                                        override ports (default 8000/8001/8002)
+#         E2E_REUSE=1                    test against services already up on
+#                                        those ports (a local `just dev`)
 #         PLAYWRIGHT_BROWSERS_PATH       honored if set; else /opt/pw-browsers
 #                                        when that directory exists
 #         E2E_JSON_REPORT                write Playwright's JSON report here
@@ -112,6 +114,8 @@ GEOMETRY_PORT="${GEOMETRY_PORT:-8002}"
 # never serves this one's specs (E2E-PORT).
 VITE_PORT="${VITE_PORT:-5173}"
 export VITE_PORT
+# The Vite dev server proxies here; without it a custom GATEWAY_PORT is ignored.
+export GATEWAY_ORIGIN="${GATEWAY_ORIGIN:-http://${HOST}:${GATEWAY_PORT}}"
 RUN_DIR="$(mktemp -d -t loft-e2e.XXXXXX)"
 # Service logs go to E2E_LOG_DIR when it is set, and that directory SURVIVES the
 # run; RUN_DIR (sqlite stores, preflight scratch) is still removed. Splitting
@@ -290,8 +294,22 @@ start_service() {
       echo "e2e: refusing to reuse it — a CI run must exercise THIS commit's code." >&2
       return 1
     fi
-    echo "e2e: reusing healthy ${name} on :${port}"
-    return 0
+    if [[ -n "${E2E_REUSE:-}" ]]; then
+      echo "e2e: reusing healthy ${name} on :${port}"
+      return 0
+    fi
+    # It is another worktree's code, or a previous run still shutting down that
+    # would vanish mid-suite. Give the second one time to go, then refuse.
+    for attempt in $(seq 1 30); do
+      sleep 1
+      code="$(probe "http://${HOST}:${port}/readyz")"
+      [[ "$code" == "200" ]] || break
+    done
+    if [[ "$code" == "200" ]]; then
+      echo "e2e: :${port} already serves a healthy ${name} that this run did not start." >&2
+      echo "e2e: set ${name^^}_PORT to a free port, or E2E_REUSE=1 to test that one." >&2
+      return 1
+    fi
   fi
   if [[ "$code" != "000" ]]; then
     echo "e2e: :${port} is occupied but /readyz returned ${code} — not a healthy ${name}." >&2

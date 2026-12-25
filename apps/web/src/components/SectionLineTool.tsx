@@ -8,7 +8,7 @@
  * maps client pixels to sheet mm through the sheet's own screen CTM, so the
  * preview lands exactly where the composer will draw the line.
  */
-import { useState, type RefObject } from "react";
+import { useMemo, useState, type RefObject } from "react";
 
 import { drawing } from "@loft/design";
 
@@ -34,6 +34,14 @@ interface FirstPick {
   view: ComposedView;
   at: Point2D;
   through: EdgeSignature | null;
+}
+
+const drawnAs = ({ anchor, edges }: ComposedView) =>
+  JSON.stringify([anchor, edges]);
+
+function stillDrawn(view: ComposedView, views: readonly ComposedView[]) {
+  const now = views.find((v) => v.projection === view.projection);
+  return now === view || (now !== undefined && drawnAs(now) === drawnAs(view));
 }
 
 function toSheet(svg: SVGSVGElement, clientX: number, clientY: number) {
@@ -68,7 +76,13 @@ export function SectionLineTool({
   /** The finished line, in the parent's model frame. */
   onDraw: (line: SectionCutLine) => void;
 }) {
-  const [first, setFirst] = useState<FirstPick | null>(null);
+  const [picked, setFirst] = useState<FirstPick | null>(null);
+  // A new sheet that draws the view elsewhere takes the first point back; one that
+  // leaves it where it was does not.
+  const first = useMemo(
+    () => (picked !== null && stillDrawn(picked.view, views) ? picked : null),
+    [picked, views],
+  );
   const [pointer, setPointer] = useState<Point2D | null>(null);
   const [box, setBox] = useState<DOMRect | null>(null);
 

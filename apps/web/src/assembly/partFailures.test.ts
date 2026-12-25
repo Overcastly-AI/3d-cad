@@ -11,6 +11,7 @@ import type {
 import {
   failedDocumentIds,
   failedParts,
+  incompleteParts,
   failuresByComponent,
   partNameOf,
 } from "./partFailures";
@@ -150,5 +151,25 @@ describe("failedParts", () => {
     expect(failed).toHaveLength(1);
     expect(failed[0]?.name).toBe("A part");
     expect(failed[0]?.partDocumentId).toBeNull();
+  });
+});
+
+describe("incompleteParts", () => {
+  it("names a placed part whose body lacks failed features, and no other", () => {
+    const incomplete = {
+      code: "part_incomplete",
+      message: "1 feature was not built, so the part is not complete.",
+    };
+    const rows = [
+      row("frame", { part_mesh_glb_id: "sha256:a", incomplete }),
+      row("occ-l", { path: ["crankset", "arm-l"] }),
+    ];
+    const parts = incompleteParts(rows, REQUEST);
+    expect(parts.map((p) => [p.name, p.incomplete, p.message])).toEqual([
+      ["Frame", true, incomplete.message],
+    ]);
+    expect(failedParts(rows, REQUEST).map((p) => p.name)).not.toContain(
+      "Frame",
+    );
   });
 });

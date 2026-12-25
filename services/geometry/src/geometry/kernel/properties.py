@@ -46,6 +46,7 @@ from OCP.TopAbs import TopAbs_EDGE, TopAbs_FORWARD, TopAbs_REVERSED
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Face, TopoDS_Iterator
 
+from geometry.kernel.seams import visible_edge_count
 from geometry.kernel.types import BodyShape
 from geometry.schemas import BoundingBox, ShapeProperties, TopologyCounts, Vec3
 
@@ -590,7 +591,7 @@ def measure_shape(
     *shape* is any part body — a single :class:`~build123d.Solid` or a
     :class:`~build123d.Compound` of a multi-body part's disjoint solids (§MB-0).
     OCCT GProp integrates volume / surface / centroid over every subshape solid
-    and ``.faces()`` / ``.edges()`` / ``.shells()`` count across them, so a
+    and the face / edge / shell counts run across them, so a
     compound measures to the same analytic roll-up :func:`combine_properties`
     produces per-body — the STEP round-trip re-measures a multi-solid part this
     way.
@@ -644,7 +645,7 @@ def measure_shape(
         ),
         topology=TopologyCounts(
             faces=len(shape.faces()),
-            edges=len(shape.edges()),
+            edges=visible_edge_count(shape),
             shells=len(shape.shells()),
         ),
     )

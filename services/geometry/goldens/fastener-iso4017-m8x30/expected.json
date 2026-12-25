@@ -8,7 +8,8 @@
     "centroid z = sum(V_i z_i) / V; the corners' moment about the top is 12 t^2/2 (h^4 I_4/4 - 2 a h^3 I_3/3 + a^2 h^2 I_2/2 - a^4 (pi/6)/12)",
     "topology: seat, 6 flats, cone, top, shank wall, shank end = 11 faces; 6 seat edges, 6 corners, 6 cone arcs, the top circle, 2 shank circles, 1 shank seam and 1 cone seam = 23",
     "bounding_box: x +-7.50555, y +-6.5 (a hexagon has a corner on +X), z -30..5.3",
-    "Mesh counts are recorded, not derived: a determinism tripwire at 0.1 mm linear deflection."
+    "Mesh counts are recorded, not derived: a determinism tripwire at 0.1 mm linear deflection.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 23 edges less 2 seams, the line where a closed face meets itself (1 on a cone, 1 on a cylinder) = 21. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "Measured first, then set: the cone meets each flat in a hyperbola, which OCCT integrates to +1.8e-7 mm^3 of volume and 4.4e-8 mm^2 of area; everything else is within 1e-9. 1e-6 is 6x the worst case and about 1e-9 of the volume.",
@@ -37,7 +38,7 @@
   },
   "topology": {
     "faces": 11,
-    "edges": 23,
+    "edges": 21,
     "shells": 1
   },
   "mesh": {

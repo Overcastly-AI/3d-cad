@@ -30,11 +30,18 @@ export function useSheetSetup(
     views,
     dimensions,
     composed,
+    sheetRearranged,
     docVersion,
     partTree,
   }: Pick<
     DrawingData,
-    "sheet" | "views" | "dimensions" | "composed" | "docVersion" | "partTree"
+    | "sheet"
+    | "views"
+    | "dimensions"
+    | "composed"
+    | "sheetRearranged"
+    | "docVersion"
+    | "partTree"
   >,
   drawingId: string,
   onEdit: (edit: SheetEdit) => void,
@@ -81,7 +88,8 @@ export function useSheetSetup(
       viewId: string,
       position: { x_mm: number; y_mm: number },
     ) => {
-      if (composed === undefined) return;
+      // A place on a paper whose views have since moved is no place on the new one.
+      if (composed === undefined || sheetRearranged) return;
       send({ views: placeEdits(viewId, position, views, composed) });
     },
     handleResetView: (viewId: string) =>

@@ -153,6 +153,9 @@ export interface AssemblySolve {
    * file. Empty while stale, for the same reason as `mateErrors`.
    */
   readonly failedRows: readonly InstancePlacementResult[];
+  /** The rows whose part has a body WITHOUT some of its features, which failed.
+   * Empty while stale. */
+  readonly incompleteRows: readonly InstancePlacementResult[];
   /**
    * Sub-assemblies, at any depth, whose OWN mates or patterns failed
    * (ASM-SUB-MATE-ERRORS): `status` speaks of this assembly's mates only.
@@ -222,6 +225,9 @@ export function deriveAssemblySolve({
       : (evaluation?.instances ?? []).filter(
           (row) => row.part_mesh_glb_id === null,
         ),
+    incompleteRows: stale
+      ? NO_FAILED_ROWS
+      : (evaluation?.instances ?? []).filter((row) => row.incomplete),
     subFaults: stale
       ? NO_SUB_FAULTS
       : (evaluation?.sub_assembly_faults ?? NO_SUB_FAULTS),

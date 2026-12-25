@@ -5290,6 +5290,41 @@ export interface components {
             twist_center?: components["schemas"]["Point2D"] | null;
         };
         /**
+         * FaceAppearance
+         * @description One face's appearance. It overrides its body's.
+         */
+        FaceAppearance: {
+            /**
+             * Base Feature Id
+             * Format: uuid
+             * @description The body the face was named on, by the id of the feature or plugin member that created it, as in a body's appearance. It stays the same when that body is later joined to another
+             */
+            base_feature_id: string;
+            /**
+             * Color
+             * @description The face's sRGB colour, '#rrggbb'
+             */
+            color: string;
+            /**
+             * Digests
+             * @description What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over
+             */
+            digests?: {
+                [key: string]: string;
+            };
+            /**
+             * Finish
+             * @description The named finish (how the face is shaded), or 'custom'
+             * @enum {string}
+             */
+            finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Topo Name
+             * @description The face's persistent name, as geometry reports it
+             */
+            topo_name: string;
+        };
+        /**
          * FaceSelector
          * @description The faces to REMOVE (leave open) in a shell, named by stage-1 signatures.
          *
@@ -8007,6 +8042,11 @@ export interface components {
             appearances?: components["schemas"]["BodyAppearance"][];
             /** Body Names */
             body_names?: components["schemas"]["BodyName"][];
+            /**
+             * Face Appearances
+             * @description The part's face appearances (APPEARANCE-PER-FACE): each overrides the colour of the body it is on. Never an input to geometry.
+             */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
             /** Features */
             features: components["schemas"]["LoftTreeFeature"][];
             /**
@@ -9242,6 +9282,11 @@ export interface components {
              */
             eval_state: "never" | "ok" | "failed" | "stale";
             /**
+             * Face Appearances
+             * @description The coloured faces (APPEARANCE-PER-FACE), each overriding its body's appearance. Empty when no face has its own. An entry whose face is gone colours nothing and stays stored.
+             */
+            face_appearances?: components["schemas"]["FaceAppearance"][];
+            /**
              * Folder Id
              * @description The folder this document is filed in, or null when it is UNFILED (at the root of its drawer). Null is a real state, not a missing value — see loft_wire.folders. Changed only by the document's `/move` route, which is not a document edit: it moves neither the concurrency counter nor `updated_at`.
              */
@@ -9321,6 +9366,11 @@ export interface components {
              * @description Optimistic-concurrency guard: the tree_version the client last saw; a stale value is rejected 422 (feature-tree.md §1.2)
              */
             expected_tree_version: number;
+            /**
+             * Face Appearances
+             * @description Replace the part's WHOLE set of face appearances (APPEARANCE-PER-FACE): one finish and colour per face, which overrides its body's. Omitted/null leaves them untouched; an empty list clears them. Display metadata only, like `appearances`.
+             */
+            face_appearances?: components["schemas"]["FaceAppearance"][] | null;
             /**
              * Length Unit
              * @description New document display unit (metadata only)
@@ -13067,7 +13117,10 @@ export interface components {
          * @description B-rep entity counts — asserted exactly by the golden-model suite.
          */
         TopologyCounts: {
-            /** Edges */
+            /**
+             * Edges
+             * @description Edges a user can see: a cylinder's seam, where a closed face meets itself, is not one, as in SolidWorks and Fusion 360
+             */
             edges: number;
             /** Faces */
             faces: number;

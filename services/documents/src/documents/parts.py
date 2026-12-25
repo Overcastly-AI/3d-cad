@@ -42,6 +42,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from documents import history
 from documents.db import Assembly, Drawing, Feature, Instance, Part, Sheet, View
 from documents.filing import resolve_destination
 
@@ -388,10 +389,11 @@ async def update_part(
         and request.materials is None
         and request.body_names is None
         and request.appearances is None
+        and request.face_appearances is None
     ):
         raise ValidationApiError(
-            "Provide at least one of name, length_unit, materials, body_names "
-            "or appearances.",
+            "Provide at least one of name, length_unit, materials, body_names, "
+            "appearances or face_appearances.",
             code="empty_part_update",
         )
     part = await get_owned_part(session, owner_id, part_id, for_update=True)
@@ -404,6 +406,16 @@ async def update_part(
                 "current": part.tree_version,
             },
         )
+    # A colour is an edit the user undoes (APPEARANCE-UNDO); the other header
+    # fields stay outside the history, so a request without one records nothing.
+    recolours = request.appearances is not None or request.face_appearances is not None
+    pre_op = (
+        await history.PART_HISTORY.baseline_state(session, part) if recolours else None
+    )
+    if recolours:
+        # The step to undo to must hold the colours as they are now; one written
+        # before colours were part of the history does not.
+        await history.PART_HISTORY.amend_head(session, part)
     if request.name is not None:
         part.name = request.name
     if request.length_unit is not None:
@@ -427,7 +439,13 @@ async def update_part(
         part.appearances = [
             entry.model_dump(mode="json") for entry in request.appearances
         ] or None
+    if request.face_appearances is not None:
+        part.face_appearances = [
+            entry.model_dump(mode="json") for entry in request.face_appearances
+        ] or None
     part.tree_version += 1
+    if recolours:
+        await history.PART_HISTORY.record(session, part, pre_op)
     if request.materials is None and part.last_eval_tree_version is not None:
         # Carry the last-evaluate record FORWARD (feature-tree.md §4.4a) for a
         # rename or a unit change: neither can change what the tree evaluates to

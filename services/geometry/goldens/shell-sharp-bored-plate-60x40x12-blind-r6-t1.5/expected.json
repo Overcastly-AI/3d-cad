@@ -8,7 +8,8 @@
     "centroid: x 30, y 20 by symmetry. z from the moments: box 28800*6, bore -288 pi*4, cavity box -18981*6, the r7.5 boss given back to the material +450 pi*5.5 (its z 1.5..9.5): z = (58914 + 1323 pi) / (9819 + 162 pi) = 6.106768555383948.",
     "bounding_box = [0,0,0]..[60,40,12]: an inward shell leaves the envelope untouched.",
     "topology: outer 6 box faces (the bottom one holed) + bore wall + bore floor = 8, cavity 6 + boss wall + boss top = 8, so 16 faces; edges 12 + 2 circles + 1 cylinder seam per skin, 15 x 2 = 30; 2 shells (outer skin and the void). A rounded shell adds the torus face and its circle (17 / 32).",
-    "mesh (linear 0.1 mm / angular 0.1 rad): 1060 vertices / 1032 triangles, RECORDED from the deterministic tessellation: the two cylinders and the four faces with circular edges are faceted by the deflection, which no hand count follows (as for the hole goldens). Byte-identical across an interpreter restart, as the runner asserts."
+    "mesh (linear 0.1 mm / angular 0.1 rad): 1060 vertices / 1032 triangles, RECORDED from the deterministic tessellation: the two cylinders and the four faces with circular edges are faceted by the deflection, which no hand count follows (as for the hole goldens). Byte-identical across an interpreter restart, as the runner asserts.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 30 edges less 2 seams, the line where a closed face meets itself (2 on cylinders) = 28. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "Planes and right cylinders only, which GProp integrates exactly; measured 2026-10-07 (build123d 0.11.1 / OCCT 7.9.3): volume 0.0, surface_area +1.8e-12, centroid.x -2.1e-14, centroid.y +3.6e-15, centroid.z 0.0, AABB exact. 1e-9 matches the hole and shell goldens.",
@@ -35,7 +36,7 @@
   },
   "topology": {
     "faces": 16,
-    "edges": 30,
+    "edges": 28,
     "shells": 2
   },
   "mesh": {

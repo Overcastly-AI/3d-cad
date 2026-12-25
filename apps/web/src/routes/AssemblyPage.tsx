@@ -70,6 +70,7 @@ import {
   failedDocumentIds,
   failedParts,
   failuresByComponent,
+  incompleteParts,
 } from "../assembly/partFailures";
 import { usePickOverlays } from "../assembly/pickOverlays";
 import { placementToScene } from "../assembly/placement";
@@ -81,6 +82,7 @@ import {
 import { componentClashIds, componentName } from "../assembly/subAssemblies";
 import { subFaultNotes } from "../assembly/subFaults";
 import { useNestedSolve, useSubAssemblies } from "../assembly/useSubAssemblies";
+import { usePartColours } from "../assembly/usePartColours";
 import {
   useJointDialog,
   useReleaseJointHold,
@@ -197,7 +199,6 @@ export function AssemblyPage() {
   const partTrees =
     partDocIds.length === 0 ? NO_PART_TREES : partDocsQuery.data?.trees;
   const partMaterials = partDocsQuery.data?.materials;
-  const partTints = partDocsQuery.data?.tints;
   const partStamp = partDocsQuery.data?.stamp ?? "";
   const subs = useSubAssemblies(assemblyId, graph);
 
@@ -244,6 +245,12 @@ export function AssemblyPage() {
     [graph, partTrees, partMaterials, subs.ready, subs.requests],
   );
   const { nested, subPoses } = useNestedSolve(evaluation, evaluateRequest);
+  const partColours = usePartColours({
+    assemblyId,
+    colours: partDocsQuery.data?.colours,
+    trees: partTrees,
+    nested,
+  });
 
   // Export the WHOLE solved assembly as one STEP/STL file. Bound to the shared
   // ExportRow (the same strip the part page exports from). Disabled until a
@@ -394,7 +401,7 @@ export function AssemblyPage() {
         preview: jointPreview,
         byMeshId,
         visibility,
-        tintOf: (partId) => partTints?.get(partId) ?? null,
+        colours: partColours,
       }),
     [
       instances,
@@ -403,7 +410,7 @@ export function AssemblyPage() {
       subPoses,
       byMeshId,
       visibility,
-      partTints,
+      partColours,
       moveOverride,
       driveOverride,
       jointPreview,
@@ -455,6 +462,8 @@ export function AssemblyPage() {
     active: overlayActive,
     assemblyId,
     docVersion,
+    partStamp,
+    solved: !evalQuery.isPlaceholderData,
     partTrees,
     instances,
     nested,
@@ -1086,7 +1095,9 @@ export function AssemblyPage() {
   // A part that failed to build is in no file at all: Partial, named, asked.
   const failed = failedParts(solve.failedRows, evaluateRequest);
   const subFaults = subFaultNotes(solve.subFaults, evaluateRequest);
-  const exportGate = assemblyExportGate(solveFacts(solve), mates, failed);
+  const lacking = incompleteParts(solve.incompleteRows, evaluateRequest);
+  const facts = solveFacts(solve);
+  const exportGate = assemblyExportGate(facts, mates, failed, lacking);
   const exportBlockedReason = assemblyExportBlockedReason(
     exportDisabledReason,
     solve,
@@ -1410,7 +1421,7 @@ export function AssemblyPage() {
                   {mirrors.treeSection}
                 </>
               }
-              failedByComponent={failuresByComponent(failed)}
+              failedByComponent={failuresByComponent([...failed, ...lacking])}
               subFaults={subFaults}
             />
           </FloatingPanel>

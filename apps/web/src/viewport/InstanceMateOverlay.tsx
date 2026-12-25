@@ -50,7 +50,7 @@ import {
   cylinderPoint,
   wrapsHalfway,
 } from "../assembly/cylinderFaces";
-import type { OverlayResult } from "../api/measure";
+import { offeredEdges, type OverlayResult } from "../api/measure";
 import { occtPointToScene, type SceneTransform } from "../assembly/placement";
 import { isPickableFace, faceLabel } from "../features/face";
 import { polylineMidpoint, polylineSegments } from "../measure/geometry";
@@ -145,7 +145,7 @@ export function InstanceMateOverlay({
     () =>
       overlay === null
         ? []
-        : overlay.edges.flatMap((edge, index) =>
+        : offeredEdges(overlay.edges).flatMap(({ edge, index }) =>
             edge.signature.curve === "circle" ||
             (straightEdges && edge.signature.curve === "line")
               ? [{ index, polyline: edge.polyline, signature: edge.signature }]

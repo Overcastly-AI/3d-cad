@@ -46,6 +46,7 @@ from geometry.kernel.edge_rules import (
 from geometry.kernel.edges import picked_edges_by_ref
 from geometry.kernel.fillet_guard import tangent_contours
 from geometry.kernel.overlay import edge_polyline
+from geometry.kernel.seams import seam_map
 from geometry.kernel.types import BodyShape
 
 
@@ -101,13 +102,26 @@ def evaluate_edge_preview(request: EdgePreviewRequest) -> EdgePreviewResult:
         if not chosen:
             verb = "bevel" if request.chamfer else "round"
             return EdgePreviewResult(edges=[], warning=rule_no_edges_warning(verb))
-        named = sorted(set(edge_positions(body, chosen)))
+        picks = _pick_of(evaluation, body, selector)
+        # A predicate also takes the seams (they are edges to the blend, which
+        # passes over them); no user sees one, so none is shown or counted. A
+        # seam a saved feature PICKED keeps its row, so it can be taken out.
+        seams = seam_map(body)
+        named = sorted(
+            {
+                at
+                for at, edge in zip(edge_positions(body, chosen), chosen, strict=True)
+                if at in picks or not seams.Contains(edge.wrapped)
+            }
+        )
         contours = [
             edge_positions(body, contour)
             for contour in tangent_contours(body, chosen, chamfer=request.chamfer)
         ]
-        chained = sorted({i for contour in contours for i in contour} - set(named))
-        picks = _pick_of(evaluation, body, selector)
+        chained = sorted(
+            {i for contour in contours for i in contour}
+            - set(edge_positions(body, chosen))
+        )
         owner = dict(picks)
         for contour in contours:
             opener = picks.get(contour[0])

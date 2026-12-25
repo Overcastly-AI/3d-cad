@@ -74,6 +74,7 @@ const HOLE: OverlayEdge = {
       8,
     ),
   ),
+  seam: false,
   signature: {
     subshape_type: "edge",
     curve: "circle",

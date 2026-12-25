@@ -8,6 +8,7 @@
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -335,6 +336,33 @@ describe("CutListPanel", () => {
     );
     expect(screen.getByTestId("cut-list-missing")).toHaveTextContent(
       "2 placements of deleted parts are not listed.",
+    );
+  });
+
+  it("says when pieces may be missing because a feature was not built", async () => {
+    renderPanel();
+    await screen.findAllByTestId("cut-list-row");
+    expect(screen.queryByTestId("cut-list-incomplete")).toBeNull();
+    cleanup();
+    vi.mocked(fetchCutList).mockResolvedValueOnce({
+      ...RESPONSE,
+      incomplete: {
+        count: 1,
+        complete: true,
+        parts: [
+          {
+            name: "B1 deck",
+            part_document_id: "p1",
+            code: "part_incomplete",
+            message: "1 feature was not built, so the part is not complete.",
+            occurrences: 1,
+          },
+        ],
+      },
+    });
+    renderPanel();
+    expect(await screen.findByTestId("cut-list-incomplete")).toHaveTextContent(
+      "Pieces may be missing from this list. B1 deck: 1 feature was not built, so the part is not complete.",
     );
   });
 

@@ -196,19 +196,19 @@ describe("BodyInspector status + export honesty", () => {
     // Not "Up to date" — the exact string the audit found on this screen.
     expect(status).not.toHaveTextContent("Up to date");
     expect(screen.getByTestId("body-status-detail")).toHaveTextContent(
-      "built to Extrude1",
+      "Fillet1 failed · 1 feature left out",
     );
 
     // ...and the strip agrees, in the SAME word the status cell just used
     // (EXPORT-3: the strip used to say "Fillet1 failed" and go inert, which
     // told the truth about the tree and nothing about the file). The two cells
-    // now report one fact — this body is a prefix — and the strip adds what
+    // now report one fact — this body is not the whole part — and the strip adds what
     // that costs the artifact.
     expect(screen.getByTestId("part-export-status")).toHaveTextContent(
       "Partial",
     );
     expect(screen.getByTestId("part-export-notice")).toHaveTextContent(
-      "the file stops at Extrude1",
+      "The file leaves out Fillet1, which failed",
     );
     expect(screen.getByTestId("part-export-step")).not.toHaveAttribute(
       "aria-disabled",
@@ -220,14 +220,14 @@ describe("BodyInspector status + export honesty", () => {
     expect(screen.getByTestId("part-export-step")).toHaveTextContent("B-rep");
   });
 
-  it("names the failure and the state on screen in ONE register line", () => {
+  it("names the failure and what is missing in ONE register line", () => {
     // The title block gets a tabular clause, not a paragraph: four lines of
     // prose here push the EXPORT strip below the fold at 1366x768, and the
     // gated export is the thing that matters most on a broken part. The full
     // sentence is the viewport notice's job (asserted in e2e).
     renderInspector("mm", PROPERTIES, strandedDownstream());
     expect(screen.getByTestId("body-status-detail")).toHaveTextContent(
-      "Hole 1 failed · built to Base extrude",
+      "Hole 1 failed · 3 features left out",
     );
   });
 

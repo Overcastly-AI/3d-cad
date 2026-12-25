@@ -3,30 +3,22 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
-import {
-  fetchEvaluationRequest,
-  fetchPartOverlay,
-  measureTargets,
-} from "../../api/measure";
+import { fetchEvaluationRequest, measureTargets } from "../../api/measure";
 import { buildMeasureRequest } from "../../measure/geometry";
 import { useMeasureStore } from "../../measure/store";
+import { useDrawnOverlay } from "./bodyOverlay";
 import type { PartDocument } from "./usePartDocument";
 import type { PartBody } from "./usePartBody";
 
-type MeasureSessionParams = Pick<
-  PartDocument,
-  "partId" | "tree" | "treeVersion"
-> &
-  Pick<PartBody, "meshGlbId">;
+type MeasureSessionParams = Pick<PartDocument, "partId" | "tree"> &
+  Pick<PartBody, "drawnBody">;
 
 export function useMeasureSession({
   partId,
   tree,
-  treeVersion,
-  meshGlbId,
+  drawnBody,
 }: MeasureSessionParams) {
   // ---------------------------------------------------------------------
   // Measurement (inspect mode). The tool fetches the pickable overlay for the
@@ -47,27 +39,18 @@ export function useMeasureSession({
   // Both requests are built from the part's evaluation request, so a feature
   // whose formula no longer resolves builds nothing here either
   // (MEASURE-FROM-EVAL-REQUEST).
-  const overlayQuery = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
-    enabled: measureActive && tree.data !== undefined && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
+  const overlayQuery = useDrawnOverlay(
+    drawnBody,
+    measureActive && tree.data !== undefined,
+  );
 
-  useEffect(() => {
-    if (measureActive && overlayQuery.data !== undefined) {
-      setMeasureOverlay(overlayQuery.data);
-    }
-  }, [measureActive, overlayQuery.data, setMeasureOverlay]);
+  useLayoutEffect(() => {
+    if (measureActive) setMeasureOverlay(overlayQuery.overlay);
+  }, [measureActive, overlayQuery.overlay, setMeasureOverlay]);
 
   useEffect(() => {
     if (measureActive && overlayQuery.error) {
-      setMeasureOverlayError(
-        overlayQuery.error instanceof Error
-          ? overlayQuery.error.message
-          : "The selection overlay could not be built.",
-      );
+      setMeasureOverlayError(overlayQuery.error.message);
     }
   }, [measureActive, overlayQuery.error, setMeasureOverlayError]);
 
@@ -82,10 +65,11 @@ export function useMeasureSession({
     measureInFlight.current = true;
     void (async () => {
       try {
+        // Of the body the picks were made on: their edge numbers are its.
         const request = buildMeasureRequest(
           a,
           b,
-          await fetchEvaluationRequest(partId),
+          await fetchEvaluationRequest(partId, drawnBody.beforeId ?? undefined),
         );
         setMeasureResult(await measureTargets(request));
       } catch (error) {
@@ -100,6 +84,7 @@ export function useMeasureSession({
     })();
   }, [
     partId,
+    drawnBody.beforeId,
     measureActive,
     measurePicks,
     measureResult,

@@ -272,6 +272,7 @@ function circleEdge(
     start: seam,
     end: seam,
     polyline: [0, 1, 2, 3, 4].map((i) => at(seamAngle + (i * Math.PI) / 2)),
+    seam: false,
     signature: {
       subshape_type: "edge",
       curve: "circle",
@@ -289,6 +290,7 @@ function lineEdge(a: Vec3, b: Vec3): OverlayEdge {
     start: a,
     end: b,
     polyline: [a, b],
+    seam: false,
     signature: {
       subshape_type: "edge",
       curve: "line",
@@ -314,6 +316,7 @@ const HOLES: OverlayResult = {
       start: v(15, 10, 0),
       end: v(10, 15, 0),
       polyline: [v(15, 10, 0), v(10, 15, 0)],
+      seam: false,
       signature: {
         subshape_type: "edge",
         curve: "circle",

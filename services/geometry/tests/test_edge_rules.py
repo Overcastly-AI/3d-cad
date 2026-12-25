@@ -384,9 +384,9 @@ def test_a_multi_body_preview_counts_the_active_body_as_the_build_does() -> None
     assert len(evaluation.bodies) == 2
     assert evaluation.active_body_id is not None
     active = evaluation.bodies[evaluation.active_body_id]
-    assert len(active.edges()) == 3  # the pin, not the plate
-    # A predicate takes the ACTIVE body's edges, never all 15.
-    assert len(_mb_preview(model, {"kind": "all_edges"}).edges) == 3
+    assert len(active.edges()) == 3  # the pin (two rims, one seam), not the plate
+    # A predicate takes the ACTIVE body's edges, never the plate's 12.
+    assert len(_mb_preview(model, {"kind": "all_edges"}).edges) == 2
     # A rule naming the plate finds nothing on the active pin: the preview
     # warns exactly as the built feature does.
     rule = {"kind": "feature_edges", "source": {"features": [_feature(MB_PLATE)]}}

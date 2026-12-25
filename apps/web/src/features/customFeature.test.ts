@@ -83,9 +83,9 @@ describe("foldMemberResults", () => {
     expect(
       foldMemberResults("c", [
         { feature_id: "a", status: "ok" },
-        { feature_id: "b", status: "skipped" },
-      ])?.status,
-    ).toBe("skipped");
+        { feature_id: "b", status: "skipped", error },
+      ]),
+    ).toEqual({ feature_id: "c", status: "skipped", error });
     expect(
       foldMemberResults("c", [{ feature_id: "a", status: "ok" }])?.status,
     ).toBe("ok");
@@ -94,6 +94,37 @@ describe("foldMemberResults", () => {
 });
 
 describe("foldCustomResults", () => {
+  it("names the custom ROW where a feature waits for one of its members", () => {
+    const waiting = (upstream: string) => ({
+      code: "waiting_for_feature",
+      message: "It uses a feature that failed.",
+      upstream_feature_id: upstream,
+    });
+    const folded = foldCustomResults(
+      evaluation(
+        [
+          { feature_id: "s", status: "ok" },
+          {
+            feature_id: "m-path",
+            status: "error",
+            error: { code: "x", message: "m" },
+          },
+          {
+            feature_id: "m-sweep",
+            status: "skipped",
+            error: waiting("m-path"),
+          },
+          { feature_id: "f", status: "skipped", error: waiting("m-path") },
+        ],
+        "s",
+      ),
+      TREE,
+    );
+    expect(folded.features.find((f) => f.feature_id === "f")?.error).toEqual(
+      waiting("c"),
+    );
+  });
+
   it("reads a memberless door as the wall it is hosted in", () => {
     const door = row("d", {
       type: "custom",

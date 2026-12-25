@@ -195,6 +195,8 @@ def side_faces(
                     body, [target], tally=tally, face_names=face_names
                 )
             except (SubshapeUnresolvedError, SubshapeAmbiguousError):
+                if tally is not None and tally.strict:
+                    raise  # an incomplete body: the stored plane is a guess
                 faces |= _plane_faces(records, target)
                 continue
             position = next(

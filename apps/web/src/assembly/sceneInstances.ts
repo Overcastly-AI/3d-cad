@@ -22,6 +22,7 @@ import {
 } from "../viewport/instanceVisibility";
 import { placementToScene } from "./placement";
 import { nestedPlacement, type NestedPart } from "./subAssemblies";
+import { occurrenceTints, type PartColours } from "./usePartColours";
 
 export interface SceneInputs {
   instances: readonly InstanceResponse[];
@@ -34,8 +35,8 @@ export interface SceneInputs {
   preview: (id: string) => Placement | null;
   byMeshId: ReadonlyMap<string, InstanceGeometry>;
   visibility: VisibilityState;
-  /** A part's appearance tint (APPEARANCE), or null for the default grey. */
-  tintOf?: (partDocumentId: string) => string | null;
+  /** Each part's colours (APPEARANCE); a part not in it is the default grey. */
+  colours?: ReadonlyMap<string, PartColours>;
 }
 
 export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
@@ -51,6 +52,21 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
   const geometryOf = (row: InstancePlacementResult | undefined) => {
     const id = row?.part_mesh_glb_id ?? null;
     return id ? (input.byMeshId.get(id) ?? null) : null;
+  };
+
+  const coloursOf = (
+    partDocumentId: string,
+    row: InstancePlacementResult | undefined,
+  ): Pick<SceneInstance, "tint" | "faceTints"> => {
+    const colours = input.colours?.get(partDocumentId);
+    return {
+      tint: colours?.tint ?? null,
+      faceTints: occurrenceTints(
+        colours,
+        row?.part_mesh_glb_id ?? null,
+        row?.mirror?.opposite_hand === true,
+      ),
+    };
   };
 
   const out: SceneInstance[] = [];
@@ -76,7 +92,7 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
           visibility,
           groupId: instance.id,
           patternCopy: part.copy === true,
-          tint: input.tintOf?.(part.partDocumentId) ?? null,
+          ...coloursOf(part.partDocumentId, row),
         });
       }
       return;
@@ -95,13 +111,21 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
       transform: placementToScene(placement),
       geometry: geometryOf(row),
       visibility,
-      tint: input.tintOf?.(instance.ref_document_id) ?? null,
+      ...coloursOf(instance.ref_document_id, row),
     });
   });
   // Component pattern copies (ASM-A3) and mirror twins (ASM-MIRROR-COMPONENT):
   // placed by geometry after the solve and drawn with their own mesh (an
   // opposite hand's is the reflected part's). A click on one selects the
   // seed, as in Fusion, where copies follow the component they repeat.
+  const byPath = new Map(
+    [...rows.values()].map((row) => [(row.path ?? []).join("/"), row]),
+  );
+  /** The part a copied sub-assembly's row repeats: the seed's, inside it. */
+  const seedPartOf = (seedId: string, path: readonly string[]): string => {
+    const own = byPath.get([seedId, ...path.slice(1)].join("/"));
+    return input.nested.get(own?.instance_id ?? "")?.partDocumentId ?? "";
+  };
   for (const row of input.evaluation?.instances ?? []) {
     const seedId =
       row.pattern?.seed_instance_id ?? row.mirror?.seed_instance_id;
@@ -122,10 +146,12 @@ export function buildSceneInstances(input: SceneInputs): SceneInstance[] {
       groupId: seed.id,
       ...(row.pattern ? { patternId: row.pattern.pattern_id } : {}),
       patternCopy: true,
-      tint:
+      ...coloursOf(
         seed.ref_document_kind === "part"
-          ? (input.tintOf?.(seed.ref_document_id) ?? null)
-          : null,
+          ? seed.ref_document_id
+          : seedPartOf(seed.id, row.path ?? []),
+        row,
+      ),
     });
   }
   return out;

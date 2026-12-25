@@ -166,9 +166,9 @@ def test_without_input_error_the_same_tree_builds_every_feature() -> None:
     assert props.bounding_box.max.z == pytest.approx(20.0, abs=1e-9)
 
 
-def test_a_feature_that_uses_the_unbuilt_output_fails_as_reference_unresolved() -> None:
-    """Sketch B is sick, so extrude B has no profile: the existing
-    ``reference_unresolved``, pinned upstream, and the strict prefix from there."""
+def test_a_feature_that_uses_the_unbuilt_output_waits_for_it() -> None:
+    """Sketch B is sick, so extrude B waits for it (RESEARCH §39), naming it, and
+    so does extrude C, which extrudes the same sketch."""
     payload = _request(None)
     payload["features"][3]["input_error"] = INPUT_ERROR
     result = _post(payload)
@@ -178,15 +178,15 @@ def test_a_feature_that_uses_the_unbuilt_output_fails_as_reference_unresolved() 
         "ok",
         "ok",
         "error",  # sketch B: the input error
-        "error",  # extrude B: its profile was never solved
-        "skipped",
+        "skipped",  # extrude B: its profile was never solved
+        "skipped",  # extrude C: the same profile
     ]
     assert result.features[3].error is not None
     assert result.features[3].error.code == "parameter_value_invalid"
-    downstream = result.features[4].error
-    assert downstream is not None
-    assert downstream.code == "reference_unresolved"
-    assert downstream.upstream_feature_id == SKETCH_B_ID
+    for waiting in result.features[4:]:
+        assert waiting.error is not None
+        assert waiting.error.code == "waiting_for_feature"
+        assert waiting.error.upstream_feature_id == SKETCH_B_ID
     props = result.properties
     assert props is not None
     assert props.volume == pytest.approx(40.0 * 25.0 * 10.0, abs=VOLUME_TOLERANCE_MM3)

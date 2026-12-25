@@ -9,7 +9,8 @@
     "",
     "bounding_box: unchanged. topology: the base's + 1 face + 3 edges = 301, 603, 50.",
     "",
-    "MESH counts are the kernel's, recorded."
+    "MESH counts are the kernel's, recorded.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 603 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 602. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-5,
   "tolerance_rationale": "Measured 2026-10-17: 1.7e-6 mm^3 on the volume, 6.0e-8 mm^2 on the area, <= 3.2e-12 mm on the centroid and centre of mass, 5.8e-10 g on the mass. 1e-5 is plugin-deck-v1-b1-20ft's bound, 6x the worst.",
@@ -44,7 +45,7 @@
   },
   "topology": {
     "faces": 301,
-    "edges": 603,
+    "edges": 602,
     "shells": 50
   },
   "mesh": {

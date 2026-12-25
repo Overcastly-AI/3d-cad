@@ -16,7 +16,8 @@
     "",
     "Mesh (linear_deflection 0.1): 1788 vertices / 1212 triangles, equal to the mesh of the independent build123d construction.",
     "",
-    "Independently cross-checked against a direct build123d construction (48 boxes typed from buildings.md; the first stud cut by a Cylinder and filleted with Solid.fillet on its X 144, Y 0 edge) in tests/test_cut_objects_to_cut.py, member for member."
+    "Independently cross-checked against a direct build123d construction (48 boxes typed from buildings.md; the first stud cut by a Cylinder and filleted with Solid.fillet on its X 144, Y 0 edge) in tests/test_cut_objects_to_cut.py, member for member.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 582 edges less 1 seam, the line where a closed face meets itself (1 on a cylinder) = 581. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-6,
   "tolerance_rationale": "The base golden's (b2-walls-no-openings-16oc), absolute on a ~4e8 mm^3 part. Measured against the hand derivation: 1e-7 mm^3 on the volume, 0 on the area, <= 2e-12 mm on the centroid, 8e-11 g on the mass. The hole on the wrong member (the last plate) moves the centroid by metres.",
@@ -41,6 +42,6 @@
       "max": { "x": 3657.6, "y": 3048.0, "z": 2466.975 }
     }
   },
-  "topology": { "faces": 290, "edges": 582, "shells": 48 },
+  "topology": { "faces": 290, "edges": 581, "shells": 48 },
   "mesh": { "vertices": 1788, "triangles": 1212 }
 }

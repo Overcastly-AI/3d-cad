@@ -1,0 +1,57 @@
+{
+  "description": "A FAILED FEATURE STOPS ONLY WHAT NEEDS IT (FAIL-STOPS-ALL, RESEARCH section 39). An 80 x 60 x 10 plate; a boss whose sketch is open (two lines), so it fails; a 20 x 10 slot cut through the plate; and a 4 mm fillet of every edge parallel to Z. The slot needs only the plate, so it is cut. The fillet finds its edges by searching the body, which the boss would have changed, so it waits for the boss. Locks: which features fail, wait and build, and the body they leave.",
+  "derivation": [
+    "All values by hand. Plate x 0..80, y 0..60, z 0..10; slot x 50..70, y 25..35, through.",
+    "volume: 80*60*10 - 20*10*10 = 48000 - 2000 = 46000 mm^3.",
+    "surface_area: top and bottom 2*(80*60 - 20*10) = 9200; outer sides 2*(80+60)*10 = 2800; slot walls 2*(20+10)*10 = 600. Total 12600 mm^2.",
+    "centroid: x = (48000*40 - 2000*60)/46000 = 1800000/46000 = 39.130434782608695; y = 30 (plate and slot are both centred there); z = 5.",
+    "bounding_box: the plate's.",
+    "topology: a box (6 faces, 12 edges) plus the slot's 4 walls and 12 edges = 10 faces, 24 edges, 1 shell. With the fillet it would have 18 faces.",
+    "refusals: the boss fails with profile_not_closed; the fillet is skipped with waiting_for_feature.",
+    "MESH counts: 8 side faces of 4 vertices and 2 triangles, and 2 faces with a rectangular hole of 8 vertices and 8 triangles: 48 vertices, 32 triangles."
+  ],
+  "tolerance": 1e-9,
+  "tolerance_rationale": "Planar box geometry: exact up to double rounding on values of order 1e4.",
+  "refusals": [
+    {
+      "feature_id": "00000000-0000-0000-0000-0000000fa004",
+      "code": "profile_not_closed",
+      "why": "Its sketch is two lines, not a closed region."
+    },
+    {
+      "feature_id": "00000000-0000-0000-0000-0000000fa007",
+      "code": "waiting_for_feature",
+      "why": "An edge rule searches the whole body, which the failed boss would have changed."
+    }
+  ],
+  "properties": {
+    "volume": 46000.0,
+    "surface_area": 12600.0,
+    "centroid": {
+      "x": 39.130434782608695,
+      "y": 30.0,
+      "z": 5.0
+    },
+    "bounding_box": {
+      "min": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "max": {
+        "x": 80.0,
+        "y": 60.0,
+        "z": 10.0
+      }
+    }
+  },
+  "topology": {
+    "faces": 10,
+    "edges": 24,
+    "shells": 1
+  },
+  "mesh": {
+    "vertices": 48,
+    "triangles": 32
+  }
+}

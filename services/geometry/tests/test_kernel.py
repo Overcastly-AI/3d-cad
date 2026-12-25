@@ -120,12 +120,12 @@ def test_cylinder_bounding_box_exact() -> None:
 
 
 def test_cylinder_topology_counts_exact() -> None:
-    """3 faces (lateral + 2 caps), 3 edges (2 cap circles + the lateral seam
-    edge — OCCT keeps the periodic surface's closure as a real edge), 1 shell."""
+    """3 faces (lateral + 2 caps), 2 edges (the cap circles; the lateral seam is
+    no edge an engineer sees, SEAM-EDGES), 1 shell."""
     topology = measure_shape(build_cylinder(RADIUS, HEIGHT)).topology
 
     assert topology.faces == 3
-    assert topology.edges == 3
+    assert topology.edges == 2
     assert topology.shells == 1
 
 

@@ -106,6 +106,9 @@ async def _serialize_state(session: AsyncSession, part: db.Part) -> dict[str, An
         ],
         # The parameter table (PART-PARAMETERS): tree state, so a PUT undoes.
         "parameters": copy.deepcopy(part.parameters),
+        # The colours of bodies and faces (APPEARANCE-UNDO).
+        "appearances": copy.deepcopy(part.appearances),
+        "face_appearances": copy.deepcopy(part.face_appearances),
     }
 
 
@@ -159,6 +162,18 @@ async def _apply_state(
     part.rollback_feature_id = uuid.UUID(bar) if bar is not None else None
     # A snapshot taken before migration 0018 has no table: the part had none.
     part.parameters = copy.deepcopy(state.get("parameters", []))
+    # A snapshot from before colours were part of the history does not know them,
+    # so restoring it leaves the part's colours as they are.
+    if "appearances" in state:
+        part.appearances = copy.deepcopy(state["appearances"])
+        part.face_appearances = copy.deepcopy(state.get("face_appearances"))
+
+
+def same_geometry(before: dict[str, Any], after: dict[str, Any]) -> bool:
+    """Whether two serialized states differ in nothing but colours, so what the
+    part evaluated to in one still holds in the other."""
+    keys = {*before, *after} - {"appearances", "face_appearances"}
+    return all(before.get(key) == after.get(key) for key in keys)
 
 
 def _make_snapshot(

@@ -54,11 +54,22 @@ import {
   reanchoredAnchor,
 } from "../../drawing/anchorHeal";
 import {
+  type PlacementGhost,
   ghostFor,
   offsetPlacementFromComposed,
   textPlacementFromComposed,
 } from "../../drawing/placement";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
+import type { DrawingWrite } from "./useDrawingWrites";
+
+/** A dimension put down on a sheet that does not print it yet. */
+interface PlacedDimension {
+  ghost: PlacementGhost;
+  /** The dimension it moved, whose old ink is no longer true. */
+  replaces: string | null;
+  version: number;
+  sheetId: string | null;
+}
 
 /** A press on a dimension that travels less than this on the paper (mm, about four
  * pixels) is a click: the dimension stays where it is. */
@@ -66,15 +77,20 @@ const CLICK_SLOP_MM = 1;
 
 export function useDimensionAuthoring(
   {
-    docVersion,
+    activeSheetId,
+    shownVersion,
     dimensions,
     composed,
     measuredById,
   }: Pick<
     DrawingData,
-    "docVersion" | "dimensions" | "composed" | "measuredById"
+    | "activeSheetId"
+    | "shownVersion"
+    | "dimensions"
+    | "composed"
+    | "measuredById"
   >,
-  { drawingId, queryClient, setActionError }: DrawingActionContext,
+  { drawingId, write }: DrawingActionContext,
   /** A dimension's value was clicked, not dragged: show its properties. */
   onOpenDimension: (dimensionId: string) => void,
 ) {
@@ -151,33 +167,60 @@ export function useDimensionAuthoring(
     setAuthoring((state) => pickCentre(state, { ...event }));
   }, []);
 
+  // Dimensions put down but not yet drawn on the sheet: each keeps its ghost, and a
+  // moved one its old ink hidden, until the sheet that prints it is swapped in.
+  const [placed, setPlaced] = useState<readonly PlacedDimension[]>([]);
+  const waiting = placed.filter(
+    (dim) =>
+      dim.sheetId === activeSheetId &&
+      dim.version > shownVersion &&
+      (dim.replaces === null || dim.replaces !== placementReplaces(authoring)),
+  );
+
+  /** Save the dimension the gesture in `from` made, and put the gesture down. */
+  const saveDimension = useCallback(
+    (
+      from: AuthoringState,
+      send: Parameters<DrawingWrite>[0],
+      failure: string,
+    ) => {
+      setDimBusy(true);
+      void write(send, failure).then((version) => {
+        setDimBusy(false);
+        if (version === null) return;
+        const ghost = from.kind === "placing" ? ghostFor(from.target) : null;
+        if (ghost !== null) {
+          const replaces = placementReplaces(from);
+          setPlaced((dims) => [
+            // Moved again before the sheet caught up: only the last place counts.
+            ...dims
+              .slice(-4)
+              .filter((d) => d.replaces === null || d.replaces !== replaces),
+            { ghost, replaces, version, sheetId: activeSheetId },
+          ]);
+        }
+        // A pick made while it was being saved is the next dimension's.
+        setAuthoring((state) =>
+          state === from || state.kind === "placing" ? IDLE : state,
+        );
+      });
+    },
+    [write, activeSheetId],
+  );
+
   /** POST the authored dimension (with whatever placement it carries) + refresh. */
   const persistDimension = useCallback(
-    (viewId: string, params: DimensionParams) => {
-      setDimBusy(true);
-      setActionError(null);
-      void (async () => {
-        try {
-          await createDimension(drawingId, viewId, {
+    (viewId: string, params: DimensionParams) =>
+      saveDimension(
+        authoring,
+        ({ version }) =>
+          createDimension(drawingId, viewId, {
             dimension: params,
-            expected_version: docVersion,
-          });
-          await queryClient.invalidateQueries({
-            queryKey: ["drawing", drawingId],
-          });
-          setAuthoring(IDLE);
-        } catch (error) {
-          setActionError(
-            error instanceof Error
-              ? error.message
-              : "The dimension could not be added.",
-          );
-        } finally {
-          setDimBusy(false);
-        }
-      })();
-    },
-    [drawingId, docVersion, queryClient],
+            expected_version: version,
+          }),
+        "The dimension could not be added.",
+      ),
+    [authoring, saveDimension, drawingId],
   );
 
   const handleChooseAction = useCallback(
@@ -221,21 +264,26 @@ export function useDimensionAuthoring(
   } | null>(null);
 
   /** Track the pointer across the paper while a placement is live. */
-  const handlePlacePointer = useCallback((at: { x: number; y: number }) => {
-    // A hand is never perfectly still. Until the pointer has really left the
-    // point the dimension was pressed at, the dimension has not been moved.
-    const grab = sheetGrab.current;
-    if (grab !== null) {
-      grab.from ??= at;
-      const { from } = grab;
-      grab.travelMm = Math.max(
-        grab.travelMm,
-        Math.hypot(at.x - from.x, at.y - from.y),
-      );
-      if (grab.travelMm < CLICK_SLOP_MM) return;
-    }
-    setAuthoring((state) => movePlacement(state, at));
-  }, []);
+  const handlePlacePointer = useCallback(
+    (at: { x: number; y: number }) => {
+      // Put down: it is being saved where it was dropped.
+      if (dimBusy) return;
+      // A hand is never perfectly still. Until the pointer has really left the
+      // point the dimension was pressed at, the dimension has not been moved.
+      const grab = sheetGrab.current;
+      if (grab !== null) {
+        grab.from ??= at;
+        const { from } = grab;
+        grab.travelMm = Math.max(
+          grab.travelMm,
+          Math.hypot(at.x - from.x, at.y - from.y),
+        );
+        if (grab.travelMm < CLICK_SLOP_MM) return;
+      }
+      setAuthoring((state) => movePlacement(state, at));
+    },
+    [dimBusy],
+  );
 
   /** Set when a grab begins from the sheet — see {@link handlePlaceClick}. */
   const grabClickGuard = useRef(false);
@@ -313,36 +361,16 @@ export function useDimensionAuthoring(
       persistDimension(commit.viewId, commit.params);
       return;
     }
-    setDimBusy(true);
-    setActionError(null);
-    void (async () => {
-      try {
-        await updateDimension(drawingId, replaces, {
+    saveDimension(
+      authoring,
+      ({ version }) =>
+        updateDimension(drawingId, replaces, {
           dimension: commit.params,
-          expected_version: docVersion,
-        });
-        await queryClient.invalidateQueries({
-          queryKey: ["drawing", drawingId],
-        });
-        setAuthoring(IDLE);
-      } catch (error) {
-        setActionError(
-          error instanceof Error
-            ? error.message
-            : "The dimension could not be moved.",
-        );
-      } finally {
-        setDimBusy(false);
-      }
-    })();
-  }, [
-    authoring,
-    dimBusy,
-    persistDimension,
-    drawingId,
-    docVersion,
-    queryClient,
-  ]);
+          expected_version: version,
+        }),
+      "The dimension could not be moved.",
+    );
+  }, [authoring, dimBusy, persistDimension, saveDimension, drawingId]);
 
   /** The end of a press-drag. One that never left the value (a hand is never quite
    * still) puts the dimension back and opens its properties. */
@@ -456,25 +484,12 @@ export function useDimensionAuthoring(
     (dimensionId: string) => {
       if (dimBusy) return;
       setDimBusy(true);
-      setActionError(null);
-      void (async () => {
-        try {
-          await deleteDimension(drawingId, dimensionId, docVersion);
-          await queryClient.invalidateQueries({
-            queryKey: ["drawing", drawingId],
-          });
-        } catch (error) {
-          setActionError(
-            error instanceof Error
-              ? error.message
-              : "The dimension could not be deleted.",
-          );
-        } finally {
-          setDimBusy(false);
-        }
-      })();
+      void write(
+        ({ version }) => deleteDimension(drawingId, dimensionId, version),
+        "The dimension could not be deleted.",
+      ).then(() => setDimBusy(false));
     },
-    [dimBusy, drawingId, docVersion, queryClient],
+    [dimBusy, drawingId, write],
   );
 
   // Confirm a re-anchored reference (topological-naming §11 / audit N1): the
@@ -491,28 +506,16 @@ export function useDimensionAuthoring(
       const healed = healDimensionParams(dim.dimension, anchor);
       if (healed === null) return;
       setDimBusy(true);
-      setActionError(null);
-      void (async () => {
-        try {
-          await updateDimension(drawingId, dim.id, {
+      void write(
+        ({ version }) =>
+          updateDimension(drawingId, dim.id, {
             dimension: healed,
-            expected_version: docVersion,
-          });
-          await queryClient.invalidateQueries({
-            queryKey: ["drawing", drawingId],
-          });
-        } catch (error) {
-          setActionError(
-            error instanceof Error
-              ? error.message
-              : "The reference could not be confirmed.",
-          );
-        } finally {
-          setDimBusy(false);
-        }
-      })();
+            expected_version: version,
+          }),
+        "The reference could not be confirmed.",
+      ).then(() => setDimBusy(false));
     },
-    [dimBusy, dimensions, measuredById, drawingId, docVersion, queryClient],
+    [dimBusy, dimensions, measuredById, drawingId, write],
   );
 
   return {
@@ -528,6 +531,8 @@ export function useDimensionAuthoring(
     anchor,
     hint,
     placingGhost,
+    placedGhosts: waiting.map((dim) => dim.ghost),
+    movedIds: waiting.flatMap((dim) => dim.replaces ?? []),
     placingOffsetMm,
     handlePickEdge,
     handlePickEndpoint,

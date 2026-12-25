@@ -6,7 +6,7 @@
  * Pure: the viewport layer draws one mark per target, and a click places an
  * attached point there.
  */
-import type { OverlayEdge } from "../api/measure";
+import { offeredEdges, type OverlayEdge } from "../api/measure";
 import type { Sketch3DSnap, Vec3 } from "../api/parts";
 import {
   planeToWorld,
@@ -108,7 +108,7 @@ export function snapTargets({
   }
   if (edges !== null && anchorId !== null) {
     const seen: Vec3[] = [];
-    edges.forEach((edge, index) => {
+    offeredEdges(edges).forEach(({ edge, index }) => {
       const s = edge.signature;
       for (const [end, at] of [
         ["a", s.end_a],

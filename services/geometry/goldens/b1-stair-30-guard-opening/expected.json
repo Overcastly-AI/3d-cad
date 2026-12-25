@@ -13,7 +13,8 @@
     "",
     "topology from the script's B-rep: b1-stair-30's 378 faces, 768 edges and 61 shells plus 98 boxes of 6 faces and 12 edges (10 posts, 16 rails, 72 balusters): 966, 1 944, 159; the kernel's build of model.json meets every count exactly. MESH counts are recorded, not derived (b1-stair-30's 3 036 / 2 280 plus 98 boxes of 24 vertices and 12 triangles: 5 388 / 3 456, as measured).",
     "",
-    "Interference none (test_deck_guard_opening_b1.test_nothing_interferes probes every pair whose boxes overlap, exactly): the posts each side of the opening stand on the decking (Z 30) with their faces in the planes X 78 and X 114 of the outer stringers, which hang under it (Z <= 29) from the rim's face at Y 144; the stair's handrail posts (X 74.5..78) start at its top nosing, Y 146.125, 2.125 past the guard post's face at Y 144."
+    "Interference none (test_deck_guard_opening_b1.test_nothing_interferes probes every pair whose boxes overlap, exactly): the posts each side of the opening stand on the decking (Z 30) with their faces in the planes X 78 and X 114 of the outer stringers, which hang under it (Z <= 29) from the rim's face at Y 144; the stair's handrail posts (X 74.5..78) start at its top nosing, Y 146.125, 2.125 past the guard post's face at Y 144.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 1944 edges less 3 seams, the line where a closed face meets itself (3 on cylinders) = 1941. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 3e-5,
   "tolerance_rationale": "Measured first, then set (geometry-gates skill). The bounds are ABSOLUTE and the part is ~1.45e9 mm^3 summed over 159 bodies: the kernel differs from the script by -7.2e-6 mm^3 on the volume (5e-15 relative, the summation's ULPs over 159 solids; b1-stair-30's 61 give -1.2e-6), 1.5e-8 mm^2 on the area, <= 5.9e-12 mm on the centroid and centre of mass and 1.4e-9 g on the mass. 3e-5 is 4.2x the volume's; a baluster missed takes 9.4e5 mm^3 (57.375 in^3) and a post moved 1/16 in moves the centroid 7.9e-3 mm, so either fails by more than two orders.",
@@ -48,7 +49,7 @@
   },
   "topology": {
     "faces": 966,
-    "edges": 1944,
+    "edges": 1941,
     "shells": 159
   },
   "mesh": {

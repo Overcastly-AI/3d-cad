@@ -5,7 +5,8 @@
     "Solve by hand: a lone length dimension on a line from a held point is met in one minimum-norm Newton step that moves the free end along the line (the gradient of |b - a| is the line's direction), so the seat and head ends land on the reference directions exactly; the dropouts are moved symmetrically (+-1 mm in Y) by the 130 distance because both are free and the minimum-norm step splits the correction. The axle's Along Y residual is zero from the start. DOF = 3 x 4 free points - 5 equations = 7.",
     "Mass properties: the four tubes join at the same joints, with the same sections, as frame-bike-4-pipes-one-skeleton-head73, whose numbers come from an independent plain-build123d twin (tubes as cylinders minus bores on hand-computed joints, two-way difference empty) and whose volume is checked by inclusion-exclusion; they are copied here unchanged. This tree lands on that golden's tree to 1e-10 mm^3.",
     "Topology: 29 faces / 86 edges / 1 shell, the 2D skeleton golden's (and its twin's).",
-    "Mesh (linear_deflection 0.1): recorded from the harness, and equal to the 2D skeleton golden's."
+    "Mesh (linear_deflection 0.1): recorded from the harness, and equal to the 2D skeleton golden's.",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 86 edges less 13 seams, the line where a closed face meets itself (13 on swept faces) = 73. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 0.005,
   "tolerance_rationale": "The 2D skeleton golden's bound, for the same solid: tree against the independent twin, volume 8.3e-4 mm^3 (3e-9 relative), area 2.1e-6 mm^2, centroid 4.9e-7 mm, AABB 1.1e-10 mm (and OCCT's 1e-7 box pad on swept faces in y). Measured again on this tree 2026-10-21: volume 8.26e-4, the same. Never loosen it to go green.",
@@ -34,7 +35,7 @@
   },
   "topology": {
     "faces": 29,
-    "edges": 86,
+    "edges": 73,
     "shells": 1
   },
   "mesh": {

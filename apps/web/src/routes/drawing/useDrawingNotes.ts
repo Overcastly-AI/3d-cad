@@ -12,12 +12,11 @@ import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
 export function useDrawingNotes(
   {
-    docVersion,
     sheet,
     composed,
     annotations,
-  }: Pick<DrawingData, "docVersion" | "sheet" | "composed" | "annotations">,
-  { drawingId, queryClient, setActionError }: DrawingActionContext,
+  }: Pick<DrawingData, "sheet" | "composed" | "annotations">,
+  { drawingId, write }: DrawingActionContext,
 ) {
   // ---------------------------------------------------------------------
   // Note annotations: author a free-text note → persist it (CRUD) → the
@@ -27,79 +26,43 @@ export function useDrawingNotes(
   // ---------------------------------------------------------------------
   const [noteBusy, setNoteBusy] = useState(false);
 
-  const refetchDrawingAndSheet = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: ["drawing", drawingId] });
-    // The composed sheet is keyed on `doc_version` (bumped by the write) so it
-    // refetches on its own, but invalidate it too so the note appears at once.
-    void queryClient.invalidateQueries({ queryKey: ["drawing-sheet"] });
-  }, [queryClient, drawingId]);
-
   const handleAddNote = useCallback(
     (text: string) => {
       const trimmed = text.trim();
       if (trimmed.length === 0 || noteBusy || sheet === null) return;
       setNoteBusy(true);
-      setActionError(null);
       // A default anchor just inside the top-left border, each new note stacked
       // below the last so they never land on top of one another (v1 has no
       // drag-to-place yet — the note is placed verbatim in final sheet-mm space).
       const margin = composed?.margin_mm ?? 10;
       const x = margin + 6;
       const y = margin + 12 + annotations.length * (drawing.noteTextMm + 3);
-      void (async () => {
-        try {
-          await createAnnotation(drawingId, sheet.id, {
+      void write(
+        ({ version }) =>
+          createAnnotation(drawingId, sheet.id, {
             annotation: {
               type: "note",
               text: trimmed,
               position: { x_mm: x, y_mm: y },
             },
-            expected_version: docVersion,
-          });
-          await refetchDrawingAndSheet();
-        } catch (error) {
-          setActionError(
-            error instanceof Error
-              ? error.message
-              : "The note could not be added.",
-          );
-        } finally {
-          setNoteBusy(false);
-        }
-      })();
+            expected_version: version,
+          }),
+        "The note could not be added.",
+      ).then(() => setNoteBusy(false));
     },
-    [
-      noteBusy,
-      sheet,
-      composed,
-      annotations.length,
-      drawingId,
-      docVersion,
-      refetchDrawingAndSheet,
-    ],
+    [noteBusy, sheet, composed, annotations.length, drawingId, write],
   );
 
   const handleDeleteNote = useCallback(
     (annotationId: string) => {
       if (noteBusy) return;
       setNoteBusy(true);
-      setActionError(null);
-      void (async () => {
-        try {
-          await deleteAnnotation(drawingId, annotationId, docVersion);
-          await refetchDrawingAndSheet();
-        } catch (error) {
-          setActionError(
-            error instanceof Error
-              ? error.message
-              : "The note could not be deleted.",
-          );
-        } finally {
-          setNoteBusy(false);
-        }
-      })();
+      void write(
+        ({ version }) => deleteAnnotation(drawingId, annotationId, version),
+        "The note could not be deleted.",
+      ).then(() => setNoteBusy(false));
     },
-    [noteBusy, drawingId, docVersion, refetchDrawingAndSheet],
+    [noteBusy, drawingId, write],
   );
 
   return { noteBusy, handleAddNote, handleDeleteNote };

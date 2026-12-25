@@ -11,7 +11,8 @@
     "bounding_box = [0,0,0]..[40,40,20]: both bores are interior to the envelope.",
     "Topology: 6 plate planar faces + 2 cylindrical bore walls = 8 faces; 12 plate edges + per bore (top circle + bottom circle + 1 cylindrical seam) = 12 + 6 = 18 edges; 1 shell. A filled body reads 6 / 12 / 1.",
     "Mesh (linear_deflection 0.1): 1036 vertices / 1028 triangles. Derived per face with N = the circle segmentation: 4 plate side rectangles 4*4 = 16 verts / 4*2 = 8 tris; the top and bottom faces are each a square with TWO circular holes -> (4 + 2N) boundary verts and (n + 2h - 2) = 2N + 6 triangles each; each cylinder is a quad strip of N segments -> 2(N+1) verts / 2N tris. Totals: verts = 16 + 2(4 + 2N) + 4(N + 1) = 28 + 8N; tris = 8 + 2(2N + 6) + 4N = 20 + 8N. N is taken from a TRUSTED SHIPPED GOLDEN rather than assumed: hole-through-r5-40x25x10 has one bore and reads 530 / 520, and its own per-face formulas are verts = 26 + 4N and tris = 16 + 4N -> N = 126 from both. N = 126 here gives 28 + 1008 = 1036 and 20 + 1008 = 1028, and the segmentation is radius-independent at this deflection (r5 there, r4 here) because the angular-deflection criterion binds.",
-    "Independent cross-check of the whole artifact: the SAME solid built WITHOUT the mirror \u2014 two explicit sweep cuts at (10,20) and (30,20) \u2014 produces identical mass properties, identical topology and identical mesh counts (1036/1028, same GLB byte length), so the counts encode the geometry rather than the mirror path. The GLB sha256 differs between the two trees because a mirror hands OCCT a different face ORDER, which is why the golden pins counts and mass properties rather than a digest (see assert_same_solid in test_composition_matrix.py)."
+    "Independent cross-check of the whole artifact: the SAME solid built WITHOUT the mirror \u2014 two explicit sweep cuts at (10,20) and (30,20) \u2014 produces identical mass properties, identical topology and identical mesh counts (1036/1028, same GLB byte length), so the counts encode the geometry rather than the mirror path. The GLB sha256 differs between the two trees because a mirror hands OCCT a different face ORDER, which is why the golden pins counts and mass properties rather than a digest (see assert_same_solid in test_composition_matrix.py).",
+    "topology.edges counts what a user sees (SEAM-EDGES, docs/RESEARCH.md): the kernel's 18 edges less 2 seams, the line where a closed face meets itself (2 on swept faces) = 16. The model, its faces and its mesh are unchanged."
   ],
   "tolerance": 1e-9,
   "tolerance_rationale": "CURVED-GEOMETRY tolerance, measured first, then set (geometry-gates skill: never copy a bound blindly). The two cylindrical bore walls go through OCCT's Gauss-quadrature surface/volume integration in GProp, which converges to machine precision but not exact zero. Measured deviations vs the analytic values (2026-07-30, build123d 0.11.1 / OCCT 7.9, planegcs 0.8.0): volume 2.0e-12 mm^3 (~7e-17 relative at 3e4), surface_area 1.0e-12 mm^2, centroid <= 7.1e-15 mm (x exactly 20.0 for the revolve tree, 3.6e-15 for the sweep tree), AABB exactly 0.0 on all six bounds. Documented ceiling 1e-9 = ~500x the observed worst case, headroom for libm/platform variation in the quadrature's transcendental evaluations across CI hosts \u2014 the same reviewed 1e-9 curved tier the sweep-circle-r8-h30 and revolve-annulus-r10-20-h15 goldens carry, and 100x TIGHTER than the standing 1e-7 kernel linear bound. Loosening this bound requires a reviewed kernel-level justification recorded here and in docs/GEOMETRY-QA.md.",
@@ -38,7 +39,7 @@
   },
   "topology": {
     "faces": 8,
-    "edges": 18,
+    "edges": 16,
     "shells": 1
   },
   "mesh": {

@@ -29,6 +29,8 @@ from gateway.main import GatewaySettings
 from gateway.main import build_app as build_gateway_app
 from geometry.main import build_app as build_geometry_app
 from loft_wire.features import EvaluateTreeResult
+from loft_wire.incomplete import INCOMPLETE_HEADER
+from loft_wire.omitted_occurrences import decode_omitted_header
 from loft_wire.sketch import SketchLine
 from py_kit.db import async_dsn
 from py_kit.loopback import LoopbackServer
@@ -668,6 +670,40 @@ def test_flat_pattern_dxf_is_one_action_from_a_part(stack: Stack) -> None:
         assert "TITLE" not in text
         assert "VISIBLE" in text
         assert "BEND" in text
+        assert INCOMPLETE_HEADER not in exported.headers
+
+        # A failed feature later: the blank is still cut, and every file of the
+        # part says that it is not the whole part (RESEARCH §39).
+        tree = client.get(f"/api/v1/parts/{part_id}/features", headers=bearer).json()
+        added = client.post(
+            f"/api/v1/parts/{part_id}/features",
+            json={
+                "name": "Impossible round",
+                "expected_tree_version": tree["tree_version"],
+                "feature": {
+                    "type": "fillet",
+                    "version": 1,
+                    "params": {
+                        "radius_mm": 500.0,
+                        "edges": {"kind": "all_edges"},
+                    },
+                },
+            },
+            headers=bearer,
+        )
+        assert added.status_code == 201, added.text
+        for method, path, filename in (
+            ("POST", "flat-pattern.dxf", "l-bracket-flat-partial.dxf"),
+            ("POST", "export?format=step", "l-bracket-partial.step"),
+            ("GET", "export.loft", "l-bracket.loft"),  # the tree in it is whole
+        ):
+            file = client.request(
+                method, f"/api/v1/parts/{part_id}/{path}", headers=bearer
+            )
+            assert file.status_code == 200, file.text
+            [part] = decode_omitted_header(file.headers[INCOMPLETE_HEADER]).parts
+            assert part.name == "L Bracket"
+            assert f'"{filename}"' in file.headers["content-disposition"]
 
     # Auth is real: an anonymous caller gets nothing.
     with httpx.Client(base_url=stack.gateway_url, timeout=30.0) as anon:
@@ -923,3 +959,28 @@ def test_a_part_export_names_each_member_body_and_keeps_a_rename(
         step = export()
         assert step.count(b"COLOUR_RGB(") == 1
         assert "King stud" in _solid_names(step)
+
+        # APPEARANCE-PER-FACE: one face of it in its own colour, over the body's.
+        found = client.post(
+            "/api/v1/geometry/appearance",
+            json={
+                "tree": client.get(
+                    f"/api/v1/parts/{part['id']}/evaluation-request", headers=bearer
+                ).json(),
+                "with_faces": True,
+            },
+            headers=bearer,
+        )
+        assert found.status_code == 200, found.text
+        look = {**found.json()["faces"][0], "finish": "custom", "color": "#c0392b"}
+        painted = client.patch(
+            f"/api/v1/parts/{part['id']}",
+            json={
+                "expected_tree_version": coloured.json()["tree_version"],
+                "face_appearances": [look],
+            },
+            headers=bearer,
+        )
+        assert painted.status_code == 200, painted.text
+        assert painted.json()["face_appearances"] == [look]
+        assert export().count(b"COLOUR_RGB(") == 2

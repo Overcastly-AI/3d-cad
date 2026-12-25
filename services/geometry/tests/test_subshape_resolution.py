@@ -27,6 +27,7 @@ from typing import Any, cast
 import pytest
 from geometry.features import evaluate_tree
 from geometry.features.evaluate import rebuild_cache_stats, reset_rebuild_cache
+from geometry.features.failures import WAITING
 from geometry.harness import golden_refusals
 from geometry.kernel.edges import enumerate_edges_with_adjacency
 from geometry.kernel.resolution import ResolutionTally
@@ -259,7 +260,8 @@ def test_a_feature_that_FAILED_to_resolve_carries_no_summary() -> None:
         ("ok", None, None),
         ("ok", None, None),
         ("error", "subshape_unresolved", None),
-        ("skipped", None, None),
+        # The shell's top face is still there, so it is built (RESEARCH §39).
+        ("ok", None, None),
     ]
 
 
@@ -646,7 +648,8 @@ def test_every_schema_root_reports_one_tier_per_picked_reference() -> None:
                     refs if tier == "adjacent" else 0,
                 )
                 contributed[kind] = contributed.get(kind, 0) + refs
-            status = "error" if item["id"] in refused else "ok"
+            code = refused.get(item["id"])
+            status = {None: "ok", WAITING: "skipped"}.get(code, "error")
             resolution = result.subshape_resolution
             named = 0 if resolution is None else resolution.named
             if expected is not None and named != (
