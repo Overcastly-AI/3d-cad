@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { RightClickMenu } from "../../components/RightClickMenu";
 import type { OverlayFace, PlanarFaceSignature } from "../../api/parts";
+import { isPickableFace } from "../../features/face";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import { useWorkspaceCommands } from "../../shortcuts/workspaceCommands";
 import { datumFrame, withDatums } from "../../sketch/datum";
@@ -284,7 +285,10 @@ export function useViewportMenu(params: ViewportMenuParams) {
         : fromKeys
           ? (params.selectedFace?.index ?? null)
           : params.hoveredFace;
-      asked = { about, face, flat: flat?.index === face ? flat : null };
+      asked = { about, face, flat: null };
+      if (flat !== null && flat.index === face && isPickableFace(flat)) {
+        asked.flat = flat;
+      }
     } else {
       asked = { about };
     }

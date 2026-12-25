@@ -27,7 +27,12 @@ const PARAMS: Params = {
   selectedFace: null,
   colorFace: vi.fn(),
 };
-const flat = (index: number) => ({ index }) as Params["selectedFace"];
+const flat = (index: number) =>
+  ({ index, planar: true, signature: {} }) as Params["selectedFace"];
+const round = (index: number) =>
+  ({ index, planar: false, signature: null }) as unknown as ReturnType<
+    typeof flat
+  >;
 
 const commands = (unavailable: string | null, sketch = vi.fn()) =>
   publishCommands(
@@ -86,16 +91,16 @@ it("from the keyboard, New sketch here sits on the flat face it names", () => {
   render(<Host selectedFace={flat(3)} sketchOnFace={sketchOnFace} />);
   ask({ from: "keyboard" });
   act(() => screen.getByTestId("ctx-sketch-here").click());
-  expect(sketchOnFace).toHaveBeenCalledWith({ index: 3 });
+  expect(sketchOnFace).toHaveBeenCalledWith(flat(3));
 });
 
-it("offers no New sketch here on a round face", () => {
-  render(<Host hoveredFace={4} sketchableFace={null} selectedFace={null} />);
-  ask();
-  expect(screen.getByTestId("ctx-face-appearance")).toBeInTheDocument();
-  expect(screen.queryByTestId("ctx-sketch-here")).toBeNull();
-  cleanup();
-  render(<Host selectedFace={null} />);
-  ask({ from: "keyboard" });
+it.each([
+  ["mouse", { hoveredFace: 4 }],
+  ["keyboard", { selectedFace: round(4) }],
+] as const)("offers no New sketch here on a round face: %s", (from, face) => {
+  render(<Host {...face} />);
+  ask({ from });
+  // It IS about the face, so the row is left out and not merely elsewhere.
+  expect(screen.getByRole("menu", { name: "Face" })).toBeInTheDocument();
   expect(screen.queryByTestId("ctx-sketch-here")).toBeNull();
 });

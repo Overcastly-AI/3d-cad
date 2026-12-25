@@ -131,6 +131,14 @@ async function openSketch(
   });
 }
 
+/** The live sketch's entities, by id. */
+const entityIds = (page: Page): Promise<string[]> =>
+  page.evaluate(async () => {
+    const path = "/src/sketch/store.ts";
+    const { useSketchStore } = await import(/* @vite-ignore */ path);
+    return useSketchStore.getState().entities.map((e: { id: string }) => e.id);
+  });
+
 const rightClick = (page: Page, at: Point) =>
   page.mouse.click(at.x, at.y, { button: "right" });
 
@@ -397,13 +405,32 @@ test.describe("the sketch's menus", () => {
     await page.mouse.click(on.x, on.y + 2);
     await rightClick(page, { x: on.x + 30, y: on.y - 6 });
     await page.getByTestId("ctx-sketch-delete").click();
-    const left = await page.evaluate(async () => {
+    const left = await entityIds(page);
+    expect(left).toContain("e1");
+    expect(left).not.toContain("e9");
+  });
+
+  test("of two lines in one place, deletes the one clicked through to", async ({
+    page,
+  }) => {
+    const at = await openSketch(page, "Right-click: stacked lines");
+    await page.evaluate(async () => {
       const path = "/src/sketch/store.ts";
       const { useSketchStore } = await import(/* @vite-ignore */ path);
-      return useSketchStore
-        .getState()
-        .entities.map((e: { id: string }) => e.id);
+      const { entities, revision } = useSketchStore.getState();
+      const twin = { ...entities[0], id: "e9" };
+      useSketchStore.setState({
+        entities: [...entities, twin],
+        revision: revision + 1,
+      });
     });
+    const on = at(ON_E1);
+    await page.mouse.click(on.x, on.y);
+    await page.waitForTimeout(700); // two clicks, not a double-click
+    await page.mouse.click(on.x, on.y);
+    await rightClick(page, on);
+    await page.getByTestId("ctx-sketch-delete").click();
+    const left = await entityIds(page);
     expect(left).toContain("e1");
     expect(left).not.toContain("e9");
   });
@@ -495,6 +522,37 @@ test.describe("while a command is open", () => {
       ).length;
     });
     expect(joints).toBe(1);
+  });
+
+  test("Undo last point never takes an older line the chain began on", async ({
+    page,
+  }) => {
+    const at = await openSketch(page, "Right-click: an older line");
+    await page.keyboard.press("g");
+    await page.keyboard.press("l");
+    const click = async (sketch: Point) => {
+      const p = at(sketch);
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.click(p.x, p.y);
+    };
+    await click({ x: 10, y: 34 });
+    await click({ x: 40, y: 35.2 });
+    await page.keyboard.press("Escape");
+    await click({ x: 40, y: 35.2 });
+    await page.waitForTimeout(4000); // the save levels the line, moving its end
+    const older = await entityIds(page);
+    await click({ x: 52, y: 27 });
+    await page.waitForTimeout(3000);
+    expect(await entityIds(page)).toHaveLength(older.length + 1);
+
+    const undo = page.getByTestId("ctx-command-undo-point");
+    const aside = at({ x: 62, y: 34 });
+    await rightClick(page, aside);
+    await undo.click();
+    expect(await entityIds(page)).toEqual(older);
+    await rightClick(page, aside);
+    await expect(page.getByTestId("ctx-command-end-line")).toBeVisible();
+    await expect(undo).toHaveCount(0);
   });
 
   test("a feature: OK, Cancel and Clear picks", async ({ page }) => {
