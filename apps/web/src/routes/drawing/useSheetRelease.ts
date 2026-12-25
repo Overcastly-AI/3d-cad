@@ -7,24 +7,20 @@
  */
 import { useCallback, useState } from "react";
 
-import {
-  type DimensionParams,
-  type DrawingTreeResponse,
-  fetchDrawing,
-  type SheetResponse,
-  updateDimension,
-  updateSheet,
-} from "../../api/drawings";
+import { updateSheet } from "../../api/drawings";
+import { sheetEditOf } from "../../drawing/editOf";
 import { emptyTitleBlock, type SheetEdit } from "../../drawing/release";
-import {
-  type Basis,
-  ChangedElsewhereError,
-  holdsSent,
-  saveOver,
-} from "../../lib/saveOver";
+import { ChangedElsewhereError } from "../../lib/saveOver";
+import { changeDimension, type DimensionChange } from "./saveDimension";
 import { SHORT_BLOCK_CELL, TOLERANCE_CELL } from "../../components/SheetBlocks";
 import { useCellEditing } from "./useCellEditing";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
+
+type DimensionForm = [
+  basis: DimensionChange["basis"],
+  edit: DimensionChange["edit"],
+  changed: DimensionChange["changed"],
+];
 
 export function useSheetRelease(
   {
@@ -45,26 +41,20 @@ export function useSheetRelease(
     [write],
   );
 
-  /** Edit the sheet from its newest state; null means nothing to change. */
-  const editSheet = useCallback(
-    (sheetId: string, edit: (now: SheetResponse) => SheetEdit | null) =>
-      save(async (now) => {
-        const state = now.sheet(sheetId);
-        const change = state === null ? null : edit(state);
-        if (change === null) return null;
-        return updateSheet(drawingId, sheetId, {
-          ...change,
-          expected_version: now.version,
-        });
-      }, "The sheet could not be changed."),
-    [drawingId, save],
-  );
-
   const handleSheetEdit = useCallback(
     (edit: SheetEdit) => {
-      if (sheet !== null) void editSheet(sheet.id, () => edit);
+      if (sheet === null) return;
+      void save(
+        ({ version }) =>
+          updateSheet(drawingId, sheet.id, {
+            ...edit,
+            expected_version: version,
+          }),
+        "The sheet could not be changed.",
+        sheetEditOf(sheet.id, edit),
+      );
     },
-    [sheet, editSheet],
+    [sheet, drawingId, save],
   );
 
   const cells = useCellEditing({
@@ -88,66 +78,42 @@ export function useSheetRelease(
         return;
       }
       if (sheet === null) return;
-      void editSheet(sheet.id, (now) => ({
-        title_block: emptyTitleBlock(now),
-      }));
+      // Turned to the full form with what it says by then: nothing is replaced.
+      void save(
+        async (now) => {
+          const state = now.sheet(sheet.id);
+          if (state === null) return null;
+          return updateSheet(drawingId, sheet.id, {
+            title_block: emptyTitleBlock(state),
+            expected_version: now.version,
+          });
+        },
+        "The sheet could not be changed.",
+        "new",
+      );
       setEditingCell("title");
     },
-    [sheet, editSheet, setEditingCell],
+    [sheet, drawingId, save, setEditingCell],
   );
 
   // --- a dimension's properties ---------------------------------------------------
   const [editingDimension, setEditingDimension] = useState<string | null>(null);
   const handleSaveDimension = useCallback(
-    async (
-      dimensionId: string,
-      basis: Basis<DimensionParams>,
-      edit: (now: DimensionParams) => DimensionParams,
-      changed: (opened: DimensionParams, now: DimensionParams) => boolean,
-    ) => {
-      const inTree = (drawing: DrawingTreeResponse) =>
-        drawing.sheets
-          .flatMap((entry) => entry.dimensions)
-          .find((row) => row.id === dimensionId)?.dimension ?? null;
-      let refusal: ChangedElsewhereError<DimensionParams> | null = null;
-      const version = await save(async ({ version: at }) => {
-        const tree = queryClient.getQueryData<DrawingTreeResponse>([
-          "drawing",
-          drawingId,
-        ]);
+    async (dimensionId: string, ...change: DimensionForm) => {
+      const [basis, edit, changed] = change;
+      const send = changeDimension(drawingId, dimensionId, {
+        basis,
+        edit,
+        changed,
+      });
+      let refusal: ChangedElsewhereError | null = null;
+      const version = await save(async (now) => {
         try {
-          return await saveOver<
-            DimensionParams,
-            DimensionParams,
-            { doc_version: number }
-          >({
-            basis,
-            // The read of our last write may still be on its way.
-            cached:
-              tree?.doc_version === at
-                ? { version: at, now: inTree(tree) }
-                : undefined,
-            fetch: async () => {
-              const fresh = await fetchDrawing(drawingId);
-              return { version: fresh.doc_version, now: inTree(fresh) };
-            },
-            changed,
-            holds: holdsSent,
-            payload: (now) => edit(now ?? (basis.opened as DimensionParams)),
-            send: (expected_version, dimension) =>
-              updateDimension(drawingId, dimensionId, {
-                dimension,
-                expected_version,
-              }),
-            landed: (stored) => ({ doc_version: stored.version }),
-            refusal: (now) => {
-              refusal = new ChangedElsewhereError("This dimension", now);
-              return refusal;
-            },
-          });
+          return await send(now);
         } catch (error) {
+          if (!(error instanceof ChangedElsewhereError)) throw error;
           // The panel says so; the drawing is read again for it.
-          if (refusal === null) throw error;
+          refusal = error;
           await queryClient.invalidateQueries({
             queryKey: ["drawing", drawingId],
           });
@@ -159,6 +125,15 @@ export function useSheetRelease(
     },
     [drawingId, queryClient, save],
   );
+  /** The same change from a menu, where the page says what was refused. */
+  const handleChangeDimension = useCallback(
+    (dimensionId: string, change: DimensionChange) =>
+      void save(
+        changeDimension(drawingId, dimensionId, change),
+        "The dimension could not be changed.",
+      ),
+    [drawingId, save],
+  );
 
   return {
     releaseBusy: saving > 0,
@@ -168,5 +143,6 @@ export function useSheetRelease(
     editingDimension,
     setEditingDimension,
     handleSaveDimension,
+    handleChangeDimension,
   };
 }

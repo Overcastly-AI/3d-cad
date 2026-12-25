@@ -841,6 +841,7 @@ export function PartPage() {
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
+    setTreeActionError,
   });
   const { historyStep, triggerUndo, triggerRedo, moveRollback } =
     timelineHistory;

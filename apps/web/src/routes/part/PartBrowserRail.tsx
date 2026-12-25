@@ -384,8 +384,8 @@ export function PartBrowserRail({
               setRenamingBody(null);
             }}
             onRenameFeature={treeActions.commitRename}
-            onRenameBody={(body, name) => {
-              if (name.trim() !== body.label) renameBody(body, name);
+            onRenameBody={(body, name, shown) => {
+              if (name.trim() !== shown) renameBody(body, name, shown);
             }}
             renameError={renameError}
             onReorder={treeActions.reorderTree}

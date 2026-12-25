@@ -11,6 +11,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -24,6 +25,8 @@ import {
   previewFastenerEdit,
 } from "../api/fasteners";
 import { FastenerPanel } from "../components/FastenerPanel";
+import { movedOn } from "../lib/saveEdit";
+import { ChangedElsewhereError } from "../lib/saveOver";
 import { useSettled } from "../lib/useSettled";
 import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
 import type { AssemblyCommand } from "./assemblyCommands";
@@ -38,6 +41,8 @@ import {
 } from "./fastenerEdits";
 import { type FastenerForm, NEW_FASTENER, planFastener } from "./fasteners";
 import { useFastenerPickStore } from "./fastenerStore";
+import { saveFasteners } from "./saveFasteners";
+import type { GraphPart } from "./saveGraphEdit";
 import { PREVIEW_DEBOUNCE_MS, useFastenerSolve } from "./useFastenerSolve";
 import { type FastenerToolInput, useStackParts } from "./useStackParts";
 
@@ -194,6 +199,8 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
   );
   const showing = solve.previewed.length > 0 && request !== null;
 
+  // The assembly as the dialog was opened on it.
+  const basis = useRef<GraphPart | null>(null);
   const close = useCallback(() => {
     setEditing(null);
     setError(null);
@@ -202,12 +209,17 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
     (instance: InstanceResponse) => {
       const found = placedFastener(instance.id, instances, mates, partTrees);
       if (found === null) return;
+      basis.current = {
+        doc_version: docVersion,
+        instances: [...instances],
+        mates: [...mates],
+      };
       setForm(formOf(found));
       setScope("this");
       setError(null);
       setEditing(found.instanceId);
     },
-    [instances, mates, partTrees],
+    [docVersion, instances, mates, partTrees],
   );
   const editable = useCallback(
     (instance: InstanceResponse) =>
@@ -227,13 +239,32 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
     setError(null);
     void (async () => {
       try {
-        await editFasteners(assemblyId, {
-          ...pending.body,
-          expected_version: docVersion,
+        const current = {
+          doc_version: docVersion,
+          instances: [...instances],
+          mates: [...mates],
+        };
+        await saveFasteners({
+          assemblyId,
+          placed,
+          form,
+          shown: basis.current ?? current,
+          current,
+          partTrees,
+          send: (version) =>
+            editFasteners(assemblyId, {
+              ...pending.body,
+              expected_version: version,
+            }),
         });
         await refreshGraph();
         close();
       } catch (failure) {
+        // The next OK is from a user who knows.
+        if (failure instanceof ChangedElsewhereError) {
+          basis.current = failure.now as GraphPart;
+        }
+        if (movedOn(failure)) void refreshGraph();
         setError(
           failure instanceof Error
             ? failure.message
@@ -249,6 +280,11 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
     pending,
     assemblyId,
     docVersion,
+    instances,
+    mates,
+    partTrees,
+    placed,
+    form,
     refreshGraph,
     close,
   ]);

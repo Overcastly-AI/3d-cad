@@ -26,8 +26,9 @@ export class ChangedElsewhereError<T = unknown> extends Error {
   constructor(
     what: string,
     readonly now: T,
+    message = changedElsewhereMessage(what),
   ) {
-    super(changedElsewhereMessage(what));
+    super(message);
     this.name = "ChangedElsewhereError";
   }
 }
@@ -158,6 +159,10 @@ export function holdsSent(
 ): boolean {
   if (resolved.has(path)) return typeof sent === typeof stored;
   if (sent === stored || (sent == null && stored == null)) return true;
+  // A turn is normalized as it is stored.
+  if (typeof sent === "number" && typeof stored === "number") {
+    return Math.abs(sent - stored) <= 1e-9 * Math.max(1, Math.abs(sent));
+  }
   if (Array.isArray(sent)) {
     return (
       Array.isArray(stored) &&

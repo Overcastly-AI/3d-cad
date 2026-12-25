@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 
+import { movedOn } from "../lib/saveEdit";
 import type { InstancePlacementResult } from "../api/assemblies";
 import {
   type FastenerPreview,
@@ -232,6 +233,8 @@ export function useFastenerInsert(input: FastenerToolInput): FastenerInsertApi {
         await refreshGraph();
         close();
       } catch (failure) {
+        // The holes may have moved: preview them again before a second OK.
+        if (movedOn(failure)) void refreshGraph();
         setError(
           failure instanceof Error
             ? failure.message

@@ -337,8 +337,9 @@ export async function createInstance(
     { params: { path: { assembly_id: assemblyId } }, body },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The part could not be added to the assembly."),
+    throw graphWriteError(
+      error,
+      "The part could not be added to the assembly.",
     );
   }
   return data;
@@ -359,9 +360,7 @@ export async function updateInstance(
     },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The instance could not be updated."),
-    );
+    throw graphWriteError(error, "The instance could not be updated.");
   }
   return data;
 }
@@ -410,9 +409,7 @@ export async function deleteInstance(
     },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The instance could not be removed."),
-    );
+    throw graphWriteError(error, "The instance could not be removed.");
   }
   return data;
 }
@@ -472,7 +469,7 @@ export async function deleteMate(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The mate could not be removed."));
+    throw graphWriteError(error, "The mate could not be removed.");
   }
   return data;
 }

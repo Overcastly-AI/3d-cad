@@ -23,7 +23,6 @@ import {
   type EvaluateAssemblyResult,
   type InstanceResponse,
   type MateResponse,
-  StaleAssemblyVersionError,
 } from "../api/assemblies";
 import {
   type ComponentPattern,
@@ -48,6 +47,8 @@ import { usePatternPickStore } from "./patternStore";
 import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
 import type { InstanceGeometry } from "../viewport/useInstanceGeometries";
 import { type Basis, basisOf, ChangedElsewhereError } from "../lib/saveOver";
+import { movedOn } from "../lib/saveEdit";
+import { patternRemoval, saveGraphEdit } from "./saveGraphEdit";
 import { saveOverGraph } from "./saveOverGraph";
 import { usePatternPreview } from "./usePatternPreview";
 
@@ -228,8 +229,8 @@ export function usePatterns(input: UsePatternsInput): Patterns {
         if (failure instanceof ChangedElsewhereError) {
           // The next OK is from a user who knows.
           dialog.basis.opened = failure.now as ComponentPattern;
-          void refreshGraph();
         }
+        if (movedOn(failure)) void refreshGraph();
         setError(
           failure instanceof Error
             ? failure.message
@@ -256,10 +257,15 @@ export function usePatterns(input: UsePatternsInput): Patterns {
       setWriting(true);
       void (async () => {
         try {
-          await deletePattern(assemblyId, pattern.id, docVersion);
+          await saveGraphEdit(
+            assemblyId,
+            patternRemoval(pattern.id),
+            { doc_version: docVersion, patterns: [...patterns] },
+            (version) => deletePattern(assemblyId, pattern.id, version),
+          );
           await refreshGraph();
         } catch (failure) {
-          if (failure instanceof StaleAssemblyVersionError) void refreshGraph();
+          if (movedOn(failure)) void refreshGraph();
           onError(
             failure instanceof Error
               ? failure.message
@@ -270,7 +276,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
         }
       })();
     },
-    [assemblyId, docVersion, refreshGraph, onError],
+    [assemblyId, docVersion, patterns, refreshGraph, onError],
   );
 
   const states = useMemo(

@@ -72,7 +72,7 @@ import {
   toleranceTypes,
 } from "../../drawing/tolerance";
 import { rowKey } from "../../drawing/views";
-import { sameStored } from "../../lib/changedElsewhere";
+import { sameValue } from "../../lib/saveEdit";
 import { basisOf } from "../../lib/saveOver";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import {
@@ -221,15 +221,11 @@ export function useDrawingMenus(input: DrawingMenusInput) {
           const result = applyDraft(now, { ...draftOf(now, unit), type });
           return result.ok ? result.dimension : now;
         };
-        // No form is open to say more than the page does.
-        void release
-          .handleSaveDimension(
-            id,
-            basisOf(params),
-            plain,
-            (opened, now) => !sameStored(opened.tolerance, now.tolerance),
-          )
-          .catch(() => undefined);
+        release.handleChangeDimension(id, {
+          basis: basisOf(params),
+          edit: plain,
+          changed: (opened, now) => !sameValue(opened.tolerance, now.tolerance),
+        });
       },
       move: measured?.error ? null : () => dims.handleMoveFromPanel(id),
       remove: () => dims.handleDeleteDimension(id),

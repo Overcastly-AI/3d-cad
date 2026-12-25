@@ -90,6 +90,13 @@ export class StaleTreeVersionError extends Error {
   }
 }
 
+function treeWriteError(error: unknown, fallback: string): Error {
+  const message = envelopeMessage(error, fallback);
+  return envelopeCode(error) === "stale_tree_version"
+    ? new StaleTreeVersionError(message)
+    : new Error(message);
+}
+
 /**
  * One document that still references the one a delete was refused over — the
  * generated contract type (`DocumentDependent`), never a hand-written shape.
@@ -1060,9 +1067,7 @@ export async function moveRollbackBar(
     },
   });
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The rollback bar could not be moved."),
-    );
+    throw treeWriteError(error, "The rollback bar could not be moved.");
   }
   return data;
 }
@@ -1249,13 +1254,10 @@ export async function suppressFeature(
     },
   );
   if (error !== undefined) {
-    const message = envelopeMessage(
+    throw treeWriteError(
       error,
       "The feature could not be suppressed — reload and try again.",
     );
-    throw envelopeCode(error) === "stale_tree_version"
-      ? new StaleTreeVersionError(message)
-      : new Error(message);
   }
   return data;
 }
@@ -1399,13 +1401,10 @@ export async function renameFeature(
     },
   );
   if (error !== undefined) {
-    const message = envelopeMessage(
+    throw treeWriteError(
       error,
       "The feature could not be renamed — reload and try again.",
     );
-    throw envelopeCode(error) === "stale_tree_version"
-      ? new StaleTreeVersionError(message)
-      : new Error(message);
   }
   return data;
 }

@@ -35,6 +35,7 @@ import {
 } from "./joints";
 import { useMateAuthoringStore } from "./mateStore";
 import type { Placement } from "./placement";
+import { movedOn } from "../lib/saveEdit";
 import { saveOverGraph } from "./saveOverGraph";
 
 /** The draft joint's id in a preview request; never stored. */
@@ -269,8 +270,8 @@ export function useJointDialog({
         if (error instanceof ChangedElsewhereError) {
           // The next OK is from a user who knows.
           live.adoptStored(error.now as JointMate);
-          void refreshGraph();
         }
+        if (movedOn(error)) void refreshGraph();
         live.setError(
           error instanceof Error ? error.message : "The joint was refused.",
         );

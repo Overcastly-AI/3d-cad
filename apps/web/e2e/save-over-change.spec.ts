@@ -6,53 +6,17 @@
  * a joint, a pattern, a mirror and a dimension. The other half is a reply lost
  * after the server saved: that is this window's own save, not a change.
  */
-import type { Route } from "@playwright/test";
-
 import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { dim, layOutPlate, sideEdge } from "./drawingBench";
 import { expect, type Page, test } from "./fixtures";
 import { openEditor, pickHoleCentres } from "./jointFlow";
 import { commitPattern, openPatternDialog } from "./patternFlow";
 import { seedCube } from "./partSeed";
+import { api, loseOneReply } from "./otherWindow";
 import { createPartViaApi, seedSession } from "./support";
 
 const SLOW = { timeout: 30_000 };
 const CHANGED = "changed after you opened it";
-
-function api(page: Page, token: string, root: string) {
-  const headers = { Authorization: `Bearer ${token}` };
-  const url = (path: string) => `/api/v1${root}${path}`;
-  return {
-    get: async (path = "") => {
-      const response = await page.request.get(url(path), { headers });
-      expect(response.ok(), await response.text()).toBe(true);
-      return response.json();
-    },
-    send: async (method: "PATCH" | "POST", path: string, data: unknown) => {
-      const response = await page.request.fetch(url(path), {
-        method,
-        headers,
-        data: data as object,
-      });
-      expect(response.ok(), await response.text()).toBe(true);
-    },
-  };
-}
-
-/** The first PATCH from here on is saved by the server, and its reply lost. */
-async function loseOneReply(page: Page, glob: string) {
-  const state = { lost: 0 };
-  await page.route(glob, async (route: Route) => {
-    if (route.request().method() !== "PATCH" || state.lost > 0) {
-      await route.continue();
-      return;
-    }
-    state.lost += 1;
-    await route.fetch();
-    await route.abort();
-  });
-  return state;
-}
 
 /** A 20 mm cube, opened from the register so Back is an in-app step. */
 async function openCube(page: Page) {

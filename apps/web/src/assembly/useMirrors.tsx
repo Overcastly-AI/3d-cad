@@ -16,7 +16,6 @@ import {
   useState,
 } from "react";
 
-import { StaleAssemblyVersionError } from "../api/assemblies";
 import {
   type ComponentMirror,
   createMirror,
@@ -37,6 +36,8 @@ import {
 } from "./mirrors";
 import { usePatternPickStore } from "./patternStore";
 import { type Basis, basisOf, ChangedElsewhereError } from "../lib/saveOver";
+import { movedOn } from "../lib/saveEdit";
+import { mirrorRemoval, saveGraphEdit } from "./saveGraphEdit";
 import { saveOverGraph } from "./saveOverGraph";
 import type { CopyToolInput } from "./usePatterns";
 
@@ -150,8 +151,8 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
         if (failure instanceof ChangedElsewhereError) {
           // The next OK is from a user who knows.
           dialog.basis.opened = failure.now as ComponentMirror;
-          void refreshGraph();
         }
+        if (movedOn(failure)) void refreshGraph();
         setError(
           failure instanceof Error
             ? failure.message
@@ -168,10 +169,15 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
       setWriting(true);
       void (async () => {
         try {
-          await deleteMirror(assemblyId, mirror.id, docVersion);
+          await saveGraphEdit(
+            assemblyId,
+            mirrorRemoval(mirror.id),
+            { doc_version: docVersion, mirrors: [...mirrors] },
+            (version) => deleteMirror(assemblyId, mirror.id, version),
+          );
           await refreshGraph();
         } catch (failure) {
-          if (failure instanceof StaleAssemblyVersionError) void refreshGraph();
+          if (movedOn(failure)) void refreshGraph();
           onError(
             failure instanceof Error
               ? failure.message
@@ -182,7 +188,7 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
         }
       })();
     },
-    [assemblyId, docVersion, refreshGraph, onError],
+    [assemblyId, docVersion, mirrors, refreshGraph, onError],
   );
 
   const states = useMemo(

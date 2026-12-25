@@ -16,14 +16,30 @@
  * what the page draws: a mated instance lands where the solver puts it, not
  * where it was dropped (joints come later; the solver wins today).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
-import { updateInstance } from "../api/assemblies";
+import { type InstanceResponse, updateInstance } from "../api/assemblies";
+import { movedOn, sameValue } from "../lib/saveEdit";
 import { samePlacement } from "./movePose";
 import type { Placement } from "./placement";
+import { placementEdit, saveGraphEdit } from "./saveGraphEdit";
+
+const storedAt = (
+  instances: readonly InstanceResponse[],
+  id: string,
+): Placement | null =>
+  instances.find((row) => row.id === id)?.placement ?? null;
 
 export interface MoveSession {
   instanceId: string;
+  /** Where it was stored when this move began: what a commit replaces. */
+  from: Placement | null;
   /**
    * Bumped whenever the pose changes from OUTSIDE the panel (start, a triad
    * drag, a landed solve), so the typed cells re-seed — and never on the
@@ -35,6 +51,7 @@ export interface MoveSession {
 export interface UseMoveSessionOptions {
   assemblyId: string;
   docVersion: number;
+  instances: readonly InstanceResponse[];
   refreshGraph: () => Promise<unknown>;
   onError: (message: string) => void;
 }
@@ -42,6 +59,7 @@ export interface UseMoveSessionOptions {
 export function useMoveSession({
   assemblyId,
   docVersion,
+  instances,
   refreshGraph,
   onError,
 }: UseMoveSessionOptions) {
@@ -63,6 +81,21 @@ export function useMoveSession({
   } | null>(null);
   const [committing, setCommitting] = useState(false);
 
+  // Read at the start of a move, which a copy begins as soon as it is stored.
+  const instancesRef = useRef(instances);
+  useLayoutEffect(() => {
+    instancesRef.current = instances;
+  }, [instances]);
+  // A move with nothing shaped yet is from wherever the part is by now.
+  const shaping = draft !== null || committing;
+  useEffect(() => {
+    if (shaping) return;
+    setSession((s) => {
+      const from = s === null ? null : storedAt(instances, s.instanceId);
+      return s === null || sameValue(s.from, from) ? s : { ...s, from };
+    });
+  }, [instances, shaping]);
+
   /** Drop the held pose: its solve is on screen (`useReleaseWhenSolved`). */
   const releaseHeld = useCallback(() => {
     setHeld(null);
@@ -72,7 +105,11 @@ export function useMoveSession({
   const start = useCallback(
     (instanceId: string) => {
       setDraft(null);
-      setSession((s) => ({ instanceId, seed: (s?.seed ?? 0) + 1 }));
+      setSession((s) => ({
+        instanceId,
+        from: storedAt(instancesRef.current, instanceId),
+        seed: (s?.seed ?? 0) + 1,
+      }));
     },
     [setDraft],
   );
@@ -103,7 +140,7 @@ export function useMoveSession({
     (current: Placement, close: boolean) => {
       if (session === null || committing) return;
       const target = draftRef.current;
-      const instanceId = session.instanceId;
+      const { instanceId, from } = session;
       if (close) setSession(null);
       if (target === null || samePlacement(target, current)) {
         setDraft(null);
@@ -114,10 +151,24 @@ export function useMoveSession({
       setDraft(null);
       void (async () => {
         try {
-          const reply = await updateInstance(assemblyId, instanceId, {
-            expected_version: docVersion,
-            placement: target,
-          });
+          const reply = await saveGraphEdit(
+            assemblyId,
+            placementEdit(instanceId, target),
+            {
+              doc_version: docVersion,
+              instances: instances.map((row) =>
+                row.id === instanceId && from !== null
+                  ? { ...row, placement: from }
+                  : row,
+              ),
+            },
+            (version) =>
+              updateInstance(assemblyId, instanceId, {
+                expected_version: version,
+                placement: target,
+              }),
+            { doc_version: docVersion, instances: [...instances] },
+          );
           setHeld({
             instanceId,
             placement: target,
@@ -126,6 +177,7 @@ export function useMoveSession({
           await refreshGraph();
         } catch (error) {
           setHeld(null);
+          if (movedOn(error)) void refreshGraph();
           onError(
             error instanceof Error
               ? error.message
@@ -142,6 +194,7 @@ export function useMoveSession({
       setDraft,
       assemblyId,
       docVersion,
+      instances,
       refreshGraph,
       onError,
     ],
