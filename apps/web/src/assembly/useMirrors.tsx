@@ -17,6 +17,7 @@ import {
 } from "react";
 
 import {
+  type ComponentMirror,
   createMirror,
   deleteMirror,
   type MirrorResponse,
@@ -33,6 +34,7 @@ import {
   newMirrorForm,
 } from "./mirrors";
 import { usePatternPickStore } from "./patternStore";
+import { changedElsewhereMessage, sameStored } from "../lib/changedElsewhere";
 import type { CopyToolInput } from "./usePatterns";
 
 export interface UseMirrorsInput extends CopyToolInput {
@@ -42,6 +44,8 @@ export interface UseMirrorsInput extends CopyToolInput {
 interface DialogState {
   mirrorId: string | null;
   form: MirrorForm;
+  /** The stored mirror the form was opened from. */
+  opened?: ComponentMirror;
 }
 
 export interface Mirrors {
@@ -103,7 +107,11 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
 
   const openEdit = useCallback((mirror: MirrorResponse) => {
     setError(null);
-    setDialog({ mirrorId: mirror.id, form: formFromMirror(mirror.mirror) });
+    setDialog({
+      mirrorId: mirror.id,
+      form: formFromMirror(mirror.mirror),
+      opened: mirror.mirror,
+    });
   }, []);
 
   const submit = useCallback(() => {
@@ -111,6 +119,12 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
     const built = buildMirror(dialog.form);
     if ("error" in built) {
       setError(built.error);
+      return;
+    }
+    const stored = mirrors.find((m) => m.id === dialog.mirrorId)?.mirror;
+    if (!sameStored(dialog.opened, stored)) {
+      setDialog({ ...dialog, opened: stored });
+      setError(changedElsewhereMessage("This mirror"));
       return;
     }
     setWriting(true);
@@ -139,7 +153,7 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
         setWriting(false);
       }
     })();
-  }, [dialog, writing, assemblyId, docVersion, refreshGraph, close]);
+  }, [dialog, writing, mirrors, assemblyId, docVersion, refreshGraph, close]);
 
   const remove = useCallback(
     (mirror: MirrorResponse) => {

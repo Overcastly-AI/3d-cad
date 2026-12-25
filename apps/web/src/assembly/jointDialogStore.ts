@@ -35,6 +35,8 @@ export interface JointDialogState {
     joint: JointMate,
     unit: LengthUnit,
   ) => void;
+  /** The stored joint changed under the dialog: the draft is now about this. */
+  adoptStored: (joint: JointMate) => void;
   dispatch: (action: JointDraftAction) => void;
   setError: (error: string | null) => void;
   setSubmitting: (submitting: boolean) => void;
@@ -60,6 +62,12 @@ export const useJointDialogStore = create<JointDialogState>((set) => ({
       error: null,
       submitting: false,
     }),
+  adoptStored: (joint) =>
+    set((state) =>
+      state.target?.mode === "edit"
+        ? { target: { ...state.target, joint } }
+        : state,
+    ),
   // An edit clears a standing refusal: the user is answering it.
   dispatch: (action) =>
     set((state) => ({

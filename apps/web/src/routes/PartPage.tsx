@@ -697,7 +697,6 @@ export function PartPage() {
     setLastSavedFeatureId,
     setRebuildNoticeDismissed,
     setEditor,
-    freshTreeVersion,
     refreshTreeAndBody,
     beginTreeWrite,
     endTreeWrite,

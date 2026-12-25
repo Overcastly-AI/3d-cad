@@ -13,6 +13,7 @@ import {
   renameFeature,
   type FeatureResponse,
   type FeatureDependent,
+  type FeatureTreeResponse,
   fetchFeatureDependents,
   fetchFeatureTree,
   FeatureHasDependentsError,
@@ -27,6 +28,7 @@ import {
   updatePluginFeatures,
 } from "../../api/plugins";
 import { type FeatureOrderRefusal } from "../../components/FeatureTreePanel";
+import { sameStored } from "../../lib/changedElsewhere";
 import type { PartDocument } from "./usePartDocument";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { EditorSeat } from "./useEditorSeat";
@@ -71,26 +73,31 @@ export function useTreeActions({
   const keepAsOneBody = useCallback(
     (feature: FeatureResponse) => {
       if (feature.feature.type !== "boolean") return;
-      const params: BooleanParams = {
-        ...feature.feature.params,
-        allow_disjoint: true,
-      };
       setDisjointRecovering(true);
       beginTreeWrite();
       void (async () => {
         try {
-          const attempt = (version: number) =>
-            updateFeature(partId, feature.id, {
-              expected_tree_version: version,
-              feature: { type: "boolean", version: 1, params },
+          // Only the flag is this action's: the rest is the boolean as stored.
+          const attempt = async () => {
+            const now = await fetchFeatureTree(partId);
+            const stored =
+              now.features.find((f) => f.id === feature.id)?.feature ??
+              feature.feature;
+            if (stored.type !== "boolean") throw new Error("Not a boolean.");
+            const params: BooleanParams = {
+              ...stored.params,
+              allow_disjoint: true,
+            };
+            return updateFeature(partId, feature.id, {
+              expected_tree_version: now.tree_version,
+              feature: { ...stored, params },
             });
+          };
           let response;
           try {
-            response = await attempt(await freshTreeVersion());
+            response = await attempt();
           } catch {
-            response = await attempt(
-              (await fetchFeatureTree(partId)).tree_version,
-            );
+            response = await attempt();
           }
           noteWrittenTreeVersion(response.tree_version);
           setSelectedFeatureId(feature.id);
@@ -465,6 +472,9 @@ export function useTreeActions({
       setTreeActionError(null);
       beginTreeWrite();
       try {
+        const shown = queryClient
+          .getQueryData<FeatureTreeResponse>(["features", partId])
+          ?.features.map((f) => f.id);
         const attempt = (version: number) =>
           reorderFeatures(partId, order, version);
         let restored;
@@ -472,9 +482,21 @@ export function useTreeActions({
           restored = await attempt(await freshTreeVersion());
         } catch (error) {
           if (error instanceof StaleTreeVersionError) {
-            restored = await attempt(
-              (await fetchFeatureTree(partId)).tree_version,
-            );
+            // *order* is the whole tree's, so it holds only while the tree
+            // still has the order it was dragged from.
+            const now = await fetchFeatureTree(partId);
+            if (
+              !sameStored(
+                shown,
+                now.features.map((f) => f.id),
+              )
+            ) {
+              await refreshTreeAndBody();
+              throw new Error(
+                "The features changed in another window, so nothing was moved. Check the tree, then move it again.",
+              );
+            }
+            restored = await attempt(now.tree_version);
           } else {
             throw error;
           }

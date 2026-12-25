@@ -22,6 +22,10 @@ import {
   type DraftField,
   type DrawingUnit,
 } from "../../drawing/tolerance";
+import {
+  changedElsewhereMessage,
+  sameStored,
+} from "../../lib/changedElsewhere";
 
 const PLACES = [
   { value: "auto", label: "Automatic" },
@@ -68,6 +72,9 @@ export function DimensionProperties({
   const [draft, setDraft] = useState<DimensionDraft>(() =>
     draftOf(params, sheetUnit),
   );
+  // What the form was opened with: a save writes all of it.
+  const [opened, setOpened] = useState(draft);
+  const [changed, setChanged] = useState(false);
   const [error, setError] = useState<{
     field: DraftField;
     message: string;
@@ -101,6 +108,12 @@ export function DimensionProperties({
       className="border border-brass/60 bg-anvil"
       onSubmit={(event) => {
         event.preventDefault();
+        const stored = draftOf(params, sheetUnit);
+        if (!sameStored(opened, stored)) {
+          setOpened(stored);
+          setChanged(true);
+          return;
+        }
         const result = applyDraft(params, draft);
         if (result.ok) onSave(result.dimension);
         else setError(result);
@@ -215,6 +228,15 @@ export function DimensionProperties({
           />
         </div>
       </div>
+      {changed ? (
+        <p
+          role="alert"
+          data-testid="dimension-changed"
+          className="px-3 pb-2 font-body text-xs text-flag"
+        >
+          {changedElsewhereMessage("This dimension")}
+        </p>
+      ) : null}
       <footer className="flex items-center gap-2 border-t border-hairline px-3 py-2">
         <Button
           type="submit"

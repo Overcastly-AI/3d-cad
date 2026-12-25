@@ -25,6 +25,7 @@ import type {
   MateResponse,
 } from "../api/assemblies";
 import {
+  type ComponentPattern,
   createPattern,
   deletePattern,
   type PatternCount,
@@ -44,6 +45,7 @@ import {
 import { usePatternPickStore } from "./patternStore";
 import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
 import type { InstanceGeometry } from "../viewport/useInstanceGeometries";
+import { changedElsewhereMessage, sameStored } from "../lib/changedElsewhere";
 import { usePatternPreview } from "./usePatternPreview";
 
 /** What the pattern and mirror dialogs both read. */
@@ -77,6 +79,8 @@ interface DialogState {
   mode: "create" | "edit";
   patternId: string | null;
   form: PatternForm;
+  /** The stored pattern the form was opened from. */
+  opened?: ComponentPattern;
 }
 
 export interface Patterns {
@@ -166,6 +170,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
       mode: "edit",
       patternId: pattern.id,
       form: formFromPattern(pattern.pattern),
+      opened: pattern.pattern,
     });
   }, []);
 
@@ -188,6 +193,12 @@ export function usePatterns(input: UsePatternsInput): Patterns {
       return;
     if ("error" in built) {
       setError(built.error);
+      return;
+    }
+    const stored = patterns.find((p) => p.id === dialog.patternId)?.pattern;
+    if (!sameStored(dialog.opened, stored)) {
+      setDialog({ ...dialog, opened: stored });
+      setError(changedElsewhereMessage("This pattern"));
       return;
     }
     setWriting(true);
@@ -221,6 +232,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
     built,
     writing,
     refusal,
+    patterns,
     assemblyId,
     docVersion,
     refreshGraph,

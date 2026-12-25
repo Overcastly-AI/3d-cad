@@ -9,6 +9,8 @@ import { useBlocker } from "@tanstack/react-router";
 
 import {
   createFeature,
+  type FeatureResponse,
+  type FeatureTreeResponse,
   fetchFeatureTree,
   sketchFeatureCreate,
   sketchFeatureUpdate,
@@ -31,6 +33,7 @@ import {
 } from "../sketchDraft";
 import { SYNC_DEBOUNCE_MS } from "./openEditor";
 import type { PartDocument } from "./usePartDocument";
+import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
 
 type SketchPersistenceParams = Pick<
   PartDocument,
@@ -81,6 +84,19 @@ export function useSketchPersistence({
     if (treeVersion !== undefined) treeVersionRef.current = treeVersion;
   }, [treeVersion]);
 
+  // The stored sketch this buffer was opened from, or last saved as.
+  const base = useRef<FeatureResponse | null>(null);
+  /** What another window made of it, once the user has been told. */
+  const replaces = useRef<FeatureResponse | null>(null);
+  useEffect(() => {
+    if ((base.current?.id ?? null) === featureId) return;
+    replaces.current = null;
+    base.current =
+      queryClient
+        .getQueryData<FeatureTreeResponse>(["features", partId])
+        ?.features.find((feature) => feature.id === featureId) ?? null;
+  }, [featureId, partId, queryClient]);
+
   const persistBuffer = useCallback(
     (exitAfter: boolean) => {
       const state = useSketchStore.getState();
@@ -104,6 +120,11 @@ export function useSketchPersistence({
         return;
       }
       if (isCreate) creatingRef.current = true;
+      if (exitAfter && replaces.current !== null) {
+        // Told, and finishing anyway: this sketch replaces the other change.
+        base.current = replaces.current;
+        replaces.current = null;
+      }
       inFlight.current += 1;
       setSyncPending(true);
       chain.current = chain.current
@@ -148,18 +169,15 @@ export function useSketchPersistence({
             if (isCreate) {
               response = await runCreate();
             } else {
-              try {
-                response = await runUpdate(
-                  treeVersionRef.current ??
-                    (await fetchFeatureTree(partId)).tree_version,
-                );
-              } catch {
-                // Stale tree version (or a hiccup): refetch, retry once.
-                response = await runUpdate(
-                  (await fetchFeatureTree(partId)).tree_version,
-                );
-              }
+              response = await writeOverFeature(
+                partId,
+                queryClient,
+                base.current,
+                runUpdate,
+                treeVersionRef.current,
+              );
             }
+            base.current = response.feature;
             treeVersionRef.current = response.tree_version;
             lastSynced.current = Math.max(lastSynced.current, payload.revision);
             failedRevision.current = null;
@@ -175,6 +193,16 @@ export function useSketchPersistence({
             });
           } catch (error) {
             failedRevision.current = payload.revision;
+            if (error instanceof FeatureChangedError) {
+              replaces.current = error.now;
+              setSyncError(
+                `${error.now.name} was changed in another window, so your changes here are not saved. Save the sketch to replace that change with yours, or exit to keep it.`,
+              );
+              await queryClient.invalidateQueries({
+                queryKey: ["features", partId],
+              });
+              return;
+            }
             setSyncError(
               error instanceof Error
                 ? error.message

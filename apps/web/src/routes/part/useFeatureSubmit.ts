@@ -3,7 +3,8 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import { useCallback, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
 
 import {
   type BooleanParams,
@@ -23,7 +24,7 @@ import {
   extrudeFeatureUpdate,
   type FeatureCreate,
   type FeatureUpdate,
-  fetchFeatureTree,
+  type FeatureResponse,
   type FilletParams,
   filletFeatureCreate,
   filletFeatureUpdate,
@@ -94,6 +95,7 @@ import type { PartBody } from "./usePartBody";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { EditorSeat } from "./useEditorSeat";
 import type { TreeWrites } from "./useTreeWrites";
+import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
 
 /**
  * The envelope with the editor's formulas whose fields it carries (none:
@@ -128,7 +130,6 @@ type FeatureSubmitParams = Pick<PartDocument, "partId"> &
   > &
   Pick<
     TreeWrites,
-    | "freshTreeVersion"
     | "refreshTreeAndBody"
     | "beginTreeWrite"
     | "endTreeWrite"
@@ -146,7 +147,6 @@ export function useFeatureSubmit({
   setLastSavedFeatureId,
   setRebuildNoticeDismissed,
   setEditor,
-  freshTreeVersion,
   refreshTreeAndBody,
   beginTreeWrite,
   endTreeWrite,
@@ -155,6 +155,15 @@ export function useFeatureSubmit({
   // The shared save path for either body-affecting feature: read the freshest
   // tree_version, retry once on a stale-version race, then invalidate the tree
   // + evaluate + mesh so the body updates through the #2 render path.
+  const queryClient = useQueryClient();
+  // The stored feature the open editor was seeded from: a save replaces all of
+  // it, so it must still be that one (or one the user was told about).
+  const base = useRef<FeatureResponse | null>(null);
+  const editing = editor?.mode === "edit" ? (editor.featureId ?? null) : null;
+  useEffect(() => {
+    if (base.current?.id === editing) return;
+    base.current = features.find((feature) => feature.id === editing) ?? null;
+  }, [editing, features]);
   // One write at a time: two commits in one breath (a double Enter, OK and
   // Enter together) must not create the feature twice.
   const inFlight = useRef(false);
@@ -198,14 +207,12 @@ export function useFeatureSubmit({
                   featureId as string,
                   withFormulas(updateEnvelope(version), formulas),
                 );
-          let response;
-          try {
-            response = await attempt(await freshTreeVersion());
-          } catch {
-            response = await attempt(
-              (await fetchFeatureTree(partId)).tree_version,
-            );
-          }
+          const response = await writeOverFeature(
+            partId,
+            queryClient,
+            isCreate ? null : base.current,
+            attempt,
+          );
           // The reply carries the version the write PRODUCED: the staleness
           // denominator, in hand a full refetch before either cache has it.
           noteWrittenTreeVersion(response.tree_version);
@@ -222,6 +229,13 @@ export function useFeatureSubmit({
           setEditor(null);
           await refreshTreeAndBody();
         } catch (error) {
+          if (error instanceof FeatureChangedError) {
+            // The next OK is from a user who knows.
+            base.current = error.now;
+            setEditorError(error.message);
+            await refreshTreeAndBody();
+            return;
+          }
           // A formula the server refused goes on the field it names.
           const pointer =
             error instanceof FeatureWriteError ? error.pointer : null;
@@ -255,7 +269,7 @@ export function useFeatureSubmit({
     [
       formulaSession,
       partId,
-      freshTreeVersion,
+      queryClient,
       refreshTreeAndBody,
       beginTreeWrite,
       endTreeWrite,

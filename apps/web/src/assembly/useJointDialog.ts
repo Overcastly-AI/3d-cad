@@ -23,6 +23,7 @@ import {
   type MateResponse,
   updateMate,
 } from "../api/assemblies";
+import { changedElsewhereMessage, sameStored } from "../lib/changedElsewhere";
 import { useJointDialogStore } from "./jointDialogStore";
 import {
   applyJointEdit,
@@ -220,6 +221,18 @@ export function useJointDialog({
     if (current === null || store.submitting) return;
     const result = parseJointDraft(store.draft, unit);
     if (!result.ok) return;
+    if (current.mode === "edit") {
+      const stored = mates.find((row) => row.id === current.mateId)?.mate;
+      if (
+        stored !== undefined &&
+        isJoint(stored) &&
+        !sameStored(current.joint, stored)
+      ) {
+        store.adoptStored(stored);
+        store.setError(changedElsewhereMessage("This joint"));
+        return;
+      }
+    }
     const snapshot = previewPlacements;
     store.setSubmitting(true);
     store.setError(null);
@@ -255,7 +268,7 @@ export function useJointDialog({
         );
       }
     })();
-  }, [assemblyId, docVersion, unit, previewPlacements, refreshGraph]);
+  }, [assemblyId, docVersion, unit, mates, previewPlacements, refreshGraph]);
 
   /** Re-open a stored joint (the tree row's double-click). */
   const openEdit = useCallback(

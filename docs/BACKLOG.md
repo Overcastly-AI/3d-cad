@@ -743,7 +743,8 @@ One line each. The founder triages weekly; most are closed without work.
 - On SQLite, racing version saves give a 500 (unique seq) because FOR UPDATE is ignored (LOFT-VERSIONS review).
 - Accounts have no display name, so a version's author is an optional, unverified name the client sends; add an account display name and record that instead (LOFT-VERSIONS).
 - UNDO-ROLLBACK-BAR: moving the rollback bar is not an undo step, so Ctrl+Z after it takes back the last edit (redo returns it); documented as deliberate in `documents.history`.
-- MATERIAL-STALE-RETRY: after a version conflict the material picker re-sends the whole assignment it had on screen, replacing a material another window just set (undo brings it back); plan it from the fresh part, as `saveAppearances` does.
+- BODY-DBLCLICK-RENAME: one click on a body in the Bodies panel opens its feature's editor, which moves the panel, so a double-click cannot reach the rename field; the right-click Rename works.
+- MATERIAL-STALE-RETRY: `useMaterialControls` re-sends the whole assignment it had on screen, even with no conflict, so it drops a material another window just set (undo brings it back); send it through `writeFromFreshPart` (`routes/part/writeFromFresh.ts`), as body names now go.
 - VERSIONS-SAVE-NULL-VERSION: usePartVersions.ts:118 sends `expected_tree_version: null` when the tree hasn't loaded, so the server skips the version check.
 - CTRL-S-OTHER-MODALS: Ctrl+S inside other modals (delete confirm, shortcut sheet) still opens the browser's Save page.
 - An aligned `point_distance` between two points drawn coincident reads `conflicting`: planegcs P2PDistance has no gradient at zero, so the solve cannot pull them apart (review of 564aa68).
