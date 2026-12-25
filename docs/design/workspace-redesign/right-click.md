@@ -35,7 +35,7 @@ Today every right-click here gives the same menu: six views, New sketch, Sketch 
 
 | On | Rows, in order |
 | --- | --- |
-| Face | *Edit (its feature)*, *Edit (its sketch)*, **New sketch here**, Plane from here, **Measure**, *Look at this face*, **Color this face**, Hide body › Hole, Shell, Draft, *Roll back to before this*, **Suppress**, Isolate body, Material, *Select other* |
+| Face | *Edit (its feature)*, *Edit (its sketch)*, **New sketch here**, Hole, **Measure**, *Look at this face*, **Color this face**, Hide body › Plane from here, Shell, Draft, *Roll back to before this*, **Suppress**, Isolate body, Material, *Select other* |
 | Edge | Fillet, Chamfer, **Measure**, Plane at angle, *Select tangent edges*, *Edit (its feature)* › Edge flange, Hem, Hide body, *Select other* |
 | Vertex | **Measure**, *Plane through three points*, *Select other* |
 | Body (selected, or its row) | **Hide**, **Isolate**, **Rename**, Material, **Appearance**, Combine, **Show all** › *Export this body*, *Look at it* |
