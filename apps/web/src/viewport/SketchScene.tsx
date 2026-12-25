@@ -134,6 +134,7 @@ import {
   planeQuaternion,
   sheetEdgePositions,
 } from "./sheetAnatomy";
+import { SketchMenuProbe } from "./SketchMenuProbe";
 import { SolveProposalAnchor } from "./SolveProposalAnchor";
 import {
   apparentSizeMm,
@@ -2031,13 +2032,12 @@ export function SketchScene({
           />
           <PointerCatcher basis={basis} />
           <DrawLayer basis={basis} />
+          <SketchMenuProbe basis={basis} />
         </group>
       ) : null}
       <SketchCameraRig layers={drawn} onPark={setFrameHalfHeightMm} />
-      {/* No geometry of its own: it projects the solved profile the HUD's
-          proposal note is asking about, because the camera lives in here and
-          the note is DOM out there (FLOW-B1). `solved`, not `drawn` — the
-          offer is about a sketch that exists, not about ink that is shown. */}
+      {/* No geometry of its own: it projects the profile the HUD's proposal
+          note asks about (FLOW-B1). `solved`, not `drawn`: hidden ink counts. */}
       <SolveProposalAnchor layers={solved} />
     </group>
   );

@@ -62,19 +62,6 @@ export function useSketchEntry({
   handleNewSketch,
   openCreateExtrude,
 }: SketchEntryParams) {
-  // "Sketch on face" from the viewport menu: begin a sketch and arm the
-  // face-pick step (the same flow the sketch strip's "Pick face" button drives).
-  const startSketchOnFace = useCallback(() => {
-    handleNewSketch();
-    // PICK-2: the viewport menu reaches this without passing the strip's
-    // `canPickFace` gate, so the refusal has to be enforced here too. The
-    // sketch still opens — the plane picker's other routes (origin planes,
-    // offset) are all still available, and closing the sketch outright would
-    // punish the user for the tree's state.
-    setFacePlaneError(null);
-    setFacePicking(facePickRefusal === null);
-  }, [handleNewSketch, facePickRefusal]);
-
   // The inline "sketch at a height" path: author a datum feature, then enter
   // the sketcher on it. One extra field, not a separate multi-step ritual —
   // the datum write returns the feature id the sketch's plane FeatureRef needs.
@@ -255,7 +242,6 @@ export function useSketchEntry({
     [openCreateExtrude],
   );
   return {
-    startSketchOnFace,
     authorOffsetPlane,
     authorFacePlane,
     togglePickFace,

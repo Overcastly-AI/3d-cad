@@ -263,7 +263,8 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 - [ ] **RIGHT-CLICK** (frontend-builder; founder, 2026-12-25: "embrace the right
       click more"): a right-click menu on everything that can be selected, in
       parts, sketches, assemblies and drawings, with the likeliest commands
-      first and Repeat last command. Fixes CTXMENU-SELECT-STICKS. _Accept:_ the
+      first and Repeat last command. Slices R1 to R3 are done (CTXMENU-SELECT-STICKS
+      fixed). _Accept:_ the
       map in `docs/design/workspace-redesign/right-click.md` is live, right-drag
       still pans, and each menu also opens by keyboard and long press.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
@@ -873,7 +874,6 @@ One line each. The founder triages weekly; most are closed without work.
 - DESIGN-INTENT-BACKFILL: mates and drawing dimension anchors are not backfilled (no named tier to feed); a failed or stale run backs off (10 min, 1 h) and gives up after three; the on-open run costs one cold rebuild on the modeler's own geometry worker, and their next request may queue behind it; the QA dry run on real saved parts was not run in the sandbox (no QA database).
 - DESIGN-INTENT-BACKFILL: names lost after the write by undo/redo to a pre-backfill snapshot are never retried (a stale editor save keeps them: the PATCH carries stored names onto unchanged picks), since the part stays checked; only `--part` names them again.
 - DESIGN-INTENT-BACKFILL: an open triggers only on unnamed picks in the evaluated prefix, so unnamed picks past the rollback bar are left to the sweep.
-- CTXMENU-SELECT-STICKS: right-click with nothing selected adds the entity under the pointer to the selection, and it stays after the menu closes.
 - BREAK-LINK-ICON: Break link uses CloseIcon, the same as Delete.
 - UNDO-PROJECTION-STATUS: undo/redo doesn't restore `projections`, so a sick mark can be stale until the next solve.
 - SKETCH-FACE-REOPEN-ZOOM: reopening a sketch on a face parks the camera tighter than the face.

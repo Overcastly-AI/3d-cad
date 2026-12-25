@@ -8,6 +8,7 @@ import * as measure from "../../api/measure";
 import type { PickBodyState } from "../../features/editPreview";
 import { useEdgePickStore } from "../../features/edgePickStore";
 import { PICK_BODY_UNREAD } from "../../viewport/pickTargets";
+import { usePreselectStore } from "../../features/preselect";
 import { usePartViewStore } from "../../viewport/partView";
 import type { DrawnBody } from "./bodyOverlay";
 import { usePickOverlays } from "./usePickOverlays";
@@ -175,4 +176,48 @@ describe("usePickOverlays: the body a pick is offered", () => {
     await act(async () => Promise.resolve());
     expect(result.current.holePickableFaces).toBeNull();
   });
+});
+
+it("New sketch's face is the last flat one selected, never a round one", async () => {
+  const signature = (z: number) => ({
+    kind: "plane",
+    normal: { x: 0, y: 0, z: 1 },
+    centroid: { x: 0, y: 0, z },
+    area_mm2: 100,
+  });
+  vi.spyOn(measure, "fetchPartOverlay").mockResolvedValue({
+    overlay: {
+      faces: [
+        { index: 0, planar: true, signature: signature(0) },
+        { index: 1, planar: false, signature: null },
+        { index: 2, planar: true, signature: signature(20) },
+      ],
+      edges: [],
+      vertices: [],
+    },
+    treeVersion: 4,
+  } as never);
+  draw("tip");
+  const pick = (z: number) => ({ signature: signature(z), anchorId: "e2" });
+  const select = (...zs: number[]) =>
+    act(() =>
+      usePreselectStore.getState().rememberFaces(zs.map(pick) as never),
+    );
+  select(20, 0);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={new QueryClient()}>
+      {children}
+    </QueryClientProvider>
+  );
+  const idle = { ...params("tip", null), editor: null, holePick: null };
+  const { result } = renderHook(() => usePickOverlays(idle), { wrapper });
+  await waitFor(() =>
+    expect(result.current.preselectedSketchFace?.index).toBe(0),
+  );
+  select(0, 20);
+  expect(result.current.preselectedSketchFace?.index).toBe(2);
+  // A face the body no longer shows as flat.
+  select(0, 99);
+  expect(result.current.preselectedSketchFace).toBeNull();
+  act(() => usePreselectStore.getState().clear());
 });

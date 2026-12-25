@@ -17,7 +17,7 @@
  *   subscribed (a sketch that changes on every pointer move must not
  *   re-render the scene).
  */
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, useEffect } from "react";
 import { Box3 } from "three";
 
 import { useGlobalKeys } from "../lib/modalGate";
@@ -93,6 +93,9 @@ export const FIT_KEY: string | null =
   Object.entries(VIEW_SHORTCUTS).find(([, kind]) => kind === "fit")?.[0] ??
   null;
 
+/** The live sketch's Fit, for its right-click menu; null when none is drawn. */
+export const sketchFit: { current: (() => void) | null } = { current: null };
+
 /**
  * Fit while drawing (F-11) — the part rail's key, armed while the rail itself
  * is not (`useViewHotkeys` stands down with `viewNav`, and the named snaps it
@@ -100,6 +103,12 @@ export const FIT_KEY: string | null =
  * of a value being typed stays the value's (`viewChordOf`).
  */
 export function useSketchFitHotkey(onFit: (() => void) | null): void {
+  useEffect(() => {
+    sketchFit.current = onFit;
+    return () => {
+      sketchFit.current = null;
+    };
+  }, [onFit]);
   useGlobalKeys(
     "sketch fit",
     onFit !== null && FIT_KEY !== null

@@ -35,6 +35,11 @@ export interface ChainStep {
   snapAnchors: SnapAnchor[];
   /** The first point of the live line chain; null when none is open. */
   chainStart: Point2D | null;
+  /**
+   * The segments this chain has placed, oldest first. Ids and not places: a
+   * solve may move every point of the chain while it is still open.
+   */
+  chainIds: readonly string[];
 }
 
 /** The anchor that joins the next chained segment's start to `line`'s end. */
@@ -55,6 +60,7 @@ export function chainStep(
   anchors: SnapAnchor[],
   chainStart: Point2D | null,
   chain = true,
+  chainIds: readonly string[] = [],
 ): ChainStep {
   const line = result.entities[0];
   if (line === undefined) {
@@ -64,19 +70,26 @@ export function chainStep(
       pending: result.pending,
       snapAnchors: anchors,
       chainStart: opened ? (result.pending[0] ?? null) : chainStart,
+      chainIds: opened ? [] : chainIds,
     };
   }
   if (tool !== "line" || line.kind !== "line" || !chain) {
-    return { pending: result.pending, snapAnchors: [], chainStart: null };
+    return {
+      pending: result.pending,
+      snapAnchors: [],
+      chainStart: null,
+      chainIds: [],
+    };
   }
   if (chainStart !== null && samePoint(line.end, chainStart)) {
     // The loop is closed: the chain ends, the tool stays armed.
-    return { pending: [], snapAnchors: [], chainStart: null };
+    return { pending: [], snapAnchors: [], chainStart: null, chainIds: [] };
   }
   return {
     pending: [line.end],
     snapAnchors: jointAnchor(line),
     chainStart,
+    chainIds: [...chainIds, line.id],
   };
 }
 
