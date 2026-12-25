@@ -251,8 +251,16 @@ def test_a_copy_has_the_hole_in_its_inside_floor(
     assert _built(copy(part)) == (volume, [])
 
 
-@COPIES
-@pytest.mark.parametrize("fillet", [_by_rule, _by_hand])
+@pytest.mark.parametrize(
+    ("copy", "fillet"),
+    [
+        pytest.param(_duplicate, _by_rule, id="duplicate-rule"),
+        pytest.param(_duplicate, _by_hand, id="duplicate-picked"),
+        pytest.param(_loft_copy, _by_rule, id="loft-rule"),
+        pytest.param(_loft_copy, _by_hand, id="loft-picked"),
+        pytest.param(_then(_duplicate, _duplicate), _by_hand, id="duplicate-twice"),
+    ],
+)
 def test_a_copy_keeps_its_eight_rib_root_rounds_when_the_wall_thickens(
     session: loft.Session, copy: Copier, fillet: Callable[[loft.Part], None]
 ) -> None:
