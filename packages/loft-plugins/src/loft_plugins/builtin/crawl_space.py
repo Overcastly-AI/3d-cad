@@ -270,7 +270,7 @@ MANIFEST_V1 = PluginManifest(
             16.0,
             8.0,
             48.0,
-            "Centred under the stem.",
+            "Centered under the stem.",
         ),
         _length(
             "footing_thickness_mm",
@@ -332,7 +332,7 @@ MANIFEST_V1 = PluginManifest(
             kind="choice",
             name="access_wall",
             label="Access in",
-            description="The wall the crawl-space access is centred in: its "
+            description="The wall the crawl-space access is centered in: its "
             "longest line facing that way.",
             options=[
                 ChoiceOption(value="front", label="Front"),

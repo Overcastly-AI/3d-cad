@@ -251,7 +251,7 @@ async function probeMarks(page: Page): Promise<MarkProbe[]> {
         topmost,
         at: (() => {
           const m =
-            /(?:Vertex at|centred at) (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)/.exec(
+            /(?:Vertex at|centered at) (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)/.exec(
               el.getAttribute("aria-label") ?? "",
             );
           return m === null

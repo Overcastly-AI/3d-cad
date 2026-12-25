@@ -119,7 +119,7 @@ export function BodyInspector({
               (materials.md §3). */}
           {centreOfMass !== null ? (
             <PanelRow
-              label="Centre of mass"
+              label="Center of mass"
               unit={lenLabel}
               data-testid="prop-center-of-mass"
             >

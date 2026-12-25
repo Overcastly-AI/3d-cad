@@ -99,7 +99,7 @@ unchanged: its sills sit on the stem's top at the floor's base elevation.
 | ------------------- | ------- | ------------------------------------------- |
 | Crawl height        | 24      | Grade to the joists' underside              |
 | Stem thickness      | 8       |                                             |
-| Footing             | 16 x 8  | Centred under the stem                      |
+| Footing             | 16 x 8  | Centered under the stem                      |
 | Footing below grade | 12      | At least 12 (IRC R403.1.4)                  |
 | Footing rebar       | 2 #4    | 3 in above the bottom and in from each face |
 | Vents               | 16 x 8  | 72 in² net free area each, from the maker   |
@@ -108,7 +108,7 @@ unchanged: its sills sit on the stem's top at the floor's base elevation.
 It checks:
 
 - **IRC R408.1 vents:** 1 ft² of net free area per 150 ft² of crawl, and one
-  within 3 ft of each corner. Corner vents are centred 24 in from the corner.
+  within 3 ft of each corner. Corner vents are centered 24 in from the corner.
 - **IRC R408.4 access:** at least 24 x 16 and above grade. An opening that
   reaches below grade, into a corner or into another opening is refused.
 - **IRC R317.1:** a crawl height under 18 in warns `crawl_height_low` (the
@@ -173,22 +173,22 @@ R502.10 describes, at every size:
 Then add a second Wall on the outline with **On floor** set to floor 2, and
 put the roof on those upper walls.
 
-**B7 two storeys:** floor 2 is floor 1 less its sills, raised 107.09375
+**B7 two stories:** floor 2 is floor 1 less its sills, raised 107.09375
 (subfloor top 118.5625). The joists at X 32 and 48 become 4 tails of 31.5 on
 4 header plies of 43.5. The golden `b7-second-floor` is 470 bodies.
 
-![B7 with a second storey, its well and a stair](./screenshots/second-floor-iso.png)
+![B7 with a second story, its well and a stair](./screenshots/second-floor-iso.png)
 ![The second floor's well framing in the cut list](./screenshots/second-floor-cut-list.png)
 
 **Limits:**
 
 - Joist hangers are not listed yet (B7's well wants 4 single and 4 double).
-- The band between storeys gets no OSB, so siding stands 7/16 in proud of
+- The band between stories gets no OSB, so siding stands 7/16 in proud of
   the rim.
 - A stair through the well checks headroom only against an opening you type
   on the stair (see [Stairs](#stairs)).
 - A part is limited to 1 500 features counted after expansion. B7 at two
-  storeys is 1 078.
+  stories is 1 078.
 
 ## 4. Walls, openings and partitions
 
@@ -245,7 +245,7 @@ and 2 spacers. **Two plies, foam between** puts rigid foam in the gap.
 Units are listed Each under Walls, one line per kind and size.
 
 **B7:** the door and two 3040 windows on Front at Distance 144, 60 and 228; a
-3040 on Back at 144; a 2030 on Left and on Right at 90.5 (the centre of a
+3040 on Back at 144; a 2030 on Left and on Right at 90.5 (the center of a
 181 in side wall). Headers are 41 over the door, 39.5 over each 3040 and
 27.5 over each 2030. The 12 spacers come from one 4x8 sheet of 1/2 plywood.
 
@@ -258,7 +258,7 @@ Units are listed Each under Walls, one line per kind and size.
 
 Add lines to the outline sketch (or a separate plan sketch) and add one
 **Interior wall** feature that picks the exterior walls. Each line becomes a
-partition centred on it, running to the first wall or partition each way.
+partition centered on it, running to the first wall or partition each way.
 Partitions follow the house when the outline is resized. Studs lay out from
 the end the line was drawn from.
 
@@ -342,7 +342,7 @@ warns `ceiling_joists_omitted`, naming the deepest joist that fits.
 ### Gable ends
 
 **Studs and sheathing** frames each end wall's triangle: a stud at each of
-the wall's inner layout centres, cut on the slope to the rafters' underside,
+the wall's inner layout centers, cut on the slope to the rafters' underside,
 and the wall's sheathing carried up to the roof plane. If the walls have an
 Exterior finish, the siding goes up the gable too.
 
@@ -356,7 +356,7 @@ from **4 4x8 sheets**.
 **Asphalt shingles** builds and lists the covering of a gable on its walls:
 
 - a 7/16 OSB deck from the fascia's face to the ridge line, in 48 in courses
-  staggered 4 ft, every end joint centred on a rafter;
+  staggered 4 ft, every end joint centered on a rafter;
 - a fascia, the narrowest 1x board that covers the tails' plumb cut;
 - a 1x6 rake board up each rake;
 - listed, not drawn: architectural shingles at 3 bundles a square plus the
@@ -402,7 +402,7 @@ sheathing. A wall with a finish but no sheathing builds bare and warns
 
 | Finish                             | Bought by         |
 | ---------------------------------- | ----------------- |
-| Lap, fibre cement 8-1/4 in at 7 in | 12 ft boards      |
+| Lap, fiber cement 8-1/4 in at 7 in | 12 ft boards      |
 | Vinyl, double 4 in                 | squares (100 ft²) |
 | Cedar bevel 1/2 x 8 at 6-1/4 in    | 12 ft boards      |
 
@@ -411,16 +411,16 @@ the rim. It is bought by its measured net area plus **Siding waste** (10%).
 Each outside corner of an outline gets two 5/4x4 corner boards. Each window
 and door gets 5/4x4 picture-frame casing. Trim is nested on stock.
 
-**B7 in fibre-cement lap**, gables included: 99 778.90 in² x 1.10 / 1 008 =
+**B7 in fiber-cement lap**, gables included: 99 778.90 in² x 1.10 / 1 008 =
 108.89, **109 boards**. 8 corner boards on 10 ft. The casing is 23 pieces,
 1 099.5 in, on **14** 8 ft sticks. In vinyl B7 takes 8 squares; in cedar,
 122 boards.
 
-![B7 sided in fibre-cement lap](./screenshots/siding-iso.png)
+![B7 sided in fiber-cement lap](./screenshots/siding-iso.png)
 ![B7's siding and trim in the cut list](./screenshots/siding-cut-list.png)
 
 **Limits:** a typed (non-outline) wall gets no corner boards. Inside corners
-get no trim. Fibre-cement lap is modelled as a flat 5/16 in board, about 15%
+get no trim. Fiber-cement lap is modeled as a flat 5/16 in board, about 15%
 lighter than the maker's weight.
 
 ## 7. Drywall and ceiling
@@ -472,14 +472,14 @@ The cut list lists them under Casework: sheets with their grain, edge banding
 by the foot, hinges and drawer slides Each.
 
 **C2, a kitchen on B10's left wall** with inside gypsum: a base run (filler
-3, T1884, DB24, B27, SB36 centred under the window, B24) from the back wall's
+3, T1884, DB24, B27, SB36 centered under the window, B24) from the back wall's
 board, and a wall run (W2430, W2730) with its bottom 54 in up: **91 panels**,
 26 266.109 in³ ([`casework.md`](./reference-parts/casework.md)).
 
 ![A wall run of cabinets](./screenshots/casework-wall-run.png)
 
 **Limits:** these are shop models, not joinery: panels butt, and dados,
-dowels, screws and hinge cups are not modelled. A run that would pass a
+dowels, screws and hinge cups are not modeled. A run that would pass a
 partition is refused. Hinges and slides are priced under one steel material.
 
 ## 9. Decks, footings and stairs
@@ -512,7 +512,7 @@ a bag = 7.33, **8 bags** and **3 post bases**.
 ![B1 on its pier footings](./screenshots/deck-footings-front.png)
 ![B1's guard opened at its stair](./screenshots/deck-guard-opening-iso.png)
 
-**Limits:** the post base's standoff is not modelled. A corner pier
+**Limits:** the post base's standoff is not modeled. A corner pier
 overhangs the deck's edge in plan.
 
 ### Stairs
@@ -608,7 +608,7 @@ never $0, and the total counts the unpriced lines.
 out on ANSI B at 1:48:
 
 - a plan cut 48 in above the lowest floor, with exterior strings to the
-  opening centres;
+  opening centers;
 - four elevations with the plate and window heads dimensioned;
 - the materials list: the cut list as a yard order, line for line and to the
   cent.

@@ -60,7 +60,7 @@ describe("originIdentity — the name has to be true", () => {
       offsetMm: 0,
       datumFeatureId: "d3",
     });
-    expect(identity.label).toBe("Face centre");
+    expect(identity.label).toBe("Face center");
     expect(identity.label).not.toBe("Origin");
     // The caveat is the whole point: a fixed datum zero has none, this does.
     expect(identity.note).toMatch(/moves/i);

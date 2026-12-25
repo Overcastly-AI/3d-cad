@@ -83,7 +83,7 @@ class OriginAxisRef(BaseModel):
 class EdgeAxisRef(BaseModel):
     """An axis picked on an instance's part: a straight edge (its line, pointing
     from its canonical start toward its end) or a circular edge (the axis
-    through its centre, pointing out of the face it bounds).
+    through its center, pointing out of the face it bounds).
 
     ``instance_id`` may be an instance of this assembly or a part inside one of
     its sub-assemblies (an occurrence id, as joints use). It may not be a copy
@@ -165,7 +165,7 @@ class LinearComponentPattern(BaseModel):
         gt=0.0,
         le=MAX_PATTERN_SPACING_MM,
         allow_inf_nan=False,
-        description="Distance between neighbouring copies (mm)",
+        description="Distance between neighboring copies (mm)",
     )
     count_expr: PatternExpression | None = Field(
         default=None, description="`count` as typed (an expression), if typed"
@@ -217,7 +217,7 @@ class HoleComponentPattern(BaseModel):
     """Pattern-driven: one copy at every hole like ``seed_hole`` (Replicate).
 
     The holes are every circular edge of the driving part with the seed hole's
-    radius whose centre lies on the seed hole's plane, with a parallel axis:
+    radius whose center lies on the seed hole's plane, with a parallel axis:
     the rims of one hole feature on one face. The seed is at one of them; a
     copy goes to each of the others, and to every such hole on each instance in
     ``also_on`` (further instances of the SAME part, such as the second rail).

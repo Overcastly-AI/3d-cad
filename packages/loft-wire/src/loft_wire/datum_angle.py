@@ -43,7 +43,7 @@ MAX_DATUM_ANGLE_DEG = 360.0
 class DatumSketchLineRef(BaseModel):
     """``kind: "sketch_line"`` — a LINE entity of an EARLIER sketch feature.
 
-    ``sketch`` is a whole-feature :class:`FeatureRef` (it materialises into
+    ``sketch`` is a whole-feature :class:`FeatureRef` (it materializes into
     ``feature_dependencies`` like an extrude's profile); ``entity`` is the
     sketch-local id of a line in it, a construction line being the natural
     choice. The line is read from the SOLVED sketch at rebuild, so dragging or

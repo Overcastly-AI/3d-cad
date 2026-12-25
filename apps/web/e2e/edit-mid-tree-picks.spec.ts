@@ -172,7 +172,7 @@ async function save(page: Page, kind: string): Promise<void> {
 
 /** One mark, by where its face or edge is centred. */
 const mark = (page: Page, prefix: string, at: string) =>
-  page.locator(`[data-testid^="${prefix}"][aria-label*="centred at ${at}"]`);
+  page.locator(`[data-testid^="${prefix}"][aria-label*="centered at ${at}"]`);
 
 /** A mark may sit under a panel at this camera: its own click is the pick. */
 async function pick(page: Page, prefix: string, at: string): Promise<void> {
@@ -354,7 +354,7 @@ test("extrude To Face and a plane on a face: the plate's own top", async ({
     all.map((n) => n.getAttribute("aria-label") ?? ""),
   );
   expect(labels.some((l) => / 25(\D|$)/.test(l))).toBe(false);
-  const ring = labels.findIndex((l) => /centred at 39\.\d+, 30, 10/.test(l));
+  const ring = labels.findIndex((l) => /centered at 39\.\d+, 30, 10/.test(l));
   expect(ring, labels.join("; ")).toBeGreaterThanOrEqual(0);
   await nodes.nth(ring).dispatchEvent("click");
   await expect(page.getByTestId("datum-on-face")).toContainText("10");

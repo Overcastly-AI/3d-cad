@@ -213,7 +213,7 @@ MANIFEST_V1 = PluginManifest(
             16.0,
             8.0,
             24.0,
-            "On centres from the start; an end joist sits flush at the far end.",
+            "On center from the start; an end joist sits flush at the far end.",
         ),
         ChoiceInput(
             kind="choice",

@@ -2,7 +2,7 @@
 
 Owned by the `product-manager`; the orchestrator ticks items and appends
 Notes. Each item is one line plus a one-line acceptance. Items are ranked by
-what stops an engineer modelling a reference part (`docs/VISION.md`). The
+what stops an engineer modeling a reference part (`docs/VISION.md`). The
 backlog this replaced (190 open items) is in git:
 `git show 5b6fd28:docs/BACKLOG.md`. Ticked items are dropped at triage; their
 commits carry the ID (`git log --grep=<ID>`).
@@ -11,14 +11,14 @@ commits carry the ID (`git log --grep=<ID>`).
 
 Ranked 2026-11-10 (eleventh pass) by the product-manager, by "would a
 working builder use this today". The tenth pass is shipped or in flight
-(below). B7 now goes up two storeys, is dried in and has its ceilings, but
+(below). B7 now goes up two stories, is dried in and has its ceilings, but
 a builder still cannot take it to a permit desk: there is no framing plan
 or foundation plan, nothing says a joist is too long for its size, and
 there is no electrical plan. Nor can they model the commonest permit job
 after a deck, a garage, for want of an overhead door and its header, or
-order windows by the catalogue code the yard quotes. The order is: the
+order windows by the catalog code the yard quotes. The order is: the
 permit set's structural sheets, the span check they are read against, a
-garage, the electrical plan, then catalogue windows. Spans are the 2021
+garage, the electrical plan, then catalog windows. Spans are the 2021
 IRC's tables for SPF #2 (Loft's `spf_lumber`), read from the published
 tables. Porches, dormers and a house-plus-deck assembly wait (Next, Later).
 
@@ -34,7 +34,7 @@ In flight (not re-planned; the Notes and Next items they close are removed there
 - Floor hangers, rim OSB and the stair reading its stairwell (FLOOR-HANGERS, SIDING-RIM-OSB, STAIRS-HEADROOM-DEFAULT); B7's deck nested on 20 sheets (DECK-NESTING-HAND).
 - INSULATION; the far-origin classifier (FACE-IS-INSIDE-FAR); the timber frame.
 - Security: a request body-size cap, control characters in names (Update all off the event loop: PLUGIN-UPDATE-OFFLOOP).
-- The test-shard reprice, a two-storey house QA journey, and the `docs/BUILDINGS.md` guide.
+- The test-shard reprice, a two-story house QA journey, and the `docs/BUILDINGS.md` guide.
 
 1. [ ] **FRAMING-PLANS** (kernel-architect for members drawn in plan per
        level and their tags; backend-builder for the sheet set; frontend-builder
@@ -51,7 +51,7 @@ O.C.` on a structural plan. HOUSE-DRAWINGS gains one framing plan per
        roof plan 26 commons `2x8 @ 24" O.C.`, span 7'-5 3/4" (96 - 5.5 - 0.75,
        plate face to ridge face), the 2x10 ridge, 11 ceiling joists `2x8 @ 24"
 O.C.` span 15'-1" and 11 gable studs a side `2x6 @ 16" O.C.`; each of
-       the 6 openings tagged `(3) 2x6` header; two-storey B7's floor 2 shows
+       the 6 openings tagged `(3) 2x6` header; two-story B7's floor 2 shows
        17 joists, `(2) 2x10` trimmers and headers round a 3'-7 1/2" x 10'-0"
        opening, 4 tails and 8 hangers; the sheets print in the plan's set.
 2. [ ] **FOUNDATION-PLAN** (kernel-architect for the plan and a typical
@@ -95,7 +95,7 @@ O.C.` span 15'-1" and 11 gable studs a side `2x6 @ 16" O.C.`; each of
        Architect's Garage Door type and Revit's overhead door family cut the
        opening to the door's size from the slab, as Clopay and Wayne Dalton
        size their rough openings. New reference B11 (`buildings.md`): 24 x 24
-       ft, 2x4 walls 9 ft (104 5/8 studs) on B8's slab, a 16 x 7 door centred
+       ft, 2x4 walls 9 ft (104 5/8 studs) on B8's slab, a 16 x 7 door centered
        on the front. _Accept:_ concrete 437 760 in³ = 9.38 yd³, x 1.05 = 9.85,
        **10.00 bought**; rebar 2 loops of 92 ft, **12 sticks**; the front
        plate cut at X 48..240 into two 48s, **19 anchor bolts** (2 + 2, 5,
@@ -118,12 +118,12 @@ O.C.` span 15'-1" and 11 gable studs a side `2x6 @ 16" O.C.`; each of
        RO = 878, takes ceil(878 / 144) = **7** receptacles 125.43 apart, the
        first 62.71 from a jamb, plus 2 outdoor, 1 switch, 1 light and 1 smoke
        alarm, each a priced line and a plan symbol; at 28 ft (974), still 7.
-6. [ ] **WINDOW-CATALOG** (backend-builder for the catalogue data and the
+6. [ ] **WINDOW-CATALOG** (backend-builder for the catalog data and the
        price line; frontend-builder for the picker; kernel-architect for the
-       opening version that reads it). Yards quote windows by catalogue code,
+       opening version that reads it). Yards quote windows by catalog code,
        and framers frame the maker's minimum rough opening, which a nominal
        3040 does not give. Chief Architect's 3D Library carries Andersen,
-       Pella and Marvin catalogues; Revit loads makers' families. A Catalogue
+       Pella and Marvin catalogs; Revit loads makers' families. A Catalog
        choice on a window: Andersen 400 Series Tilt-Wash double-hung first
        (its published unit size and minimum rough opening for every call
        size), Pella and doors after in the same data format. _Accept:_ B7's
@@ -143,7 +143,7 @@ In flight, specified in the tenth pass:
       several lines, and an L-shaped house gets its bounding box's strings.
       Revit's elevations carry width and opening dimensions, and its plan's
       view range shows what lies below the cut; Chief's Materials List orders
-      by stock. This adds elevation width strings to opening centres, the
+      by stock. This adds elevation width strings to opening centers, the
       plan's strings on every exterior face, items below the cut (base
       cabinets, steps) drawn in projection, feet-inch on every sheet of an
       imperial part, one yard-order line per size, stock length and material,
@@ -212,8 +212,8 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 - [x] **REVOLVE-MULTI-PROFILE**: Revolve takes several closed regions as
       Extrude does, so two grooves are one cut (RESEARCH §30; golden
       `revolve-cut-two-grooves-shaft-d30x100`).
-- [x] **CENTRE-RECTANGLE**: centre, then corner, with typed sizes; the
-      diagonals keep it centred, and hold the virtual sharp of a rounded
+- [x] **CENTRE-RECTANGLE**: center, then corner, with typed sizes; the
+      diagonals keep it centered, and hold the virtual sharp of a rounded
       corner (`CoincidentConstraint.b_sharp`).
 - [x] **SKETCH-VIEW**: a sketch opens square on, in orthographic, framed on
       the part and its sketches, and gives the view back on exit.
@@ -224,10 +224,10 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       chamfer (one pick already rounds its tangent chain). _Accept:_ one
       gesture selects all the edges of a face or loop; an e2e test covers it.
 - [ ] **FLAT-PATTERN-PARTIAL**: the bracket's flat pattern is refused, first
-      for the centred 45° flange (the message does not name it), then for the
+      for the centered 45° flange (the message does not name it), then for the
       Ø5 hole near a bend
       (`hard-parts-2026-10-01/bracket-flat-pattern-refused.png`). _Accept:_
-      the bracket (two 90° flanges, a relieved centred 45° flange, a hem and a
+      the bracket (two 90° flanges, a relieved centered 45° flange, a hem and a
       hole) unfolds with its hole, matching a hand-calculated flat length.
 - [ ] **LOFT-SHELL**: Shell on a round-to-square loft fails (`StdFail_NotDone`)
       at 1 and 2 mm, as OCCT's offset does outside the app, and the message
@@ -334,7 +334,7 @@ An agent built and changed real parts in Loft: one model family, six briefs.
 - [x] **FASTENER-LIBRARY**: Insert fastener, ISO 4762, 4017, 4032 and 7089,
       M3 to M12 (RESEARCH §36).
 - [ ] **ASM-FASTENER-CLASH** (A2): Clash lists a library fastener in its own
-      thread apart from the real clashes. _Left:_ A2's five screws are modelled
+      thread apart from the real clashes. _Left:_ A2's five screws are modeled
       by hand, nothing says they are screws, and they still list as clashes.
       _Accept:_ at o = 0, 40 and 80, A2 lists exactly 5 threaded engagements
       apart from the real clashes, and there are none of those.
@@ -345,8 +345,8 @@ Founder, 2026-10-15: decks, sheds, rafters, windows and doors without drawing
 every member; 2026-10-23: foundations, interior walls and casework. A plugin
 registers a custom feature that expands into base features (RESEARCH §23),
 preinstalled. B1-B10 and C1-C4 build and price; B7 is roofed, two
-storeys and drywalled (tenth pass). Now carries the permit set's framing,
-foundation and electrical plans, span checks, a garage (B11) and catalogue
+stories and drywalled (tenth pass). Now carries the permit set's framing,
+foundation and electrical plans, span checks, a garage (B11) and catalog
 windows.
 
 - [ ] **PORCH-ROOF** (after ROOF-SHED and ROOF-RAKE-OVERHANG): a shed
@@ -378,7 +378,7 @@ windows.
       roof's rafters with doubled trimmers and headers, as Chief's Auto
       Dormer. _Accept:_ derived on B7 when promoted.
 - [ ] **ASM-IC-FACES** (was a note): in-context offset-from and up-to a
-      neighbour's face (Fusion and SolidWorks both). _Accept:_ a plate's
+      neighbor's face (Fusion and SolidWorks both). _Accept:_ a plate's
       extrude up to a rail's top face follows the rail's height edit.
       _Decided 2026-10-16 (delegated by founder to product-manager):_ later —
       projected edges carry A3's in-context edit, and neither the bike nor
@@ -399,14 +399,14 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 - Eleventh pass: the permit set before more building types (framing and
   foundation plans, span checks, electrical plan), with a garage (B11)
-  and catalogue windows after. Reorder or cut?
+  and catalog windows after. Reorder or cut?
 - SPAN-CHECK changes what `buildings.md` promises ("not a structural
   design"): Loft would warn against the IRC tables (SPF #2, 40/10 psf
   floors, 20 psf roof live, 30 psf ground snow for headers) and still
   never refuse or claim a design. Ship it, or keep Loft silent on spans?
 - WINDOW-CATALOG ships makers' names and published sizes (facts, not
   their drawings) in an MIT repo, Andersen first. Acceptable, or keep
-  catalogues a user-imported file?
+  catalogs a user-imported file?
 - Electrical is promoted from Later on the 2026-10-30 rule ("promote if a
   permit set needs it"); plumbing stays in Later.
 - Shipped, ratify or reverse: the tenth pass's roofing defaults
@@ -420,7 +420,7 @@ VISION's delegated log; reverse any there. Open for the founder:
   TIMBER-RATIONALE-TEXT, CEILING-SYSTEM (a grouping label). Merge:
   ROOFING-RAKE-LIP into ROOF-RAKE-OVERHANG (the rake is rebuilt there);
   CEILING-HIP into CEILING-JOISTS-HIP. Promote to Next: TREE-BOUND-1500 (a
-  sided two-storey house will meet the gateway's 90 s timeout, a failed
+  sided two-story house will meet the gateway's 90 s timeout, a failed
   build) and ROOFING-BUNDLES (starter and ridge cap by the bundle, as a
   yard sells them). Lumber-yard export: the cut list already downloads as
   CSV; a yard-order CSV after HOUSE-DRAWINGS-2's merge is a Note, not an
@@ -431,7 +431,7 @@ VISION's delegated log; reverse any there. Open for the founder:
 - Triage proposal (2026-10-30), on top of the two below. Close as done:
   CASEWORK-UPDATE (removed; PLUGIN-UPDATE-ALL, 437016a). Close without
   work: SIDING-FC-MASS, KERNEL-HOLE-POKE-TOLERANCE and
-  DECK-RESIZE-STAIR-REFUSAL (behaviour records), KERNEL-FAR-CUT-ISLANDS
+  DECK-RESIZE-STAIR-REFUSAL (behavior records), KERNEL-FAR-CUT-ISLANDS
   once the release note says it. Merge: SIDING-TYPED-CORNERS and
   SIDING-INSIDE-CORNER-TRIM into SIDING-CORNERS; STAIRS-LANDING and
   STAIRS-GUARD into STAIRS-DECK-2 (a pad and guards a deck permit asks
@@ -465,6 +465,9 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
+- DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
+- DIM-TOL-DIGITS: adding a tolerance at automatic precision prints extra digits (116.62 becomes 116.61904 ±0.1).
 - ADMISSION-ONE-AVERAGE: the geometry server predicts waits from one average over all jobs, so after heavy parts a tiny sketch solve is refused as "25 s of work ahead" and shows Solving for 25 s; average per kind of job, or give sketch solves their own lane (CI, 2026-12-25; part of PERF-BIG-PARTS).
 - ASM-CONE-FACE-ORIGIN: a conical face (countersink, taper) offers no axis yet; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's direction and axis still need an edge, not a cylindrical face.
@@ -484,13 +487,13 @@ One line each. The founder triages weekly; most are closed without work.
 - DIALOG-KEYS-HOLE-ROW: `feature-dialog-keys.spec.ts:151` misses its 5 s wait for the new Hole row on a loaded box, before and after the blend preview.
 - FILLET-RULES-FACE-PLANAR: a rule side takes planar faces only (the shared face-pick overlay); a cylindrical boss wall must be named through its feature.
 - FILLET-RULES-TANGENT-OFF: "Tangent chain" off cannot stop OCCT's own propagation along G1 edges (kink < 0.1 rad), so the preview shows those chained edges in the hover brass; a truly unchained blend needs a split edge.
-- RIB-DRAFT-PULL: a drafted Rib widens square to its line; Fusion also lets you pick the pull direction (a sloped gusset in a mould that opens upward).
+- RIB-DRAFT-PULL: a drafted Rib widens square to its line; Fusion also lets you pick the pull direction (a sloped gusset in a mold that opens upward).
 - RIB-FOOT-FILLET: Fusion's Rib and Web dialogs also take a fillet radius for the foot; in Loft that is a rule fillet afterwards.
 - RIB-WEB-SPLINE: a Web refuses a spline line (`rib_line_unsupported`); its offset sides are not exact. A Rib takes one.
 - RIB-CURVE-PICK: a rib uses every line of its sketch; Fusion lets you pick some of them.
 - RIB-ACTIVE-BODY: a rib joins the active body only, not a chosen one.
 - RIB-PATTERN-REGROW: a patterned rib repeats the trimmed rib as built and does not re-grow to the walls at each copy (Onshape's "reapply").
-- RIB-BOSS-HOLE: a web line drawn to the centre of a boss with a blind screw hole also fills a strip across the hole. Kept literal for now: the preview shows it, and the hole can be placed after the web.
+- RIB-BOSS-HOLE: a web line drawn to the center of a boss with a blind screw hole also fills a strip across the hole. Kept literal for now: the preview shows it, and the hole can be placed after the web.
 - RIB-WIDE-SLOT: a web wider than a top-open slot in a divider passes through and fills the next compartment.
 - EXTRUDE-LINE-CONTACT: a rib that would only touch a boss or wall along a line is refused (`rib_line_contact`); Extrude still builds such a joint, an edge with four faces.
 - SHELL-FILLETED-BYTES: an open box with its bottom edges filleted first and shelled after keeps its faces but not its edge order between processes (kernel/shell.py documents it); shell first, then round the inside.
@@ -506,7 +509,7 @@ One line each. The founder triages weekly; most are closed without work.
 - TYPED-180-DRIFT: a typed 180° continuation of a slanted segment records no collinear/parallel, so it can drift when other dimensions change.
 - TYPED-ANGLE-HV: a relative typed angle that lands on an axis is stored as H/V, so editing the reference segment later doesn't carry the new line with it.
 - TAP-EDIT-SAFARI: `editsOnClick` reads `pointerType` on the click event; browsers that deliver click as a plain MouseEvent (older Safari) make a tap select only.
-- OFFSET-SELF-CROSS: an inward offset deep enough that two non-neighbouring offset curves cross (a thin U) is built, not refused; SolidWorks reports it. Check offset curves pairwise for crossings. Review: also outward (a spiral polygon offset 1.6-2.5 mm crosses); only the post-extrude body check catches it.
+- OFFSET-SELF-CROSS: an inward offset deep enough that two non-neighboring offset curves cross (a thin U) is built, not refused; SolidWorks reports it. Check offset curves pairwise for crossings. Review: also outward (a spiral polygon offset 1.6-2.5 mm crosses); only the post-extrude body check catches it.
 - OFFSET-EXPRESSION-WEB: the Offset panel takes a length, not an expression; the kernel evaluates `expression` on an offset (named and referenced like any dimension), so the panel could take `wall/2`.
 - OFFSET-DRAG: an offset copy is fixed by the solve but can still be dragged in the sketcher (the next solve puts it back); refuse the drag as for projected entities.
 - OFFSET-BIDIRECTIONAL: SolidWorks' Bi-directional and Cap ends options are not offered.
@@ -524,7 +527,7 @@ One line each. The founder triages weekly; most are closed without work.
 - PATTERN-GRID-GHOSTS: a `features`-scoped grid still ghosts the whole BODY's silhouette at each instance (the CRAFT-11 known limit); the instance marks are right, the outlines are not.
 - PATTERN-GRID-RING-GHOSTS: a circular pattern has marks but no ghosts; a rotated silhouette is the missing piece.
 - DRAWING-PDF-SCRIPTS: the PDF's font covers Latin, Greek and Cyrillic; a title in another script (Chinese, Arabic) still prints boxes. The screen, SVG and DXF show it.
-- DRAWING-RECOMPOSE-BLANK: every edit blanks the sheet to "Composing sheet" until the new one is drawn; keep the old one up (greyed, not editable) as SolidWorks does.
+- DRAWING-RECOMPOSE-BLANK: every edit blanks the sheet to "Composing sheet" until the new one is drawn; keep the old one up (grayed, not editable) as SolidWorks does.
 - DRAWING-SECTION-FULL-SHEET: on a sheet with no free spot at all an automatic section still lands on another view; the sheet check reports it and offers a size or scale that fits.
 - PATTERN-GRID-CYL-SIG: a `cylinder_face` axis ref matches on axis line + radius; editing the bore's diameter re-resolves, moving the bore makes the pattern `subshape_unresolved` (no adjacency tier like edges have).
 - PATTERN-SEED-NOTICE: saved docs with a pattern/mirror of a pattern/mirror now rebuild with the seed added, silently; a one-time notice on open is wanted.
@@ -539,17 +542,17 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAFTER-ORDINATE: no ordinate or baseline dimensions yet.
 - DRAFTER-PRECISION-UI: `precision` is on the wire but the web has no field to set it, and there are no tolerances (±, limits) yet.
 - DRAFTER-TITLE-BLOCK: the title block's fields are not editable (drawn by, material, revision).
-- DRAFTER-LEADER-CAPTION: a leader can still cross a neighbouring view's caption on a crowded sheet; the caption only moves below its own view's dimensions.
+- DRAFTER-LEADER-CAPTION: a leader can still cross a neighboring view's caption on a crowded sheet; the caption only moves below its own view's dimensions.
 - DRAWING-CBORE-CALLOUT: a counterbore or countersink made by cuts (no Hole feature) is not called out as one: its Ø reads as its own blind hole and the bore below as a plain hole; a part mixing such holes with plain ones of the same Ø refuses the callout, since the count cannot say which; Hole features carry CBORE / CSK.
 - DRAWING-CLEVIS-COUNT: a clevis pin bore through two ears (one axis, open air between) reads as one hole, which matches one drill pass; two separately drilled coaxial holes in the ears would read the same.
 - DRAWING-CALLOUT-MISALIGNED: two walls drilled 0.005 mm out of line read "2X Ø6 THRU" (each wall is its own hole through open air), where one drill pass reads "Ø6 THRU"; more than 0.01 mm out is refused.
 - DRAWING-CALLOUT-HALF-ARC: a hole made by a plain cut (no Hole feature) and later cut back to one arc of half a turn or less is not counted; on the solid it cannot be told from a half-round notch. Hole features are known by name and refuse.
-- HOLE-POINT-NAMES: a Hole feature's points now have ids and drawings follow them, but its face names still count (`hole:<n>`), so a fillet or mate on a hole's face follows the renumbered neighbour after a point is removed.
+- HOLE-POINT-NAMES: a Hole feature's points now have ids and drawings follow them, but its face names still count (`hole:<n>`), so a fillet or mate on a hole's face follows the renumbered neighbor after a point is removed.
 - HOLE-POINT-IDS-IMPORT: `.loft` import does not repair duplicate hole ids in a hand-edited file until the hole is next saved; and a script that sends no ids, drops the first hole and adds one a pitch past the end reads as the row moving.
 - SKETCH-ID-REUSE: a sketch reopened after its newest circle was deleted gives that id to the next curve drawn, so a drawing's dimension on the deleted circle moves to the new one (`nextIdIndexAfter`); never reuse an id.
 - DRAWING-ASM-DIM-UI: assembly views print dimensions that come through the API, but the web cannot pick edges on them yet.
 - DRAWING-SECTION-DIA-PLACE: a diameter picked on a sectioned bore's wall is placed at once, without the ghost to position it; it can be dragged afterwards.
-- DRAWING-SECTION-CENTRES: hole centres cannot be picked on a section view (no centre marks there); dimension to the walls instead.
+- DRAWING-SECTION-CENTRES: hole centers cannot be picked on a section view (no center marks there); dimension to the walls instead.
 - DRAWING-SHORTENED-EDGE: a model edge the section plane shortened, or that is partly hidden, cannot be dimensioned on that view.
 - DRAWING-DXF-VALUE-LINE: in a DXF, a callout's value can still sit on its own leader line (text blanking is viewer-dependent there).
 - SECTION-LINE-BOUNDS: a cut-line section's end points have no magnitude bound on the wire, so a far-off line from a script is accepted (it is redrawn across the view, but the plane offset is unchecked).
@@ -586,11 +589,11 @@ One line each. The founder triages weekly; most are closed without work.
 - SIDING-INSIDE-CORNER-TRIM: an outline's inside corner gets no trim; its two sidings close it with a 5/16 x 7/16 in slot.
 - KERNEL-FAR-CUT-ISLANDS: the far-origin profile classifier fix (SIDING-TRIM) changes how stored CUT sketches with nested loops more than ~300 in from the origin rebuild: the island is now kept, a correction (the old rebuild wrongly cut it away). Release notes: say so.
 - KERNEL-HOLE-POKE-TOLERANCE: a profile's inner loop that pokes out of its outer loop by under 1e-4 mm now counts as contained (the 2D classifier's ON state), where it was refused before.
-- SIDING-FC-MASS: fibre-cement lap is a flat 5/16 in slab at 75 pcf, about 1.95 lb/ft² of wall, roughly 15% lighter than James Hardie's 2.3 lb/ft² (the laps' overlap is not modelled).
+- SIDING-FC-MASS: fiber-cement lap is a flat 5/16 in slab at 75 pcf, about 1.95 lb/ft² of wall, roughly 15% lighter than James Hardie's 2.3 lb/ft² (the laps' overlap is not modeled).
 - UPDATE-DRYRUN-PICKERS: an update offer's dry run checks the feature and its host only, not its pickers or the tree after earlier updates in the same Update all.
 - UPDATE-CABINETS-REFUSAL: a cabinets 1.0 -> 1.1 update that 1.1 refuses (a run past a partition) only surfaces as an Update all skip, with no preview on the row.
 - DECK-RESIZE-STAIR-REFUSAL: on `loft.deck` 1.3.0 a deck edit that leaves a stair past the edge (narrowed under it) now refuses the deck write, naming the stair; before 1.3.0 the stair alone failed.
-- TREE-BOUND-1500: SECOND-FLOOR raised MAX_TREE_FEATURES 1000 -> 1500 (B7 two storeys is 1 078, evaluated in 57 s cold, 708 MB, a 1.22 MB request); 1500 is about 80 s under the gateway's 90 s GEOMETRY_TIMEOUT_S, so a three-storey or sided and finished two-storey house will meet it again.
+- TREE-BOUND-1500: SECOND-FLOOR raised MAX_TREE_FEATURES 1000 -> 1500 (B7 two stories is 1 078, evaluated in 57 s cold, 708 MB, a 1.22 MB request); 1500 is about 80 s under the gateway's 90 s GEOMETRY_TIMEOUT_S, so a three-story or sided and finished two-story house will meet it again.
 - YARD-ORDER-CSV: the yard order (HOUSE-DRAWINGS) prints on the sheet only; the cut list downloads as CSV, and a yard would take the merged order the same way (Chief exports its Materials List to CSV).
 - STAIRS-RISER-VOID: closed risers start on top of the tread below, leaving a 0.75 x 1 in void behind each tread's back edge, over the seat, under the riser board.
 - STAIRS-LANDING: a deck stair's stringers bear on grade with no landing pad or footing (DCA6 asks for one), and its handrail posts stand on grade unanchored.
@@ -603,7 +606,7 @@ One line each. The founder triages weekly; most are closed without work.
 - INTERIOR-WALLS-READ-PLAN: outline.read_plan now drops dangling lines for wall, roof and floor 1.1-1.3 too, so an outline sketch with a stray line reads where it used to be refused.
 - ci-apt-debs: a warm dpkg -i failure falls back to apt and never re-seeds, so that key stays slow until the image changes.
 - OPENING-NEARER-LOFT-IMPORT: a hand-made .loft storing measure_from "nearer" keeps it on import (refresh_expansions does not settle), so the opening floats with the wall until the next edit settles it (loft_file.py:131).
-- OPENING-REFUSAL-FRAME: the end-stud refusal message gives positions from the wall start even when the opening is measured from the end or centre (wall.py:601).
+- OPENING-REFUSAL-FRAME: the end-stud refusal message gives positions from the wall start even when the opening is measured from the end or center (wall.py:601).
 - OPENING-MEASURE-SWITCH: changing Measured from in the dialog moves the opening; Revit converts the distance so it stays put. Frontend follow-up with the both-ends readout.
 - BARE-UNIT-SURFACES: `expression_bare_mm` rides on `FeatureResponse.formula_warnings` and `PartParametersResponse.formula_warnings`, but the web shows it (with "Read as in") only on a feature editor's field; the parameters table, sketch dimensions and the feature tree do not show it yet, and the sketcher's echo still reads a bare term as mm until the save writes the unit.
 - BARE-UNIT-COMPARE: `min`/`max`/`atan2` arguments compared with a length also take the part unit (`max(wall, 3)` is stored as `max(wall, 3 in)`), one step past the spec's added/subtracted rule, because a bare 3 there is the same silent mm.
@@ -616,8 +619,8 @@ One line each. The founder triages weekly; most are closed without work.
 - OPENING-UPDATE-RETRY: on a stale tree_version the web silently retries an explicit-id update once.
 - OPENING-UPDATE-GW-TEST: the gateway test echoes /plugin-updates as UndoRedoRequest, so only the empty-list 422 covers its feature_ids check.
 - DECK-FOOTINGS-SYSTEM: `classify_body` sends every concrete pour to Foundation whichever plugin poured it, so a pour a future plugin wants under its own system cannot be.
-- DECK-FOOTINGS-STANDOFF: the post base's standoff is not modelled; the post still runs from grade (Z 0) to the beam, where an ABU66 raises it about 1 in.
-- DECK-FOOTINGS-OVERHANG: a corner pier (Ø16 under a post centred 2.75 in from the end) overhangs the deck's edge in plan by 5.25 in; Chief steps the end posts in.
+- DECK-FOOTINGS-STANDOFF: the post base's standoff is not modeled; the post still runs from grade (Z 0) to the beam, where an ABU66 raises it about 1 in.
+- DECK-FOOTINGS-OVERHANG: a corner pier (Ø16 under a post centered 2.75 in from the end) overhangs the deck's edge in plan by 5.25 in; Chief steps the end posts in.
 - DECK-FOOTINGS-LAZY-IMPORT: `group_pieces` imports `cut_list_foundation` (and `cut_list_casework`) inside the function to break the module cycle.
 - DECK-FOOTINGS-GALV: post bases are priced as `steel_1018`, casework hardware's steel; a galvanized-steel library material would name them truly.
 - OPENING-SHEET-MEMBERS: CUT_TO_SIZE_PLUGINS sends any window/door sheet-good member to Walls with no panel gap; implicit for future opening members.
@@ -674,7 +677,7 @@ One line each. The founder triages weekly; most are closed without work.
 - REF-BACKFILL-MULTIBODY: the name backfill reads only the active body, so a stored pick on another body stays unnamed (safe: it never names a wrong face).
 - MULTIBODY-ACTIVE-REFS: sheet-metal flange/hem/relief edges and body-scope pattern/mirror still resolve on the active body, not the owner of the pick (sketch projection follows the owner since CUT-OBJECTS-TO-CUT).
 - B2-E2E-INTERFERENCE: a part has no interference check (only assemblies have Clash), so a building's members cannot be checked for overlap in the UI; SolidWorks' Interference Detection and Fusion's Interference both run on a multibody part.
-- THUMB-WARM: thumbnails render on first library view, not on save; Fusion renders at save. A warm after the modeller leaves the editor would hide the first-view wait.
+- THUMB-WARM: thumbnails render on first library view, not on save; Fusion renders at save. A warm after the modeler leaves the editor would hide the first-view wait.
 - THUMB-GRID: the registers show 48 px thumbnails in a list; Fusion and Onshape also offer a grid view with large tiles.
 - THUMB-ASM-PARTIAL: an assembly with any component that fails to build shows the placeholder rather than the components that did build.
 - PIPE-VIEWPORT-PICK: the Pipe path is picked from a list of sketch curves (plus preselected model edges); Fusion also picks sketch curves in the viewport.
@@ -701,11 +704,11 @@ One line each. The founder triages weekly; most are closed without work.
 - ASM-SUB-TREE: the component tree lists a sub-assembly as one row and cannot be expanded to its parts (Fusion's browser can).
 - ASM-SUB-DRIVE: dragging or driving a joint whose moving side is a sub-assembly is untested (the e2e joins a part onto a grounded sub-assembly).
 - ASM-SUB-LIMIT-RACE (77884a3 review): part inserts take no per-owner advisory lock, so two concurrent inserts into different assemblies of one tree can push it slightly past 500; the top assembly then 422s on evaluate/BOM until an instance is removed (recoverable, nothing lost). Also add a query-count test for an insert into a sub-assembly many assemblies contain.
-- ASM-PAT-HOLE-PERF (303f000 review): the groove check (`Face.is_inside` per coplanar face, patterns.py:357) is quadratic: one evaluate of a counterbore grid takes 0.14 s at 25, 2.1 s at 100, 28 s at 400; test only level faces whose bounding box holds the centre. A tube flush inside a larger hole still counts the outer groove rim, and a flush pin body over a hole drops that hole (untested).
+- ASM-PAT-HOLE-PERF (303f000 review): the groove check (`Face.is_inside` per coplanar face, patterns.py:357) is quadratic: one evaluate of a counterbore grid takes 0.14 s at 25, 2.1 s at 100, 28 s at 400; test only level faces whose bounding box holds the center. A tube flush inside a larger hole still counts the outer groove rim, and a flush pin body over a hole drops that hole (untested).
 - ASM-IC-WRITE-STALE (8265fe9 review): write-back does not compare part tree versions, so an older in-flight committed evaluation that finishes last can store a curve from an older version of the referenced part (until the next committed evaluation; out-of-context rebuild only); send and compare each part's `tree_version`. No test proves the browser's `buildEvaluateAssemblyRequest` passes the gateway's match, so client/server drift would silently stop write-back: add a parity test or an e2e asserting a value was written.
 - ASM-FAILED-PART review (79e6727): the API export gap was ASM-FAILED-PART-API (done). A timed-out pick overlay is cached with `staleTime: Infinity` and the request is not aborted (holds an admission slot); a top-level part with a missing tree gets no failure entry. Bike round 2's BIKE2-DRAWING-BOM-LEVEL and BIKE2-NO-MIRROR-COMPONENT are Next items; minor: revolve axis "Z" vs pattern "z", a second Drawing click silently makes "drawing 2".
 - DRAWING-AUTOSCALE review (bd9416b, 31bec29): `resolve_view_anchors` drops the title-block shift if any auto-placed standard view lacks `clear_title_block`, so a loft-script user adding a standard view to a laid-out sheet moves the arrangement back (no UI path today); the 0020 migration test does not check the server default on an ORM insert without a value. _Decided 2026-10-16 (delegated by founder to product-manager):_ keep all three — issues stay off the sheet and in the check strip, as Fusion and SolidWorks never print warnings onto a drawing, and export shows the issue count beside the button with no extra confirm; Auto at 2:1 for small parts is the ISO 5455 enlargement a SolidWorks auto-scale picks; the first-angle bike at 1:50 on A4 is right, because a fixed sheet size wins over scale and the user picks A3 for 1:20.
-- ASM-FAILED-PART-API review (a992b8d): `part_name_of` names a part whose first bodiless occurrence is a sub-assembly pattern copy "X (2)"; the header truncation loop re-serialises per dropped part (quadratic, bounded by the instance cap); SheetIssueStrip gives no Open part button for a failed part without `part_document_id` and two same-named ones share a React key; the web could read `EvaluateAssemblyResult.omitted` instead of folding rows in `partFailures.ts`.
+- ASM-FAILED-PART-API review (a992b8d): `part_name_of` names a part whose first bodiless occurrence is a sub-assembly pattern copy "X (2)"; the header truncation loop re-serializes per dropped part (quadratic, bounded by the instance cap); SheetIssueStrip gives no Open part button for a failed part without `part_document_id` and two same-named ones share a React key; the web could read `EvaluateAssemblyResult.omitted` instead of folding rows in `partFailures.ts`.
 - PLUGIN-CAP review (380836d): a tree over the cap (reached through undo, or stored before the fix) still exports a .loft through `refresh_expansions`, and that file (or a version saved from it) is then refused on import/restore, with the whole import refused if any one version is over; `_check_vanished_members` and `check_members_authorable` run on writes only, not on undo/redo (with PLUGIN-UNDO-CAP). Process: the PLUGIN-REGISTRY builder pushed a338197 unreviewed against its brief; reviewed after the fact (blocking cap bug fixed in 380836d).
 - TOOLBAR-MORE review (864f857): a verb letter pressed while a group's ▾ menu is open starts the command but leaves the menu open (Flyout.tsx ~180; close on command start or band lock); "Plane along path" is gated on `canPipe` (a path sketch) while its requirement line says "a sketch curve or edge", so a body-only part can't enable it from edges; `openCreatePlaneAlongPath` ignores preselection seeding.
 - PERF-STEP1 review (bafa5f9): with faces keeping their TShapes, the "exactly one holder kept the original shape" naming rule settles more often, so picks that used to fall back to the geometric tiers may now resolve by name — correct, but untested on old saved parts; add a stored-part fixture check.
@@ -713,7 +716,7 @@ One line each. The founder triages weekly; most are closed without work.
 - ASM-MIRROR review (70ed729): the symmetry check costs up to 3 axes x 2 booleans per unique part/sub-assembly with no time cap; an OCCT boolean that returns an empty result without raising reads as gap 0 (symmetric) — validate the result; a sub-assembly is checked only as a whole, so a left/right pair inside it is copied, not reflected per arm (combined geometry still correct). Copy symmetry also: a part symmetric only about a plane off its local axes is flagged.
 - LAYOUTISSUE-AT: `ComposedLayoutIssue.at` (the banner anchor) is still on the wire although nothing stamps issues on the sheet since BIKE2-DRAWING-SCALE; drop it or give it a reader.
 
-- LINE-ENTRY-TAB review (90db343): a Tab left in a circle's drag box survives a click/canvas-Esc and refuses the next circle at the same centre ("10" Tab, later "100"; clear `tabbed` on draft change); "W" Tab "/2" is refused as a second value without saying why; the error text overlaps the X AXIS label.
+- LINE-ENTRY-TAB review (90db343): a Tab left in a circle's drag box survives a click/canvas-Esc and refuses the next circle at the same center ("10" Tab, later "100"; clear `tabbed` on draft change); "W" Tab "/2" is refused as a second value without saying why; the error text overlaps the X AXIS label.
 - PLUGIN-CAP: a custom feature's effective size cap is the part's 1,000-feature tree bound counted after expansion (RESEARCH §23); the wire's per-plugin `MAX_PLUGIN_EXPANSION` (5,000) is moot under it and could drop to 1,000 in a wire change.
 - PLUGIN-UNDO-CAP: undo/redo restores a prior tree state without re-checking the expanded bound (each state was within it when written); an overflow would surface only as the evaluation's `plugin_expansion_too_large`.
 - PLUGIN-UI-BAND-1280: the Build group fills the command band at 1280: Export's format codes now shed to icons there (tooltips keep them), and the next tool or group needs the band's "more" flyout (`toolbar-overflow.spec.ts` point 4).
@@ -748,7 +751,7 @@ One line each. The founder triages weekly; most are closed without work.
 - `scripts/e2e.sh` with a non-default `GATEWAY_PORT` still proxies Vite to :8000 unless `GATEWAY_ORIGIN` is also set, so every spec fails at register with a 500.
 - PARAM-FIELD-KIND: a driven field's unit comes from its name (`*_deg` angle, `*_mm`/x/y/z/radius length, `k_factor`/`relief_ratio` unitless, ints whole); a new float field named otherwise cannot take a formula until listed in `loft_wire/feature_expressions.py`.
 - PARAM-SKETCH-SYNTAX: a sketch dimension whose formula does not parse is still accepted at write and reported by geometry as `sketch_invalid`, as before step 4; only names it cannot resolve are a 422.
-- PARAM-PUT-OUT-OF-RANGE: a parameter PUT that drives a feature out of range is accepted; the feature keeps its last good numbers and goes sick on evaluation (Fusion's behaviour), rather than the PUT being refused.
+- PARAM-PUT-OUT-OF-RANGE: a parameter PUT that drives a feature out of range is accepted; the feature keeps its last good numbers and goes sick on evaluation (Fusion's behavior), rather than the PUT being refused.
 - PARAM-SKETCH-TYPO-422: a sketch dimension formula naming an unknown name (a typo, not a parameter) is now a 422 `expression_unknown_name` at save instead of a `sketch_invalid` at rebuild.
 - PARAM-INT-REF-FIELDS: an int formula is accepted on any int leaf, including reference fields such as `index`/`constraint_index`; restrict int pointers to counts.
 - PARAM-STALE-MEASURE: a feature whose formula no longer resolves keeps its last good numbers; the web's measure/pick requests build it from them with no `input_error`, so a pick can land on a body the viewport shows as failed.
@@ -765,7 +768,7 @@ One line each. The founder triages weekly; most are closed without work.
 - Enter cannot finish a spline while point-entry cells are open but unfocused (Escape first); Enter key-repeat can finish one early.
 - A mouse-drawn line still gives the next digits to its size cell (FB-16, kept on purpose); Fusion sends them to the next entity.
 - SNAP-4 grounding does not follow concentric, midpoint or symmetric, so those still read OVER-CONSTRAINED on a redundant Fix.
-- A mixed Fix selection skips a held point silently; the catalogue's Fix row reads "needs a point" when the point is merely already held.
+- A mixed Fix selection skips a held point silently; the catalog's Fix row reads "needs a point" when the point is merely already held.
 - The orchestrator's GitHub integration gets 403 on workflow_dispatch; the full lane runs on the newest claude/** tip instead. Granting Actions write would allow per-SHA runs.
 - The Extrude editor's legacy twist note prints the raw stored angle (e.g. 31.280937437761875°).
 - The Sweep editor has no viewport preview, so a twist is only described in text before Save.
@@ -773,7 +776,7 @@ One line each. The founder triages weekly; most are closed without work.
 - `regionsCentroid` (`apps/web/src/viewport/profileLoops.ts`) has no production caller; `docs/design/twisted-extrude.md` still describes the Extrude twist UI.
 - Shell (Arc) refuses some valid thicknesses: all-edge fillet r2 at t 2.0 to 2.0001, and a vertical-edge fillet r2 around t 2.
 - Gateway proxy tests (`test_{parts,features,folders,assemblies}_proxy.py`) parametrize on `uuid.uuid4()`, so their test ids change every run.
-- A hand-cancelled `ci` run skips `pytest complete`, and GitHub counts a skipped required check as passing.
+- A hand-canceled `ci` run skips `pytest complete`, and GitHub counts a skipped required check as passing.
 - A line drawn with the pointer still arms its length cell for the next digits (FB-16), so typing the next line's start point right after it resizes it; only typed lines hand the keys on.
 - `sweep_profile`'s docstring says the path's position is unused; OCCT places the body on the path's side (see `kernel/twist.py`).
 - A straight twist path far from the profile makes it orbit the path like a coil; the Sweep editor may want a hint.
@@ -789,14 +792,14 @@ One line each. The founder triages weekly; most are closed without work.
   `git show 5b6fd28:<path>`.
 - README "What does NOT exist yet" still lists the scripting surface, which
   has shipped (for `tech-writer`).
-- Cancelling (Esc) or deleting a fillet keeps its edge picks: the next Fillet opened with "3 edges picked", one of them a bottom edge never meant.
+- Canceling (Esc) or deleting a fillet keeps its edge picks: the next Fillet opened with "3 edges picked", one of them a bottom edge never meant.
 - The offset datum editor shows a red "Add a feature that creates a body before picking a face" while offsetting from XY (`duct-datum-face-warning.png`).
 - A long horizontal orbit drag rolls the camera to a bottom view (not a turntable), and there is no Back view button; reaching a part's back took 3 tries.
 - View keys (0-4) are ignored while a command's value cell has focus, and the view bar is hidden during sketch face-pick.
 - A fillet at a rectangle corner coincident with the origin drops that coincidence (no point reference to a virtual sharp yet), so the rounded profile is no longer grounded; SolidWorks keeps it on the sharp.
 - A fillet still drops `equal` between its trimmed legs (a square's equal sides); Fusion keeps it measured to the virtual sharps.
 - Circular pattern shows no preview; the body changes only on Create (`hub-circular-no-preview.png`).
-- There is no centre-point rectangle; the duct's centred squares needed their corners aimed by the DRO.
+- There is no center-point rectangle; the duct's centered squares needed their corners aimed by the DRO.
 - An empty dark panel covers the sketch viewport under the tree header (`sketch-empty-panel.png`).
 - A typed coordinate cannot start with `0` (it is Fit); `-0` works but nothing says so.
 - An unresolved fillet edge reads "The referenced face can no longer be found" in the tree row, although the banner says edge.
@@ -831,7 +834,7 @@ One line each. The founder triages weekly; most are closed without work.
 - Upstream the planegcs address-order fix (`vendor/planegcs-loft.patch`) to spookylukey/planegcs (FreeCAD's PlaneGCS has the same ordering); a released wheel would drop the source build and its Eigen/Boost CI step.
 - `scripts/check-build-context.py` checks workspace members against the Dockerfile COPYs but not non-workspace `path` sources such as `vendor/planegcs`, so a second one could be missed until `deploy-path`.
 - Fillet preview: the rolling-ball band and edge highlight show only the clicked edges, not the chain that will round. Needs the chain per overlay edge (a loft-wire field, `just gen`, `FilletGauge`/`ChamferGauge`).
-- Naming: a fillet's source edge that is one boundary run cut by a seam (impeller blade 0's r3 root at hub 44) gets no name, because `edge_names` for a subset demands exactly one common edge and ignores `_one_run`, which the whole-body path honours. Its fillet face is then unnamed, and so is the blade-top blend edge on it (no `topo_name`).
+- Naming: a fillet's source edge that is one boundary run cut by a seam (impeller blade 0's r3 root at hub 44) gets no name, because `edge_names` for a subset demands exactly one common edge and ignores `_one_run`, which the whole-body path honors. Its fillet face is then unnamed, and so is the blade-top blend edge on it (no `topo_name`).
 - Fillet: faces rounded from propagated chain edges are unnamed (the feature names sources from the clicked edges only, `features/modify.py`).
 - Edge flange CENTERED is saved as OFFSET 5 from end_a, so after bracket base 60 -> 70 the 50 mm flange sits 5/15 mm from the edge ends and its editor reads OFFSET (`bracket-centred-flange-saved-as-offset.png`). Fusion keeps Symmetric extents.
 - After the 8-edge rim R1 on the enclosure, the app's Volume reads 45 398.31 while its STEP reads 45 397.08 (script 45 397.18, empty difference): a 2.7e-5 gap, against 2e-6 before that fillet.
@@ -850,7 +853,7 @@ One line each. The founder triages weekly; most are closed without work.
 - Removal probe (0375d30): the 120-tool agreement sweep in `test_removal_probe_cost.py` uses only convex boxes and cylinders; add a ring tool and a body with a void.
 - Boolean guard (BOOLEAN-COINCIDENT-TUBE): the sheet-metal edge flange and bend relief (`boolean_recording`, edge_flange.py) are not guarded; a retry there must keep the face-naming history, and thin plates do not hit the tube-on-bend case.
 - Boolean guard: at 1e-6 a spline-tool pattern trips the cheap bound every rebuild and confirmation integrates every copy (100 instances: 1.08 s -> 2.05 s); congruent copies could share one integration.
-- Boolean guard: tubes ending 0.5-12.6 mm past a bend centreline are refused `invalid_body`; the fuzzy retry would build them to 0.08 mm^3 but is limited to BRepCheck-valid results (decision deferred).
+- Boolean guard: tubes ending 0.5-12.6 mm past a bend centerline are refused `invalid_body`; the fuzzy retry would build them to 0.08 mm^3 but is limited to BRepCheck-valid results (decision deferred).
 - A tube ending 0.1 mm past the skin is refused `boolean_disjoint` ("the bodies do not touch"), which misleads.
 - The server enforces no sketch-frame immutability; it relies on the web's `fixed` pins on origin/axes, so a script-built sketch without them could move the frame.
 - SKETCH-PROJECT-EDGES step 1 (489582e): step 3 should refuse a coincident between two projected points; contracts and TS allow `projection` on point/spline though the server returns 422; `projected.py` clears arc rules by planegcs's tag numbering (test-pinned).
@@ -861,13 +864,13 @@ One line each. The founder triages weekly; most are closed without work.
 - A sketch projection whose edge a suppressed feature made still fails the sketch with `references_suppressed`; Fusion keeps the sketch and marks the projection sick. (A projection merely picked after a suppressed feature now builds, RESEARCH §39.)
 - After a failed body feature, edge rules, whole-body patterns and mirrors, To Next and ribs always wait (RESEARCH §39), even where the failure is far from them; SolidWorks tries them.
 - After a failed body feature, a sketch with a projection that was ALREADY lost waits too, though the failure is not why.
-- SHELL-SHARP-DEFAULT (433f521): add the reviewer's 4-process sharp-bytes run as test_shell_determinism cases; sharp skips canonical face ordering (stable by OCCT behaviour, not code); the concave-edge analysis runs in-process, off the budget (0.7 s on a 906-face lid); a failing sharp shell says only `shell_failed`, and should suggest Rounded.
-- EDGE-REF-CONCENTRIC (8e34dae) over-refusal (typed, tree kept): Hole rims on resize (Hole naming in progress); circles on unnamed ops (import, boolean tools, unnamed sweep/loft, patterned holes). The name guard keeps unnamed candidates, so one differently named plus one unnamed candidate now resolves to the unnamed one (was ambiguous; untested). `_same_radius` uses 1e-6 mm on a circumcentre radius.
+- SHELL-SHARP-DEFAULT (433f521): add the reviewer's 4-process sharp-bytes run as test_shell_determinism cases; sharp skips canonical face ordering (stable by OCCT behavior, not code); the concave-edge analysis runs in-process, off the budget (0.7 s on a 906-face lid); a failing sharp shell says only `shell_failed`, and should suggest Rounded.
+- EDGE-REF-CONCENTRIC (8e34dae) over-refusal (typed, tree kept): Hole rims on resize (Hole naming in progress); circles on unnamed ops (import, boolean tools, unnamed sweep/loft, patterned holes). The name guard keeps unnamed candidates, so one differently named plus one unnamed candidate now resolves to the unnamed one (was ambiguous; untested). `_same_radius` uses 1e-6 mm on a circumcenter radius.
 - SKETCH-PROJECT-EDGES step 2 (3203624): `_current_a` trusts canonical_endpoints' exact order (a near-tie on a rotated part could swap a line's ends); `_a_slot_is_start` could swap ends if the datum rotates more than 90 deg; projection uses active_body, not the ref's feature_id (multi-body parts).
 - `.loft`: keeping ids gives a cross-tenant existence oracle (a re-mint reveals that a uuid exists); low risk, since uuid4 cannot be guessed.
 - `.loft`: the golden is byte-exact against zlib 1.3, so a zlib-ng build fails it (the test explains why). Export reads the tree and the evaluation request separately; a stale cache gives an import warning. The import error text is truncated (full text in the title attribute).
 - `assemblies.py:306`: assembly evaluation fetches a referenced part without an owner check; reachable only through a dangling reference (normally prevented by the delete-with-dependents 409). Add the check.
-- DESIGN-INTENT-BACKFILL: mates and drawing dimension anchors are not backfilled (no named tier to feed); a failed or stale run backs off (10 min, 1 h) and gives up after three; the on-open run costs one cold rebuild on the modeller's own geometry worker, and their next request may queue behind it; the QA dry run on real saved parts was not run in the sandbox (no QA database).
+- DESIGN-INTENT-BACKFILL: mates and drawing dimension anchors are not backfilled (no named tier to feed); a failed or stale run backs off (10 min, 1 h) and gives up after three; the on-open run costs one cold rebuild on the modeler's own geometry worker, and their next request may queue behind it; the QA dry run on real saved parts was not run in the sandbox (no QA database).
 - DESIGN-INTENT-BACKFILL: names lost after the write by undo/redo to a pre-backfill snapshot are never retried (a stale editor save keeps them: the PATCH carries stored names onto unchanged picks), since the part stays checked; only `--part` names them again.
 - DESIGN-INTENT-BACKFILL: an open triggers only on unnamed picks in the evaluated prefix, so unnamed picks past the rollback bar are left to the sweep.
 - CTXMENU-SELECT-STICKS: right-click with nothing selected adds the entity under the pointer to the selection, and it stays after the menu closes.
@@ -875,13 +878,13 @@ One line each. The founder triages weekly; most are closed without work.
 - UNDO-PROJECTION-STATUS: undo/redo doesn't restore `projections`, so a sick mark can be stale until the next solve.
 - SKETCH-FACE-REOPEN-ZOOM: reopening a sketch on a face parks the camera tighter than the face.
 - PROJECT-ARC-GONE-ELLIPSE: an arc or circle projected from a corner that a LATER edit drafts goes sick (`kind_changed`/`unsupported_curve`); project the edge again. A curve projected as a spline follows either way.
-- OFFSET-SPLINE-CORNER: an offset chain with a projected curve is refused where the curve meets its neighbour at a sharp corner (it is not extended or trimmed); a drawn spline cannot be offset at all.
+- OFFSET-SPLINE-CORNER: an offset chain with a projected curve is refused where the curve meets its neighbor at a sharp corner (it is not extended or trimmed); a drawn spline cannot be offset at all.
 - IN-CONTEXT-PROJECT-CURVE: Edit in Place projects only straight and circular edges of another component, not an ellipse or B-spline.
 - CHAINSTART-NOT-CLEARED: `chainStart` is never cleared by setTool, Escape or undo; it is harmless today but fragile.
 - CHAIN-CLOSE-MOVED-START: closing compares against the stored chainStart, so if the solver moved the first vertex, a click there joins it but does not end the chain.
 - CHAIN-PRESS-DRAG: a press-drag mid-chain places only the press point.
 - SHELL-HEAL-VOLUME-GUARD (was a Next item): `conform_solid` measures volume after `split_pinched_faces`, so the split itself is never volume-checked (shell_heal.py claims it is).
-- SPLIT-SKETCHSCENE (was a Next item): `SketchScene.tsx` is 2,182 lines (the draw boxes moved out); split into modules and hooks with no behaviour change when it next blocks work.
+- SPLIT-SKETCHSCENE (was a Next item): `SketchScene.tsx` is 2,182 lines (the draw boxes moved out); split into modules and hooks with no behavior change when it next blocks work.
 - SPLIT-WIRE-FEATURES (was a Next item): `loft_wire/features.py` is 4,419 lines; one module per family, re-exported, `just gen-verify` zero diff.
 - Sweep self-check (`BRepAlgoAPI_Check`, SWEEP-CLOSED-PATH review): costs 0.8 s of the moto frame's 5.7 s rebuild (0.30 s + 0.51 s on its two rail sweeps); 0.5-28 ms on the other sweep goldens.
 - PROPOSAL-REFIT-AFTER-ORBIT (CRAFT-12 review): if the modeler orbited before the proposal appeared, a later layout change does not re-check the proposal against the narrower rect; the chrome event should set `refitDue` itself.
@@ -895,12 +898,12 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAW-BOX-MODIFY-FIELDS: the sketcher's offset and corner (fillet/chamfer) value boxes still take numbers only.
 - PROFILE-PICK (after QA-PROJECTED-PROFILE): no profile/region picking, so a projected face outline drawn round circles is cut as a plate with holes, and a projected edge crossing a sketch loop never splits it into regions as in Fusion.
 - PREVIEW-OPEN-CHAIN (after QA-PROJECTED-PROFILE): the ghost still drops an open chain of SKETCH curves that the commit refuses `profile_not_closed`; the sketcher flags open ends, the editor does not.
-- QA-DRAWING-CENTRE-LINES (after QA-DRAWING-CENTRE-MARKS): a hole seen side-on gets no centre line (Fusion draws one along its axis); centre marks have no per-view off switch, because views carry no display options yet.
-- CENTRE-DIM-SECTION-VIEW: hole-centre dimensions refuse in section and flat-pattern views (`dimension_not_placeable`), because measurement knows no projection frame for them; arcs (slot ends) get no centre mark.
+- QA-DRAWING-CENTRE-LINES (after QA-DRAWING-CENTRE-MARKS): a hole seen side-on gets no center line (Fusion draws one along its axis); center marks have no per-view off switch, because views carry no display options yet.
+- CENTRE-DIM-SECTION-VIEW: hole-center dimensions refuse in section and flat-pattern views (`dimension_not_placeable`), because measurement knows no projection frame for them; arcs (slot ends) get no center mark.
 - QA-FILLET-PICK-REFRAME (minor): the camera sometimes reframes on a fillet edge pick, so the next click picks the wrong edge.
 - QA-SKETCH-PLANE-REFRAME: the sketch plane pick reframes before the click, so a face click aimed from the old view lands on a datum plane.
-- QA-SKETCH-ON-FACE-DATUM: sketching on a face adds a Plane1 datum and puts the sketch origin at the face centre, not the part origin.
-- QA-JOINT-PICK-LABELS: the joint picker labels fillet-arc centres "Hole centre", and overlapping markers from two parts take the topmost.
+- QA-SKETCH-ON-FACE-DATUM: sketching on a face adds a Plane1 datum and puts the sketch origin at the face center, not the part origin.
+- QA-JOINT-PICK-LABELS: the joint picker labels fillet-arc centers "Hole center", and overlapping markers from two parts take the topmost.
 - QA-JOINT-RESET-ON-ADD: adding a second joint reset the first from 11 deg to its 0 deg limit.
 - QA-JOINT-ANGLE-LIVE: the joint angle in the tree updates only on drag release.
 - QA-JOINT-PICK-FREEZE: one ~30 s freeze on the joint origin-B pick (not reproduced; 0.67 s next try).
@@ -913,7 +916,7 @@ One line each. The founder triages weekly; most are closed without work.
 - JOINT-RESOLVE-PROVENANCE: assembly mates don't report when a reference was re-found by a fallback tier (features do).
 - DRAWING-NOTICE-RACE (export-warning review): a drawing's server compose and `/extents` are two solves, so a part edit landing between them can leave the Partial notice and the sheet out of step.
 - DRAWBOX-W-ONLY (draw-box review): typing only W before the pointer moves makes a zero-height rectangle that is silently not placed and the box clears.
-- DRAWBOX-STALE-TEXT: a cancelled drag restarted at the same first point shows the old typed text.
+- DRAWBOX-STALE-TEXT: a canceled drag restarted at the same first point shows the old typed text.
 - JOINT-SPLIT-CROSS (strict-name re-review): a hole moved across a slot onto the other piece of a split face comes back unresolved rather than followed (loud, not a wrong pick).
 - DRAWING-TIER1-SWAP (drawings re-review): drawing anchor tier 1 has no name check, so if a dimensioned hole moves and another hole now sits exactly where it was, the dimension lands on the new hole (value at that spot is correct; Fusion would follow the original). Pre-existing.
 - PROFILE-SKETCH-ACROSS-PROJECTED (projected-profile review): a sketch line drawn across a projected rectangle still fails profile_not_closed; Fusion gives two regions.
@@ -921,8 +924,8 @@ One line each. The founder triages weekly; most are closed without work.
 - PROFILE-JUNCTION-TOL: profile_edges junction grouping is first-come per axis and can differ from Wire.combine when several ends sit within ~1e-4 mm.
 - HOLE-POSITION-EXPR-CLASH: a hole with both a /position/x expression and face_x/y lets face_x/y silently win; the validator should reject the combination.
 - HOLE-FACE-NORMAL-CHANGE: if an edit changes a hole face's normal, the hole keeps the stale stored frame (as before).
-- CENTRE-MARK-PICK-REFUSED (centre-marks review): section and flat-pattern views draw pickable centre marks but measure refuses centre dimensions there, so the error only shows after placing.
-- CENTRE-MARK-SVG-ATTRS: centre-mark `<g>` carries cx/cy attributes (not valid SVG); use data- attributes.
+- CENTRE-MARK-PICK-REFUSED (center-marks review): section and flat-pattern views draw pickable center marks but measure refuses center dimensions there, so the error only shows after placing.
+- CENTRE-MARK-SVG-ATTRS: center-mark `<g>` carries cx/cy attributes (not valid SVG); use data- attributes.
 - DATUM-PICK-STUCK (plane-at-angle review): if the datum editor's identity changes while open, the edge pick button stays on "Picking..." until clicked again; switching kind away from angle while armed leaves the pick armed (next click ignored).
 - DATUM-PICK-E2E-GAPS: the edge-pick e2e covers neither the curved-edge refusal nor Escape mid-pick.
 - JOINT-PLANAR-PARENT (motions review): a planar slide PATCHes B's placement; when B is the solve parent rather than the child the slide may not stick. Unverified.
@@ -948,7 +951,7 @@ One line each. The founder triages weekly; most are closed without work.
 - JOINT-DRAG-A-SIDE (S5b): dragging drives a joint from its B part only; pressing A when B is grounded selects instead of turning A.
 - JOINT-POSITIONED-COUNT (S5b): "Positioned by Revolute 1" is a count (remaining DOF == driven joint axes); the solver could report which DOF are driven instead.
 - JOINT-PREVIEW-COST (S5b): every settled dialog edit runs an evaluate AND an interference check (the Flip hint); a solve-only interference on the two parts would be cheaper.
-- JOINT-ORIGIN-FACE-CENTRE (S5b): the drag axis point uses the stored face centroid, while the solver follows a resized face's current centre; harmless to the value, the handle sits off-centre until the parts are re-picked.
+- JOINT-ORIGIN-FACE-CENTRE (S5b): the drag axis point uses the stored face centroid, while the solver follows a resized face's current center; harmless to the value, the handle sits off-center until the parts are re-picked.
 - JOINT-ONE-SIDED-LIMIT (S4b): with only a max of 90°, a hinge driven to 170° is pinned to 90° (a lone bound reads on (-180°, 180°], RESEARCH §22); check against Fusion's one-sided limits.
 - JOINT-BALL-DRAG (S4b web): a ball joint has no joint drag; Move's free triad turns it (the solver keeps a ball's authored orientation, and its translation snaps back on the re-solve).
 - HOLE-DRILL-POINT (ladder 2c, PART-PARAMETERS step 9): Hole has no drill point angle, no "To" (up-to-object) extent and no pipe (G) thread, so 2c's ports and M6 holes are revolve cuts of their half-sections and P's depth is the formula `H - pass_z`; Fusion's Hole has all three.
@@ -958,7 +961,7 @@ One line each. The founder triages weekly; most are closed without work.
 - LADDER-3D-BORE (step 9): read literally, "band minus body 1" fills the D-bore from Z 6 to 15 with a second lump; `knob.py` reads the band as round body 1, and ladder.md should say which is meant.
 - ASM-FAILED-PART-PLACEHOLDER: a failed part is omitted from the viewport rather than drawn as a placeholder box; its row and the pick status name it.
 - ASM-FAILED-PART-IN-PLACE: Edit in Place drops a failed context part's edges silently (the other parts' edges are offered); it does not say which part has none.
-- BIG-PART-MESH (was a Next item): a real imported part's mesh payload is 142 MB; quantise or compress meshes, measuring before and after.
+- BIG-PART-MESH (was a Next item): a real imported part's mesh payload is 142 MB; quantize or compress meshes, measuring before and after.
 - STEP-ZERO-SOLIDS (was a Next item): a STEP import that yields no solids has no recovery path; heal or partial import with an honest report.
 - TWISTED-BODY-DRAWINGS (was a founder decision): exact HLR is slow and the polygonal fallback loses the arcs. _Decided 2026-10-16 (delegated by founder to product-manager):_ exact HLR within the per-view budget, and past it the polygonal view flagged "approximate" in the check strip (SolidWorks' draft-quality views) — a drawing must never pass faceted arcs off as exact.
 - SHELL-REVOLVE-SHALLOW (was a founder decision): a shelled revolve at a shallow angle — true offset or OCCT's extension? _Decided 2026-10-16 (delegated by founder to product-manager):_ a true offset, or a typed refusal where OCCT cannot make one — Fusion and SolidWorks shells are uniform thickness, and a non-uniform wall is wrong geometry.
@@ -967,11 +970,11 @@ One line each. The founder triages weekly; most are closed without work.
 - MATERIAL-PICKER-GROUPS: the material dropdown is one flat list of 14; Fusion and SolidWorks group by category (metal, plastic, wood, masonry).
 - ASM-MIRROR-DERIVED-DOC: an opposite hand is a derived part that lives in the assembly (BOM line "<part> (opposite hand)", own mesh and STEP product, rebuilt from the source) rather than a separate part document; SolidWorks writes a new part file the user can open, draw and add features to.
 - ASM-MIRROR-SUB-HAND: a sub-assembly seed mirrors as a copy only; SolidWorks can also make an opposite-hand sub-assembly.
-- ASM-MIRROR-COPY-ORIENT: a copy reflects along the seed axis most aligned with the plane normal about its box centre (SolidWorks' bounding-box-centre default); SolidWorks also lets the user cycle the copy's orientation. An asymmetric part's copy is flagged, not refused.
+- ASM-MIRROR-COPY-ORIENT: a copy reflects along the seed axis most aligned with the plane normal about its box center (SolidWorks' bounding-box-center default); SolidWorks also lets the user cycle the copy's orientation. An asymmetric part's copy is flagged, not refused.
 - ASM-MIRROR-DATUM: assemblies have no datum planes, so a mirror plane is an origin plane (with an offset) or a picked planar face.
 - CUT-LIST-MASS-MATERIAL: the cut list reads a member's material from its plugin metadata, but mass still uses only the part's assignment, so the imported B1 deck lists southern pine while the Material panel says "No material"; DECK (or documents) should apply member materials to the bodies.
 - CUT-LIST-STOCK-18FT: stock lengths are 8/10/12/14/16/20 ft as specified; yards also sell 18 ft (buildings.md says "whole even feet"), and longer than 20 ft gets no stock suggestion.
-- CUT-LIST-NESTING: each piece is cut from its own stock length (offcut shown per piece); Chief Architect and cut-list optimisers nest several short pieces into one stock board.
+- CUT-LIST-NESTING: each piece is cut from its own stock length (offcut shown per piece); Chief Architect and cut-list optimizers nest several short pieces into one stock board.
 - CUT-LIST-SCRIPT: loft-script has no `cut_list()` helper; the gateway routes are generated into `_operations.py` only.
 - CUT-LIST-OPPOSITE-HAND: an opposite-hand (or mirrored-copy) part counts on its source's cut-list lines, since a mirror of a straight member is the same stock; a left/right pair with asymmetric end cuts is not told apart, as SolidWorks' cut list would by body.
 - DECK-DIAGONAL: decking runs across the joists only; Medeek Deck also lays 45° and picture-frame decking.
@@ -986,7 +989,7 @@ One line each. The founder triages weekly; most are closed without work.
 - Bike round 3: SKETCH-3D (Create has no 3D sketch), SKETCH-LINE-ANGLE (the Line box shows L only, `bike-r3-line-box.png`) and DRAWING-PARTS-LIST-LEVEL (the drawing lists Frame 1 / Crankset 1 with no structure choice and no balloons, while the assembly BOM has all three levels, `bike-r3-drawing.png`) are still open.
 - WALL-DRAW: a wall is placed by typing its start, direction and length in the form; Chief Architect and Revit draw it with two clicks in plan, chained round a building.
 - BUILD-ROW: the Build row is a web-side list (Wall, Deck) and every other plugin sits in BUILD ▾; Window and Door sit in BUILD ▾ (the row is full at 1280, toolbar-overflow); Roof must still be measured, as the manifest has no row priority (see PLUGIN-TOOL-ICONS).
-- WALL-EPS-OVERLAP: `joist_centres` keeps a layout centre within `<= ... + _EPS` of the end stud, so a layout stud may overlap it by 1e-9 in; harmless, could be strict.
+- WALL-EPS-OVERLAP: `joist_centres` keeps a layout center within `<= ... + _EPS` of the end stud, so a layout stud may overlap it by 1e-9 in; harmless, could be strict.
 - BUILD-MENU-CAPTION: in BUILD ▾ a disabled plugin no longer shows its "Finish X first" / "Loading the part" caption.
 - ROOF-OVERHANG-MIN-1.0: 1.1.0 refuses an overhang between 0 and 1/16 in; a roof pinned to 1.0.0 (released, so unchanged) still accepts one and fails at rebuild with a clean feature error.
 - ROOF-TAIL-JACKS: a hip jack layout point whose cheek would cut into its seat (or lie past the wall, under the overhang) is not framed; framers fill it with a tail jack nailed to the hip. B3 needs none (its next point is the fascia corner); at 16 in o.c. the next point is 4 in past each corner, under the overhang, and is left empty.
@@ -1025,7 +1028,7 @@ One line each. The founder triages weekly; most are closed without work.
 - OPENING-HOST-MISSING-PLUGIN: a door whose plugin a server lacks is not handed to its wall there, so the wall (if that server has `loft.wall`) re-expands without framing it.
 - OPENING-TREE-CHEVRON: a door or window row shows the unfold chevron though it has no members of its own (its framing is under its wall).
 - OPENING-END-STUD: an opening whose king would overlap a wall's end stud is refused; Chief Architect lets the king replace the end stud at a corner.
-- OPENING-CRIPPLE-JACK: bottom cripples sit only at the replaced layout centres inside the rough opening, so a sill end between a jack and the first cripple is unsupported for up to one spacing; framers add a cripple beside each jack.
+- OPENING-CRIPPLE-JACK: bottom cripples sit only at the replaced layout centers inside the rough opening, so a sill end between a jack and the first cripple is unsupported for up to one spacing; framers add a cripple beside each jack.
 - PLUGIN-PITCH-INPUT: plugin inputs have length, angle, count and choice kinds; a roof pitch typed as 6/12 needs a ratio input (a wire change) or a choice list of x/12. ROOF took the choice list (1/12 .. 24/12, stored `rise_6`); half pitches and a formula-driven pitch still need the ratio input.
 - ROOF-HIP-BACKING: hips are dropped, not backed, and valleys are not raised (buildings.md); Chief Architect also offers backed hips, and an unbacked valley's edges sit 0.265 below the planes at 6/12.
 - ROOF-SKELETON-GENERAL: ROOF-VALLEY takes walls at multiples of 90° and one pitch; angled walls, per-plane pitches and flying hips are later rungs.
@@ -1036,7 +1039,7 @@ One line each. The founder triages weekly; most are closed without work.
 - PRICE-BOOK-CUT-LIST-HOP: every cut list (JSON and CSV) now reads the caller's book from documents, one extra internal request per call; cache it per request if the panel polls.
 - ROOF-VALLEY-SHAPES: 1.2.0 frames a rectangle or an L (4 or 6 picked walls); T, U and other outlines, and a side built of two collinear walls, are refused.
 - ROOF-VALLEY-NEAR-EQUAL: an L whose arms differ by under 12 in (but are not equal) is refused; the narrow arm's ridge-end node would crowd the hip from it to the main ridge.
-- ROOF-VALLEY-LAYOUT: 1.2.0 lays commons out on centres every spacing from the ridge-end common's centre (B4's 60, 84, ...); 1.1.0's side commons are laid from that common's outer face (the deck joist rule). Equal on B3 and B4; they differ only on a ridge longer than one spacing plus one thickness.
+- ROOF-VALLEY-LAYOUT: 1.2.0 lays commons out on center every spacing from the ridge-end common's center (B4's 60, 84, ...); 1.1.0's side commons are laid from that common's outer face (the deck joist rule). Equal on B3 and B4; they differ only on a ridge longer than one spacing plus one thickness.
 - ROOF-VALLEY-SKIPPED: a layout line whose valley cheek would cut its seat (wing-48's wing left Y 120) is not framed, as ROOF-TAIL-JACKS; framers fill it by hand.
 - ROOF-WALL-EDIT-STALE: a roof re-expands from its walls at each evaluation, but a wall edit does not re-validate the roof at write time; an edit that breaks the outline shows as the roof's rebuild error.
 - ROOF-LOW-PLATE-CUTTERS: 1.1.0's cutters stand on Z 0, so a typed plate under ~70 in with a 36 in overhang at a steep pitch could clip a tail below Z 0; 1.2.0 stands them on a datum below the lowest tail (1.1.0 is released, unchanged).
@@ -1046,7 +1049,7 @@ One line each. The founder triages weekly; most are closed without work.
 - CUT-LIST-PRICES-DRAWING-RUN: the drawing's 320 px side panel hides the Run (qty x length) column to fit the two price columns; a wider drawing panel would bring it back.
 - SHELL-EDGE-DETERMINISM (was in Next): the sealed cross-bored rod rebuilds with 21 or 20 edges depending on OCCT's address order (46c075f); volume and faces agree, so it is a determinism nit, not wrong geometry.
 - FLOOR-IDS: `loft.floor` 1.0.0 names joists by slot with integer indices (`joist/0`, `joist/1` the end joists, `joist/k+1` slot k), so it does not have WALL-MEMBER-RENUMBER's bug; if that fix adds string slot names, the floor can adopt them in a 1.1.0.
-- WALL-SHEATHING-JOINTS: outside corners are lapped only where one wall butts another square on the same base (B2's corners); a mitred or offset corner, walls on different bases and T-junctions keep butt ends, and a wall end within 1/8 in past a joint still leaves a hair panel (only openings snap).
+- WALL-SHEATHING-JOINTS: outside corners are lapped only where one wall butts another square on the same base (B2's corners); a mitered or offset corner, walls on different bases and T-junctions keep butt ends, and a wall end within 1/8 in past a joint still leaves a hair panel (only openings snap).
 - SHEATHING-OVER-RIM: wall sheathing stops at the wall's base; on a platform floor real OSB laps the rim joist down to the sill (Chief's sheathing extension), which would also tie the walls to the floor.
 - SUBFLOOR-OPTIONS: the subfloor offers 23/32 plywood only; 23/32 T&G OSB (AdvanTech) is the common alternative, and the panels are not glued or T&G in the model.
 - SHEATHING-TREE-SIZE: each panel is a sketch and an extrude, so an 80 x 80 ft floor at 8 in o.c. with its subfloor is 676 features of the 1,000-feature tree (PLUGIN-CAP).
@@ -1062,7 +1065,7 @@ One line each. The founder triages weekly; most are closed without work.
 - B7-OFFSET-FROM-START (QA-B7): on a front wall drawn clockwise (X 288 -> 0), the window "at X 60" needs offset 228, so every front-wall offset is mirrored by hand. Revit and Chief show temporary dimensions from the nearest wall end (see OPENING-DRAG).
 - B7-MIXED-FRACTION (QA-B7): "11 15/32" is refused ("Unexpected '15'") and "11-15/32" is accepted as 11 - 15/32 = 10.53125, so a framer's usual notation silently drops a wall 15/16 in into the subfloor (no interference check: B2-E2E-INTERFERENCE). Chief Architect reads both as 11 15/32; Fusion's expressions subtract, as Loft does.
 - B7-OPENING-UNITS-PRICE (QA-B7): the door and the four windows are not cut-list or price-book lines, so a house's price leaves out its doors and windows. Chief's materials list prices them.
-- B7-OPENING-SIZES (QA-B7): Window defaults to 24 x 36 and has no size list, so each of B7's three 36 x 48 windows has two fields retyped. Chief and Revit pick from a catalogue (3048, 2436).
+- B7-OPENING-SIZES (QA-B7): Window defaults to 24 x 36 and has no size list, so each of B7's three 36 x 48 windows has two fields retyped. Chief and Revit pick from a catalog (3048, 2436).
 - B7-TREE-STATUS-DASH (QA-B7, seen once): after editing Wall 1's start and length on a solved B7, the tree showed "—" instead of OK for Wall 4 and Window 5 until the next edit.
 - PERF-LOCAL-REMAINING: at N=200 a local hole still costs ~114 ms, a quarter of it face resolve (`_planar_cores` integrates every planar face) and a fifth the whole-body `UnifySameDomain`; fillets ~226 ms, rung forks 0.84 s, publish ~1.8 s (RESEARCH §15b).
 - PERF-LOCAL-SCOPE: the `boolean` feature, mirror and pattern still take the whole-body boolean; only extrude/revolve add and cut and Hole try the local path.
@@ -1077,16 +1080,16 @@ One line each. The founder triages weekly; most are closed without work.
 - SELECT-OTHER-UNIT: Select Other rows name edge lengths in mm whatever the document unit.
 - PICK-DRAG-RELEASE: an orbit drag that starts and ends on the model can pick an edge on release, because r3f clicks have no travel check (Alt-drags now do it too).
 - PICK-BOX-GAPS: a box samples at most 64 points per edge span, so an edge seen only through a gap narrower than about 23 px on a 1500 px span can be missed; an edge with a vertex behind the camera is skipped entirely.
-- PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a cancelled pen press can still open Select Other.
+- PICK-HOLD-CANCEL: pointercancel does not clear the hold timer, so a canceled pen press can still open Select Other.
 - SKETCH-BOX-POINTS: a sketch box takes curves only; a standalone point inside it is skipped.
 - PICK-TOUCH-HYBRID: a faded pick mark lets a tap through only where the primary input has no hover; on a touch laptop a tap can still land on an unseen mark.
-- APPEARANCE-FACE-COPIES: a body copied by a mirror or a pattern starts uncoloured; Fusion's copies take the seed's face colours.
-- APPEARANCE-JOINED-WALL: when two features' walls join into one face it takes the older feature's name (as feature references do); if a cut then leaves only the newer feature's part, a colour put on it follows the older feature when that one moves.
-- APPEARANCE-UNNAMED-FACES: faces the naming gives no name of their own (the sides of some sweeps, some fillet, shell and boolean faces) are known by their place, so their colour is kept but not shown once their feature moves.
-- APPEARANCE-PINNED-VIEW: for an occurrence pinned to a saved version the assembly page evaluates the part's present features and draws its present colours (`evaluateRequest.ts:105`), while an export uses the version's colours (nothing in the app can pin yet).
+- APPEARANCE-FACE-COPIES: a body copied by a mirror or a pattern starts uncolored; Fusion's copies take the seed's face colors.
+- APPEARANCE-JOINED-WALL: when two features' walls join into one face it takes the older feature's name (as feature references do); if a cut then leaves only the newer feature's part, a color put on it follows the older feature when that one moves.
+- APPEARANCE-UNNAMED-FACES: faces the naming gives no name of their own (the sides of some sweeps, some fillet, shell and boolean faces) are known by their place, so their color is kept but not shown once their feature moves.
+- APPEARANCE-PINNED-VIEW: for an occurrence pinned to a saved version the assembly page evaluates the part's present features and draws its present colors (`evaluateRequest.ts:105`), while an export uses the version's colors (nothing in the app can pin yet).
 - APPEARANCE-FACE-KEYBOARD: the Appearance panel's face pick gives flat faces a keyboard mark; curved faces take the pointer only.
-- APPEARANCE-NESTED-TWIN: an opposite-hand twin placed by a mirror INSIDE a sub-assembly draws grey (its row names no part); exports colour it.
-- APPEARANCE-SHEEN: a finish changes colour only; plastic, aluminium, steel and rubber share the one matcap, so metals read as tinted plastic.
+- APPEARANCE-NESTED-TWIN: an opposite-hand twin placed by a mirror INSIDE a sub-assembly draws gray (its row names no part); exports color it.
+- APPEARANCE-SHEEN: a finish changes color only; plastic, aluminum, steel and rubber share the one matcap, so metals read as tinted plastic.
 - APPEARANCE-ORPHANS: an appearance whose body's creating feature is deleted stays stored (harmless, never drawn); nothing prunes it.
 - E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.
 - FACE-SEAT-FRAMES: face marks (`useSurfaceMarkBurial.ts`) still place their seats inside rendered frames, asking for one per slice; edge marks do it between frames.
@@ -1118,7 +1121,7 @@ One line each. The founder triages weekly; most are closed without work.
 - FASTENER-CSK-WIDE: a 90 degree head in a wider-angled countersink (120) is seated by the outer rim, so it overlaps the plate; the dialog says the angles differ and Clash lists it.
 - ASM-SECTION: an assembly has no section view; to look inside a bolted joint, import its STEP into a part.
 - FASTENER-RANGE: metric coarse M3 to M12 only; no fine or inch threads, button or set screws, or partly threaded bolts (ISO 4014).
-- FASTENER-MODELLED-CLASH: a threaded rod modelled by hand under a library nut lists as a clash, since it can't be told from a dowel.
+- FASTENER-MODELLED-CLASH: a threaded rod modeled by hand under a library nut lists as a clash, since it can't be told from a dowel.
 - FASTENER-CALLOUT-SIZE: a hole's callout is matched by diameter within its part, so a plain hole of the same diameter as a tapped one beside it counts as tapped.
 - SKETCH-OVERDEFINE-LARGE: in a sketch of 50 or more entities, a conflict is named only when its dimensions sit within about 48 entities of the one added; a longer closed chain gets the general message.
 - SKETCH-OVERDEFINE-SYMMETRIC: Horizontal plus Symmetric on one line, where one repeats the other, is not reported as over-defined.
@@ -1142,5 +1145,7 @@ One line each. The founder triages weekly; most are closed without work.
 - SHELL-SEALED-BYTES: a Shell with no opened face is not byte-reproducible on some bodies: the same sound tree, built twice, differs in the last digits of volume and in the mesh and STEP bytes (seeds 100 and 111 of `test_failed_feature_dependents.py`; older than RESEARCH §39).
 - After a failed body feature in a part of several bodies, a cut of "all" bodies leaves the active body in doubt, so later joins, cuts and shells wait until a feature picks its body.
 - REVISION-ID: revision table rows have no stable id, so an open cell follows its row by what the row says and refuses when two rows read the same; an `id` on `Revision` (loft-wire, filled in for stored rows) would make that exact.
+- DRAW-GRAB-UNDER-FRAME: a dimension value between a part and its caption, or beside the next view, lies under a view's drag frame and cannot be picked up on the sheet; the panel's Move works.
+- DRAW-GHOST-INSIDE: a new edge-to-edge dimension's ghost opens inside the part, though it prints outside it when it is put down without being moved.
 - EDIT-FIRST-BODY: editing the feature that makes the first body (or anything before it) still draws the finished part, since no body comes before it; nothing on it can be picked. Fusion shows an empty scene with the preview.
 - SKETCH-REPLANE: a saved sketch cannot be moved to another plane or face; its plane is set when it is made.

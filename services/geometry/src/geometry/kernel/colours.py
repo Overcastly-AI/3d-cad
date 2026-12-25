@@ -257,7 +257,7 @@ def _in_order(held: dict[int, tuple[bytes, bytes]]) -> bytes:
         held[number] = (_STYLE_ROOT, b"'',(%s),#%d" % (listed, context[0]))
         visit(number)
     if len(order) != len(held):
-        raise RuntimeError("STEP export wrote a colour nothing uses")
+        raise RuntimeError("STEP export wrote a color nothing uses")
 
     def renumbered(body: bytes) -> bytes:
         return _REF_RE.sub(

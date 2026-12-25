@@ -240,7 +240,7 @@ MANIFEST_V1 = PluginManifest(
             label="Edge rebar",
             description="Bars listed in the cut list, not drawn: one 3 in "
             "above the edge's bottom and one 3 in below the slab's top, on "
-            "the edge's centreline, each a closed loop lapped 24 in.",
+            "the edge's centerline, each a closed loop lapped 24 in.",
             options=[
                 ChoiceOption(value="two_4", label="2 #4"),
                 ChoiceOption(value="none", label="None"),

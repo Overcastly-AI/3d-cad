@@ -263,7 +263,7 @@ test.describe("SEL-2 — a sketch pick names itself before the click", () => {
     await page.keyboard.press("Escape");
     await hoverPlane(page, at, { x: 20, y: 12.5 }, { x: 3, y: 3 });
     await expect(marker(page)).toHaveAttribute("data-pick-kind", "center");
-    expect((await measuredWord(page, word(page))).text).toBe("CENTRE");
+    expect((await measuredWord(page, word(page))).text).toBe("CENTER");
     await page.mouse.down();
     await page.mouse.up();
     await expect(page.getByTestId("selection-readout")).toContainText("1 pt");

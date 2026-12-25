@@ -234,7 +234,7 @@ test.describe("fillet — pick edges", () => {
     const ids: string[] = [];
     for (let i = 0; i < 12; i += 1) {
       const label = (await marks.nth(i).getAttribute("aria-label")) ?? "";
-      if (/centred at 10, (0|20), 20 millimetres/.test(label)) {
+      if (/centered at 10, (0|20), 20 millimeters/.test(label)) {
         ids.push((await marks.nth(i).getAttribute("data-testid")) ?? "");
       }
     }

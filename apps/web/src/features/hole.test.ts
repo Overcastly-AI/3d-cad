@@ -597,7 +597,7 @@ describe("tapped holes — the two typed thread errors", () => {
     };
     expect(threadSizeError(f)).toBeNull();
     expect(threadPitchError(f)).toBe(
-      "M10 is standardised at 1.5, 1.25, 1, 0.75 mm. Choose a listed pitch.",
+      "M10 is standardized at 1.5, 1.25, 1, 0.75 mm. Choose a listed pitch.",
     );
   });
 
@@ -650,9 +650,9 @@ describe("holeThreadDesignation", () => {
 
 describe("positionReadout", () => {
   it("names the centre while the point sits on the centroid", () => {
-    expect(positionReadout(withFace())).toContain("Centre of face");
+    expect(positionReadout(withFace())).toContain("Center of face");
     const moved = applyHolePosition(withFace(), { x: 0, y: 0, z: 10 }, "mm");
-    expect(positionReadout(moved)).not.toContain("Centre");
+    expect(positionReadout(moved)).not.toContain("Center");
     expect(positionReadout(moved)).toContain("mm");
   });
 });

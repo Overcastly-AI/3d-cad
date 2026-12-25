@@ -185,7 +185,7 @@ class EdgeSignature(BaseModel):
     of an edge's OWN geometry, and the escape is that an edge of a manifold solid
     is the intersection of exactly TWO FACES — and a face's identity survives,
     through four tiers, precisely because it has an area and an in-plane centroid.
-    So the identity an edge lacks in itself, it borrows from its neighbours: this
+    So the identity an edge lacks in itself, it borrows from its neighbors: this
     field stores the two adjacent planar faces' full
     :class:`PlanarFaceSignature`\\ s, canonically ordered, and the resolver's tier
     3 re-resolves THEM through the face matcher and takes the edge they share.
@@ -195,7 +195,7 @@ class EdgeSignature(BaseModel):
     does — tiers 1 and 2 are untouched, and tier 3 simply does not fire for a
     signature that carries no adjacency. Emitted by the pick side (the selection
     overlay) from 2026-09-18 on, and ONLY when the edge has exactly two DISTINCT
-    PLANAR neighbours: a cylinder's seam (one face twice), a non-manifold edge, or
+    PLANAR neighbors: a cylinder's seam (one face twice), a non-manifold edge, or
     any edge bounded by a curved face carries no adjacency and is honestly left
     without it rather than given a partial one.
     """
@@ -228,7 +228,7 @@ class EdgeSignature(BaseModel):
             "through the four-tier face matcher and takes the edge they share, "
             "requiring exactly one. Absent on selectors authored before "
             "2026-09-18, and on any edge without exactly two distinct planar "
-            "neighbours; tier 3 then does not fire and the older tiers are "
+            "neighbors; tier 3 then does not fire and the older tiers are "
             "unchanged."
         ),
     )
@@ -356,7 +356,7 @@ class CylindricalFaceSignature(BaseModel):
     ``Field(discriminator="surface")`` union. v1 keeps the shared planar
     ``SubshapeRef``/``Selector`` machinery unchanged (no feature persists a
     cylindrical SubshapeRef yet — the signature is geometry-internal unfold
-    provenance), so this schema is a pure additive sibling: it destabilises no
+    provenance), so this schema is a pure additive sibling: it destabilizes no
     persisted planar face reference (DRY — extract the union member on the second
     real consumer, not the first imagined one).
     """

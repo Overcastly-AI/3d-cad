@@ -128,11 +128,11 @@ round-trip loss, and the probe now reads the volume adaptively.
   `allow_inf_nan=False`, and a finite `twist_center`, else 422. This is a sanity
   bound, not the geometric limit.
 - **A vanishing twist is NO twist, not a refusal.** `|twist| < 1e-9` deg
-  (`MIN_TWIST_ANGLE_DEG`) is normalised to absent by the wire model rather
+  (`MIN_TWIST_ANGLE_DEG`) is normalized to absent by the wire model rather
   than rejected with a 422. It is a legal number whose geometry cannot be told
   from zero: 1e-9 deg is 1.75e-11 rad, which moves a point 5.7 m from the axis
   by 1e-7 mm, the kernel's linear tolerance. Refusing it would make a user or
-  script that types `1e-12` fix something that is not wrong. Normalising is
+  script that types `1e-12` fix something that is not wrong. Normalizing is
   also what closed a hang (review of `d823af9`). The aux helix's pitch is
   `360 / |twist| * distance`. A sub-normal twist (5e-324 deg) made it
   infinite, and `Edge.make_helix` never returned. There is no evaluate
@@ -141,13 +141,13 @@ round-trip loss, and the probe now reads the volume adaptively.
   refuses a pitch that is not finite or exceeds `MAX_AUX_HELIX_PITCH_MM = 1e150`
   as `twist_failed`. It checks this before building the helix, and the helix
   is built inside the error-mapping `try`. Measured: a twist of 1e-300 or
-  1e-160 deg escaped as a bare `ZeroDivisionError` (build123d normalises
+  1e-160 deg escaped as a bare `ZeroDivisionError` (build123d normalizes
   `(2 pi, pitch)`, whose length overflows past about 1.3e154), and 1e-9 deg
   over 1e150 mm raised a raw `StdFail_NotDone`. From the API, with the 1e-9
   floor, the bound is reached only by a distance beyond about 1e138 mm.
   `test_a_vanishing_twist_cannot_hang_a_worker` runs both guards in a child
   process under a 120 s timeout. With the kernel guard mutated out it fails
-  on `TimeoutExpired`. With the normalisation mutated out, the 5e-324
+  on `TimeoutExpired`. With the normalization mutated out, the 5e-324
   response differs from the untwisted one.
 - **Inside-out sweeps are re-oriented, not refused (geometry QA F3).** At
   some twists OCCT returns the swept solid **inside-out**: every face
@@ -188,11 +188,11 @@ and omitted from a dump while null; the generated TS client leaves them
 optional. There is no `param_version` bump:
 
 - `twist_angle_deg: float | None`: the total twist over `distance_mm`. `None`,
-  `0`, `-0` and any `|twist| < 1e-9` mean no twist, and are all normalised to
+  `0`, `-0` and any `|twist| < 1e-9` mean no twist, and are all normalized to
   absent (§4).
 - `twist_center: Point2D | None`: where the axis pierces the sketch plane, in the
   profile sketch's (x, y) mm. `None` means the sketch origin. With no twist it
-  is dropped (normalised to absent), so a leftover centre cannot make an
+  is dropped (normalized to absent), so a leftover center cannot make an
   untwisted row differ from one that never had a twist.
 
 **Zero twist is byte-identical.** `_extrude_tool` in `features/evaluate.py` is
@@ -251,7 +251,7 @@ plane back its exact analytic curve. The candidate is OCCT's
 `GeomConvert_CurveToAnaCurve`, accepted only if the edge stays within 1e-6 mm
 of it at 16 points. The edge's pcurves are then RE-PROJECTED onto its faces
 (`ShapeFix_Edge::FixAddPCurve`), which is what a STEP reader does.
-Re-parametrising the old pcurves with `BRepLib::SameParameter` was tried
+Re-parametrizing the old pcurves with `BRepLib::SameParameter` was tried
 first. It left the in-memory golden 1.0e-7 mm³ from its own STEP re-import, and
 the round-trip gate caught it. Re-projection holds the round trip to 4e-9,
 the same as the unconverted body. The work is done on a copy, which is
@@ -261,7 +261,7 @@ Effect on the golden: 8 cap LINES, 2 cap CIRCLES, and 5 B-spline edges (the 4
 helical corners and the tube seam). The topology did not move, and the mass
 properties moved by less than 1e-8 (the area by 6e-9). The mesh counts moved
 (3751/6874 → 3557/6554), because a line is
-discretised with fewer nodes than its fit.
+discretized with fewer nodes than its fit.
 `test_cap_edges_are_lines_and_circles_and_a_rim_is_a_mate_axis` asserts that
 census and resolves the far rim as a mate axis at (4 cos 30°, 4 sin 30°, 30),
 direction ±Z. With the restoration mutated out, the census reads 15 B-splines.
@@ -269,7 +269,7 @@ direction ±Z. With the restoration mutated out, the census reads 15 B-splines.
 What stays B-spline, as a documented limit:
 
 - The helical lateral EDGES and FACES. They genuinely are not lines, planes or
-  cylinders, with one exception: a circle centred exactly on the twist axis
+  cylinders, with one exception: a circle centered exactly on the twist axis
   sweeps a true cylinder, which is still returned as a B-spline surface, so a
   face-based cylinder query would miss it. Every consumer listed above is
   edge-based, so the rim circles cover them.
@@ -306,7 +306,7 @@ The extra cost is the 23-tool variadic boolean against helicoidal B-spline
 flanks, which cost more to intersect than the loft's ruled (degree-1) ones. It
 does not depend on the fit tolerance: in-process the pattern cut measured
 4.5-6.3 s at fits from 1e-4 to 1e-7, within noise, with flanks of 2-14 × 5-6
-poles either way. Accuracy per second still favours the twist heavily. A
+poles either way. Accuracy per second still favors the twist heavily. A
 5-section loft builds in 13.9 s and an 11-section loft in 33.5 s (report), and
 both are less accurate than the twisted build.
 
@@ -521,7 +521,7 @@ refusal is the authority; a UI hint should say "may be slow or refused", not pre
 
 Fusion 360 and SolidWorks put twist on Sweep ("twist along path"), not on
 Extrude, so Loft does too. `SweepParamsV1.twist_angle_deg` is the only new
-field. It shares the extrude field's bounds, normalisation and `exclude_if`
+field. It shares the extrude field's bounds, normalization and `exclude_if`
 (`_twist_angle_field` and `_normalised_twist` in `loft_wire.features`).
 
 **The path IS the axis.** A Fusion sweep twists the profile about the path, so
@@ -551,7 +551,7 @@ spline segment, a bend, a slant, a path that doubles back, or a path through
 the profile. Each message names the fix. The check runs before any geometry is
 built, and the same path with no twist still sweeps. A curved twist is not
 built now for three reasons. The section's untwisted frame along a 3D curve is
-a convention (Frenet or rotation-minimising). No general Cavalieri-style
+a convention (Frenet or rotation-minimizing). No general Cavalieri-style
 invariant guards the result. And the auxiliary spine would itself be a fit. A
 planar path is the tractable next step: its frame is unambiguous (the plane
 normal), and a Pappus-style guard holds, V = ∫ A (1 − κ c_N(s)) ds, with the

@@ -1144,7 +1144,7 @@ function constraintActionResult(
       const lines = selectedLineIds(selection, entities);
       const line = lines[0];
       if (points.length !== 1 || point === undefined) {
-        return hint("Select one point and one line to centre the point on it.");
+        return hint("Select one point and one line to center the point on it.");
       }
       if (lines.length !== 1 || line === undefined) {
         return hint(

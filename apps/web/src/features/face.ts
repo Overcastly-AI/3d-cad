@@ -170,7 +170,7 @@ export function faceLabel(
 ): string {
   const round = (n: number) => Math.round(n * 10) / 10;
   const { x, y, z } = signature.centroid;
-  return `Planar face ${index + 1}, centred at ${round(x)}, ${round(y)}, ${round(z)} millimetres`;
+  return `Planar face ${index + 1}, centered at ${round(x)}, ${round(y)}, ${round(z)} millimeters`;
 }
 
 /**

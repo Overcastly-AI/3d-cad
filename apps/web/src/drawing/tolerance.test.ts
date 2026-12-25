@@ -88,6 +88,33 @@ describe("the dimension properties form", () => {
     });
   });
 
+  it("turns a distance between two points, and only when asked", () => {
+    const end = { signature: {} as never, endpoint: "end_a" as const };
+    const across: DimensionParams = {
+      type: "linear",
+      measurement: {
+        mode: "point_to_point",
+        a: end,
+        b: end,
+        orientation: "horizontal",
+      },
+      precision: "auto",
+      placement: { offset_mm: 12 },
+    };
+    const draft = draftOf(across, "mm");
+    expect(applyDraft(across, draft)).toEqual({ ok: true, dimension: across });
+    const { placement, ...rest } = across;
+    expect(placement).toBeDefined();
+    expect(applyDraft(across, { ...draft, direction: "vertical" })).toEqual({
+      ok: true,
+      dimension: {
+        ...rest,
+        measurement: { ...across.measurement, orientation: "vertical" },
+      },
+    });
+    expect(draftOf(linear(), "mm").direction).toBeNull();
+  });
+
   it("keeps a dimension older than precision printing as first drawn", () => {
     const stored = linear({ precision: null });
     const draft = draftOf(stored, "mm");

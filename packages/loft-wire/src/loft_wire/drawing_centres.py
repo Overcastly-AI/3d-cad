@@ -41,12 +41,12 @@ LinearOrientation = Literal["aligned", "horizontal", "vertical"]
 
 
 class EdgeToCentreMeasurement(BaseModel):
-    """The perpendicular distance from a straight edge to a hole centre, in the view.
+    """The perpendicular distance from a straight edge to a hole center, in the view.
 
-    The hole-position dimension: the plate's left edge to the hole's centre. Measured
+    The hole-position dimension: the plate's left edge to the hole's center. Measured
     in the VIEW PLANE (the module docstring says why), perpendicular to the edge as
     the view draws it, so a vertical edge gives a horizontal dimension and a
-    horizontal edge a vertical one — the Fusion behaviour for a line-to-point
+    horizontal edge a vertical one — the Fusion behavior for a line-to-point
     dimension. An edge seen end-on in the view has no direction there, and is refused
     as ``dimension_not_placeable`` rather than measured.
     """
@@ -54,21 +54,21 @@ class EdgeToCentreMeasurement(BaseModel):
     mode: Literal["edge_to_centre"] = "edge_to_centre"
     edge: EdgeSignature = Field(description="The straight model edge measured from")
     centre: EdgeSignature = Field(
-        description="The circular model edge (a hole rim) whose CENTRE is measured to"
+        description="The circular model edge (a hole rim) whose CENTER is measured to"
     )
 
 
 class CentreToCentreMeasurement(BaseModel):
-    """The distance between two hole centres, in the view.
+    """The distance between two hole centers, in the view.
 
     ``orientation`` is the drafting choice the user makes by where they place the
     dimension: ``horizontal`` / ``vertical`` measure along the view's x / y axis (the
-    hole-pattern pitch), ``aligned`` the straight distance between the centres.
+    hole-pattern pitch), ``aligned`` the straight distance between the centers.
     """
 
     mode: Literal["centre_to_centre"] = "centre_to_centre"
-    a: EdgeSignature = Field(description="First circular model edge (its centre)")
-    b: EdgeSignature = Field(description="Second circular model edge (its centre)")
+    a: EdgeSignature = Field(description="First circular model edge (its center)")
+    b: EdgeSignature = Field(description="Second circular model edge (its center)")
     orientation: LinearOrientation = Field(
         default="aligned",
         description="'horizontal' / 'vertical' measure along the view's x / y axis; "
@@ -77,7 +77,7 @@ class CentreToCentreMeasurement(BaseModel):
 
 
 class ComposedCentreLine(BaseModel):
-    """One drawn segment of a centre mark (final sheet-SVG space, mm)."""
+    """One drawn segment of a center mark (final sheet-SVG space, mm)."""
 
     x1: float
     y1: float
@@ -86,24 +86,24 @@ class ComposedCentreLine(BaseModel):
 
 
 class ComposedCentreMark(BaseModel):
-    """A placed centre mark on a circle seen end-on (ISO 128-20 / ASME Y14.2).
+    """A placed center mark on a circle seen end-on (ISO 128-20 / ASME Y14.2).
 
-    A thin chain-style cross: a short dash crossing at the centre, a gap, then a long
+    A thin chain-style cross: a short dash crossing at the center, a gap, then a long
     dash carried 3 mm past the circle on each of the four arms — or one continuous
     thin line per axis on a circle too small for the gap to read (ISO 128-24 permits
     it). The segments are explicit geometry, not a dash pattern, so SVG, PDF and DXF
     draw the same marks.
 
-    One mark per distinct centre: the rims of a through hole and a counterbore's two
+    One mark per distinct center: the rims of a through hole and a counterbore's two
     circles share one, sized to the largest. ``edge_index`` points into the view's
     ``edges`` (and the canonically-aligned evaluate edges) at the circle the mark
     stands for — a visible, dimensionable one where there is one — which is how the
     sheet turns a pick on the mark into the circle's signature.
     """
 
-    cx: float = Field(description="Centre x (sheet-SVG mm)")
-    cy: float = Field(description="Centre y (sheet-SVG mm, y-down)")
-    r: float = Field(description="Radius of the largest circle on this centre (mm)")
+    cx: float = Field(description="Center x (sheet-SVG mm)")
+    cy: float = Field(description="Center y (sheet-SVG mm, y-down)")
+    r: float = Field(description="Radius of the largest circle on this center (mm)")
     edge_index: int = Field(
         ge=0, description="Index into the view's `edges` of the circle it marks"
     )

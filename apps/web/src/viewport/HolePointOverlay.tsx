@@ -409,7 +409,7 @@ export function HolePointOverlay({
               recede
               selected={samePoint(position, centroid)}
               data-testid="hole-point-center"
-              aria-label={`Centre of the face at ${formatVec3Mm(centroid)} millimetres`}
+              aria-label={`Center of the face at ${formatVec3Mm(centroid)} millimeters`}
               onClick={() => onPick(centroid)}
             />
           </PickMark>
@@ -429,7 +429,7 @@ export function HolePointOverlay({
                   recede
                   selected={samePoint(position, vertex)}
                   data-testid={`hole-point-vertex-${index}`}
-                  aria-label={`Corner at ${formatVec3Mm(vertex)} millimetres`}
+                  aria-label={`Corner at ${formatVec3Mm(vertex)} millimeters`}
                   onClick={() => onPick(vertex)}
                 />
               </PickMark>
@@ -449,7 +449,7 @@ export function HolePointOverlay({
                 selected={samePoint(position, circle.center)}
                 data-testid={`hole-point-circle-${index}`}
                 data-diameter-mm={circle.radiusMm * 2}
-                aria-label={`Centre of the Ø${formatLength(circle.radiusMm * 2, "mm")} circle at ${formatVec3Mm(circle.center)} millimetres`}
+                aria-label={`Center of the Ø${formatLength(circle.radiusMm * 2, "mm")} circle at ${formatVec3Mm(circle.center)} millimeters`}
                 onClick={() => onPick(circle.center)}
               />
             </PickMark>

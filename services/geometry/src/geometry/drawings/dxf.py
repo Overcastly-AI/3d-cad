@@ -798,7 +798,7 @@ def _dxf_bytes(doc: Drawing, text: str) -> bytes:
         raise RuntimeError(
             f"DXF document declares $INSUNITS={doc.units} "
             f"({ezdxf_units.decode(doc.units)}) but every coordinate this module "
-            f"writes is millimetres (DXF_UNITS={DXF_UNITS}, "
+            f"writes is millimeters (DXF_UNITS={DXF_UNITS}, "
             f"{ezdxf_units.decode(DXF_UNITS)}); build it with _new_dxf_document()"
         )
     return doc.encode(text)

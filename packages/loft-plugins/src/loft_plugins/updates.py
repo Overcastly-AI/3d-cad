@@ -317,7 +317,7 @@ _FLOOR = (
     "frames; 1.3.0 lays an outline's floor from its lowest corner."
 )
 _FLOOR_1_3 = (
-    "Can stand on the walls of the storey below and frame a stairwell, "
+    "Can stand on the walls of the story below and frame a stairwell, "
     "both off until you pick them; nothing is rebuilt."
 )
 _GUARD_OPENS = (

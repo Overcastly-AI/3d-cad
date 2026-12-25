@@ -1,7 +1,7 @@
 """The ``Operation`` record the generated route table is made of.
 
 Hand-written on purpose: ``_operations.py`` is generated and should stay dumb
-data, so anything with behaviour (and therefore with bugs worth reviewing and
+data, so anything with behavior (and therefore with bugs worth reviewing and
 testing) lives here instead.
 """
 

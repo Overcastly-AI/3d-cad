@@ -229,7 +229,7 @@ test("the rib roots are one rule fillet, ribs x floor, and a new rib is rounded 
   await page.getByTestId("fillet-rule-b-feature-Shell1").click();
   await page.getByTestId("fillet-rule-b-pick-faces").click();
   const floor = page.locator(
-    '[data-testid^="rule-face-"][aria-label*="centred at 15.7, 40, 2 millimetres"]',
+    '[data-testid^="rule-face-"][aria-label*="centered at 15.7, 40, 2 millimeters"]',
   );
   await expect(floor).toHaveCount(1, { timeout: 30_000 });
   // The default view looks over the near wall, so this piece of floor is
