@@ -8,6 +8,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { chooseMaterial, materialRow } from "./rightPanel";
 
 /**
  * MATERIALS — the UI half (#57b, docs/design/materials.md §6), driven through
@@ -116,21 +117,22 @@ test.describe("materials — mass is claimed only once a material exists", () =>
     ).toHaveCount(0);
     await expect(page.getByTestId("prop-mass")).toHaveCount(0);
     await expect(page.getByTestId("material-hint")).toContainText(
-      "Assign a material",
+      "Choose a material",
     );
     await expect(page.getByTestId("body-inspector")).not.toContainText("0 g");
 
-    // The picker's options are SERVED — the library route, not a client table.
-    const picker = page.getByTestId("material-default-select");
-    await expect(picker).toHaveValue("");
-    await expect(picker.locator("option")).toContainText([
-      "No material",
-      "Steel (AISI 1018)",
-    ]);
+    // The picker's materials are SERVED — the library route, not a client table.
+    const row = materialRow(page);
+    await expect(row).toHaveText("No material");
+    await row.click();
+    await expect(
+      page.getByTestId("material-option-steel_1018"),
+    ).toHaveAttribute("aria-label", /Steel \(AISI 1018\)/);
+    await page.getByTestId("appearance-close").click();
 
     // Assign aluminium: the material change invalidates the recorded evaluate,
     // so the part re-solves and the mass appears — 8000 mm³ × 2.70 g/cm³.
-    await picker.selectOption("aluminium_6061");
+    await chooseMaterial(page, "aluminium_6061");
     await waitSolved(page);
     await expect(
       page.getByRole("group", { name: "Mass properties" }),
@@ -151,7 +153,7 @@ test.describe("materials — mass is claimed only once a material exists", () =>
 
     // Switch to steel: the SAME solid, a different mass — no client-side
     // arithmetic could produce this, it is the kernel re-deriving from density.
-    await picker.selectOption("steel_1018");
+    await chooseMaterial(page, "steel_1018");
     await waitSolved(page);
     await expect(page.getByTestId("prop-mass")).toContainText(String(STEEL_G), {
       timeout: 30_000,
@@ -159,21 +161,21 @@ test.describe("materials — mass is claimed only once a material exists", () =>
 
     // Undo takes back the material, not the cube, and the mass follows it.
     await page.getByTestId("undo-button").click();
-    await expect(picker).toHaveValue("aluminium_6061");
+    await expect(row).toHaveAttribute("data-value", "aluminium_6061");
     await expect(page.getByTestId("prop-mass")).toContainText(
       String(ALUMINIUM_G),
       { timeout: 30_000 },
     );
     await expectHistoryGates(page, { undo: true, redo: true });
     await page.getByTestId("redo-button").click();
-    await expect(picker).toHaveValue("steel_1018");
+    await expect(row).toHaveAttribute("data-value", "steel_1018");
     await expect(page.getByTestId("prop-mass")).toContainText(String(STEEL_G), {
       timeout: 30_000,
     });
     await expectHistoryGates(page, { undo: true, redo: false });
 
     // Clear it: mass becomes UNKNOWN again — absent, never zero.
-    await picker.selectOption("");
+    await chooseMaterial(page, null);
     await waitSolved(page);
     await expect(page.getByTestId("prop-mass")).toHaveCount(0, {
       timeout: 30_000,
@@ -192,9 +194,7 @@ test.describe("materials — mass is claimed only once a material exists", () =>
     await waitSolved(page);
 
     await setUnit(page, "in");
-    await page
-      .getByTestId("material-default-select")
-      .selectOption("steel_1018");
+    await chooseMaterial(page, "steel_1018");
     await waitSolved(page);
     // 62.96 g = 0.1388 lb — the derived unit follows the LENGTH unit, with no
     // second setting to keep in sync.
@@ -212,9 +212,7 @@ test.describe("materials — mass is claimed only once a material exists", () =>
 
     // Override body 1 only: the part total stays null, because a partial sum
     // would under-report while looking like a complete answer.
-    await page
-      .getByTestId("material-body-select-1")
-      .selectOption("aluminium_6061");
+    await chooseMaterial(page, "aluminium_6061", 1);
     await waitSolved(page);
     await expect(page.getByTestId("prop-mass")).toHaveCount(0);
     await expect(page.getByTestId("material-unassigned")).toContainText(
@@ -229,7 +227,7 @@ test.describe("materials — mass is claimed only once a material exists", () =>
 
     // Give the second body a different material: the total appears, and the
     // centre of MASS parts company with the volume centroid.
-    await page.getByTestId("material-body-select-2").selectOption("steel_1018");
+    await chooseMaterial(page, "steel_1018", 2);
     await waitSolved(page);
     await expect(page.getByTestId("prop-mass")).toContainText("84.56", {
       timeout: 30_000,
@@ -266,9 +264,9 @@ test.describe("materials — founder shots", () => {
 
       // The assigned state only exists after this slice; at HEAD there is no
       // picker to drive, so the second shot is skipped rather than faked.
-      const picker = page.getByTestId("material-default-select");
+      const picker = materialRow(page);
       if ((await picker.count()) === 0) return;
-      await picker.selectOption("aluminium_6061");
+      await chooseMaterial(page, "aluminium_6061");
       await waitSolved(page);
       await expect(page.getByTestId("prop-mass")).toBeVisible({
         timeout: 30_000,
@@ -284,11 +282,11 @@ test.describe("materials — founder shots", () => {
     const { partId } = await seedTwoBodies(page);
     await page.goto(`/parts/${partId}`);
     await waitSolved(page);
-    const picker = page.getByTestId("material-default-select");
+    const picker = materialRow(page);
     if ((await picker.count()) === 0) return; // HEAD has no picker to drive.
-    await picker.selectOption("aluminium_6061");
+    await chooseMaterial(page, "aluminium_6061");
     await waitSolved(page);
-    await page.getByTestId("material-body-select-2").selectOption("steel_1018");
+    await chooseMaterial(page, "steel_1018", 2);
     await waitSolved(page);
     await expect(page.getByTestId("prop-mass")).toContainText("84.56", {
       timeout: 30_000,

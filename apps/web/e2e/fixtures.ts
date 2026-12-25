@@ -1,6 +1,7 @@
 import { test as base, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { PANEL_FOLDS_KEY } from "../src/features/panelFolds";
 import { attachViewportDiagnostics } from "./diagnostics";
 import { withStableSessionEmail } from "./support";
 
@@ -53,8 +54,24 @@ function targetsFounderShot(path: unknown): boolean {
  * each settled by argument rather than evidence; `diagnostics.ts` documents
  * exactly which reading separates which cause.
  */
-export const test = base.extend({
-  page: async ({ page }, use, testInfo) => {
+export const test = base.extend<{ panelFolds: "open" | "closed" }>({
+  // A new feature is selected as soon as it is made, and the whole part then
+  // folds under it. Most specs watch the part's numbers while they model, as a
+  // user who leaves both folds open does (the panel remembers it). The specs
+  // about the panel itself start with them closed, as a new user does.
+  panelFolds: ["open", { option: true }],
+  page: async ({ page, panelFolds }, use, testInfo) => {
+    if (panelFolds === "open") {
+      await page.addInitScript((key) => {
+        try {
+          if (localStorage.getItem(key) === null) {
+            localStorage.setItem(key, '{"whole":true,"details":true}');
+          }
+        } catch {
+          // A page with no storage of its own (about:blank).
+        }
+      }, PANEL_FOLDS_KEY);
+    }
     const original = page.screenshot.bind(page);
     // Preserve Playwright's overload signature; the wrapper interposes the
     // header-normalisation + stable-capture defaults + write-gate.

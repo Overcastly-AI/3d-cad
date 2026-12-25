@@ -1,0 +1,313 @@
+/**
+ * The selected body, feature or face, at the top of the part's right panel:
+ * what it is, what it is made of, where it came from, and what is done with
+ * it most. The rest of what can be done is in its right-click menu.
+ */
+import {
+  areaUnitLabel,
+  Button,
+  formatMass,
+  PanelRow,
+  RenameIcon,
+  SegmentedControl,
+  VerbGlyph,
+} from "@loft/design";
+
+import type { FeatureResponse, OverlayFace } from "../../api/parts";
+import type { PluginManifest } from "../../api/plugins";
+import { appearanceLabel } from "../../features/appearances";
+import { bodyPickLabel } from "../../features/bodies";
+import {
+  faceAppearanceOf,
+  winningEntries,
+} from "../../features/faceAppearances";
+import {
+  type BodyMaterialRow,
+  materialName,
+  noOverrideLabel,
+  soleMaterial,
+} from "../../features/materials";
+import { type PartBuild, waitingReason } from "../../features/partBuild";
+import { usePartBrowserStore } from "../../features/partBrowserStore";
+import { featureLinks, type PartSubject } from "../../features/partSubject";
+import { formatArea } from "../../lib/format";
+import type { Appearances } from "../../routes/part/useAppearances";
+import { useDocumentLengthUnit } from "../../units/documentUnit";
+import type { VisibilityMode } from "../../viewport/instanceVisibility";
+import { materialLook, storedLook } from "../../viewport/looks/lookTypes";
+import { bodyKey, bodyMode, usePartViewStore } from "../../viewport/partView";
+import { densityOf, type MaterialControls } from "../MaterialSection";
+import { kindOf, MESH_NOT_SPLIT } from "../partBrowser/rows";
+import {
+  CARD_ACTIONS,
+  CARD_NOTE,
+  LinkRow,
+  MaterialButton,
+  PanelHead,
+} from "./pieces";
+import { SHOW_AS } from "./showAs";
+
+/** More of these than this, and they are listed in the browser instead. */
+const LINKS_SHOWN = 4;
+
+export interface PartSubjectCardProps {
+  subject: Exclude<PartSubject, { is: "part" }>;
+  features: readonly FeatureResponse[];
+  plugins: readonly PluginManifest[] | undefined;
+  build: PartBuild;
+  material: MaterialControls;
+  faces: Pick<Appearances["faces"], "stored" | "entries">;
+  /** The part's only body is selected: its numbers follow this card. */
+  isWhole: boolean;
+  onSelect: (feature: FeatureResponse) => void;
+  onEdit: (feature: FeatureResponse) => void;
+  onClear: () => void;
+  onFaceLook: (faces: readonly number[]) => void;
+  onSketch: (face: OverlayFace) => void;
+  onHole: () => void;
+}
+
+export function PartSubjectCard(props: PartSubjectCardProps) {
+  const { subject } = props;
+  if (subject.is === "body") return <BodyCard {...props} subject={subject} />;
+  if (subject.is === "faces") return <FaceCard {...props} subject={subject} />;
+  return <FeatureCard {...props} subject={subject} />;
+}
+
+type CardOf<K extends PartSubject["is"]> = Omit<
+  PartSubjectCardProps,
+  "subject"
+> & { subject: Extract<PartSubject, { is: K }> };
+
+function MadeBy({
+  feature,
+  onSelect,
+}: {
+  feature: FeatureResponse | undefined;
+  onSelect: (feature: FeatureResponse) => void;
+}) {
+  if (feature === undefined) return null;
+  return (
+    <LinkRow
+      label="Made by"
+      links={[
+        {
+          key: feature.id,
+          text: feature.name,
+          onClick: () => onSelect(feature),
+          "data-testid": "made-by",
+        },
+      ]}
+    />
+  );
+}
+
+function BodyCard({
+  subject: { body, madeBy },
+  material,
+  isWhole,
+  onSelect,
+  onClear,
+}: CardOf<"body">) {
+  const unit = useDocumentLengthUnit();
+  const key = bodyKey(body.baseFeatureId);
+  const mode = usePartViewStore((state) =>
+    bodyMode(state.view, key, state.sketchOpen),
+  );
+  const split = usePartViewStore((state) => state.partitioned);
+  const row = material.rows.find(
+    (one) => one.baseFeatureId === body.baseFeatureId,
+  );
+  return (
+    <div data-testid="selected-body" className="pb-2">
+      <PanelHead kind="Body" name={bodyPickLabel(body)} onClear={onClear} />
+      {isWhole || row === undefined ? null : (
+        <>
+          <MaterialButton
+            label="Material"
+            look={materialLook(row.material).look}
+            name={materialName(material.library, row.material) ?? "No material"}
+            note={bodyMaterialNote(row, material)}
+            value={row.material}
+            onClick={() => material.onOpenPicker(body.baseFeatureId)}
+            data-testid="selected-material"
+          />
+          <PanelRow label="Mass" data-testid="selected-mass">
+            {row.massG === null ? "—" : formatMass(row.massG, unit)}
+          </PanelRow>
+        </>
+      )}
+      <MadeBy feature={madeBy} onSelect={onSelect} />
+      <SegmentedControl<VisibilityMode>
+        label="Show as"
+        value={mode}
+        options={SHOW_AS}
+        disabled={!split}
+        onChange={(next) => usePartViewStore.getState().setMode(key, next)}
+        className="px-3 pt-1"
+      />
+      {split ? null : <p className={CARD_NOTE}>{MESH_NOT_SPLIT}</p>}
+    </div>
+  );
+}
+
+/** Its density, and whether the material is the part's or its member's. */
+function bodyMaterialNote(
+  row: BodyMaterialRow,
+  { library, assignment }: MaterialControls,
+): string | null {
+  const density = densityOf(library, row.material);
+  if (row.override !== null) return density;
+  const from = noOverrideLabel(row, assignment.default_material ?? null);
+  return (
+    [density, from === "Default" ? "Same as the part" : null]
+      .concat(from === "From member" ? "From member" : null)
+      .filter(Boolean)
+      .join(" · ") || null
+  );
+}
+
+function FeatureCard({
+  subject: { feature },
+  features,
+  plugins,
+  build,
+  onSelect,
+  onEdit,
+  onClear,
+}: CardOf<"feature">) {
+  const { uses, usedBy } = featureLinks(feature, features);
+  const waiting = build.waiting.find((one) => one.id === feature.id);
+  const state = build.failures.some((one) => one.id === feature.id)
+    ? "Failed"
+    : waiting !== undefined
+      ? waitingReason(waiting)
+      : build.rolledBack.some((one) => one.id === feature.id)
+        ? "Rolled back"
+        : feature.feature.suppressed === true
+          ? "Suppressed"
+          : null;
+  const link = (one: FeatureResponse, testId: string) => ({
+    key: one.id,
+    text: one.name,
+    onClick: () => onSelect(one),
+    "data-testid": testId,
+  });
+  return (
+    <div data-testid="selected-feature">
+      <PanelHead
+        kind={kindOf(feature, plugins)}
+        name={feature.name}
+        onClear={onClear}
+      />
+      {state === null ? null : (
+        <p
+          className={state === "Failed" ? `${CARD_NOTE} text-flag` : CARD_NOTE}
+          data-testid="selected-state"
+        >
+          {state}
+        </p>
+      )}
+      <PanelRow label="Step" data-testid="selected-step">
+        {`${features.indexOf(feature) + 1} of ${features.length}`}
+      </PanelRow>
+      <LinkRow label="Uses" links={uses.map((one) => link(one, "uses"))} />
+      <LinkRow
+        label="Used by"
+        links={
+          usedBy.length <= LINKS_SHOWN
+            ? usedBy.map((one) => link(one, "used-by"))
+            : [
+                {
+                  key: "all",
+                  text: `${usedBy.length} features`,
+                  onClick: () =>
+                    usePartBrowserStore.getState().showUsersOf(feature.id),
+                  "data-testid": "used-by-all",
+                },
+              ]
+        }
+      />
+      <div className={CARD_ACTIONS}>
+        <Button
+          onClick={() => onEdit(feature)}
+          title="Edit (Enter)"
+          data-testid="selected-edit"
+        >
+          <RenameIcon size={14} />
+          Edit
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function FaceCard({
+  subject: { faces },
+  features,
+  material,
+  faces: looks,
+  onSelect,
+  onClear,
+  onFaceLook,
+  onSketch,
+  onHole,
+}: CardOf<"faces">) {
+  const unit = useDocumentLengthUnit();
+  const one = faces.length === 1 ? faces[0] : undefined;
+  const area = faces.reduce(
+    (sum, face) => sum + (face.signature?.area_mm2 ?? 0),
+    0,
+  );
+  const owners = new Set(faces.map((face) => face.feature_id ?? null));
+  const maker =
+    owners.size === 1
+      ? features.find((feature) => owners.has(feature.id))
+      : undefined;
+  const winners = winningEntries(looks.entries);
+  const own = faces.map((face) =>
+    faceAppearanceOf(looks.stored, winners, face.index),
+  );
+  const labels = new Set(
+    own.map((look) => (look === null ? null : appearanceLabel(look))),
+  );
+  const [label] = labels.size === 1 ? labels : ["Several looks"];
+  const made = soleMaterial(material.assignment, material.rows);
+  return (
+    <div data-testid="selected-face">
+      <PanelHead
+        kind={one ? "Face" : "Faces"}
+        name={one ? "Flat face" : `${faces.length} flat faces`}
+        onClear={onClear}
+      />
+      <MaterialButton
+        label={one ? "Appearance of this face" : "Appearance of these faces"}
+        look={own[0] ? storedLook(own[0]).look : materialLook(made).look}
+        name={label ?? "Same as the body"}
+        note={label === null ? materialName(material.library, made) : null}
+        onClick={() => onFaceLook(faces.map((face) => face.index))}
+        data-testid="selected-look"
+      />
+      <PanelRow
+        label={one ? "Area" : "Total area"}
+        unit={areaUnitLabel(unit)}
+        data-testid="selected-area"
+      >
+        {formatArea(area, unit)}
+      </PanelRow>
+      <MadeBy feature={maker} onSelect={onSelect} />
+      {one === undefined ? null : (
+        <div className={CARD_ACTIONS}>
+          <Button onClick={() => onSketch(one)} data-testid="selected-sketch">
+            <VerbGlyph verb="sketch" size={14} />
+            Sketch here
+          </Button>
+          <Button onClick={onHole} data-testid="selected-hole">
+            <VerbGlyph verb="hole" size={14} />
+            Hole
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

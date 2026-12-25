@@ -10,15 +10,9 @@ import { useCallback, useMemo, useState } from "react";
 import {
   fetchMaterials,
   type MaterialAssignment,
-  type MaterialKey,
   updatePartMaterials,
 } from "../../api/materials";
-import {
-  bodyMaterialRows,
-  sameAssignment,
-  withBodyMaterial,
-  withDefaultMaterial,
-} from "../../features/materials";
+import { bodyMaterialRows, sameAssignment } from "../../features/materials";
 import type { PartDocument } from "./usePartDocument";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import { notSaved } from "../../lib/notSaved";
@@ -110,18 +104,6 @@ export function useMaterialControls({
     },
     [materialBusy, partId, queryClient],
   );
-  const assignDefaultMaterial = useCallback(
-    (material: MaterialKey | null) =>
-      void assignMaterials((now) => withDefaultMaterial(now, material)),
-    [assignMaterials],
-  );
-  const assignBodyMaterial = useCallback(
-    (baseFeatureId: string, material: MaterialKey | null) =>
-      void assignMaterials((now) =>
-        withBodyMaterial(now, baseFeatureId, material),
-      ),
-    [assignMaterials],
-  );
   const materialControls = useMemo(
     () => ({
       library: materialLibrary.data ?? [],
@@ -134,8 +116,6 @@ export function useMaterialControls({
       busy: materialBusy,
       error: materialError,
       assign: assignMaterials,
-      onAssignDefault: assignDefaultMaterial,
-      onAssignBody: assignBodyMaterial,
     }),
     [
       materialLibrary.data,
@@ -145,8 +125,6 @@ export function useMaterialControls({
       materialBusy,
       materialError,
       assignMaterials,
-      assignDefaultMaterial,
-      assignBodyMaterial,
     ],
   );
   return { materialControls };

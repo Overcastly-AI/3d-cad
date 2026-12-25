@@ -7,6 +7,7 @@ import {
   seedSession,
   withStableSessionEmail,
 } from "./support";
+import { chooseMaterial } from "./rightPanel";
 
 /**
  * PANEL DENSITY — "the item tree and material selector are not in any form
@@ -551,9 +552,7 @@ for (const size of [
 
       // Steel (AISI 1018) is the longest name the served library carries, and
       // the row that holds it also carries a mass — the maximum squeeze.
-      await page
-        .getByTestId("material-body-select-2")
-        .selectOption("steel_1018");
+      await chooseMaterial(page, "steel_1018", 2);
       await expect(page.getByTestId("material-body-mass-2")).toContainText(
         "g",
         {

@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 import { showFeature } from "./partBrowser";
+import { materialRow } from "./rightPanel";
 
 /**
  * DECK: the B1 deck of docs/reference-parts/buildings.md from ONE Deck
@@ -76,9 +77,7 @@ async function expectWeighed(page: Page): Promise<void> {
   await expect(page.getByTestId("prop-mass")).toContainText(/\d/, {
     timeout: 60_000,
   });
-  await expect(
-    page.getByTestId("material-body-select-1").locator("option:checked"),
-  ).toHaveText("From member");
+  await expect(materialRow(page, 1)).toContainText("From member");
 }
 
 async function openCutList(page: Page): Promise<void> {

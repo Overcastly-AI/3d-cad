@@ -10,7 +10,7 @@
  * the same fixture and the same expectations.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Material } from "../api/materials";
 import type { ShapeProperties } from "../api/tessellate";
@@ -25,10 +25,11 @@ import {
   unverified,
 } from "../test/partBuildFixture";
 import { DocumentUnitProvider } from "../units/documentUnit";
-import { BodyInspector } from "./BodyInspector";
+import { BodyInspector, BodyStatus } from "./BodyInspector";
 import { partExportBinding } from "../features/partExport";
 import { PartExportMenu } from "./header/PartExportMenu";
 import type { LengthUnit } from "@loft/design";
+import { usePanelFolds } from "../features/panelFolds";
 
 /** The same 25.4 × 50.8 × 76.2 mm solid the assembly panel test uses. */
 const PROPERTIES: ShapeProperties = {
@@ -93,10 +94,8 @@ function controls(over: Partial<MaterialControls> = {}): MaterialControls {
     libraryError: null,
     assignment: { default_material: null, bodies: [] },
     rows: [bodyRow(1, "Extrude1", null, null)],
-    busy: false,
     error: null,
-    onAssignDefault: vi.fn(),
-    onAssignBody: vi.fn(),
+    onOpenPicker: vi.fn(),
     ...over,
   };
 }
@@ -116,16 +115,22 @@ function renderInspector(
   const view = render(
     <DocumentUnitProvider unit={unit}>
       <BodyInspector
+        name="Bracket"
         properties={properties}
         build={build}
         material={material}
       />
+      <BodyStatus build={build} />
       <PartExportMenu partExport={partExportBinding("p1", build)} />
     </DocumentUnitProvider>,
   );
   fireEvent.click(screen.getByTestId("part-export-button"));
   return view;
 }
+
+beforeEach(() => {
+  usePanelFolds.setState({ open: { whole: false, details: true } });
+});
 
 describe("BodyInspector", () => {
   it("renders millimetre readouts unchanged in an mm part", () => {
@@ -282,9 +287,11 @@ describe("BodyInspector — mass is claimed only once a material exists", () => 
     const { container } = renderInspector("mm");
     expect(container.textContent).not.toMatch(/\b0 (g|kg|lb)\b/);
     expect(screen.getByTestId("material-hint")).toHaveTextContent(
-      "Assign a material to get a mass",
+      "Choose a material to get a mass",
     );
-    expect(screen.getByTestId("material-default-select")).toHaveValue("");
+    expect(screen.getByTestId("material-pick")).toHaveTextContent(
+      "No material",
+    );
   });
 
   it("earns the MASS PROPERTIES title once a mass exists", () => {
@@ -386,84 +393,58 @@ describe("BodyInspector — mass is claimed only once a material exists", () => 
   });
 });
 
-describe("BodyInspector — assigning a material", () => {
-  it("writes the document default the user picked", () => {
-    const onAssignDefault = vi.fn();
-    renderInspector(
-      "mm",
-      PROPERTIES,
-      cleanCube(),
-      controls({ onAssignDefault }),
-    );
-    fireEvent.change(screen.getByTestId("material-default-select"), {
-      target: { value: "steel_1018" },
-    });
-    expect(onAssignDefault).toHaveBeenCalledWith("steel_1018");
-  });
+describe("BodyInspector — what it is made of opens the picker", () => {
+  const twoBodies = {
+    assignment: {
+      default_material: "aluminium_6061",
+      bodies: [{ base_feature_id: "feat-2", material: "steel_1018" }],
+    },
+    rows: [
+      bodyRow(1, "Extrude1", "aluminium_6061", 27),
+      bodyRow(2, "Pin", "steel_1018", 57.56, "steel_1018"),
+    ],
+  } satisfies Partial<MaterialControls>;
 
-  it("offers the served building materials, lumber included", () => {
-    const onAssignDefault = vi.fn();
-    renderInspector(
-      "in",
-      PROPERTIES,
-      cleanCube(),
-      controls({ onAssignDefault }),
-    );
-    const select = screen.getByTestId("material-default-select");
-    const labels = Array.from(
-      select.querySelectorAll("option"),
-      (option) => option.textContent,
-    );
-    expect(labels).toContain("Spruce-pine-fir (SPF) lumber");
-    fireEvent.change(select, { target: { value: "spf_lumber" } });
-    expect(onAssignDefault).toHaveBeenCalledWith("spf_lumber");
-  });
-
-  it("clears back to no material (mass becomes unknown again)", () => {
-    const onAssignDefault = vi.fn();
+  it("opens it on the whole part", () => {
+    const onOpenPicker = vi.fn();
     renderInspector(
       "mm",
       PROPERTIES,
       cleanCube(),
       controls({
         assignment: { default_material: "steel_1018", bodies: [] },
-        onAssignDefault,
+        rows: [bodyRow(1, "Extrude1", "steel_1018", 247)],
+        onOpenPicker,
       }),
     );
-    fireEvent.change(screen.getByTestId("material-default-select"), {
-      target: { value: "" },
-    });
-    expect(onAssignDefault).toHaveBeenCalledWith(null);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Material: Steel (AISI 1018). Change",
+      }),
+    );
+    expect(onOpenPicker).toHaveBeenCalledWith(null);
   });
 
-  it("overrides ONE body of a multi-body part", () => {
-    const onAssignBody = vi.fn();
+  it("opens it on one body of several, and names every material in the part", () => {
+    const onOpenPicker = vi.fn();
     renderInspector(
       "mm",
       PROPERTIES,
       cleanCube(),
-      controls({
-        assignment: { default_material: "aluminium_6061", bodies: [] },
-        rows: [
-          bodyRow(1, "Extrude1", "aluminium_6061", 27),
-          bodyRow(2, "Pin", "aluminium_6061", 27),
-        ],
-        onAssignBody,
+      controls({ ...twoBodies, onOpenPicker }),
+    );
+    expect(screen.getByTestId("material-pick")).toHaveTextContent(
+      "2 materialsAluminum 6061, Steel (AISI 1018)",
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Material of Pin: Steel (AISI 1018). Change",
       }),
     );
-    // The body cell offers the document's material as its first choice; the
-    // cell above it is what NAMES that material, so this one stays short
-    // enough not to push the mass readout out of the row.
-    expect(screen.getByTestId("material-body-select-2")).toHaveTextContent(
-      "Default",
-    );
-    fireEvent.change(screen.getByTestId("material-body-select-2"), {
-      target: { value: "steel_1018" },
-    });
-    expect(onAssignBody).toHaveBeenCalledWith("feat-2", "steel_1018");
+    expect(onOpenPicker).toHaveBeenCalledWith("feat-2");
   });
 
-  it("disables the picker and says why when the library is unavailable", () => {
+  it("says why when the library or the save failed", () => {
     renderInspector(
       "mm",
       PROPERTIES,
@@ -471,16 +452,75 @@ describe("BodyInspector — assigning a material", () => {
       controls({
         library: [],
         libraryError: "The material library is offline.",
+        error: "The material was not saved.",
       }),
     );
-    expect(screen.getByTestId("material-default-select")).toBeDisabled();
     expect(screen.getByTestId("material-library-error")).toHaveTextContent(
       "offline",
     );
+    expect(screen.getByTestId("material-error")).toHaveTextContent("not saved");
   });
 
-  it("holds the picker while an assignment is in flight", () => {
-    renderInspector("mm", PROPERTIES, cleanCube(), controls({ busy: true }));
-    expect(screen.getByTestId("material-default-select")).toBeDisabled();
+  it("says From member for a body cut from its member's material", () => {
+    renderInspector(
+      "mm",
+      PROPERTIES,
+      cleanCube(),
+      controls({
+        rows: [
+          bodyRow(1, "Joist 1", "spf_lumber", 27),
+          bodyRow(2, "Joist 2", "spf_lumber", 27),
+        ],
+      }),
+    );
+    expect(screen.getByTestId("material-body-pick-1")).toHaveTextContent(
+      "Spruce-pine-fir (SPF) lumber · From member",
+    );
+  });
+});
+
+describe("BodyInspector — the whole part under a selection", () => {
+  const show = (props: { whole?: boolean; massG?: number }) =>
+    render(
+      <DocumentUnitProvider unit="mm">
+        <BodyInspector
+          name="Bracket"
+          properties={{ ...PROPERTIES, mass_g: props.massG ?? null }}
+          build={cleanCube()}
+          material={controls()}
+          selected={<p>Extrude1</p>}
+          selectedIsWhole={props.whole ?? false}
+        />
+      </DocumentUnitProvider>,
+    );
+
+  it("keeps the mass in view and the rest one click away", () => {
+    show({ massG: 237.3 });
+    const fold = screen.getByRole("button", { name: "Whole part 237.3 g" });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("prop-volume")).toBeNull();
+    fireEvent.click(fold);
+    expect(screen.getByText("Extrude1")).toBeInTheDocument();
+    expect(screen.getByTestId("prop-volume")).toHaveTextContent("31,391.38");
+    // The next thing selected finds it as it was left.
+    expect(usePanelFolds.getState().open.whole).toBe(true);
+  });
+
+  it("shows the volume in place of a mass nobody can know", () => {
+    show({});
+    expect(screen.getByTestId("whole-part")).toHaveTextContent("31,391.38 mm³");
+  });
+
+  it("does not fold the numbers of a part's only body", () => {
+    show({ whole: true });
+    expect(screen.queryByTestId("whole-part")).toBeNull();
+    expect(screen.getByTestId("prop-volume")).toBeInTheDocument();
+  });
+
+  it("says when features are missing from the numbers", () => {
+    renderInspector("mm", PROPERTIES, strandedDownstream());
+    expect(screen.getByTestId("numbers-missing")).toHaveTextContent(
+      "Without the 3 features that did not build.",
+    );
   });
 });

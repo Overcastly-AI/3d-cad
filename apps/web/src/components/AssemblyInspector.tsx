@@ -16,12 +16,14 @@
  * complete.
  */
 import {
+  Disclosure,
   formatMass,
   massUnitFor,
   Panel,
   PanelRow,
   PanelSection,
 } from "@loft/design";
+import type { ReactNode } from "react";
 
 import type {
   EvaluateAssemblyResult,
@@ -42,6 +44,8 @@ import {
 import { missingMaterialNotice } from "../features/materials";
 import { formatCount, formatVec3 } from "../lib/format";
 import { useDocumentLengthUnit } from "../units/documentUnit";
+import { usePanelFolds } from "../features/panelFolds";
+import { BigNumber, PanelHead } from "./inspector/pieces";
 import { SubFaultNotes } from "./SubFaultNote";
 
 export interface AssemblyInspectorProps {
@@ -79,6 +83,9 @@ export interface AssemblyInspectorProps {
   busy?: boolean;
   /** Sub-assemblies whose own mates failed, named (`subFaultNotes`). */
   subFaults?: readonly SubFaultNote[];
+  name?: string;
+  /** The selected component's card; the assembly's numbers fold under it. */
+  selected?: ReactNode;
 }
 
 export function AssemblyInspector({
@@ -89,6 +96,8 @@ export function AssemblyInspector({
   onDeleteMate,
   busy = false,
   subFaults = [],
+  name = "Assembly",
+  selected = null,
 }: AssemblyInspectorProps) {
   const em = "—";
   // Both cells read the SAME derivation. Reading `evaluation.diagnosis`
@@ -140,6 +149,88 @@ export function AssemblyInspector({
         ? "No component has a material, so this assembly has no total mass. Assign one in each part to weigh it."
         : null;
 
+  const { open, setOpen } = usePanelFolds();
+  const whole = (
+    <>
+      <div
+        role="group"
+        aria-label={combinedEyebrow(mass)}
+        className={selected === null ? "py-1" : "pb-1"}
+      >
+        {/* A title is a claim, so it follows whether there is a mass. */}
+        <h3 className="px-3 pt-1 font-body text-xs text-gauge">
+          {combinedEyebrow(mass)}
+        </h3>
+        {mass.kind === "known" ? (
+          <BigNumber
+            label="Mass"
+            unit={massUnitFor(unit, mass.massG)}
+            data-testid="assembly-mass"
+          >
+            {formatMass(mass.massG, unit, { unitSuffix: false })}
+          </BigNumber>
+        ) : null}
+        {/* Absence, said out loud and pointed at its cause: never `0 g`. */}
+        {massNotice !== null ? (
+          <p
+            data-testid="assembly-mass-notice"
+            className="px-3 py-1 font-body text-xs text-gauge"
+          >
+            {massNotice}
+          </p>
+        ) : null}
+        <PanelRow
+          label="Size"
+          unit={readout.lengthUnit}
+          data-testid="assembly-extents"
+        >
+          {readout.extents}
+        </PanelRow>
+        <PanelRow
+          label="Volume"
+          unit={readout.volumeUnit}
+          data-testid="assembly-volume"
+        >
+          {readout.volume}
+        </PanelRow>
+        <PanelRow
+          label="Surface area"
+          unit={readout.areaUnit}
+          data-testid="assembly-area"
+        >
+          {readout.area}
+        </PanelRow>
+      </div>
+      <Disclosure
+        inset
+        label="Details"
+        summary=""
+        open={open.details}
+        onOpenChange={(value) => setOpen("details", value)}
+        data-testid="assembly-details"
+      >
+        {/* Two different points (materials.md §3): the center of mass is
+            mass-weighted, the centroid is the volume's center. */}
+        {centreOfMass !== null ? (
+          <PanelRow
+            label="Center of mass"
+            unit={readout.lengthUnit}
+            data-testid="assembly-center-of-mass"
+          >
+            {formatVec3(centreOfMass, unit)}
+          </PanelRow>
+        ) : null}
+        <PanelRow
+          label="Centroid"
+          unit={readout.lengthUnit}
+          data-testid="assembly-centroid"
+        >
+          {readout.centroid}
+        </PanelRow>
+      </Disclosure>
+    </>
+  );
+
   return (
     <aside
       className="flex w-full flex-col gap-3"
@@ -147,6 +238,7 @@ export function AssemblyInspector({
       data-testid="assembly-inspector"
     >
       <Panel>
+        {selected ?? <PanelHead kind="Assembly" name={name} />}
         <PanelSection eyebrow="Solve state">
           <div className="flex items-baseline gap-2 px-3 py-1">
             <span className="font-body text-xs text-gauge min-w-12 shrink-0">
@@ -225,72 +317,24 @@ export function AssemblyInspector({
           ) : null}
         </PanelSection>
 
-        <PanelSection eyebrow={combinedEyebrow(mass)}>
-          {mass.kind === "known" ? (
-            <PanelRow
-              label="Mass"
-              unit={massUnitFor(unit, mass.massG)}
-              data-testid="assembly-mass"
-            >
-              {formatMass(mass.massG, unit, { unitSuffix: false })}
-            </PanelRow>
-          ) : null}
-          <PanelRow
-            label="Volume"
-            unit={readout.volumeUnit}
-            data-testid="assembly-volume"
+        {selected === null ? (
+          whole
+        ) : (
+          <Disclosure
+            inset
+            label="Whole assembly"
+            summary={
+              mass.kind === "known"
+                ? formatMass(mass.massG, unit)
+                : `${readout.volume} ${readout.volumeUnit}`
+            }
+            open={open.whole}
+            onOpenChange={(value) => setOpen("whole", value)}
+            data-testid="whole-assembly"
           >
-            {readout.volume}
-          </PanelRow>
-          <PanelRow label="Area" unit={readout.areaUnit}>
-            {readout.area}
-          </PanelRow>
-          {/* Two DIFFERENT points, named apart because they differ (§3): the
-              centre of MASS is mass-weighted and null until every component has
-              a material; the centroid is the volume centre. This roll-up used
-              to CALL its volume weighting mass-weighted. */}
-          {centreOfMass !== null ? (
-            <PanelRow
-              label="Center of mass"
-              unit={readout.lengthUnit}
-              data-testid="assembly-center-of-mass"
-            >
-              {formatVec3(centreOfMass, unit)}
-            </PanelRow>
-          ) : null}
-          <PanelRow
-            label="Centroid"
-            unit={readout.lengthUnit}
-            data-testid="assembly-centroid"
-          >
-            {readout.centroid}
-          </PanelRow>
-          {/* Absence, said out loud and pointed at its cause — never `0 g`, and
-              never a silent dash while the wire is holding the name. */}
-          {massNotice !== null ? (
-            <p
-              data-testid="assembly-mass-notice"
-              className="px-3 pt-1 pb-2 font-body text-xs text-gauge"
-            >
-              {massNotice}
-            </p>
-          ) : null}
-        </PanelSection>
-
-        <PanelSection eyebrow="Bounding box">
-          <PanelRow
-            label="Extents"
-            unit={readout.lengthUnit}
-            data-testid="assembly-extents"
-          >
-            {readout.extents}
-          </PanelRow>
-        </PanelSection>
-        {/* The decorative footer is gone (UI-REVIEW 2026-07-16, Track B):
-            UNITS (no unit system) and SOLVER "Loft" (the product's own name
-            dressed as a solver readout) carried nothing; INSTANCES folds into
-            the tree's COMPONENTS eyebrow. Solve state / DOF above are the live
-            instruments. */}
+            {whole}
+          </Disclosure>
+        )}
       </Panel>
     </aside>
   );

@@ -10,6 +10,7 @@
  * workspace and passed down, so switching views never refetches.
  */
 import { SegmentedControl } from "@loft/design";
+import type { ReactNode } from "react";
 
 import type { AssemblyBomResponse } from "../api/bom";
 import type { AssemblySolve } from "../features/assemblySolve";
@@ -69,6 +70,10 @@ export interface AssemblyInspectorPanelProps {
   onDeleteMate: (mate: MateResponse) => void;
   /** Sub-assemblies whose own mates failed, named. */
   subFaults?: readonly SubFaultNote[];
+  /** The assembly's name. */
+  name: string;
+  /** The selected component's card; null when none is selected. */
+  selected: ReactNode;
   /** A graph write is in flight; the diagnosis's remove actions are inert. */
   busy: boolean;
   /** The last interference check's result, or null before the first run. */
@@ -122,6 +127,8 @@ export function AssemblyInspectorPanel({
   mates,
   onDeleteMate,
   subFaults,
+  name,
+  selected,
   busy,
   clashResult,
   clashBusy,
@@ -149,6 +156,8 @@ export function AssemblyInspectorPanel({
           mates={mates}
           onDeleteMate={onDeleteMate}
           subFaults={subFaults}
+          name={name}
+          selected={selected}
           busy={busy}
         />
       ) : view === "bom" ? (

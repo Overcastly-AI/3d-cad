@@ -8,6 +8,7 @@ import {
 import { expect, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 import { showFeature } from "./partBrowser";
+import { materialRow } from "./rightPanel";
 
 /**
  * STUD-WALL: a B2 wall of docs/reference-parts/buildings.md from ONE Wall
@@ -84,9 +85,7 @@ test.describe("Wall — a B2 wall from one feature", () => {
     await expect(page.getByTestId("prop-mass")).toContainText(/\d/, {
       timeout: 60_000,
     });
-    await expect(
-      page.getByTestId("material-body-select-1").locator("option:checked"),
-    ).toHaveText("From member");
+    await expect(materialRow(page, 1)).toContainText("From member");
     await page.mouse.move(800, 990);
     await page.screenshot({ path: `${SCREENSHOT_DIR}/wall-b2.png` });
 

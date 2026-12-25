@@ -2,7 +2,7 @@
  * The part workspace's right rail (the left one is `PartBrowserRail`). Split out of `PartPage.tsx`
  * (SPLIT-PARTPAGE); behaviour unchanged.
  */
-import { BodyInspector } from "../../components/BodyInspector";
+import { BodyInspector, BodyStatus } from "../../components/BodyInspector";
 import { ChromeRail } from "../../components/ChromeRail";
 import { CutListPanel } from "../../components/CutListPanel";
 import { FloatingPanel } from "../../components/FloatingPanel";
@@ -18,11 +18,14 @@ import { SectionPanel } from "../../components/SectionPanel";
 import { type BodyInfo, bodyPickLabel } from "../../features/bodies";
 import type { DatumPlaneOption } from "../../sketch/plane";
 import type { SectionView } from "./useSectionView";
+import { PartSubjectCard } from "../../components/inspector/PartSubjectCard";
+import { usePluginCatalog } from "./usePluginCatalog";
+import type { PartSelection } from "./usePartSelection";
 import type { Appearances } from "./useAppearances";
 
 /**
  * The right rail: the Parameters panel when it is open, over the inspector
- * (mass properties, material). Parameters sits ABOVE the inspector so a change to a value and the
+ * (what is selected, else the whole part). Parameters sits ABOVE the inspector so a change to a value and the
  * mass it moves are read in one column.
  */
 export function InspectorRail({
@@ -34,11 +37,12 @@ export function InspectorRail({
   cutList,
   sectionView,
   appearances,
+  selection,
   bodies = [],
   datums = [],
 }: {
   viewportState: Pick<ViewportState, "showInspector" | "build">;
-  partDocument: Pick<PartDocument, "partId" | "lengthUnit" | "tree">;
+  partDocument: Pick<PartDocument, "partId" | "lengthUnit" | "tree" | "part">;
   partBody: Pick<PartBody, "bodyProperties">;
   materialPanel: Pick<MaterialControls, "materialControls">;
   partParameters: PartParameters;
@@ -46,7 +50,9 @@ export function InspectorRail({
   /** The section view (benchmark 2026-12, item 11); its panel shows while on. */
   sectionView?: SectionView;
   /** The material picker's state and writes. */
-  appearances?: Appearances;
+  appearances: Appearances;
+  /** What is selected, and what can be done with it from here. */
+  selection: PartSelection;
   bodies?: readonly BodyInfo[];
   datums?: readonly DatumPlaneOption[];
 }) {
@@ -54,9 +60,17 @@ export function InspectorRail({
   const { partId, lengthUnit, tree } = partDocument;
   const { bodyProperties } = partBody;
   const { materialControls } = materialPanel;
+  const { catalog: plugins } = usePluginCatalog();
+  const { subject } = selection;
+  const material = {
+    ...materialControls,
+    onOpenPicker: (body: string | null) =>
+      appearances.openOn("material", { bodies: body === null ? null : [body] }),
+  };
+  const isWhole = subject.is === "body" && bodies.length === 1;
   return (
     <>
-      {appearances?.open ? (
+      {appearances.open ? (
         <MaterialPicker
           bodies={bodies.map((body) => ({
             id: body.baseFeatureId,
@@ -142,17 +156,34 @@ export function InspectorRail({
             id="inspector"
             // Under the full-height Cut list it gives way to its floor.
             yields={cutList.open}
+            footer={<BodyStatus build={build} />}
           >
             <BodyInspector
+              name={partDocument.part.data?.name ?? "Part"}
               properties={bodyProperties}
               build={build}
-              material={
-                appearances === undefined
-                  ? materialControls
-                  : {
-                      ...materialControls,
-                      onOpenPicker: () => appearances.openOn("material"),
+              material={material}
+              selectedIsWhole={isWhole}
+              selected={
+                subject.is === "part" ? null : (
+                  <PartSubjectCard
+                    subject={subject}
+                    features={tree.data?.features ?? []}
+                    plugins={plugins}
+                    build={build}
+                    material={material}
+                    faces={appearances.faces}
+                    isWhole={isWhole}
+                    onSelect={selection.select}
+                    onEdit={selection.edit}
+                    onClear={selection.clear}
+                    onFaceLook={(faces) =>
+                      appearances.openOn("appearance", { faces })
                     }
+                    onSketch={selection.sketchOn}
+                    onHole={selection.hole}
+                  />
+                )
               }
             />
           </FloatingPanel>

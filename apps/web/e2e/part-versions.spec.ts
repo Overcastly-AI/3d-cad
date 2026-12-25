@@ -4,6 +4,7 @@ import { pickDocumentAction } from "./header";
 import { seedCube } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 import { showFeature } from "./partBrowser";
+import { chooseMaterial, materialRow } from "./rightPanel";
 
 /**
  * NAMED VERSIONS in the part workspace (LOFT-VERSIONS, docs/FILE-FORMAT.md):
@@ -82,8 +83,7 @@ test.describe("part versions", () => {
     await expect(page.getByTestId("extrude-editor")).toBeHidden();
 
     // A material v1 does not have.
-    const material = page.getByTestId("material-default-select");
-    await material.selectOption("steel_1018");
+    await chooseMaterial(page, "steel_1018");
     await expect(page.getByTestId("prop-mass")).toBeVisible({
       timeout: 30_000,
     });
@@ -121,7 +121,7 @@ test.describe("part versions", () => {
       .toBe(20);
     await expect(volume).toContainText("8,000", { timeout: 30_000 });
     await expect(page.getByTestId("feature-row")).toHaveCount(2);
-    await expect(material).toHaveValue("");
+    await expect(materialRow(page)).toHaveAttribute("data-value", "");
     await expect(page.getByTestId("prop-mass")).toHaveCount(0);
 
     // Ctrl+Z undoes the restore: v2's depth and body are back.
@@ -132,7 +132,7 @@ test.describe("part versions", () => {
       })
       .toBe(35);
     await expect(volume).toContainText("14,000", { timeout: 30_000 });
-    await expect(material).toHaveValue("steel_1018");
+    await expect(materialRow(page)).toHaveAttribute("data-value", "steel_1018");
     await expect(page.getByTestId("prop-mass")).toBeVisible();
 
     // The editor agrees with the stored tree.

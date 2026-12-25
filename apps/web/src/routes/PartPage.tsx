@@ -38,6 +38,7 @@ import {
 import { FeatureMenu } from "./part/FeatureMenu";
 import { PartBrowserRail } from "./part/PartBrowserRail";
 import { InspectorRail } from "./part/PartSidePanels";
+import { usePartSelection } from "./part/usePartSelection";
 import { PartViewportLayers } from "./part/PartViewportLayers";
 import { useSketch3DScene } from "./part/useSketch3DScene";
 import { layersBefore } from "../features/editCatalog";
@@ -1036,6 +1037,21 @@ export function PartPage() {
       appearancePanel.openOn("appearance", { faces: [face] }),
     picker: appearancePanel,
   });
+  const partSelection = usePartSelection({
+    mode,
+    editorOpen: editor !== null,
+    measuring: measureActive,
+    pickerOpen: appearancePanel.open,
+    features,
+    bodies,
+    selectedFeatureId,
+    setSelectedFeatureId,
+    faces: pickOverlays.preselectedOverlayFaces,
+    select: pickFeature,
+    edit: selectFeature,
+    sketchOn: acceptSketchProposal,
+    hole: openCreateHole,
+  });
   useNoteLastPartCommand({
     mode,
     editor,
@@ -1312,6 +1328,7 @@ export function PartPage() {
               cutList={cutList}
               sectionView={sectionView}
               appearances={appearancePanel}
+              selection={partSelection}
               bodies={bodies}
               datums={featureCatalog.datumPlaneOptions}
             />

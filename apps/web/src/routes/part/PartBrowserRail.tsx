@@ -24,10 +24,11 @@ import {
 import { RightClickMenu } from "../../components/RightClickMenu";
 import type { MenuPlace } from "../../components/useMenuPress";
 import type { BodyInfo } from "../../features/bodies";
-import { customMembers, isCustomRow } from "../../features/customFeature";
+import { isCustomRow } from "../../features/customFeature";
 import { solveSummary, type BuildFeatureRef } from "../../features/partBuild";
 import type { PickKind } from "../../features/materialPick";
 import { featureRows } from "../../features/partBrowser";
+import { rowOf } from "../../features/partSubject";
 import {
   featureKey,
   groupKey,
@@ -65,21 +66,6 @@ interface RowMenu {
     | { is: "origin"; entity: OriginEntity }
     | { is: "group"; group: BrowserGroup };
   at: MenuPlace;
-}
-
-/** The feature whose row stands for *body*: its maker, or that member's owner. */
-function makerOf(
-  body: BodyInfo,
-  features: readonly FeatureResponse[],
-): FeatureResponse | undefined {
-  return features.find(
-    (feature) =>
-      feature.id === body.baseFeatureId ||
-      (isCustomRow(feature) &&
-        customMembers(feature.feature.params).some(
-          (member) => member.id === body.baseFeatureId,
-        )),
-  );
 }
 
 export function PartBrowserRail({
@@ -218,7 +204,7 @@ export function PartBrowserRail({
   );
 
   const selectBody = (body: BodyInfo) => {
-    const feature = makerOf(body, features);
+    const feature = rowOf(body.baseFeatureId, features);
     if (feature === undefined) return;
     pickFeature(feature);
     usePartBrowserStore.getState().pickBody({
@@ -227,7 +213,7 @@ export function PartBrowserRail({
     });
   };
   const editBody = (body: BodyInfo) => {
-    const feature = makerOf(body, features);
+    const feature = rowOf(body.baseFeatureId, features);
     if (feature !== undefined) selectFeature(feature);
   };
 
@@ -306,7 +292,7 @@ export function PartBrowserRail({
     return {
       testId: "body-context-menu",
       ...bodyMenu(body, {
-        madeBy: makerOf(body, features),
+        madeBy: rowOf(body.baseFeatureId, features),
         sketching,
         rename: (b) => rename(bodyKey(b.baseFeatureId)),
         edit: selectFeature,

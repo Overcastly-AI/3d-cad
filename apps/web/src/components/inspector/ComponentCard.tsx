@@ -1,0 +1,167 @@
+/**
+ * The selected component, at the top of the assembly's right panel. Its verbs
+ * are the ones its right-click menu has, bound to the same component.
+ */
+import {
+  Button,
+  ExpandIcon,
+  FastenerIcon,
+  formatMass,
+  lengthUnitLabel,
+  massUnitFor,
+  PanelRow,
+  RenameIcon,
+  SegmentedControl,
+  volumeUnitLabel,
+} from "@loft/design";
+import { useQuery } from "@tanstack/react-query";
+
+import type {
+  EvaluateAssemblyResult,
+  InstanceResponse,
+  Placement,
+} from "../../api/assemblies";
+import { fetchMaterials, type MaterialAssignment } from "../../api/materials";
+import type { ComponentActions } from "../../assembly/assemblyMenus";
+import { componentNumbers } from "../../assembly/componentNumbers";
+import { componentPose } from "../../assembly/sceneInstances";
+import { materialName } from "../../features/materials";
+import { formatExtents, formatVec3, formatVolume } from "../../lib/format";
+import { useDocumentLengthUnit } from "../../units/documentUnit";
+import type { VisibilityMode } from "../../viewport/instanceVisibility";
+import { BigNumber, CARD_ACTIONS, PanelHead } from "./pieces";
+import { SHOW_AS } from "./showAs";
+
+export function ComponentCard({
+  instance,
+  evaluation,
+  subPoses,
+  materials,
+  verbs: { state, actions },
+  onClear,
+}: {
+  instance: InstanceResponse;
+  evaluation: EvaluateAssemblyResult | undefined;
+  subPoses: ReadonlyMap<string, Placement>;
+  /** What its part is made of; it is set in the part. */
+  materials: MaterialAssignment | null | undefined;
+  verbs: {
+    state: { visibility: VisibilityMode; busy: boolean };
+    actions: ComponentActions;
+  };
+  onClear: () => void;
+}) {
+  const unit = useDocumentLengthUnit();
+  const library = useQuery({
+    queryKey: ["materials"],
+    queryFn: () => fetchMaterials(),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const numbers = componentNumbers(instance, evaluation);
+  const made = [
+    ...new Set([
+      ...(materials?.default_material ? [materials.default_material] : []),
+      ...(materials?.bodies ?? []).map((one) => one.material),
+    ]),
+  ];
+  const isPart = instance.ref_document_kind === "part";
+  return (
+    <div
+      data-testid="selected-component"
+      className="border-b border-hairline pb-1"
+    >
+      <PanelHead
+        kind={
+          actions.editFastener !== undefined
+            ? "Fastener"
+            : isPart
+              ? "Component"
+              : "Sub-assembly"
+        }
+        name={instance.name}
+        onClear={onClear}
+      />
+      {numbers.massG === null ? null : (
+        <BigNumber
+          label="Mass"
+          unit={massUnitFor(unit, numbers.massG)}
+          data-testid="selected-mass"
+        >
+          {formatMass(numbers.massG, unit, { unitSuffix: false })}
+        </BigNumber>
+      )}
+      {!isPart ? null : made.length > 0 ? (
+        <PanelRow label="Material" data-testid="selected-material">
+          {made.map((key) => materialName(library.data ?? [], key)).join(", ")}
+        </PanelRow>
+      ) : numbers.volume !== null && numbers.massG === null ? (
+        <PanelRow label="Material" data-testid="selected-material">
+          None. Set it in the part.
+        </PanelRow>
+      ) : null}
+      {numbers.box === null ? null : (
+        <PanelRow
+          label="Size"
+          unit={lengthUnitLabel(unit)}
+          data-testid="selected-size"
+        >
+          {formatExtents(numbers.box.min, numbers.box.max, unit)}
+        </PanelRow>
+      )}
+      {numbers.volume === null ? null : (
+        <PanelRow
+          label="Volume"
+          unit={volumeUnitLabel(unit)}
+          data-testid="selected-volume"
+        >
+          {formatVolume(numbers.volume, unit)}
+        </PanelRow>
+      )}
+      <PanelRow
+        label="Position"
+        unit={lengthUnitLabel(unit)}
+        data-testid="selected-position"
+      >
+        {formatVec3(
+          componentPose(instance, evaluation, subPoses).position,
+          unit,
+        )}
+      </PanelRow>
+      <SegmentedControl<VisibilityMode>
+        label="Show as"
+        value={state.visibility}
+        options={SHOW_AS}
+        onChange={actions.setVisibility}
+        className="px-3 pt-1"
+      />
+      <div className={CARD_ACTIONS}>
+        {actions.open === undefined ? null : (
+          <Button onClick={actions.open} data-testid="selected-open">
+            <ExpandIcon size={14} />
+            {isPart ? "Open part" : "Open assembly"}
+          </Button>
+        )}
+        {actions.editInPlace === undefined ? null : (
+          <Button
+            onClick={actions.editInPlace}
+            data-testid="selected-edit-in-place"
+          >
+            <RenameIcon size={14} />
+            Edit in place
+          </Button>
+        )}
+        {actions.editFastener === undefined ? null : (
+          <Button
+            onClick={actions.editFastener}
+            disabled={state.busy}
+            data-testid="selected-edit-fastener"
+          >
+            <FastenerIcon size={14} />
+            Edit fastener
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

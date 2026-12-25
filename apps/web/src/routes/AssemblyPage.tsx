@@ -33,6 +33,8 @@ import {
   type InspectorView,
 } from "../components/AssemblyInspectorPanel";
 import { AssemblyTreePanel } from "../components/AssemblyTreePanel";
+import { useGlobalKeys } from "../lib/modalGate";
+import { ComponentCard } from "../components/inspector/ComponentCard";
 import {
   HistoryErrorAlert,
   historyResyncNotice,
@@ -780,8 +782,7 @@ export function AssemblyPage() {
   }, [canRedo, runHistoryStep]);
 
   // Move is offered for the selected component; a grounded one says why not.
-  const selectedInstance =
-    instances.find((i) => i.id === selectedInstanceId) ?? null;
+
   const startSession = move.start;
   const cancelJoint = jointDialog.cancel;
   const { targetFor: driveTargetFor, arm: armDrive } = drive;
@@ -811,6 +812,8 @@ export function AssemblyPage() {
   });
   const driveTarget = handles.target;
   const movingInstance = instances.find((i) => i.id === movingId) ?? null;
+  const selectedInstance =
+    instances.find((i) => i.id === selectedInstanceId) ?? null;
   // What the drop is compared with — the pose the part had before the drag.
   const movingBase =
     movingInstance === null
@@ -876,6 +879,18 @@ export function AssemblyPage() {
     mirrors.command,
     ...fasteners.commands,
   ]);
+
+  // Escape at rest selects nothing again, as it does in a part.
+  useGlobalKeys(
+    "clear the selection",
+    command === null && selectedInstanceId !== null
+      ? (event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          setSelectedInstanceId(null);
+        }
+      : null,
+  );
 
   // Keyboard-first: A opens the picker; I runs the clash check; F/N/K arm the
   // mate tools. Escape and Enter belong to the open command (`useOneCommand`).
@@ -1435,6 +1450,21 @@ export function AssemblyPage() {
               mates={mates}
               onDeleteMate={handleDeleteMate}
               subFaults={subFaults}
+              name={graph?.assembly.name ?? "Assembly"}
+              selected={
+                selectedInstance === null ? null : (
+                  <ComponentCard
+                    instance={selectedInstance}
+                    evaluation={evaluation}
+                    subPoses={subPoses}
+                    materials={partMaterials?.get(
+                      selectedInstance.ref_document_id,
+                    )}
+                    verbs={menus.component(selectedInstance)}
+                    onClear={() => setSelectedInstanceId(null)}
+                  />
+                )
+              }
               busy={busy || historyStep !== null}
               clashResult={clashResult}
               clashBusy={clashBusy}
