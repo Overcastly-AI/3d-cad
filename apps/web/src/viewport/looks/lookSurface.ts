@@ -8,13 +8,7 @@
  */
 import { surfaces } from "@loft/design/looks";
 import type { SurfaceKey } from "@loft/design/looks";
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  Float32BufferAttribute,
-  SRGBColorSpace,
-} from "three";
+import { BufferAttribute, BufferGeometry, Color, SRGBColorSpace } from "three";
 
 import { faceLumps } from "../bodyPartition";
 import { faceCount, faceStarts, setFaceMaterials } from "../glbGeometry";
@@ -69,16 +63,42 @@ const signedByte = (value: number) =>
 const byte = (value: number) =>
   Math.round(Math.max(0, Math.min(1, value)) * 255);
 
+/** *geometry*'s attribute *name*, cleared to be written again. It is kept, not
+ * replaced: the graphics card's copy of one taken off a mesh is never freed. */
+function lookArray<T extends Float32Array | Int8Array | Uint8Array>(
+  geometry: BufferGeometry,
+  name: string,
+  Kind: new (length: number) => T,
+  count: number,
+  size: number,
+  normalized = size === 4,
+): T {
+  const held = geometry.getAttribute(name);
+  if (
+    held instanceof BufferAttribute &&
+    held.array instanceof Kind &&
+    held.array.length === count * size
+  ) {
+    held.array.fill(0);
+    held.needsUpdate = true;
+    return held.array;
+  }
+  const array = new Kind(count * size);
+  geometry.setAttribute(name, new BufferAttribute(array, size, normalized));
+  return array;
+}
+
 /** Write *looks* onto *geometry*, and ask for the textures they need. */
 export function applyLooks(geometry: BufferGeometry, looks: MeshLooks): void {
   const position = geometry.getAttribute("position");
   const normal = geometry.getAttribute("normal");
   const index = geometry.getIndex();
   const starts = faceStarts(geometry);
-  const where = new Float32Array(position.count * 3);
-  const facing = new Int8Array(position.count * 4);
-  const colors = new Uint8Array(position.count * 4);
-  const params = new Uint8Array(position.count * 4);
+  const { count } = position;
+  const where = lookArray(geometry, "lookPosition", Float32Array, count, 3);
+  const facing = lookArray(geometry, "lookNormal", Int8Array, count, 4);
+  const colors = lookArray(geometry, "lookColor", Uint8Array, count, 4);
+  const params = lookArray(geometry, "lookParams", Uint8Array, count, 4, false);
   const color = new Color();
   const rgb = { r: 0, g: 0, b: 0 };
   const used = new Set<SurfaceKey>();
@@ -138,10 +158,6 @@ export function applyLooks(geometry: BufferGeometry, looks: MeshLooks): void {
       }
     });
   }
-  geometry.setAttribute("lookPosition", new Float32BufferAttribute(where, 3));
-  geometry.setAttribute("lookNormal", new BufferAttribute(facing, 4, true));
-  geometry.setAttribute("lookColor", new BufferAttribute(colors, 4, true));
-  geometry.setAttribute("lookParams", new BufferAttribute(params, 4, false));
   void loadLookTextures(
     [...used].flatMap((key) => surfaces[key].texture ?? []),
   );

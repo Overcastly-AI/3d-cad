@@ -1,6 +1,7 @@
 import { looks, studio, surfaces } from "@loft/design/looks";
 import {
   BoxGeometry,
+  type BufferAttribute,
   type BufferGeometry,
   CylinderGeometry,
   Matrix4,
@@ -132,6 +133,33 @@ describe("a body's own axes", () => {
   it("cut each body from its own place, the same every time", () => {
     expect(cutFrom("stud-1")).toEqual(cutFrom("stud-1"));
     expect(cutFrom("stud-1")).not.toEqual(cutFrom("stud-2"));
+  });
+
+  it("are written over the last ones, in the same buffers", () => {
+    const geometry = box(38, 89, 900);
+    const wear = (look: ReturnType<typeof materialLook>) =>
+      applyLooks(geometry, { kind: "whole", body: { id: "s", look } });
+    const names = ["lookPosition", "lookNormal", "lookColor", "lookParams"];
+    const buffers = () => names.map((name) => geometry.getAttribute(name));
+    wear(materialLook("spf_lumber"));
+    const before = buffers();
+    const color = [...before[2]!.array];
+    const { version } = before[2] as BufferAttribute;
+    wear(materialLook("glass"));
+    buffers().forEach((one, i) => expect(one).toBe(before[i]));
+    expect([...before[2]!.array]).not.toEqual(color);
+    expect((before[2] as BufferAttribute).version).toBeGreaterThan(version);
+    // The same as on a mesh that wore nothing before.
+    const fresh = box(38, 89, 900);
+    applyLooks(fresh, {
+      kind: "whole",
+      body: { id: "s", look: materialLook("glass") },
+    });
+    for (const name of names) {
+      expect([...geometry.getAttribute(name).array]).toEqual([
+        ...fresh.getAttribute(name).array,
+      ]);
+    }
   });
 
   it("turn a quarter when asked", () => {
