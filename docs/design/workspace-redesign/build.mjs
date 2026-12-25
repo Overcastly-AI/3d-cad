@@ -3,7 +3,7 @@
  * tokens and icons from packages/design, over pictures of the real viewport.
  *
  *   node docs/design/workspace-redesign/build.mjs          # write the HTML
- *   node docs/design/workspace-redesign/build.mjs --shots  # and the PNGs
+ *   node docs/design/workspace-redesign/build.mjs --shots  # and the pictures
  */
 /* global process, console, document, getComputedStyle, innerWidth, innerHeight */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -90,7 +90,9 @@ if (process.argv.includes("--shots")) {
   const { chromium } = web("@playwright/test");
   const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
   mkdirSync(join(here, "shots"), { recursive: true });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+  });
   let bad = 0;
   for (const { file, sizes } of pages) {
     if (only && !only.split(",").includes(file)) continue;
@@ -102,7 +104,9 @@ if (process.argv.includes("--shots")) {
       await page.goto(`file://${join(here, `${file}.html`)}`);
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({
-        path: join(here, "shots", `${file}-${width}.png`),
+        path: join(here, "shots", `${file}-${width}.jpg`),
+        type: "jpeg",
+        quality: 92,
       });
       for (const line of await page.evaluate(check)) {
         bad += 1;
@@ -118,6 +122,9 @@ if (process.argv.includes("--shots")) {
 /** Cut-off text, small targets, low contrast, and things off the frame. */
 function check() {
   const out = [];
+  for (const el of document.querySelectorAll(".band,.bar,.way,.dialog"))
+    if (el.scrollWidth > el.clientWidth + 1)
+      out.push(`too wide by ${el.scrollWidth - el.clientWidth}: ${el.className}`);
   const lum = (rgb) => {
     const [r, g, b] = rgb.map((v) => {
       const s = v / 255;
@@ -142,8 +149,15 @@ function check() {
       .map((n) => n.textContent.trim())
       .join("");
     if (text) {
-      if (el.scrollWidth > el.clientWidth + 1 && style.display !== "inline")
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      if (
+        style.overflowX === "hidden" &&
+        range.getBoundingClientRect().right > box.right + 1
+      )
         out.push(`cut off: "${text}"`);
+      if (range.getBoundingClientRect().right > box.right + 1)
+        if (style.display !== "inline") out.push(`spills: "${text}"`);
       if (box.right > innerWidth + 1 || box.bottom > innerHeight + 1)
         if (!el.closest("[data-scrolls]")) out.push(`off frame: "${text}"`);
       if (!el.closest("[aria-disabled=true],:disabled")) {
@@ -154,7 +168,7 @@ function check() {
           out.push(`contrast ${ratio.toFixed(2)}: "${text}"`);
       }
     }
-    if (el.matches("button,[role=button],[role=treeitem],[role=menuitem],[role=switch],input"))
+    if (el.matches("button,[role=button],[role=treeitem],[role=menuitem],[role=switch],[role=radio],input"))
       if (box.height < 24 || box.width < 24)
         out.push(
           `target ${box.width.toFixed(0)}x${box.height.toFixed(0)}: ${el.getAttribute("aria-label") ?? el.textContent.trim()}`,

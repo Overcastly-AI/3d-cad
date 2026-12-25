@@ -31,8 +31,9 @@ export function kit(glyph) {
     tool("Redo", "Redo", { off: true }),
   ]);
 
-  const partBand = () =>
-    `<div class="band">${[
+  const partBand = ({ building = "", labels = true } = {}) => {
+    const t = { text: labels };
+    return `<div class="band">${[
       history,
       tools("Create", true, [
         tool("sketch", "Sketch", t),
@@ -63,8 +64,10 @@ export function kit(glyph) {
         tool("section", "Section view"),
         tool("cut_list", "Cut list"),
       ]),
+      building,
       find,
     ].join("")}</div>`;
+  };
 
   const assemblyBand = () =>
     `<div class="band">${[
@@ -87,10 +90,21 @@ export function kit(glyph) {
       find,
     ].join("")}</div>`;
 
+  /** The eye shows on hover and focus, and stays while the item is hidden. */
+  const ends = (name, { pin, hov, off, hidden, eye = true }) =>
+    [
+      pin ? `<span class="pin">${ic("Pin", 14)}</span>` : "",
+      hidden
+        ? `<button aria-label="Show ${esc(name)}">${ic("EyeOff")}</button>`
+        : hov && eye && !off
+          ? `<button aria-label="Hide ${esc(name)}">${ic("Eye")}</button>`
+          : "",
+      hov ? `<button aria-label="Menu for ${esc(name)}">${ic("More")}</button>` : "",
+    ].join("");
   const row = (icon, name, o = {}) => {
     const level = o.level ?? 1;
     const cls = ["row"];
-    for (const c of ["sub", "sel", "hov", "bad", "off"]) if (o[c]) cls.push(c);
+    for (const c of ["sub", "sel", "hov", "bad", "off", "hidden"]) if (o[c]) cls.push(c);
     if (o.group) cls.push("group");
     const kids = o.open !== undefined;
     const said = [
@@ -98,10 +112,11 @@ export function kit(glyph) {
       o.times ? `${o.times} of them` : "",
       o.count ? `${o.count}` : "",
       o.pin ? "grounded" : "",
+      o.hidden ? "hidden" : "",
       o.bad ? "failed" : "",
     ];
     return `<div class="${cls.join(" ")}" role="treeitem" aria-level="${level}"${kids ? ` aria-expanded="${o.open}"` : ""}${o.sel ? ' aria-selected="true"' : ""} tabindex="${o.sel ? 0 : -1}" aria-label="${esc(said.filter(Boolean).join(", "))}" style="padding-left:${(level - 1) * 14}px">
-<span class="tw">${kids ? ic(o.open ? "CaretDown" : "Right", 12) : ""}</span>${icon ? `<span class="ic">${ic(icon)}</span>` : ""}<span class="nm">${esc(name)}</span>${o.times ? `<span class="ct">×${o.times}</span>` : ""}${o.count ? `<span class="ct">${o.count}</span>` : ""}<span class="end">${o.end ?? (o.pin ? ic("Pin", 14) : "")}</span></div>${o.after ?? ""}`;
+<span class="tw">${kids ? ic(o.open ? "CaretDown" : "Right", 12) : ""}</span>${icon ? `<span class="ic">${ic(icon)}</span>` : ""}<span class="nm">${esc(name)}</span>${o.times ? `<span class="ct">×${o.times}</span>` : ""}${o.count ? `<span class="ct">${o.count}</span>` : ""}<span class="end">${o.end ?? ends(name, o)}</span></div>${o.after ?? ""}`;
   };
   const group = (name, o = {}) =>
     row(null, name, { open: true, ...o, group: true });
@@ -122,6 +137,45 @@ export function kit(glyph) {
   const fold = (name) =>
     `<button class="fold" aria-expanded="false">${ic("Right", 12)}${name}</button>`;
 
+  const link = (label) => `<button class="link">${label}</button>`;
+  /** What is selected is not the part, so the part's mass stays in view. */
+  const partFoot = (value, whole = "Whole part") =>
+    `<div class="foot"><span class="dim">${whole}</span><span class="grow"></span><span class="num">${value}</span></div>`;
+
+  /** Too many features for names: one mark each, under its folder's name. */
+  const marks = (at, runs) =>
+    `<div class="time" role="group" aria-label="Timeline"><div class="cap"><div class="eb">Timeline</div><div class="num">${at}</div></div><div class="way many" data-scrolls>${runs
+      .map(
+        ({ name, items }) =>
+          `<div class="run${name ? " named" : ""}">${name ? `<span class="rn">${name}</span>` : ""}${items
+            .map(
+              ([icon, label, state = ""]) =>
+                `<button class="mk ${state}" aria-label="${label}${state === "bad" ? ", failed" : state === "wait" ? ", waiting" : ""}" title="${label}">${ic(icon, 14)}</button>`,
+            )
+            .join("")}</div>`,
+      )
+      .join("")}<div class="stop" role="slider" aria-label="Roll back" aria-valuetext="At the end"></div></div></div>`;
+
+  const item = (
+    label,
+    { keys = "", note = "", icon = "", more = false, danger = false, sel = false } = {},
+  ) =>
+    `<button role="menuitem" class="mi${danger ? " danger" : ""}${sel ? " hot" : ""}">${icon ? ic(icon) : ""}<span class="ml"><span>${label}</span>${note ? `<span class="dim mn">${note}</span>` : ""}</span>${keys ? `<kbd>${keys}</kbd>` : ""}${more ? ic("Right", 12) : ""}</button>`;
+  const sep = `<div class="rule"></div>`;
+  const menu = (label, at, items) =>
+    `<div class="menu" role="menu" aria-label="${label}" style="${at}">${items.join("")}</div>`;
+
+  const pick = (label, options, chosen) =>
+    `<div class="seg" role="radiogroup" aria-label="${label}">${options.map((o) => `<button role="radio" aria-checked="${o === chosen}">${o}</button>`).join("")}</div>`;
+  const drop = (label, value) =>
+    `<button class="drop" aria-label="${label}: ${value}">${value}${ic("CaretDown", 12)}</button>`;
+  const toggle = (label, on) =>
+    `<button class="sw" role="switch" aria-checked="${on}" aria-label="${label}"><span></span></button>`;
+  const line = (label, control, note = "") =>
+    `<div class="line"><div class="lt"><div>${label}</div>${note ? `<div class="dim">${note}</div>` : ""}</div>${control}</div>`;
+  const dialog = ({ title, scope, width, height, nav, body }) =>
+    `<div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-label="${title}" style="width:${width}px;height:${height ? `${height}px` : "auto"}"><div class="dh"><h1>${title}</h1><span class="dim">${scope}</span><span class="grow"></span><button class="sq" aria-label="Close">${ic("Close")}</button></div><div class="db">${nav ? `<nav aria-label="Settings">${nav.map(([n, on]) => `<button${on ? ' aria-current="page"' : ""}>${n}</button>`).join("")}</nav>` : ""}<div class="dc">${body}</div></div></div></div>`;
+
   const timeline = (at, stations) =>
     `<div class="time" role="group" aria-label="Timeline"><div class="cap"><div class="eb">Timeline</div><div class="num">${at}</div></div><div class="way" data-scrolls>${stations
       .map(
@@ -134,14 +188,14 @@ export function kit(glyph) {
 
   const frame = ({ drawer, name, unit = "mm", band, plate, left, right, time = "", exporting, over = "" }) => `
 <div class="frame">
-<header class="bar"><span style="color:#E3A64B">${mark}</span><span class="word">LOFT</span><span class="crumb">${drawer}</span><span class="dim">${ic("Right", 10)}</span><button class="docname" aria-label="${name}: document menu">${name}${ic("CaretDown", 12)}</button><button class="unit" aria-label="Units: ${unit}. Open document settings">${unit}</button><span class="grow"></span>${exporting ?? `<button class="btn" aria-label="Export">${ic("Export", 14)}Export${ic("CaretDown", 12)}</button>`}<button class="avatar" aria-label="Account: engineer@example.com">E</button></header>
+<header class="bar"><span style="color:#E3A64B">${mark}</span><span class="word">LOFT</span><span class="crumb">${drawer}</span><span class="dim">${ic("Right", 10)}</span><button class="docname" aria-label="${name}: document menu">${name}${ic("CaretDown", 12)}</button><button class="unit" aria-label="Units: ${unit}. Open document settings" title="Units: open document settings"><span class="dim">Units</span>${unit}</button><span class="grow"></span>${exporting ?? `<button class="btn" aria-label="Export">${ic("Export", 14)}Export${ic("CaretDown", 12)}</button>`}<button class="avatar" aria-label="Account: engineer@example.com">E</button></header>
 ${band}
 <main class="stage" data-plate="${plate}">${left}${right}${rail}</main>${time}${over}
 </div>
 <style>.stage{background-image:url(assets/${plate}-1440.jpg);background-size:1440px 900px;background-position:0 -100px}
 @media(max-width:1300px){.stage{background-image:url(assets/${plate}-1280.jpg);background-size:1280px 720px}}</style>`;
 
-  return { ic, tool, tools, find, history, partBand, assemblyBand, row, group, tree, kv, panel, material, mass, fold, timeline, rail, frame };
+  return { link, partFoot, marks, item, sep, menu, pick, drop, toggle, line, dialog, ic, tool, tools, find, history, partBand, assemblyBand, row, group, tree, kv, panel, material, mass, fold, timeline, rail, frame };
 }
 
 const mark = `<svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M7 1.5H11M5 5H13M3 8.5H15M1 12H17" stroke="currentColor" stroke-width="1.6"/></svg>`;
