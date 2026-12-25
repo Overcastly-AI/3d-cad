@@ -989,6 +989,15 @@ export const GlbIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Export: an arrow leaving a tray. The header's one Export button. */
+export const ExportIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 15 V4" />
+    <path d="M8 8 L12 4 L16 8" />
+    <path d="M5 13 V20 H19 V13" />
+  </Icon>
+);
+
 /**
  * Export SVG = the drafting SHEET saved out as a vector file. A framed sheet
  * with a title-block cell scribed into its lower-right corner (the drawing you

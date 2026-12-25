@@ -32,19 +32,16 @@ import {
   inspectorPanelProps,
   type InspectorView,
 } from "../components/AssemblyInspectorPanel";
-import { Breadcrumb } from "../components/Breadcrumb";
 import { AssemblyTreePanel } from "../components/AssemblyTreePanel";
 import {
   HistoryErrorAlert,
   historyResyncNotice,
   type HistoryStepError,
 } from "../components/HistoryErrorAlert";
-import { DocumentUnitSelect } from "../components/DocumentUnitSelect";
 import { DocumentUnitProvider } from "../units/documentUnit";
 import { JointHud } from "../components/JointHud";
 import { MateHud } from "../components/MateHud";
 import { MoveInstancePanel } from "../components/MoveInstancePanel";
-import { TopBar } from "../components/TopBar";
 import { TopToolbar } from "../components/TopToolbar";
 import {
   buildEvaluateAssemblyRequest,
@@ -123,6 +120,7 @@ import { moveBlocker } from "../assembly/assemblyMenus";
 import { useAssemblyPageMenus } from "../assembly/useAssemblyPageMenus";
 import { InContextIssues } from "../assembly/InContextIssues";
 import { PickGeometryStatus } from "../components/PickGeometryStatus";
+import { AssemblyHeader } from "./assembly/AssemblyHeader";
 import { assemblyRoute } from "../router";
 import { AssemblyMenuProbe } from "../viewport/AssemblyMenuProbe";
 import {
@@ -1125,21 +1123,19 @@ export function AssemblyPage() {
   return (
     <DocumentUnitProvider unit={lengthUnit}>
       <div className="flex h-full flex-col">
-        <TopBar>
-          <Breadcrumb
-            register="assemblies"
-            documentName={graph?.assembly.name ?? "Assembly"}
-            documentTestId="assembly-name"
-            mode={
-              tool !== null ? mateToolLabel(tool) : addOpen ? "Add part" : null
-            }
-          />
-          <DocumentUnitSelect
-            value={lengthUnit}
-            onChange={changeUnit}
-            busy={unitBusy}
-          />
-        </TopBar>
+        <AssemblyHeader
+          assembly={graph?.assembly}
+          docVersion={docVersion}
+          refreshGraph={refreshGraph}
+          mode={
+            tool !== null ? mateToolLabel(tool) : addOpen ? "Add part" : null
+          }
+          unit={{ lengthUnit, unitBusy, changeUnit }}
+          exporter={gatedExporter}
+          exportBlockedReason={exportBlockedReason}
+          exportGate={exportGate}
+          drawing={{ drawingBusy, openDrawing }}
+        />
         <TopToolbar>
           <div className="flex items-stretch divide-x divide-hairline">
             <AssemblyCommandBand
@@ -1177,12 +1173,6 @@ export function AssemblyPage() {
               canCheckInterference={canCheckInterference}
               interferenceBusy={clashBusy}
               onCheckInterference={runInterference}
-              // Export is a document-level ACTION, so it rides the band as well
-              // as the Inspect panel's strip — the panel can be collapsed, and
-              // the file has to stay reachable when it is (EXPORT-1).
-              exporter={gatedExporter}
-              exportDisabledReason={exportBlockedReason}
-              exportGate={exportGate}
               search={{
                 selectedId: selectedInstanceId,
                 anyHidden: hiddenCount > 0,
@@ -1192,6 +1182,7 @@ export function AssemblyPage() {
                 showAll,
                 toggleGrounded: onInstance(handleToggleGrounded),
                 remove: onInstance(handleDeleteInstance),
+                exportBlocked: exportBlockedReason ?? null,
                 drawing: openDrawing,
                 drawingBlocked:
                   graph === undefined || drawingBusy ? "not ready yet" : null,
@@ -1442,9 +1433,6 @@ export function AssemblyPage() {
               clashResult={clashResult}
               clashBusy={clashBusy}
               clashError={clashError}
-              exporter={gatedExporter}
-              exportDisabledReason={exportBlockedReason}
-              exportGate={exportGate}
               nested={nested}
               failedDocumentIds={failedDocumentIds(failed)}
               shortDocumentIds={short.byDocument}

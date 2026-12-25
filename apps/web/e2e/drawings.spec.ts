@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
+import { clickExport, exportRow } from "./header";
 
 import {
   clickHoleRim,
@@ -677,8 +678,7 @@ test("export the laid-out sheet as a standalone .svg", async ({ page }) => {
 
   // Pre-layout the export is enabled once views exist; author a dimension so
   // the file carries a value stamp too.
-  const exportButton = page.getByTestId("drawing-export-svg");
-  await expect(exportButton).toBeEnabled();
+  await expect(page.getByTestId("drawing-export-status")).toHaveText("Ready");
 
   const topCircle = page
     .locator(
@@ -697,7 +697,7 @@ test("export the laid-out sheet as a standalone .svg", async ({ page }) => {
 
   // Click Export SVG and catch the download the anchor fires.
   const downloadPromise = page.waitForEvent("download");
-  await exportButton.click();
+  await clickExport(page, "svg");
   const download = await downloadPromise;
 
   // Filename is the sanitized drawing name ("Plate — dimensions"), .svg.
@@ -736,8 +736,7 @@ test("export the laid-out sheet as a server-composed .pdf", async ({
 
   // Disabled before there is anything to export is covered by the Export-SVG
   // spec's shared gate; here the sheet already has views, so PDF is enabled.
-  const exportButton = page.getByTestId("drawing-export-pdf");
-  await expect(exportButton).toBeEnabled();
+  await expect(page.getByTestId("drawing-export-status")).toHaveText("Ready");
 
   // Author a Ø10 diameter so the composed PDF carries a real dimension stamp.
   const topCircle = page
@@ -757,14 +756,14 @@ test("export the laid-out sheet as a server-composed .pdf", async ({
 
   // Founder frame — the drawing sheet with the Export PDF control visible.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(exportButton).toBeVisible();
+  await expect(await exportRow(page, "pdf")).toBeVisible();
   await page.screenshot({
     path: `${SCREENSHOT_DIR}/drawings-export-pdf-desktop.png`,
   });
 
   // Click Export PDF and catch the download the anchor fires.
   const downloadPromise = page.waitForEvent("download");
-  await exportButton.click();
+  await clickExport(page, "pdf");
   const download = await downloadPromise;
 
   // Filename is the sanitized drawing name ("Plate — dimensions"), .pdf.
@@ -802,8 +801,7 @@ test("export the laid-out sheet as a server-composed .dxf", async ({
 
   // The sheet already has views, so DXF is enabled (its disabled-before-layout
   // state shares the Export-SVG spec's gate).
-  const exportButton = page.getByTestId("drawing-export-dxf");
-  await expect(exportButton).toBeEnabled();
+  await expect(page.getByTestId("drawing-export-status")).toHaveText("Ready");
 
   // Author a Ø10 diameter so the composed DXF carries a real dimension entity.
   const topCircle = page
@@ -821,19 +819,19 @@ test("export the laid-out sheet as a server-composed .dxf", async ({
     ),
   ).toHaveCount(1, { timeout: 30_000 });
 
-  // Founder frame — the drawing sheet with all three Export controls (SVG / PDF
-  // / DXF) visible in the Export group.
+  // Founder frame — the drawing sheet with the Export menu open on all three
+  // formats.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.getByTestId("drawing-export-svg")).toBeVisible();
-  await expect(page.getByTestId("drawing-export-pdf")).toBeVisible();
-  await expect(exportButton).toBeVisible();
+  for (const format of ["svg", "pdf", "dxf"] as const) {
+    await expect(await exportRow(page, format)).toBeVisible();
+  }
   await page.screenshot({
     path: `${SCREENSHOT_DIR}/drawings-export-dxf-desktop.png`,
   });
 
   // Click Export DXF and catch the download the anchor fires.
   const downloadPromise = page.waitForEvent("download");
-  await exportButton.click();
+  await clickExport(page, "dxf");
   const download = await downloadPromise;
 
   // Filename is the sanitized drawing name ("Plate — dimensions"), .dxf.

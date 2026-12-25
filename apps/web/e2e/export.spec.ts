@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
 
+import { clickExport } from "./header";
 import { expectRenderedModel, SCREENSHOT_DIR, seedSession } from "./support";
 
 // The modeler now lives behind sign-in; every spec gets a fresh session.
@@ -26,7 +27,7 @@ test.describe("STEP/STL export", () => {
     await waitForModel(page);
 
     const downloadPromise = page.waitForEvent("download");
-    await page.getByTestId("export-step").click();
+    await clickExport(page, "step");
     const download = await downloadPromise;
 
     expect(download.suggestedFilename()).toBe("box.step");
@@ -45,8 +46,11 @@ test.describe("STEP/STL export", () => {
   }) => {
     await waitForModel(page);
 
-    // Keyboard-first: focus the cell and press Enter — no pointer involved.
-    await page.getByTestId("export-stl").focus();
+    // Keyboard-first: Down opens the menu on STEP, Down again is STL.
+    await page.getByTestId("export-button").focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByTestId("export-step")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
     const downloadPromise = page.waitForEvent("download");
     await page.keyboard.press("Enter");
     const download = await downloadPromise;
@@ -68,7 +72,7 @@ test.describe("STEP/STL export", () => {
 
     const EXPORT = "**/api/v1/geometry/export";
     await page.route(EXPORT, (route) => route.abort("connectionrefused"));
-    await page.getByTestId("export-step").click();
+    await clickExport(page, "step");
 
     await expect(page.getByTestId("export-status")).toHaveText("Failed");
     await expect(page.getByTestId("export-error")).toContainText(
@@ -78,7 +82,7 @@ test.describe("STEP/STL export", () => {
     // Recovery: un-break the wire and export again.
     await page.unroute(EXPORT);
     const downloadPromise = page.waitForEvent("download");
-    await page.getByTestId("export-step").click();
+    await clickExport(page, "step");
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe("box.step");
     await expect(page.getByTestId("export-status")).toHaveText("Ready");
@@ -89,7 +93,7 @@ test.describe("STEP/STL export", () => {
 test.describe("small laptop (1280×800)", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("export row is visible and downloads at 1280×800 (founder shot)", async ({
+  test("Export is visible and downloads at 1280×800 (founder shot)", async ({
     page,
   }) => {
     await waitForModel(page);
@@ -100,7 +104,7 @@ test.describe("small laptop (1280×800)", () => {
     });
 
     const downloadPromise = page.waitForEvent("download");
-    await page.getByTestId("export-step").click();
+    await clickExport(page, "step");
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe("box.step");
   });

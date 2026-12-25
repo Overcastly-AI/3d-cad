@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { setUnit } from "./header";
 import { createFeature } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 import { showFeature } from "./partBrowser";
@@ -375,7 +376,7 @@ test.describe("sketch entity snapping", () => {
       ["ft", "+0.13123", "+0.08202"],
       ["cm", "+4.000", "+2.500"],
     ] as const) {
-      await page.getByTestId("document-unit-select").selectOption(unit);
+      await setUnit(page, unit);
       await hoverPlane(page, at, { x: 40, y: 25 }, { x: -5, y: 4 });
       await expect(marker(page)).toHaveAttribute("data-snap-kind", "endpoint");
       if (unit === "in") {

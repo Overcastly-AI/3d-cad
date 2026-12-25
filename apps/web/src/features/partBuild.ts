@@ -564,14 +564,6 @@ export interface ExportGate {
   readonly partial: boolean;
   /** The sentence rendered under the row (blocked or partial). */
   readonly notice: string | null;
-  /**
-   * The same truth in a clause, for a surface with no room for the sentence.
-   *
-   * The command band is the export surface that survives a collapsed Inspector
-   * (EXPORT-1), so it cannot be the one that stays quiet about a truncated
-   * file — it rides each cell's caption and accessible name instead.
-   */
-  readonly qualifier: string | null;
 }
 
 /** Everything kept out of the file: what failed, what waits, what is held back. */
@@ -593,7 +585,6 @@ export function exportGate(build: PartBuild): ExportGate {
       notice:
         "The tree changed after this body was built. Re-evaluate before " +
         "exporting so the file matches the part.",
-      qualifier: null,
     };
   }
   if (!build.hasBody) {
@@ -626,7 +617,6 @@ export function exportGate(build: PartBuild): ExportGate {
           ? "The travel stop is before the first feature that makes a body. " +
             "Move it forward to export."
           : null,
-      qualifier: null,
     };
   }
 
@@ -638,7 +628,6 @@ export function exportGate(build: PartBuild): ExportGate {
       state: "feature-error",
       partial: true,
       notice: `The file leaves out ${leftOut(build)}. Its name will say partial.`,
-      qualifier: `${leftOutCount(missingFromFile(build))}, marked partial`,
     };
   }
   if (build.rolledBack.length > 0) {
@@ -648,10 +637,9 @@ export function exportGate(build: PartBuild): ExportGate {
       notice: `${excludedCount(
         build.rolledBack.length,
       )} by the travel stop. The file will be the rolled-back body, and its name will say partial.`,
-      qualifier: "marks the file partial",
     };
   }
-  return { state: "ready", partial: false, notice: null, qualifier: null };
+  return { state: "ready", partial: false, notice: null };
 }
 
 /**

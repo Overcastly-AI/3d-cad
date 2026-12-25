@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { setUnit } from "./header";
 import { createFeature, rectangleSketch, seedCube } from "./partSeed";
 import {
   createPartViaApi,
@@ -190,7 +191,7 @@ test.describe("materials — mass is claimed only once a material exists", () =>
     await page.goto(`/parts/${part.id}`);
     await waitSolved(page);
 
-    await page.getByTestId("document-unit-select").selectOption("in");
+    await setUnit(page, "in");
     await page
       .getByTestId("material-default-select")
       .selectOption("steel_1018");

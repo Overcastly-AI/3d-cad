@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { setUnit } from "./header";
 import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { SCREENSHOT_DIR } from "./support";
 
@@ -18,9 +19,10 @@ const SHOT_TAG = process.env["SHOT_TAG"] ?? "after";
 async function inchAssembly(page: Page): Promise<void> {
   await setupTwoInstances(page);
   await waitForSolved(page);
-  const unitSelect = page.getByTestId("document-unit-select");
-  await unitSelect.selectOption("in");
-  await expect(unitSelect).toHaveValue("in", { timeout: 30_000 });
+  await setUnit(page, "in");
+  await expect(page.getByTestId("document-unit-value")).toHaveText("in", {
+    timeout: 30_000,
+  });
 }
 
 test.describe("assembly readouts follow the document unit", () => {
@@ -34,10 +36,11 @@ test.describe("assembly readouts follow the document unit", () => {
     await expect(volume).toContainText("mm³");
     const mmVolume = (await volume.innerText()).trim();
 
-    const unitSelect = page.getByTestId("document-unit-select");
-    await expect(unitSelect).toHaveValue("mm");
-    await unitSelect.selectOption("in");
-    await expect(unitSelect).toHaveValue("in", { timeout: 30_000 });
+    await expect(page.getByTestId("document-unit-value")).toHaveText("mm");
+    await setUnit(page, "in");
+    await expect(page.getByTestId("document-unit-value")).toHaveText("in", {
+      timeout: 30_000,
+    });
 
     await expect(volume).toContainText("in³", { timeout: 30_000 });
     await expect(volume).not.toContainText("mm");

@@ -20,10 +20,8 @@
  * "kebab": the register's own rules and gutters are horizontal, and three marks
  * on a line read as "the row continues" rather than as an app-bar affordance.
  */
-import { useCallback, useRef, useState } from "react";
-
 import { cx } from "../cx";
-import { ContextMenu, MENU_MIN_WIDTH } from "./ContextMenu";
+import { MenuButton } from "./MenuButton";
 import { MoreIcon } from "./icons";
 import type { ContextMenuSection } from "./ContextMenu";
 
@@ -47,50 +45,19 @@ export function OverflowMenu({
   "data-testid": testid,
   className,
 }: OverflowMenuProps) {
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
-  const close = useCallback(() => setAnchor(null), []);
-
-  const open = () => {
-    const rect = triggerRef.current?.getBoundingClientRect();
-    if (rect === undefined) return;
-    // RIGHT-ALIGNED to the trigger. The card's width is its `min-w` unless a
-    // label overruns it, and `ContextMenu` clamps anything that would fall off
-    // the window, so this is a starting point the layout pass can correct — not
-    // a size assumption that can be wrong on screen.
-    setAnchor({ x: rect.right - MENU_MIN_WIDTH, y: rect.bottom + 2 });
-  };
-
   return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={anchor !== null}
-        aria-label={label}
-        data-testid={testid}
-        onClick={() => (anchor === null ? open() : close())}
-        className={cx(
-          "inline-flex min-h-target-dense min-w-target-dense items-center justify-center rounded-sm",
-          "outline-none transition-colors duration-fast",
-          "focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass",
-          anchor === null ? "text-gauge" : "text-brass",
-          "hover:text-brass",
-          className,
-        )}
-      >
-        <MoreIcon size={16} />
-      </button>
-      <ContextMenu
-        open={anchor !== null}
-        x={anchor?.x ?? 0}
-        y={anchor?.y ?? 0}
-        sections={sections}
-        onClose={close}
-        aria-label={label}
-        {...(testid === undefined ? {} : { "data-testid": `${testid}-menu` })}
-      />
-    </>
+    <MenuButton
+      label={label}
+      sections={sections}
+      align="end"
+      size="dense"
+      data-testid={testid}
+      className={cx(
+        "min-w-target-dense justify-center rounded-sm text-gauge hover:text-brass aria-expanded:text-brass",
+        className,
+      )}
+    >
+      <MoreIcon size={16} />
+    </MenuButton>
   );
 }

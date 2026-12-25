@@ -273,6 +273,9 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 - [x] **ADDONS** (frontend-builder; slice 2): Construction, Cabinets and Twisted
       prism are add-ons, off by default, switched in Settings and kept on the
       account; the list is the plugin manifests' `addon`.
+- [x] **UI-HEADER** (frontend-builder; slice 1): one Export button, a menu on
+      the document's name, the unit and the account at the top of every
+      document; the export blocks left the ribbons and the right panels.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
 
 ### Agents (founder, 2026-12-25; ranked by measured trials, `docs/design/agents/`)
@@ -481,6 +484,8 @@ One line each. The founder triages weekly; most are closed without work.
 - PLUGIN-BOUND-ROUNDING: in a mm part, a plugin field refuses its own printed maximum (a wall's Stud spacing says "Must be 203.2 mm to 609.6 mm" and refuses 609.6).
 - ADDONS-MATERIALS: building products in the material picker (OSB, gypsum, shingles) do not follow the Construction switch yet; they can once the picker lands.
 - VIEW-ROWS-TWICE: the part page's right-click view rows (`routes/part/viewportMenu.tsx`) repeat `shortcuts/viewRows.tsx`; the part page can use the shared one.
+- RIBBON-SEARCH-BOX: the mock-ups show a "Search commands /" box at the right end of the ribbon; the search opens by `/` and Ctrl+K only.
+- DRAWING-NAME-MENU: the menu on a drawing's name holds Rename only; drawings have no versions, copy or document settings yet.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
 - LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.

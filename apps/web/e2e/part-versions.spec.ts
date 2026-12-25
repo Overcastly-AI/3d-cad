@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
+import { pickDocumentAction } from "./header";
 import { seedCube } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 import { showFeature } from "./partBrowser";
@@ -51,7 +52,7 @@ test.describe("part versions", () => {
 
     // Save "v1" at 20 mm from the Versions panel, reached from the export
     // strip's status line.
-    await page.getByTestId("part-versions").click();
+    await pickDocumentAction(page, "part-versions");
     const panel = page.getByRole("dialog", { name: /Versions/ });
     await expect(panel.getByTestId("versions-empty")).toBeVisible();
     await panel.getByRole("button", { name: "Save version…" }).click();
@@ -92,7 +93,7 @@ test.describe("part versions", () => {
     await nameVersion(page, "v2");
 
     // The panel lists both, newest first.
-    await page.getByTestId("part-versions").click();
+    await pickDocumentAction(page, "part-versions");
     await expect(panel).toBeVisible();
     const rows = panel.getByTestId("version-row");
     await expect(rows).toHaveCount(2);

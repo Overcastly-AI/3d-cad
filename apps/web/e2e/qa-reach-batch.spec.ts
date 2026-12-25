@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./fixtures";
+import { clickExport } from "./header";
 
 import { createPartViaApi, distinctCanvasColors, seedSession } from "./support";
 import { showFeature } from "./partBrowser";
@@ -1201,10 +1202,8 @@ test.describe("REACH-3 QA — the convention belongs to the sheet, not the app",
 async function downloadPdfBox(
   page: Page,
 ): Promise<{ width: number; height: number }> {
-  const button = page.getByTestId("drawing-export-pdf");
-  await expect(button).toBeEnabled({ timeout: 30_000 });
   const downloadPromise = page.waitForEvent("download");
-  await button.click();
+  await clickExport(page, "pdf");
   const download = await downloadPromise;
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];

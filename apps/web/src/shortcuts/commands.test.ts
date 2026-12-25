@@ -65,6 +65,8 @@ const extras = (extra: Partial<PartSearchExtras> = {}): PartSearchExtras => ({
   suppressFeature: vi.fn(),
   deleteFeature: vi.fn(),
   saveVersion: vi.fn(),
+  openVersions: vi.fn(),
+  exportBlocked: null,
   ...extra,
 });
 
@@ -97,6 +99,7 @@ const assemblyExtras = (
   showAll: vi.fn(),
   toggleGrounded: vi.fn(),
   remove: vi.fn(),
+  exportBlocked: null,
   drawing: vi.fn(),
   drawingBlocked: null,
   ...extra,

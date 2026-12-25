@@ -26,6 +26,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
 
+import { clickExport, expectExportNotice } from "./header";
 import { createFeature, SQUARE_20 } from "./partSeed";
 import {
   clickHoleRim,
@@ -266,7 +267,7 @@ test.describe("A — revise a modelled part", () => {
 
     await expect(page.getByTestId("part-export-status")).toHaveText("Ready");
     const download = page.waitForEvent("download");
-    await page.getByTestId("part-export-step").click();
+    await clickExport(page, "step");
     const file = await download;
     expect(file.suggestedFilename()).not.toContain("partial");
     const step = await readFile(await file.path(), "utf-8");
@@ -547,7 +548,7 @@ test.describe("B — a print survives a revision", () => {
 
     // The revised print still exports.
     const svg = page.waitForEvent("download");
-    await page.getByTestId("drawing-export-svg").click();
+    await clickExport(page, "svg");
     const file = await svg;
     const body = await readFile(await file.path(), "utf-8");
     expect(body).toContain("<svg");
@@ -679,7 +680,7 @@ test.describe("B — a print survives a revision", () => {
 
     // The print a shop reads carries none of the app's words (DRAW-ERROR-PRINTS):
     // the export says what it would leave off, and writes nothing until told to.
-    await page.getByTestId("drawing-export-svg").click();
+    await clickExport(page, "svg");
     await expect(page.getByTestId("drawing-export-confirm")).toBeVisible();
     const svg = page.waitForEvent("download");
     await page.getByTestId("drawing-export-confirm-export").click();
@@ -748,13 +749,11 @@ test.describe("C — rollback and export", () => {
       "data-export-state",
       "partial",
     );
-    await expect(page.getByTestId("part-export-notice")).toContainText(
-      "partial",
-    );
+    await expectExportNotice(page, "partial");
 
     // AFTER the click: the FILENAME says it, and it is a real STEP.
     const partialDownload = page.waitForEvent("download");
-    await page.getByTestId("part-export-step").click();
+    await clickExport(page, "step");
     const partial = await partialDownload;
     expect(partial.suggestedFilename()).toContain("-partial");
     expect(
@@ -773,7 +772,7 @@ test.describe("C — rollback and export", () => {
       "ready",
     );
     const cleanDownload = page.waitForEvent("download");
-    await page.getByTestId("part-export-step").click();
+    await clickExport(page, "step");
     const clean = await cleanDownload;
     expect(clean.suggestedFilename()).not.toContain("partial");
   });
@@ -862,11 +861,9 @@ test.describe("D — one story about a broken part", () => {
       "data-export-state",
       "feature-error",
     );
-    await expect(page.getByTestId("part-export-notice")).toContainText(
-      "Hole1 failed",
-    );
+    await expectExportNotice(page, "Hole1 failed");
     const brokenDownload = page.waitForEvent("download", { timeout: 30_000 });
-    await page.getByTestId("part-export-step").click();
+    await clickExport(page, "step");
     const brokenFile = await brokenDownload;
     expect(brokenFile.suggestedFilename()).toMatch(/-partial\.step$/);
     expect(

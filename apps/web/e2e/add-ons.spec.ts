@@ -1,6 +1,7 @@
 import { turnOnAddons } from "./addons";
 import { expectSolved, expectTable, openCutList } from "./buildFlow";
 import { expect, test, type Page } from "./fixtures";
+import { clickExport } from "./header";
 import { showFeature } from "./partBrowser";
 import { createFeature } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
@@ -182,7 +183,7 @@ test("a part with a wall opens, edits, lists cuts and exports with the add-on of
     "10",
   );
   const download = page.waitForEvent("download", { timeout: 60_000 });
-  await page.getByTestId("part-export-step").click();
+  await clickExport(page, "step");
   expect((await download).suggestedFilename()).toMatch(/\.step$/);
 
   // Turning the add-on on brings the tools; the part has not moved.

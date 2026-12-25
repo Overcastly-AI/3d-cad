@@ -1,0 +1,193 @@
+import { expect, test } from "./fixtures";
+import {
+  clickExport,
+  closeMenu,
+  exportButton,
+  exportRow,
+  openExport,
+  pickDocumentAction,
+} from "./header";
+
+import { seedCube } from "./partSeed";
+import {
+  createPartViaApi,
+  SCREENSHOT_DIR,
+  seedSession,
+  withStableSessionEmail,
+} from "./support";
+
+/**
+ * The header (workspace redesign, slice 1): one Export button, a menu on the
+ * document's name, the unit, and the account, by pointer, keyboard and finger.
+ */
+
+type Page = import("@playwright/test").Page;
+
+async function openCube(page: Page, name = "Motor mount bracket") {
+  const account = await seedSession(page);
+  const part = await createPartViaApi(page, account.token, name);
+  await seedCube(page, account.token, part.id);
+  await page.goto(`/parts/${part.id}`);
+  await expect(page.getByTestId("part-export-status")).toHaveText("Ready", {
+    timeout: 60_000,
+  });
+  return { token: account.token, partId: part.id };
+}
+
+test.describe("the header at 1280", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("Export is by keyboard, and opens on the last format used", async ({
+    page,
+  }) => {
+    await openCube(page);
+    await exportButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("part-export-step")).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(page.getByTestId("part-export-glb")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(exportButton(page)).toBeFocused();
+
+    const first = page.waitForEvent("download");
+    await clickExport(page, "3mf");
+    expect((await first).suggestedFilename()).toMatch(/\.3mf$/);
+    await page.reload();
+    await expect(page.getByTestId("part-export-status")).toHaveText("Ready", {
+      timeout: 60_000,
+    });
+    await exportButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("part-export-3mf")).toBeFocused();
+    await expect(page.getByTestId("part-export-3mf")).toContainText(
+      "Last used",
+    );
+    const again = page.waitForEvent("download");
+    await page.keyboard.press("Enter");
+    expect((await again).suggestedFilename()).toMatch(/\.3mf$/);
+  });
+
+  test("an open command holds Export, and search still exports", async ({
+    page,
+  }) => {
+    await openCube(page);
+    await page.getByTestId("new-fillet").click();
+    await expect(await exportRow(page, "step")).toBeDisabled();
+    await expect(page.getByTestId("part-export-notice")).toHaveText(
+      "Finish Fillet first",
+    );
+    await closeMenu(page);
+    await page.getByTestId("in-command-cancel").click();
+
+    await page.keyboard.press("/");
+    await page.keyboard.type("export stl");
+    const file = page.waitForEvent("download");
+    await page.keyboard.press("Enter");
+    expect((await file).suggestedFilename()).toMatch(/\.stl$/);
+  });
+
+  test("the name is renamed in place, and a taken name is refused", async ({
+    page,
+  }) => {
+    const { token } = await openCube(page);
+    await createPartViaApi(page, token, "Taken");
+
+    await pickDocumentAction(page, "document-rename");
+    const field = page.getByTestId("document-name-input");
+    await expect(field).toBeFocused();
+    await field.fill("Thrown away");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("part-name")).toHaveText(
+      "Motor mount bracket",
+    );
+
+    await pickDocumentAction(page, "document-rename");
+    await field.fill("Taken");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("document-name-error")).toContainText(
+      "already",
+    );
+    await field.fill("Mount, rev B");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("part-name")).toHaveText("Mount, rev B");
+    await page.reload();
+    await expect(page.getByTestId("part-name")).toHaveText("Mount, rev B");
+
+    // A copy opens, under the name the server gave it.
+    const before = page.url();
+    await pickDocumentAction(page, "document-duplicate");
+    await expect(page).not.toHaveURL(before);
+    await expect(page.getByTestId("part-name")).toContainText("copy");
+  });
+
+  test("a long name leaves every control in the frame", async ({ page }) => {
+    await openCube(page, "Left-hand motor mount bracket, ".repeat(6).trim());
+    for (const id of [
+      "document-menu",
+      "document-unit",
+      "part-export-button",
+      "account-button",
+    ]) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box, id).not.toBeNull();
+      expect(box!.x + box!.width, id).toBeLessThanOrEqual(1280);
+      expect(box!.height, id).toBeGreaterThanOrEqual(32);
+    }
+    await page.getByTestId("account-button").click();
+    const menu = await page.getByRole("menu").boundingBox();
+    expect(menu!.x + menu!.width).toBeLessThanOrEqual(1280);
+  });
+
+  test("the account menu reaches Add-ons, Settings and the shortcuts", async ({
+    page,
+  }) => {
+    await openCube(page);
+    const account = page.getByTestId("account-button");
+    await expect(account).toHaveAccessibleName(/^Account .+@/);
+    await account.click();
+    await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();
+    await expect(page.getByTestId("shortcut-sheet")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await account.click();
+    // A second press closes it.
+    await account.click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await account.click();
+    await page.getByRole("menuitem", { name: "Add-ons" }).click();
+    await expect(page).toHaveURL(/\/settings\/add-ons$/);
+    await page.getByTestId("account-button").click();
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+  });
+});
+
+test.describe("the header by finger", () => {
+  test.use({ hasTouch: true, viewport: { width: 1280, height: 800 } });
+
+  test("a tap opens the name menu, and its settings change the unit", async ({
+    page,
+  }) => {
+    await openCube(page);
+    await page.getByTestId("document-menu").tap();
+    await page.getByTestId("document-settings").tap();
+    await expect(page.getByTestId("document-settings-dialog")).toBeVisible();
+    await page.getByTestId("document-unit-select").selectOption("in");
+    await expect(page.getByTestId("document-unit-value")).toHaveText("in");
+    await page.getByTestId("document-settings-close").tap();
+    await expect(page.getByTestId("prop-volume")).toContainText("in³");
+  });
+});
+
+test("pictures: the Export menu and the name menu", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openCube(page);
+  await openExport(page);
+  await withStableSessionEmail(page, () =>
+    page.screenshot({ path: `${SCREENSHOT_DIR}/header-export-menu.png` }),
+  );
+  await closeMenu(page);
+  await page.getByTestId("document-menu").click();
+  await withStableSessionEmail(page, () =>
+    page.screenshot({ path: `${SCREENSHOT_DIR}/header-name-menu.png` }),
+  );
+});

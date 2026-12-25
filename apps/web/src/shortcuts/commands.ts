@@ -83,6 +83,7 @@ export type PartCommandId =
   | "undo"
   | "redo"
   | "save-version"
+  | "versions"
   | "shortcuts"
   | ViewCommandId;
 
@@ -422,6 +423,11 @@ export const PART_COMMANDS: Record<PartCommandId, CommandSpec> = {
     group: "File",
     words: ["save", "milestone", "history", "revision", "snapshot"],
     keys: CHORD_SAVE_VERSION,
+  },
+  versions: {
+    label: "Versions",
+    group: "File",
+    words: ["history", "restore", "milestone", "revision", "go back"],
   },
   ...VIEWS,
   shortcuts: SHORTCUTS,

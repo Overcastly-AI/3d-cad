@@ -53,7 +53,7 @@ test.describe("settings — 1440x900", () => {
     await expect(page).toHaveURL(/\/parts\/[0-9a-f-]+$/, { timeout: 30_000 });
 
     // The workspace opens in inches — the document was STAMPED, not converted.
-    await expect(page.getByTestId("document-unit-select")).toHaveValue("in", {
+    await expect(page.getByTestId("document-unit-value")).toHaveText("in", {
       timeout: 30_000,
     });
 

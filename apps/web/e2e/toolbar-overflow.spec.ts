@@ -38,8 +38,8 @@ import {
  * the old two-position switch untenable — the fully labeled row needs 2650.9px
  * against 1047.5px of icons, so no display in the 1280–2560 range could show a
  * single label. These specs now pin the ORDER as well as the fit, because the
- * order is the design decision: export keeps its format codes longest (a code
- * is an identifier no glyph can spell), sheet metal sheds first.
+ * order is the design decision: sheet metal sheds first. Export has its own
+ * button in the header, so the row it used to hold belongs to the tools.
  */
 
 /** Every group eyebrow on the part command band, left to right. */
@@ -167,17 +167,10 @@ for (const { width, height, tier } of [
       expect(fit.tier).toBe(tier);
 
       // 5. The SHEDDING ORDER is the design decision, so it is asserted, not
-      //    left to arithmetic. Export holds its format codes at the responsive
-      //    floor — "STEP"/"STL"/"3MF"/"GLB" are identifiers three near-identical
-      //    mesh glyphs cannot spell — while the verb families, whose glyph and
-      //    eyebrow already name them, go to icons first.
+      //    left to arithmetic: the verb families, whose glyph and eyebrow
+      //    already name them, go to icons first.
       expect(fit.labeled).not.toContain("Sheet metal");
-      if (tier === "mixed") {
-        expect(fit.labeled).toContain("Export");
-        await expect(page.getByTestId("part-export-band-step")).toContainText(
-          "STEP",
-        );
-      }
+      expect(fit.labeled).toContain("Inspect");
     });
   });
 }
@@ -255,7 +248,7 @@ test.describe("the fully labeled tier returns when it genuinely fits (3000)", ()
     );
     const fit = await bandFit(page);
     expect(fit.contentWidth).toBeLessThanOrEqual(fit.bandWidth + 1);
-    expect(fit.labeled).toEqual([...BAND_GROUPS, "Export"]);
+    expect(fit.labeled).toEqual([...BAND_GROUPS]);
   });
 });
 

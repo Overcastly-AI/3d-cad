@@ -9,6 +9,7 @@ import {
   sideEdge,
 } from "./drawingBench";
 import { expect, test, type Locator, type Page } from "./fixtures";
+import { clickExport } from "./header";
 import { seedSession } from "./support";
 
 /**
@@ -73,9 +74,9 @@ async function printsAt(
   const same = (other: number[]) =>
     other.every((n, i) => Math.abs(n - line[i]!) < 0.02);
 
-  const issued = async (format: string) => {
+  const issued = async (format: "svg" | "pdf" | "dxf") => {
     const download = page.waitForEvent("download");
-    await page.getByTestId(`drawing-export-${format}`).click();
+    await clickExport(page, format);
     return readFile(await (await download).path(), "latin1");
   };
   const svg = [...(await issued("svg")).matchAll(/<line[^>]*>/g)].map(([tag]) =>

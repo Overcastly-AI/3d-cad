@@ -167,12 +167,12 @@ test.describe("undo/redo", () => {
     await expectHistoryGates(page, { undo: true, redo: true });
 
     // Undo #2 (Ctrl+Z): the extrude goes too — no body left to inspect, the
-    // viewport drops the solid (export strip shows its honest idle state).
+    // viewport drops the solid (Export says why there is no file).
     await page.keyboard.press("Control+z");
     await expect(page.getByTestId("feature-row")).toHaveCount(1, {
       timeout: 30_000,
     });
-    await expect(page.getByTestId("part-export-idle")).toBeVisible({
+    await expect(page.getByTestId("part-export-status")).toHaveText("No body", {
       timeout: 30_000,
     });
     await expectHistoryGates(page, { undo: true, redo: true });

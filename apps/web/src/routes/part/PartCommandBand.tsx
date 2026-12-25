@@ -167,7 +167,7 @@ export function PartCommandBand({
   /** Draft this part on a new drawing (QA-PART-DRAWING-CMD). */
   partDrawing?: { drawingBusy: boolean; openDrawing: () => void };
   /** The tree's verbs for the `/` search; absent while a command is open. */
-  search?: PartSearchExtras | undefined;
+  search?: Omit<PartSearchExtras, "exportBlocked"> | undefined;
 }) {
   const { mode, tree } = partDocument;
   // The tools of the add-ons that are on. Saved features read the whole catalog.
@@ -292,11 +292,6 @@ export function PartCommandBand({
     activeCommand: activeCommand,
     onCommandOk: () => useCommandActionStore.getState().requestSubmit(),
     onCommandCancel: closeEditor,
-    onExport: partExport.exporter,
-    exportDisabledReason: partExport.gate.blockedReason,
-    exportPartial: partExport.gate.partial,
-    exportPartialQualifier: partExport.gate.qualifier ?? undefined,
-    exportState: partExport.gate.state,
     nextStep: nextStep,
     buildGroup:
       openCreatePlugin !== undefined ? (
@@ -312,7 +307,11 @@ export function PartCommandBand({
   const commands =
     search === undefined || mode !== "off"
       ? null
-      : partCommands(strip, { ...search, plugins: offered });
+      : partCommands(strip, {
+          ...search,
+          plugins: offered,
+          exportBlocked: partExport.gate.blockedReason ?? null,
+        });
   // For the right-click menu: only the views while a command is open, and
   // nothing while a sketch is drawn.
   useEffect(() => {

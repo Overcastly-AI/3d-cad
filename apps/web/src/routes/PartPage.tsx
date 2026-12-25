@@ -4,8 +4,6 @@ import { useMeasureStore } from "../measure/store";
 import { MeasureReadout } from "../components/MeasureReadout";
 import { AuthoringViewCube } from "../components/AuthoringViewCube";
 import { type FeatureResponse } from "../api/parts";
-import { Breadcrumb } from "../components/Breadcrumb";
-import { DocumentUnitSelect } from "../components/DocumentUnitSelect";
 import { DocumentUnitProvider } from "../units/documentUnit";
 import { ChromeRailProvider } from "../components/ChromeRail";
 import { FeatureDeleteConfirm } from "../components/FeatureDeleteConfirm";
@@ -15,7 +13,6 @@ import { SketchDro } from "../components/SketchDro";
 import { SolveDiagnostic } from "../components/SolveDiagnostic";
 import type { SketchPlaneSpec } from "../sketch/plane";
 import { TimelineStrip } from "../components/TimelineStrip";
-import { TopBar } from "../components/TopBar";
 import { SaveVersionDialog } from "../components/SaveVersionDialog";
 import { VersionsPanel } from "../components/VersionsPanel";
 import { TopToolbar } from "../components/TopToolbar";
@@ -71,6 +68,7 @@ import { useEditorSeat } from "./part/useEditorSeat";
 import { useEditorFormulas } from "./part/useEditorFormulas";
 import { useActionFlags } from "./part/useActionFlags";
 import { usePickOverlays } from "./part/usePickOverlays";
+import { PartHeader } from "./part/PartHeader";
 import { useTreeWrites } from "./part/useTreeWrites";
 import { useMaterialControls } from "./part/useMaterialControls";
 import { useWorkspaceActions } from "./part/useWorkspaceActions";
@@ -440,8 +438,6 @@ export function PartPage() {
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
-    unitBusy,
-    changeUnit,
   } = treeWrites;
   const materialPanel = useMaterialControls({
     partId,
@@ -968,6 +964,7 @@ export function PartPage() {
           suppressFeature: toggleSuppress,
           deleteFeature: deleteFeatureFromKey,
           saveVersion: partVersions.openSave,
+          openVersions: partVersions.openPanel,
           plugins: pluginCatalog,
           openPlugin: pluginFeature.openCreatePlugin,
         };
@@ -1055,19 +1052,15 @@ export function PartPage() {
   return (
     <DocumentUnitProvider unit={lengthUnit}>
       <div className="flex h-full flex-col">
-        <TopBar>
-          <Breadcrumb
-            register="parts"
-            documentName={part.data?.name ?? "Part"}
-            documentTestId="part-name"
-            mode={workspaceMode}
-          />
-          <DocumentUnitSelect
-            value={lengthUnit}
-            onChange={changeUnit}
-            busy={unitBusy}
-          />
-        </TopBar>
+        <PartHeader
+          partDocument={partDocument}
+          workspaceMode={workspaceMode}
+          activeCommand={activeCommand}
+          partExport={viewportState.partExport}
+          versions={partVersions}
+          drawing={partDrawing}
+          treeWrites={treeWrites}
+        />
         {/* The full-width command band, directly under the brand bar: the
           mode-aware CAD top-toolbar. Sketch tools while sketching, the
           feature-create tools otherwise — one edge-to-edge surface, the
@@ -1312,7 +1305,6 @@ export function PartPage() {
               partDocument={partDocument}
               partBody={partBody}
               materialPanel={materialPanel}
-              partVersions={partVersions}
               partParameters={partParameters}
               cutList={cutList}
               sectionView={sectionView}

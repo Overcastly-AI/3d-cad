@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, type Page, test } from "./fixtures";
+import { clickExport } from "./header";
 
 import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { distinctCanvasColors, SCREENSHOT_DIR, seedSession } from "./support";
@@ -70,10 +71,8 @@ test.describe("STEP assembly import", () => {
 
     // Export the assembly the user just built — one STEP with AP214 product
     // structure: one product, two occurrences.
-    const bandStep = page.getByTestId("assembly-export-band-step");
-    await expect(bandStep).toBeEnabled({ timeout: 30_000 });
     const downloadPromise = page.waitForEvent("download");
-    await bandStep.click();
+    await clickExport(page, "step");
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe("bolted-plates.step");
     // `download.path()` is an extension-less artifact name, and the import

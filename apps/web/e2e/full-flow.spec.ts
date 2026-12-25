@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
 
+import { clickExport, closeMenu, exportRow } from "./header";
 import {
   createPartViaApi,
   distinctCanvasColors,
@@ -250,10 +251,10 @@ async function runFullFlow(
   await enterSketch(page, "XY");
   await sketchDimensionedRectangle(page, s1, s2);
 
-  // Sketch-only tree: the EXPORT strip is present but honestly disabled.
-  await expect(page.getByTestId("part-export-idle")).toBeVisible();
+  // Sketch-only tree: Export is there, and says why it cannot write a file.
   await expect(page.getByTestId("part-export-status")).toHaveText("No body");
-  await expect(page.getByTestId("part-export-step")).toBeDisabled();
+  await expect(await exportRow(page, "step")).toBeDisabled();
+  await closeMenu(page);
 
   // 4) Extrude the profile from the workspace (keyboard-first: 10 mm, Enter).
   const extrudeAction = page.getByTestId("new-extrude");
@@ -298,7 +299,7 @@ async function runFullFlow(
   await expect(page.getByTestId("part-export-controls")).toBeVisible();
   await expect(page.getByTestId("part-export-status")).toHaveText("Ready");
   const stepDownload = page.waitForEvent("download");
-  await page.getByTestId("part-export-step").click();
+  await clickExport(page, "step");
   const step = await stepDownload;
   // Named after the PART, and so is the PRODUCT inside it (audit N4): what
   // lands in a vendor's Downloads is `baseplate.step` carrying
@@ -309,21 +310,14 @@ async function runFullFlow(
   expect(stepContent).toContain("PRODUCT('Baseplate'");
   expect(stepContent).toContain("END-ISO-10303-21");
   await expect(page.getByTestId("part-export-status")).toHaveText("Ready");
-  // This one is CORRECT and was reported as a phantom hook, so the reasoning is
-  // recorded rather than the conclusion: `part-export-error` is never written
-  // as a literal anywhere in the app, because `ExportRow` assembles it from its
-  // `testIdPrefix` (`data-testid={`${testIdPrefix}-error`}`). A grep therefore
-  // finds it only in specs and it LOOKS unresolvable — which would make this
-  // `toHaveCount(0)` vacuous. It is not: the export above is driven through
-  // `part-export-step`, i.e. the PANEL mount, whose prefix is `part-export`, so
-  // this watches that mount's own alert. (The band mount is `part-export-band`;
-  // `export-formats.spec.ts` was watching the wrong one of the two.) Do not
-  // "fix" this to `part-export-notice` — that is the partial-body advisory, a
-  // different surface that renders on a perfectly healthy page.
   await expect(page.getByTestId("part-export-error")).toHaveCount(0);
 
-  // 8) Export STL — the faceted binary mesh, keyboard-only (focus + Enter).
-  await page.getByTestId("part-export-stl").focus();
+  // 8) Export STL — the faceted binary mesh, keyboard-only (arrows + Enter).
+  await page.getByTestId("part-export-button").focus();
+  await page.keyboard.press("ArrowDown");
+  // The menu opens on the last format used; STL is the next one down.
+  await expect(page.getByTestId("part-export-step")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   const stlDownload = page.waitForEvent("download");
   await page.keyboard.press("Enter");
   const stl = await stlDownload;
@@ -337,7 +331,7 @@ test.describe("Phase 1 exit gate — full flow", () => {
     page,
   }) => {
     await runFullFlow(page, { x: 700, y: 620 }, { x: 1000, y: 420 });
-    // Founder shot: the finished part, body + inspector + EXPORT strip.
+    // Founder shot: the finished part, body + inspector.
     await page.mouse.move(1400, 900); // park the cursor off the model
     await page.screenshot({ path: `${SCREENSHOT_DIR}/full-flow-desktop.png` });
   });
@@ -439,6 +433,7 @@ test.describe("Phase 1 exit gate — touch viewport smoke", () => {
 
     // Tap the STEP cell — a real download over a touch context.
     const download = page.waitForEvent("download");
+    await page.getByTestId("part-export-button").tap();
     await page.getByTestId("part-export-step").tap();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/\.step$/);

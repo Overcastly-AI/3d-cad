@@ -6,6 +6,7 @@ import type { Locator, Page } from "@playwright/test";
 import { seedSavedB7 } from "./b7Saved";
 import { expectSolved } from "./buildFlow";
 import { expect, test } from "./fixtures";
+import { clickExport } from "./header";
 import { SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
@@ -289,7 +290,7 @@ test.describe("house drawings (HOUSE-DRAWINGS)", () => {
 
     // The PDF a yard receives: the same lines, to the cent.
     const pdfDownload = page.waitForEvent("download");
-    await page.getByTestId("drawing-export-pdf").click();
+    await clickExport(page, "pdf");
     const pdf = await readFile(
       (await (await pdfDownload).path()) ?? "",
       "latin1",
@@ -313,7 +314,7 @@ test.describe("house drawings (HOUSE-DRAWINGS)", () => {
 
     // The CSV: the same lines, to the cent.
     const csvDownload = page.waitForEvent("download");
-    await page.getByTestId("drawing-export-csv").click();
+    await clickExport(page, "csv");
     const download = await csvDownload;
     expect(download.suggestedFilename()).toBe("B7 house materials.csv");
     const csv = csvRows(await readFile((await download.path()) ?? "", "utf-8"));

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
 
+import { clickExport } from "./header";
 import { seedSession } from "./support";
 
 /**
@@ -375,7 +376,7 @@ test("every size of the bracket is dimensioned by mouse, undone, redone and foll
 
   // --- The print carries every number the sheet shows. ---
   const download = page.waitForEvent("download");
-  await page.getByTestId("drawing-export-svg").click();
+  await clickExport(page, "svg");
   const print = await readFile(await (await download).path(), "utf-8");
   for (const text of ["100", "4X Ø9 THRU", "Ø30", "Ø14", "25"]) {
     expect(print).toContain(`>${text}<`);

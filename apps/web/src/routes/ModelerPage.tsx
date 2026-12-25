@@ -1,8 +1,10 @@
 import { Chip } from "@loft/design";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { exportBox } from "../api/exportPart";
 import { tessellateBox } from "../api/tessellate";
 import { FloatingPanel } from "../components/FloatingPanel";
+import { ModelExportMenu } from "../components/header/ExportMenu";
 import { InspectorPanel } from "../components/InspectorPanel";
 import { TopBar } from "../components/TopBar";
 import { useViewportStore } from "../store/viewport";
@@ -22,7 +24,14 @@ export function ModelerPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <TopBar>
+      <TopBar
+        actions={
+          <ModelExportMenu
+            testIdPrefix="export"
+            exporter={(format) => exportBox(format, dimensions)}
+          />
+        }
+      >
         {/* This demo IS "first light" — the chip names the page, not chrome
             filler (the decorative default chip was removed from TopBar). */}
         <Chip data-testid="status-chip">First light</Chip>

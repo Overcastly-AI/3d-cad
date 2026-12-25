@@ -14,7 +14,6 @@ import {
   RectIcon,
   SectionIcon,
   SelectField,
-  SheetExportIcon,
   ToolButton,
   ToolGroup,
 } from "@loft/design";
@@ -105,19 +104,7 @@ export interface DrawingCommandBandProps {
    * the materials list, each on its own sheet. A part verb, like Flat pattern.
    */
   onHouseSet?: (() => void) | undefined;
-  /** The active sheet carries a materials list (its CSV downloads). */
-  isMaterialsSheet?: boolean;
-  /** Download the materials list as CSV (the yard order's lines). */
-  onExportCsv?: () => void;
   onReproject: () => void;
-  /** Serialize the laid-out sheet to a downloadable `.svg` (#5). */
-  onExportSvg: () => void;
-  /** Server-compose the laid-out sheet to a downloadable `.pdf` (DE-2). */
-  onExportPdf: () => void;
-  /** Server-compose the laid-out sheet to a downloadable `.dxf` (DE-3). */
-  onExportDxf: () => void;
-  /** True while a server-composed export (PDF or DXF) is in flight. */
-  exporting: boolean;
   busy: boolean;
   /** Undo / redo, as in the part and assembly bands (`useDrawingHistory`). */
   history: Omit<HistoryGroupProps, "ready">;
@@ -144,13 +131,7 @@ export function DrawingCommandBand({
   sectionOpen,
   sectionLine,
   onHouseSet,
-  isMaterialsSheet = false,
-  onExportCsv,
   onReproject,
-  onExportSvg,
-  onExportPdf,
-  onExportDxf,
-  exporting,
   busy,
   history,
 }: DrawingCommandBandProps) {
@@ -361,85 +342,6 @@ export function DrawingCommandBand({
             ) : null}
           </>
         )}
-      </ToolGroup>
-      {/* Export outranks the sheet verbs (see `CreateStrip.tsx`): these cells
-          are distinguished by their FORMAT, and a format is an identifier the
-          glyph cannot spell. The Sheet group stays at the default. */}
-      <ToolGroup eyebrow="Export" labelPriority={40}>
-        <ToolButton
-          icon={<SheetExportIcon />}
-          label="Export SVG"
-          showLabel
-          shortcut="E"
-          // Enabled only once the sheet has laid-out views — an honest disabled
-          // state (with a reason) when there is nothing to download yet.
-          disabled={!hasLayout || busy}
-          caption={
-            !hasLayout
-              ? "Lay out the views first"
-              : busy
-                ? "Projecting…"
-                : "Download the sheet as .svg"
-          }
-          data-testid="drawing-export-svg"
-          onClick={onExportSvg}
-        />
-        <ToolButton
-          icon={<SheetExportIcon />}
-          label="Export PDF"
-          showLabel
-          shortcut="P"
-          // The server-composed shop deliverable: enabled only once the sheet
-          // has views, and while a compose is in flight (honest disabled state).
-          disabled={!hasLayout || busy || exporting}
-          caption={
-            !hasLayout
-              ? "Lay out the views first"
-              : exporting
-                ? "Composing…"
-                : busy
-                  ? "Projecting…"
-                  : "Download the sheet as .pdf"
-          }
-          data-testid="drawing-export-pdf"
-          onClick={onExportPdf}
-        />
-        <ToolButton
-          icon={<SheetExportIcon />}
-          label="Export DXF"
-          showLabel
-          shortcut="D"
-          // The interchange deliverable — real CAD entities the shop's tools
-          // reopen. Server-composed like PDF: enabled only once the sheet has
-          // views, and honestly disabled while a compose is in flight.
-          disabled={!hasLayout || busy || exporting}
-          caption={
-            !hasLayout
-              ? "Lay out the views first"
-              : exporting
-                ? "Composing…"
-                : busy
-                  ? "Projecting…"
-                  : "Download the sheet as .dxf"
-          }
-          data-testid="drawing-export-dxf"
-          onClick={onExportDxf}
-        />
-        {/* A materials sheet's list as CSV (HOUSE-DRAWINGS): the yard order a
-            spreadsheet or a yard's portal takes, line for line the sheet. */}
-        {isMaterialsSheet && onExportCsv !== undefined ? (
-          <ToolButton
-            icon={<SheetExportIcon />}
-            label="Export CSV"
-            showLabel
-            disabled={busy || exporting}
-            caption={
-              exporting ? "Composing…" : "Download the materials list as .csv"
-            }
-            data-testid="drawing-export-csv"
-            onClick={onExportCsv}
-          />
-        ) : null}
       </ToolGroup>
     </div>
   );

@@ -1,16 +1,7 @@
 /**
- * EXPORT, DERIVED ONCE — the format catalogue and the download state machine
- * that every mount of the verb reads.
- *
- * Export now appears in TWO places on a workspace, deliberately (EXPORT-1,
- * founder 2026-08-17: *"the button to export should not be with all the mass
- * properties"*). The panel strip is the NOTICE surface — it has room for "this
- * file would be partial" — and the command band is the ACTION surface, which
- * survives a panel collapse. Two surfaces, one set of facts: the formats a part
- * can be written to, and what a click is currently doing, live here so the two
- * cannot drift into saying different things about the same file. That is the
- * DRY rule applied to state, the same cure `features/partBuild.ts` applies to
- * the Solve / Status / Export claims.
+ * Export of a part or an assembly: the formats, and the download with what it
+ * says when it fails. Mounted by the header's Export button
+ * (`components/header/ExportMenu.tsx`).
  */
 import { GlbIcon, StepIcon, StlIcon, ThreeMfIcon } from "@loft/design";
 import type { ReactNode } from "react";
@@ -23,72 +14,54 @@ import {
   type ExportedFile,
   type ExportFormat,
 } from "../api/exportPart";
+import { useLastExport } from "./lastExport";
 
 export interface ExportFormatEntry {
   readonly format: ExportFormat;
-  /** The cell's word: a format is what an engineer recognises it by. */
+  /** A format is what an engineer recognizes it by. */
   readonly label: string;
-  /** What the file IS, in one or two words ("B-rep" / "Mesh"). */
-  readonly caption: string;
-  /** Accessible name — the verb plus what it writes. */
-  readonly name: string;
+  /** What the file is for. */
+  readonly description: string;
   readonly icon: ReactNode;
 }
 
 /**
- * The formats a solid can be issued as, in the order both surfaces show them.
- *
- * THE single list, as of EXPORT-2: `ExportRow.tsx` used to carry a second copy
- * (left behind deliberately while EXPORT-1 and EXPORT-2 were in flight at once)
- * and now reads this one. `ExportToolGroup.test.tsx` still cross-checks that
- * the two surfaces render the same set, so a format added to one mount and not
- * the other fails loudly rather than shipping a workspace where the panel and
- * the band disagree about what a part can be written as.
- *
- * Order is a claim about intent, not alphabetical: **STEP first** because it is
- * the only lossless one and the answer to "send this to a machine shop"; then
- * the three faceted formats in descending fidelity of what they carry — STL
- * (triangles, no units), 3MF (triangles + declared millimetres + one object per
- * body: what a slicer actually wants), GLB (triangles for a screen, metres and
- * Y-up per the glTF spec). STL stays ahead of 3MF because it is what people
- * reach for by name today; the captions are what tell them 3MF is the better
- * print file.
+ * The formats a solid can be written as, in the menu's order. STEP is first
+ * because it is the only lossless one and the answer to "send this to a
+ * machine shop"; then the three meshes. STL is ahead of 3MF because people
+ * reach for it by name; the descriptions say why 3MF is the better print file.
  */
 export const EXPORT_FORMATS: readonly ExportFormatEntry[] = [
   {
     format: "step",
     label: "STEP",
-    caption: "B-rep",
-    name: "Export STEP (exact B-rep)",
-    icon: <StepIcon />,
+    description: "Other CAD and machine shops",
+    icon: <StepIcon size={16} />,
   },
   {
     format: "stl",
     label: "STL",
-    caption: "Mesh",
-    name: "Export STL (faceted mesh)",
-    icon: <StlIcon />,
+    description: "3D printing, shape only",
+    icon: <StlIcon size={16} />,
   },
   {
     format: "3mf",
     label: "3MF",
-    caption: "Print",
-    name: "Export 3MF (faceted mesh with units, for slicers)",
-    icon: <ThreeMfIcon />,
+    description: "3D printing, keeps the units",
+    icon: <ThreeMfIcon size={16} />,
   },
   {
     format: "glb",
     label: "GLB",
-    caption: "Share",
-    name: "Export GLB (binary glTF, for viewers and rendering)",
-    icon: <GlbIcon />,
+    description: "Viewing and sharing",
+    icon: <GlbIcon size={16} />,
   },
 ];
 
 /**
- * An export asked for from somewhere other than its button (the `/` search).
- * The band's Export group takes it, so it runs through the same confirm and
- * reports its failure in the same place as a click would.
+ * An export asked for from somewhere other than its menu (the `/` search). The
+ * Export button takes it, so it runs through the same confirm and reports its
+ * failure in the same place as a click would.
  */
 export const useExportRequestStore = create<{
   format: ExportFormat | null;
@@ -98,10 +71,10 @@ export const useExportRequestStore = create<{
 export interface ExportAction {
   /** The format currently being written, or null. */
   readonly busy: ExportFormat | null;
-  /** The format whose last attempt failed, or null. */
-  readonly failed: ExportFormat | null;
   /** What the last failure SAYS, or null when the last attempt did not fail. */
-  readonly failure: ExportFailureCopy | null;
+  readonly failure: string | null;
+  /** Take the failure off the screen. */
+  readonly dismiss: () => void;
   /** Fetch the file and hand it to the browser as a named download. */
   readonly run: (format: ExportFormat) => Promise<void>;
   /**
@@ -115,14 +88,6 @@ export interface ExportAction {
   readonly confirm: () => void;
   /** Drop the armed format without writing anything. */
   readonly cancel: () => void;
-}
-
-/** What a failed export tells the user, on both export surfaces. */
-export interface ExportFailureCopy {
-  /** The cell's caption: a few words, in the band's width. */
-  readonly caption: string;
-  /** The full sentence: what went wrong, and what to do instead. */
-  readonly sentence: string;
 }
 
 /**
@@ -143,32 +108,26 @@ export interface ExportFailureCopy {
 export function exportFailureCopy(
   format: ExportFormat,
   code: string | null,
-): ExportFailureCopy {
+): string {
   const name = format.toUpperCase();
   switch (code) {
     case "export_mesh_too_dense":
-      return {
-        caption: "Too dense — use STL or STEP",
-        sentence:
-          `This twisted body is too dense to write as ${name} in reasonable ` +
-          "time. Export STL or STEP instead, or reduce the twist.",
-      };
+      return (
+        `This twisted body is too dense to write as ${name} in reasonable ` +
+        "time. Export STL or STEP instead, or reduce the twist."
+      );
     case "export_mesh_not_manifold":
-      return {
-        caption: "Not manifold — use STL or STEP",
-        sentence:
-          "This body's surface touches itself along a line, so it cannot be " +
-          `written as the manifold mesh ${name} requires. Export STEP or STL ` +
-          "instead, or give the contact some width with a small fillet or " +
-          "clearance.",
-      };
+      return (
+        "This body's surface touches itself along a line, so it cannot be " +
+        `written as the manifold mesh ${name} requires. Export STEP or STL ` +
+        "instead, or give the contact some width with a small fillet or " +
+        "clearance."
+      );
     default:
-      return {
-        caption: "Failed — check the gateway, then retry",
-        sentence:
-          `Export failed — the ${name} file could not be written. Check ` +
-          "that the gateway is running, then try again.",
-      };
+      return (
+        `Export failed — the ${name} file could not be written. Check ` +
+        "that the gateway is running, then try again."
+      );
   }
 }
 
@@ -187,21 +146,19 @@ export function useExportAction(
 ): ExportAction {
   const [busy, setBusy] = useState<ExportFormat | null>(null);
   const [armedFormat, setArmed] = useState<ExportFormat | null>(null);
-  const [failed, setFailed] = useState<{
-    format: ExportFormat;
-    copy: ExportFailureCopy;
-  } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
 
   const run = useCallback(
     async (format: ExportFormat) => {
       setBusy(format);
-      setFailed(null);
+      setFailure(null);
       try {
         const { blob, filename } = await exporter(format);
         downloadBlob(blob, filename);
+        useLastExport.getState().note("model", format);
       } catch (error) {
         const code = error instanceof ExportRefusedError ? error.code : null;
-        setFailed({ format, copy: exportFailureCopy(format, code) });
+        setFailure(exportFailureCopy(format, code));
       } finally {
         setBusy(null);
       }
@@ -215,7 +172,7 @@ export function useExportAction(
   const request = useCallback(
     (format: ExportFormat) => {
       if (confirmFirst) {
-        setFailed(null);
+        setFailure(null);
         setArmed(format);
       } else void run(format);
     },
@@ -227,11 +184,12 @@ export function useExportAction(
     void run(armed);
   }, [armed, run]);
   const cancel = useCallback(() => setArmed(null), []);
+  const dismiss = useCallback(() => setFailure(null), []);
 
   return {
     busy,
-    failed: failed?.format ?? null,
-    failure: failed?.copy ?? null,
+    failure,
+    dismiss,
     run,
     request,
     armed,

@@ -161,11 +161,7 @@ export function useViewportState({
       treeWrite,
     ],
   );
-  // EXPORT, bound once and mounted twice: the Inspector's ruled strip (the
-  // NOTICE surface — it has room to say the file would be partial) and the
-  // command band's EXPORT group (the ACTION surface, which survives collapsing
-  // the panel). Both read this binding, so the gate and the filename cannot
-  // drift apart between them (EXPORT-1).
+  // What the header's Export and the search both read (EXPORT-1).
   const partExport = useMemo(
     () => partExportBinding(partId, build),
     [partId, build],
@@ -173,13 +169,6 @@ export function useViewportState({
   // The inspector appears when there's a body to inspect and we're not
   // sketching — sketch mode keeps the viewport dominant (chrome recedes).
   const showInspector = mode === "off" && bodyProperties !== null;
-  // With a tree but no body (sketch-only / rolled back before the extrude),
-  // still offer the EXPORT strip — disabled and honest about why.
-  const showExportOnly =
-    mode === "off" &&
-    bodyProperties === null &&
-    (tree.data?.features.length ?? 0) > 0;
-
   // A blank part — the tree has loaded with nothing in it and we're at rest.
   // The empty scene gets a first-run call to action (item 13); the grid +
   // atmosphere (Batch 1) already keep it from being a black void.
@@ -210,7 +199,6 @@ export function useViewportState({
     build,
     partExport,
     showInspector,
-    showExportOnly,
     isEmptyPart,
     activeCommand,
   };

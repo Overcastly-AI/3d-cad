@@ -28,7 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { ReactNode, Ref } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 
 import { formatChord } from "../chord";
 import { cx } from "../cx";
@@ -48,6 +48,10 @@ export interface ContextMenuItem {
    * this moment; a blocked row never prints one.
    */
   shortcut?: string | undefined;
+  /** What the row is for, in a few words under its label. */
+  description?: string | undefined;
+  /** A quiet fact at the row's right: "Last used". */
+  detail?: string | undefined;
   /** What the row does. A row with a `submenu` opens that instead. */
   onSelect: () => void;
   disabled?: boolean;
@@ -81,6 +85,14 @@ export interface ContextMenuHeading {
   detail?: string | undefined;
 }
 
+export interface ContextMenuNote {
+  /** A sentence about every row: what the file leaves out, why none can run. */
+  text: string;
+  /** `flag` for something the user must act on. */
+  tone: "flag" | "quiet";
+  "data-testid"?: string;
+}
+
 export interface ContextMenuHandle {
   /** Give the menu a key press its owner received on its behalf. */
   onKeyDown: (event: MenuKeyEvent) => void;
@@ -99,6 +111,17 @@ export interface ContextMenuProps {
   x: number;
   /** Pointer y in viewport pixels (clientY). */
   y: number;
+  /** Which edge of the card sits at `x`: `end` hangs it from its right edge. */
+  align?: "start" | "end";
+  /**
+   * The button this menu hangs from, if any. A press on it is the button's to
+   * answer (it closes the menu), not a press outside.
+   */
+  triggerRef?: RefObject<HTMLElement | null>;
+  /** The row that takes focus on open; the first enabled one otherwise. */
+  initialKey?: string | undefined;
+  /** One sentence over the rows, and the menu's accessible description. */
+  note?: ContextMenuNote | undefined;
   /** Names the thing the rows act on; the menu's first line. */
   heading?: ContextMenuHeading | undefined;
   sections: readonly ContextMenuSection[];
@@ -172,6 +195,11 @@ function MenuRow({
   const gated = item.disabled === true;
   const reason = gated ? item.disabledReason : undefined;
   const reasonId = `${id}-reason`;
+  const descriptionId = `${id}-description`;
+  const described = [
+    ...(item.description === undefined ? [] : [descriptionId]),
+    ...(reason === undefined ? [] : [reasonId]),
+  ].join(" ");
   return (
     <button
       ref={rowRef}
@@ -180,7 +208,7 @@ function MenuRow({
       role="menuitem"
       tabIndex={-1}
       aria-disabled={gated || undefined}
-      aria-describedby={reason === undefined ? undefined : reasonId}
+      aria-describedby={described === "" ? undefined : described}
       aria-haspopup={expanded === undefined ? undefined : "menu"}
       aria-expanded={expanded}
       title={reason}
@@ -215,12 +243,22 @@ function MenuRow({
       </span>
       <span className="min-w-0 grow font-body text-xs">
         <span className="block">{item.label}</span>
+        {item.description === undefined ? null : (
+          <span id={descriptionId} className="block text-2xs text-gauge">
+            {item.description}
+          </span>
+        )}
         {reason === undefined ? null : (
           <span id={reasonId} className="block text-2xs text-gauge">
             {reason}
           </span>
         )}
       </span>
+      {item.detail === undefined ? null : (
+        <span className="shrink-0 font-body text-2xs text-gauge">
+          {item.detail}
+        </span>
+      )}
       {item.shortcut !== undefined && !gated ? (
         <Kbd>{formatChord(item.shortcut)}</Kbd>
       ) : null}
@@ -239,6 +277,10 @@ export function ContextMenu(props: ContextMenuProps) {
 function OpenMenu({
   x,
   y,
+  align = "start",
+  triggerRef,
+  initialKey,
+  note,
   heading,
   sections,
   onClose,
@@ -278,11 +320,12 @@ function OpenMenu({
     const rect = cardRef.current?.getBoundingClientRect();
     const w = rect?.width || MENU_MIN_WIDTH;
     const h = rect?.height || 0;
+    const left = align === "end" ? x - w : x;
     setPos({
-      left: Math.max(EDGE, Math.min(x, window.innerWidth - w - EDGE)),
+      left: Math.max(EDGE, Math.min(left, window.innerWidth - w - EDGE)),
       top: Math.max(EDGE, Math.min(y, window.innerHeight - h - EDGE)),
     });
-  }, [x, y, sections]);
+  }, [x, y, align, sections]);
 
   // The submenu sits beside its row: on the right, or on the left when the
   // right has no room.
@@ -340,7 +383,8 @@ function OpenMenu({
 
   // Focus the first enabled row on open, or the card, so Escape still works.
   useEffect(() => {
-    const first = nextSelectable(items, 0, 1);
+    const wanted = items.findIndex((item) => item.key === initialKey);
+    const first = nextSelectable(items, Math.max(0, wanted), 1);
     if (first === null) cardRef.current?.focus();
     else focusRow(first);
     // Once, on open.
@@ -362,7 +406,10 @@ function OpenMenu({
     const inside = (event: Event) =>
       event.target instanceof Node && cardRef.current?.contains(event.target);
     const onPointerDown = (event: PointerEvent) => {
-      if (!inside(event)) onClose();
+      const onTrigger =
+        event.target instanceof Node &&
+        triggerRef?.current?.contains(event.target) === true;
+      if (!inside(event) && !onTrigger) onClose();
     };
     const onScroll = (event: Event) => {
       if (!inside(event)) onClose();
@@ -376,7 +423,7 @@ function OpenMenu({
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [onClose]);
+  }, [onClose, triggerRef]);
 
   const activate = (item: ContextMenuItem) => {
     if (!selectable(item)) return;
@@ -516,6 +563,7 @@ function OpenMenu({
       role="menu"
       tabIndex={-1}
       aria-label={ariaLabel}
+      aria-describedby={note === undefined ? undefined : `${menuId}-note`}
       data-testid={testid}
       onKeyDown={onKeyDown}
       onContextMenu={(e) => {
@@ -546,6 +594,19 @@ function OpenMenu({
             </span>
           )}
         </div>
+      )}
+      {note === undefined ? null : (
+        <p
+          id={`${menuId}-note`}
+          role="presentation"
+          data-testid={note["data-testid"]}
+          className={cx(
+            "mb-1 border-b border-hairline px-3 pb-2 pt-1 font-body text-xs",
+            note.tone === "flag" ? "text-flag" : "text-gauge",
+          )}
+        >
+          {note.text}
+        </p>
       )}
       {sections.map((section, si) => (
         <div

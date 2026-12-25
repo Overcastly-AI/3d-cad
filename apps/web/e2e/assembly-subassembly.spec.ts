@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
+import { clickExport } from "./header";
 
 import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
 import { pickHoleCentres } from "./jointFlow";
@@ -196,10 +197,8 @@ test.describe("Assemblies — nested sub-assemblies", () => {
     await expect(page.getByTestId("bom-total")).toHaveText("5");
 
     // ——— 5. STEP: every placed plate is an occurrence —————————————————
-    const step = page.getByTestId("assembly-export-band-step");
-    await expect(step).toBeEnabled({ timeout: 30_000 });
     const pending = page.waitForEvent("download");
-    await step.click();
+    await clickExport(page, "step");
     const file = await (await pending).path();
     const text = (await readFile(file)).toString("utf-8");
     expect(text.match(NAUO)).toHaveLength(5);

@@ -1,8 +1,9 @@
-import { Button, Notice, Toolbar } from "@loft/design";
+import { Notice, Toolbar } from "@loft/design";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { useSessionStore } from "../auth/session";
+import { AccountMenu } from "./header/AccountMenu";
 import { LoftMark } from "./LoftMark";
 
 export interface TopBarProps {
@@ -13,11 +14,11 @@ export interface TopBarProps {
    * both decorative and are gone).
    */
   children?: ReactNode;
+  /** The document's own action at the right, before the account: Export. */
+  actions?: ReactNode;
 }
 
-export function TopBar({ children }: TopBarProps) {
-  const user = useSessionStore((state) => state.user);
-  const signOut = useSessionStore((state) => state.signOut);
+export function TopBar({ children, actions }: TopBarProps) {
   const persistError = useSessionStore((state) => state.persistError);
   const dismissPersistError = useSessionStore(
     (state) => state.dismissPersistError,
@@ -43,17 +44,8 @@ export function TopBar({ children }: TopBarProps) {
         </h1>
         {children}
         <div className="grow" />
-        {user ? (
-          <span
-            className="hidden font-data text-xs text-gauge sm:inline"
-            data-testid="session-email"
-          >
-            {user.email}
-          </span>
-        ) : null}
-        <Button onClick={signOut} data-testid="sign-out">
-          Sign out
-        </Button>
+        {actions}
+        <AccountMenu />
       </Toolbar>
       {/* W0REV-3: a sign-in the browser would not store used to fail in
           silence and surface as "logged out on reload". The notice is a row

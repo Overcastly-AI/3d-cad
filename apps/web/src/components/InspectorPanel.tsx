@@ -18,7 +18,6 @@ import {
 } from "../lib/format";
 import { useDocumentLengthUnit } from "../units/documentUnit";
 import { DimensionForm } from "./DimensionForm";
-import { ExportControls } from "./ExportControls";
 
 export interface InspectorPanelProps {
   dimensions: BoxParams;
@@ -150,9 +149,6 @@ export function InspectorPanel({
             {error ? "Error" : isFetching ? "Meshing…" : "Up to date"}
           </span>
         </div>
-
-        {/* EXPORT row: issuing the part file is title-block business. */}
-        <ExportControls dimensions={dimensions} />
       </Panel>
 
       {error ? (

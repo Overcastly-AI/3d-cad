@@ -1,22 +1,8 @@
 /**
- * The EXPORT strip of the part workspace — the cell where a wrong label becomes
- * a wrong FILE.
- *
- * AUDIT-ENGINEERING J2 named this the worst of the batch: the strict-prefix rule
- * returns a `mesh_glb_id` for the last-good PREFIX, so `hasBody` was true over a
- * truncated rebuild and the strip said "Ready". A user reads "Ready", clicks
- * STEP, and receives a solid that is missing every feature from the failure
- * onward — with nothing on the file or the screen to say so.
- *
- * EXPORT-3 changed the answer for the middle case: refusing the failure was
- * the SILENT option, not the honest one. The strip now writes the last good
- * body and says so three times over — the cell, the notice, the filename. What
- * it must never do is write a prefix WITHOUT saying so, and it must still
- * refuse when nothing built at all.
- *
- * These tests drive the STRIP, not the gate function (that is unit-tested in
- * `features/partBuild.test.ts`): the click has to be inert when blocked, and the
- * download that IS allowed has to arrive named `-partial`.
+ * Export of a part: where a wrong label becomes a wrong FILE
+ * (AUDIT-ENGINEERING J2). A body that built always exports, and a prefix says
+ * so on the button, in the menu and in the file name; a tree with nothing
+ * built is refused, with what to fix (EXPORT-3).
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,20 +13,20 @@ import {
   cleanCube,
   rolledBack,
   sketchOnly,
-} from "../test/partBuildFixture";
-import { PartExportControls } from "./PartExportControls";
+} from "../../test/partBuildFixture";
+import type { PartBuild } from "../../features/partBuild";
+import { partExportBinding } from "../../features/partExport";
+import { PartExportMenu } from "./PartExportMenu";
 
 const exportPartTree = vi.hoisted(() => vi.fn());
-const exportPartLoft = vi.hoisted(() => vi.fn());
 const downloadBlob = vi.hoisted(() => vi.fn());
 
-vi.mock("../api/exportPart", async () => {
+vi.mock("../../api/exportPart", async () => {
   // The filename marker itself stays REAL — it is the thing under test here.
-  const actual =
-    await vi.importActual<typeof import("../api/exportPart")>(
-      "../api/exportPart",
-    );
-  return { ...actual, exportPartTree, exportPartLoft, downloadBlob };
+  const actual = await vi.importActual<typeof import("../../api/exportPart")>(
+    "../../api/exportPart",
+  );
+  return { ...actual, exportPartTree, downloadBlob };
 });
 
 beforeEach(() => {
@@ -52,36 +38,26 @@ beforeEach(() => {
   });
 });
 
-describe("PartExportControls", () => {
-  it("writes a .loft even when no body exists — the tree is the file", async () => {
-    exportPartLoft.mockResolvedValue({
-      blob: new Blob(["PK"]),
-      filename: "bracket.loft",
-    });
-    render(<PartExportControls partId="p1" build={brokenBeforeAnyBody()} />);
-    const cell = screen.getByTestId("part-export-loft");
-    expect(cell).not.toHaveAttribute("aria-disabled");
-    fireEvent.click(cell);
-    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
-    expect(exportPartLoft).toHaveBeenCalledWith("p1");
-    expect(downloadBlob.mock.calls[0]?.[1]).toBe("bracket.loft");
-  });
+/** Render with the menu open, as a user reads it. */
+function renderPart(build: PartBuild, lock: string | null = null) {
+  render(
+    <PartExportMenu partExport={partExportBinding("p1", build)} lock={lock} />,
+  );
+  fireEvent.click(screen.getByTestId("part-export-button"));
+}
 
-  it("offers Versions on the status line, body or not", () => {
-    const onShowVersions = vi.fn();
-    render(
-      <PartExportControls
-        partId="p1"
-        build={brokenBeforeAnyBody()}
-        versionActions={{ onShowVersions }}
-      />,
+describe("PartExportMenu", () => {
+  it("holds while a command is open, and says which", () => {
+    renderPart(cleanCube(), "Finish Fillet first");
+    expect(screen.getByTestId("part-export-notice")).toHaveTextContent(
+      "Finish Fillet first",
     );
-    fireEvent.click(screen.getByRole("button", { name: /^Versions/ }));
-    expect(onShowVersions).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("part-export-step"));
+    expect(exportPartTree).not.toHaveBeenCalled();
   });
 
   it("writes the server's own filename for a whole, current body", async () => {
-    render(<PartExportControls partId="p1" build={cleanCube()} />);
+    renderPart(cleanCube());
     expect(screen.getByTestId("part-export-status")).toHaveTextContent("Ready");
     expect(screen.getByTestId("part-export-controls")).toHaveAttribute(
       "data-export-state",
@@ -94,7 +70,7 @@ describe("PartExportControls", () => {
   });
 
   it("writes the last good body of a BROKEN tree, named partial (EXPORT-3)", async () => {
-    render(<PartExportControls partId="p1" build={brokenFillet()} />);
+    renderPart(brokenFillet());
     expect(screen.getByTestId("part-export-controls")).toHaveAttribute(
       "data-export-state",
       "feature-error",
@@ -119,7 +95,7 @@ describe("PartExportControls", () => {
     // Acceptance criterion 3, at the component tier. Without this case,
     // "export the last good body" degenerates into "always export" and every
     // other test in this file still passes.
-    render(<PartExportControls partId="p1" build={brokenBeforeAnyBody()} />);
+    renderPart(brokenBeforeAnyBody());
     expect(screen.getByTestId("part-export-controls")).toHaveAttribute(
       "data-export-state",
       "no-body",
@@ -139,7 +115,7 @@ describe("PartExportControls", () => {
   });
 
   it("marks a rolled-back export partial in the FILENAME, not only on screen", async () => {
-    render(<PartExportControls partId="p1" build={rolledBack()} />);
+    renderPart(rolledBack());
     expect(screen.getByTestId("part-export-status")).toHaveTextContent(
       "Partial",
     );
@@ -150,8 +126,8 @@ describe("PartExportControls", () => {
     expect(downloadBlob.mock.calls[0]?.[1]).toBe("part-4f2c-partial.step");
   });
 
-  it("keeps the sketch-only tree's honest No body state (and no notice to add)", () => {
-    render(<PartExportControls partId="p1" build={sketchOnly()} />);
+  it("keeps the sketch-only tree's honest No body state ", () => {
+    renderPart(sketchOnly());
     expect(screen.getByTestId("part-export-status")).toHaveTextContent(
       "No body",
     );
@@ -159,6 +135,8 @@ describe("PartExportControls", () => {
       "aria-disabled",
       "true",
     );
-    expect(screen.queryByTestId("part-export-notice")).toBeNull();
+    expect(screen.getByTestId("part-export-notice")).toHaveTextContent(
+      "No body",
+    );
   });
 });

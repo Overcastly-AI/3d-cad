@@ -94,7 +94,7 @@ test.describe("a failed extrude is not a body", () => {
     );
     await page.goto(`/parts/${part.id}`);
 
-    const band = page.getByTestId("part-export-band-controls");
+    const band = page.getByTestId("part-export-controls");
     await expect(band).toHaveAttribute("data-export-state", "no-body", {
       timeout: 60_000,
     });
@@ -143,7 +143,7 @@ test.describe("a failed extrude is not a body", () => {
     );
     await page.goto(`/parts/${part.id}`);
 
-    const band = page.getByTestId("part-export-band-controls");
+    const band = page.getByTestId("part-export-controls");
     await expect(band).toHaveAttribute("data-export-state", "feature-error", {
       timeout: 60_000,
     });

@@ -26,7 +26,8 @@ import {
 } from "../test/partBuildFixture";
 import { DocumentUnitProvider } from "../units/documentUnit";
 import { BodyInspector } from "./BodyInspector";
-import { PartExportControls } from "./PartExportControls";
+import { partExportBinding } from "../features/partExport";
+import { PartExportMenu } from "./header/PartExportMenu";
 import type { LengthUnit } from "@loft/design";
 
 /** The same 25.4 × 50.8 × 76.2 mm solid the assembly panel test uses. */
@@ -101,9 +102,8 @@ function controls(over: Partial<MaterialControls> = {}): MaterialControls {
 }
 
 /**
- * The panel AS THE WORKSPACE COMPOSES IT: the readouts and the export strip are
- * siblings fed by ONE `PartBuild` (the strip is pinned by `FloatingPanel.footer`
- * so a clamped panel can never push it under the fold — UI-REVIEW P1). The
+ * The readouts and the header's Export, fed by ONE `PartBuild` as in the
+ * workspace, with the Export menu open so its sentence is on screen. The
  * honesty this file exists to pin is that the two agree, which is exactly what
  * asserting across the composed pair proves.
  */
@@ -113,16 +113,18 @@ function renderInspector(
   build: PartBuild = cleanCube(),
   material: MaterialControls = controls(),
 ) {
-  return render(
+  const view = render(
     <DocumentUnitProvider unit={unit}>
       <BodyInspector
         properties={properties}
         build={build}
         material={material}
       />
-      <PartExportControls partId="p1" build={build} />
+      <PartExportMenu partExport={partExportBinding("p1", build)} />
     </DocumentUnitProvider>,
   );
+  fireEvent.click(screen.getByTestId("part-export-button"));
+  return view;
 }
 
 describe("BodyInspector", () => {
@@ -214,10 +216,6 @@ describe("BodyInspector status + export honesty", () => {
       "aria-disabled",
       "true",
     );
-    // The cell is a live action again, so it reads as one — the caption is the
-    // format's own ("B-rep"), and what makes the file a prefix is said once,
-    // in the notice, rather than stamped on all four cells.
-    expect(screen.getByTestId("part-export-step")).toHaveTextContent("B-rep");
   });
 
   it("names the failure and what is missing in ONE register line", () => {

@@ -705,10 +705,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     // state, client-only, unversioned.
     await expect(page.getByTestId("eval-status")).toHaveText("Solved");
     await expect(page.getByTestId("feature-row")).toHaveCount(2);
-    await expect(page.getByTestId("part-export-step")).not.toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    await expect(page.getByTestId("part-export-status")).toHaveText("Ready");
     expect(await page.getByTestId("prop-volume").textContent()).toBe(volume);
   });
 

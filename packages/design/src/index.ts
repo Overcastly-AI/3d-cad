@@ -66,6 +66,7 @@ export {
   type ContextMenuHandle,
   type ContextMenuHeading,
   type ContextMenuItem,
+  type ContextMenuNote,
   type ContextMenuSection,
 } from "./primitives/ContextMenu";
 export {
@@ -74,6 +75,7 @@ export {
   type HoldPoint,
   useHoldToOpen,
 } from "./primitives/holdToOpen";
+export { MenuButton, type MenuButtonProps } from "./primitives/MenuButton";
 export {
   OverflowMenu,
   type OverflowMenuProps,

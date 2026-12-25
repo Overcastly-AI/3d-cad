@@ -10,7 +10,6 @@ import type {
   SheetSize,
   ViewProjection,
 } from "../api/drawings";
-import { Breadcrumb } from "../components/Breadcrumb";
 import { DimensionAuthorMenu } from "../components/DimensionAuthorMenu";
 import { DrawingCommandBand } from "../components/DrawingCommandBand";
 import { DrawingSheet } from "../components/DrawingSheet";
@@ -24,7 +23,6 @@ import { FitOffers } from "../components/FitOffers";
 import { SheetCellEditor } from "../components/SheetCellEditor";
 import { SheetCellSelect } from "../components/SheetCellSelect";
 import { SheetIssueStrip } from "../components/SheetIssueStrip";
-import { TopBar } from "../components/TopBar";
 import { TopToolbar } from "../components/TopToolbar";
 import { UnsavedTextAlert } from "../components/UnsavedText";
 import {
@@ -54,6 +52,7 @@ import { DimensionProperties } from "./drawing/DimensionProperties";
 import { ReleasePanel } from "./drawing/ReleasePanel";
 import { useDimensionAuthoring } from "./drawing/useDimensionAuthoring";
 import { useDrawingData } from "./drawing/useDrawingData";
+import { DrawingHeader } from "./drawing/DrawingHeader";
 import { useDrawingExport } from "./drawing/useDrawingExport";
 import { useDrawingHistory } from "./drawing/useDrawingHistory";
 import { useDrawingMenus } from "./drawing/useDrawingMenus";
@@ -110,7 +109,6 @@ export function DrawingPage() {
     views,
     requestedViews,
     isFlatPatternSheet,
-    isMaterialsSheet,
     dimensions,
     annotations,
     hasLayout,
@@ -192,12 +190,10 @@ export function DrawingPage() {
   const exportTools = useDrawingExport(data, ctx);
   const {
     sheetSvgRef,
-    exporting,
     incompleteExport,
     handleExportSvg,
     handleExportPdf,
     handleExportDxf,
-    handleExportCsv,
   } = exportTools;
 
   const release = useSheetRelease(data, ctx);
@@ -502,14 +498,14 @@ export function DrawingPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <TopBar>
-        <Breadcrumb
-          register="drawings"
-          documentName={tree?.drawing.name ?? "Drawing"}
-          documentTestId="drawing-name"
-          mode={hasLayout ? null : "Set up"}
-        />
-      </TopBar>
+      <DrawingHeader
+        drawingId={drawingId}
+        data={data}
+        projecting={busy || projecting}
+        exports={exportTools}
+        inTurn={inTurn}
+        refresh={drawingQuery.refetch}
+      />
       <TopToolbar>
         {/* Only once the drawing has loaded — otherwise the band invites "Lay
             out" against a not-yet-known doc_version (a stale-OCC race). */}
@@ -542,13 +538,7 @@ export function DrawingPage() {
               onToggle: toggleSectionLine,
             }}
             onHouseSet={houseSetOffered ? handleHouseSet : undefined}
-            isMaterialsSheet={isMaterialsSheet}
-            onExportCsv={handleExportCsv}
             onReproject={handleReproject}
-            onExportSvg={handleExportSvg}
-            onExportPdf={handleExportPdf}
-            onExportDxf={handleExportDxf}
-            exporting={exporting}
             busy={busy || projecting}
             history={history}
           />

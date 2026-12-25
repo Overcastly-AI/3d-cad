@@ -7,14 +7,13 @@
  * tracked caps, hairline separators, brass on the live leaf.
  */
 import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 
 export interface BreadcrumbProps {
   /** Which register this document lives in — sets the parent link + label. */
   register: "parts" | "assemblies" | "drawings";
-  /** The document's name (the current, non-link leaf when no mode is active). */
-  documentName: string;
-  /** Test hook on the document segment — kept as `part-name`/`assembly-name`. */
-  documentTestId: string;
+  /** The document's name with its menu (`header/DocumentMenu`). */
+  children: ReactNode;
   /**
    * The active workspace mode, e.g. "Sketch" / "Pick a plane" / "Measure" /
    * "Fillet". Shown as the live brass leaf when set; absent = plain model mode.
@@ -36,12 +35,7 @@ function Separator() {
   );
 }
 
-export function Breadcrumb({
-  register,
-  documentName,
-  documentTestId,
-  mode,
-}: BreadcrumbProps) {
+export function Breadcrumb({ register, children, mode }: BreadcrumbProps) {
   const { to, label } = REGISTER[register];
   const modeActive = mode != null && mode !== "";
   return (
@@ -58,14 +52,7 @@ export function Breadcrumb({
         {label}
       </Link>
       <Separator />
-      <span
-        data-testid={documentTestId}
-        className={`min-w-0 truncate font-display text-2xs uppercase tracking-[0.16em] ${
-          modeActive ? "text-gauge" : "text-brass"
-        }`}
-      >
-        {documentName}
-      </span>
+      {children}
       {modeActive ? (
         <>
           <Separator />
