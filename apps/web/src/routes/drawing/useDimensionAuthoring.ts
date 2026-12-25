@@ -424,6 +424,19 @@ export function useDimensionAuthoring(
     [handleGrabDimension],
   );
 
+  /**
+   * A finger held on a value opens its menu: put the dimension back where the
+   * press picked it up. Answers with its id, or null when no press is down.
+   */
+  const dropGrab = useCallback((): string | null => {
+    const held = sheetGrab.current;
+    sheetGrab.current = null;
+    if (held === null) return null;
+    grabClickGuard.current = false;
+    setAuthoring(IDLE);
+    return placementReplaces(authoring);
+  }, [authoring]);
+
   /** The panel's Move — the same grab, found by id instead of by pointer. */
   const handleMoveFromPanel = useCallback(
     (dimensionId: string) => {
@@ -548,6 +561,8 @@ export function useDimensionAuthoring(
     handlePlaceClick,
     handlePlaceRelease,
     handleGrabFromSheet,
+    handlePlaceCommit,
+    dropGrab,
     handleMoveFromPanel,
     setOffsetDraft,
     offsetFieldRef,

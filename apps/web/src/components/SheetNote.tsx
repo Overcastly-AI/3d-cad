@@ -9,10 +9,18 @@ import type { ComposedNote } from "../api/drawings";
  * (`data-testid="drawing-note"`, start-anchored, baseline at `y`, `noteTextMm`
  * height, 0.1 letter-spacing) so the on-screen note and the exported note read
  * identically — one placement, one palette, two renderers. */
-export function SheetNote({ note }: { note: ComposedNote }) {
+export function SheetNote({
+  note,
+  id = null,
+}: {
+  note: ComposedNote;
+  /** The stored note it prints; null for one the sheet adds itself. */
+  id?: string | null;
+}) {
   return (
     <text
       data-testid="drawing-note"
+      data-note-id={id ?? undefined}
       x={note.x}
       y={note.y}
       fill={drawing.dimensionText}

@@ -265,8 +265,9 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 - [ ] **RIGHT-CLICK** (frontend-builder; founder, 2026-12-25: "embrace the right
       click more"): a right-click menu on everything that can be selected, in
       parts, sketches, assemblies and drawings, with the likeliest commands
-      first and Repeat last command. Slices R1 to R3 are done (CTXMENU-SELECT-STICKS
-      fixed). _Accept:_ the
+      first and Repeat last command. Slices R1 to R4 are done, with the
+      drawing's sheet and parts list from R5 and R6 (CTXMENU-SELECT-STICKS
+      fixed); left: drawing edges and sheet tabs, several components at once. _Accept:_ the
       map in `docs/design/workspace-redesign/right-click.md` is live, right-drag
       still pans, and each menu also opens by keyboard and long press.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
@@ -472,6 +473,7 @@ One line each. The founder triages weekly; most are closed without work.
 - ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and then cannot be moved back by itself (undo works).
 - ROLLBACK-MOVE-UNDO: while rolled back, undoing a move sends the marker to the end.
 - DUPLICATE-STALE-NAMES: a part duplicated or re-imported before DUPLICATE-NESTED-UUIDS still holds its source's ids in some picks; duplicate the source again or re-pick them. An operator command could clear only the names that hold an id the part does not have and let the backfill rename picks that still match exactly; not automatic, because on an edited copy a cleared name can resolve to another face.
+- VIEW-ROWS-TWICE: the part page's right-click view rows (`routes/part/viewportMenu.tsx`) repeat `shortcuts/viewRows.tsx`; the part page can use the shared one.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
 - LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.

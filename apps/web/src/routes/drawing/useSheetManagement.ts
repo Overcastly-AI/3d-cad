@@ -9,6 +9,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { createSheet } from "../../api/drawings";
 import { AUTO_SCALE, sheetHeaderForNewSheet } from "../../drawing/layout";
+import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import {
   OTHER_CONVENTION,
   OTHER_ORIENTATION,
@@ -137,6 +138,7 @@ export function useSheetManagement(
   }, [sheet, handleFlipOrientation, paperOrientation]);
 
   const handleReproject = useCallback(() => {
+    useLastCommandStore.getState().note("drawing", "reproject");
     setActionError(null);
     // The part, its picks and the placed sheet. The last sheet stays up if one of
     // them fails, so say that it is not the part as it is now.
