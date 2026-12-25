@@ -140,6 +140,8 @@ test.describe("inspector at the 1280x800 floor — nothing is silently cut", () 
   test("the clipped panel says so, and every readout is reachable", async ({
     page,
   }) => {
+    // The whole panel fits at 800, so a shorter window is what clips it.
+    await page.setViewportSize({ width: 1280, height: 600 });
     const partId = await seedPlate(page);
     await page.goto(`/parts/${partId}`);
     await expect(page.getByTestId("prop-volume")).toContainText("96,000", {
