@@ -235,6 +235,13 @@ def test_export_then_import_round_trips_the_part(tmp_path: Path) -> None:
             # The copy's own tree is the original's, ids aside.
             again = json.loads(_members(await _export(client, copy["id"]))["tree.json"])
             original = json.loads(members["tree.json"])
+            # (It remembers those: the digests in its picks' names hold them.)
+            assert again.pop("naming_ids") == {
+                new["id"]: old["id"]
+                for new, old in zip(
+                    again["features"], original["features"], strict=True
+                )
+            }
             for tree in (again, original):
                 for feature in tree["features"]:
                     feature.pop("id")

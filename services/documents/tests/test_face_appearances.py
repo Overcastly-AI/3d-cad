@@ -252,9 +252,8 @@ def _digest(text: str) -> str:
 
 
 def test_copies_and_loft_files_keep_face_colours(client: TestClient) -> None:
-    """The copy's names carry the copy's feature ids, also inside the digests a
-    name holds. A digest nothing is stored for cannot be renamed: the entry keeps
-    its old name, which no face of the copy has."""
+    """The copy's names carry the copy's feature ids, and the original's digests:
+    geometry names the copy's faces with those too (``naming_ids``)."""
     part = _Part(client)
 
     def pair(sketch: str, extrude: str) -> str:
@@ -294,20 +293,16 @@ def test_copies_and_loft_files_keep_face_colours(client: TestClient) -> None:
         row = client.get(f"/api/v1/parts/{part_id}", headers=HEADERS).json()
         looks = {look["color"]: look for look in row["face_appearances"]}
         names = {color: look["topo_name"] for color, look in looks.items()}
-        both, listed = pair(sketch, extrude), around(sketch, extrude)
+        both = pair(sketch, extrude)
         assert names == {
             "#111111": f"{extrude}:end",
             "#222222": f"{extrude}:fillet:{both}",
             "#333333": f"{extrude}:end/{_digest(listed)}",
-            "#444444": f"{extrude}:#{_digest(both)}",
-            "#555555": lost["topo_name"],
+            "#444444": f"{extrude}:#{_digest(label)}",
+            "#555555": f"{extrude}:end/{'0' * 32}",
         }
         # Each on the copy's own body.
-        assert {look["base_feature_id"] for look in looks.values()} == {
-            extrude,
-            lost["base_feature_id"],
-        }
-        # So that a copy of the copy can be renamed again.
+        assert {look["base_feature_id"] for look in looks.values()} == {extrude}
         assert looks["#333333"]["digests"] == {_digest(listed): listed}
 
     copied = client.post(f"/api/v1/parts/{part.id}/duplicate", headers=HEADERS)

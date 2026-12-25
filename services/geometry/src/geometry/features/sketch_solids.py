@@ -82,6 +82,7 @@ from geometry.kernel.extrude_until import (
     to_next,
     to_plane,
 )
+from geometry.kernel.face_lineage import first_id
 from geometry.kernel.naming import NameHook, OpHistory
 from geometry.kernel.sweep_check import SweepSelfIntersectingError
 
@@ -240,9 +241,13 @@ def region_body_id(feature_id: uuid.UUID, key: str | None, place: int) -> uuid.U
     the same sketch gives the same ids on every rebuild and server, and an
     edit that keeps the region's entities keeps its body (and its name). A
     region with an unclaimed edge falls back to its place in that order.
+
+    On a copy of a part the feature is the ORIGINAL's (``naming_id``), so the
+    body keeps its id, and with it the material, name and colors stored by that
+    id (DUPLICATE-REGION-BODIES). A body id is unique within its part only.
     """
     tag = f"region:{key}" if key is not None else f"region#{place}"
-    return uuid.uuid5(feature_id, tag)
+    return uuid.uuid5(first_id(feature_id), tag)
 
 
 def _evaluate_extrude_regions(
