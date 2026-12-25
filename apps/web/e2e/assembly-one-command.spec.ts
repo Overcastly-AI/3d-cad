@@ -66,11 +66,11 @@ test("Pattern and Joint never share the workspace; Enter and Esc act on the open
     await page.keyboard.press("j");
     await pickDispatch(
       page,
-      `[data-testid^="joint-origin-${plateId}-circle-"][aria-label$="at 10, 10, 8 millimetres"]`,
+      `[data-testid^="joint-origin-${plateId}-circle-"][aria-label$="at 10, 10, 8 millimeters"]`,
     );
     await pickDispatch(
       page,
-      `[data-testid^="joint-origin-${pinId}-circle-"][aria-label$="at 0, 0, 0 millimetres"]`,
+      `[data-testid^="joint-origin-${pinId}-circle-"][aria-label$="at 0, 0, 0 millimeters"]`,
     );
     await expect(joint).toBeVisible();
   };

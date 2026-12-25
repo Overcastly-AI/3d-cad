@@ -192,11 +192,11 @@ async def create_from_step_import(
     owner_id: Principal,
     session: SessionDep,
 ) -> StepImportResponse:
-    """Materialise a geometry STEP read into an assembly or a single-body part.
+    """Materialize a geometry STEP read into an assembly or a single-body part.
 
     Atomic (module docstring): the whole graph commits once or not at all. A
     product count over :data:`MAX_IMPORT_ASSEMBLY_PRODUCTS` is a 422
-    ``import_too_many_products`` (defence-in-depth behind the gateway's own cap);
+    ``import_too_many_products`` (defense-in-depth behind the gateway's own cap);
     a read with no solid product is a 422 ``import_no_solid``; a document-name
     collision is a 409 (``assembly_name_taken`` / ``part_name_taken``) — all
     before any commit, so no orphan documents are left behind.

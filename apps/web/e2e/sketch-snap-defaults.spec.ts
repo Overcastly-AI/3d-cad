@@ -447,7 +447,7 @@ test.describe("SNAP-1 — snapping in the configurations no spec covered", () =>
     // to offer it under its own honest name, not "Origin".
     await expect(page.getByTestId("sketch-origin")).toHaveAttribute(
       "data-origin-label",
-      "Face centre",
+      "Face center",
     );
     await expectSnapsOnOpenSketch(page, { x: 12, y: 8 });
   });

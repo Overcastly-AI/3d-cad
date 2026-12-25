@@ -255,7 +255,7 @@ def _columns(
 ) -> list[list[list[_Cell]]]:
     """The block's cells: per column, its rows, each a list of cells side by side."""
     tb = layout.title_block or TitleBlock()
-    unit = "mm" if printed_in == "MILLIMETRES" else "in"
+    unit = "mm" if printed_in == "MILLIMETERS" else "in"
     # Where the lengths have no one unit, neither does a bare tolerance.
     general = general_tolerance_lines(
         layout.general_tolerance, unit if printed_in is not None else ""
@@ -358,7 +358,7 @@ def title_block(
     scale_label: str,
     material: str | None,
     mass_g: float | None,
-    printed_in: str | None = "MILLIMETRES",
+    printed_in: str | None = "MILLIMETERS",
 ) -> ComposedSheetBlock:
     """The full title block, bottom right inside the border. ``printed_in`` is the
     unit every length on the sheet reads in; None when they do not share one."""

@@ -220,7 +220,7 @@ async function pickTopEdge(
   for (let i = 0; i < count; i += 1) {
     const label = (await nodes.nth(i).getAttribute("aria-label")) ?? "";
     const nums = (label.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
-    // aria-label: "Edge N, line, centred at X, Y, Z millimetres".
+    // aria-label: "Edge N, line, centered at X, Y, Z millimeters".
     const [, x, y, z] = nums;
     if (x === undefined || y === undefined || z === undefined) continue;
     // Only the top plate face (z ≈ gauge) — never a raised flange edge.

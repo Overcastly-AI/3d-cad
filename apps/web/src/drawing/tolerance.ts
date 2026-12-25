@@ -107,7 +107,46 @@ export function toleranceTypes(
   return fits ? [...all, "fit"] : all;
 }
 
+/** What a distance between two points may be measured along. */
+export const DIRECTIONS = [
+  { value: "horizontal", label: "Horizontal" },
+  { value: "vertical", label: "Vertical" },
+  { value: "aligned", label: "Point to point" },
+] as const;
+type Direction = (typeof DIRECTIONS)[number]["value"];
+
+/** The direction of a distance between two points; null for any other dimension. */
+function directionOf(dimension: DimensionParams): Direction | null {
+  if (dimension.type !== "linear") return null;
+  const { measurement } = dimension;
+  return measurement.mode === "point_to_point" ||
+    measurement.mode === "centre_to_centre"
+    ? (measurement.orientation ?? "aligned")
+    : null;
+}
+
+/** `dimension` measured along `direction`. Turned, it is placed afresh. */
+function turned(
+  dimension: DimensionParams,
+  direction: Direction | null,
+): DimensionParams {
+  if (direction === null || direction === directionOf(dimension)) {
+    return dimension;
+  }
+  const next = {
+    ...dimension,
+    measurement: {
+      ...(dimension as Extract<DimensionParams, { type: "linear" }>)
+        .measurement,
+      orientation: direction,
+    },
+  } as DimensionParams;
+  delete next.placement;
+  return next;
+}
+
 export interface DimensionDraft {
+  direction: Direction | null;
   /** "auto", "0".."4", or "stored" for a dimension older than the choice. */
   precision: string;
   type: ToleranceType | "none";
@@ -130,6 +169,7 @@ export function draftOf(
   const banded =
     tol !== null && (tol.type === "deviation" || tol.type === "limits");
   return {
+    direction: directionOf(dimension),
     precision:
       dimension.precision === null || dimension.precision === undefined
         ? "stored"
@@ -228,7 +268,7 @@ export function applyDraft(
         ? null
         : (Number(draft.precision) as 0 | 1 | 2 | 3 | 4);
   // Unset fields are left out, as the server writes them.
-  const rest = { ...dimension };
+  const rest = { ...turned(dimension, draft.direction) };
   delete rest.tolerance;
   delete rest.prefix;
   delete rest.suffix;

@@ -118,7 +118,7 @@ class BoxParams(BaseModel):
 
 
 class CylinderParams(BaseModel):
-    """Right circular cylinder (mm): base disc centred at the origin in the
+    """Right circular cylinder (mm): base disc centered at the origin in the
     XY plane, axis along +Z."""
 
     radius: float = Field(gt=0, description="Radius (mm)")
@@ -181,7 +181,7 @@ class TessellateRequest(ShapeRequest):
 EXPORT_FORMAT_DESCRIPTION = (
     "Export file format: STEP (exact B-rep, mm) or one of the faceted meshes "
     "- STL (mm, no units in the file), 3MF (mm, units DECLARED in the file, "
-    "one object per body) or GLB (binary glTF, metres and Y-up per the glTF "
+    "one object per body) or GLB (binary glTF, meters and Y-up per the glTF "
     "spec - the same payload the viewport is served)"
 )
 
@@ -291,8 +291,8 @@ class ShapeProperties(BaseModel):
     volume: float = Field(description="Volume (mm^3)")
     surface_area: float = Field(description="Total surface area (mm^2)")
     centroid: Vec3 = Field(
-        description="Centroid of VOLUME (mm) — the geometric centre. Equal to "
-        "the centre of mass only when the whole shape is one material; for a "
+        description="Centroid of VOLUME (mm) — the geometric center. Equal to "
+        "the center of mass only when the whole shape is one material; for a "
         "multi-material roll-up read `center_of_mass` instead."
     )
     mass_g: float | None = Field(
@@ -302,7 +302,7 @@ class ShapeProperties(BaseModel):
     )
     center_of_mass: Vec3 | None = Field(
         default=None,
-        description="Genuinely mass-weighted centre of mass (mm), or null when "
+        description="Genuinely mass-weighted center of mass (mm), or null when "
         "any contributing body has no material. For a single-material shape it "
         "equals `centroid`; for mixed materials it does not.",
     )

@@ -210,7 +210,7 @@ def corner_relief_tools(
     if abs(d_a.dot(d_b)) > _PERP_TOL:
         raise CornerReliefError(
             "The two flanges of this corner relief do not meet at a square corner. "
-            "Pick two flanges on neighbouring sides."
+            "Pick two flanges on neighboring sides."
         )
     corner = _closest_point_between_lines(
         inner_a.axis_origin, d_a, inner_b.axis_origin, d_b

@@ -50,7 +50,16 @@ def _cell(sheet: ComposedSheet, key: str) -> str:
 
 
 def test_the_sheet_matches_its_golden_in_every_format() -> None:
-    sheet = _compose(_raw())
+    # The golden files were written when the sheet still printed British
+    # spelling; those two words are put back and everything else is exact.
+    printed = _compose(_raw()).model_dump_json()
+    for american, as_written in (
+        ("DIMENSIONS ARE IN MILLIMETERS", "DIMENSIONS ARE IN MILLIMETRES"),
+        ("Aluminum 6061", "Aluminium 6061"),
+    ):
+        assert american in printed
+        printed = printed.replace(american, as_written)
+    sheet = ComposedSheet.model_validate_json(printed)
     assert serialize_svg(sheet) == (_GOLDEN / "sheet.svg").read_text("utf-8")
     assert serialize_pdf(sheet) == (_GOLDEN / "sheet.pdf").read_bytes()
     assert serialize_dxf(sheet) == (_GOLDEN / "sheet.dxf").read_bytes()
@@ -173,7 +182,7 @@ def test_blocks_follow_the_sheet_size(size: str, orientation: str) -> None:
 def test_the_title_block_reads_the_part_unless_overridden() -> None:
     raw = _raw()
     sheet = _compose(raw)
-    assert _cell(sheet, "material") == "Aluminium 6061"
+    assert _cell(sheet, "material") == "Aluminum 6061"
     # 40 x 25 x 10 less two Ø10 bores, at 2.70 g/cm3.
     assert _cell(sheet, "mass") == "22.8 g"
     assert _cell(sheet, "revision") == "B"

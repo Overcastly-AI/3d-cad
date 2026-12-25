@@ -131,7 +131,7 @@ describe("HoleEditor — the pinned anchor block (UI-W3 / UI-W4)", () => {
     expect(screen.queryByTestId("hole-face-empty")).not.toBeInTheDocument();
     // …and the drill point came with it (the face centre).
     expect(screen.getByTestId("hole-position")).toHaveTextContent(
-      "Centre of face",
+      "Center of face",
     );
     expect(submitted(onSubmit).position).toEqual({ x: 5, y: 5, z: 10 });
   });
@@ -261,7 +261,7 @@ describe("HoleEditor — the placement body is switched off (SEL-7)", () => {
       </DocumentUnitProvider>,
     );
     expect(screen.getByTestId("hole-position")).toHaveTextContent(
-      "Centre of face",
+      "Center of face",
     );
     expect(
       screen.queryByTestId("hole-placement-hidden-note"),
@@ -530,7 +530,7 @@ describe("HoleEditor — hole_thread_unsupported, shown and repairable", () => {
     renderEditor({ initial: formFromHoleParams(params, "mm") });
     // The server's own guidance, client-side: M10 is standardised at these.
     expect(screen.getByTestId("hole-editor")).toHaveTextContent(
-      "M10 is standardised at 1.5, 1.25, 1, 0.75 mm",
+      "M10 is standardized at 1.5, 1.25, 1, 0.75 mm",
     );
     expectGated(submit());
   });

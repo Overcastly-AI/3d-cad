@@ -45,8 +45,8 @@ export interface JointDialogProps {
 }
 
 const ORIGIN_WORD = {
-  face_centre: "Face centre",
-  circle_centre: "Hole centre",
+  face_centre: "Face center",
+  circle_centre: "Hole center",
   edge_point: "Edge point",
   cylinder_axis: "Cylinder axis",
 } as const;
@@ -292,7 +292,7 @@ export function JointDialog({
             data-testid="joint-ball-note"
             className="border-b border-hairline px-3 py-2 font-body text-2xs text-gauge"
           >
-            A ball turns freely about its centre: it takes no limits or value.
+            A ball turns freely about its center: it takes no limits or value.
             Move (M) turns it.
           </p>
         ) : null}

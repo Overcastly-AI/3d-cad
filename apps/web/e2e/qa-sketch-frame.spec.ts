@@ -1251,7 +1251,7 @@ test.describe("QA SKETCH-2 — grounding to the sketch frame", () => {
     // and the accessible name carries the caveat that it can move.
     await expect(page.getByTestId("sketch-origin")).toHaveAttribute(
       "data-origin-label",
-      "Face centre",
+      "Face center",
     );
     await expect(page.getByTestId("sketch-origin")).toHaveAttribute(
       "aria-label",

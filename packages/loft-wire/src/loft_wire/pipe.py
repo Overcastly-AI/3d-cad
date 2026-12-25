@@ -46,7 +46,7 @@ class PathSketchCurve(BaseModel):
     ``sketch`` may also name a 3D sketch (:mod:`loft_wire.sketch_3d`), whose
     lines are already in model space; ``entity`` is then a line id.
 
-    ``sketch`` materialises into ``feature_dependencies`` like an extrude's
+    ``sketch`` materializes into ``feature_dependencies`` like an extrude's
     profile; ``entity`` is the sketch-local id of a line, arc, circle or spline
     (a construction curve counts: it is what a skeleton is drawn in). The curve
     is read from the SOLVED sketch on every rebuild, so re-dimensioning the

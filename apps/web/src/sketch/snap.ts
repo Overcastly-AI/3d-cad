@@ -177,7 +177,7 @@ const RANK: Record<CandidateSnapKind, number> = {
 export const SNAP_LABELS: Record<SnapKind, string> = {
   endpoint: "Endpoint",
   midpoint: "Midpoint",
-  center: "Centre",
+  center: "Center",
   intersection: "Intersection",
   tangent: "Tangent",
   perpendicular: "Perpendicular",

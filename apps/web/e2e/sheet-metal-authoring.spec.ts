@@ -106,7 +106,7 @@ async function pickSideEdge(page: Page, side: "left" | "right"): Promise<void> {
   for (let i = 0; i < count; i += 1) {
     const label = (await nodes.nth(i).getAttribute("aria-label")) ?? "";
     const nums = (label.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
-    // aria-label: "Edge N, line, centred at X, Y, Z millimetres".
+    // aria-label: "Edge N, line, centered at X, Y, Z millimeters".
     const [, x, , z] = nums;
     if (x === undefined || z === undefined) continue;
     const score = (side === "right" ? x : -x) * 1000 + z;

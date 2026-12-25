@@ -190,7 +190,7 @@ test.describe("sketch entity snapping", () => {
     // CENTRE — the circle's centre, a point with no ink of its own.
     await hoverPlane(page, at, { x: 20, y: 18 }, { x: 5, y: 5 });
     await expect(marker(page)).toHaveAttribute("data-snap-kind", "center");
-    await expect(marker(page)).toContainText("Centre");
+    await expect(marker(page)).toContainText("Center");
     await expect(page.getByTestId("dro-y")).toHaveText("+18.00");
 
     // INTERSECTION — where the y=8 line crosses the right edge at (40,8).

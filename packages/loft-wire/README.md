@@ -18,7 +18,7 @@ prometheus-client, because the rest of `py_kit` is a service kit and genuinely
 needs them.
 
 A dependency is a property of the distribution, not of the module. So
-`pip install loft-script` — a modelling library whose entire premise is that it
+`pip install loft-script` — a modeling library whose entire premise is that it
 is just another HTTP caller — resolved **33** distributions and put a web
 server, an async ORM, a task queue and a Redis client into somebody's venv next
 to numpy. It resolves **15** now.

@@ -134,7 +134,7 @@ describe("PickNode — Enter belongs to the command (PICK-ENTER-UNPICKS)", () =>
     let commits = 0;
     render(
       <PickNode
-        aria-label="Edge 1, line, centred at 10, 0, 20 millimetres"
+        aria-label="Edge 1, line, centered at 10, 0, 20 millimeters"
         onEnterKey={() => {
           commits += 1;
         }}
@@ -152,7 +152,7 @@ describe("PickNode — Enter belongs to the command (PICK-ENTER-UNPICKS)", () =>
     let commits = 0;
     render(
       <PickNode
-        aria-label="Edge 1, line, centred at 10, 0, 20 millimetres"
+        aria-label="Edge 1, line, centered at 10, 0, 20 millimeters"
         onEnterKey={() => {
           commits += 1;
         }}

@@ -39,7 +39,7 @@ from loft_wire.features import EdgeSignature
 class SheetPoint(BaseModel):
     """A 2D point in SHEET space (mm), origin at the title-block corner (§9 q4).
 
-    Sheet space is millimetres at 1:1; a view's scale maps model-mm → sheet-mm
+    Sheet space is millimeters at 1:1; a view's scale maps model-mm → sheet-mm
     (design §9 open-q 4). Used for view placement, dimension text, and note
     positions. Full precision; a non-finite coordinate is a request-validation
     422 (``allow_inf_nan=False``), never a silently-defaulted position.
@@ -51,6 +51,13 @@ class SheetPoint(BaseModel):
     y_mm: float = Field(
         allow_inf_nan=False, description="Y on the sheet, mm from the origin corner"
     )
+
+
+class ComposedPoint(BaseModel):
+    """A 2D point in FINAL sheet-SVG space (mm, y-DOWN, top-left origin)."""
+
+    x_mm: float = Field(description="X on the sheet (mm, SVG space)")
+    y_mm: float = Field(description="Y on the sheet (mm, SVG space, y-down)")
 
 
 class DimensionPlacement(BaseModel):
@@ -70,14 +77,22 @@ class DimensionPlacement(BaseModel):
         allow_inf_nan=False,
         description="Signed offset of the dimension line from the geometry (mm)",
     )
+    offset_toward: SheetPoint | None = Field(
+        default=None,
+        **ADDITIVE,
+        description="The way a positive `offset_mm` goes on the paper: a direction "
+        "(x right, y down), of which only the side of the dimension line counts. "
+        "Null: away from the view's center, which is no answer for a size whose "
+        "middle is that center.",
+    )
     text_pos: SheetPoint | None = Field(
         default=None, description="Optional text-position override (sheet mm)"
     )
     text_offset: SheetPoint | None = Field(
         default=None,
         **ADDITIVE,
-        description="Where the text sits from what it measures: millimetres of paper "
-        "(x right, y down) from the circle's centre, from an angle's corner, or from "
+        description="Where the text sits from what it measures: millimeters of paper "
+        "(x right, y down) from the circle's center, from an angle's corner, or from "
         "where a linear value sits by itself. It follows the view when the view moves "
         "or changes scale, and wins over `text_pos`, which is a fixed point of the "
         "sheet.",
@@ -192,7 +207,7 @@ class HoleCallout(BaseModel):
 
 
 class ComposedTextRun(BaseModel):
-    """One piece of a dimension's text, centred on (dx, dy) from the text's centre
+    """One piece of a dimension's text, centered on (dx, dy) from the text's center
     before the text is turned by its angle (dx along it, dy down)."""
 
     dx: float

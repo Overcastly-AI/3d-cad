@@ -54,7 +54,7 @@ export function DimensionForm({ initial, onApply }: DimensionFormProps) {
             value={draft[axis]}
             error={errors[axis] ?? null}
             data-testid={`dim-${axis}`}
-            aria-label={`${axis.toUpperCase()} dimension in millimetres`}
+            aria-label={`${axis.toUpperCase()} dimension in millimeters`}
             onChange={(event) => {
               const value = event.currentTarget.value;
               setDraft((prev) => ({ ...prev, [axis]: value }));

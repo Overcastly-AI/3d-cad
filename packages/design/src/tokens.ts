@@ -640,7 +640,7 @@ export const appearance = {
   /** The named finishes, in the order the dialog lists them. */
   finishes: {
     plastic: { label: "Plastic", color: "#2E6DB4" },
-    aluminium: { label: "Aluminium", color: "#C3C9D0" },
+    aluminium: { label: "Aluminum", color: "#C3C9D0" },
     steel: { label: "Steel", color: "#6E7680" },
     rubber: { label: "Rubber", color: "#2A2D31" },
   },

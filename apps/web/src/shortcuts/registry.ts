@@ -405,7 +405,7 @@ export function shortcutGroups(): ShortcutGroup[] {
       ],
     },
     {
-      title: "Modelling",
+      title: "Modeling",
       note: "In a part workspace, with no command open.",
       shortcuts: [
         ...PART_CREATE_SHORTCUTS.map(({ keys, action, when }) => ({

@@ -756,7 +756,7 @@ class _GcsBuild:
                 if radius < DEGENERATE_ARC_RADIUS_MM:
                     raise SketchDefinitionError(
                         "An arc in this sketch has no radius: it starts at its own "
-                        "centre. Delete the arc and draw it again."
+                        "center. Delete the arc and draw it again."
                     )
                 start_angle = math.atan2(
                     entity.start.y - entity.center.y,
@@ -1058,7 +1058,7 @@ class _GcsBuild:
             if kind == "line":
                 raise SketchDefinitionError(
                     "A concentric constraint needs two circles or arcs, and a line "
-                    "has no centre. Delete it, then pick two of those."
+                    "has no center. Delete it, then pick two of those."
                 )
         return self.gcs.coincident(
             self._points[(constraint.a, "center")],

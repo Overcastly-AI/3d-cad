@@ -264,7 +264,7 @@ BOX_FIELDS = [
         ],
         "Base 34.5 high and 24 deep, wall 12 deep, tall 24 deep, vanity 21 "
         "deep; a filler is a 3/4 panel the width typed, in line with its "
-        "neighbour's fronts.",
+        "neighbor's fronts.",
     ),
     _length(
         "width_mm",

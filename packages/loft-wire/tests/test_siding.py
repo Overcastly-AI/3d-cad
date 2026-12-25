@@ -71,6 +71,8 @@ def test_the_catalogue() -> None:
         "pvc",
         "western_red_cedar",
     ]
+    assert siding_product_for("Fiber-cement lap 8-1/4") is LAP
+    # What a member's profile says, in parts saved before and after the rename.
     assert siding_product_for("Fibre-cement lap 8-1/4") is LAP
     assert siding_product_for("vinyl_d4") is VINYL
     assert siding_product_for("7/16 OSB") is None
@@ -290,7 +292,7 @@ def test_the_siding_is_one_line_of_109_boards_under_siding_and_trim() -> None:
     assert (line.system, line.member, line.profile, line.material) == (
         "siding",
         "Siding",
-        "Fibre-cement lap 8-1/4",
+        "Fiber-cement lap 8-1/4",
         "fibre_cement",
     )
     assert line.quantity == 6
@@ -395,9 +397,9 @@ def test_siding_and_trim_follow_sheathing() -> None:
 
 def test_the_csv_writes_the_order() -> None:
     rows = cut_list_csv(_cut_list()).split("\r\n")
-    siding = next(r for r in rows if "Fibre-cement lap" in r)
+    siding = next(r for r in rows if "Fiber-cement lap" in r)
     cells = siding.split(",")
-    assert cells[1:4] == ["Siding and trim", "Siding", "Fibre-cement lap 8-1/4"]
+    assert cells[1:4] == ["Siding and trim", "Siding", "Fiber-cement lap 8-1/4"]
     assert cells[6] == "6"
     assert cells[7] == cells[8] == ""  # an area, no length to cut
     assert cells[10] == "12 ft boards + 10% waste"

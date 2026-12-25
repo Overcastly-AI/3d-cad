@@ -230,7 +230,7 @@ MANIFEST_V1 = PluginManifest(
             16.0,
             8.0,
             24.0,
-            "On centres from the wall's start; an end stud sits flush at the far end.",
+            "On center from the wall's start; an end stud sits flush at the far end.",
         ),
         ChoiceInput(
             kind="choice",
@@ -271,7 +271,7 @@ MANIFEST_V1 = PluginManifest(
         PluginMemberRole(
             role="cripple",
             title="Cripple",
-            description="Top cripple: header to top plate at a layout centre.",
+            description="Top cripple: header to top plate at a layout center.",
         ),
         PluginMemberRole(
             role="sill", title="Sill", description="A window's flat rough sill."
@@ -442,7 +442,7 @@ def opening_centre(inputs: ExpandInputs, wall: WallSpec | None) -> float:
     if reference == "start":
         return offset
     if wall is None:
-        raise RuntimeError("an opening measured from its end or centre needs its wall")
+        raise RuntimeError("an opening measured from its end or center needs its wall")
     if reference == "end":
         return _rounded(wall.length - offset)
     return _rounded(wall.length / 2 + offset)
@@ -475,7 +475,7 @@ def unit_size(kind: Literal["door", "window"], inputs: ExpandInputs) -> UnitSize
         if found is None:
             raise PluginError(
                 PLUGIN_INPUT_INVALID,
-                f"Size: {picked!r} is not a {kind} size in the catalogue.",
+                f"Size: {picked!r} is not a {kind} size in the catalog.",
                 input="size",
             )
         return UnitSize(

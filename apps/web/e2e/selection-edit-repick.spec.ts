@@ -23,7 +23,7 @@ test.use({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
 
 function mark(page: Page, at: string) {
   return page.locator(
-    `[data-testid^="edge-pick-"][aria-label*="centred at ${at} millimetres"]`,
+    `[data-testid^="edge-pick-"][aria-label*="centered at ${at} millimeters"]`,
   );
 }
 

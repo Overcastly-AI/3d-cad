@@ -1,6 +1,6 @@
 """The sketch builder — the one place this library is *sugar* rather than plumbing.
 
-A sketch is the only part of the modelling surface where the wire format is
+A sketch is the only part of the modeling surface where the wire format is
 genuinely awkward to type by hand: a rectangle is four line entities, four
 corner coincidences, two horizontals, two verticals and two driving dimensions,
 and every one of them refers to entities by generated id. The browser hides
@@ -202,7 +202,7 @@ class Sketch:
         return len(self.constraints) - 1
 
     def point(self, at: PointLike, *, construction: bool = False) -> str:
-        """A free point — an anchor, an arc centre to snap to, a datum stand-in."""
+        """A free point — an anchor, an arc center to snap to, a datum stand-in."""
         return self.add(
             SketchPoint(
                 id=self._new_id(),
@@ -421,7 +421,7 @@ class Sketch:
         return self.constrain(EqualConstraint(kind="equal", a=a, b=b))
 
     def concentric(self, a: str, b: str) -> int:
-        """Two arcs/circles share a centre."""
+        """Two arcs/circles share a center."""
         return self.constrain(ConcentricConstraint(kind="concentric", a=a, b=b))
 
     def distance(

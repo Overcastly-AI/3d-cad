@@ -93,7 +93,7 @@ WALLS_PICK = FeatureListInput(
     kind="features",
     name="walls",
     label="On walls",
-    description="The walls the floor bears on (the storey below's): its rims "
+    description="The walls the floor bears on (the story below's): its rims "
     "and end joists stand on their top plates, with no sill plates. Each "
     "stands under the floor, all at one plate height. None: on its "
     "foundation at the base elevation.",
@@ -183,7 +183,7 @@ FLOOR_MANIFEST_V1_4 = PluginManifest(
     version="1.4.0",
     title=FLOOR_MANIFEST_V1_3.title,
     description="A framed platform floor on a foundation or on the walls of "
-    "the storey below: sill plates (on a foundation), rim joists, joists "
+    "the story below: sill plates (on a foundation), rim joists, joists "
     "spanning between the walls they bear on, a framed stairwell and a "
     "subfloor, with a cut list (Chief Architect, Revit, Medeek Foundation).",
     inputs=_inputs_v1_4(),

@@ -9,7 +9,7 @@ features that code comments cite (`docs/design/*.md`), are in git:
 ## 1. Geometry kernel: OCCT via OCP, with build123d
 
 **Decision.** OCCT 7.x through the OCP bindings, with build123d as the
-modelling layer, used only inside `services/geometry`.
+modeling layer, used only inside `services/geometry`.
 
 **Why.** OCCT is the only mature open-source B-rep kernel (solids, fillets,
 booleans, STEP, meshing). OCP is complete, and build123d saves us writing the
@@ -17,7 +17,7 @@ topology plumbing. FreeCAD is an application rather than an embeddable kernel,
 SolveSpace is GPL and limited, SDF kernels are not B-rep, and truck is
 immature.
 
-**Licence.** OCCT is LGPL-2.1 with an exception; OCP and build123d are
+**License.** OCCT is LGPL-2.1 with an exception; OCP and build123d are
 Apache-2.0.
 
 **Helical construction.** Twist is `BRepOffsetAPI_MakePipeShell` along a
@@ -142,7 +142,7 @@ Rules the solver keeps:
   until there is a native spline primitive.
 - **Tangency has two forms, as in FreeCAD** (`geometry.sketch.tangency`,
   SKETCH-ENDPOINT-TANGENT). A whole-curve `tangent` uses planegcs's native
-  `tangent_line_arc` family (centre-to-line distance = r, contact point free).
+  `tangent_line_arc` family (center-to-line distance = r, contact point free).
   A `tangent` that names an end of each curve (`a_point`/`b_point`) is the
   join plus the tangency at it: a coincidence and `angle_via_point` held at
   0 or pi. The branch is read from the end NAMES, never the coordinates: an
@@ -274,10 +274,10 @@ The app is MIT. MIT, BSD, Apache and LGPL (dynamically linked) dependencies
 are allowed, as is OCCT's LGPL with its exception. **GPL and AGPL are
 forbidden.** Two points follow; details are in `docs/LICENSING.md`:
 
-1. Shipping images makes us a distributor. LGPL §6 then requires the licence
+1. Shipping images makes us a distributor. LGPL §6 then requires the license
    text, notice and an offer of corresponding source (§6(d)).
 2. Package metadata lies. The OCP wheel declares Apache-2.0 but vendored GPL
-   jbigkit. The licence gate (`scripts/check-licences.py`, in `just lint`)
+   jbigkit. The license gate (`scripts/check-licences.py`, in `just lint`)
    reads the binaries, and jbigkit is stripped from our images.
 
 ## 9. Geometry QA strategy
@@ -341,7 +341,7 @@ The correctness gates, run in CI and by `geometry-qa`:
   Shell over several bodies, each lump is hollowed on its own, opening only its
   own picked faces, so the lumps keep the single-solid path, routing included:
   a lump of 500 faces or more goes to the child, a smaller one stays
-  in-process, and a lump's result does not depend on its neighbours. The time
+  in-process, and a lump's result does not depend on its neighbors. The time
   is per feature: one 40 s Arc allowance for every lump, charged with the CPU
   each child reports (counted from its fork) and the thread CPU of each
   in-process offset, and refused with `ShellTimeout` once spent. Two 906-face
@@ -357,10 +357,10 @@ The correctness gates, run in CI and by `geometry-qa`:
   conformal before export, but only when `BRepCheck` rejects it, and never if
   the heal moves the volume.
 - **Export byte-determinism** in every format, in-process and across
-  restarts: the STEP timestamp is pinned, writer counters are canonicalised,
+  restarts: the STEP timestamp is pinned, writer counters are canonicalized,
   and 3MF UUIDs are derived. We drive OCCT's STEP writer ourselves for correct
   names and provenance. Each format declares its own units (`EXPORT_UNITS`):
-  STEP, STL and 3MF are in mm; glTF is in metres, Y-up.
+  STEP, STL and 3MF are in mm; glTF is in meters, Y-up.
 - **Volume integration** lives in one place (`properties.volume_properties`).
   Spline-swept faces are integrated through exact NURBS twins, and offset
   faces through our own Gauss-Legendre per knot span.
@@ -393,7 +393,7 @@ The correctness gates, run in CI and by `geometry-qa`:
   integrates and a per-body memo carries to the next boolean, so a chain of
   booleans integrates each body once (a solid with voids also integrates its
   shells, for their signs; they do not sum to its volume, because OCCT
-  integrates each shape about its own barycentre). That rule reads crossing
+  integrates each shape about its own barycenter). That rule reads crossing
   tubes 9e-6 off and a lofted solid 13 % off, so a failed bound is only a
   trigger: it is confirmed on `volume_properties` at the same 1e-6 before
   anything acts on it (1e-6 keeps a 7295 mm^3 loss visible up to ~7e9 mm^3). Over the
@@ -408,7 +408,7 @@ The correctness gates, run in CI and by `geometry-qa`:
   1e-4 mm kernel tolerance moves the frame by 0.5 mm^3. A violating result
   that `BRepCheck` also rejects is left to the admission gate (`invalid_body`),
   so no part that was refused starts building. The retry would repair many of
-  those (frame tubes ending 0.5 to 12.6 mm past the bend's centreline build
+  those (frame tubes ending 0.5 to 12.6 mm past the bend's centerline build
   within 0.08 mm^3 of the derived volume); that widening is the founder's call.
 - **An assembly STEP instances its parts** (solid count equals unique part
   count).
@@ -452,13 +452,13 @@ content-addressed artifacts. The neutral `ViewGeometry` DTO drives the
 client-side sheet editor.
 
 **Sheet fit (2026-09-30).** A view's box is its drawn extent: a circle is
-centre ± radius, an arc is its endpoints plus the axis extremes its sweep
-crosses (never its full circle or its centre). Auto-layout centres only the
+center ± radius, an arc is its endpoints plus the axis extremes its sweep
+crosses (never its full circle or its center). Auto-layout centers only the
 views it places, then shifts the arrangement just enough to keep captions
 inside the drafting border when geometry plus captions fit. Any view whose
 ink (geometry plus caption) still leaves the border is reported as an
 `off_sheet` error and stamped on every export, never moved silently. A
-hand-placed view's stored position keeps its original meaning, the centre of
+hand-placed view's stored position keeps its original meaning, the center of
 the old box that bounded arcs as full circles, and every composed view
 reports its anchor in that frame, so saved sheets do not move and a drag
 (composed anchor plus the move) lands where it was dropped, whether the view
@@ -478,31 +478,31 @@ therefore re-anchors when W goes 100 -> 80. A named reference also refuses a
 geometric re-anchor onto an edge the body names differently. References
 stored before this carry no names and keep the geometric tiers only, until
 they are healed. Errors with no edge to sit on (lost references fall back to
-the view centre) stack one row apart instead of printing over each other.
+the view center) stack one row apart instead of printing over each other.
 
-**Centre marks and hole positions (2026-10-14, QA-DRAWING-CENTRE-MARKS).** As
+**Center marks and hole positions (2026-10-14, QA-DRAWING-CENTRE-MARKS).** As
 in Fusion 360, SolidWorks and Onshape, every circle a view sees end-on (an HLR
 `circle` primitive, which exists only when the axis is parallel to the view
-normal) gets an automatic centre mark, one per distinct centre and sized to
+normal) gets an automatic center mark, one per distinct center and sized to
 the largest circle there. The mark follows ISO 128-20 / ASME Y14.2: a thin
-(0.25 mm) cross of a 3 mm centre dash, a 1 mm gap and a long dash carried 3 mm
+(0.25 mm) cross of a 3 mm center dash, a 1 mm gap and a long dash carried 3 mm
 past the circle, or one continuous thin line per axis when the long dash
 would be under 1.5 mm. The dashes are explicit segments, not a dash pattern,
 so SVG, PDF and DXF (layer `CENTER`) draw the same mark. There is no per-view
 option to turn them off yet, because views carry no display options. A hole
-centre is a dimension anchor named through its circle edge, so it resolves by
+center is a dimension anchor named through its circle edge, so it resolves by
 the same four tiers and name guard as every drawing reference and follows the
 hole through an edit. Two linear modes join the union: `edge_to_centre`
 (square to the edge as the view draws it) and `centre_to_centre`
 (`horizontal`, `vertical` or `aligned`; on the sheet, as in Fusion, dragging
 above or below the holes gives horizontal and to the side gives vertical).
 Both are measured in the view plane, on the projector's own frame. A through
-hole's two rims project to one centre and the user cannot choose between
+hole's two rims project to one center and the user cannot choose between
 them, so the in-plane distance is the only value that does not depend on the
 rim. In front, top and right views it is a true model length; iso is flagged
 as foreshortened, and section or flat-pattern views refuse with
 `dimension_not_placeable`. Auto placement of these dimensions clears the
-view's outline, because a centre lies inside the part.
+view's outline, because a center lies inside the part.
 
 ## 12. Datum-plane conventions (scripting trap)
 
@@ -542,7 +542,7 @@ names (`geometry/kernel/naming.py`).
 
 **Why.** Fusion 360, SolidWorks and Onshape carry a pick through a dimension
 edit because they name by history. Our geometric tiers cannot: a drafted wall
-that moves along X also moves within its own plane, so the moulded enclosure
+that moves along X also moves within its own plane, so the molded enclosure
 lost Fillet1 and everything after it on a width edit (hard-parts QA
 2026-10-01).
 
@@ -567,7 +567,7 @@ The name then finds the picked subshape or nothing (`subshape_unresolved`). A
 hit the body cannot name passes, and a ref without a name resolves as before.
 Names are compared face by face, with aliases, as a face resolves. A split
 piece's qualifier (`/<digest>`) is ignored unless another subshape holds the
-exact stored name: the digest hashes the piece's neighbours, so widening a cut
+exact stored name: the digest hashes the piece's neighbors, so widening a cut
 or adding a hole on a split face changes it while the edge stays put. An
 edge that did not move still resolves `exact`.
 Edges name only the strict hits (`edge_names`' few-edges path), so an
@@ -597,7 +597,7 @@ naming a split face's pieces by what bounds them:
 - A face SPLIT into pieces (seven blades cut the hub side into seven strips)
   no longer loses its name outright. Each piece is
   `<name>/<digest of its neighbours' names>`, and stays unnamed if any
-  neighbour is unnamed; two pieces with one neighbourhood are both withdrawn.
+  neighbor is unnamed; two pieces with one neighborhood are both withdrawn.
   A qualified name is held by one face or none, so the named tier's rule is
   unchanged.
 - When faces with different names share a surface (a mirrored boss whose
@@ -779,7 +779,7 @@ segfaults on a 30 deg draft of a hub's cylinder or cone face beside a lofted
 blade with the hub seam at 180 deg (at 0 deg it raises). A first fix routed
 drafts by the blend's analytic rule (lines, circles and ellipses between
 quadrics stay in-process; 1758 such runs in a sweep never crashed), but review
-found a box wall with only line edges and plane neighbours that still crashed
+found a box wall with only line edges and plane neighbors that still crashed
 in-process at -3 and -20 deg: a twisted lofted wedge touches it at one vertex.
 No rule on the input is trusted now: EVERY draft runs in a child of the blend
 server, and a crash is a typed `DraftError`. That costs ~30 ms a draft with
@@ -822,7 +822,7 @@ antiparallel), project exactly. Rules:
   At 480 points 1e-5 mm is accepted; past that the edge is refused. An ellipse
   entity was the alternative: exact, but its OFFSET is no ellipse, so the
   fitted spline was needed anyway. Offsets of one are fitted the same way to
-  the true offset, and join neighbours only where tangent. Point counts change
+  the true offset, and join neighbors only where tangent. Point counts change
   on a rebuild, so constraints name its `start` and `end`. `tangents` is
   absent on drawn splines, which keep OCCT's free-ended interpolant.
 - _Sick, as in Fusion._ An edge that does not resolve, resolves to several,
@@ -951,11 +951,11 @@ counterbore's `cbore_wall` and `cbore_floor`, the countersink's `csink_cone`.
 A role depends on the hole type, never on a size. The kernel labels the
 faces of the very tool it cut (`label_hole_tool`: the cylinder or cone is
 the lateral role, the planar cap deepest along the drill is the floor; caps
-outside the body and the cone's bore-sized end are left unlabelled so they
+outside the body and the cone's bore-sized end are left unlabeled so they
 claim no surface), and the faces of the result take the names by the usual
 surface rule. Faces the hole only re-bounds (the placement face) keep their
 names. The instance is the placement point's index; a Hole has one point
-today, so it is `0`. The recorded pattern/mirror tools are labelled the same
+today, so it is `0`. The recorded pattern/mirror tools are labeled the same
 way, so a `features`-scope copy is `<pattern>:i<k>:<hole face name>`.
 Results: a rim chamfer through dia 10 -> 12, a counterbore's bore-top edge
 chamfer through a bore resize, and a countersink rim fillet through a mouth
@@ -1028,7 +1028,7 @@ a boolean COMMON: on that body it costs as much as the cut it guards (~90 ms).
   common) and measures the pocket (`kernel/hole.py` `_cut_drill`), and hands
   the answer to `combine_body(..., reaches=True)`.
 - `removal_reaches_body` first tries an interior-point certificate: the
-  tool's centre of mass, classified strictly IN the tool and strictly IN the
+  tool's center of mass, classified strictly IN the tool and strictly IN the
   body by `BRepClass3d_SolidClassifier` (tolerance `Precision::Confusion`).
   A point interior to both means the interiors meet, so the common holds a
   solid: a sufficient condition, not a metric threshold. A centroid that is
@@ -1478,7 +1478,7 @@ angle": a plane or face plus an edge or axis) and Onshape (Plane, "Line
 angle") all build the plane that contains a line and makes a typed angle with
 a reference plane. Fusion takes the reference implicitly (the sketch's plane,
 or a face next to the edge); SolidWorks names it. Loft names it, as
-SolidWorks does, so the angle never depends on which neighbour a heuristic
+SolidWorks does, so the angle never depends on which neighbor a heuristic
 chose.
 
 **Decision (DATUM-PLANE-ANGLE).** A `datum` of `kind: "angle"`
@@ -1555,7 +1555,7 @@ is unchanged, byte for byte. No wire field was needed.
   loop swings it to the other side of the plane and is invalid), and it
   returns to itself after one loop, so the end section lands on the start.
 - **Seated at the profile.** OCCT starts the pipe at the wire's first vertex;
-  the section is moved there from the path point nearest its centre by the
+  the section is moved there from the path point nearest its center by the
   rigid motion between the two binormal frames. With a binormal frame every
   section is that frame times the profile, so the solid does not depend on
   where the loop's first entity begins (pinned by reordering and reversing the
@@ -1571,11 +1571,11 @@ is unchanged, byte for byte. No wire field was needed.
   path; arcs and splines sampled) as `sweep_failed`; a closed sweep refuses a
   section lying along the path likewise; a twist on a closed path stays
   `twist_path_unsupported`.
-- **An open path's sharp corner is mitred** (`Transition.RIGHT`), as Fusion
+- **An open path's sharp corner is mitered** (`Transition.RIGHT`), as Fusion
   360 and SolidWorks build it. OCCT's default transformed transition folded
   the next leg back through the last (an r3 L of 20 + 15: 565.5 mm^3, BRepCheck
-  valid, against the mitre's 315 pi = 989.6). Only a path with a non-G1 joint
-  takes the mitre, so every G1 sweep keeps its bytes (every sweep golden's
+  valid, against the miter's 315 pi = 989.6). Only a path with a non-G1 joint
+  takes the miter, so every G1 sweep keeps its bytes (every sweep golden's
   BRep and GLB hashes equal dbae8f9's). A closed path still needs G1.
 - Truth: `sweep-closed-torus-ring-R50-r5` (2 pi^2 R r^2, against
   `Solid.make_torus`) and `sweep-closed-rounded-rect-loop-140x100-rc20-rect10x6`
@@ -1782,7 +1782,7 @@ FeatureError | None`, excluded when None.
 ## 21. Assembly joints: frames, alignment and values (S4a)
 
 **What mainstream CAD does.** Fusion 360 joints and Onshape mate connectors
-put a frame on each part (a face centre, a circle centre, a point on an edge),
+put a frame on each part (a face center, a circle center, a point on an edge),
 bring the two frames together, and leave a motion free between them. A face
 origin's Z is its outward normal, a circle origin's Z points out of the face
 the circle bounds, and the joint seats the parts face to face. A joint has a
@@ -1793,9 +1793,9 @@ you can drag it.
 
 - **Origins.** `face_centre`: the matched face's own area centroid, Z its
   outward normal. After a resilient re-match (the face was resized or moved)
-  it follows the face's current centre, as Fusion's does, where a sketch
+  it follows the face's current center, as Fusion's does, where a sketch
   plane stays at the stored centroid.
-  `circle_centre`: the `gp_Circ` centre, Z along its axis, signed to the
+  `circle_centre`: the `gp_Circ` center, Z along its axis, signed to the
   outward normal of a planar face the circle bounds perpendicular to that
   axis; a circle between two curved faces keeps the `gp_Circ` sense.
   `edge_point`: start / arc-length mid / end, Z the unit tangent from start
@@ -1811,7 +1811,7 @@ you can drag it.
   line / circle invariants and the adjacent faces) and `resolve_faces` /
   `resolve_face_plane` for a face (strict, `topo_name`, the four geometric
   tiers). Strict alone was a defect: widening a hinge bracket 100 -> 80
-  re-centred its hole, both joints went `subshape_unresolved` and every part
+  re-centered its hole, both joints went `subshape_unresolved` and every part
   dropped to its seed pose. A circle rim bounds a cylindrical face, so it
   carries no adjacency and only its name (`side:h1 | end`) re-finds it; an
   origin picked before names existed resolves as before. The same safety
@@ -1853,7 +1853,7 @@ you can drag it.
 - **S4a scope.** Cylindrical, planar and ball joints were dropped as
   `mate_unsupported` until S4b (§22), which solves them.
 - **Truth.** Goldens `assembly-hinge-revolute` (90° hinge through hole
-  circle centres, DOF 1, far edge 28.000 from the axis along A's +Y) and
+  circle centers, DOF 1, far edge 28.000 from the axis along A's +Y) and
   `assembly-slider` (edge-point carriage, flipped B, value 80 moves B exactly
   80.000); `assembly-hinge-pin-moved-holes-w100-to-80` (origins picked at
   W = 100, rebuilt at W = 80: the pin sits at (40, 15, 0) and B at
@@ -1878,7 +1878,7 @@ limit stops motion; it does not remove the degree of freedom.
 - **Rows.** Cylindrical: B's origin on A's axis line, `w - (w·z_A) z_A`
   (rank 2), plus `z_B + z_A` (rank 2): 4, leaving 2 DOF. Planar: `z_B + z_A`
   (rank 2) plus the normal distance `(p_B - p_A)·z_A - offset` (1): 3, leaving 3. Ball: `p_B - (p_A + offset·z_A)`: 3, leaving 3. `offset_mm` on a planar
-  joint is the gap between the planes; on a ball it shifts the centre along
+  joint is the gap between the planes; on a ball it shifts the center along
   A's Z; a ball ignores `angle_deg`.
 - **Drives.** `rot_deg` drives cylindrical and planar (as revolute), `lin_mm`
   drives cylindrical (as slider). A planar joint's in-plane slide has no
@@ -1894,7 +1894,7 @@ limit stops motion; it does not remove the degree of freedom.
   along A's frame X and Y. Its turn comes from the value, or from the seed.
   It discards the seed's tilt and height. Ball keeps the child's seed
   orientation exactly (its quaternion) and translates the child onto the
-  centre.
+  center.
 - **Limits: a fixed-order active set.** Solve, then measure every FREE axis
   that has a limit, joints in `(order_index, id)` order and rot before lin.
   Pin each axis past a bound by more than `LIMIT_TOL` (1e-9 rad or mm) to
@@ -1924,7 +1924,7 @@ limit stops motion; it does not remove the degree of freedom.
   their message.
 - **Truth.** Golden `assembly-ball-planar`: planar driven onto its 90° max
   (at_limit) keeps the seed's in-plane (5, -3) and drops its half-turn tilt;
-  a ball keeps C's quarter turn about X and puts its rim centre on
+  a ball keeps C's quarter turn about X and puts its rim center on
   (25, 17.5, 20); DOF 6; all hand-derived, tolerance 1e-9.
   `test_assembly_joints_solver.py` covers DOF 0/1/1/2/3/3, the stops, the
   seam, the numeric limit path and named conflicts.
@@ -2065,7 +2065,7 @@ and reframe it, a material per member, and a cut list that is always current.
     freestanding deck (`plugin_input_unsupported` otherwise). Freestanding
     swaps the ledger for a house-side rim and a second beam at the same
     setback. Ledger and rims are cut from the joist size, tops flush.
-  - _Beam._ The setback is outer edge to beam centre (the cantilever). A
+  - _Beam._ The setback is outer edge to beam center (the cantilever). A
     dropped beam bears the joists; a flush one is level with them and the
     joists are cut at it. Posts run grade to the beam's underside, so post
     height follows from deck height, joist and beam (footings later).
@@ -2074,7 +2074,7 @@ and reframe it, a material per member, and a cut list that is always current.
     overhang more (B1: 2.125 in). The overhang also runs past both end joists.
   - _Guard_ (optional, off for B1 as the spec's volume excludes it): 4x4
     posts on the decking at every corner and where a side meets the house,
-    at most 6 ft on centres; 2x4 rails on edge, top 36 in above the decking
+    at most 6 ft on center; 2x4 rails on edge, top 36 in above the decking
     and bottom 3.5 in above it; 2x2 balusters, no clear gap over 4 in.
   - _Units._ Inputs are mm on the wire and rounded to 1e-9 in inside, so a
     width typed as "16 ft" builds exactly 192 in.
@@ -2139,7 +2139,7 @@ and reframe it, a material per member, and a cut list that is always current.
     when the wall reads no parameter.
   - _Inputs._ Unit width and height plus a rough-opening allowance each way
     (door 2 x 2.5, window 0.5 x 0.5: B2's 38 x 82.5 and 24.5 x 36.5), the
-    offset of the unit's centre from the wall's start, a 2x6 to 2x12 header,
+    offset of the unit's center from the wall's start, a 2x6 to 2x12 header,
     and for a window the head height: the rough opening's top (the header's
     underside) above the wall's base, 82.5 by default so window and door
     heads align. A door's rough opening stands on the wall's base and the
@@ -2147,7 +2147,7 @@ and reframe it, a material per member, and a cut list that is always current.
   - _Members._ Kings full height outside jacks; the header is two plies on
     edge over the jacks at the wall's two faces (the spacer is not a
     member); top cripples, and for a window bottom cripples under a flat
-    sill, at the layout centres inside the header and the rough opening.
+    sill, at the layout centers inside the header and the rough opening.
     Any layout stud entering the framing is dropped. In the cut list a king
     is a "Stud" (the same precut, listed with the studs as buildings.md
     does) and both cripples are "Cripple"; their roles stay distinct so
@@ -2203,19 +2203,19 @@ and reframe it, a material per member, and a cut list that is always current.
   - _Jacks._ A jack is its side profile, run past the hip, intersected (a
     Boolean) with a vertical prism of its plan outline whose one slanted edge
     is the hip's side face. The cheek is then a plumb plane 45 deg in plan,
-    which is exactly the cut a framer makes with the saw bevelled 45 deg along
+    which is exactly the cut a framer makes with the saw beveled 45 deg along
     the plumb line; on the top edge it reads 48.19 deg off square at 6/12
-    (50.24 at 8/12), so the compound angle is modelled, not approximated.
+    (50.24 at 8/12), so the compound angle is modeled, not approximated.
     Jacks are laid out on the spacing outward from the ridge-end and king
     commons and framed while their short point clears the seat; a shorter
     layout point would be a tail jack, a later rung (ROOF-TAIL-JACKS).
-  - _Hips._ A hip's side profile (top centreline the drop below the planes,
+  - _Hips._ A hip's side profile (top centerline the drop below the planes,
     so its edges lie in them) is sketched on a midplane datum between the YZ
     and an XZ plane through its corner, extruded symmetric its thickness,
     intersected with the box its double cheeks bound (the fascia corner, and
     the inside corner of the ridge-end and king commons), less the seat:
     everything below the plate inside both walls (a double heel, 3.556 on the
-    centreline at 6/12). Dropped, not backed (ROOF-HIP-BACKING). The cutters
+    centerline at 6/12). Dropped, not backed (ROOF-HIP-BACKING). The cutters
     are consumed by their Booleans, so mass, the body list and the cut list
     see members only.
   - _Refusals._ Hips shallower than the commons' plumb cut, and a length
@@ -2247,7 +2247,7 @@ and reframe it, a material per member, and a cut list that is always current.
   - _Picking walls is a wire input kind._ `loft-wire` gains
     `FeatureListInput` (`kind: "features"`): several earlier features of
     given types and plugins, stored in pick order as a list of `FeatureRef`,
-    no repeats, an empty pick stored as no value. Documents materialises one
+    no repeats, an empty pick stored as no value. Documents materializes one
     dependency edge per pick (slot `inputs/<name>/<i>`), so a picked wall
     cannot be deleted under its roof. The form renders it as a checklist of
     the earlier walls; the viewport pick is a later nicety.
@@ -2272,7 +2272,7 @@ and reframe it, a material per member, and a cut list that is always current.
     Refused: other shapes, arms under 48 in or less than 24 in proud, arms
     differing by 0 < d < 12 in, and a wider arm shorter than its width + t.
   - _Members from the plan._ Each plane's layout lines (commons every
-    spacing from each ridge-end common's centre, as B4 lists them; jacks
+    spacing from each ridge-end common's center, as B4 lists them; jacks
     outward) are clipped to the plane's face less the half thicknesses of
     what bounds it, and named by their ends: common, jack, valley jack,
     cripple. A cut is a vertical prism intersected with the side profile
@@ -2282,7 +2282,7 @@ and reframe it, a material per member, and a cut list that is always current.
     member would be under 2 in, is not framed.
   - _ROOF-HIP-TAIL._ Hip and valley tails are ripped parallel to the top
     to the depth at which the lowest edge meets the commons' undersides:
-    plumb, the commons' 6.149 less the drop 0.265 on the centreline. The
+    plumb, the commons' 6.149 less the drop 0.265 on the centerline. The
     fascia line is straight (a hip's tail point and a valley's notch edges
     sit on it), the heel on the corner becomes the commons' 1.75 (1.485 for
     the valley), and each B4 hip and the valley lose 45.967 in³, so B4 is
@@ -2351,7 +2351,7 @@ and reframe it, a material per member, and a cut list that is always current.
     extruded three times, two bores (subtracted from the post and from the
     beam) and the peg, a white oak member. Mortise and tenon are one box,
     and the peg and its holes one cylinder, by construction: coaxial with
-    no tolerance to drift (the drawbore offset is not modelled). A test
+    no tolerance to drift (the drawbore offset is not modeled). A test
     finds, on the STEP, exactly three hole walls on each peg's axis, two
     in the post's cheeks and one in the tenon, contiguous end to end.
   - _Clearance convention: line to line._ The tenon is exactly its mortise
@@ -2365,9 +2365,9 @@ and reframe it, a material per member, and a cut list that is always current.
     green sizes, 1/2 in under nominal (8x8 is 7.5 x 7.5), and the material
     white oak (NDS G 0.73 at 12 %, 759 kg/m³). Posts are square; a beam
     lies with its larger face vertical, flush with the frame's outside (an
-    inner bent's tie beam centred), and may be no wider than its posts.
+    inner bent's tie beam centered), and may be no wider than its posts.
   - _Joints._ Tenons 1.5 thick, the beam's depth less 1.5 wide, 4 long,
-    centred; the peg 2 in from the shoulder at the tenon's mid-height,
+    centered; the peg 2 in from the shoulder at the tenon's mid-height,
     through the post's full depth. An inner bent's post takes a girt from
     each side at one height, so those two tenons are each half the post
     less 1/4 in (3.5 in an 8x8), and under 3 in (the peg's 2 and a
@@ -2453,7 +2453,7 @@ and reframe it, a material per member, and a cut list that is always current.
     wall's release rules.
   - _Coincident faces._ 1.0.0 decides which layout studs an opening replaces
     with exact float comparisons, so two faces that meet exactly in decimal
-    (400 mm centres, a 600 mm door) differ by an ulp and a touching stud is
+    (400 mm centers, a 600 mm door) differ by an ulp and a touching stud is
     dropped or a cripple is lost: 203 of 2 044 constructed touching cases.
     1.1.0 counts faces within 1e-9 in as touching and matches exact
     arithmetic in all of them. The deck's comparisons already carried 1e-9.
@@ -2712,11 +2712,11 @@ and reframe it, a material per member, and a cut list that is always current.
   2026-10-23; Revit's and Chief Architect's temporary dimensions read from
   either wall end, and an opening stays put in plan when the far end moves):
   - _Measured from._ `loft.window` and `loft.door` 1.2.0 add `measure_from`
-    (Start, End or Centre of the host wall, or of its wall of an outline)
+    (Start, End or Center of the host wall, or of its wall of an outline)
     before the distance, `offset_mm`, which now runs from that point to the
-    unit's centre: the wall's length less it from the End, half the length
-    plus it from the Centre (signed, positive towards the end, so its bounds
-    are -960..960 in). End and Centre are rounded to 1e-9 in, as every
+    unit's center: the wall's length less it from the End, half the length
+    plus it from the Center (signed, positive towards the end, so its bounds
+    are -960..960 in). End and Center are rounded to 1e-9 in, as every
     opening coordinate is; Start is the distance itself, so 1.0.0 and 1.1.0,
     which have no `measure_from`, frame byte-identically (`b7-outline`,
     the B2 goldens). The wall reads the reference for every hosted opening,
@@ -2797,7 +2797,7 @@ and reframe it, a material per member, and a cut list that is always current.
     the UNIT (B2's and B7's typed 24 x 36 and 36 x 48 units); for a door the
     SLAB a prehung unit hangs. Makers differ (some vinyl lines call a window
     by its rough opening, and some makers use their own codes), so a maker's
-    catalogue states its own sizes and rough openings; Loft's built-in one
+    catalog states its own sizes and rough openings; Loft's built-in one
     follows the B2/B7 references.
   - _Rough openings, standard framing practice:_ a window's is the unit plus
     1/2 in each way (the shim space window makers' installation instructions
@@ -2808,9 +2808,9 @@ and reframe it, a material per member, and a cut list that is always current.
     recorded the same rule (§23, WINDOW-DOOR). Because these are exactly
     1.0.0-1.2.0's default allowances, a picked size frames byte-identically
     to the same size typed.
-  - _Release._ `loft.window`/`loft.door` 1.3.0 add Size (the catalogue
+  - _Release._ `loft.window`/`loft.door` 1.3.0 add Size (the catalog
     codes, default 3040 and 3068, and Custom, which reads the 1.2.0 typed
-    size and allowances, now labelled Custom) and Unit ("Frame and glass" /
+    size and allowances, now labeled Custom) and Unit ("Frame and glass" /
     "Frame and slab", or "Rough opening only"). The wall reads a hosted
     opening's rough opening through one function (`wall.unit_size`), so
     every wall release frames a 1.3.0 opening, and 1.0.0-1.2.0 openings
@@ -2819,9 +2819,9 @@ and reframe it, a material per member, and a cut list that is always current.
     geometry is not): a window is a frame 2 in wide round the glass and
     3-1/4 in deep (a vinyl new-construction frame), its outside face on the
     framing's exterior face, and one 1/4 in pane (two 1/8 in lites of glass,
-    as mass) centred in that depth; the unit is centred in its rough opening.
+    as mass) centered in that depth; the unit is centered in its rough opening.
     A door is a frame of 3/4 in jambs and head and a 1-1/4 in threshold, the
-    framing's depth deep, round a 1-3/4 in slab at the exterior face, centred
+    framing's depth deep, round a 1-3/4 in slab at the exterior face, centered
     across the opening and standing on the wall's base. The unit is inside
     the rough opening with the shim gap all round (a door's at the sides and
     head), so it never touches framing or sheathing. Each body is sketched on
@@ -2847,8 +2847,8 @@ and reframe it, a material per member, and a cut list that is always current.
     276 916.8788656 in³, no interference; the cut list gains Door 3068 x 1,
     Window 3040 x 3 and Window 2030 x 2, each one priced line. Golden
     `b7-units`.
-  - _A maker's line_ is a catalogue (`OpeningUnitSize` rows) fed to the same
-    Size choice; the built-in openings read the built-in catalogue. Wiring a
+  - _A maker's line_ is a catalog (`OpeningUnitSize` rows) fed to the same
+    Size choice; the built-in openings read the built-in catalog. Wiring a
     maker plugin id into the wall's hosted-opening lookup is not built yet.
 - **Decided while turning the floor's joists** (FLOOR-JOIST-SPAN,
   2026-10-23; Chief Architect frames a floor across its shorter span with a
@@ -3060,7 +3060,7 @@ and reframe it, a material per member, and a cut list that is always current.
   - _Listed, not drawn._ Rebar and anchor bolts would sit inside the
     concrete and fail the no-interference rule, so they are member metadata
     (`MemberMetadata.rebar`, `.anchor_bolts`), never bodies. The pour carries
-    its loops (2 #4 on the edge's centreline: the outline inset by half the
+    its loops (2 #4 on the edge's centerline: the outline inset by half the
     edge width, P - 4w for any rectilinear loop); each bottom-plate piece on
     a slab carries `anchor_bolts`, and the cut list counts its bolts from the
     plate's MEASURED length (IRC R403.1.6), as every length is measured.
@@ -3118,7 +3118,7 @@ and reframe it, a material per member, and a cut list that is always current.
     (later rungs), a run that meets no wall, a T at a wall's end or corner,
     and backing that would land in an opening's framing.
   - _Backing._ Ladder blocking by default (flat blocks of the partition's
-    stud size across the bay between the studs either side, centred every
+    stud size across the bay between the studs either side, centered every
     24 in above the bottom plate's top while they fit under the top plates:
     3 on a 92-5/8 in stud), flush with the face the partition meets; it adds
     no studs to an insulated wall, the energy-code reason framers prefer it.
@@ -3144,7 +3144,7 @@ and reframe it, a material per member, and a cut list that is always current.
     (the subfloor), with its own studs, spacing, top plate and materials
     (SPF bottom plate: it stands on a subfloor, not concrete).
   - _Numbers._ B10: B7 with P1 (X 180, Y 186.5 -> 5.5, 181 long, 13 studs)
-    and P2 (Y 132, X 282.5 -> 181.75, 100.75 long) and a 2868 in P2 centred
+    and P2 (Y 132, X 282.5 -> 181.75, 100.75 long) and a 2868 in P2 centered
     on X 232: 4 ladders of 3 blocks 14.5 long, 20 gypsum panels of
     48 130.5 in² (11 sheets of 4x8), 67 bodies of 45 623.25 in³ by hand on
     b7-outline's 217; no interference; 28 ft leaves P1 at X 180 and P2 at
@@ -3190,9 +3190,9 @@ and reframe it, a material per member, and a cut list that is always current.
     (C1 widened to 27 keeps one door), two above. Face frame: 1x2 white oak
     stiles over the box's height and rails at the top, between the fronts
     and at the bottom; fronts overlay 1/2 in; a drawer box 1 in inside its
-    frame opening, centred; the frame covers the carcass's edges, so only
+    frame opening, centered; the frame covers the carcass's edges, so only
     shelves and fronts are banded. Fillers are 3/4 panels in the plane of
-    their neighbour's fronts (frameless) or frame, over its front zone.
+    their neighbor's fronts (frameless) or frame, over its front zone.
   - _What a member says._ Its sheet product, material, plywood grain as a
     world direction (along a side's, back's or front's height, along the
     run for bottoms, stretchers, shelves and toe kicks; melamine has none),
@@ -3250,7 +3250,7 @@ and reframe it, a material per member, and a cut list that is always current.
     access, longest first, then front, back, left, right, then nearer the
     origin, spaced evenly between that line's corner vents. Vents are
     numbered by that line rank, never by the corner the sketch was drawn
-    from. The access (R408.4 through a wall: 16 x 24 min) is centred on the
+    from. The access (R408.4 through a wall: 16 x 24 min) is centered on the
     longest line facing the picked side, back by default.
   - _R317.1 is advice._ A crawl under 18 in builds and carries
     `crawl_height_low` on the feature (documents, from its stored input),
@@ -3401,7 +3401,7 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
     naming it: Mozaik will not place a cabinet through a wall.
   - _Numbers._ C2 on B10 with the walls' gypsum: the back wall's board takes
     1/2 in of the corner, so the filler is 3 (1.0.0's on B7 was 3.5): the
-    sink stays centred on the window and the run still ends at Y 54
+    sink stays centered on the window and the run still ends at Y 54
     (casework.md corrected: 91 panels, 26 266.109375 in^3, 29.8125 less).
     C4 on P1's +X board: 6 036.17578125 in^3, 578.75 in of banding, 4
     hinges, 3 pairs of 20 in slides, its melamine on 2 sheets and its 1/2
@@ -3472,7 +3472,7 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
   - _Treads, risers, handrail._ Treads are whole boards the stair's width;
     closed risers 1x8 (added to the library) ripped to `R - t`, from the
     tread below to the one above, the top one under the decking and none
-    under a free stair's floor (its header, unmodelled). The handrail is a
+    under a free stair's floor (its header, unmodeled). The handrail is a
     2x2 (Type I: 6 in perimeter, R311.7.8.5) over the outer stringer on its
     side, its top the height above the nosing line from the top nosing to
     the lowest tread's (R311.7.8.4), on 4x4 posts outside that stringer at
@@ -3559,7 +3559,7 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
     wall's slot, `e4/slot/3`) and its panels (`gable_sheathing`, named by
     the wall's column, `e4/exterior/1`, `e4/corner/start`).
   - _The studs are the wall's._ One at each of the end wall's INNER layout
-    centres (`stud_centres` from its start: the start and end studs stand
+    centers (`stud_centres` from its start: the start and end studs stand
     under the eave walls' rafters, where there is no triangle), in the
     wall's stud profile and material, the wall's depth deep, on its top
     plate. Each is one quad sketched on the wall's face plane, extruded
@@ -3615,7 +3615,7 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
   Materials List counts siding by area net of the openings, with corner
   boards and exterior casing as lines of their own):
   - _A wall option, drawn as its layer._ `loft.wall` 1.5.0 adds Exterior
-    finish (None, the default; Lap, fibre cement 8-1/4 at 7 in; Vinyl,
+    finish (None, the default; Lap, fiber cement 8-1/4 at 7 in; Vinyl,
     double 4, by the square; Cedar bevel 1/2 x 8 at 6-1/4 in) and Siding
     waste (10 %, 0-30). Siding is a material the user picks, as Chief's
     wall type is, so a new wall and every wall update (1.2-1.4 -> 1.5.0)
@@ -3635,12 +3635,12 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
     (SHEATHING-WALL-BASE), so over it the lap stands 7/16 in proud of the
     rim (BACKLOG note).
   - _Corners and casing are 5/4x4, 1 x 3.5, standing on the sheathing._ The
-    siding butts them, as fibre-cement and cedar are installed: cut out
+    siding butts them, as fiber-cement and cedar are installed: cut out
     round each casing's outer edge and stopped at each corner board's inner
     edge, so nothing overlaps. An outside corner is two identical boards,
     the fitted wall's lapping the through wall's 1 in edge (its sheathing's
     convention), so the faces show 3.5 and 4.5 in. Casing is a picture
-    frame mitred at the corners, its inner edge on the UNIT: a window's
+    frame mitered at the corners, its inner edge on the UNIT: a window's
     frame (36 x 48 for a 3040), a door's prehung frame (37.5 x 82 for a
     3068, the slab's 36 x 80 plus its jambs and threshold), its legs on the
     sill. Inside corners get no trim; the through wall's siding runs to the
@@ -3668,7 +3668,7 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
     ordering ceil(net x (1 + waste) / coverage) boards (1 008 in^2 a 12 ft
     lap board, 900 a cedar one) or squares over the line's total. A board
     is priced Each at 12 ft or per foot, vinyl per square (a new price unit,
-    migration 0031). Fibre cement weighs 75 pcf (HardiePlank's 2.3 lb/ft^2
+    migration 0031). Fiber cement weighs 75 pcf (HardiePlank's 2.3 lb/ft^2
     of wall), western red cedar 388 kg/m^3 (NDS Western Cedars, G 0.36).
   - _The PM's numbers, re-derived._ The siding drawn runs 939.5 in round B7
     between its corner boards on the OSB's face, not the framing's 960
@@ -3688,7 +3688,7 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
     which calls every point outside once the face's plane is about 300 in
     from the origin: B7 at 28 ft could not draw its right wall's window
     unit. The test now uses `BRepClass_FaceClassifier` (2D, any distance).
-- **Decided while stacking a second storey** (SECOND-FLOOR, 2026-10-30;
+- **Decided while stacking a second story** (SECOND-FLOOR, 2026-10-30;
   Chief Architect stacks floors on levels, frames the floor of the level
   above on the walls below with Build Floor and cuts the well with Auto
   Stairwell; Revit hosts a floor on a level and cuts a shaft opening):
@@ -3738,7 +3738,7 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
       which would hang the stringers' heads 1.875 in inside the header. 80 in
       needs 117.6131 in from the nosing (the spec's 117.61), 119.4881 between
       the header faces; the 120 well passes with 0.39 to spare.
-  - _The tree bound._ B7 with its second storey, roof and stair sends
+  - _The tree bound._ B7 with its second story, roof and stair sends
     1 078 features to geometry (a sketch and an extrude a body), over audit
     G2's 1000, which documents refused; `MAX_TREE_FEATURES` and
     `MAX_BODY_NAMES` are 1500 (1 078 features evaluate in 57 s cold; 2000
@@ -3766,9 +3766,9 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
     that line with the vee a ridge vent leaves (a plumb cut would read
     longer than its sheet). Along the ridge it is flush with the end walls'
     sheathing face. Courses of 48 in run up from the eave, the last ripped;
-    each course's sheets are at most 8 ft and every end joint is CENTRED on
+    each course's sheets are at most 8 ft and every end joint is CENTERED on
     a rafter, staggered 4 ft (even courses start with up to 8 ft, odd ones
-    up to 4 ft, each to the farthest rafter centre it reaches, never
+    up to 4 ft, each to the farthest rafter center it reaches, never
     leaving a piece under 12 in). APA asks a panel end to bear on framing
     with its nails 3/8 in in; the PM's sheets laid 96 in from the rake end
     at X 95.5625, 5/16 in onto the rafter at 96. B7's deck nests on 21
@@ -3780,7 +3780,7 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
     rafters' top plane at its outer face so the deck rests on its edge, in
     the fewest pieces of 16 ft or less jointed on the rafter nearest an
     equal division (B7: X 144, 2 x 14 ft an eave; the PM's 12 + 14 put the
-    joint 7/16 in off the rafter's centre). A 1x6 rake board runs up each
+    joint 7/16 in off the rafter's center). A 1x6 rake board runs up each
     rake on the gable's outer face, its top in the deck's top plane,
     plumb-cut at the fascia's face and the ridge; the end walls' corner
     boards and siding and the gables' lap it covers are cut to it (a cut
@@ -3796,7 +3796,7 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
     Each with neither stock nor sheet (migration 0032 widens the two Each
     CHECKs), drip edge Each per 10 ft stick, starter and ridge cap per foot.
     Three library materials, listed not drawn: asphalt shingle (ASCE 7's
-    asphaltum, 81 pcf, 1 300 kg/m^3), polypropylene (905) and 3105 aluminium
+    asphaltum, 81 pcf, 1 300 kg/m^3), polypropylene (905) and 3105 aluminum
     (2.72 g/cm^3).
   - _Trim nested on stock (TRIM-NESTING)._ Casing, corner boards, fascia and
     rake boards are one line per member, profile and material, cut from the
@@ -3809,7 +3809,7 @@ depth + heel - plumb` down the end and `delta / slope` along the top; a
     read along its sloped top. A panel (a right prism of its largest face,
     1 1/4 in thick or less) now takes the edge-face normal that boxes the
     face in the least area, keeping the largest edge face on a tie: B7's
-    12 gable panels nest on 4 sheets, not 6; rectangles, boards and mitred
+    12 gable panels nest on 4 sheets, not 6; rectangles, boards and mitered
     casing measure as before.
   - _Numbers._ B7 at 6/12: each plane 108.75 in plan, 121.5862 on the
     slope, by 288.875: 70 246.42 in^2, 4.8782 squares, 17 bundles, 1 roll;
@@ -3916,21 +3916,21 @@ Decisions, each Fusion's unless noted:
 - **A new feature type, not a Sweep option.** `pipe` takes a picked chain of
   curves (`loft_wire.pipe.PathSegment`: a sketch curve of an earlier sketch,
   construction curves included, or a model edge), an outside diameter and an
-  optional wall (Fusion's _Hollow_). No profile sketch: the section is centred
-  on the path's start, normal to it, so the tube is centred on the path
+  optional wall (Fusion's _Hollow_). No profile sketch: the section is centered
+  on the path's start, normal to it, so the tube is centered on the path
   everywhere. One skeleton sketch feeds any number of Pipes. Operation is the
   sketch solids' `add`/`cut` + `merge` (Join / New Body / Cut).
 - **Chaining** (`kernel/path_chain.py`): picks are ordered on every rebuild,
   so pick order and drawn direction never change the tube. Three curve ends at
   one point (a branch), two separate chains, a curve picked twice, or a closed
   curve picked with others are `sweep_path_not_connected`. The chain runs so
-  the first pick is travelled start to end (a model edge from `end_a` as
+  the first pick is traveled start to end (a model edge from `end_a` as
   picked). The same branch test now guards a Sweep's whole-sketch path, which
   used to fail as a kernel ValueError on a branched skeleton.
-- **Sharp corners are mitred** (`BRepOffsetAPI_MakePipeShell` right-corner
-  transition), as Fusion's Pipe and Onshape's Sweep build them. A mitre cuts
+- **Sharp corners are mitered** (`BRepOffsetAPI_MakePipeShell` right-corner
+  transition), as Fusion's Pipe and Onshape's Sweep build them. A miter cuts
   through the corner on the bisecting plane, so volume and wall area are
-  exactly section x centre-line length; the corner golden's centroid is
+  exactly section x center-line length; the corner golden's centroid is
   derived in closed form (`derive.py`) and matches to 1e-10 mm. The same call
   closes a CLOSED chain with corners (a square loop), which the Sweep refuses
   (§19: OCCT's default transition sweeps it to zero volume). A bend tighter
@@ -3966,7 +3966,7 @@ document; the registers and the assembly Add panel now do too.
   evaluation request (`geometry/thumbnail_api.py`).
 - **Renderer: numpy + Pillow** (`geometry/thumbnail.py`). Back-face culling,
   painter's algorithm at 2x supersampling, a face-id buffer that draws B-rep
-  edges and the silhouette wherever neighbouring pixels change face, fixed
+  edges and the silhouette wherever neighboring pixels change face, fixed
   key + fill + ambient light, Lanczos downsample on premultiplied alpha. 256 px
   RGBA PNG, transparent ground, isometric (+X, -Y, +Z eye), body in the
   viewport's `aluminum`. No GPU, OpenGL/OSMesa or headless browser, nothing
@@ -3982,18 +3982,18 @@ document; the registers and the assembly Add panel now do too.
   assembly component without a body, or a failed drawing view, likewise. A
   document with nothing to draw is `thumbnail_empty`. The web shows the
   placeholder for both (flag ink for failed).
-- **Never ahead of modelling** (`geometry/thumbnail_gate.py`). Thumbnails do
-  not enter the modelling admission gate: a register's burst of one request
+- **Never ahead of modeling** (`geometry/thumbnail_gate.py`). Thumbnails do
+  not enter the modeling admission gate: a register's burst of one request
   per row would fill its queue and get other users' evaluates refused. A cache
   hit is served with no gate; a render passes a no-queue gate (1 at a time,
-  `THUMBNAIL_CONCURRENCY`) that admits only while the modelling gate has
+  `THUMBNAIL_CONCURRENCY`) that admits only while the modeling gate has
   nothing running or queued, else 503 + `Retry-After: 2`. The web loads a tile
   only as it nears the viewport (IntersectionObserver), keeps at most 4
   requests in flight, and waits out a 503 behind the placeholder.
 - **Rendered lazily, on first view, not on save.** Rendering on every
   evaluate would put a render behind the admission gate after each edit,
-  ahead of the modeller's next rebuild; the first library view after an edit
-  pays once, usually from a warm rebuild cache (the modeller's affinity worker).
+  ahead of the modeler's next rebuild; the first library view after an edit
+  pays once, usually from a warm rebuild cache (the modeler's affinity worker).
 - **Gateway: owner scope and revalidation** (`gateway/thumbnails.py`). GET
   `/{parts,assemblies,drawings}/{id}/thumbnail` reads the evaluation request
   from documents with the principal (foreign id = uniform 404), then relays.
@@ -4086,7 +4086,7 @@ price_lines`, pure code the gateway applies to every part and assembly cut
   column was the other option; it was not added, because the buyer reads
   the pieces from the Stock cell and one more column would not fit the
   panel. Past 5 x 24 ft (120 ft; 5 x 20 ft for boards, decking and
-  timbers; more often a modelling slip than a plate) a member has no stock,
+  timbers; more often a modeling slip than a plate) a member has no stock,
   stays unpriced and its `stock_note` says why. The
   panel and CSV write the splice as a framer does (`2 × 12 ft`,
   `16 ft + 8 ft`; the CSV with an ASCII x), and a blank opens the book with a
@@ -4227,9 +4227,9 @@ SolidWorks cut the body the picked face belongs to.
   rip and end it leaves, and only from a side actually cut: a panel side at
   least the sheet's (or offcut's) side less APA's 1/8 in panel gap
   (`SHEET_GAP_MM`) is laid uncut and leaves no offcut. Panels are laid with
-  that gap, so a piece up to 1/8 in short of its modelled size on any side
+  that gap, so a piece up to 1/8 in short of its modeled size on any side
   fills the panel: a 4x8 cut in half gives two 47 15/16 in pieces that fill
-  two 48 in modelled squares, and a 24 in rip's 23.875 in remainder fills
+  two 48 in modeled squares, and a 24 in rip's 23.875 in remainder fills
   the next 24 in rip. Kerfs still add up past the gap: three 16 in rips
   leave the third 15.75 in (1/4 in short), so they take two 48 in sheets,
   and three 32 in thirds of a 96 in sheet do not fit one. The kerf-only
@@ -4303,7 +4303,7 @@ on every rebuild, so a body added later is cut too) and _Selected bodies_.
   under it; a list is the narrowing choice, as in both incumbents.
 - **Stored cuts are versioned by absence, not fixed in place.** Unlike
   HOLE-ACTIVE-BODY, an active-body cut is not wrong for every stored part: a
-  modeller may have relied on it (a cut through two bodies meant for one).
+  modeler may have relied on it (a cut through two bodies meant for one).
   So absent keeps today's code path exactly. All 150 stored trees (tree
   goldens, sheet-metal goldens, test fixtures) rebuild to identical GLB,
   BREP, statuses and errors before and after (hashed at the HOLE-ACTIVE-BODY
@@ -4388,7 +4388,7 @@ frame plane, so no 2D sketch can hold them). Decisions:
   minimum-norm steps (`numpy.linalg.lstsq`), starting at the stored
   positions. Each step is the smallest move that zeroes the LINEARISED
   residual, so the answer stays near what was typed but is not, in general,
-  the nearest solution. Consequences, stated as the behaviour users see:
+  the nearest solution. Consequences, stated as the behavior users see:
   - a length dimension on a line from a held point slides the free end ALONG
     the line (the residual's gradient is the line's direction), met exactly
     in one step, so a typed point plus a length lands on the reference to
@@ -4401,7 +4401,7 @@ frame plane, so no 2D sketch can hold them). Decisions:
     above 1e-9 x the sketch size after the iterations is
     `sketch_conflicting` naming the worst relation; a dimensioned line of
     zero length is refused, never divided by.
-  - Cost (review 2026-10-22): the Jacobian is assembled vectorised, the
+  - Cost (review 2026-10-22): the Jacobian is assembled vectorized, the
     redundancy diagnosis is ONE incremental Gram-Schmidt pass in constraint
     order (the same greedy answer as one SVD per constraint prefix, which an
     oracle test checks on 40 random sketches; the first version took 118 s
@@ -4411,7 +4411,7 @@ frame plane, so no 2D sketch can hold them). Decisions:
     200-point skeleton solves in 0.22 s; 300 points 0.76 s; a 400-point
     chain or a 1000-entity sketch is refused (in 1.5 s at most).
   - Limits: a local solver, so an under-defined sketch keeps a solution near
-    what was typed (Fusion's behaviour too), and a far edit can
+    what was typed (Fusion's behavior too), and a far edit can
     flip to another branch only where the relations allow two (none of the
     five relations has a fold except a length through zero, which is
     refused).
@@ -4440,7 +4440,7 @@ drop) and got 11 − 15/32: the expression language (§20) has a minus and no
 mixed numbers, so the wall sat in the subfloor with no warning. `11 15/32`
 was refused outright.
 
-**What the tools do** (from their documented entry behaviour; not re-checked
+**What the tools do** (from their documented entry behavior; not re-checked
 in this sandbox). Chief Architect and SketchUp read a length the way it is
 written on a tape or a plan: `11 15/32`, `5' 6 1/2"`, and the architectural
 hyphen `5'-6"` / `6-1/2"`. SketchUp's Measurements box has no arithmetic, so
@@ -4518,7 +4518,7 @@ Linear Pattern (Direction 2) and Fusion's Rectangular Pattern do. Instance
 `(i, j)` sits `i` steps along direction 1 plus `j` along direction 2. Per
 direction:
 
-- `distance_type`: `spacing` (the step between neighbours, the default) or
+- `distance_type`: `spacing` (the step between neighbors, the default) or
   `extent` (seed to last instance, step = extent / (count - 1)); Fusion's
   Distance Type.
 - `flip`: reverse the direction.
@@ -4538,7 +4538,7 @@ instance and is ignored, so lowering a count never breaks the feature.
 Circular patterns take `skip` by `i` alone.
 
 **Picked circular axis.** `axis_ref` names the axis by a pick: an origin
-axis, a model edge (a straight edge's line, or a circular edge's centre and
+axis, a model edge (a straight edge's line, or a circular edge's center and
 plane normal) or a cylindrical face's axis, as Fusion, SolidWorks and
 Onshape all allow. It is resolved on every rebuild, so the ring follows the
 part, and it replaces `axis_point`. The LINE comes from the pick; the SENSE
@@ -4557,7 +4557,7 @@ of rigid transforms with their `(i, j)` labels) and every path places
 through it: the body add and cut paths, the `features` path and the
 recorded contribution. A single row with no skip enumerates `k = 1 .. n-1`
 with the old arithmetic and labels (`i<k>`), so every shipped pattern is
-byte-identical; grid copies are labelled `i<i>j<j>` (`m` for minus).
+byte-identical; grid copies are labeled `i<i>j<j>` (`m` for minus).
 
 All of it is additive on the wire (defaults that read as before, omitted
 from the stored params while they hold the default), so stored patterns load
@@ -4607,7 +4607,7 @@ refused them as `profile_unsupported`. The decisions:
   the same Join, New Body and Cut code, ids and refusals). The regions are tested
   against the axis together: all must lie on one side of it, and regions on
   opposite sides are refused, as one region crossing it is. Several
-  half-profiles may be closed by one centreline. Golden
+  half-profiles may be closed by one centerline. Golden
   `revolve-cut-two-grooves-shaft-d30x100`; its volume, area and centroid are
   derived from the rectangles alone.
 
@@ -4745,10 +4745,10 @@ sheet, with no cutting line.
 **What the tools do.** SolidWorks, Fusion and Onshape all default a metric
 drawing to the ISO 129-1 rule: no trailing zeros unless a precision is set
 for a toleranced size. Diameters and radii are leaders (ISO 129-1 §9.3):
-arrow on the rim aimed at the centre, a short shoulder, horizontal text. The
+arrow on the rim aimed at the center, a short shoulder, horizontal text. The
 Hole Callout tool reads the hole feature and writes count, size and depth
 ("4X Ø9 THRU", "Ø6.6 ↧5"). The Section View tool draws a line on a parent
-view, horizontal or vertical by default, snapping to a hole centre; the plane
+view, horizontal or vertical by default, snapping to a hole center; the plane
 contains the line and the line of sight, so any offset is allowed; letters
 skip I, O, Q (ASME Y14.3).
 
@@ -4821,7 +4821,7 @@ skip I, O, Q (ASME Y14.3).
 - An auto-placed section avoids the title block like any view.
 
 **What an export prints (2026-12-24, DRAW-ERROR-PRINTS).** SolidWorks shows a
-dimension that lost its reference in the dangling colour and prints it with its
+dimension that lost its reference in the dangling color and prints it with its
 last value; we never print a number we cannot measure. So a lost dimension and a
 failed view are flagged on screen (red, with the reason) and in the Dimensions
 list, and no exporter draws them or a word about them. Leaving one off quietly
@@ -4835,7 +4835,7 @@ line and a section's hatching, never the part's outline.
 **Picking on the sheet (2026-12-24, DRAW-CONCENTRIC-PICK).** The pointer picks
 the nearest curve within 1.3 mm of paper, whatever is painted last; a visible
 edge wins the same spot over a hidden one. A disc is not a target: only its rim
-(and, separately, its centre mark) is.
+(and, separately, its center mark) is.
 
 **References to section edges (2026-12-24, DRAW-SECTION-DIM).** SolidWorks,
 Fusion and Onshape dimension a section like any other view. An edge seen whole
@@ -4856,7 +4856,7 @@ as another feature's.
 
 **A reference follows an identity, never a place (2026-12-24, DRAW-SECTION-DIM,
 HOLE-POINT-IDS).** Move a row of holes by one pitch and every hole stands where its
-neighbour did, so "the edge standing there now" prints a wrong number that looks
+neighbor did, so "the edge standing there now" prints a wrong number that looks
 right. A drawing reference therefore follows what a face IS: a pattern or mirror
 copy's index, a sketch circle's entity id, a part's instance in an assembly (judged in
 the part's own frame), and a Hole feature's point by its own `id`
@@ -4873,9 +4873,9 @@ goes beside it, in the reference only (`EdgeSignature.holders`, `face_identity.p
 - A copy the names cannot tell (a body-scope pattern's) is described beside them.
 - A reference stored with no evidence is believed only for the same number in the
   same place. (Rejected twice: following the number, and following the place. Each
-  printed a neighbour's distance.)
-Hole callouts, a section line through a hole and centre distances use the same rule;
-centre marks store nothing.
+  printed a neighbor's distance.)
+Hole callouts, a section line through a hole and center distances use the same rule;
+center marks store nothing.
 
 **A half-hidden edge (2026-12-24).** A hidden edge partly covered by a visible line is
 drawn as the piece that shows; its dimension measures and spans the whole edge
@@ -4926,7 +4926,7 @@ Code: `geometry.kernel.rib`.
 - **Ends.** A web's end runs on along its tangent to the first wall or the
   first other web of the feature, whichever is nearer, and only where it
   carries on a piece already kept, so it cannot appear in the next compartment.
-  Corners are mitred; crossings and branches merge.
+  Corners are mitered; crossings and branches merge.
 - **Ends drawn on another web.** A square end is wrong there at any slant: one
   corner stops short and the other pokes through. The end is pulled back clear
   of the web it lands on and grown again to its near face
@@ -4944,7 +4944,7 @@ Code: `geometry.kernel.rib`.
   (`geometry.kernel.web_walls`).
   Such a wall also hides what is behind it: an arm on the far side of a divider
   whose square end reaches through (it is thinner than the web, or the arms are
-  drawn to its centre line) is no web to land on, so each arm lands on its own
+  drawn to its center line) is no web to land on, so each arm lands on its own
   face of the divider. Nor does a drafted foot that comes out behind the wall
   stop anything there, since it is not built.
   An end on something narrower than the web is
@@ -4963,7 +4963,7 @@ Code: `geometry.kernel.rib`.
   - its line grazes the tip (level with it, for a square symmetric arm) or
     passes it, while part of its width still catches; or each end catches the
     other: an L corner. Each goes as far as the other's far side, trimmed to
-    a mitre, and neither runs on.
+    a miter, and neither runs on.
   - nothing catches: both run on, and cross.
   An L needs two ends: with arms on both sides of one tip they stop at the web,
   which runs on. Two lines within 30 degrees of the same direction would close
@@ -4980,7 +4980,7 @@ Code: `geometry.kernel.rib`.
 - **Two ends that face each other** within 30 degrees of straight are one wall
   with a gap or a bend (`geometry.kernel.web_bends`), decided in the sketch. Run
   on, they passed each other as a fork. If their lines meet between them, both
-  are drawn on to that point and mitred like any corner; if they are set off
+  are drawn on to that point and mitered like any corner; if they are set off
   sideways, one is drawn on to the other's square end and neither runs on, which
   leaves the jog that was drawn. Not joined: with another line within two
   thicknesses, with a wall between, or when less than 0.05 mm of their widths
@@ -5003,12 +5003,12 @@ Code: `geometry.kernel.rib`.
     rib; Loft does not yet.
   - `base` is the deepest point the undrafted rib of that thickness reaches. The
     drafted rib lies inside that one, so nothing is thicker than asked (the sink
-    mark a moulder gives a base thickness to avoid). It only sets the top's
+    mark a molder gives a base thickness to avoid). It only sets the top's
     thickness: the line stays on the top face, and `one_side` stays on its side.
-  - A web's slab is a polyhedron, or a trapezoid turned about an arc's centre; a
+  - A web's slab is a polyhedron, or a trapezoid turned about an arc's center; a
     rib's is the plain slab cut to a wedge (`kernel.rib_draft`). Nothing is
     lofted. At each depth the section is that of a plain web as wide, which is
-    also how the tests get their volumes. A one-sided corner needs a mitre on
+    also how the tests get their volumes. A one-sided corner needs a miter on
     its bare side too, a pyramid with its tip on the line.
   - Where lines land is decided at the top. A foot that would pass a boss or a
     web its top stops at is refused, or stopped by that web's own run-on.
@@ -5077,7 +5077,7 @@ shaft under the cursor; a SolidWorks Concentric mate takes the face.
   read and resolve as before.
 - **Extent** comes from the face's boundary curves, not its UV box, which was
   7 microns out on a hole across a round bar. Lines, circles and ellipses (a
-  mitred end) are solved exactly; other curves are searched, across the seam
+  mitered end) are solved exactly; other curves are searched, across the seam
   too. Start is the end with the smaller `(x, y, z)` when picked; on a rebuild
   the stored start-to-end sense decides, so an edit cannot swap the ends.
 - **Damaged rows.** A zero, missing or non-finite extent is refused when a mate
@@ -5106,7 +5106,7 @@ shaft under the cursor; a SolidWorks Concentric mate takes the face.
 ## 36. Fastener library (FASTENER-LIBRARY, ASM-FASTENER-CLASH)
 
 **Problem.** Benchmark 2026-12, "Two-part bolted assembly": a bolt had to be
-modelled by hand, and a screw in a tapped hole was listed among the clashes.
+modeled by hand, and a screw in a tapped hole was listed among the clashes.
 
 **What the tools do.** Fusion's Insert > Fasteners and SolidWorks' Toolbox /
 Smart Fasteners take a standard, a size and the holes, seat one fastener per
@@ -5130,7 +5130,7 @@ ISO 273 clearances have one source; they only choose a default size and tell a
 clearance hole from a tapped one.
 
 **Insert.** Each picked rim gets an instance on a rigid joint: the rim's
-circle centre against the fastener's seat circle. One write, one undo step.
+circle center against the fastener's seat circle. One write, one undo step.
 The owner's oldest part with the same specification is reused, so three holes
 are one line of quantity 3.
 
@@ -5174,7 +5174,7 @@ geometry (`assembly/hole_seats.py`), but only to correct that one mistake.
   that round part overlaps the hole's depth or touches a rim (0.1 mm). Depth is
   the whole hole's, so both rims read the same and a bolt through two plates is
   in both. Only cylinders, cones and circles of more than half a turn count, so
-  a filleted corner does not; a part with none is read by its centre of volume,
+  a filleted corner does not; a part with none is read by its center of volume,
   within 25 % of the hole's radius (a hand-placed square nut).
 - **In line but in another plate** keeps the stored hole, with a warning: a
   spacer on a washer touches the next tray and not its own, and was right.

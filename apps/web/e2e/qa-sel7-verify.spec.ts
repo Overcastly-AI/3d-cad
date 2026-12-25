@@ -226,7 +226,7 @@ async function armOnPlateTop(page: Page): Promise<OfferedFace> {
   report("placement face", `${top.testId} — ${top.label}`);
   await page.getByTestId(top.testId).click();
   await expect(page.getByTestId("hole-position")).toContainText(
-    "Centre of face",
+    "Center of face",
   );
   await page.getByTestId("hole-point-pick").click();
   await expect(page.getByTestId("hole-point-center")).toBeVisible({

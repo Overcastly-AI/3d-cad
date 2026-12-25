@@ -334,7 +334,7 @@ test.describe("imported-STEP remix", () => {
     });
 
     // The import owns every face it brought: the whole-body state.
-    await (await showFeature(page, 0)).dblclick();
+    await (await showFeature(page, 0)).click();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "selected",
@@ -374,7 +374,9 @@ test.describe("imported-STEP remix", () => {
       .toBe(18);
 
     // ---- THE attribution proof ------------------------------------------
-    await (await showFeature(page, 1)).dblclick();
+    // One click selects. A double click edits, and an edit rolls the part back
+    // to that feature, so its own faces are not on screen.
+    await (await showFeature(page, 1)).click();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "feature",
@@ -388,7 +390,7 @@ test.describe("imported-STEP remix", () => {
 
     // ...and the import keeps the other 17, including all four vendor holes
     // AND the top and back planes the bore merely re-cut (`dafc62a`).
-    await (await showFeature(page, 0)).dblclick();
+    await (await showFeature(page, 0)).click();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "feature",
@@ -402,7 +404,7 @@ test.describe("imported-STEP remix", () => {
       timeout: 60_000,
     });
     await expectRenderedBody(page);
-    await (await showFeature(page, 1)).dblclick();
+    await (await showFeature(page, 1)).click();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "feature",
@@ -558,7 +560,7 @@ test.describe("imported-STEP remix", () => {
     // The pocket owns the 5 surfaces it MADE — its 4 walls + the floor; the
     // base extrude keeps the 4 sides, the bottom, AND the top it merely
     // re-cut = 6 (`dafc62a`: a feature owns the faces whose surface it made).
-    await (await showFeature(page, 4)).dblclick();
+    await (await showFeature(page, 4)).click();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "feature",
@@ -566,7 +568,7 @@ test.describe("imported-STEP remix", () => {
     );
     expect(await faceCensus(page)).toMatchObject({ lit: 5, total: 11 });
 
-    await (await showFeature(page, 1)).dblclick();
+    await (await showFeature(page, 1)).click();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "feature",
@@ -591,7 +593,7 @@ test.describe("imported-STEP remix", () => {
     // The seed is unchanged — and now the editor says what is wrong with it
     // BEFORE the round trip, naming the bore the point fell into.
     await expect(page.getByTestId("hole-position")).toContainText(
-      "Centre of face",
+      "Center of face",
     );
     const check = page.getByTestId("hole-position-check");
     await expect(check).toHaveAttribute("data-verdict", "opening", {

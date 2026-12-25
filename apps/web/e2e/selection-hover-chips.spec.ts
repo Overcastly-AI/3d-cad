@@ -39,7 +39,7 @@ async function openCube(page: Page): Promise<void> {
 
 function mark(page: Page, at: string) {
   return page.locator(
-    `[data-testid^="edge-pick-"][aria-label*="centred at ${at} millimetres"]`,
+    `[data-testid^="edge-pick-"][aria-label*="centered at ${at} millimeters"]`,
   );
 }
 

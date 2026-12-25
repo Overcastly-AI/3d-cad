@@ -260,7 +260,7 @@ class StepAssemblyImportResult(BaseModel):
 
 
 class ImportAssemblyRequest(BaseModel):
-    """documents-side request: materialise a geometry read into Loft documents.
+    """documents-side request: materialize a geometry read into Loft documents.
 
     ``result`` is the geometry service's structured read (forwarded verbatim by
     the gateway); ``name`` is the caller-chosen name for the created document —

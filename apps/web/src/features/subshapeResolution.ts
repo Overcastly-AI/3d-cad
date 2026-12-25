@@ -71,7 +71,7 @@ export function movedEdgeWarning(
   const sentence =
     `${moved} of ${total} picked edges moved in an earlier edit and ` +
     `${one ? "was" : "were"} re-found by ${one ? "its" : "their"} ` +
-    `neighbouring faces. Check ${feature.name} is on the ` +
+    `neighboring faces. Check ${feature.name} is on the ` +
     `${one ? "edge" : "edges"} you meant, or re-pick ${one ? "it" : "them"}.`;
   const at = features.findIndex((f) => f.id === feature.id);
   const upstream = features
