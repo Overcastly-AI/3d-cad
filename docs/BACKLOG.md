@@ -1145,3 +1145,4 @@ One line each. The founder triages weekly; most are closed without work.
 - SKETCH-REPLANE: a saved sketch cannot be moved to another plane or face; its plane is set when it is made.
 - BROWSER-WIDTH: the part browser is 320 px wide, not the mock-up's 280, because it shares its column with the feature editors.
 - BROWSER-NESTED-MOVE: a sketch under its feature moves only with that feature; nothing on screen moves it alone in the build order.
+- IMPORT-REMIX-HIGHLIGHT: `import-remix.spec.ts` (both face-count tests) fails with and without the part browser: a double-click opens the editor, which rolls the part back, so the highlight the test wants is not drawn.
