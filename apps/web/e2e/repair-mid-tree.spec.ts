@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "./fixtures";
+import { expect as baseExpect, test, type Page } from "./fixtures";
 
 import { installSceneProbe, waitForCameraStill } from "./invariants";
 import { createFeature, rectangleSketch } from "./partSeed";
@@ -29,7 +29,9 @@ const SHOTS = `${SCREENSHOT_DIR}/repair-mid-tree`;
 const SUBJECT = 2;
 
 test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-test.setTimeout(180_000);
+test.setTimeout(300_000);
+/** A loaded CI runner can take longer than the default 5 s to redraw. */
+const expect = baseExpect.configure({ timeout: 30_000 });
 
 interface Seeded {
   partId: string;
@@ -231,6 +233,8 @@ test("a fillet's lost edge is picked again at its full length", async ({
 test("a click the moment a re-pick opens again takes the face under it", async ({
   page,
 }) => {
+  // A sixth of the speed, with every pixel drawn in software.
+  test.setTimeout(600_000);
   await seed(page, "Hole1", lostFace);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
