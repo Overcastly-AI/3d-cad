@@ -265,7 +265,10 @@ describe("ContextMenu", () => {
   });
 
   it("closes on a scroll that moves its anchor, and on no other", () => {
-    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "performance"] });
+    // Both halves of the frame clock: StrictMode's first effect cancels its own.
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
     const at = (element: HTMLElement, top: number) => {
       element.getBoundingClientRect = () => new DOMRect(0, top, 200, 200);
     };
