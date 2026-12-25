@@ -18,7 +18,7 @@ export function UnsavedTextAlert({
       <span className="block font-display text-2xs uppercase tracking-[0.18em] text-flag">
         Not saved
       </span>
-      <ul className="mt-1 flex max-h-48 flex-col gap-2 overflow-y-auto">
+      <ul className="mt-1 flex max-h-[192px] flex-col gap-2 overflow-y-auto">
         {items.map((item, i) => (
           <li key={i} className="font-body text-xs text-mist">
             {item.reason} {item.label}:
