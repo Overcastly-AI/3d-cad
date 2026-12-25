@@ -82,7 +82,7 @@ export interface TimelineStripProps {
    * mark the user cannot rely on (REACH-2-FLOW P1-2).
    */
   scopedFeatureIds?: readonly string[];
-  /** One click selects, as on the tree (see `FeatureTreePanel`). */
+  /** One click selects, as on the tree (see `PartBrowser`). */
   onSelectFeature: (feature: FeatureResponse) => void;
   /** Double-click, or Enter / Space on the focused chip, opens the editor. */
   onEditFeature?: (feature: FeatureResponse) => void;

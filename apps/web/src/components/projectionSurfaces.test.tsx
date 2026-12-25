@@ -16,7 +16,7 @@ import { sketchMenuSections } from "../routes/part/contextMenus";
 import { isProjected } from "../sketch/project";
 import { useSketchStore } from "../sketch/store";
 import { makeBuild } from "../test/partBuildFixture";
-import { FeatureTreePanel } from "./FeatureTreePanel";
+import { PartBrowser } from "./partBrowser/PartBrowser";
 import { SketchStrip } from "./SketchStrip";
 import { TimelineStrip } from "./TimelineStrip";
 
@@ -142,21 +142,35 @@ describe("SketchStrip — the Project tool", () => {
   });
 });
 
-describe("FeatureTreePanel — Projection lost", () => {
+describe("PartBrowser — Projection lost", () => {
   function renderPanel(
     evaluation: EvaluateTreeResult,
     onDismissWarning = vi.fn(),
   ) {
     render(
-      <FeatureTreePanel
+      <PartBrowser
+        partName="Plate"
         tree={TREE}
         treeError={null}
         evaluation={evaluation}
         build={makeBuild({ tree: TREE, evaluation })}
         selectedFeatureId={null}
+        bodies={[]}
+        renamingKey={null}
+        repairs={{ onDismissWarning }}
         onSelectFeature={vi.fn()}
-        onToggleSuppress={vi.fn()}
-        onDismissWarning={onDismissWarning}
+        onEditFeature={vi.fn()}
+        onDeleteFeature={vi.fn()}
+        onSelectBody={vi.fn()}
+        onEditBody={vi.fn()}
+        onFeatureMenu={vi.fn()}
+        onBodyMenu={vi.fn()}
+        onOriginMenu={vi.fn()}
+        onGroupMenu={vi.fn()}
+        onRename={vi.fn()}
+        onCancelRename={vi.fn()}
+        onRenameFeature={vi.fn()}
+        onRenameBody={vi.fn()}
       />,
     );
     return onDismissWarning;

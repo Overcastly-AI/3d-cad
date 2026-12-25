@@ -1,8 +1,7 @@
 /**
- * Human labels for the wire feature types — ONE source, read by every surface
- * that names a feature (the tree row's badge, the timeline chip's accessible
- * name). Extracted from `FeatureTreePanel` on the second use (the bottom
- * timeline), so a chip and a row can never disagree about what a feature is.
+ * Human labels for the wire feature types: ONE source, read by every surface
+ * that names a feature (the browser row, the timeline chip), so a chip and a
+ * row can never disagree about what a feature is.
  */
 
 /**
