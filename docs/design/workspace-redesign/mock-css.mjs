@@ -116,7 +116,11 @@ kbd{font:400 10px/14px "Fragment Mono",monospace;color:${c.gauge};border:1px sol
 .mi{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;padding:4px 10px;text-align:left}
 .mi>svg{color:${c.gauge}} .mi .ml{flex:1} .mi .ml>span{display:block} .mi .mn{font-size:11px;line-height:14px}
 .mi.hot{background:${c.hairline}} .mi.danger{color:${c.flag}}
-.menu .who{padding:6px 10px 8px;color:${c.gauge}}
+.menu .who{display:flex;align-items:center;gap:8px;min-height:28px;padding:2px 10px 4px;margin-bottom:4px;border-bottom:1px solid ${c.hairline};font-weight:600}
+.who svg{color:${c.brass};flex:none} .who .dim{font-weight:400;margin-left:auto}
+.mi[aria-disabled]{color:${c.gauge}} .ptr{position:absolute;z-index:7}
+.sheets{position:absolute;left:12px;top:12px;display:flex;background:${c.anvil};border:1px solid ${c.hairline}}
+.sheets button{height:32px;min-width:32px;padding:0 12px} .sheets [aria-selected=true]{box-shadow:inset 0 -2px 0 ${c.brass};font-weight:600}
 .tip{position:absolute;z-index:6;padding:4px 8px;background:${c.anvil};border:1px solid ${c.etch};white-space:nowrap}
 .scrim{position:absolute;inset:0;background:${c.carbide}B3;display:flex;align-items:center;justify-content:center;z-index:10}
 .dialog{display:flex;flex-direction:column;background:${c.anvil};border:1px solid ${c.etch};box-shadow:0 12px 40px ${c.carbide}}
@@ -132,6 +136,7 @@ nav button[aria-current]{color:${c.mist};font-weight:600;background:${c.carbide}
 .line .lt{flex:1}
 .seg{display:flex;border:1px solid ${c.etch};border-radius:2px}
 .seg button{height:28px;min-width:76px;padding:0 10px;color:${c.gauge}}
+.kv .drop{height:28px;margin:2px 0}
 .kv .seg button{height:24px;min-width:0;padding:0 8px}
 .seg button+button{border-left:1px solid ${c.hairline}}
 .seg button[aria-checked=true]{color:${c.mist};background:${c.carbide};box-shadow:inset 0 -2px 0 ${c.brass}}
