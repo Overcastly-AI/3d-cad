@@ -149,6 +149,22 @@ describe("writeOverFeature", () => {
     expect(send.mock.calls).toEqual([[6]]);
   });
 
+  it("shows its own save to a form opened before the tree is re-read", async () => {
+    const now = tree(4, feature(20));
+    const { client, send } = serve(now, now);
+    const mine = { ...feature(40) };
+    send.mockResolvedValue({ feature: mine, tree_version: 5 });
+    await writeOverFeature(
+      "p",
+      client,
+      basisOf(feature(20)),
+      mine.feature,
+      send,
+    );
+    // The version stays the one that was read: the rest of the tree is.
+    expect(client.getQueryData(["features", "p"])).toEqual(tree(4, mine));
+  });
+
   it("takes its own save back when only the reply was lost", async () => {
     const mine = {
       ...feature(40),

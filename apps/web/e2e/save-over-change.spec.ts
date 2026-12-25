@@ -9,7 +9,7 @@
 import type { Route } from "@playwright/test";
 
 import { setupTwoInstances, waitForSolved } from "./assemblyFlow";
-import { layOutPlate, openDimension, sideEdge } from "./drawingBench";
+import { dim, layOutPlate, sideEdge } from "./drawingBench";
 import { expect, type Page, test } from "./fixtures";
 import { openEditor, pickHoleCentres } from "./jointFlow";
 import { commitPattern, openPatternDialog } from "./patternFlow";
@@ -195,6 +195,44 @@ test("a feature save whose reply was lost is saved once", async ({ page }) => {
   expect(state.lost).toBe(1);
   expect(await depth()).toBe(33);
   expect((await tree()).tree_version).toBe(before + 1);
+});
+
+test("quick edits on a slow server are never taken for another window's", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const { dims, depth } = await openCube(page);
+  await openSketch(page);
+  // Every answer is late by its own amount, so reads and saves overtake.
+  const late = [900, 200, 1500, 400, 100, 700];
+  let turn = 0;
+  await page.route("**/features**", async (route) => {
+    const response = await route.fetch();
+    await new Promise((done) => setTimeout(done, late[turn++ % late.length]));
+    await route.fulfill({ response });
+  });
+  for (let edit = 0; edit < 10; edit += 1) {
+    await widen(page, `${21 + edit}`);
+    await page.waitForTimeout([150, 600, 900, 350, 1300][edit % 5]!);
+    await expect(refusal(page)).toHaveCount(0);
+  }
+  await expect.poll(dims, SLOW).toContain(30);
+  await expect(refusal(page)).toHaveCount(0);
+  await page.getByTestId("sketch-save").click();
+  await expect(page.getByTestId("sketch-strip")).toHaveCount(0, SLOW);
+
+  // Straight back into a feature just saved, before the tree is read again.
+  for (const value of ["33", "36"]) {
+    await page.getByTestId("feature-select-1").dblclick();
+    if (value === "36") {
+      await expect(page.getByTestId("extrude-distance")).toHaveValue(/^33/);
+    }
+    await page.getByTestId("extrude-distance").fill(value);
+    await page.getByTestId("extrude-submit").click();
+    await expect(page.getByTestId("extrude-editor")).toBeHidden(SLOW);
+  }
+  expect(await depth()).toBe(36);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 test("undo under an open feature editor", async ({ page }) => {
@@ -384,7 +422,9 @@ test("a dimension saves beside another window", async ({ page }) => {
   const panel = page.getByTestId("dimension-properties");
   const ok = page.getByTestId("dimension-properties-ok");
   const open = async (printed: string, suffix: string) => {
-    await openDimension(page, printed);
+    await expect(dim(page, printed)).toHaveCount(1, SLOW);
+    // From the list: the sheet's own handle can lie under the view.
+    await page.getByTestId("dimension-edit").click();
     await page.getByTestId("dimension-suffix").fill(suffix);
   };
   const theirs = async (change: (now: Record<string, unknown>) => object) => {
@@ -397,13 +437,14 @@ test("a dimension saves beside another window", async ({ page }) => {
 
   // They moved it, which this form does not hold: one OK, and it stays moved.
   await open("100", "A");
+  const { offset_mm } = (await stored()).dimension.placement;
   await theirs(({ placement }) => ({
-    placement: { ...(placement as object), offset_mm: 31 },
+    placement: { ...(placement as object), offset_mm: offset_mm + 1 },
   }));
   await ok.click();
   await expect(panel).toHaveCount(0, SLOW);
   expect(await text()).toEqual([null, "A"]);
-  expect((await stored()).dimension.placement.offset_mm).toBe(31);
+  expect((await stored()).dimension.placement.offset_mm).toBe(offset_mm + 1);
 
   // They changed its text: told, and the second OK replaces it.
   await open("100 A", "B");

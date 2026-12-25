@@ -130,5 +130,16 @@ export async function writeOverFeature(
     refusal: (now) => new FeatureChangedError(now),
   });
   basis.opened = reply.feature;
+  // A form opened again before the tree is re-read shows, and saves over, this.
+  queryClient.setQueryData<FeatureTreeResponse>(["features", partId], (tree) =>
+    tree === undefined || tree.tree_version >= reply.tree_version
+      ? tree
+      : {
+          ...tree,
+          features: tree.features.map((feature) =>
+            feature.id === reply.feature.id ? reply.feature : feature,
+          ),
+        },
+  );
   return reply;
 }

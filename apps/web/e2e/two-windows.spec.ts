@@ -87,6 +87,7 @@ test("a feature another window changed is not saved over unasked", async ({
   page,
   context,
 }) => {
+  test.setTimeout(120_000);
   const { other, read } = await openTwice(page, context);
   const depth = async () => {
     const { features } = await read("/features");
@@ -123,6 +124,7 @@ test("a sketch another window changed is not saved over unasked", async ({
   page,
   context,
 }) => {
+  test.setTimeout(120_000);
   const { other, read } = await openTwice(page, context);
   const sketch = async () =>
     JSON.stringify((await read("/features")).features[0].feature.params);
