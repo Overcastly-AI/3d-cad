@@ -373,9 +373,9 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     });
     await expectRenderedBody(page);
     await expectPanelSettlesOn(page, four, "reloaded");
-    await expect(
-      page.getByTestId("feature-row").filter({ hasText: "Pattern1" }),
-    ).toContainText("Hole1");
+    await (await showFeature(page, 4)).dblclick();
+    const scope = page.getByTestId("pattern-scope-features");
+    await expect(scope).toContainText("Hole1");
   });
 
   test("delete the scoped subject and the part does not silently lie", async ({

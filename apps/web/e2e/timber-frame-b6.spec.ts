@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { installSceneProbe, waitForCameraStill } from "./invariants";
 import { SCREENSHOT_DIR, seedSession, waitForFrames } from "./support";
-import { showFeature } from "./partBrowser";
+import { openGroup, showFeature } from "./partBrowser";
 
 /**
  * TIMBER-FRAME: B6's frame of docs/reference-parts/buildings.md from ONE
@@ -239,6 +239,8 @@ test.describe("Timber frame — B6 from one feature", () => {
     await expect(members.and(page.locator('[data-role="peg"]'))).toHaveCount(8);
     await expect(members.filter({ hasText: "Tie beam 2" })).toHaveCount(1);
     await page.getByTestId("feature-unfold-0").click();
+    // A long list of bodies starts closed.
+    await openGroup(page, "bodies");
     await expect(page.getByTestId("body-row")).toHaveCount(16);
 
     await openCutList(page);
