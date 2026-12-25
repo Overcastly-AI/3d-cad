@@ -18,8 +18,8 @@ import {
   bodyStatusReadout,
   dependentsNote,
   exportGate,
+  failureSentence,
   isStaleForTree,
-  partialBodySentence,
   registerHealthReadout,
   waitingReason,
   solveSummary,
@@ -179,8 +179,12 @@ describe("derivePartBuild — a broken feature", () => {
     );
     expect(dependentsNote(build, "f2")).toBeNull();
     // The count INCLUDES `Hole 1`, and is the number the export notice spends.
-    expect(partialBodySentence(build)).toBe(
-      "Showing the part without 3 features (Hole 1 failed, 2 wait for it). Export writes this body, named partial.",
+    expect(exportGate(build).notice).toBe(
+      "The file leaves out 3 features (Hole 1 failed, 2 wait for it). Its name will say partial.",
+    );
+    // The notice pinned above the browser, after "Hole 1 failed."
+    expect(failureSentence(build)).toBe(
+      "2 features wait for it. The part is shown and exported without them.",
     );
   });
 
@@ -195,8 +199,8 @@ describe("derivePartBuild — a broken feature", () => {
     expect(build.failures.map((f) => f.name)).toEqual(["Hole1", "Hole2"]);
     expect(build.waiting[0]?.waitsFor?.name).toBe("Hole2");
     expect(dependentsNote(build, "f2")).toBeNull();
-    expect(partialBodySentence(build)).toBe(
-      "Showing the part without 3 features (Hole1 and 1 more failed, 1 waits for those). Export writes this body, named partial.",
+    expect(failureSentence(build)).toBe(
+      "So did Hole2. Mirror1 waits for them. The part is shown and exported without them.",
     );
   });
 
@@ -367,20 +371,21 @@ describe("the export gate", () => {
     expect(exportGate(sketchOnly).blockedReason).toBe("No body");
   });
 
-  it("spends ONE count across the two surfaces that state it", () => {
-    // Found in the 1280x800 founder shot: the viewport notice said "1 feature
-    // is excluded" and the export strip said "2 features are excluded" about
-    // the same tree, on the same frame. Two local derivations of one fact is
-    // the J2 shape, so the number is asserted to agree rather than left to
-    // whoever edits one sentence next.
-    [brokenFillet(), strandedDownstream()].forEach((build) => {
-      const gate = exportGate(build);
-      const left = /(?:leaves out|without) (.+?)\. /;
-      const counted = left.exec(gate.notice ?? "")?.[1];
-      const inSentence = left.exec(partialBodySentence(build))?.[1];
-      expect(counted).toBeDefined();
-      expect(inSentence).toBe(counted);
+  it("says what a lone failure costs, with a body and without one", () => {
+    expect(failureSentence(brokenFillet())).toBe(
+      "The part is shown and exported without it.",
+    );
+    const nothing = makeBuild({
+      tree: makeTree(["Sketch1", "Extrude1"]),
+      part: makePart(3),
+      evaluation: makeEvaluation(["ok", "error"], {
+        meshGlbId: null,
+        properties: null,
+      }),
     });
+    expect(failureSentence(nothing)).toBe(
+      "There is no body to show or export.",
+    );
   });
 
   it("never hands over a prefix without marking it — the J2 invariant", () => {

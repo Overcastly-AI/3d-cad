@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures";
 import type { Locator, Page } from "./fixtures";
 import { createFeature, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { toggleSuppressed } from "./partBrowser";
 
 /**
  * The band's next-step offer SAYS what it proposes — founder decision on the
@@ -253,12 +254,12 @@ test.describe("the band's next-step offer says what it proposes", () => {
     // THE SAME STEP COMING BACK. Suppress the extrude and the part has no body,
     // so the proposal drops; un-suppress and it returns for the SAME feature.
     // It must come back as the bare dot.
-    await page.getByTestId("feature-suppress-1").click();
+    await toggleSuppressed(page, 1);
     await expect(page.getByTestId("next-step-dot")).toHaveCount(0, {
       timeout: 30_000,
     });
     await clearLog(page);
-    await page.getByTestId("feature-suppress-1").click();
+    await toggleSuppressed(page, 1);
     await expect(fillet.getByTestId("next-step-dot")).toHaveCount(1, {
       timeout: 30_000,
     });

@@ -1325,7 +1325,7 @@ export interface components {
             base_feature_id: string;
             /**
              * Digests
-             * @description What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over
+             * @description What each digest in topo_name stands for, as geometry reports it. Kept for a Loft older than `naming_ids`, which reads it when the part is copied; empty when the name has none
              */
             digests?: {
                 [key: string]: string;
@@ -1613,6 +1613,21 @@ export interface components {
              * @enum {string}
              */
             finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Look
+             * @description The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.
+             */
+            look?: string | null;
+            /**
+             * Material Look
+             * @description The body has its material's look, and only 'turned' is its own: 'finish', 'color' and 'look' are not drawn and not exported. They are what a Loft from before this field draws.
+             */
+            material_look?: boolean | null;
+            /**
+             * Turned
+             * @description The grain runs across the body instead of along its length
+             */
+            turned?: boolean | null;
         };
         /**
          * BodyExtent
@@ -5226,8 +5241,7 @@ export interface components {
          * EvaluateTreeRequest
          * @description Evaluate an ordered, validated, current-version feature list (§4.2).
          *
-         *     Documents applies the rollback bar BEFORE sending: geometry receives
-         *     exactly the prefix to evaluate and never needs to know rollback exists.
+         *     Documents applies the rollback bar BEFORE sending.
          */
         EvaluateTreeRequest: {
             /**
@@ -5250,7 +5264,7 @@ export interface components {
             part_id: string;
             /**
              * Tree Version
-             * @description The part tree_version documents composed this request from. Echoed back verbatim on the result, where it is the PROVENANCE stamp of the returned body (EvaluateTreeResult.tree_version) as well as a cache/correlation key.
+             * @description The part tree_version documents composed this request from. Echoed back on the result as the PROVENANCE stamp of the returned body.
              */
             tree_version: number;
         };
@@ -5309,6 +5323,11 @@ export interface components {
             id: string;
             /** @description Set by documents when this feature's inputs could not be resolved (`parameter_value_invalid`, `parameter_unresolved`). Geometry does not build the feature: its result is this error, and later features build against the body before it. Null (omitted) for a buildable feature. */
             input_error?: components["schemas"]["FeatureError"] | null;
+            /**
+             * Naming Id
+             * @description The id this feature had in the part it was copied from, when its faces were first named. Digests inside face names are computed from it, so a copy's stored picks still match. Null (omitted): its own id.
+             */
+            naming_id?: string | null;
         };
         /**
          * EvaluatedInstance
@@ -5631,7 +5650,7 @@ export interface components {
             part_id: string;
             /**
              * Tree Version
-             * @description The part tree_version documents composed this request from. Echoed back verbatim on the result, where it is the PROVENANCE stamp of the returned body (EvaluateTreeResult.tree_version) as well as a cache/correlation key.
+             * @description The part tree_version documents composed this request from. Echoed back on the result as the PROVENANCE stamp of the returned body.
              */
             tree_version: number;
         };
@@ -5752,7 +5771,7 @@ export interface components {
             color: string;
             /**
              * Digests
-             * @description What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over
+             * @description What each digest in topo_name stands for, as geometry reports it. Kept for a Loft older than `naming_ids`, which reads it when the part is copied; empty when the name has none
              */
             digests?: {
                 [key: string]: string;
@@ -5763,6 +5782,11 @@ export interface components {
              * @enum {string}
              */
             finish: "plastic" | "aluminium" | "steel" | "rubber" | "custom";
+            /**
+             * Look
+             * @description The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.
+             */
+            look?: string | null;
             /**
              * Topo Name
              * @description The face's persistent name, as geometry reports it
@@ -6140,7 +6164,7 @@ export interface components {
             part_id: string;
             /**
              * Tree Version
-             * @description The part tree_version documents composed this request from. Echoed back verbatim on the result, where it is the PROVENANCE stamp of the returned body (EvaluateTreeResult.tree_version) as well as a cache/correlation key.
+             * @description The part tree_version documents composed this request from. Echoed back on the result as the PROVENANCE stamp of the returned body.
              */
             tree_version: number;
         };
@@ -9360,6 +9384,12 @@ export interface components {
             face_appearances?: components["schemas"]["FaceAppearance"][];
             tree: components["schemas"]["EvaluateTreeRequest"];
             /**
+             * With Bodies
+             * @description Also return the body each face is on and what it is made of (the realistic display style asks for it)
+             * @default false
+             */
+            with_bodies: boolean;
+            /**
              * With Faces
              * @description Also return the reference to store for each face (the Appearance panel asks for it, to color a picked face)
              * @default false
@@ -9372,10 +9402,20 @@ export interface components {
          */
         ResolvedAppearances: {
             /**
+             * Bodies
+             * @description The part's bodies (only when ``with_bodies`` was sent)
+             */
+            bodies?: components["schemas"]["ResolvedBody"][];
+            /**
              * Entries
              * @description One per ``face_appearances`` entry sent, in order
              */
             entries: components["schemas"]["ResolvedFaceAppearance"][];
+            /**
+             * Face Bodies
+             * @description Per face, the body it is on as an index into ``bodies`` (only when ``with_bodies`` was sent)
+             */
+            face_bodies?: (number | null)[];
             /**
              * Face Colors
              * @description Per face, its color as an index into ``palette`` (null: the default gray). Empty when nothing is colored
@@ -9396,6 +9436,23 @@ export interface components {
              * @description The colors in use
              */
             palette: string[];
+        };
+        /**
+         * ResolvedBody
+         * @description One body of the mesh, as the realistic display style draws it.
+         */
+        ResolvedBody: {
+            /**
+             * Base Feature Id
+             * Format: uuid
+             * @description Id of the feature (or plugin member) that created the body
+             */
+            base_feature_id: string;
+            /**
+             * Material
+             * @description What the body is made of; null when nothing says
+             */
+            material: ("steel_1018" | "stainless_304" | "aluminium_6061" | "brass_c360" | "abs" | "pla" | "nylon_6" | "spf_lumber" | "dfl_lumber" | "southern_pine_pt" | "white_oak" | "lvl" | "glulam_dfl" | "osb" | "plywood" | "steel_a992" | "concrete" | "pvc" | "glass" | "steel_a615" | "steel_f1554" | "gypsum" | "melamine" | "xps_foam" | "fibre_cement" | "western_red_cedar" | "asphalt_shingle" | "polypropylene" | "aluminium_3105" | "steel_fastener") | null;
         };
         /**
          * ResolvedFaceAppearance

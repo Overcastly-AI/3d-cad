@@ -248,7 +248,7 @@
             "type": "string"
           },
           "digests": {
-            "description": "What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over",
+            "description": "What each digest in topo_name stands for, as geometry reports it. Kept for a Loft older than `naming_ids`, which reads it when the part is copied; empty when the name has none",
             "maxProperties": 64,
             "patternProperties": {
               "^[0-9a-f]{32}$": {
@@ -685,6 +685,43 @@
             ],
             "title": "Finish",
             "type": "string"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.",
+            "title": "Look"
+          },
+          "material_look": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The body has its material's look, and only 'turned' is its own: 'finish', 'color' and 'look' are not drawn and not exported. They are what a Loft from before this field draws.",
+            "title": "Material Look"
+          },
+          "turned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The grain runs across the body instead of along its length",
+            "title": "Turned"
           }
         },
         "required": [
@@ -6151,7 +6188,7 @@
         "type": "object"
       },
       "EvaluateTreeRequest": {
-        "description": "Evaluate an ordered, validated, current-version feature list (\u00a74.2).\n\nDocuments applies the rollback bar BEFORE sending: geometry receives\nexactly the prefix to evaluate and never needs to know rollback exists.",
+        "description": "Evaluate an ordered, validated, current-version feature list (\u00a74.2).\n\nDocuments applies the rollback bar BEFORE sending.",
         "properties": {
           "features": {
             "description": "Ordered prefix (rollback already applied), bounded by MAX_TREE_FEATURES (work bound, audit G2)",
@@ -6186,7 +6223,7 @@
             "type": "string"
           },
           "tree_version": {
-            "description": "The part tree_version documents composed this request from. Echoed back verbatim on the result, where it is the PROVENANCE stamp of the returned body (EvaluateTreeResult.tree_version) as well as a cache/correlation key.",
+            "description": "The part tree_version documents composed this request from. Echoed back on the result as the PROVENANCE stamp of the returned body.",
             "minimum": 0.0,
             "title": "Tree Version",
             "type": "integer"
@@ -6395,6 +6432,19 @@
               }
             ],
             "description": "Set by documents when this feature's inputs could not be resolved (`parameter_value_invalid`, `parameter_unresolved`). Geometry does not build the feature: its result is this error, and later features build against the body before it. Null (omitted) for a buildable feature."
+          },
+          "naming_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id this feature had in the part it was copied from, when its faces were first named. Digests inside face names are computed from it, so a copy's stored picks still match. Null (omitted): its own id.",
+            "title": "Naming Id"
           }
         },
         "required": [
@@ -6896,7 +6946,7 @@
             "type": "string"
           },
           "tree_version": {
-            "description": "The part tree_version documents composed this request from. Echoed back verbatim on the result, where it is the PROVENANCE stamp of the returned body (EvaluateTreeResult.tree_version) as well as a cache/correlation key.",
+            "description": "The part tree_version documents composed this request from. Echoed back on the result as the PROVENANCE stamp of the returned body.",
             "minimum": 0.0,
             "title": "Tree Version",
             "type": "integer"
@@ -7113,7 +7163,7 @@
             "type": "string"
           },
           "digests": {
-            "description": "What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over",
+            "description": "What each digest in topo_name stands for, as geometry reports it. Kept for a Loft older than `naming_ids`, which reads it when the part is copied; empty when the name has none",
             "maxProperties": 64,
             "patternProperties": {
               "^[0-9a-f]{32}$": {
@@ -7135,6 +7185,19 @@
             ],
             "title": "Finish",
             "type": "string"
+          },
+          "look": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The look it is drawn with in the realistic display style, by its key in the look library ('aluminum_anodized'); left out, the finish says it. Never changes mass or shape.",
+            "title": "Look"
           },
           "topo_name": {
             "description": "The face's persistent name, as geometry reports it",
@@ -7801,7 +7864,7 @@
             "type": "string"
           },
           "tree_version": {
-            "description": "The part tree_version documents composed this request from. Echoed back verbatim on the result, where it is the PROVENANCE stamp of the returned body (EvaluateTreeResult.tree_version) as well as a cache/correlation key.",
+            "description": "The part tree_version documents composed this request from. Echoed back on the result as the PROVENANCE stamp of the returned body.",
             "minimum": 0.0,
             "title": "Tree Version",
             "type": "integer"
@@ -12674,6 +12737,12 @@
           "tree": {
             "$ref": "#/components/schemas/EvaluateTreeRequest"
           },
+          "with_bodies": {
+            "default": false,
+            "description": "Also return the body each face is on and what it is made of (the realistic display style asks for it)",
+            "title": "With Bodies",
+            "type": "boolean"
+          },
           "with_faces": {
             "default": false,
             "description": "Also return the reference to store for each face (the Appearance panel asks for it, to color a picked face)",
@@ -12690,12 +12759,35 @@
       "ResolvedAppearances": {
         "description": "The color of every face of a part, for one mesh of it.",
         "properties": {
+          "bodies": {
+            "description": "The part's bodies (only when ``with_bodies`` was sent)",
+            "items": {
+              "$ref": "#/components/schemas/ResolvedBody"
+            },
+            "title": "Bodies",
+            "type": "array"
+          },
           "entries": {
             "description": "One per ``face_appearances`` entry sent, in order",
             "items": {
               "$ref": "#/components/schemas/ResolvedFaceAppearance"
             },
             "title": "Entries",
+            "type": "array"
+          },
+          "face_bodies": {
+            "description": "Per face, the body it is on as an index into ``bodies`` (only when ``with_bodies`` was sent)",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Face Bodies",
             "type": "array"
           },
           "face_colors": {
@@ -12757,6 +12849,67 @@
           "entries"
         ],
         "title": "ResolvedAppearances",
+        "type": "object"
+      },
+      "ResolvedBody": {
+        "description": "One body of the mesh, as the realistic display style draws it.",
+        "properties": {
+          "base_feature_id": {
+            "description": "Id of the feature (or plugin member) that created the body",
+            "format": "uuid",
+            "title": "Base Feature Id",
+            "type": "string"
+          },
+          "material": {
+            "anyOf": [
+              {
+                "enum": [
+                  "steel_1018",
+                  "stainless_304",
+                  "aluminium_6061",
+                  "brass_c360",
+                  "abs",
+                  "pla",
+                  "nylon_6",
+                  "spf_lumber",
+                  "dfl_lumber",
+                  "southern_pine_pt",
+                  "white_oak",
+                  "lvl",
+                  "glulam_dfl",
+                  "osb",
+                  "plywood",
+                  "steel_a992",
+                  "concrete",
+                  "pvc",
+                  "glass",
+                  "steel_a615",
+                  "steel_f1554",
+                  "gypsum",
+                  "melamine",
+                  "xps_foam",
+                  "fibre_cement",
+                  "western_red_cedar",
+                  "asphalt_shingle",
+                  "polypropylene",
+                  "aluminium_3105",
+                  "steel_fastener"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the body is made of; null when nothing says",
+            "title": "Material"
+          }
+        },
+        "required": [
+          "base_feature_id",
+          "material"
+        ],
+        "title": "ResolvedBody",
         "type": "object"
       },
       "ResolvedFaceAppearance": {

@@ -10,6 +10,7 @@ import {
   TEST_PASSWORD,
   uniqueEmail,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * BACKLOG #8 — the Phase 1 exit gate. The roadmap's acceptance loop
@@ -283,7 +284,7 @@ async function runFullFlow(
   expect(await bodyDepth(page)).toBeCloseTo(10, 3);
 
   // 6) Edit the extrude param live: 10 → 20 mm; the body deepens.
-  await page.getByTestId("feature-select-1").dblclick();
+  await (await showFeature(page, 1)).dblclick();
   await expect(page.getByTestId("extrude-distance")).toHaveValue("10");
   await page.getByTestId("extrude-distance").fill("20");
   await page.getByTestId("extrude-distance").press("Enter");

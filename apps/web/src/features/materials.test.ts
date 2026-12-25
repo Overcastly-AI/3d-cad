@@ -18,15 +18,14 @@ import {
 } from "./materials";
 
 function body(id: string, name: string, ordinal: number): BodyInfo {
-  const label = `Body ${ordinal}`;
   return {
     baseFeatureId: id,
     name,
     featureType: "extrude",
     ordinal,
-    label,
-    named: false,
-    unrenamed: label,
+    label: name,
+    named: true,
+    unrenamed: `Body ${ordinal}`,
   };
 }
 
@@ -42,6 +41,15 @@ const TWO_BODIES = [body("b1", "Extrude1", 1), body("b2", "Boss", 2)];
 const EMPTY: MaterialAssignment = { default_material: null, bodies: [] };
 
 describe("bodyMaterialRows", () => {
+  it("calls a body with no name of its own what the tree calls it", () => {
+    const unnamed = {
+      ...body("b2", "Middle", 2),
+      label: "Body 2",
+      named: false,
+    };
+    expect(bodyMaterialRows([unnamed], [], null)[0]?.name).toBe("Body 2");
+  });
+
   it("joins the tree's names to the evaluation's RESOLVED material + mass", () => {
     const rows = bodyMaterialRows(
       TWO_BODIES,

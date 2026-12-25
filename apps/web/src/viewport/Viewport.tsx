@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -35,7 +34,7 @@ import { armedPickStore } from "./armedPicks";
 import { BenchBackdrop } from "./BenchBackdrop";
 import { cameraEaseStep } from "./cameraEase";
 import { publishViewQuaternion } from "./cameraOrientation";
-import { isDragGesture, type PointerPoint } from "./contextMenuGesture";
+import { type MenuRequest, useMenuGesture } from "./useMenuGesture";
 import {
   fitDistance,
   fitZoom,
@@ -78,6 +77,7 @@ import {
   usePartViewStore,
 } from "./partView";
 import {
+  framesTheBody,
   safeUp,
   upFor,
   useViewCommandStore,
@@ -290,10 +290,9 @@ function CameraRig({
   const applyPose = useCallback(
     (pose: CameraGoal, instant: boolean) => {
       // A model fit frames the BODY and knows nothing of a live proposal, so
-      // it can land short of one (a chrome change mid-way through the
-      // proposal's own re-fit replaces that ease outright). Owe the proposal
-      // watch a look once it lands; its own predicate stays outward-only.
-      if (pose.view === "fit" || pose.view === "fit-auto") {
+      // it can land short of one. Owe the proposal watch a look once it
+      // lands; its own predicate stays outward-only.
+      if (framesTheBody(pose.view)) {
         refitDue.current = true;
       }
       if (instant) {
@@ -1040,11 +1039,10 @@ export interface ViewportProps {
    */
   bodySelectedFaces?: readonly number[] | null;
   /**
-   * Right-click on the scene (UI-REVIEW #10): the workspace opens its viewport
-   * context menu at the pointer. The container forwards the raw event so the
-   * caller can `preventDefault` and read `clientX`/`clientY`.
+   * The scene's menu was asked for: a right-click, a hold, Shift+F10 or the
+   * menu key (`useMenuGesture`). The workspace opens its menu there.
    */
-  onContextMenu?: (event: ReactMouseEvent) => void;
+  onContextMenu?: ((request: MenuRequest) => void) | undefined;
   /**
    * The `body.faces()` ordinal the pointer is addressing, or null. Already
    * stamped on the container for QA (`data-hovered-face`); this hands the SAME
@@ -1256,72 +1254,8 @@ export function Viewport({
     [],
   );
 
-  /**
-   * Right-drag PANS, right-CLICK opens the menu (FINDINGS burn-down #4). The
-   * orbit rig binds the right button to pan and its own `contextmenu` handler
-   * only `preventDefault()`s — the event still reaches this container — so
-   * before this gate every pan ended with the menu popping open. The gate is
-   * the standard click-slop test, applied whenever the browser chooses to fire
-   * `contextmenu`:
-   *
-   *  - fired on PRESS (Chromium/Linux): the travel isn't known yet, so the
-   *    request is held and released on pointerup — only if the pointer stayed
-   *    put. The menu therefore opens on release of a stationary right-click,
-   *    exactly as Fusion 360 / Plasticity do.
-   *  - fired on RELEASE (Windows/macOS): the gesture's travel is already
-   *    recorded, so the decision is immediate.
-   *  - fired with no right press at all (the keyboard menu key): always opens.
-   */
-  const rightGesture = useRef<{
-    down: PointerPoint;
-    up: PointerPoint | null;
-  } | null>(null);
-  const heldMenuRequest = useRef<ReactMouseEvent | null>(null);
-
-  const handlePointerDown = useCallback((event: ReactPointerEvent) => {
-    if (event.button !== 2) return;
-    rightGesture.current = {
-      down: { x: event.clientX, y: event.clientY },
-      up: null,
-    };
-    heldMenuRequest.current = null;
-  }, []);
-
-  const handleContextMenu = useCallback(
-    (event: ReactMouseEvent) => {
-      const gesture = rightGesture.current;
-      if (gesture === null) {
-        onContextMenu?.(event); // keyboard menu key — no drag to weigh
-        return;
-      }
-      // The browser default is already suppressed by the orbit controls; keep
-      // it suppressed on our own path too.
-      event.preventDefault();
-      if (gesture.up === null) {
-        heldMenuRequest.current = event; // decide when the button comes up
-        return;
-      }
-      rightGesture.current = null;
-      if (!isDragGesture(gesture.down, gesture.up)) onContextMenu?.(event);
-    },
-    [onContextMenu],
-  );
-
-  const handlePointerUp = useCallback(
-    (event: ReactPointerEvent) => {
-      if (event.button !== 2) return;
-      const gesture = rightGesture.current;
-      if (gesture === null) return;
-      const up = { x: event.clientX, y: event.clientY };
-      gesture.up = up;
-      const held = heldMenuRequest.current;
-      if (held === null) return; // the contextmenu event is still to come
-      heldMenuRequest.current = null;
-      rightGesture.current = null;
-      if (!isDragGesture(gesture.down, up)) onContextMenu?.(held);
-    },
-    [onContextMenu],
-  );
+  // Right-drag pans; a right-click, a hold or Shift+F10 opens the menu.
+  const menuGesture = useMenuGesture(containerRef, onContextMenu);
 
   /**
    * VP-1 — the orbit rig's button map. `rotateEnabled` says whether orbit may
@@ -1468,9 +1402,7 @@ export function Viewport({
       data-nav-pan-speed={navigation.panSpeed}
       data-nav-zoom-speed={navigation.zoomSpeed}
       onPointerDownCapture={handlePointerDownCapture}
-      onPointerDown={handlePointerDown}
-      onPointerUp={handlePointerUp}
-      onContextMenu={handleContextMenu}
+      {...menuGesture}
       style={{
         // The scene's air — a skylight glow falling into the deep shop edge.
         // Painted behind the transparent canvas; tokens only.

@@ -8,7 +8,14 @@ import { useCallback, useState } from "react";
 import { drawing } from "@loft/design";
 
 import { createAnnotation, deleteAnnotation } from "../../api/drawings";
+import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
+
+/** A point of the paper (mm, y down). */
+export interface SheetPlace {
+  x: number;
+  y: number;
+}
 
 export function useDrawingNotes(
   {
@@ -25,18 +32,24 @@ export function useDrawingNotes(
   // compose query (keyed on it) refetches with the note — one placement source.
   // ---------------------------------------------------------------------
   const [noteBusy, setNoteBusy] = useState(false);
+  /** A note asked for from the sheet, and where on the paper it goes: null for
+   * the usual place, as when it was asked for from the keyboard. */
+  const [asked, setAsked] = useState<{ at: SheetPlace | null } | null>(null);
 
   const handleAddNote = useCallback(
     (text: string) => {
       const trimmed = text.trim();
       if (trimmed.length === 0 || noteBusy || sheet === null) return;
       setNoteBusy(true);
+      useLastCommandStore.getState().note("drawing", "add-note");
       // A default anchor just inside the top-left border, each new note stacked
       // below the last so they never land on top of one another (v1 has no
       // drag-to-place yet — the note is placed verbatim in final sheet-mm space).
       const margin = composed?.margin_mm ?? 10;
-      const x = margin + 6;
-      const y = margin + 12 + annotations.length * (drawing.noteTextMm + 3);
+      const { x, y } = asked?.at ?? {
+        x: margin + 6,
+        y: margin + 12 + annotations.length * (drawing.noteTextMm + 3),
+      };
       void write(
         ({ version }) =>
           createAnnotation(drawingId, sheet.id, {
@@ -49,8 +62,9 @@ export function useDrawingNotes(
           }),
         "The note could not be added.",
       ).then(() => setNoteBusy(false));
+      setAsked(null);
     },
-    [noteBusy, sheet, composed, annotations.length, drawingId, write],
+    [noteBusy, sheet, composed, annotations.length, asked, drawingId, write],
   );
 
   const handleDeleteNote = useCallback(
@@ -65,5 +79,12 @@ export function useDrawingNotes(
     [noteBusy, drawingId, write],
   );
 
-  return { noteBusy, handleAddNote, handleDeleteNote };
+  return {
+    noteBusy,
+    handleAddNote,
+    handleDeleteNote,
+    noteAsked: asked,
+    askForNote: useCallback((at: SheetPlace | null) => setAsked({ at }), []),
+    forgetNote: useCallback(() => setAsked(null), []),
+  };
 }

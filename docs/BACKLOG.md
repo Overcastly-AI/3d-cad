@@ -256,14 +256,18 @@ Plan, pictures and the ten slices: `docs/design/workspace-redesign/README.md`.
 The timeline stays (with a switch to hide it), identical components group, and
 Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 
-- [ ] **UI-PART-BROWSER** (frontend-builder; slice 4, first): one browser with
+- [x] **UI-PART-BROWSER** (frontend-builder; slice 4, first): one browser with
       sketches under their features, icons, status only when wrong, the failure
       pinned, search. _Accept:_ matches `shots/1` and `shots/3`; every action
-      now on a row is in its right-click menu and on the keyboard.
+      now on a row is in its right-click menu and on the keyboard. The rows, the
+      timeline and the 3D view open one menu (`RightClickMenu`), and an action has
+      one name, icon and key in all of them.
 - [ ] **RIGHT-CLICK** (frontend-builder; founder, 2026-12-25: "embrace the right
       click more"): a right-click menu on everything that can be selected, in
       parts, sketches, assemblies and drawings, with the likeliest commands
-      first and Repeat last command. Fixes CTXMENU-SELECT-STICKS. _Accept:_ the
+      first and Repeat last command. Slices R1 to R4 are done, with the
+      drawing's sheet and parts list from R5 and R6 (CTXMENU-SELECT-STICKS
+      fixed); left: drawing edges and sheet tabs, several components at once. _Accept:_ the
       map in `docs/design/workspace-redesign/right-click.md` is live, right-drag
       still pans, and each menu also opens by keyboard and long press.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
@@ -272,7 +276,7 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 
 An agent built and changed real parts in Loft: one model family, six briefs.
 
-- [ ] **DUPLICATE-NESTED-UUIDS** (backend-builder; blocking, now a note):
+- [x] **DUPLICATE-NESTED-UUIDS** (backend-builder; blocking, now a note):
       Duplicate leaves the source part's ids inside nested face names. A
       shelled box with a hole in its inside floor goes from 15,526.867 to
       15,552.000 mm³ with `subshape_unresolved` before any edit; a `.loft` copy
@@ -286,7 +290,7 @@ An agent built and changed real parts in Loft: one model family, six briefs.
       caught all three, with 1 false alarm in 3 good edits. _Accept:_ those
       three edits each return a named warning through loft-script with the
       feature and the size in mm, and the three good edits return none.
-- [ ] **SCRIPT-ASSEMBLY-CALLS** (backend-builder): loft-script refuses assembly
+- [x] **SCRIPT-ASSEMBLY-CALLS** (backend-builder): loft-script refuses assembly
       evaluate and interference with `ContractMismatch`, because the contract
       says `EvaluateAssemblyRequest-Input`. _Accept:_ a loft-script test
       evaluates a bolted plate and block and gets 0 clashes with M6x25 and 2
@@ -465,8 +469,17 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- Material picker: a swatch cannot be dragged onto a body or face yet; pick the target, then click.
+- Material picker: clicking a body in the viewport does not change the target while the picker is open.
+- Material picker: building products are always listed; they should follow the Building add-on switch once it exists.
+- ROLLBACK-MOVE-MARKER: while rolled back, the marker follows its feature, so moving that feature down also builds the row it passed.
+- ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and then cannot be moved back by itself (undo works).
+- ROLLBACK-MOVE-UNDO: while rolled back, undoing a move sends the marker to the end.
+- DUPLICATE-STALE-NAMES: a part duplicated or re-imported before DUPLICATE-NESTED-UUIDS still holds its source's ids in some picks; duplicate the source again or re-pick them. An operator command could clear only the names that hold an id the part does not have and let the backfill rename picks that still match exactly; not automatic, because on an edited copy a cleared name can resolve to another face.
+- VIEW-ROWS-TWICE: the part page's right-click view rows (`routes/part/viewportMenu.tsx`) repeat `shortcuts/viewRows.tsx`; the part page can use the shared one.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
+- LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.
 - DIM-TOL-DIGITS: adding a tolerance at automatic precision prints extra digits (116.62 becomes 116.61904 ±0.1).
 - ADMISSION-ONE-USER-FILLS: one user's heavy jobs can take all 8 places in a geometry worker's queue, and everyone else on that worker is refused; cap the places per user.
 - ADMISSION-CACHED-COLD: cached and cold rebuilds of one size share an average (0.5 s against 30 s at 760 features), so after repeats the next cold burst looks cheap, is let in and times out.
@@ -744,7 +757,8 @@ One line each. The founder triages weekly; most are closed without work.
 - The feature-id check in `documents.versions._version_state` is not atomic, so a concurrent claim of an id gives a 500 instead of a 409 (LOFT-VERSIONS review).
 - On SQLite, racing version saves give a 500 (unique seq) because FOR UPDATE is ignored (LOFT-VERSIONS review).
 - Accounts have no display name, so a version's author is an optional, unverified name the client sends; add an account display name and record that instead (LOFT-VERSIONS).
-- Restoring a version brings back features and the rollback bar but not the part's materials, so the mass can differ from the version's; restore materials too, undoably (LOFT-VERSIONS).
+- UNDO-ROLLBACK-BAR: moving the rollback bar is not an undo step, so Ctrl+Z after it takes back the last edit (redo returns it); documented as deliberate in `documents.history`.
+- MATERIAL-STALE-RETRY: after a version conflict the material picker re-sends the whole assignment it had on screen, replacing a material another window just set (undo brings it back); plan it from the fresh part, as `saveAppearances` does.
 - VERSIONS-SAVE-NULL-VERSION: usePartVersions.ts:118 sends `expected_tree_version: null` when the tree hasn't loaded, so the server skips the version check.
 - CTRL-S-OTHER-MODALS: Ctrl+S inside other modals (delete confirm, shortcut sheet) still opens the browser's Save page.
 - An aligned `point_distance` between two points drawn coincident reads `conflicting`: planegcs P2PDistance has no gradient at zero, so the solve cannot pull them apart (review of 564aa68).
@@ -877,7 +891,6 @@ One line each. The founder triages weekly; most are closed without work.
 - DESIGN-INTENT-BACKFILL: mates and drawing dimension anchors are not backfilled (no named tier to feed); a failed or stale run backs off (10 min, 1 h) and gives up after three; the on-open run costs one cold rebuild on the modeler's own geometry worker, and their next request may queue behind it; the QA dry run on real saved parts was not run in the sandbox (no QA database).
 - DESIGN-INTENT-BACKFILL: names lost after the write by undo/redo to a pre-backfill snapshot are never retried (a stale editor save keeps them: the PATCH carries stored names onto unchanged picks), since the part stays checked; only `--part` names them again.
 - DESIGN-INTENT-BACKFILL: an open triggers only on unnamed picks in the evaluated prefix, so unnamed picks past the rollback bar are left to the sweep.
-- CTXMENU-SELECT-STICKS: right-click with nothing selected adds the entity under the pointer to the selection, and it stays after the menu closes.
 - BREAK-LINK-ICON: Break link uses CloseIcon, the same as Delete.
 - UNDO-PROJECTION-STATUS: undo/redo doesn't restore `projections`, so a sick mark can be stale until the next solve.
 - SKETCH-FACE-REOPEN-ZOOM: reopening a sketch on a face parks the camera tighter than the face.
@@ -1093,7 +1106,9 @@ One line each. The founder triages weekly; most are closed without work.
 - APPEARANCE-PINNED-VIEW: for an occurrence pinned to a saved version the assembly page evaluates the part's present features and draws its present colors (`evaluateRequest.ts:105`), while an export uses the version's colors (nothing in the app can pin yet).
 - APPEARANCE-FACE-KEYBOARD: the Appearance panel's face pick gives flat faces a keyboard mark; curved faces take the pointer only.
 - APPEARANCE-NESTED-TWIN: an opposite-hand twin placed by a mirror INSIDE a sub-assembly draws gray (its row names no part); exports color it.
-- APPEARANCE-SHEEN: a finish changes color only; plastic, aluminum, steel and rubber share the one matcap, so metals read as tinted plastic.
+- LOOK-HOVER-MANY-BODIES: with 60 bodies in realistic view, hovering a swatch blocks the page for up to 0.8 s on a software renderer.
+- LOOK-WEAK-GPU: the realistic style has only been timed on a software renderer here; time an orbit of the largest assembly on an integrated GPU and retune the step-down (18 frames a second) if needed.
+- LOOK-DRAWINGS: a shaded drawing view and exports carry a stored look's color only, never its grain; a body with a material and no appearance exports uncolored, as before.
 - APPEARANCE-ORPHANS: an appearance whose body's creating feature is deleted stays stored (harmless, never drawn); nothing prunes it.
 - E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.
 - FACE-SEAT-FRAMES: face marks (`useSurfaceMarkBurial.ts`) still place their seats inside rendered frames, asking for one per slice; edge marks do it between frames.
@@ -1138,6 +1153,7 @@ One line each. The founder triages weekly; most are closed without work.
   more, a driven dimension sharing a parameter's name) still shows the browser's
   value beside the error; apply both rules in `sketch/liveReadouts.ts`.
 - DRAW-VIEW-HOME: a hand-placed view stopped by a smaller sheet's border does not return to its exact place on the larger sheet; notes and dimension texts do.
+- DRAW-NOTE-EDIT: a note on a drawing can only be deleted; it needs edit text and move, like a dimension, in its right-click menu and by double-click.
 - DRAW-FIT-UNASKED: the drawing page asks for Fit offers on every version of a sheet with an issue; on a large assembly, ask only when Fit is opened.
 - SEARCH-DRAWING: the `/` command search works in the part, sketch and assembly workspaces but not on the drawing page yet.
 - ASM-MANY-COPIES: an assembly of 490 copies still draws every component, ground shadow and edge set one by one; instancing them would cut the frame further (about 1,500 draws now).
@@ -1153,3 +1169,5 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAW-GHOST-INSIDE: a new edge-to-edge dimension's ghost opens inside the part, though it prints outside it when it is put down without being moved.
 - EDIT-FIRST-BODY: editing the feature that makes the first body (or anything before it) still draws the finished part, since no body comes before it; nothing on it can be picked. Fusion shows an empty scene with the preview.
 - SKETCH-REPLANE: a saved sketch cannot be moved to another plane or face; its plane is set when it is made.
+- BROWSER-WIDTH: the part browser is 320 px wide, not the mock-up's 280, because it shares its column with the feature editors.
+- BROWSER-NESTED-MOVE: a sketch under its feature moves only with that feature; nothing on screen moves it alone in the build order.

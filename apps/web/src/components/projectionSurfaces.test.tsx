@@ -12,11 +12,13 @@ import type {
   FeatureTreeResponse,
 } from "../api/parts";
 import { useEdgePickStore } from "../features/edgePickStore";
-import { sketchMenuSections } from "../routes/part/contextMenus";
+import { sketchMenu } from "../routes/part/sketchMenu";
+import { lendSelection } from "../sketch/menuSelection";
+import type { SketchPick } from "../sketch/pick";
 import { isProjected } from "../sketch/project";
 import { useSketchStore } from "../sketch/store";
 import { makeBuild } from "../test/partBuildFixture";
-import { FeatureTreePanel } from "./FeatureTreePanel";
+import { PartBrowser } from "./partBrowser/PartBrowser";
 import { SketchStrip } from "./SketchStrip";
 import { TimelineStrip } from "./TimelineStrip";
 
@@ -142,21 +144,35 @@ describe("SketchStrip — the Project tool", () => {
   });
 });
 
-describe("FeatureTreePanel — Projection lost", () => {
+describe("PartBrowser — Projection lost", () => {
   function renderPanel(
     evaluation: EvaluateTreeResult,
     onDismissWarning = vi.fn(),
   ) {
     render(
-      <FeatureTreePanel
+      <PartBrowser
+        partName="Plate"
         tree={TREE}
         treeError={null}
         evaluation={evaluation}
         build={makeBuild({ tree: TREE, evaluation })}
         selectedFeatureId={null}
+        bodies={[]}
+        renamingKey={null}
+        repairs={{ onDismissWarning }}
         onSelectFeature={vi.fn()}
-        onToggleSuppress={vi.fn()}
-        onDismissWarning={onDismissWarning}
+        onEditFeature={vi.fn()}
+        onDeleteFeature={vi.fn()}
+        onSelectBody={vi.fn()}
+        onEditBody={vi.fn()}
+        onFeatureMenu={vi.fn()}
+        onBodyMenu={vi.fn()}
+        onOriginMenu={vi.fn()}
+        onGroupMenu={vi.fn()}
+        onRename={vi.fn()}
+        onCancelRename={vi.fn()}
+        onRenameFeature={vi.fn()}
+        onRenameBody={vi.fn()}
       />,
     );
     return onDismissWarning;
@@ -211,17 +227,28 @@ describe("TimelineStrip — the hazard on the chip", () => {
 });
 
 describe("the sketcher's right-click menu — Break link", () => {
-  it("offers Break link only for a selection holding projected geometry", () => {
+  it("offers Break link only on projected geometry", () => {
     const store = () => useSketchStore.getState();
     store().begin();
     store().choosePlane("XY");
     store().projectEdge(RIM, "anchor");
-    const breakItem = () =>
-      sketchMenuSections()[0]?.items.find((item) => item.key === "break-link");
-    expect(breakItem()?.disabled).toBe(true);
-    store().togglePick({ kind: "entity", id: "e1" });
-    expect(breakItem()?.disabled).toBe(false);
-    breakItem()?.onSelect?.();
+    const breakItem = (picks: SketchPick[]) => {
+      const subject = { kind: "picks" as const, picks, at: null };
+      lendSelection(subject);
+      return sketchMenu({
+        subject,
+        state: store(),
+        commands: [],
+        last: null,
+        markText: null,
+        fit: null,
+      })
+        .sections.flatMap((section) => section.items)
+        .find((item) => item.key === "break-link");
+    };
+    expect(breakItem([{ kind: "entity", id: "e1" }])).toBeDefined();
+    breakItem([{ kind: "entity", id: "e1" }])?.onSelect();
     expect(isProjected(store().entities[0])).toBe(false);
+    expect(breakItem([{ kind: "entity", id: "e1" }])).toBeUndefined();
   });
 });

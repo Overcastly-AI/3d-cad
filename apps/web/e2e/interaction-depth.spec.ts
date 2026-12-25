@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * FINDINGS #8 (live extrude ghost) + #10 (right-click context menus), driven
@@ -106,6 +107,7 @@ test.describe("viewport context menu (FINDINGS #10)", () => {
     });
 
     // Pick a named view — the camera settles and the viewport stamps it.
+    await page.getByTestId("ctx-more").click();
     await page.getByTestId("ctx-view-front").click();
     await expect(menu).toBeHidden();
     await expect
@@ -128,7 +130,7 @@ test.describe("feature-tree row menu (FINDINGS #10)", () => {
     await expect(page.getByTestId("feature-row")).toHaveCount(2);
 
     // Right-click the extrude row → the row menu opens.
-    await page.getByTestId("feature-select-1").click({ button: "right" });
+    await (await showFeature(page, 1)).click({ button: "right" });
     const menu = page.getByTestId("tree-context-menu");
     await expect(menu).toBeVisible();
 
@@ -151,7 +153,7 @@ test.describe("feature-tree row menu (FINDINGS #10)", () => {
     // confirms. Nothing depends on this extrude, so the dialog says so rather
     // than warning; asserting that copy is the point, because a confirm that
     // cried wolf on every delete would be its own defect.
-    await page.getByTestId("feature-select-1").click({ button: "right" });
+    await (await showFeature(page, 1)).click({ button: "right" });
     await expect(page.getByTestId("tree-context-menu")).toBeVisible();
     await page.getByTestId("tree-ctx-delete").click();
     const confirm = page.getByTestId("feature-delete-confirm");

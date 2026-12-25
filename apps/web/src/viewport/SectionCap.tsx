@@ -231,7 +231,10 @@ export function SectionCap({
   }, [materials, cap]);
 
   const stencilMaterials = (pass: Material): Material | Material[] =>
-    grouped ? [pass, pass, materials.skip, materials.skip, pass] : pass;
+    grouped
+      ? // The last three are the see-through faces of the realistic style.
+        [pass, pass, materials.skip, materials.skip, pass, pass, pass, pass]
+      : pass;
 
   return (
     <group name="section-cap-layer">

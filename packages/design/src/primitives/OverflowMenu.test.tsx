@@ -8,11 +8,22 @@
  */
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
+
+import {
+  configure,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OverflowMenu } from "./OverflowMenu";
 import type { ContextMenuSection } from "./ContextMenu";
+
+// As the app runs: every effect starts twice.
+configure({ reactStrictMode: true });
 
 afterEach(cleanup);
 
@@ -130,5 +141,24 @@ describe("OverflowMenu", () => {
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
     expect(trigger).toHaveFocus();
+  });
+
+  // The app runs under StrictMode, which starts every effect twice.
+  it("Escape hands focus back to the mark, under StrictMode too", () => {
+    render(
+      <StrictMode>
+        <OverflowMenu
+          label="Actions for Bracket plate"
+          sections={sections(vi.fn(), vi.fn())}
+        />
+      </StrictMode>,
+    );
+    const mark = screen.getByRole("button");
+    mark.focus();
+    fireEvent.click(mark);
+    expect(screen.getByTestId("part-rename")).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(mark).toHaveFocus();
   });
 });
