@@ -150,6 +150,9 @@ export function MaterialPicker({
       : made.size === 1
         ? ([...made][0] ?? null)
         : null;
+  /** A body as the target list above names it. */
+  const nameOf = (row: { baseFeatureId: string } | undefined) =>
+    bodies.find((body) => body.id === row?.baseFeatureId)?.label;
   const kept = targets === null ? keptOwn(rows, material.assignment) : [];
   const changeTo =
     (key: MaterialKey | null, on: PickTargets = targets): MaterialChange =>
@@ -398,7 +401,7 @@ export function MaterialPicker({
               <div className="flex items-center gap-2">
                 <p className={TEXT} data-testid="picker-own-look">
                   {dressed.length === 1
-                    ? `${dressed[0]?.name} keeps its own appearance.`
+                    ? `${nameOf(dressed[0])} keeps its own appearance.`
                     : `${dressed.length} bodies keep their own appearance.`}
                 </p>
                 <button
@@ -421,7 +424,7 @@ export function MaterialPicker({
               <div className="flex items-center gap-2">
                 <p className={TEXT} data-testid="picker-kept-material">
                   {kept.length === 1
-                    ? `${kept[0]?.name} keeps its own material.`
+                    ? `${nameOf(kept[0])} keeps its own material.`
                     : `${kept.length} bodies keep their own material.`}
                 </p>
                 {partMaterial === null ? null : (

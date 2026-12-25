@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { expectFeatureSays } from "./partBrowser";
 
 /**
  * Draft — the mold-release taper: tilt picked faces of a body by a constant
@@ -203,7 +204,7 @@ test.describe("draft — taper faces for mold release", () => {
     // Apply — the draft lands as the third feature and the body rebuilds.
     await page.getByTestId("draft-submit").click();
     await expect(page.getByTestId("feature-row")).toHaveCount(3);
-    await expect(page.getByTestId("feature-row").nth(2)).toContainText("draft");
+    await expectFeatureSays(page, 2, /, draft/);
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });

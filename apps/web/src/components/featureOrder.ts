@@ -7,7 +7,7 @@
  * feature BEFORE something it is built on. A drag affordance that can only
  * learn that from a round trip has no live drop rule and no reason to give at
  * the moment the user is deciding, so the same question is asked here — and the
- * SERVER stays authoritative: `FeatureTreePanel` still sends the write and
+ * SERVER stays authoritative: `partBrowser/useRowReorder` still sends the write and
  * still surfaces a server refusal through this module's vocabulary, so the two
  * answers converge on one sentence.
  *
@@ -99,39 +99,6 @@ export function firstOrderConflict(
   return null;
 }
 
-/** The list with `fromIndex` lifted out and re-seated at `toIndex`. */
-export function movedOrder(
-  features: readonly FeatureResponse[],
-  fromIndex: number,
-  toIndex: number,
-): FeatureResponse[] {
-  const next = [...features];
-  const [moved] = next.splice(fromIndex, 1);
-  if (moved === undefined) return [...features];
-  next.splice(Math.max(0, Math.min(toIndex, next.length)), 0, moved);
-  return next;
-}
-
-/**
- * The seat nearest the one asked for that the tree will actually accept,
- * searching back toward where the feature started. Equals `fromIndex` when
- * there is no legal seat in that direction at all — i.e. there is no repair to
- * offer, only a refusal to explain.
- */
-export function nearestLegalIndex(
-  features: readonly FeatureResponse[],
-  fromIndex: number,
-  toIndex: number,
-): number {
-  const step = toIndex > fromIndex ? -1 : 1;
-  for (let seat = toIndex; seat !== fromIndex; seat += step) {
-    if (firstOrderConflict(movedOrder(features, fromIndex, seat)) === null) {
-      return seat;
-    }
-  }
-  return fromIndex;
-}
-
 /**
  * The refusal, in the interface's voice: it names both features and says which
  * way round they have to be. One sentence covers both directions of travel —
@@ -140,23 +107,4 @@ export function nearestLegalIndex(
  */
 export function conflictMessage(conflict: OrderConflict): string {
   return `${conflict.dependentName} is built on ${conflict.referenceName}, so ${conflict.referenceName} has to stay above it.`;
-}
-
-/**
- * The label of the one-click repair — "Move Hole1 after Extrude1". Named by the
- * NEIGHBOUR it would land under rather than by a row number, because a row
- * number is the thing that is about to change.
- */
-export function repairLabel(
-  features: readonly FeatureResponse[],
-  fromIndex: number,
-  legalIndex: number,
-): string {
-  const moved = features[fromIndex];
-  if (moved === undefined) return "Move it";
-  const seated = movedOrder(features, fromIndex, legalIndex);
-  const above = seated[legalIndex - 1];
-  return above === undefined
-    ? `Move ${moved.name} to the top`
-    : `Move ${moved.name} after ${above.name}`;
 }

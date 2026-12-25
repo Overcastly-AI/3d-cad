@@ -43,7 +43,7 @@ const GLYPH_VERB: Partial<Record<PartCommandId, string>> = {
   "corner-relief": "sheet_metal_corner_relief",
 };
 
-const partIcon = (id: string): ReactNode => (
+export const partIcon = (id: string): ReactNode => (
   <VerbGlyph
     verb={
       id.startsWith("plugin-")
@@ -120,7 +120,10 @@ function rows(commands: readonly CommandEntry[]) {
 }
 
 /** What it is made of, and what it looks like. */
-const pickerRows = (picker: PickerActions | null): ContextMenuItem[] =>
+export const pickerRows = (
+  picker: PickerActions | null,
+  testId = "ctx",
+): ContextMenuItem[] =>
   picker === null
     ? []
     : [
@@ -129,14 +132,14 @@ const pickerRows = (picker: PickerActions | null): ContextMenuItem[] =>
           label: "Material",
           icon: <MaterialIcon />,
           onSelect: picker.openMaterial,
-          "data-testid": "ctx-material",
+          "data-testid": `${testId}-material`,
         },
         {
           key: "appearance",
           label: "Appearance",
-          icon: <AppearanceIcon />,
+          icon: partIcon("appearance"),
           onSelect: picker.openAppearance,
-          "data-testid": "ctx-appearance",
+          "data-testid": `${testId}-appearance`,
         },
       ];
 

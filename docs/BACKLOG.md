@@ -256,10 +256,12 @@ Plan, pictures and the ten slices: `docs/design/workspace-redesign/README.md`.
 The timeline stays (with a switch to hide it), identical components group, and
 Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 
-- [ ] **UI-PART-BROWSER** (frontend-builder; slice 4, first): one browser with
+- [x] **UI-PART-BROWSER** (frontend-builder; slice 4, first): one browser with
       sketches under their features, icons, status only when wrong, the failure
       pinned, search. _Accept:_ matches `shots/1` and `shots/3`; every action
-      now on a row is in its right-click menu and on the keyboard.
+      now on a row is in its right-click menu and on the keyboard. The rows, the
+      timeline and the 3D view open one menu (`RightClickMenu`), and an action has
+      one name, icon and key in all of them.
 - [ ] **RIGHT-CLICK** (frontend-builder; founder, 2026-12-25: "embrace the right
       click more"): a right-click menu on everything that can be selected, in
       parts, sketches, assemblies and drawings, with the likeliest commands
@@ -466,10 +468,12 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
-- MATERIAL-UNDO: a material change is not in the undo history (`documents/parts.py` records only appearances), from the picker or the dropdown, so Undo after one takes back the last feature instead.
 - Material picker: a swatch cannot be dragged onto a body or face yet; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
 - Material picker: building products are always listed; they should follow the Building add-on switch once it exists.
+- ROLLBACK-MOVE-MARKER: while rolled back, the marker follows its feature, so moving that feature down also builds the row it passed.
+- ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and then cannot be moved back by itself (undo works).
+- ROLLBACK-MOVE-UNDO: while rolled back, undoing a move sends the marker to the end.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
 - LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.
@@ -1095,6 +1099,7 @@ One line each. The founder triages weekly; most are closed without work.
 - APPEARANCE-PINNED-VIEW: for an occurrence pinned to a saved version the assembly page evaluates the part's present features and draws its present colors (`evaluateRequest.ts:105`), while an export uses the version's colors (nothing in the app can pin yet).
 - APPEARANCE-FACE-KEYBOARD: the Appearance panel's face pick gives flat faces a keyboard mark; curved faces take the pointer only.
 - APPEARANCE-NESTED-TWIN: an opposite-hand twin placed by a mirror INSIDE a sub-assembly draws gray (its row names no part); exports color it.
+- BODY-NAME-INSPECTOR: the inspector names an unrenamed body by its feature ("Middle"); the tree and the material picker say "Body 2".
 - LOOK-HOVER-MANY-BODIES: with 60 bodies in realistic view, hovering a swatch blocks the page for up to 0.8 s on a software renderer.
 - LOOK-WEAK-GPU: the realistic style has only been timed on a software renderer here; time an orbit of the largest assembly on an integrated GPU and retune the step-down (18 frames a second) if needed.
 - LOOK-DRAWINGS: a shaded drawing view and exports carry a stored look's color only, never its grain; a body with a material and no appearance exports uncolored, as before.
@@ -1142,6 +1147,7 @@ One line each. The founder triages weekly; most are closed without work.
   more, a driven dimension sharing a parameter's name) still shows the browser's
   value beside the error; apply both rules in `sketch/liveReadouts.ts`.
 - DRAW-VIEW-HOME: a hand-placed view stopped by a smaller sheet's border does not return to its exact place on the larger sheet; notes and dimension texts do.
+- DRAW-NOTE-EDIT: a note on a drawing can only be deleted; it needs edit text and move, like a dimension, in its right-click menu and by double-click.
 - DRAW-FIT-UNASKED: the drawing page asks for Fit offers on every version of a sheet with an issue; on a large assembly, ask only when Fit is opened.
 - SEARCH-DRAWING: the `/` command search works in the part, sketch and assembly workspaces but not on the drawing page yet.
 - ASM-MANY-COPIES: an assembly of 490 copies still draws every component, ground shadow and edge set one by one; instancing them would cut the frame further (about 1,500 draws now).
@@ -1157,3 +1163,5 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAW-GHOST-INSIDE: a new edge-to-edge dimension's ghost opens inside the part, though it prints outside it when it is put down without being moved.
 - EDIT-FIRST-BODY: editing the feature that makes the first body (or anything before it) still draws the finished part, since no body comes before it; nothing on it can be picked. Fusion shows an empty scene with the preview.
 - SKETCH-REPLANE: a saved sketch cannot be moved to another plane or face; its plane is set when it is made.
+- BROWSER-WIDTH: the part browser is 320 px wide, not the mock-up's 280, because it shares its column with the feature editors.
+- BROWSER-NESTED-MOVE: a sketch under its feature moves only with that feature; nothing on screen moves it alone in the build order.

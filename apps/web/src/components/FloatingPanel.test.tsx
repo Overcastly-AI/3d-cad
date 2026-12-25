@@ -87,3 +87,30 @@ describe("FloatingPanel resizable", () => {
     expect(sash).toHaveAttribute("aria-valuenow", "936");
   });
 });
+
+describe("FloatingPanel header", () => {
+  it("keeps the header out of the scrolled part, and one line when folded", () => {
+    render(
+      <FloatingPanel
+        side="left"
+        title="Browser"
+        id="header-test"
+        header={<input aria-label="Search" />}
+        whenCollapsed={(expand) => (
+          <button type="button" onClick={expand}>
+            Base failed
+          </button>
+        )}
+      >
+        <span>rows</span>
+      </FloatingPanel>,
+    );
+    expect(screen.getByLabelText("Search")).toBeTruthy();
+    expect(screen.queryByText("Base failed")).toBeNull();
+    fireEvent.click(screen.getByTestId("panel-collapse-header-test"));
+    // Folding the panel must not hide a failure.
+    expect(screen.queryByText("rows")).toBeNull();
+    fireEvent.click(screen.getByText("Base failed"));
+    expect(screen.getByText("rows")).toBeTruthy();
+  });
+});

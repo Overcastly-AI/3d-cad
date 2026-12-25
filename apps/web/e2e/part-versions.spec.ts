@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { seedCube } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * NAMED VERSIONS in the part workspace (LOFT-VERSIONS, docs/FILE-FORMAT.md):
@@ -66,7 +67,7 @@ test.describe("part versions", () => {
     await expect(page.getByTestId("save-version-dialog")).toBeHidden();
 
     // Change the depth to 35 mm through the extrude editor.
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     const distance = page.getByTestId("extrude-distance");
     await expect(distance).toHaveValue("20");
     await distance.fill("35");
@@ -134,7 +135,7 @@ test.describe("part versions", () => {
     await expect(page.getByTestId("prop-mass")).toBeVisible();
 
     // The editor agrees with the stored tree.
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("extrude-distance")).toHaveValue("35");
   });
 });

@@ -94,6 +94,23 @@ describe("insetsFor", () => {
   });
 });
 
+describe("insetsFor a rail", () => {
+  it("charges a short panel in a rail to its side, never to the top", () => {
+    const canvas = { x: 0, y: 0, width: 1600, height: 852 };
+    const short = { x: 12, y: 12, width: 320, height: 163 };
+    expect(insetsFor(canvas, short).top).toBe(175);
+    const tall = { ...short, height: 600 };
+    for (const panel of [short, tall]) {
+      expect(insetsFor(canvas, { ...panel, side: "left" })).toEqual({
+        left: 332,
+        right: 0,
+        top: 0,
+        bottom: 0,
+      });
+    }
+  });
+});
+
 describe("unobstructedRect", () => {
   it("is the canvas minus the deepest bite per edge, minus the margin", () => {
     const free = unobstructedRect(

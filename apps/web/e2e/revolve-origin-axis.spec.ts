@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * REACH-1 — revolve about a WORLD ORIGIN AXIS, with no centerline drawn.
@@ -253,7 +254,7 @@ test.describe("REACH-1 — revolve about a world origin axis", () => {
     // carries leaves the browser's selectedIndex at 0, so `.value` reads back
     // "origin:Z" and the assertion below PASSES over a form whose state is "".
     // Only `revolve-submit`, which reads the form and not the DOM, went red.
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("revolve-editor")).toBeVisible();
     await expect(page.getByTestId("revolve-axis")).toHaveValue("origin:Z");
     await expect(page.getByTestId("revolve-submit")).toBeEnabled();

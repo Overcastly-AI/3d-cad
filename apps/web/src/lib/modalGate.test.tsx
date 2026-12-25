@@ -110,7 +110,7 @@ describe("the modal gate", () => {
     spies.release();
     // Finding 1, in the three places the leak can live. The capture-phase spy
     // is the one a `stopPropagation()` inside the modal could never have
-    // stopped — `FeatureTreePanel` registers exactly that.
+    // stopped — a raw window listener is exactly that.
     expect(spies.windowCapture).not.toHaveBeenCalled();
     expect(spies.windowBubble).not.toHaveBeenCalled();
     expect(spies.documentCapture).not.toHaveBeenCalled();

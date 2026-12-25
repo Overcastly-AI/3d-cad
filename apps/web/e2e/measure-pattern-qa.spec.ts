@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createPartViaApi, distinctCanvasColors, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * Adversarial QA for BACKLOG #6 (measure) + #7 (pattern), driving the REAL
@@ -442,7 +443,7 @@ test.describe("pattern — guards & error paths", () => {
       .toBeGreaterThan(20); // ~22 mm
 
     // Edit: select the pattern row, bump count to 5 (unions to ~34 mm wide).
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
     await page.getByTestId("pattern-count").fill("5");
     await page.getByTestId("pattern-count").press("Enter");

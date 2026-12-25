@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "./fixtures";
 import { outlineSketch, PartWriter, rect } from "./materialParts";
+import { openGroup } from "./partBrowser";
 import { createPartViaApi, distinctCanvasColors, seedSession } from "./support";
 
 /**
@@ -67,7 +68,7 @@ test("a material keeps what another window has stored since", async ({
     .poll(materials, SETTLE)
     .toEqual({ default_material: "steel_1018", bodies: [oak] });
   await expect(page.getByTestId("picker-kept-material")).toHaveText(
-    "Middle keeps its own material.",
+    "Body 2 · Middle keeps its own material.",
     SETTLE,
   );
 });
@@ -133,6 +134,23 @@ test("right-click takes the body under the pointer, however it got there", async
   });
   await page.getByTestId("appearance-close").click();
 
+  // The tree's row for it opens the picker on the same body, by the same name.
+  await openGroup(page, "bodies");
+  await expect(page.getByTestId("body-material-1")).toContainText(
+    "Steel",
+    SETTLE,
+  );
+  await expect(page.getByTestId("body-material-0")).toHaveCount(0);
+  await page.getByTestId("body-select-1").click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "Body 2" })).toBeVisible();
+  await page.getByTestId("body-ctx-material").click();
+  await expect(targets).toContainText("Body 2 · Middle");
+  await expect(page.getByTestId("material-option-steel_1018")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByTestId("appearance-close").click();
+
   // Only empty space stands for the whole part.
   await page.mouse.move(empty.x, empty.y);
   await rightClick();
@@ -163,4 +181,29 @@ test("choosing the look a body already has leaves the picker free", async ({
   await expect.poll(shown, SETTLE).toBeNull();
   await page.getByTestId("appearance-look-wood_oak").hover();
   await expect.poll(shown, SETTLE).toBe("trying");
+});
+
+test("the Bodies row gives every body a material, and one undo takes it back", async ({
+  page,
+}) => {
+  const { part, ids, materials } = await openThreeBlocks(page);
+  const oak = { base_feature_id: ids[1], material: "white_oak" };
+  await part.dress({ materials: { default_material: null, bodies: [oak] } });
+  await page.reload();
+  await expect(page.getByTestId("eval-status")).toHaveText("Solved", SETTLE);
+  await page.getByTestId("browser-group-bodies").click({ button: "right" });
+  await page.getByTestId("group-ctx-material").click();
+  await expect(page.getByTestId("picker-targets")).toContainText("3 bodies");
+  await page.getByTestId("material-option-brass_c360").click();
+  const sorted = async () =>
+    ((await materials()) as { bodies: (typeof oak)[] }).bodies
+      .map((one) => [one.base_feature_id, one.material])
+      .sort();
+  await expect
+    .poll(sorted, SETTLE)
+    .toEqual(ids.map((id) => [id, "brass_c360"]).sort());
+  await page.getByTestId("appearance-close").click();
+  await expect(page.getByTestId("undo-button")).toBeEnabled(SETTLE);
+  await page.getByTestId("undo-button").click();
+  await expect.poll(sorted, SETTLE).toEqual([[ids[1], "white_oak"]]);
 });

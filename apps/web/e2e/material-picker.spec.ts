@@ -6,6 +6,7 @@ import {
   rect,
   seedWoodFrame,
 } from "./materialParts";
+import { openGroup } from "./partBrowser";
 import {
   createPartViaApi,
   distinctCanvasColors,
@@ -303,7 +304,7 @@ test("a whole-part material keeps the bodies' own until told otherwise", async (
     bodies: [middle],
   });
   await expect(page.getByTestId("picker-kept-material")).toHaveText(
-    "Middle keeps its own material.",
+    "Body 2 · Middle keeps its own material.",
   );
 
   // One button takes it too, in one write.
@@ -351,6 +352,7 @@ test("several bodies take a material in one step, by keyboard", async ({
   await openPart(page, id);
   const writes = watchWrites(page);
 
+  await openGroup(page, "bodies");
   await page.getByTestId("body-select-0").click({ button: "right" });
   await page.getByTestId("body-ctx-material").click();
   await expect(page.getByTestId("picker-targets")).not.toContainText("Whole");
@@ -458,6 +460,7 @@ test.describe("pictures", () => {
     const { token } = await seedSession(page);
     await prefer(page, "realistic");
     await openPart(page, await seedWoodFrame(page, token));
+    await openGroup(page, "bodies");
     await page.getByTestId("body-select-0").click({ button: "right" });
     await page.getByTestId("body-ctx-material").click();
     await swatchesDrawn(page);
@@ -465,5 +468,23 @@ test.describe("pictures", () => {
     await page.getByTestId("picker-search").fill("wood");
     await page.getByTestId("material-option-western_red_cedar").hover();
     await shoot(page, "04-one-body-of-a-frame");
+  });
+
+  test("a body's menu in the tree", async ({ page }) => {
+    const { token } = await seedSession(page);
+    await prefer(page, "realistic");
+    const { id, part, ids } = await threeBlocks(page, token);
+    await part.dress({
+      materials: {
+        default_material: "steel_1018",
+        bodies: [{ base_feature_id: ids[1], material: "white_oak" }],
+      },
+    });
+    await openPart(page, id);
+    await openGroup(page, "bodies");
+    await expect(page.getByTestId("body-material-1")).toBeVisible(SETTLE);
+    await page.getByTestId("body-select-1").click({ button: "right" });
+    await expect(page.getByTestId("body-ctx-material")).toBeVisible();
+    await shoot(page, "05-body-row-menu");
   });
 });
