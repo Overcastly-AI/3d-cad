@@ -207,3 +207,86 @@ test("the Bodies row gives every body a material, and one undo takes it back", a
   await page.getByTestId("undo-button").click();
   await expect.poll(sorted, SETTLE).toEqual([[ids[1], "white_oak"]]);
 });
+
+test("with a section on, right-click takes the body that is drawn there", async ({
+  page,
+}) => {
+  const { ids, materials, middle, empty } = await openThreeBlocks(page);
+  const targets = page.getByTestId("picker-targets");
+  const offset = page.getByTestId("section-offset");
+  const face = page.getByTestId("ctx-face-appearance");
+  const rightClick = async () => {
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down({ button: "right" });
+    await page.mouse.up({ button: "right" });
+    await expect(page.getByTestId("viewport-context-menu")).toBeVisible(SETTLE);
+  };
+  const cutAt = async (mm: string) => {
+    await offset.fill(mm);
+    await offset.press("Enter");
+    await page.waitForTimeout(2_500);
+  };
+  // From the right the blocks stand one behind the other, Right in front.
+  await page.getByTestId("view-right").click();
+  await page.waitForTimeout(3_000);
+  await page.getByTestId("inspect-more").click();
+  await page.getByTestId("section-tool").click();
+  await page.getByTestId("section-plane-YZ").click();
+
+  // Nothing of the block in front is cut away: it is still the one.
+  await cutAt("145");
+  await rightClick();
+  await page.getByTestId("ctx-material").click();
+  await expect(targets).toContainText("Body 3 · Right", SETTLE);
+  await page.getByTestId("appearance-close").click();
+
+  // Cut away, it is not there: the face behind it is Middle's.
+  await cutAt("95");
+  await rightClick();
+  await expect(face).toBeVisible();
+  await page.getByTestId("ctx-material").click();
+  await expect(targets).toContainText("Body 2 · Middle", SETTLE);
+  await page.getByTestId("appearance-close").click();
+
+  // The cut face shows Middle, and is no face to color or sketch on.
+  await cutAt("70");
+  await rightClick();
+  await expect(face).toHaveCount(0);
+  await expect(page.getByTestId("ctx-sketch-here")).toHaveCount(0);
+  await page.getByTestId("ctx-material").click();
+  await expect(targets).toContainText("Body 2 · Middle", SETTLE);
+  await page.getByTestId("material-option-steel_1018").click();
+  await expect.poll(materials, SETTLE).toEqual({
+    default_material: null,
+    bodies: [{ base_feature_id: ids[1], material: "steel_1018" }],
+  });
+  await page.mouse.move(empty.x, empty.y);
+});
+
+test("a save that fails after the panel is closed says what was not saved", async ({
+  page,
+}) => {
+  await openThreeBlocks(page);
+  await page.route("**/api/v1/parts/*", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    await new Promise((next) => setTimeout(next, 1_500));
+    return route.abort();
+  });
+  for (const [kind, swatch, what] of [
+    ["material", "material-option-white_oak", "The material was not saved."],
+    [
+      "appearance",
+      "appearance-look-wood_cedar",
+      "The appearance was not saved.",
+    ],
+  ] as const) {
+    await page.getByTestId("material-pick").click();
+    await page.getByTestId(`picker-kind-${kind}`).click();
+    await page.getByTestId(swatch).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("appearance-panel")).toHaveCount(0);
+    await expect(page.getByRole("alert").filter({ hasText: what })).toBeVisible(
+      SETTLE,
+    );
+  }
+});

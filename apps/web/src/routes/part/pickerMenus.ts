@@ -1,9 +1,9 @@
 /** The viewport's right-click ways into the material picker. */
 import type { Appearances } from "./useAppearances";
 
-/** What was right-clicked: a face, a body whose face is not known, or empty
- * space, which stands for the whole part. */
-export type MenuTarget = { face: number } | "body" | "part";
+/** What was right-clicked: the body that has this face, a body that is not
+ * known, or empty space, which stands for the whole part. */
+export type MenuTarget = { bodyFace: number } | "body" | "part";
 
 export interface PickerActions {
   openMaterial: () => void;
@@ -21,7 +21,7 @@ export function pickerMenuActions(
       ? {}
       : target === "body"
         ? { bodies: [] }
-        : { under: target.face };
+        : { under: target.bodyFace };
   return {
     openMaterial: () => openOn("material", on),
     openAppearance: () => openOn("appearance", on),

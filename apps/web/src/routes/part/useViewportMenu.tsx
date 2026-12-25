@@ -78,7 +78,10 @@ type Asked =
       about: "part";
       /** The face the menu is about, lit while it is open. */
       face: number | null;
-      /** On a body, though not on a face that is known. */
+      /** A face of the body it is about: the same one, except on a section's
+       * cut face. */
+      bodyFace: number | null;
+      /** On a body, though perhaps not on one that is known. */
       onBody: boolean;
     };
 
@@ -213,7 +216,7 @@ function menuFor(
         fit: sketchFit.current,
       });
     case "part": {
-      const { face, onBody } = asked;
+      const { face, bodyFace, onBody } = asked;
       const flat = face === null ? null : params.sketchableFace(face);
       const input: ViewportMenuInput = {
         commands,
@@ -223,7 +226,7 @@ function menuFor(
         picker: params.hasBody
           ? pickerMenuActions(
               params.picker,
-              face !== null ? { face } : onBody ? "body" : "part",
+              bodyFace !== null ? { bodyFace } : onBody ? "body" : "part",
             )
           : null,
         showAll:
@@ -294,11 +297,12 @@ export function useViewportMenu(params: ViewportMenuParams) {
       const hit = fromKeys
         ? selected === undefined
           ? null
-          : { face: selected }
+          : { face: selected, bodyFace: selected }
         : (bodyProbe.current?.(request.x, request.y) ?? null);
       asked = {
         about,
         face: params.onScreen ? (hit?.face ?? null) : null,
+        bodyFace: params.onScreen ? (hit?.bodyFace ?? null) : null,
         onBody: hit !== null,
       };
     } else {

@@ -28,8 +28,10 @@ import {
 import { type LookPreview, useLookPreview } from "../../features/lookPreview";
 import type { PickKind, PickTargets } from "../../features/materialPick";
 import { useDisplayStyle } from "../../viewport/looks/displayStyle";
+import { notSaved } from "../../lib/notSaved";
 import {
   type AppearancePlan,
+  AppearanceRefusedError,
   dropFaceColoursPlan,
   faceColourPlan,
   saveAppearances,
@@ -239,9 +241,9 @@ export function useAppearances({
         return saved !== null;
       } catch (failure) {
         setError(
-          failure instanceof Error
+          failure instanceof AppearanceRefusedError
             ? failure.message
-            : "The appearance could not be applied.",
+            : notSaved("The appearance", failure),
         );
         return false;
       } finally {
@@ -393,6 +395,7 @@ export function useAppearances({
     appearances,
     busy,
     error,
+    clearError: useCallback(() => setError(null), []),
     apply,
     /** Faces take the clicks in the viewport. */
     picking,

@@ -28,6 +28,12 @@ export function isSectionCapHit(hit: Intersection): boolean {
   return (hit as { sectionCap?: boolean }).sectionCap === true;
 }
 
+/** A triangle of the body whose material the cut face shows, for asking WHOSE
+ * it is; the cut face itself is no face of it. Null when *hit* is no cap. */
+export function capBodyTriangle(hit: Intersection): number | null {
+  return (hit as { capOf?: number }).capOf ?? null;
+}
+
 // Scratch. The probe borrows the struck mesh's geometry and placement and
 // tests both sides of every triangle, whatever the real mesh's material does.
 const probeMesh = new Mesh(
@@ -67,6 +73,8 @@ export function sectionCapHit(
   hits.sort((a, b) => a.distance - b.distance);
 
   let depth = 0;
+  // The ray starts inside the cut body, so it is the first one it leaves.
+  let capOf: number | undefined;
   // A ray through a shared edge strikes both triangles, one crossing twice.
   let lastEnter = -Infinity;
   let lastLeave = -Infinity;
@@ -81,6 +89,7 @@ export function sectionCapHit(
       else lastEnter = hit.distance;
       if (hit.distance - last <= hit.distance * 1e-7) continue;
     }
+    if (leaves) capOf ??= hit.faceIndex ?? undefined;
     depth += leaves ? 1 : -1;
   }
   hits.length = 0;
@@ -91,5 +100,6 @@ export function sectionCapHit(
     point,
     object: mesh,
     sectionCap: true,
+    capOf,
   } as Intersection;
 }

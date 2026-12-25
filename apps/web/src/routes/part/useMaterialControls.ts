@@ -21,6 +21,7 @@ import {
 } from "../../features/materials";
 import type { PartDocument } from "./usePartDocument";
 import type { FeatureCatalog } from "./useFeatureCatalog";
+import { notSaved } from "../../lib/notSaved";
 import { writeFromFreshPart } from "./writeFromFresh";
 
 /** An edit to whatever the part's materials are when it is made. */
@@ -101,11 +102,7 @@ export function useMaterialControls({
         });
         return stored;
       } catch (error) {
-        setMaterialError(
-          error instanceof Error
-            ? error.message
-            : "The material could not be assigned.",
-        );
+        setMaterialError(notSaved("The material", error));
         return false;
       } finally {
         setMaterialBusy(false);

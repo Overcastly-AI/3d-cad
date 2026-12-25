@@ -5,16 +5,30 @@
  */
 import { useThree } from "@react-three/fiber";
 import { useEffect } from "react";
-import { type Camera, type Mesh, Raycaster, type Scene, Vector2 } from "three";
+import {
+  type Camera,
+  type Intersection,
+  type Mesh,
+  type Plane,
+  Raycaster,
+  type Scene,
+  Vector2,
+} from "three";
 
 import { faceOrdinalOfTriangle } from "./glbGeometry";
+import { capBodyTriangle } from "./sectionCapHit";
+import { castKept, currentSectionClip } from "./sectionView";
 
 /** The drawn body's name in the scene (`ModelMesh`). */
 const BODY = "model-body";
 
 export interface BodyHit {
-  /** Its number in the mesh; null on a cut face, which is no face of it. */
+  /** Its number in the mesh; null on a section's cut face, which is no face
+   * of the part. */
   face: number | null;
+  /** A face of the body that is drawn there, which says whose it is: the same
+   * face, or on a cut face one of the body that is cut. */
+  bodyFace: number | null;
 }
 
 /** The body at a client pixel; null over empty space. */
@@ -29,6 +43,8 @@ export function hitBody(
   canvas: HTMLElement,
   clientX: number,
   clientY: number,
+  /** The section's plane while one is on. */
+  clip: Plane | null,
 ): BodyHit | null {
   const body = scene.getObjectByName(BODY) as Mesh | undefined;
   if (body === undefined) return null;
@@ -42,15 +58,16 @@ export function hitBody(
     ),
     camera,
   );
-  // Its own raycast: hidden bodies and what a section cut away are not there.
-  const [hit] = ray.intersectObject(body, false);
+  // The body's own raycast passes hidden bodies by. It knows nothing of the
+  // section: the ray has to be narrowed to the half that is kept.
+  const hits: Intersection[] = [];
+  castKept(ray, clip, () => ray.intersectObject(body, false, hits));
+  const [hit] = hits;
   if (hit === undefined) return null;
-  return {
-    face:
-      hit.faceIndex == null
-        ? null
-        : faceOrdinalOfTriangle(body.geometry, hit.faceIndex),
-  };
+  const faceOf = (triangle: number | null | undefined) =>
+    triangle == null ? null : faceOrdinalOfTriangle(body.geometry, triangle);
+  const face = faceOf(hit.faceIndex);
+  return { face, bodyFace: face ?? faceOf(capBodyTriangle(hit)) };
 }
 
 /** In the viewport's canvas. */
@@ -59,7 +76,7 @@ export function BodyMenuProbe(): null {
   useEffect(() => {
     const probe: BodyProbe = (x, y) => {
       const { scene, camera, gl } = get();
-      return hitBody(scene, camera, gl.domElement, x, y);
+      return hitBody(scene, camera, gl.domElement, x, y, currentSectionClip());
     };
     bodyProbe.current = probe;
     return () => {

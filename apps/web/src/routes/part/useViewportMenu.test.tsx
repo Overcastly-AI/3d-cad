@@ -109,7 +109,7 @@ it("from the keyboard, New sketch here sits on the flat face it names", () => {
 it.each(["mouse", "keyboard"] as const)(
   "offers no New sketch here on a round face: %s",
   (from) => {
-    bodyProbe.current = () => ({ face: 4 });
+    bodyProbe.current = () => ({ face: 4, bodyFace: 4 });
     render(<Host selectedFace={round(4)} />);
     ask({ from });
     // It IS about the face, so the row is left out and not merely elsewhere.
@@ -119,9 +119,20 @@ it.each(["mouse", "keyboard"] as const)(
 );
 
 it.each([
-  ["a face", { face: 7 }, true, { under: 7 }],
-  ["a cut face", { face: null }, true, { bodies: [] }],
-  ["a mesh that is being replaced", { face: 7 }, false, { bodies: [] }],
+  ["a face", { face: 7, bodyFace: 7 }, true, { under: 7 }],
+  ["a cut face", { face: null, bodyFace: 5 }, true, { under: 5 }],
+  [
+    "a body that is not known",
+    { face: null, bodyFace: null },
+    true,
+    { bodies: [] },
+  ],
+  [
+    "a mesh that is being replaced",
+    { face: 7, bodyFace: 7 },
+    false,
+    { bodies: [] },
+  ],
   ["empty space", null, true, {}],
 ] as const)("Material is about what is under the pointer: %s", (...row) => {
   const [, hit, onScreen, target] = row;

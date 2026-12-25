@@ -1372,7 +1372,10 @@ export function PartPage() {
                 sketcher's own DRO, which is chrome occluding chrome. */}
             <DraftRestoredNote sketchPersistence={sketchPersistence} />
             {/* Tree-action failure (rename/delete) — honest, dismissible chrome. */}
-            <TreeActionErrorNote treeActions={treeActions} />
+            <TreeActionErrorNote
+              treeActions={treeActions}
+              appearances={appearancePanel}
+            />
           </ChromeRailProvider>
         </main>
         {/* THE TIMELINE — docked along the bottom of the frame, the way the
