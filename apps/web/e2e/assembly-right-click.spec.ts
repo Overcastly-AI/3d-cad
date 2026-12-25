@@ -150,7 +150,9 @@ test("two components in one place: the selected one is meant", async ({
 }) => {
   const [idA, idB] = await seedPlates(page, [0, 0]);
   const { heading, menu } = component(page);
-  const at = await onBody(page, idA);
+  // Close up, so the balloons float higher over the plates than elsewhere.
+  const above = await middleOf(balloon(page, idA));
+  const at = { x: above.x, y: above.y + 180 };
   for (const [id, name] of [
     [idB, "Hole plate <2>"],
     [idA, "Hole plate <1>"],
