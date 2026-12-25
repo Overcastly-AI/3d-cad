@@ -62,7 +62,10 @@ def test_a_part_of_many_or_big_sketches_waits_its_turn() -> None:
     assert kind(100, 150) == JobKind("evaluate:sketches:201+")
     assert not kind(1, 201).quick
     assert not kind(11, 1).quick, "each sketch costs something of its own"
-    big: dict[str, Any] = {"entities": [{}] * 401}
+    # A check of 300 constrained lines still takes 0.3 s or less.
+    big: dict[str, Any] = {"entities": [{}] * 1200}
+    assert job_kind("/api/v1/sketch/check", big).quick
+    big = {"entities": [{}] * 1201}
     assert job_kind("/api/v1/sketch/check", big) == JobKind("sketch/check:201+")
 
 

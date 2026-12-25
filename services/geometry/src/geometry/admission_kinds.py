@@ -24,7 +24,8 @@ Small sketch jobs are the ``quick`` ones: an engineer is drawing and waits for t
 answer to go on, and it costs milliseconds. Not every sketch is small: each one
 costs about 10 ms and a constrained 150-line one 0.1-0.2 s, so a part of 100 of
 those takes 21 s. Past :data:`QUICK_SKETCHES` or :data:`QUICK_SKETCH_ITEMS` a
-sketch job is a kind of its own, by size, and waits its turn like a rebuild.
+sketch job is a kind of its own, by size, and waits its turn like a rebuild. One
+sketch sent on its own has a higher limit, :data:`QUICK_ONE_SKETCH_ITEMS`.
 """
 
 from collections.abc import Mapping, Sequence
@@ -44,6 +45,11 @@ _BODILESS: Final = frozenset({"sketch", "sketch_3d", "datum"})
 #: 0.1-0.2 s, well under :data:`py_kit.admission.QUICK_MAX_S`.
 QUICK_SKETCHES: Final = 10
 QUICK_SKETCH_ITEMS: Final = 400
+
+#: The same for one sketch sent on its own (``/sketch/...``), which is solved once
+#: and builds no profile: 0.15-0.3 s from 130 constrained lines to 300 (1,200
+#: items), up to 0.7 s at 500.
+QUICK_ONE_SKETCH_ITEMS: Final = 1200
 
 
 def _features(body: object) -> Sequence[object] | None:
@@ -80,8 +86,8 @@ def _sketch_items(item: object) -> int | None:
     return _items(fields.get("params"))
 
 
-def _sketch_job(name: str, sketches: int, items: int) -> JobKind:
-    if sketches <= QUICK_SKETCHES and items <= QUICK_SKETCH_ITEMS:
+def _sketch_job(name: str, items: int, *, quick: bool) -> JobKind:
+    if quick:
         return JobKind(f"{name}:small", quick=True)
     return JobKind(f"{name}:{tree_size_label(items)}")
 
@@ -91,13 +97,16 @@ def job_kind(path: str, body: object) -> JobKind:
     yet: anything unexpected in it just leaves the kind at the route."""
     route = path.removeprefix(_PREFIX)
     if route.startswith("sketch/"):
-        return _sketch_job(route, 1, _items(body))
+        items = _items(body)
+        return _sketch_job(route, items, quick=items <= QUICK_ONE_SKETCH_ITEMS)
     features = _features(body)
     if features is None:
         return JobKind(route)
     if route == "evaluate":
-        items = [_sketch_items(item) for item in features]
-        sketches = [count for count in items if count is not None]
-        if len(sketches) == len(items):
-            return _sketch_job("evaluate:sketches", len(sketches), sum(sketches))
+        counts = [_sketch_items(item) for item in features]
+        sketches = [count for count in counts if count is not None]
+        if len(sketches) == len(counts):
+            items = sum(sketches)
+            quick = len(sketches) <= QUICK_SKETCHES and items <= QUICK_SKETCH_ITEMS
+            return _sketch_job("evaluate:sketches", items, quick=quick)
     return JobKind(f"{route}:{tree_size_label(len(features))}")
