@@ -1,5 +1,12 @@
 import { formatChord, Kbd } from "@loft/design";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import { useGlobalKeys, useModalLayer } from "../lib/modalGate";
 import { rankCommands, type CommandEntry } from "../shortcuts/commandSearch";
@@ -25,9 +32,12 @@ import {
  */
 export function CommandSearchHost({
   commands,
+  footer,
 }: {
   /** The workspace's commands; null while it takes no commands (sketching). */
   commands: readonly CommandEntry[] | null;
+  /** A line under the results, for what the search cannot run. */
+  footer?: ((query: string) => ReactNode) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   useGlobalKeys(
@@ -49,14 +59,22 @@ export function CommandSearchHost({
         },
   );
   if (!open || commands === null) return null;
-  return <CommandSearch commands={commands} onClose={() => setOpen(false)} />;
+  return (
+    <CommandSearch
+      commands={commands}
+      footer={footer}
+      onClose={() => setOpen(false)}
+    />
+  );
 }
 
 export function CommandSearch({
   commands,
+  footer,
   onClose,
 }: {
   commands: readonly CommandEntry[];
+  footer?: ((query: string) => ReactNode) | undefined;
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -105,6 +123,8 @@ export function CommandSearch({
         return;
       }
       if (event.key === "Enter") {
+        // A button under the results takes its own Enter.
+        if (event.target instanceof HTMLButtonElement) return;
         event.preventDefault();
         run(current);
         return;
@@ -210,6 +230,7 @@ export function CommandSearch({
             })
           )}
         </ul>
+        {footer?.(query)}
       </div>
     </div>
   );

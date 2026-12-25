@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import {
   type CutRow,
   expectSolved,
@@ -97,6 +98,7 @@ test.describe("Floor — Joists bear on", () => {
   }) => {
     test.setTimeout(240_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "Deep floor", length_unit: "in" },
       headers: { Authorization: `Bearer ${account.token}` },

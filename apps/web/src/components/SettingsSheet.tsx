@@ -68,7 +68,7 @@ export function SettingsSheet() {
 
   return (
     <section
-      className="mt-4 flex min-h-0 grow flex-col border border-hairline bg-anvil text-mist"
+      className="flex min-h-0 min-w-0 grow flex-col self-stretch border border-hairline bg-anvil text-mist"
       data-testid="settings-sheet"
     >
       <header className="flex shrink-0 items-baseline gap-3 border-b border-hairline px-3 py-3">

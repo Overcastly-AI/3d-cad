@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -227,6 +228,7 @@ test.describe("Gypsum by the sheet — B7's ceiling and B10's partitions", () =>
   }) => {
     test.setTimeout(480_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const { partId, roofId, rows } = await seedHouse(
       page,
       account.token,
@@ -256,6 +258,7 @@ test.describe("Gypsum by the sheet — B7's ceiling and B10's partitions", () =>
   }) => {
     test.setTimeout(480_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const { partId, roofId, rows } = await seedHouse(page, account.token, true);
     await page.goto(`/parts/${partId}`);
     await expect(page.getByTestId("feature-row")).toHaveCount(rows);

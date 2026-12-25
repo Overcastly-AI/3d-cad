@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./fixtures";
@@ -97,6 +98,7 @@ test.describe("Deck — the B1 deck from one feature", () => {
   }) => {
     test.setTimeout(300_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B1 deck", length_unit: "in" },
       headers: { Authorization: `Bearer ${account.token}` },

@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -112,6 +113,7 @@ async function roughOpening(page: Page, token: string, partId: string) {
 /** A new in part with B7's outline and its 2x6 walls, open and solved. */
 async function seedWalls(page: Page) {
   const account = await seedSession(page);
+  await turnOnAddons(page, account.token, "construction");
   const auth = { Authorization: `Bearer ${account.token}` };
   const created = await page.request.post("/api/v1/parts", {
     data: { name: "B7 front wall units", length_unit: "in" },

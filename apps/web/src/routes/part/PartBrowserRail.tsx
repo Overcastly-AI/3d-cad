@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { FeatureResponse } from "../../api/parts";
+import { AddonOffer } from "../../components/AddonOffer";
 import { ChromeRail } from "../../components/ChromeRail";
 import { FloatingPanel } from "../../components/FloatingPanel";
 import {
@@ -302,6 +303,7 @@ export function PartBrowserRail({
           header={
             <>
               <BrowserSearch partName={partName} usersOfName={usersOfName} />
+              <AddonOffer features={features} plugins={plugins} />
               {held === null ? null : (
                 <BuildFailure build={held} compact={editorOpen} onGoTo={goTo} />
               )}

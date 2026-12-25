@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { readFile } from "node:fs/promises";
 
 import type { Locator, Page } from "@playwright/test";
@@ -137,6 +138,7 @@ test.describe("house drawings (HOUSE-DRAWINGS)", () => {
   test("B7's plan, elevations and materials list", async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 1000 });
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     await seedPriceBook(page, account.token);
     const partId = await seedSavedB7(page, account.token, "B7 house");
 

@@ -1,11 +1,11 @@
 /**
- * The Build group (PLUGIN-UI, RESEARCH §23): every installed plugin as an
- * ordinary tool, titled from its manifest, with no install step — Onshape's
- * custom features sit in the toolbar exactly like the built-in ones.
+ * The Build group (PLUGIN-UI, RESEARCH §23): the plugins of the
+ * add-ons that are on (`features/addons`), each an ordinary tool titled from
+ * its manifest, as Onshape's custom features sit in the toolbar.
  *
  * One tool per plugin, at its latest version (what a new feature is inserted
- * with). The group is absent while the catalog loads and when no plugin is
- * installed: an empty group would be chrome with nothing in it.
+ * with). The group is absent while the catalog loads and when no add-on is
+ * on: an empty group would be chrome with nothing in it.
  *
  * The row holds the building generators ({@link BUILD_ROW}, in Chief
  * Architect's Build-menu order: walls first); every other plugin sits behind

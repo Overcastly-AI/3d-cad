@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { openBuildTool, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -138,6 +139,7 @@ test.describe("Roofing — B7 dried in", () => {
   }) => {
     test.setTimeout(720_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B7 roofed", length_unit: "in" },
       headers: { Authorization: `Bearer ${account.token}` },

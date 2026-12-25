@@ -38,6 +38,8 @@ If a part already uses a building material or feature, its materials and house s
 
 **Sheet Metal stays standard**, as in Fusion and SolidWorks. Cabinets becomes its own add-on, because a cabinet shop does not frame houses. Installing your own Python plugin does not exist yet: plugins ship inside the server.
 
+**Built** (2026-12-25), named Construction: the table is `user_addons` in documents (migration 0039), which turns an add-on on for every user who already owned a part with one of its features; the add-ons come from each plugin manifest's `addon`; the API is `/api/v1/addons`. The plan was:
+
 **Smallest change:** a gateway table `user_addons (user_id, addon, enabled)` with `GET` and `PUT /api/v1/me/addons`, and a filter in `buildTools()` (`features/customFeature.ts`), which already feeds both the toolbar and search. `usePluginCatalog` stays unfiltered, so saved parts never depend on the switch. With no row stored, the gateway asks the documents service once whether the user owns a part with a building feature, and stores the answer. Splitting out Cabinets and Twisted prism widens `PluginManifest.group`, which is `build` for all of them today.
 
 ## Stored data

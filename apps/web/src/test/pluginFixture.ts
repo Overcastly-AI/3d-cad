@@ -11,6 +11,11 @@ export const TWISTED_PRISM: PluginManifest = {
   title: "Twisted prism",
   description: "A profile carried straight along its normal while it turns.",
   group: "build",
+  addon: {
+    id: "twisted_prism",
+    title: "Twisted prism",
+    description: "Carry a profile straight while it turns about an axis.",
+  },
   latest: true,
   inputs: [
     { kind: "profile", name: "profile", label: "Profile" },

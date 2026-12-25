@@ -6,6 +6,7 @@
 
 import { useEffect } from "react";
 
+import { AddonSearchLine } from "../../components/AddonSearchLine";
 import { BuildToolGroup } from "../../components/BuildToolGroup";
 import { CommandSearchHost } from "../../components/CommandSearch";
 import {
@@ -14,7 +15,9 @@ import {
 } from "../../components/CreateStrip";
 import { SketchCommandSearch } from "../../components/SketchCommandSearch";
 import type { PluginManifest } from "../../api/plugins";
+import { offeredPlugins } from "../../features/addons";
 import { useCommandActionStore } from "../../features/commandActions";
+import { useAddons } from "../../settings/useAddons";
 import { SketchStrip } from "../../components/SketchStrip";
 import {
   commandEntries,
@@ -167,6 +170,9 @@ export function PartCommandBand({
   search?: PartSearchExtras | undefined;
 }) {
   const { mode, tree } = partDocument;
+  // The tools of the add-ons that are on. Saved features read the whole catalog.
+  const { addons, set: setAddon } = useAddons();
+  const offered = offeredPlugins(pluginCatalog, addons);
   const { canUndo, canRedo, historyStep, triggerUndo, triggerRedo } =
     timelineHistory;
   const { rollbackBusy, scopeSubject, setSelectedFeatureId } = editorSeat;
@@ -295,7 +301,7 @@ export function PartCommandBand({
     buildGroup:
       openCreatePlugin !== undefined ? (
         <BuildToolGroup
-          catalog={pluginCatalog}
+          catalog={offered}
           treeReady={tree.data !== undefined}
           activeCommand={activeCommand ?? null}
           onOpen={openCreatePlugin}
@@ -304,7 +310,9 @@ export function PartCommandBand({
   };
 
   const commands =
-    search === undefined || mode !== "off" ? null : partCommands(strip, search);
+    search === undefined || mode !== "off"
+      ? null
+      : partCommands(strip, { ...search, plugins: offered });
   // For the right-click menu: only the views while a command is open, and
   // nothing while a sketch is drawn.
   useEffect(() => {
@@ -322,6 +330,14 @@ export function PartCommandBand({
         <>
           <CommandSearchHost
             commands={commands === null ? null : lastFirst(commands, last)}
+            footer={(query) => (
+              <AddonSearchLine
+                query={query}
+                plugins={pluginCatalog}
+                addons={addons}
+                onTurnOn={(id) => setAddon(id, true)}
+              />
+            )}
           />
           <CreateStrip {...strip} />
         </>

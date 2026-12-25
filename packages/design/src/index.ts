@@ -196,6 +196,7 @@ export {
 } from "./vec3";
 export { TextField, type TextFieldProps } from "./primitives/TextField";
 export { Checkbox, type CheckboxProps } from "./primitives/Checkbox";
+export { Switch, type SwitchProps } from "./primitives/Switch";
 export {
   SelectionField,
   type SelectionFieldProps,

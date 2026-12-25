@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, SQUARE_20 } from "./partSeed";
@@ -53,6 +54,13 @@ const BAND_GROUPS = [
 
 async function openEmptyPart(page: Page): Promise<void> {
   const account = await seedSession(page);
+  await turnOnAddons(
+    page,
+    account.token,
+    "cabinets",
+    "construction",
+    "twisted_prism",
+  );
   const part = await createPartViaApi(page, account.token, "Band part");
   await page.goto(`/parts/${part.id}`);
   // The tree has loaded once Sketch arms — the band is in its resting state.
@@ -259,6 +267,13 @@ test.describe("nothing is unreachable at the 1280 floor", () => {
   }) => {
     // A sketch, so the path-consuming verbs are live rather than explained.
     const account = await seedSession(page);
+    await turnOnAddons(
+      page,
+      account.token,
+      "cabinets",
+      "construction",
+      "twisted_prism",
+    );
     const part = await createPartViaApi(page, account.token, "Reach part");
     await createFeature(page, account.token, part.id, {
       name: "Sketch1",
@@ -459,6 +474,13 @@ const BAND_RECTANGLE = {
 /** Seed a part with a solid body so the whole band is armed for the shot. */
 async function seedBodiedPart(page: Page): Promise<{ id: string }> {
   const account = await seedSession(page);
+  await turnOnAddons(
+    page,
+    account.token,
+    "cabinets",
+    "construction",
+    "twisted_prism",
+  );
   const part = await createPartViaApi(page, account.token, "Band body");
   const sketch = await page.request.post(`/api/v1/parts/${part.id}/features`, {
     data: {

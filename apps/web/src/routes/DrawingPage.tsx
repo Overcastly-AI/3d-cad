@@ -58,6 +58,7 @@ import { useDrawingExport } from "./drawing/useDrawingExport";
 import { useDrawingHistory } from "./drawing/useDrawingHistory";
 import { useDrawingNotes } from "./drawing/useDrawingNotes";
 import { useDrawingWrites } from "./drawing/useDrawingWrites";
+import { useHouseSetOffered } from "./drawing/useHouseSetOffered";
 import { useLayoutActions } from "./drawing/useLayoutActions";
 import { usePartsListStructure } from "./drawing/usePartsListStructure";
 import { useSectionLine } from "./drawing/useSectionLine";
@@ -155,6 +156,9 @@ export function DrawingPage() {
     handleToggleSection,
     handleHouseSet,
   } = useLayoutActions(data, ctx);
+  const houseSetOffered = useHouseSetOffered(
+    !hasLayout && effectiveSourceKind === "part" ? selectedSourceId : null,
+  );
 
   // "What IS item 2?" — open the document a parts-list line names, in its own
   // workspace. The list is the only place on this sheet where another document
@@ -391,7 +395,7 @@ export function DrawingPage() {
       // only, mirroring the command band's House set action.
       if (event.key.toLowerCase() === "h" && !hasLayout) {
         event.preventDefault();
-        handleHouseSet();
+        if (houseSetOffered) handleHouseSet();
       }
       // E exports the laid-out sheet to a .svg (keyboard-first, mirrors the
       // command band's Export SVG action). No-op before layout.
@@ -423,6 +427,7 @@ export function DrawingPage() {
     setSectionLineArmed,
     setFitOpen,
     handleHouseSet,
+    houseSetOffered,
     handleReproject,
     handleExportSvg,
     handleExportPdf,
@@ -517,7 +522,7 @@ export function DrawingPage() {
               enabled: canSectionLine && !sectionLineBusy,
               onToggle: toggleSectionLine,
             }}
-            onHouseSet={handleHouseSet}
+            onHouseSet={houseSetOffered ? handleHouseSet : undefined}
             isMaterialsSheet={isMaterialsSheet}
             onExportCsv={handleExportCsv}
             onReproject={handleReproject}

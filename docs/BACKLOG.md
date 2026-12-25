@@ -269,6 +269,9 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
       fixed). _Accept:_ the
       map in `docs/design/workspace-redesign/right-click.md` is live, right-drag
       still pans, and each menu also opens by keyboard and long press.
+- [x] **ADDONS** (frontend-builder; slice 2): Construction, Cabinets and Twisted
+      prism are add-ons, off by default, switched in Settings and kept on the
+      account; the list is the plugin manifests' `addon`.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
 
 ### Agents (founder, 2026-12-25; ranked by measured trials, `docs/design/agents/`)
@@ -474,6 +477,8 @@ One line each. The founder triages weekly; most are closed without work.
 - BODY-NAMES-REGION-EXPORT: a renamed second region of an extrude or revolve keeps its name in the Bodies list, but a STEP export writes the default one (`GET /parts/{id}/body-names` drops ids that are not a feature's or member's), on originals and copies alike.
 - COPY-DORMANT-MEMBERS: a material or color set on a generated member that the plugin does not make right now (a stud, after the wall was shortened) comes back on the original when the member does, but not on a copy.
 - DUPLICATE-STALE-NAMES: a part duplicated or re-imported before DUPLICATE-NESTED-UUIDS still holds its source's ids in some picks; duplicate the source again or re-pick them. An operator command could clear only the names that hold an id the part does not have and let the backfill rename picks that still match exactly; not automatic, because on an edited copy a cleared name can resolve to another face.
+- PLUGIN-BOUND-ROUNDING: in a mm part, a plugin field refuses its own printed maximum (a wall's Stud spacing says "Must be 203.2 mm to 609.6 mm" and refuses 609.6).
+- ADDONS-MATERIALS: building products in the material picker (OSB, gypsum, shingles) do not follow the Construction switch yet; they can once the picker lands.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
 - LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.
@@ -1123,7 +1128,6 @@ One line each. The founder triages weekly; most are closed without work.
 - WRONG-CAUSE-SPLIT: a cut that leaves the body in pieces is blamed on its profile when a corner of it also touches its own edge off the body (whats_wrong.py `boolean_failed`); keep the "in N pieces" message there.
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
 - DRAWING-EXPORT-NOTES: a second export pressed while one runs is dropped silently (P then D gives only the PDF); Ctrl+Z right after Enter, while that save is in flight, is ignored; the refused-save message doesn't say that the PDF issued beside it lacks the edit.
-- ADDONS-BUILD (founder, 2026-12-25): an Add-ons page switches plugin groups on per user; Building is off by default, on for users who already have parts with building features. The toolbar, search, shortcuts, building materials and house drawing sets follow the switch; stored parts never do.
 - FASTENER-LENGTH-FOLLOW: a placed screw's length stays when its plates get thicker; one that no longer reaches through its nut is flagged in the component list and parts list, but a screw in a tapped hole that loses engagement or bottoms out is not, nor is a stack inside a sub-assembly. Without a shared stack, a nut more than 3 thread diameters past a screw's tip is taken to be something else's and not flagged; nor is a screw or nut placed by hand with no mate. Two opposed joints on one line whose nuts were inserted separately are not flagged either: position can't say whose nut it is. A recessed hole made wider leaves a countersunk head at its old height until it is edited.
 - FASTENER-EDIT-UNEVEN: "Every hole like it" warns of holes whose parts differ when inserting; editing a stack that a pattern repeats does not check the copies' holes.
 - FASTENER-EDIT-MATES: changing a fastener's type can break a mate the user made to its head; the preview shows the fastener but names the broken mate only after OK.

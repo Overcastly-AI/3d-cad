@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -133,6 +134,7 @@ test.describe("Casework on B10 — C4's vanity on P1", () => {
   }) => {
     test.setTimeout(480_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "cabinets", "construction");
     const headers = { Authorization: `Bearer ${account.token}` };
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B10 bath vanity", length_unit: "in" },

@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expect, test } from "./fixtures";
 import {
   type CutRow,
@@ -74,6 +75,7 @@ test.describe("Roof — B4's L-shaped hip and valley roof on picked walls", () =
   }) => {
     test.setTimeout(300_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const auth = { Authorization: `Bearer ${account.token}` };
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B4 L house", length_unit: "in" },

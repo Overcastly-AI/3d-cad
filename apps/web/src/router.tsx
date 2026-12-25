@@ -117,7 +117,12 @@ export const drawingRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: "/settings",
-  component: SettingsPage,
+  component: () => <SettingsPage />,
+});
+const addonsRoute = createRoute({
+  getParentRoute: () => authedRoute,
+  path: "/settings/add-ons",
+  component: () => <SettingsPage page="add-ons" />,
 });
 
 const routeTree = rootRoute.addChildren([
@@ -131,6 +136,7 @@ const routeTree = rootRoute.addChildren([
     drawingsRoute,
     drawingRoute,
     settingsRoute,
+    addonsRoute,
   ]),
 ]);
 

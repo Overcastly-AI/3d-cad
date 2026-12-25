@@ -1,3 +1,4 @@
+import { turnOnAddons } from "./addons";
 import { expectSolved, openBuildTool } from "./buildFlow";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature } from "./partSeed";
@@ -130,6 +131,7 @@ test.describe("Openings measured from the wall end nearer the origin", () => {
   }) => {
     test.setTimeout(300_000);
     const account = await seedSession(page);
+    await turnOnAddons(page, account.token, "construction");
     const created = await page.request.post("/api/v1/parts", {
       data: { name: "B7 front wall", length_unit: "in" },
       headers: { Authorization: `Bearer ${account.token}` },

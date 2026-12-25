@@ -104,7 +104,7 @@ export interface DrawingCommandBandProps {
    * Lay out the house set (HOUSE-DRAWINGS): the plan, the four elevations and
    * the materials list, each on its own sheet. A part verb, like Flat pattern.
    */
-  onHouseSet?: () => void;
+  onHouseSet?: (() => void) | undefined;
   /** The active sheet carries a materials list (its CSV downloads). */
   isMaterialsSheet?: boolean;
   /** Download the materials list as CSV (the yard order's lines). */
