@@ -22,9 +22,8 @@ assemblies). The load-bearing rule both share, stated once:
     (re-minting ids would orphan every downstream reference on redo).
 """
 
-import json
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -42,7 +41,8 @@ from sqlalchemy.orm import DeclarativeBase, Mapped
 #: 39 kB stored, so a full ring is 8 MB; an edit takes as long as at 20 steps.
 HISTORY_MAX = 200
 #: A document with large snapshots (an imported STEP is held inline, up to 16 MB)
-#: keeps fewer: as many as fit in this much JSON, but never under HISTORY_MIN.
+#: keeps fewer: the newest that fit in this much storage, all of them together,
+#: but never under HISTORY_MIN.
 HISTORY_MAX_BYTES = 64 * 1024 * 1024
 HISTORY_MIN = 50
 
@@ -50,10 +50,14 @@ HISTORY_MIN = 50
 Direction = Literal["undo", "redo"]
 
 
-def steps_kept(state: dict[str, Any]) -> int:
-    """How many snapshots a document whose newest is *state* keeps."""
-    size = len(json.dumps(state))
-    return max(HISTORY_MIN, min(HISTORY_MAX, HISTORY_MAX_BYTES // size))
+def steps_kept(sizes: Sequence[int]) -> int:
+    """How many of the snapshots with these stored *sizes*, newest first, stay."""
+    total = 0
+    for count, size in enumerate(sizes[:HISTORY_MAX]):
+        total += size
+        if count >= HISTORY_MIN and total > HISTORY_MAX_BYTES:
+            return count
+    return min(len(sizes), HISTORY_MAX)
 
 
 class HistoryDocument(Protocol):
@@ -108,6 +112,18 @@ class DocumentHistory[DocT: HistoryDocument]:
         if floor is None or top is None:
             return None
         return int(floor), int(top)
+
+    async def _sizes(self, session: AsyncSession, document_id: uuid.UUID) -> list[int]:
+        """The snapshots' stored sizes in bytes, newest first. Postgres answers
+        from the row's header, compressed, without reading the state."""
+        postgres = session.get_bind().dialect.name == "postgresql"
+        measure = sa.func.pg_column_size if postgres else sa.func.length
+        rows = await session.execute(
+            select(measure(self.state, type_=sa.Integer))
+            .where(self.scope_id == document_id)
+            .order_by(self.seq.desc())
+        )
+        return [int(size) for size in rows.scalars()]
 
     async def availability(
         self, session: AsyncSession, document: DocT
@@ -167,11 +183,10 @@ class DocumentHistory[DocT: HistoryDocument]:
         new_cursor = cursor + 1
         session.add(self.make_snapshot(document.id, new_cursor, state))
         document.history_cursor = new_cursor
-        # Bounded ring: keep at most HISTORY_MAX snapshots (steps_kept). Seqs are
-        # contiguous and the cursor is at the top right after an append, so
-        # the floor is a simple threshold. Log the drop — never silently
-        # imply infinite history.
-        floor = new_cursor - (steps_kept(state) - 1)
+        # Bounded ring (steps_kept). Seqs are contiguous and the cursor is at
+        # the top right after an append, so the floor is a simple threshold.
+        # Log the drop — never silently imply infinite history.
+        floor = new_cursor - (steps_kept(await self._sizes(session, document.id)) - 1)
         pruned = await session.execute(
             delete(self.snapshot_model)
             .where(self.scope_id == document.id, self.seq < floor)

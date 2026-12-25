@@ -619,16 +619,39 @@ def test_ring_prunes_oldest_at_cap(
 # --- failed mutations record nothing ----------------------------------------------
 
 
-def test_a_document_with_large_snapshots_keeps_fewer(
-    monkeypatch: pytest.MonkeyPatch,
+def test_steps_kept_counts_the_whole_ring(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Oldest go first, by what all of them take, never under 50."""
+    monkeypatch.setattr(history_core, "HISTORY_MAX_BYTES", 1000)
+    assert history_core.steps_kept([1] * 300) == HISTORY_MAX
+    assert history_core.steps_kept([1] * 7) == 7
+    assert history_core.steps_kept([10] * 200) == 100
+    # One large newest snapshot takes its own size off, not everyone's.
+    assert history_core.steps_kept([500] + [5] * 199) == 101
+    assert history_core.steps_kept([5000] * 200) == history_core.HISTORY_MIN == 50
+
+
+def test_the_ring_is_trimmed_by_its_stored_size(
+    client: TestClient, any_db_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The ring is bounded in bytes too, never under the 50 steps it always had."""
-    state = {"features": ["x" * 1000]}
-    assert history_core.steps_kept(state) == HISTORY_MAX
-    monkeypatch.setattr(history_core, "HISTORY_MAX_BYTES", 102_000)
-    assert history_core.steps_kept(state) == 100
-    monkeypatch.setattr(history_core, "HISTORY_MAX_BYTES", 10)
-    assert history_core.steps_kept(state) == history_core.HISTORY_MIN == 50
+    """The ring is measured as stored, on both databases, and trimmed from the
+    oldest down to the steps every document keeps."""
+    monkeypatch.setattr(history_core, "HISTORY_MIN", 5)
+    part_id = _create_part(client)
+    sketch_id: str = _create_feature(
+        client, part_id, "Rename 0", _sketch_envelope(), 0
+    )["feature"]["id"]
+    for i in range(1, 20):
+        _rename_feature(client, part_id, sketch_id, f"Rename {i}", i)
+    assert _snapshot_stats(any_db_url)[0] == 21
+    # Room for all of them, then for none.
+    monkeypatch.setattr(history_core, "HISTORY_MAX_BYTES", 10_000_000)
+    _rename_feature(client, part_id, sketch_id, "Rename 20", 20)
+    assert _snapshot_stats(any_db_url)[0] == 22
+    monkeypatch.setattr(history_core, "HISTORY_MAX_BYTES", 1)
+    _rename_feature(client, part_id, sketch_id, "Rename 21", 21)
+    assert _snapshot_stats(any_db_url) == (5, 18, 22)
+    tree = _undo(client, part_id, 22)
+    assert tree["features"][0]["name"] == "Rename 20"
 
 
 def test_failed_mutation_records_no_history(
