@@ -20,11 +20,15 @@ const MIN_WIDTH = 140;
 const MIN_HEIGHT = 28;
 
 /** Where the cell is on screen, in the overlay's own coordinates. */
-export function cellBox(
+export const cellBox = (svg: SVGSVGElement | null, key: string) =>
+  fieldBox(svg, `[data-cell="${key}"]`);
+
+/** The same for whatever on the sheet matches `selector`. */
+export function fieldBox(
   svg: SVGSVGElement | null,
-  key: string,
+  selector: string,
 ): CellBox | null {
-  const rect = svg?.querySelector(`[data-cell="${key}"]`);
+  const rect = svg?.querySelector(selector);
   const frame = svg?.parentElement?.getBoundingClientRect();
   if (!rect || !frame) return null;
   const box = rect.getBoundingClientRect();

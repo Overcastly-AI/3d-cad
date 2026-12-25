@@ -101,6 +101,8 @@ export function targetOfElement(element: Element | null): SheetTarget | null {
   if (cell !== undefined) return { about: "cell", key: cell };
   const dimension = data("[data-dimension-id]")?.["dimensionId"];
   if (dimension !== undefined) return { about: "dimension", id: dimension };
+  const note = data("[data-note-id]")?.["noteId"];
+  if (note !== undefined) return { about: "note", id: note };
   const view = data("[data-view-id]")?.["viewId"];
   return view === undefined ? null : { about: "view", id: view };
 }

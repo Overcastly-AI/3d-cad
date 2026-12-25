@@ -70,7 +70,7 @@ import {
 import { PlacementFrame } from "./PlacementFrame";
 import { PlacementGhostLayer } from "./PlacementGhostLayer";
 import { SheetBlocks, SheetCells } from "./SheetBlocks";
-import { SheetNote } from "./SheetNote";
+import { type NoteEditing, SheetNotes } from "./SheetNotes";
 import { alongHeld, dragCursor } from "./heldDrag";
 
 export { edgeKey, type DimensionGrabEvent, type EdgePickEvent };
@@ -164,8 +164,8 @@ export interface DrawingSheetProps {
   /** The open right-click menu, or null: what it is about is lit, and a press
    * still held from opening it drags nothing. */
   menu?: { id: string | null } | null;
-  /** Each printed note's stored id (`noteIds`). */
-  noteIds?: readonly (string | null)[];
+  /** Editing and moving the notes; without it they are only printed. */
+  notes?: NoteEditing;
   /** Handle on the root `<svg>` so the editor can serialize it to a file (#5). */
   svgRef?: Ref<SVGSVGElement>;
 }
@@ -1236,7 +1236,7 @@ export function DrawingSheet({
   onResetView,
   onEditCell,
   menu = null,
-  noteIds = [],
+  notes,
   svgRef,
 }: DrawingSheetProps) {
   const width = composed.width_mm;
@@ -1387,7 +1387,7 @@ export function DrawingSheet({
         );
       })}
       {/* Sheet-level ink — the title block, the bend schedule, a house set's
-          materials list and the notes — painted AFTER every view and never
+          materials list — painted AFTER every view and never
           interactive, so none of it takes a pointer (frontend-QA P2-B/P3-D),
           in the server serializers' order. */}
       <g data-sheet-ink="true" pointerEvents="none">
@@ -1401,13 +1401,17 @@ export function DrawingSheet({
         {composed.materials_table ? (
           <MaterialsTable table={composed.materials_table} />
         ) : null}
-        {(composed.notes ?? []).map((note, i) => (
-          <SheetNote key={i} note={note} id={noteIds[i] ?? null} />
-        ))}
       </g>
       {onEditCell ? (
         <SheetCells composed={composed} onEdit={onEditCell} />
       ) : null}
+      <SheetNotes
+        notes={composed.notes ?? []}
+        paper={{ width, height }}
+        editing={notes}
+        menuOpen={menu !== null}
+        litId={menu?.id ?? null}
+      />
       {/* The placement gesture: a full-sheet capture plate that owns the pointer
           for as long as the ghost is up, with the ghost painted over it. Nothing
           underneath can take the click — the next click means "here", full

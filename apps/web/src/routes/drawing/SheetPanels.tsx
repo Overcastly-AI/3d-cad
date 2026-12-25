@@ -738,6 +738,8 @@ export function NotesPanel({
   asked = null,
   onAdd,
   onForget,
+  onEdit,
+  onMove,
   onDelete,
   onMenu,
 }: {
@@ -750,6 +752,10 @@ export function NotesPanel({
   /** A note's right-click menu was asked for on its row. */
   onMenu?: (annotationId: string, at: RowMenuRequest) => void;
   onAdd: (text: string) => void;
+  /** Open a note's text on the sheet. */
+  onEdit: (annotationId: string) => void;
+  /** Pick a note up, to be put down on the sheet. */
+  onMove: (annotationId: string) => void;
   onDelete: (annotationId: string) => void;
 }) {
   const [text, setText] = useState("");
@@ -835,16 +841,27 @@ export function NotesPanel({
               >
                 {entry.annotation.text}
               </span>
-              <button
-                type="button"
-                disabled={busy}
-                data-testid="note-delete"
-                aria-label={`Delete note "${entry.annotation.text}"`}
-                onClick={() => onDelete(entry.id)}
-                className="shrink-0 rounded-sm px-1.5 py-0.5 font-display text-2xs uppercase tracking-[0.14em] text-gauge transition-colors duration-fast hover:text-flag focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40"
-              >
-                Delete
-              </button>
+              {(
+                [
+                  ["edit", "Edit", onEdit],
+                  ["move", "Move", onMove],
+                  ["delete", "Delete", onDelete],
+                ] as const
+              ).map(([key, label, run]) => (
+                <button
+                  key={key}
+                  type="button"
+                  disabled={busy}
+                  data-testid={`note-${key}`}
+                  aria-label={`${label} note "${entry.annotation.text}"`}
+                  onClick={() => run(entry.id)}
+                  className={`shrink-0 rounded-sm px-1.5 py-0.5 font-display text-2xs uppercase tracking-[0.14em] text-gauge transition-colors duration-fast focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:pointer-events-none disabled:opacity-40 ${
+                    key === "delete" ? "hover:text-flag" : "hover:text-mist"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </MenuRow>
           ))}
         </ul>
