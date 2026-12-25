@@ -8,6 +8,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * Imported-STEP REMIX — the interop dogfooding leg (BACKLOG "Model-a-REAL-part
@@ -333,7 +334,7 @@ test.describe("imported-STEP remix", () => {
     });
 
     // The import owns every face it brought: the whole-body state.
-    await page.getByTestId("feature-select-0").dblclick();
+    await (await showFeature(page, 0)).dblclick();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "selected",
@@ -373,7 +374,7 @@ test.describe("imported-STEP remix", () => {
       .toBe(18);
 
     // ---- THE attribution proof ------------------------------------------
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "feature",
@@ -387,7 +388,7 @@ test.describe("imported-STEP remix", () => {
 
     // ...and the import keeps the other 17, including all four vendor holes
     // AND the top and back planes the bore merely re-cut (`dafc62a`).
-    await page.getByTestId("feature-select-0").dblclick();
+    await (await showFeature(page, 0)).dblclick();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "feature",
@@ -401,7 +402,7 @@ test.describe("imported-STEP remix", () => {
       timeout: 60_000,
     });
     await expectRenderedBody(page);
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "feature",
@@ -557,7 +558,7 @@ test.describe("imported-STEP remix", () => {
     // The pocket owns the 5 surfaces it MADE — its 4 walls + the floor; the
     // base extrude keeps the 4 sides, the bottom, AND the top it merely
     // re-cut = 6 (`dafc62a`: a feature owns the faces whose surface it made).
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "feature",
@@ -565,7 +566,7 @@ test.describe("imported-STEP remix", () => {
     );
     expect(await faceCensus(page)).toMatchObject({ lit: 5, total: 11 });
 
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("viewport")).toHaveAttribute(
       "data-body-highlight",
       "feature",

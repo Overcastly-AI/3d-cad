@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { createFeature } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * SKETCH-2 — THE SKETCH ORIGIN AND AXES ARE SELECTABLE CONSTRAINT TARGETS.
@@ -315,7 +316,7 @@ async function finishSketch(page: Page): Promise<void> {
 }
 
 async function reopenSketch(page: Page): Promise<void> {
-  await page.getByTestId("feature-row").first().click({ button: "right" });
+  await (await showFeature(page, 0)).click({ button: "right" });
   await page.getByTestId("tree-ctx-edit").click();
   await expect(page.getByTestId("sketch-strip")).toBeVisible();
   await expect(page.getByTestId("sketch-step")).toHaveText("On XY");

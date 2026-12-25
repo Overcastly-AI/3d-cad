@@ -3,6 +3,7 @@ import { expect, test, type Page } from "./fixtures";
 import { partVerbKey, type PartVerbId } from "../src/shortcuts/registry";
 import { seedCube } from "./partSeed";
 import { createPartViaApi, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * FLOW-B2 — the five most-used modelling verbs answer to a letter.
@@ -54,7 +55,7 @@ test.describe("an open band menu owns its keys", () => {
       if (request.method() === "DELETE") deletes.push(request.url());
     });
 
-    await page.getByTestId("feature-select-1").click();
+    await (await showFeature(page, 1)).click();
     await page.getByTestId("create-more").click();
     await expect(page.getByRole("menu")).toBeVisible();
     await page.keyboard.press("Delete");

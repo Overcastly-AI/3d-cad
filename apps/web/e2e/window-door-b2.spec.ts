@@ -7,6 +7,7 @@ import {
 } from "./buildFlow";
 import { expect, test } from "./fixtures";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * WINDOW-DOOR: B2's door and window of docs/reference-parts/buildings.md,
@@ -168,7 +169,7 @@ test.describe("Window and Door — hosted openings framed by B2's walls", () => 
     await page.screenshot({ path: `${SCREENSHOT_DIR}/window-door-b2.png` });
 
     // The spec's edit: the door 24 in along its wall regenerates the wall.
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     await expect(editor).toContainText("Edit Door");
     const offset = page.getByTestId("plugin-input-offset_mm");
     await expect(offset).toHaveValue("72");

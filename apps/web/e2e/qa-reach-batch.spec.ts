@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createPartViaApi, distinctCanvasColors, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * QA sweep over the REACH batch (REACH-1 sketch verbs, REACH-2 pattern/mirror
@@ -313,7 +314,7 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     await expectPanelSettlesOn(page, filleted, "post-fillet");
 
     // Author the scoped pattern exactly as a user does.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("hole-editor")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("hole-editor")).toHaveCount(0);
@@ -341,7 +342,7 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     await expectPanelSettlesOn(page, six, "6-up pattern");
 
     // ---- THE CASE UNDER TEST: open it again and change ONE number. ------
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
     // The persisted scope must be what the row reads back — a form that opens
     // on `This body` would silently author the legacy reading on submit.
@@ -388,7 +389,7 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     const drilled = await drillOffCentreHole(page);
     await addFillet(page);
 
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await page.keyboard.press("Escape");
     await page.getByTestId("new-pattern").click();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
@@ -483,7 +484,7 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     const drilled = await drillOffCentreHole(page);
     await addFillet(page);
 
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await page.keyboard.press("Escape");
     await page.getByTestId("new-pattern").click();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
@@ -501,7 +502,7 @@ test.describe("REACH-2 QA — the scope has to survive the SECOND edit", () => {
     await expectPanelSettlesOn(page, six, "6-up pattern");
 
     // The edit whose result the panel is about to misreport.
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
     const before = await volume(page);
     expect(
@@ -1241,7 +1242,7 @@ test.describe("REACH cross-item QA — two new proposals, one 1280 frame", () =>
     console.log("BAND-CENSUS-IDLE", JSON.stringify(idle));
 
     // Arm REACH-2's proposal: the Modify verb renames to "Repeat Hole1".
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("hole-editor")).toHaveCount(0);
     const proposing = await clippedControls(page, "top-toolbar");
@@ -1270,7 +1271,7 @@ test.describe("REACH cross-item QA — two new proposals, one 1280 frame", () =>
     const stillSelected =
       (await page
         .getByTestId("feature-select-2")
-        .getAttribute("aria-pressed")) === "true";
+        .getAttribute("aria-selected")) === "true";
     expect(
       { namesHole: /Hole1/.test(verbAfter), stillSelected },
       "the verb and the tree must agree about the subject",
@@ -1287,7 +1288,7 @@ test.describe("REACH cross-item QA — two new proposals, one 1280 frame", () =>
     const drilled = await drillOffCentreHole(page);
     await addFillet(page);
 
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await page.keyboard.press("Escape");
     await page.getByTestId("new-pattern").click();
     await page.getByTestId("pattern-kind-circular").click();
@@ -1303,7 +1304,7 @@ test.describe("REACH cross-item QA — two new proposals, one 1280 frame", () =>
     // Now select the PATTERN and repeat IT — the UI offers this (a
     // features-scoped pattern is a legal subject in `REPEATABLE_FEATURE_TYPES`),
     // so the kernel has to honour it or the offer is a trap.
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     await page.keyboard.press("Escape");
     await page.getByTestId("new-pattern").click();
     await expect(page.getByTestId("pattern-editor")).toBeVisible();
@@ -1411,7 +1412,7 @@ test.describe("REACH on TOUCH — a keycap the user cannot press", () => {
     await buildPlate(page);
     await drillOffCentreHole(page);
 
-    await page.getByTestId("feature-select-2").tap();
+    await (await showFeature(page, 2)).tap();
     await expect(page.getByTestId("hole-editor")).toBeVisible();
     // No Escape key on a tablet — the dialog's own dismiss has to work.
     await page.getByTestId("hole-cancel").tap();
@@ -1619,7 +1620,7 @@ test.describe("REACH-1 QA — the new verbs across a save and a re-open", () => 
     });
 
     // ---- RE-OPEN: the angle has to come back, and come back EDITABLE. ----
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
     await expect(

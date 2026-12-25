@@ -6,6 +6,7 @@ import {
   seedSession,
   withStableSessionEmail,
 } from "./support";
+import { openGroup, showFeature } from "./partBrowser";
 
 /**
  * FB-19 — "chrome is too sparse". Measured, not asserted to feel tighter.
@@ -294,6 +295,7 @@ for (const size of [
       // --- 1. The tree panel ALONE (no editor open) — the resting chrome. ---
       const treePanel = '[data-viewport-chrome="panel-tree"]';
       const restingTree = await box(page, treePanel);
+      await openGroup(page, "origin");
       const origin = await box(page, testId("origin-section"));
       report("tree panel, editor closed", restingTree);
       report("origin section", origin);
@@ -306,7 +308,7 @@ for (const size of [
       );
 
       // --- 2. The extrude editor open on the existing feature. ---
-      await page.getByTestId("feature-select-1").dblclick();
+      await (await showFeature(page, 1)).dblclick();
       await expect(page.getByTestId("extrude-editor")).toBeVisible({
         timeout: 30_000,
       });

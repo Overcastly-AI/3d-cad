@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * PLUGIN-UI (RESEARCH §23), against the real stack: the twisted prism plugin
@@ -169,10 +170,11 @@ test.describe("plugin UI: the twisted prism", () => {
     // ONE row, named by the plugin, that builds.
     await expect(editor).toBeHidden({ timeout: 30_000 });
     await expect(rows).toHaveCount(2);
-    await expect(rows.nth(1)).toContainText("Twisted prism 1");
-    await expect(rows.nth(1)).toContainText("twisted prism");
     await expectSolved(page);
-    await expect(rows.nth(1)).toContainText("OK");
+    // The name and the kind, and nothing after them: it built.
+    await expect(page.getByTestId("feature-select-1")).toHaveAccessibleName(
+      "Twisted prism 1, twisted prism",
+    );
     expect(sweepTwist((await customRows(page, seeded))[0])).toBe(30);
 
     // It unfolds into its members, read-only.
@@ -182,7 +184,9 @@ test.describe("plugin UI: the twisted prism", () => {
     await expect(members.nth(0)).toContainText("Axis plane");
     await expect(members.nth(1)).toContainText("Path");
     await expect(members.nth(2)).toContainText("Twisted sweep");
-    await expect(members.nth(2)).toContainText("OK");
+    await expect(members.nth(2).getByRole("treeitem")).toHaveAccessibleName(
+      "Twisted sweep, sweep",
+    );
     // The band at rest, Build group and all, for the founder sheet below.
     await expect(build).toBeVisible();
     const band = await page.screenshot({
@@ -190,7 +194,7 @@ test.describe("plugin UI: the twisted prism", () => {
     });
 
     // Edit it like any feature: the angle takes a formula over `twist`.
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(editor).toContainText("Edit Twisted prism");
     const twist = page.getByTestId("plugin-input-twist_angle_deg");
     await twist.fill("twist*2");
@@ -217,7 +221,7 @@ test.describe("plugin UI: the twisted prism", () => {
     await page.reload();
     await expect(rows).toHaveCount(2);
     await expectSolved(page);
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("plugin-input-twist_angle_deg")).toHaveValue(
       "twist*2",
     );
@@ -286,7 +290,7 @@ test.describe("plugin UI: the twisted prism", () => {
     await expect(badge).toContainText("Read-only");
     await expect(badge).toContainText("v1.0.0");
 
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(page.getByTestId("plugin-read-only")).toBeVisible();
     await expect(page.getByTestId("plugin-missing")).toContainText(
       `${PLUGIN} v1.0.0 is not installed`,

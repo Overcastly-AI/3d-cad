@@ -138,7 +138,13 @@ async function openBoredPlateAndBlock(page: Page): Promise<void> {
  * assertion rather than a silent `find`.
  */
 async function discoverRows(page: Page): Promise<Rows> {
-  const rows = await page.getByTestId("body-row").allInnerTexts();
+  const rows = await page
+    .getByTestId("body-row")
+    .getByRole("treeitem")
+    .evaluateAll((items) =>
+      // "Body 1, body made by Extrude1": the maker is said, not printed.
+      items.map((item) => item.getAttribute("aria-label") ?? ""),
+    );
   report("body rows", rows.map((t) => JSON.stringify(t)).join(" | "));
   const plate = rows.findIndex((t) => t.includes("Extrude1"));
   const block = rows.findIndex((t) => t.includes("Block"));
