@@ -959,3 +959,28 @@ def test_a_part_export_names_each_member_body_and_keeps_a_rename(
         step = export()
         assert step.count(b"COLOUR_RGB(") == 1
         assert "King stud" in _solid_names(step)
+
+        # APPEARANCE-PER-FACE: one face of it in its own colour, over the body's.
+        found = client.post(
+            "/api/v1/geometry/appearance",
+            json={
+                "tree": client.get(
+                    f"/api/v1/parts/{part['id']}/evaluation-request", headers=bearer
+                ).json(),
+                "with_faces": True,
+            },
+            headers=bearer,
+        )
+        assert found.status_code == 200, found.text
+        look = {**found.json()["faces"][0], "finish": "custom", "color": "#c0392b"}
+        painted = client.patch(
+            f"/api/v1/parts/{part['id']}",
+            json={
+                "expected_tree_version": coloured.json()["tree_version"],
+                "face_appearances": [look],
+            },
+            headers=bearer,
+        )
+        assert painted.status_code == 200, painted.text
+        assert painted.json()["face_appearances"] == [look]
+        assert export().count(b"COLOUR_RGB(") == 2

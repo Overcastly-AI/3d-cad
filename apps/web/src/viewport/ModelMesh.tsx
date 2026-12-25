@@ -9,8 +9,6 @@ import {
 import {
   Box3,
   BufferGeometry,
-  Color,
-  Float32BufferAttribute,
   LineBasicMaterial,
   MeshMatcapMaterial,
   Vector3,
@@ -33,6 +31,7 @@ import { bodyView, litFeatureFaces, usePartViewStore } from "./partView";
 import { drawnSurfaceRaycast, hiddenTriangleTest } from "./pickRaycast";
 import { studioMatcap } from "./studioMatcap";
 import { useBodyTintStore } from "./bodyTints";
+import { faceColourAttribute } from "./faceColours";
 import { SectionCap } from "./SectionCap";
 import { useSectionClip, useSectionStore } from "./sectionView";
 
@@ -41,6 +40,8 @@ import { useSectionClip, useSectionStore } from "./sectionView";
 const TINTED = "loftAppearanceTints";
 /** Where a parsed mesh keeps the `faceTints` that came with it. */
 const OWN_TINTS = "loftFaceTints";
+/** Where a parsed mesh keeps the bytes it was parsed from. */
+const SOURCE = "loftSourceGlb";
 
 /**
  * How the body reads: neutral, pointer-hovered, whole-body selected, or
@@ -163,6 +164,7 @@ export function ModelMesh({
   const clip = useSectionClip();
   // APPEARANCE: each coloured body's matcap multiply, by body key.
   const tints = useBodyTintStore((state) => state.tints);
+  const placedTints = useBodyTintStore((state) => state.faces);
   const gl = useThree((state) => state.gl);
 
   // The selected feature's face set — null unless a non-empty ordinal list
@@ -277,9 +279,16 @@ export function ModelMesh({
   // own colours.
   const faceTints = useMemo<ReadonlyMap<number, string> | null>(() => {
     const own = geometry?.userData[OWN_TINTS] as typeof ownTints | undefined;
-    if (own == null || own.size === 0) return bodyTints;
-    return new Map([...(bodyTints ?? []), ...own]);
-  }, [geometry, bodyTints]);
+    // Colours geometry placed on THIS mesh's faces say the bodies' too.
+    const placed =
+      placedTints !== null && geometry?.userData[SOURCE] === placedTints.glb
+        ? placedTints.tints
+        : bodyTints;
+    if (own == null || own.size === 0) {
+      return placed === null || placed.size === 0 ? null : placed;
+    }
+    return new Map([...(placed ?? []), ...own]);
+  }, [geometry, bodyTints, placedTints]);
 
   /**
    * WHERE THE FEATURE EMPHASIS ACTUALLY LANDS — the selected feature's faces
@@ -510,24 +519,7 @@ export function ModelMesh({
     if (geometry === null) return;
     const colored = faceTints !== null;
     if (faceTints !== null) {
-      const position = geometry.getAttribute("position");
-      const colors = new Float32Array(position.count * 3).fill(1);
-      const starts = faceStarts(geometry);
-      const index = geometry.index;
-      const color = new Color();
-      for (const [face, tint] of faceTints) {
-        const from = starts[face];
-        const to = starts[face + 1];
-        if (from === undefined || to === undefined) continue;
-        color.set(tint);
-        for (let k = from; k < to; k += 1) {
-          const vertex = index === null ? k : index.getX(k);
-          colors[vertex * 3] = color.r;
-          colors[vertex * 3 + 1] = color.g;
-          colors[vertex * 3 + 2] = color.b;
-        }
-      }
-      geometry.setAttribute("color", new Float32BufferAttribute(colors, 3));
+      geometry.setAttribute("color", faceColourAttribute(geometry, faceTints));
       geometry.userData[TINTED] = true;
     } else if (geometry.userData[TINTED] === true) {
       geometry.deleteAttribute("color");
@@ -695,6 +687,7 @@ export function ModelMesh({
       isCancelled: () => cancelled,
       onGeometry: (next) => {
         next.userData[OWN_TINTS] = ownTints;
+        next.userData[SOURCE] = glb;
         setGeometry(next);
         onGeometry?.(next);
       },

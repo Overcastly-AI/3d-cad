@@ -637,6 +637,7 @@ class EvaluationState:
             generated,
             merged,
             copied,
+            body_id,
         )
 
     def start_body(

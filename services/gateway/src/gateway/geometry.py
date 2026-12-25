@@ -17,6 +17,10 @@ from typing import Annotated, Any, NoReturn
 
 import httpx2 as httpx
 from fastapi import APIRouter, Path, Query, Request, Response
+from loft_wire.appearance_resolve import (
+    ResolveAppearancesRequest,
+    ResolvedAppearances,
+)
 from loft_wire.assemblies import (
     AssemblyGraphResponse,
     EvaluateAssemblyRequest,
@@ -86,6 +90,7 @@ from gateway.auth import CurrentUser
 from gateway.db import User
 from gateway.disposition import relayed_incomplete
 from gateway.in_context import write_back as store_in_context
+from gateway.part_colours import with_part_colours
 from gateway.parts import forward_documents
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
 from gateway.upstream import raise_upstream_error
@@ -521,9 +526,11 @@ async def assembly_export(
     leaves out bodiless occurrences carries geometry's
     ``X-Loft-Omitted-Occurrences`` through, and one holding a part without some
     of its features ``X-Loft-Incomplete``. A request
-    without a ``name`` takes the stored assembly's (:func:`_named_export`).
+    without a ``name`` takes the stored assembly's (:func:`_named_export`), and one
+    without ``part_appearances`` the stored colours of its parts.
     """
     request = await _named_export(request, user, http_request)
+    request = await with_part_colours(request, user, http_request)
     upstream = await _forward(http_request, user, "/api/v1/assembly/export", request)
     if upstream.status_code != 200:
         _raise_upstream_error(upstream)
@@ -655,6 +662,22 @@ async def measure(
     if upstream.status_code != 200:
         _raise_upstream_error(upstream)
     return MeasureResult.model_validate_json(upstream.content)
+
+
+@router.post("/appearance", dependencies=[COMPUTE_RATE_LIMIT])
+async def appearance(
+    request: ResolveAppearancesRequest, user: CurrentUser, http_request: Request
+) -> ResolvedAppearances:
+    """The colour of every face of a part's mesh, from its stored appearances.
+
+    Auth-protected and identity-free upstream, as the overlay proxy is. A tree
+    that makes no body is geometry's 422 ``tree_appearance_failed``, re-surfaced
+    verbatim.
+    """
+    upstream = await _forward(http_request, user, "/api/v1/appearance", request)
+    if upstream.status_code != 200:
+        _raise_upstream_error(upstream)
+    return ResolvedAppearances.model_validate_json(upstream.content)
 
 
 @router.post("/overlay", dependencies=[COMPUTE_RATE_LIMIT])

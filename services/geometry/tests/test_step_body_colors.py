@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 from build123d import Compound, Location, Solid
+from geometry.kernel.colours import BodyColours
 from geometry.kernel.export import export_step_bytes
 from geometry.kernel.imports import import_step_solid
 from geometry.kernel.types import BodyShape
@@ -36,6 +37,10 @@ def _two_bodies() -> BodyShape:
     return Compound(
         [Solid.make_box(10, 10, 4), Solid.make_box(5, 5, 5).moved(Location((20, 0, 0)))]
     )
+
+
+def _colours(*solids: str | None) -> BodyColours:
+    return BodyColours(solids=solids, faces=())
 
 
 def _hex(color: Quantity_Color) -> str:
@@ -76,41 +81,45 @@ def _solid_colours(step: bytes) -> list[str | None]:
 
 def test_each_solid_carries_its_body_colour() -> None:
     step = export_step_bytes(
-        _two_bodies(), name="Bracket", solid_colors=["#1f6feb", "#c0392b"]
+        _two_bodies(), name="Bracket", colours=_colours("#1f6feb", "#c0392b")
     )
     assert _solid_colours(step) == ["#1f6feb", "#c0392b"]
 
 
 def test_an_uncoloured_body_stays_uncoloured() -> None:
     step = export_step_bytes(
-        _two_bodies(), name="Bracket", solid_colors=[None, "#222222"]
+        _two_bodies(), name="Bracket", colours=_colours(None, "#222222")
     )
     assert _solid_colours(step) == [None, "#222222"]
 
 
 def test_a_lone_solid_takes_its_colour() -> None:
     box = Solid.make_box(10, 10, 4)
-    step = export_step_bytes(box, name="Plate", solid_colors=["#a8aeb6"])
+    step = export_step_bytes(box, name="Plate", colours=_colours("#a8aeb6"))
     assert _solid_colours(step) == ["#a8aeb6"]
 
 
 def test_no_colours_writes_the_bytes_it_always_did() -> None:
     shape = _two_bodies()
     plain = export_step_bytes(shape, name="Bracket")
-    assert export_step_bytes(shape, name="Bracket", solid_colors=[None, None]) == plain
-    assert export_step_bytes(shape, name="Bracket", solid_colors=None) == plain
+    assert (
+        export_step_bytes(shape, name="Bracket", colours=_colours(None, None)) == plain
+    )
+    assert export_step_bytes(shape, name="Bracket", colours=None) == plain
     # A list that does not match the solids colours none rather than a wrong one.
-    assert export_step_bytes(shape, name="Bracket", solid_colors=["#ffffff"]) == plain
+    assert (
+        export_step_bytes(shape, name="Bracket", colours=_colours("#ffffff")) == plain
+    )
     assert _solid_colours(plain) == [None, None]
 
 
 def test_colours_are_deterministic_and_leave_the_geometry_alone() -> None:
     shape = _two_bodies()
     coloured = export_step_bytes(
-        shape, name="Bracket", solid_colors=["#1f6feb", "#c0392b"]
+        shape, name="Bracket", colours=_colours("#1f6feb", "#c0392b")
     )
     assert coloured == export_step_bytes(
-        shape, name="Bracket", solid_colors=["#1f6feb", "#c0392b"]
+        shape, name="Bracket", colours=_colours("#1f6feb", "#c0392b")
     )
     back = import_step_solid(coloured.decode("utf-8"))
     assert abs(back.volume - shape.volume) < 1e-6

@@ -514,9 +514,12 @@ async def export_part(
             "format": format,
             "name": part.name,
             "body_names": [body.model_dump(mode="json") for body in body_names],
-            # APPEARANCE: each body's colour on its STEP solids. Already on the
+            # APPEARANCE: the colours of its bodies and faces. Already on the
             # part read above, so no further hop.
             "appearances": [look.model_dump(mode="json") for look in part.appearances],
+            "face_appearances": [
+                look.model_dump(mode="json") for look in part.face_appearances
+            ],
         }
     )
 

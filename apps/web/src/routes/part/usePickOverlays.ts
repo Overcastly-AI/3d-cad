@@ -484,6 +484,7 @@ export function usePickOverlays({
     datumPickRefusal,
     facePickRefusal,
     noteFaceHover,
+    hoveredFaceOrdinal,
     proposalContext,
     proposedFace,
     pickAnchorFeatureId,

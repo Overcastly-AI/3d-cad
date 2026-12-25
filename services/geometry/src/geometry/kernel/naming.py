@@ -51,12 +51,11 @@ exactly what a cold one does (``tests/test_naming.py``).
 # pyright: reportUnknownVariableType=false, reportAttributeAccessIssue=false
 # pyright: reportUnknownArgumentType=false, reportUnknownParameterType=false
 
-import hashlib
 import json
 import math
 import uuid
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from build123d import Edge, Face
@@ -84,6 +83,7 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.clean_history import MergedFaces
+from geometry.kernel.face_lineage import digest_of, face_spot, place_mark
 from geometry.kernel.provenance import SurfaceKey, explore_faces, surface_key
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
@@ -99,8 +99,7 @@ def face_name(feature_id: uuid.UUID, label: str) -> str:
     name = f"{feature_id}:{label}"
     if len(name) <= _MAX_NAME_CHARS:
         return name
-    digest = hashlib.sha256(label.encode("utf-8")).hexdigest()[:32]
-    return f"{feature_id}:#{digest}"
+    return f"{feature_id}:#{digest_of(label)}"
 
 
 def edge_name(a: str, b: str) -> str:
@@ -155,6 +154,12 @@ class OpHistory:
 GeomKey = tuple[object, tuple[float, ...]]
 
 
+#: A name as a face of ONE body has held it: the body the name was given on (its
+#: base feature's id), and the name. A cut through two bodies gives a face of each
+#: the same name; a face keeps the body it was named on when the bodies are joined.
+HeldName = tuple[str, str]
+
+
 @dataclass(frozen=True)
 class _Entry:
     face: TopoDS_Shape
@@ -168,6 +173,10 @@ class _Entry:
     #: The OTHER names this face answers to: the faces a ``clean`` merged into
     #: it (:func:`_merge_entries`). Empty whenever ``name`` is ``None``.
     aliases: frozenset[str] = frozenset()
+    #: Every name the face, or the face it was cut from, has held so far, and on
+    #: which body (:mod:`geometry.kernel.face_lineage`). Never read by a name rule: a
+    #: reference resolves by ``name`` and ``aliases`` alone.
+    past: frozenset[HeldName] = frozenset()
 
 
 class FaceName(str):
@@ -275,6 +284,23 @@ class BodyNames:
         entry = self._lookup(face.wrapped)
         return None if entry is None else _held(entry)
 
+    def lineage_of(self, face: TopoDS_Shape) -> tuple[str | None, frozenset[HeldName]]:
+        """The name of *face* (aliases included) and its :attr:`_Entry.past`."""
+        entry = self._lookup(face)
+        return (None, frozenset()) if entry is None else (_held(entry), entry.past)
+
+    def with_past(self, more: Mapping[int, HeldName]) -> "BodyNames":
+        """These names with one more past name for some entries, by position."""
+        return BodyNames(
+            (
+                replace(entry, past=entry.past | {more[index]})
+                if index in more
+                else entry
+                for index, entry in enumerate(self._entries)
+            ),
+            self.copies,
+        )
+
     def face_names(self, body: BodyShape) -> list[str | None]:
         """Names aligned with ``body.faces()`` (the enumeration every resolver
         and the selection overlay walk); a merged face's is a
@@ -312,9 +338,7 @@ class BodyNames:
             entry = self._lookup(face)
             if entry is not None:
                 geom = None if entry.key is not None else _geom_of(twin)
-                entries.append(
-                    _Entry(twin, entry.name, entry.key, geom, entry.base, entry.aliases)
-                )
+                entries.append(replace(entry, face=twin, geom=geom))
         copies = None if self.copies is None else self.copies.fork(original, copy)
         return BodyNames(entries, copies)
 
@@ -331,6 +355,7 @@ def carry_names(
     generated: NameHook = (),
     merged: Sequence[MergedFaces] = (),
     copied: NameHook = (),
+    owner: uuid.UUID | None = None,
 ) -> BodyNames:
     """Name every face of *body*, the result of an op on the bodies *sources*
     names, plus the faces the op's hook named in *generated*.
@@ -371,8 +396,11 @@ def carry_names(
     *copied* names the copies a ``body``-scope mirror or pattern cut. They go
     into :attr:`BodyNames.copies`, carried by the same rules and never consulted
     here, so the names above are exactly what they are without it.
+
+    *owner* is the body *body* is now, by its base feature's id; with it, each
+    face's :attr:`_Entry.past` is kept up to date (:func:`_note_past`).
     """
-    names = _carry(body, sources, BodyNames.of_pairs(generated), merged)
+    names = _carry(body, sources, BodyNames.of_pairs(generated), merged, owner)
     copies = [source.copies for source in sources if source.copies is not None]
     if copies or copied:
         names.copies = _carry(body, copies, BodyNames.of_pairs(copied), merged)
@@ -384,8 +412,10 @@ def _carry(
     sources: Sequence[BodyNames],
     hook: BodyNames,
     merged: Sequence[MergedFaces] = (),
+    owner: uuid.UUID | None = None,
 ) -> BodyNames:
-    """The rules of :func:`carry_names`, for one set of names."""
+    """The rules of :func:`carry_names`, for one set of names. With *owner*,
+    each face's past is brought up to date too (:func:`_note_past`)."""
     olds = [*sources, *_merge_entries(merged, sources, hook)]
     holders = (*olds, hook)
     entries: list[_Entry] = []
@@ -394,11 +424,164 @@ def _carry(
         hits = [entry for src in holders if (entry := src._lookup(face)) is not None]  # pyright: ignore[reportPrivateUsage]
         if hits:
             name, base, aliases = _settle(hits)
-            entries.append(_Entry(face, name, hits[0].key, hits[0].geom, base, aliases))
+            past = frozenset[HeldName]().union(*(entry.past for entry in hits))
+            entries.append(
+                _Entry(face, name, hits[0].key, hits[0].geom, base, aliases, past)
+            )
         else:
             entries.append(_by_surface(face, olds, hook)[0])
         certain.append(bool(hits))
-    return BodyNames(_qualify_splits(body, entries, certain))
+    named = _qualify_splits(body, entries, certain)
+    if owner is None:
+        return BodyNames(named)
+    return BodyNames(_note_past(str(owner), sources, entries, named))
+
+
+def _note_past(
+    owner: str,
+    sources: Sequence[BodyNames],
+    before: list[_Entry],
+    named: list[_Entry],
+) -> list[_Entry]:
+    """*named* with each face's past including the names it has now: its base
+    (*before* the splits were qualified, so a piece left unnamed still knows the
+    face it was cut from) and its own.
+
+    A name the face already held keeps the body it was given on. A base it holds
+    anew is the *owner*'s, unless a face of the *sources* held it (an op that
+    rebuilt that face hands its name on): then it is that body's. A name given on
+    a body joined from several gets a ``+``: it is not the name a face of the
+    *owner* had before the join. It gets ``++`` when faces of two bodies held it,
+    or when it comes by way of a wall joined from two: then it is not certainly
+    either's. A piece's name goes with its base.
+    """
+    wanted = frozenset(
+        old.base
+        for old, entry in zip(before, named, strict=True)
+        if old.base is not None and all(old.base != name for _, name in entry.past)
+    )
+    bodies = {
+        body
+        for source in sources
+        for entry in source._entries  # pyright: ignore[reportPrivateUsage]
+        for body, _ in entry.past
+    }
+    plus = "+" if len(bodies) > 1 else ""
+    given: dict[str, set[HeldName]] = {}
+    if wanted:
+        for source in sources:
+            for entry in source._entries:  # pyright: ignore[reportPrivateUsage]
+                for held in entry.past:
+                    if (name := held[1].rstrip("+")) in wanted:
+                        given.setdefault(name, set()).add(held)
+                # A wall joined from two holds the other's name too: on a joined
+                # body, that may have been the other body's.
+                for name in entry.aliases & wanted if plus else ():
+                    given.setdefault(name, set()).add((owner, f"{name}++"))
+    out: list[_Entry] = []
+    for old, entry in zip(before, named, strict=True):
+        if old.base is None:
+            out.append(entry)
+            continue
+        base = str(old.base)
+        own = {held for held in entry.past if held[1].rstrip("+") == base}
+        own = own or given.get(base) or {(owner, base + plus)}
+        body, held_as = next(iter(own)) if len(own) == 1 else (owner, f"{base}++")
+        new = {(body, held_as)}
+        if entry.name is not None and entry.name != base:
+            new.add((body, entry.name + held_as[len(base) :]))
+        out.append(replace(entry, past=entry.past | new))
+    return out
+
+
+#: A name longer than this gets no mark; its face is then left uncoloured by an
+#: edit rather than named without bound.
+_MAX_MARKED_CHARS = 440
+
+
+def mark_alike(
+    feature_id: uuid.UUID,
+    topo_names: dict[uuid.UUID, BodyNames],
+    before: Mapping[uuid.UUID, BodyNames],
+) -> None:
+    """After feature *feature_id*: give every face that has neither a name nor a
+    past of its own a mark in its past (:mod:`geometry.kernel.face_lineage`).
+
+    *before* is *topo_names* as the feature found it: only the bodies it touched
+    are read, and only a feature that leaves such a face costs more than a look.
+    The faces a mark tells apart are taken over ALL the bodies the feature made,
+    so a body moved to another's place does not pass for it.
+    """
+    touched = [b for b, names in topo_names.items() if names is not before.get(b)]
+    if not any(e.name is None for b in touched for e in topo_names[b]._entries):  # pyright: ignore[reportPrivateUsage]
+        return
+    holders: dict[HeldName, list[_Entry]] = {}
+    for names in topo_names.values():
+        for entry in names._entries:  # pyright: ignore[reportPrivateUsage]
+            for name in entry.past:
+                holders.setdefault(name, []).append(entry)
+    alike: dict[HeldName | None, list[_Entry]] = {}
+    todo: list[tuple[uuid.UUID, int, HeldName | None, HeldName]] = []
+    for body_id in touched:
+        for index, entry in enumerate(topo_names[body_id]._entries):  # pyright: ignore[reportPrivateUsage]
+            if entry.name is not None:
+                continue
+            if any(len(holders[name]) == 1 for name in entry.past):
+                continue
+            if entry.past:
+                # The name the fewest share; the text settles a tie.
+                shared = min(
+                    entry.past,
+                    key=lambda held: (len(holders[held]), len(held[1]), held),
+                )
+                alike[shared] = holders[shared]
+                stem = (shared[0], f"{shared[1]}~")
+            else:
+                shared = None  # nothing to share: new faces nobody named
+                alike.setdefault(shared, []).append(entry)
+                stem = (str(body_id), f"{feature_id}:~")
+            todo.append((body_id, index, shared, stem))
+    spots: dict[int, str] = {}
+
+    def spot_of(entry: _Entry) -> str:
+        if id(entry) not in spots:
+            spots[id(entry)] = face_spot(entry.face)
+        return spots[id(entry)]
+
+    groups = {name: [spot_of(entry) for entry in held] for name, held in alike.items()}
+    marked: dict[uuid.UUID, dict[int, HeldName]] = {}
+    for body_id, index, shared, stem in todo:
+        group = groups[shared]
+        own = spot_of(topo_names[body_id]._entries[index])  # pyright: ignore[reportPrivateUsage]
+        # Two faces in one place cannot be told apart at all.
+        if group.count(own) == 1 and len(stem[1]) <= _MAX_MARKED_CHARS:
+            mark = (stem[0], stem[1] + place_mark(own, group))
+            marked.setdefault(body_id, {})[index] = mark
+    for body_id, marks in marked.items():
+        topo_names[body_id] = topo_names[body_id].with_past(marks)
+
+
+def _unnamed_past(
+    face: TopoDS_Shape, claimants: Sequence[_Entry]
+) -> frozenset[HeldName]:
+    """The past of an unnamed *face* on the surface of the *claimants*: that of
+    the one it was cut from, else what the ones it touches all share. Nothing
+    when it lies clear of them (new material)."""
+    if not any(entry.past for entry in claimants):
+        return frozenset()
+    near = [entry for entry in claimants if _near_any(face, [entry.face])]
+    if len({entry.past for entry in near}) > 1:
+        # Told apart by position in the list: they may have no names.
+        told = [replace(entry, name=str(i)) for i, entry in enumerate(near)]
+        inside = _containing(face, told)
+        if inside is not None:
+            return inside.past
+    return _shared_past(near)
+
+
+def _shared_past(entries: Sequence[_Entry]) -> frozenset[HeldName]:
+    pasts = [entry.past for entry in entries]
+    return frozenset.intersection(*pasts) if pasts else frozenset()
 
 
 def _by_surface(
@@ -414,6 +597,7 @@ def _by_surface(
     name, base, aliases = _settle(ours or theirs)
     from_source = bool(ours)
     claimants = [*ours, *theirs]
+    region: _Entry | None = None
     if len({entry.name for entry in claimants}) > 1:
         region = _containing(face, claimants)
         if region is not None:
@@ -427,7 +611,13 @@ def _by_surface(
         name = base = None
     if name is None:
         aliases = frozenset[str]()
-    return _Entry(face, name, key, geom, base, aliases), from_source
+        past = _unnamed_past(face, claimants)
+    elif region is not None:
+        past = region.past
+    else:
+        # The op's own faces have held no name yet; the body's face says it all.
+        past = _shared_past([e for e in ours if e.base == base])
+    return _Entry(face, name, key, geom, base, aliases, past), from_source
 
 
 def _merge_entries(
@@ -450,8 +640,10 @@ def _merge_entries(
         olds: set[str] = set()
         news: set[str] = set()
         every: set[str] = set()
+        parts: list[_Entry] = []
         for member in members:
             entry, from_source = _by_surface(member.wrapped, [*sources, *out], hook)
+            parts.append(entry)
             if entry.name is None or entry.base is None:
                 continue
             (olds if from_source else news).add(entry.base)
@@ -459,7 +651,10 @@ def _merge_entries(
         pool = olds or news
         name = next(iter(pool)) if len(pool) == 1 else None
         aliases = frozenset(every - {name}) if name is not None else frozenset[str]()
-        out.append(BodyNames([_entry(face.wrapped, name, aliases=aliases)]))
+        made = _entry(face.wrapped, name, aliases=aliases)
+        # The past of the face that gave the name; unnamed, what all share.
+        same = [e for e in parts if name is None or e.base == name]
+        out.append(BodyNames([replace(made, past=_shared_past(same))]))
     return out
 
 
@@ -631,8 +826,7 @@ def _split_name(base: str, around: Sequence[str | None]) -> str | None:
     others = sorted({name for name in around if name is not None and name != base})
     if not others:
         return None
-    digest = hashlib.sha256(json.dumps(others).encode("utf-8")).hexdigest()[:32]
-    return f"{base}/{digest}"
+    return f"{base}/{digest_of(json.dumps(others))}"
 
 
 def face_neighbours(body: BodyShape, count: int) -> list[list[int]]:

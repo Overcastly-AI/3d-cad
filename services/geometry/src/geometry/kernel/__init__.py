@@ -20,6 +20,7 @@ from geometry.kernel.boolean import (
 )
 from geometry.kernel.boolean_guard import BooleanIntegrityError, MeasuredBody
 from geometry.kernel.chamfer import ChamferError, ChamferSizeError, chamfer_body
+from geometry.kernel.colours import BodyColours, colour_glb
 from geometry.kernel.datum import (
     DATUM_PLANES,
     build_datum_plane,
@@ -428,7 +429,7 @@ def export_solid(
     *,
     twisted: bool = False,
     solid_names: Sequence[str | None] | None = None,
-    solid_colors: Sequence[str | None] | None = None,
+    colours: BodyColours | None = None,
 ) -> bytes:
     """Export an already-built solid in *fmt* — the shared format dispatch.
 
@@ -455,8 +456,9 @@ def export_solid(
 
     *solid_names* (STEP only, BODY-NAMES) names each solid of *shape*, in its
     ``solids()`` order: ``MANIFOLD_SOLID_BREP('Front wall · Stud 3')``. ``None``
-    names none, and the file is byte-identical to before. *solid_colors*
-    (STEP only, APPEARANCE) colours them the same way, ``#rrggbb``.
+    names none, and the file is byte-identical to before. *colours*
+    (APPEARANCE) colours its solids and faces, in every format but STL, which
+    has no place for a colour.
 
     ``twisted`` (the body comes from a tree with a twisted extrude) meshes the
     helicoidal flanks with a bounded cost before STL/GLB, and REFUSES a 3MF of
@@ -467,7 +469,7 @@ def export_solid(
     match fmt:
         case "step":
             return export_step_bytes(
-                shape, name=name, solid_names=solid_names, solid_colors=solid_colors
+                shape, name=name, solid_names=solid_names, colours=colours
             )
         case "stl":
             if twisted:
@@ -477,12 +479,19 @@ def export_solid(
             if twisted:
                 check_3mf_twist_budget(shape, angular_deflection)
             return export_3mf_bytes(
-                shape, linear_deflection, angular_deflection, name=name
+                shape,
+                linear_deflection,
+                angular_deflection,
+                name=name,
+                colours=colours,
             )
         case "glb":
             if twisted:
                 mesh_helicoidal_faces(shape, linear_deflection, ANGULAR_DEFLECTION)
-            return export_glb_bytes(shape, linear_deflection)
+            glb = export_glb_bytes(shape, linear_deflection)
+            if colours is None or not colours.matches(shape):
+                return glb
+            return colour_glb(glb, colours.shown(shape))
 
 
 def evaluate_export(request: ExportRequest) -> bytes:
