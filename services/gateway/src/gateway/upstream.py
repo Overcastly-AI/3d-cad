@@ -142,12 +142,11 @@ def transport_failure(
     gateway's patience, not about the upstream's health — and it matters that
     the client hears the difference, because the two have opposite remedies
     (retry vs. go find out what is down). The 504 also says the thing that is
-    operationally useful and was previously invisible: **the upstream did not
-    stop working.** Nothing here cancels it, on purpose — geometry banks the
-    abandoned rebuild's checkpoint in its per-process rebuild cache as it
-    completes, and the measured consequence is that the retry is served from
-    that checkpoint (40.3 s cold → 22.7 s on the retry, docs/PERF.md §5). Free
-    progress; cancelling would throw it away.
+    operationally useful and was previously invisible: **the work is not lost.**
+    Geometry keeps what it has built in its per-process rebuild cache: an
+    evaluate stops at the next feature and leaves that prefix, anything else runs
+    to its end. Either way the retry starts from there (40.3 s cold → 22.7 s on
+    the retry, docs/PERF.md §5).
     """
     if isinstance(exc, httpx.TimeoutException):
         budget = f"within {budget_s:.0f} s" if budget_s is not None else "in time"
@@ -157,9 +156,9 @@ def transport_failure(
             else DEFAULT_TIMEOUT_RETRY_AFTER_S
         )
         return UpstreamTimeoutError(
-            f"{service} did not answer {budget}. It is still working on this "
-            "request — this is a large part, not an outage — and its progress "
-            "is cached, so retrying costs less than the first attempt.",
+            f"{service} did not answer {budget}. This is a large part, not an "
+            "outage, and its progress is kept, so retrying costs less than the "
+            "first attempt.",
             retry_after_s=retry_after_s,
             details={"reason": type(exc).__name__, "budget_s": budget_s},
         )

@@ -12,7 +12,6 @@ envelopes, including geometry's 503 ``service_overloaded`` and its
 ``Retry-After``, are re-surfaced.
 """
 
-import asyncio
 from typing import Annotated, Any, NoReturn
 
 import httpx2 as httpx
@@ -82,13 +81,13 @@ from loft_wire.sketch_offset_mirror import (
     SketchOffsetRequest,
     SketchOffsetResult,
 )
-from py_kit.errors import ClientGoneError
 from pydantic import BaseModel, ValidationError
 
 from gateway.affinity import GeometryPool, forward_geometry, parse_worker_urls
 from gateway.auth import CurrentUser
 from gateway.db import User
 from gateway.disposition import relayed_incomplete
+from gateway.droppable import GONE_POLL_S, unless_gone
 from gateway.in_context import write_back as store_in_context
 from gateway.part_colours import with_part_colours
 from gateway.parts import forward_documents
@@ -184,7 +183,7 @@ async def _forward(
 
 
 #: How often a droppable request looks whether its browser is still there.
-_GONE_POLL_S = 0.2
+_GONE_POLL_S = GONE_POLL_S
 
 
 async def _forward_droppable(
@@ -193,18 +192,14 @@ async def _forward_droppable(
     """:func:`_forward`, given up as soon as the browser does.
 
     For answers only the open dialog wants. Closing the upstream call is what
-    lets geometry's admission gate skip a preview still QUEUED there (it asks
-    whether the caller is gone when its turn comes), so a saved feature's
-    rebuild does not wait behind it. One already running is not interrupted.
+    lets geometry's admission gate drop a preview still QUEUED there, so a saved
+    feature's rebuild does not wait behind it. One already running is not interrupted.
     """
-    call = asyncio.ensure_future(_forward(http_request, user, path, payload))
-    try:
-        while not (await asyncio.wait({call}, timeout=_GONE_POLL_S))[0]:
-            if await http_request.is_disconnected():
-                raise ClientGoneError("The preview was abandoned.")
-        return await call
-    finally:
-        call.cancel()
+    return await unless_gone(
+        http_request,
+        lambda: _forward(http_request, user, path, payload),
+        poll_s=_GONE_POLL_S,
+    )
 
 
 def _raise_upstream_error(upstream: httpx.Response) -> NoReturn:

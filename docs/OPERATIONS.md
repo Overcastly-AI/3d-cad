@@ -280,7 +280,7 @@ size). Sketch checks and sketch-only parts go ahead of queued rebuilds, and hold
 one back by 2 s at most. Past the bound, it answers
 **503 `service_overloaded`** with `Retry-After`. The gateway waits
 `GEOMETRY_TIMEOUT_S` (90 s) and then answers **504 `upstream_timeout`**; the
-work is not canceled, so a retry is cheaper. A **502** means something really
+work done so far is kept, so a retry is cheaper. A **502** means something really
 is down. STEP import is capped at 20 CPU-seconds and a 16 MiB upload.
 
 ## 7. Security notes

@@ -84,6 +84,7 @@ from geometry.features.state import (
     ToolOp,
 )
 from geometry.features.tree import (
+    EvaluationDroppedError,
     TreeEvaluation,
     evaluate_tree,
     features_have_twist,
@@ -97,6 +98,7 @@ from geometry.features.tree import (
 __all__ = [
     "BODY_AFFECTING_TYPES",
     "FEATURE_HANDLERS",
+    "EvaluationDroppedError",
     "EvaluationState",
     "FeatureHandler",
     "InvalidBodyError",

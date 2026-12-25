@@ -375,6 +375,30 @@ async def test_a_gone_client_gives_its_slot_on_and_teaches_nothing(
     assert gate.expected_s(HOUSE) == pytest.approx(5.0)
 
 
+async def test_a_waiter_whose_client_leaves_gives_up_its_place_at_once(
+    clock: _Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Not when its turn comes: until then it filled a place and counted as work
+    ahead of the version the page had moved on to."""
+    monkeypatch.setattr(admission, "_GONE_POLL_S", 0.01)
+    gate = AdmissionGate(queue_depth=1, max_wait_s=60.0)
+    await _measured(gate, clock, HOUSE, 10.0)
+    [running] = await _arrive(gate, HOUSE)
+    stale = _Request(gate, HOUSE, gone=True)
+    await _settle()
+    assert gate.stats().queued == 1
+    assert gate.estimated_wait_s(HOUSE) == pytest.approx(20.0)
+    with pytest.raises(ClientGoneError):
+        await asyncio.wait_for(stale.task, 5)
+    assert not stale.inside
+    assert gate.stats().queued == 0
+    assert gate.estimated_wait_s(HOUSE) == pytest.approx(10.0)
+    [current] = await _arrive(gate, HOUSE)
+    await running.finish()
+    assert current.inside
+    await current.finish()
+
+
 # ---------------------------------------------------------------------------
 # wiring
 # ---------------------------------------------------------------------------

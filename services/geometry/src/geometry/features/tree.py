@@ -627,7 +627,7 @@ def _dispatch_prefix(
     Evaluates ``features[start:]`` of the prefix *features*, mutating *state*,
     *results* and *suppressed_ids* (which cover ``features[:start]``) in place.
     *stop* is polled BEFORE each feature: a warm that is cancelled or out of
-    budget stops cleanly on a feature
+    budget, or an evaluation nobody waits for, stops cleanly on a feature
     boundary, having produced a genuine (shorter) prefix — there is no way to
     interrupt one OCCT call, and pretending otherwise would be a lie about the
     bound. ONE implementation on purpose: a speculative warm that dispatched
@@ -1096,7 +1096,13 @@ def tree_has_twist(request: EvaluateTreeRequest) -> bool:
     return features_have_twist(request.features)
 
 
-def evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
+class EvaluationDroppedError(Exception):
+    """The evaluation stopped because nobody waits for it any more."""
+
+
+def evaluate_tree(
+    request: EvaluateTreeRequest, *, dropped: Callable[[], bool] | None = None
+) -> TreeEvaluation:
     """Evaluate a feature tree — the ONE funnel every rebuild in the product
     passes through, and therefore where real work announces itself.
 
@@ -1106,9 +1112,15 @@ def evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
     halving the core this request is using (CONC-6: a prefetch racing the commit
     it was meant to help measured 1.8x SLOWER than not prefetching at all). It is
     a counter, never a lock: concurrent real rebuilds do not serialise on it.
+
+    *dropped* says that nobody waits for the answer (EVALUATE-STALE-RUNS). It is
+    asked between features, since one OCCT call cannot be interrupted, and once
+    more before measuring and meshing. The evaluation then leaves the features it
+    has finished in the cache, as a prefix and without artifacts, and raises
+    :class:`EvaluationDroppedError`.
     """
     with live_work().tracked():
-        return _evaluate_tree(request)
+        return _evaluate_tree(request, dropped)
 
 
 def dispatch_cold(
@@ -1149,7 +1161,9 @@ def dispatch_cold(
         return results
 
 
-def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
+def _evaluate_tree(
+    request: EvaluateTreeRequest, dropped: Callable[[], bool] | None
+) -> TreeEvaluation:
     """Evaluate an ordered feature prefix (§4.3).
 
     A FAILED feature is skipped with its error, what depends on it waits, and
@@ -1207,6 +1221,9 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
         request,
         capture_scope=_tool_scope_ids(request),
     )
+    if dropped is not None and dropped():
+        # Before `take`, which would remove the checkpoint it hands out.
+        raise EvaluationDroppedError("Nobody waits for this evaluation.")
     resume = _REBUILD_CACHE.take(keys)
     start = 0 if resume is None else resume.prefix_length
     checkpoint = None if resume is None else resume.checkpoint
@@ -1227,7 +1244,7 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
         last_good_feature_id = checkpoint.last_good_feature_id
         suppressed_ids = set(checkpoint.suppressed_ids)
 
-    last_good_feature_id = _dispatch_prefix(
+    done = _dispatch_prefix(
         request.features,
         state,
         results,
@@ -1235,7 +1252,30 @@ def _evaluate_tree(request: EvaluateTreeRequest) -> TreeEvaluation:
         last_good_feature_id,
         start=start,
         ladder=_Ladder(keys, speculative=False),
-    ).last_good_feature_id
+        stop=dropped,
+    )
+    last_good_feature_id = done.last_good_feature_id
+    if done.position < len(request.features) or (dropped is not None and dropped()):
+        # The state is a genuine shorter prefix, as a stopped warm's is, and no
+        # caller has seen it, so it goes straight into the cache. Its claim on a
+        # slot is a guess's, unless it was live work this evaluation took out: an
+        # abandoned drag must not push out the parts of people who are waiting.
+        if done.position > 0 and not state.failure_may_not_repeat:
+            _REBUILD_CACHE.store(
+                keys[done.position],
+                _Checkpoint(
+                    state=state,
+                    results=results,
+                    last_good_feature_id=last_good_feature_id,
+                    suppressed_ids=frozenset(suppressed_ids),
+                    artifacts=None,
+                ),
+                speculative=resume is None or resume.rung or resume.speculative,
+            )
+        raise EvaluationDroppedError(
+            f"Nobody waits for this evaluation: stopped after {done.position} of "
+            f"{len(request.features)} features."
+        )
     # A resume that consumed NOTHING is the same tree again, so the artifacts the
     # earlier call derived are still the right answer — provided nothing outside
     # the prefix key feeds them (materials; checked below).
