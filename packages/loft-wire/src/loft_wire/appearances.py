@@ -74,27 +74,3 @@ BodyAppearanceList = Annotated[
     Field(max_length=MAX_BODY_APPEARANCES),
     AfterValidator(_one_per_body),
 ]
-
-
-def hex_rgb(color: str) -> tuple[float, float, float]:
-    """``#rrggbb`` as three sRGB channels in 0..1."""
-    value = color.lstrip("#")
-    return (
-        int(value[0:2], 16) / 255.0,
-        int(value[2:4], 16) / 255.0,
-        int(value[4:6], 16) / 255.0,
-    )
-
-
-def solid_colors(
-    bodies: list[tuple[uuid.UUID, int]], appearances: list[BodyAppearance]
-) -> list[str | None] | None:
-    """One colour per solid of an evaluated body set, in its order, or ``None``
-    when no body has an appearance. *bodies* is each body's id and lump count in
-    evaluation order (``EvaluateTreeResult.bodies``), as
-    :func:`loft_wire.body_names.solid_names` reads it."""
-    by_id = {entry.base_feature_id: entry.color for entry in appearances}
-    out: list[str | None] = []
-    for body_id, lumps in bodies:
-        out.extend([by_id.get(body_id)] * lumps)
-    return out if any(color is not None for color in out) else None

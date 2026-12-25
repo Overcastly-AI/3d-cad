@@ -142,21 +142,3 @@ export function bodyTints(
   }
   return out;
 }
-
-/**
- * The tint an ASSEMBLY instance of a part is drawn with: the part's
- * appearance when every coloured body shares one colour (a single-body part,
- * or a part coloured as a whole), else null (the default grey). An assembly
- * draws each part as one fused mesh, so a part whose bodies differ in colour
- * is left grey rather than painted with one of them.
- */
-export function instanceTint(
-  appearances: readonly BodyAppearance[] | undefined,
-): string | null {
-  const colors = new Set(
-    (appearances ?? []).map((entry) => entry.color.toLowerCase()),
-  );
-  if (colors.size !== 1) return null;
-  const [only] = colors;
-  return only === undefined ? null : appearanceTint(only);
-}

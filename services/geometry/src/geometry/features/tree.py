@@ -74,7 +74,7 @@ from geometry.kernel.clock import clock_failures
 from geometry.kernel.fork import weigh_shapes
 from geometry.kernel.healing import body_is_valid
 from geometry.kernel.lumps import lump_count
-from geometry.kernel.naming import BodyNames
+from geometry.kernel.naming import BodyNames, mark_alike
 from geometry.kernel.provenance import FaceProvenance, FaceProvenanceRecorder
 from geometry.kernel.removal import Bounds, shape_bounds
 from geometry.kernel.resolution import ResolutionTally
@@ -800,6 +800,7 @@ def _dispatch_one(
         # nothing to the state.
         observer(item, state)
     of_the_moment = clock_failures()
+    names_before = dict(state.topo_names)
     error = _dispatch(item, state)
     if error is not None:
         if clock_failures() != of_the_moment:
@@ -810,6 +811,7 @@ def _dispatch_one(
         clean = left_state_untouched(item, error)
         refuse(explain_failure(item, error, state))
         return clean
+    mark_alike(item.id, state.topo_names, names_before)
     results.append(
         FeatureResult(
             feature_id=item.id,

@@ -1,16 +1,19 @@
 /**
  * The APPEARANCE panel (benchmark 2026-12, item 11) — Fusion's Appearance
- * dialog, cut to what an engineer reaches for: pick the bodies, then a finish
- * (Plastic, Aluminium, Steel, Rubber) or a custom colour. Default clears the
- * appearance back to the machined grey. Applied at once and stored on the
- * part (display metadata: no rebuild, no mass change), and written into a
- * STEP export as the body's colour.
+ * dialog, cut to what an engineer reaches for: choose what to colour (the
+ * whole part, a body, or the faces picked in the viewport), then a finish
+ * (Plastic, Aluminium, Steel, Rubber) or a custom colour. A face's colour wins
+ * over its body's; Default clears a body back to the machined grey, and Body
+ * colour clears a face back to its body's. Applied at once and stored on the
+ * part (display metadata: no rebuild, no mass change), and written into STEP,
+ * 3MF and GLB exports.
  */
 import { appearance, viewport } from "@loft/design/tokens";
 import { cx, Panel, PanelSection } from "@loft/design";
 import { useEffect, useState } from "react";
 
 import type { BodyAppearance } from "../api/parts";
+import type { FaceAppearances } from "../routes/part/useAppearances";
 import {
   type AppearanceChoice,
   appearanceLabel,
@@ -19,6 +22,8 @@ import {
   finishChoice,
   NAMED_FINISHES,
 } from "../features/appearances";
+import { faceAppearanceOf, winningEntries } from "../features/faceAppearances";
+import { AppearanceFaceTarget, FaceColourNotes } from "./AppearanceFaces";
 
 /** One body the panel can colour. */
 export interface AppearanceBody {
@@ -54,7 +59,14 @@ export interface AppearancePanelProps {
     choice: AppearanceChoice | null,
   ) => void;
   onClose: () => void;
+  /** The picked faces and their colours. */
+  faces: FaceAppearances;
 }
+
+const sameLook = (a: AppearanceChoice | null, b: AppearanceChoice | null) =>
+  a === null || b === null
+    ? a === b
+    : a.finish === b.finish && a.color === b.color;
 
 export function AppearancePanel({
   bodies,
@@ -63,7 +75,9 @@ export function AppearancePanel({
   error,
   onApply,
   onClose,
+  faces,
 }: AppearancePanelProps) {
+  const onFaces = faces.scope === "faces";
   // Which bodies the next click colours: all of them until one is chosen.
   const [target, setTarget] = useState<string | null>(null);
   useEffect(() => {
@@ -72,34 +86,25 @@ export function AppearancePanel({
     }
   }, [bodies, target]);
   const targetIds = target === null ? bodies.map((b) => b.id) : [target];
-  const current =
-    targetIds.length === 0
-      ? null
-      : appearanceOf(appearances, targetIds[0] as string);
-  const uniform = targetIds.every((id) => {
-    const look = appearanceOf(appearances, id);
-    return (
-      (look === null && current === null) ||
-      (look !== null &&
-        current !== null &&
-        look.finish === current.finish &&
-        look.color === current.color)
-    );
-  });
+  // What the targets show now: the picked faces' own colours, or the bodies'.
+  const winners = winningEntries(faces.entries);
+  const looks = onFaces
+    ? faces.picked.map((face) => faceAppearanceOf(faces.stored, winners, face))
+    : targetIds.map((id) => appearanceOf(appearances, id));
+  const current = looks[0] ?? null;
+  const uniform =
+    looks.length > 0 && looks.every((look) => sameLook(look, current));
   const [custom, setCustom] = useState<string>(
     current?.finish === "custom" ? current.color : appearance.customStart,
   );
-  const disabled = busy || targetIds.length === 0;
+  const disabled = busy || looks.length === 0 || (onFaces && !faces.ready);
   const apply = (choice: AppearanceChoice | null) => {
-    if (!disabled) onApply(targetIds, choice);
+    if (disabled) return;
+    if (onFaces) faces.apply(choice);
+    else onApply(targetIds, choice);
   };
   const isCurrent = (choice: AppearanceChoice | null) =>
-    uniform &&
-    (choice === null
-      ? current === null
-      : current !== null &&
-        current.finish === choice.finish &&
-        current.color === choice.color);
+    uniform && sameLook(current, choice);
 
   return (
     <Panel
@@ -123,7 +128,35 @@ export function AppearancePanel({
         </button>
       </header>
       <PanelSection eyebrow="Apply to">
-        <ul className="flex flex-col px-1.5 py-1" role="list">
+        <div
+          className="grid grid-cols-2 gap-1 px-3 pt-1.5"
+          role="group"
+          aria-label="What to colour"
+        >
+          {(["bodies", "faces"] as const).map((scope) => (
+            <button
+              key={scope}
+              type="button"
+              aria-pressed={faces.scope === scope}
+              data-testid={`appearance-scope-${scope}`}
+              onClick={() => faces.setScope(scope)}
+              className={cx(
+                CELL,
+                "justify-center",
+                faces.scope === scope
+                  ? "border-brass bg-carbide"
+                  : "border-etch",
+              )}
+            >
+              {scope === "bodies" ? "Bodies" : "Faces"}
+            </button>
+          ))}
+        </div>
+        {onFaces ? <AppearanceFaceTarget faces={faces} /> : null}
+        <ul
+          className={cx("flex flex-col px-1.5 py-1", onFaces && "hidden")}
+          role="list"
+        >
           {bodies.length > 1 ? (
             <li>
               <button
@@ -137,7 +170,7 @@ export function AppearancePanel({
                   target === null && "border-brass/60 bg-carbide",
                 )}
               >
-                All bodies ({bodies.length})
+                Whole part ({bodies.length} bodies)
               </button>
             </li>
           ) : null}
@@ -187,7 +220,7 @@ export function AppearancePanel({
             )}
           >
             <Swatch color={null} />
-            Default
+            {onFaces ? "Body colour" : "Default"}
           </button>
           {NAMED_FINISHES.map((finish) => {
             const choice = finishChoice(finish);
@@ -274,6 +307,7 @@ export function AppearancePanel({
           ) : null}
         </div>
       </PanelSection>
+      <FaceColourNotes faces={faces} busy={busy} />
     </Panel>
   );
 }

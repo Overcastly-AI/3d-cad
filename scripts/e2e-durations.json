@@ -108,6 +108,7 @@
     "extrude-symmetric.spec.ts": 21.4,
     "extrude-ui.spec.ts": 96.0,
     "face-hover.spec.ts": 90.8,
+    "failed-feature-dependents.spec.ts": 28.4,
     "failure-messages.spec.ts": 8.9,
     "fb19-chrome-density.spec.ts": 40.5,
     "fb9-extrude-plane.spec.ts": 15.6,

@@ -35,7 +35,10 @@ from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Response
-from loft_wire.appearances import solid_colors
+from loft_wire.appearance_resolve import (
+    ResolveAppearancesRequest,
+    ResolvedAppearances,
+)
 
 # Media types, filename rule, and the shared OpenAPI responses blocks live in
 # py-kit (single source of truth, shared with the gateway proxy).
@@ -139,6 +142,7 @@ from loft_wire.step_import import (
 from py_kit.admission import ADMISSION_CONTROL
 from py_kit.errors import NotFoundError, ValidationApiError
 
+from geometry.appearance import place, resolve_appearances
 from geometry.assembly import (
     AssemblyExportError,
     check_interference,
@@ -991,6 +995,23 @@ def bodies_extents(request: EvaluateTreeRequest) -> BodyExtentsResult:
 
 
 @router.post(
+    "/appearance",
+    tags=["geometry"],
+    dependencies=[ADMISSION_CONTROL],
+)
+def appearance(request: ResolveAppearancesRequest) -> ResolvedAppearances:
+    """The colour of every face of an evaluated feature tree's mesh.
+
+    Stateless: places the stored body and face appearances on the body
+    ``request.tree`` makes, by the persistent names faces are stored under, and
+    says for each face entry whether it still colours a face. A colour is no
+    input to the tree, so this re-evaluates nothing an ``/evaluate`` of the same
+    tree has built. A tree that makes no body is a 422 ``tree_appearance_failed``.
+    """
+    return resolve_appearances(request)
+
+
+@router.post(
     "/overlay",
     tags=["geometry"],
     dependencies=[ADMISSION_CONTROL],
@@ -1369,14 +1390,12 @@ def export_tree(request: ExportTreeRequest) -> Response:
                 ],
                 request.body_names,
             ),
-            # APPEARANCE: each body's colour on its solids, the same way.
-            solid_colors=solid_colors(
-                [
-                    (body.base_feature_id, body.lumps)
-                    for body in evaluation.result.bodies
-                ],
-                request.appearances,
-            ),
+            # APPEARANCE: the colours of its bodies and faces.
+            colours=place(
+                evaluation, request.appearances, request.face_appearances
+            ).colours()
+            if request.appearances or request.face_appearances
+            else None,
         )
     except (MeshExportNotManifoldError, MeshExportTooDenseError) as exc:
         raise ValidationApiError(str(exc), code=exc.code) from exc

@@ -28,6 +28,7 @@ from fastapi import APIRouter, Query, status
 from loft_plugins import PLUGIN_UPDATE_UNAVAILABLE
 from loft_wire.appearances import BodyAppearance
 from loft_wire.body_names import BodyName
+from loft_wire.face_appearances import FaceAppearance
 from loft_wire.features import (
     AuthoredEnvelope,
     CustomFeature,
@@ -523,6 +524,11 @@ def part_appearances(part: db.Part) -> list[BodyAppearance]:
     """The part's stored body appearances (APPEARANCE), ``[]`` when every body
     is drawn in the default grey: the one read of ``parts.appearances``."""
     return [BodyAppearance.model_validate(entry) for entry in part.appearances or []]
+
+
+def part_face_appearances(part: db.Part) -> list[FaceAppearance]:
+    """The part's coloured faces (APPEARANCE-PER-FACE), ``[]`` when none is."""
+    return [FaceAppearance.model_validate(e) for e in part.face_appearances or []]
 
 
 def evaluation_materials(part: db.Part, sent: SentMembers) -> MaterialAssignment | None:
@@ -1308,9 +1314,17 @@ async def _restore_history_step(
     """
     part = await get_owned_part(session, owner_id, part_id, for_update=True)
     ensure_fresh(part, request.expected_tree_version)
+    before = await history.PART_HISTORY.serialize(session, part)
     if await history.PART_HISTORY.restore_adjacent(session, part, direction):
         await reject_restore_feature_orphans(session, owner_id, part)
         part.tree_version += 1
+        after = await history.PART_HISTORY.serialize(session, part)
+        if part.last_eval_tree_version is not None and history.same_geometry(
+            before, after
+        ):
+            # Only a colour changed: the recorded evaluate still holds, as it
+            # does when the colour is applied (parts.update_part).
+            part.last_eval_tree_version = part.tree_version
         what = "Undo" if direction == "undo" else "Redo"
         tree = await commit_with_tree(session, part, what)
         _logger.info(

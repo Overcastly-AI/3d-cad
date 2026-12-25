@@ -88,7 +88,7 @@ describe("VersionsPanel", () => {
     expect(onRestore).not.toHaveBeenCalled();
     const confirm = screen.getByTestId("version-confirm");
     expect(confirm).toHaveTextContent(/Undo/);
-    expect(confirm).toHaveTextContent(/brings the current tree back/);
+    expect(confirm).toHaveTextContent(/brings the current ones back/);
     const action = within(confirm).getByTestId("version-restore-confirm");
     expect(action).toHaveFocus();
     fireEvent.click(action);

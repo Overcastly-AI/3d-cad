@@ -227,6 +227,7 @@ export function InspectorRail({
               error={appearances.error}
               onApply={appearances.apply}
               onClose={appearances.close}
+              faces={appearances.faces}
             />
           </FloatingPanel>
         ) : null}

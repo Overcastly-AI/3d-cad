@@ -1,16 +1,18 @@
-"""APPEARANCE wire: one finish and colour per body, colours in one spelling,
-and the per-solid list a STEP export colours its solids by."""
+"""APPEARANCE wire: one finish and colour per body and per face, colours in one
+spelling, and face names that follow a copy."""
 
+import hashlib
+import json
 import uuid
 
 import pytest
 from loft_wire.appearances import (
     MAX_BODY_APPEARANCES,
     BodyAppearance,
-    hex_rgb,
-    solid_colors,
 )
+from loft_wire.assemblies import ExportAssemblyRequest
 from loft_wire.body_names import MAX_BODY_NAMES
+from loft_wire.face_appearances import remap_face_appearances
 from loft_wire.features import ExportTreeRequest
 from loft_wire.loft_file import LoftTree
 from loft_wire.parts import PartResponse, PartUpdate
@@ -23,7 +25,6 @@ B = uuid.UUID(int=2)
 def test_a_colour_has_one_spelling() -> None:
     look = BodyAppearance(base_feature_id=A, finish="custom", color=" #1F6FEB ")
     assert look.color == "#1f6feb"
-    assert hex_rgb(look.color) == pytest.approx((0x1F / 255, 0x6F / 255, 0xEB / 255))
 
 
 @pytest.mark.parametrize("color", ["red", "#fff", "#12345g", "1f6feb", "#1f6feb00"])
@@ -49,12 +50,6 @@ def test_one_appearance_per_body_and_a_bound() -> None:
     PartUpdate.model_validate({"expected_tree_version": 0, "appearances": []})
 
 
-def test_each_lump_of_a_body_takes_its_colour() -> None:
-    looks = [BodyAppearance(base_feature_id=B, finish="rubber", color="#222222")]
-    assert solid_colors([(A, 1), (B, 2)], looks) == [None, "#222222", "#222222"]
-    assert solid_colors([(A, 1)], looks) is None
-
-
 def test_a_stored_null_reads_as_no_appearance() -> None:
     fields = PartResponse.model_fields
     assert "appearances" in fields
@@ -68,3 +63,66 @@ def test_empty_appearances_leave_the_stored_bytes_alone() -> None:
     assert "appearances" not in tree.model_dump(mode="json")
     request_fields = ExportTreeRequest.model_fields
     assert request_fields["appearances"].exclude_if is not None
+    assert "face_appearances" not in tree.model_dump(mode="json")
+    assert request_fields["face_appearances"].exclude_if is not None
+    assert ExportAssemblyRequest.model_fields["part_appearances"].exclude_if is not None
+
+
+def _face(name: str, body: str = str(A), **digests: str) -> dict[str, object]:
+    more = {"digests": digests} if digests else {}
+    look = {"finish": "steel", "color": "#6e7680"}
+    return {"base_feature_id": body, "topo_name": name, **more, **look}
+
+
+def test_a_face_takes_one_colour() -> None:
+    with pytest.raises(ValidationError):
+        PartUpdate.model_validate(
+            {"expected_tree_version": 0, "face_appearances": [_face("a:end")] * 2}
+        )
+    PartUpdate.model_validate(
+        {
+            "expected_tree_version": 0,
+            # A cut through two bodies names a face of each alike.
+            "face_appearances": [
+                _face("a:end"),
+                _face("a:start"),
+                _face("a:end", str(B)),
+            ],
+        }
+    )
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
+def _names(ids: list[str]) -> tuple[str, dict[str, str]]:
+    """A name of every kind in one, as the kernel spells it for features *ids*:
+    a piece, named by its neighbours, of a fillet whose label was shortened."""
+    a, b = ids
+    edge = json.dumps(sorted([f"{a}:end", f"{b}:side:e1"]), separators=(",", ":"))
+    label = f"fillet:{edge}"
+    around = json.dumps(sorted([f"{a}:#{_digest(label)}", f"{b}:end"]))
+    name = f"{b}:i2:{a}:chamfer:{edge}/{_digest(around)}"
+    return name, {_digest(label): label, _digest(around): around}
+
+
+def test_a_copy_renames_every_id_in_a_face_name() -> None:
+    old = [str(uuid.UUID(int=n)) for n in (1, 2)]
+    # Sorts the other way round, so every pair and list does too.
+    new = [str(uuid.UUID(int=n)) for n in (9, 8)]
+    mapping = dict(zip(old, new, strict=True))
+    (name, digests), (renamed, theirs) = _names(old), _names(new)
+    mark = "0123456789abcdef0123456789abcdef"
+    stored = [_face(name, **digests), _face(f"{old[1]}:~{mark}")]
+    assert remap_face_appearances(stored, mapping) == [
+        _face(renamed, new[0], **theirs),
+        # A mark is of places only, which a copy keeps.
+        _face(f"{new[1]}:~{mark}", new[0]),
+    ]
+    # A digest that is not known, or not of its text, is not renamed by guess.
+    for wrong in ({}, dict.fromkeys(digests, "other")):
+        unknown = [_face(name, **wrong)]
+        assert remap_face_appearances(unknown, mapping) == unknown
+    assert remap_face_appearances(stored, {}) == stored
+    assert remap_face_appearances(None, mapping) is None

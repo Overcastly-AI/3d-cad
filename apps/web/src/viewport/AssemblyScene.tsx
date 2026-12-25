@@ -38,7 +38,7 @@ import { faceLabel, isPickableFace } from "../features/face";
 import { groundShadowTexture } from "./groundShadow";
 import { InstanceMateOverlay } from "./InstanceMateOverlay";
 import { JointOriginLayer } from "./JointOriginLayer";
-import { InstanceMesh } from "./InstanceMesh";
+import { type InstanceFaceTints, InstanceMesh } from "./InstanceMesh";
 import type { VisibilityMode } from "./instanceVisibility";
 import { mateDepthStack, type DepthHit } from "./mateDepthStack";
 import { useViewportPickStamp } from "./pickStamp";
@@ -80,6 +80,8 @@ export interface SceneInstance {
   patternId?: string;
   /** The part's appearance tint (APPEARANCE), or null for the default grey. */
   tint?: string | null;
+  /** A part of several colours: each coloured face's tint. */
+  faceTints?: InstanceFaceTints | null;
 }
 
 /** The component a scene instance selects: its sub-assembly, else itself. */
@@ -715,6 +717,7 @@ export function AssemblyScene({
               inst.visibility === "ghost" || seeThrough.has(componentId(inst))
             }
             tint={inst.tint ?? null}
+            faceTints={inst.faceTints ?? null}
             reducedMotion={reducedMotion}
             onSelect={
               bodiesPickable

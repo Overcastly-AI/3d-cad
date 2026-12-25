@@ -63,6 +63,7 @@ from loft_wire.assemblies import (
 from loft_wire.component_mirrors import ComponentMirror, mirror_reference_ids
 from loft_wire.component_patterns import pattern_reference_ids
 from loft_wire.drawings import DRAWING_NAME_MAX_LENGTH, DrawingResponse
+from loft_wire.face_appearances import remap_face_appearances
 from loft_wire.parts import PART_NAME_MAX_LENGTH, PartResponse
 from loft_wire.workspace import copy_name
 from py_kit import ConflictError, get_logger
@@ -283,6 +284,7 @@ async def duplicate_part(
     copy.body_names = remap_ids(source.body_names, mapping)
     # And so are appearances (APPEARANCE).
     copy.appearances = remap_ids(source.appearances, mapping)
+    copy.face_appearances = remap_face_appearances(source.face_appearances, mapping)
     for feature in features:
         session.add(
             Feature(
