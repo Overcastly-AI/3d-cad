@@ -48,8 +48,8 @@ export const DRAW_TOOLS: readonly ToolRow[] = [
   },
   {
     tool: "center_rect",
-    label: "Centre rect",
-    name: "Centre rectangle tool: click the centre, then a corner; it stays centred when a size changes",
+    label: "Center rect",
+    name: "Center rectangle tool: click the center, then a corner; it stays centered when a size changes",
     icon: <CenterRectIcon />,
   },
   {

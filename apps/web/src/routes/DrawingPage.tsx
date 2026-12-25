@@ -918,7 +918,7 @@ export function DrawingPage() {
             data-testid="section-line-hint"
             className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 border border-brass/60 bg-anvil px-3 py-1.5 font-display text-2xs uppercase tracking-[0.16em] text-brass shadow-float"
           >
-            Section: click a view (a hole centre snaps), then click to set the
+            Section: click a view (a hole center snaps), then click to set the
             line · Esc cancels
           </div>
         ) : null}
@@ -947,7 +947,7 @@ export function DrawingPage() {
                 ref={offsetFieldRef}
                 data-testid="dimension-offset-field"
                 data-offset-mm={placingOffsetMm.toFixed(2)}
-                aria-label="Dimension offset in sheet millimetres"
+                aria-label="Dimension offset in sheet millimeters"
                 value={offsetText}
                 onChange={(event) => handleOffsetTyped(event.target.value)}
                 onFocus={() => setOffsetDraft(offsetText)}

@@ -590,7 +590,7 @@ test.describe("imported-STEP remix", () => {
     // The seed is unchanged — and now the editor says what is wrong with it
     // BEFORE the round trip, naming the bore the point fell into.
     await expect(page.getByTestId("hole-position")).toContainText(
-      "Centre of face",
+      "Center of face",
     );
     const check = page.getByTestId("hole-position-check");
     await expect(check).toHaveAttribute("data-verdict", "opening", {

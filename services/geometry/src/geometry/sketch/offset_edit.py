@@ -28,9 +28,9 @@ from geometry.sketch.offset_chain import (
 _FAILURE_TEXT = {
     "collapsed": "That distance collapses part of the chain. Try a smaller "
     "distance or the other side.",
-    "no_corner": "Two neighbouring offsets never meet at that distance. Try a "
+    "no_corner": "Two neighboring offsets never meet at that distance. Try a "
     "smaller distance or the other side. A projected curve must run smoothly "
-    "into its neighbours.",
+    "into its neighbors.",
     "not_a_chain": "Those curves are not joined end to end.",
     "unsupported": "Only lines, arcs, circles and projected curves can be "
     "offset, not a drawn spline.",

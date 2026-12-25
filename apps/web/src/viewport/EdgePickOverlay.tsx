@@ -93,7 +93,7 @@ function edgeCutAway(
 /** A located accessible name for a pickable edge (from its OCCT mid-span). */
 function edgeLabel(index: number, kind: string, midpoint: Vec3): string {
   const round = (n: number) => Math.round(n * 10) / 10;
-  return `Edge ${index + 1}, ${kind}, centred at ${round(midpoint.x)}, ${round(midpoint.y)}, ${round(midpoint.z)} millimetres`;
+  return `Edge ${index + 1}, ${kind}, centered at ${round(midpoint.x)}, ${round(midpoint.y)}, ${round(midpoint.z)} millimeters`;
 }
 
 export function EdgePickOverlay() {

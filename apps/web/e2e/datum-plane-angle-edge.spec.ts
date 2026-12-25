@@ -50,7 +50,7 @@ async function clickEdgeAt(
   const count = await nodes.count();
   for (let i = 0; i < count; i += 1) {
     const label = (await nodes.nth(i).getAttribute("aria-label")) ?? "";
-    const centre = label.match(/centred at (.*) millimetres/)?.[1] ?? "";
+    const centre = label.match(/centered at (.*) millimeters/)?.[1] ?? "";
     const xyz = centre.split(",").map((s) => Number.parseFloat(s));
     if (xyz.length === 3 && xyz.every((v, k) => Math.abs(v - mid[k]!) < 1e-6)) {
       await nodes.nth(i).click();

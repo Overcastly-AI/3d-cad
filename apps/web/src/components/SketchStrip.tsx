@@ -268,7 +268,7 @@ const CONSTRAINT_GROUPS: ReadonlyArray<{
         action: "midpoint",
         label: "Midpoint",
         keyHint: "M",
-        name: "Midpoint constraint (M, on a selected point and line — centres the point along the line)",
+        name: "Midpoint constraint (M, on a selected point and line — centers the point along the line)",
         icon: <MidpointIcon />,
       },
       {

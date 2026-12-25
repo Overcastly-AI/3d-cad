@@ -64,8 +64,8 @@ export function originIdentity(plane: SketchPlaneSpec | null): OriginIdentity {
       return ORIGIN;
     case "on_face":
       return {
-        label: "Face centre",
-        note: "The face's area centre — it moves if the outline changes.",
+        label: "Face center",
+        note: "The face's area center — it moves if the outline changes.",
       };
   }
 }

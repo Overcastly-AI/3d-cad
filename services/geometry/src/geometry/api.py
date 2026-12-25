@@ -220,9 +220,9 @@ _TESSELLATE_RESPONSES = tessellate_responses(
 _EXPORT_RESPONSES = export_responses(
     "The exported CAD file: STEP AP214 part 21 (`model/step`, exact B-rep, "
     "mm), binary STL (`model/stl`, faceted mesh, mm), 3MF (`model/3mf`, "
-    "faceted mesh in an OPC package that DECLARES millimetres and carries one "
+    "faceted mesh in an OPC package that DECLARES millimeters and carries one "
     "object per body) or binary glTF (`model/gltf-binary`, faceted mesh in "
-    "**metres and Y-up** per the glTF spec — the same payload the viewport is "
+    "**meters and Y-up** per the glTF spec — the same payload the viewport is "
     "served). `Content-Disposition` carries the suggested download filename. "
     "Byte-deterministic: identical requests produce identical files."
 )
@@ -236,7 +236,7 @@ _ASSEMBLY_EXPORT_RESPONSES = with_incomplete_header(
         "(`model/step`, exact B-rep) with INSTANCED product structure — each "
         "instance a named occurrence of its part at its solved world placement; "
         "3MF (`model/3mf`) with one NAMED OBJECT per instance; STL (`model/stl`) "
-        "and binary glTF (`model/gltf-binary`, metres and Y-up) as one faceted "
+        "and binary glTF (`model/gltf-binary`, meters and Y-up) as one faceted "
         "compound with placements baked in. `Content-Disposition` carries the "
         "suggested download filename; `X-Loft-Omitted-Occurrences` names the "
         "occurrences left out because their part produced no body. "
@@ -462,7 +462,7 @@ def export_assembly_route(request: ExportAssemblyRequest) -> Response:
     instance is a named PRODUCT at its solved placement, so a re-import recovers
     each part traceable to its instance; STL bakes the placements into one
     faceted compound. Deterministic (RESEARCH §9): the STEP timestamp is pinned
-    and the per-occurrence ids canonicalised, so identical requests produce
+    and the per-occurrence ids canonicalized, so identical requests produce
     byte-identical files.
 
     An assembly where NO instance produced a body is a clean 422
@@ -768,7 +768,7 @@ _FLAT_PATTERN_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {
         "description": (
             "The profile-only flat pattern as DXF (`image/vnd.dxf`): the cut "
-            "outline and fold lines at 1:1 in millimetres, on the `VISIBLE` and "
+            "outline and fold lines at 1:1 in millimeters, on the `VISIBLE` and "
             "`BEND` layers, with no sheet border, title block, bend table or "
             "dimensions. `Content-Disposition` carries the suggested download "
             "filename. Byte-deterministic: identical requests produce identical "
@@ -1000,11 +1000,11 @@ def bodies_extents(request: EvaluateTreeRequest) -> BodyExtentsResult:
     dependencies=[ADMISSION_CONTROL],
 )
 def appearance(request: ResolveAppearancesRequest) -> ResolvedAppearances:
-    """The colour of every face of an evaluated feature tree's mesh.
+    """The color of every face of an evaluated feature tree's mesh.
 
     Stateless: places the stored body and face appearances on the body
     ``request.tree`` makes, by the persistent names faces are stored under, and
-    says for each face entry whether it still colours a face. A colour is no
+    says for each face entry whether it still colors a face. A color is no
     input to the tree, so this re-evaluates nothing an ``/evaluate`` of the same
     tree has built. A tree that makes no body is a 422 ``tree_appearance_failed``.
     """

@@ -75,7 +75,7 @@ function pointLabel(point: string): string {
     case "end":
       return "Endpoint";
     case "center":
-      return "Centre";
+      return "Center";
     case "position":
       return "Point";
     default:

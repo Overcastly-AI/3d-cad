@@ -175,7 +175,7 @@ describe("MeasureReadout", () => {
     });
     renderReadout();
 
-    const centre = screen.getByRole("group", { name: "Centre to centre" });
+    const centre = screen.getByRole("group", { name: "Center to center" });
     expect(centre).toContainElement(
       screen.getByTestId("measure-readout-centre"),
     );
@@ -198,10 +198,10 @@ describe("MeasureReadout", () => {
     ).not.toBeInTheDocument();
 
     expect(screen.getByTestId("measure-target-a")).toHaveTextContent(
-      "Edge 1 · Ø8 circle, centre -12, -3.5, 6 mm",
+      "Edge 1 · Ø8 circle, center -12, -3.5, 6 mm",
     );
     expect(screen.getByTestId("measure-target-b")).toHaveTextContent(
-      "Edge 2 · Ø8 circle, centre 12, 3.5, 6 mm",
+      "Edge 2 · Ø8 circle, center 12, 3.5, 6 mm",
     );
   });
 

@@ -68,7 +68,7 @@ Every PR must pass what CI runs, across three workflows:
 | Unit tests (py + ts)                                                                             | `just test`                                       | `ci.yml`          |
 | Contract drift                                                                                   | `just gen-check`                                  | `ci.yml`          |
 | Compose config, build-context, workflow-concurrency guards                                       | `just lint`'s compose-related steps               | `ci.yml`          |
-| No-GPL licence gate (reads the shipped binaries, not just wheel metadata)                        | `python3 scripts/check-licences.py`               | `ci.yml`          |
+| No-GPL license gate (reads the shipped binaries, not just wheel metadata)                        | `python3 scripts/check-licences.py`               | `ci.yml`          |
 | Cross-process mesh-store smoke (real SeaweedFS, `LOFT_S3_SMOKE=1`)                               | `pytest services/geometry/tests/test_s3_store.py` | `deploy-path.yml` |
 | Browser e2e (Playwright, real running stack)                                                     | `just e2e` (web leg)                              | `e2e.yml`         |
 | Self-host proof: image build + boot + migrate + a real modeling round-trip; backup/restore drill | `just compose-smoke`, `just backup-drill`         | `deploy-path.yml` |
@@ -98,7 +98,7 @@ command.
   the gateway.
 - **No GPL/AGPL dependencies** (MIT app; LGPL is OK). Two traps, both real,
   both documented in [`docs/LICENSING.md`](./docs/LICENSING.md): a wheel's
-  declared licence can hide what it **vendors** (the OCP wheel declares
+  declared license can hide what it **vendors** (the OCP wheel declares
   Apache-2.0 and ships 68 LGPL OCCT libraries plus a GPL-2.0 one), so check
   bundled binaries, not just metadata; and "we link dynamically" does **not**
   by itself discharge LGPL duties when we redistribute a container image.

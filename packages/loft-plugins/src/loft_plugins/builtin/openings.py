@@ -134,7 +134,7 @@ def _inputs(
             72.0,
             0.0,
             960.0,
-            f"From the wall's start to the {what}'s centre, along the wall.",
+            f"From the wall's start to the {what}'s center, along the wall.",
         ),
         _length("width_mm", "Unit width", unit[0], 12.0, 144.0, "The unit's width."),
         _length("height_mm", "Unit height", unit[1], 12.0, 144.0, "The unit's height."),
@@ -343,7 +343,7 @@ def _with_measure_from(manifest: PluginManifest) -> PluginManifest:
                         ChoiceOption(value="nearer", label="Nearer the origin"),
                         ChoiceOption(value="start", label="Wall start"),
                         ChoiceOption(value="end", label="Wall end"),
-                        ChoiceOption(value="centre", label="Wall centre"),
+                        ChoiceOption(value="centre", label="Wall center"),
                     ],
                     default="nearer",
                 )
@@ -355,8 +355,8 @@ def _with_measure_from(manifest: PluginManifest) -> PluginManifest:
                     72.0,
                     -_DISTANCE_IN,
                     _DISTANCE_IN,
-                    f"From the Measured-from point to the {what}'s centre, "
-                    "along the wall (from the centre, positive towards the "
+                    f"From the Measured-from point to the {what}'s center, "
+                    "along the wall (from the center, positive towards the "
                     "wall's end).",
                 )
             )
@@ -367,7 +367,7 @@ def _with_measure_from(manifest: PluginManifest) -> PluginManifest:
             "version": "1.2.0",
             "inputs": inputs,
             "description": manifest.description
-            + " Its distance runs from the wall's start, end or centre.",
+            + " Its distance runs from the wall's start, end or center.",
         }
     )
 

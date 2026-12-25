@@ -191,11 +191,11 @@ def occurrence_id(path: Sequence[uuid.UUID]) -> uuid.UUID:
 class Quat(BaseModel):
     """Unit quaternion — the solver's internal orientation representation (§2.3).
 
-    Gimbal-free, minimal, and renormalises cleanly under iteration (design
+    Gimbal-free, minimal, and renormalizes cleanly under iteration (design
     §2.3), so no lossy Euler/matrix conversion crosses the boundary. All four
     components are required — a partial quaternion is a request-validation 422,
     never a silently-defaulted rotation. Identity is ``(0, 0, 0, 1)``; the
-    solver renormalises to the unit sphere, so an authored value need not be
+    solver renormalizes to the unit sphere, so an authored value need not be
     exactly unit-length.
     """
 
@@ -251,7 +251,7 @@ class MateAxisRef(BaseModel):
     """An axis of an instance's part body: a circular edge's or a cylinder's.
 
     ``signature`` is either a circular edge (``curve == "circle"``, a hole or
-    shaft rim), whose centre and plane give the axis, or a cylindrical face (a
+    shaft rim), whose center and plane give the axis, or a cylindrical face (a
     bore or a shaft; ASM-CYL-FACE-ORIGIN), whose own axis it is. The two shapes
     share no required field, so rows stored with an edge load unchanged.
     """
@@ -1078,7 +1078,7 @@ class SubAssemblyFault(BaseModel):
 class InstanceEvaluationError(BaseModel):
     """A per-instance evaluation failure inside a 200, keyed by instance (design §4).
 
-    The instance analogue of :class:`MateEvaluationError`: an instance whose part
+    The instance analog of :class:`MateEvaluationError`: an instance whose part
     produced no body (its failing feature error, or an honest ``no_body``) is
     reported here and DROPPED from the placed set, so the assembly still renders /
     projects every instance it can (degrading rather than failing whole, design §4).
@@ -1252,7 +1252,7 @@ class AssemblyExtentsResponse(BaseModel):
         exclude_if=_is_empty,
         json_schema_extra=_drop_schema_default,
         description="Mates the solve could not resolve and dropped, as on "
-        "EvaluateAssemblyResult. Omitted while empty, so a solve that honoured "
+        "EvaluateAssemblyResult. Omitted while empty, so a solve that honored "
         "every mate dumps exactly as before either field existed.",
     )
     sub_assembly_faults: list[SubAssemblyFault] = Field(
@@ -1409,7 +1409,7 @@ class ExportAssemblyRequest(EvaluateAssemblyRequest):
     a mesh format gets to the STEP product structure), while STL and GLB flatten
     to a single faceted compound. Byte-deterministic for identical requests
     (RESEARCH §9): the STEP creation timestamp is pinned kernel-side, the
-    assembly's per-occurrence ids are canonicalised, and 3MF's per-object UUIDs
+    assembly's per-occurrence ids are canonicalized, and 3MF's per-object UUIDs
     are pinned, so the same graph in yields identical bytes out, in-process and
     across an interpreter restart.
     """
@@ -1433,8 +1433,8 @@ class ExportAssemblyRequest(EvaluateAssemblyRequest):
         default_factory=list[PartAppearances],
         max_length=MAX_ASSEMBLY_INSTANCES,
         exclude_if=lambda entries: not entries,
-        description="The colours of the parts (APPEARANCE-ASSEMBLY-MIXED), one "
-        "entry per part_key, at any depth. Parts left out carry no colour. The "
+        description="The colors of the parts (APPEARANCE-ASSEMBLY-MIXED), one "
+        "entry per part_key, at any depth. Parts left out carry no color. The "
         "gateway fills it in from the stored parts when it is omitted.",
     )
 

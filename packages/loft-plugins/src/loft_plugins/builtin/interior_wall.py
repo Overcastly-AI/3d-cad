@@ -1018,7 +1018,7 @@ INTERIOR_INPUTS: list[PluginInput] = [
         label="Sketch",
         description="A sketch of partition lines in plan, drawn before the "
         "walls. Empty: the lines off the loop of the walls' outline sketch. "
-        "Each partition is centred on its line and runs between the walls it "
+        "Each partition is centered on its line and runs between the walls it "
         "meets.",
         feature_types=["sketch"],
         optional=True,
@@ -1035,7 +1035,7 @@ INTERIOR_INPUTS: list[PluginInput] = [
         kind="length",
         name="stud_spacing_mm",
         label="Stud spacing",
-        description="On centres from each partition's start; an end stud sits "
+        description="On center from each partition's start; an end stud sits "
         "flush at its far end.",
         default=16.0 * _MM,
         minimum=8.0 * _MM,
@@ -1107,7 +1107,7 @@ INTERIOR_MANIFEST_V1 = PluginManifest(
     version="1.0.0",
     title="Interior wall",
     description="Partitions on sketch lines inside an outline's walls: 2x4 "
-    "studs, plates and gypsum on both faces, each centred on its line and "
+    "studs, plates and gypsum on both faces, each centered on its line and "
     "running between the walls it meets, which frame its backing (Chief "
     "Architect, Revit).",
     inputs=INTERIOR_INPUTS,

@@ -134,7 +134,7 @@ test.describe("hole — drill a through-all hole in the UI", () => {
       "false",
     );
     await expect(page.getByTestId("hole-position")).toContainText(
-      "Centre of face",
+      "Center of face",
     );
 
     // Refine the drill point IN the viewport: arm the point pick and click the

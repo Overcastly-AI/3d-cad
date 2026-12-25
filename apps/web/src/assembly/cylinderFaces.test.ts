@@ -63,13 +63,13 @@ describe("cylindrical faces as joint origins", () => {
   it("offers both ends and the middle of the axis, and says what it is", () => {
     const points = cylinderPoints(originCandidates(overlay), 2);
     expect(points.map((c) => [c.key, c.point.z, c.label])).toEqual([
-      ["cylinder-2-start", 0, "Bore Ø10 axis start at 20, 12.5, 0 millimetres"],
+      ["cylinder-2-start", 0, "Bore Ø10 axis start at 20, 12.5, 0 millimeters"],
       [
         "cylinder-2-mid",
         10,
-        "Bore Ø10 axis midpoint at 20, 12.5, 10 millimetres",
+        "Bore Ø10 axis midpoint at 20, 12.5, 10 millimeters",
       ],
-      ["cylinder-2-end", 20, "Bore Ø10 axis end at 20, 12.5, 20 millimetres"],
+      ["cylinder-2-end", 20, "Bore Ø10 axis end at 20, 12.5, 20 millimeters"],
     ]);
     // A cursor on the wall, near the top.
     expect(nearestPoint(points, { x: 25, y: 12.5, z: 16 })?.key).toBe(

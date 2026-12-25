@@ -203,7 +203,7 @@ test.describe("feature dialogs — Enter, defaults and placement", () => {
     await page.getByTestId("new-hole").click();
     await clickTopFace(page);
     await expect(page.getByTestId("hole-position")).toContainText(
-      "Centre of face",
+      "Center of face",
     );
     await page.getByTestId("hole-diameter").fill("3");
 

@@ -56,7 +56,7 @@ describe("JointDialog", () => {
     useJointDialogStore.getState().openCreate(pick("a"), pick("b"));
     renderDialog();
     expect(screen.getByTestId("joint-origin-A")).toHaveTextContent(
-      "Hole centre · Plate <1>",
+      "Hole center · Plate <1>",
     );
     expect(screen.getByTestId("joint-motion-rigid")).toHaveAttribute(
       "aria-checked",

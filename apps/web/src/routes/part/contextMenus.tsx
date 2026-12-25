@@ -235,7 +235,7 @@ export function viewportMenuSections({
           : [
               {
                 key: "face-appearance",
-                label: "Colour this face…",
+                label: "Color this face…",
                 icon: <AppearanceIcon />,
                 disabled: !hasBody,
                 onSelect: openFaceAppearance,

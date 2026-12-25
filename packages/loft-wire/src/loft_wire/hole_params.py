@@ -251,7 +251,7 @@ class HoleParamsV1(BaseModel):
     so it carries no whole-feature ``FeatureRef`` — its dependency on the prior
     body-affecting feature is tree order. The placement face IS a named reference,
     though: ``face`` is the SAME stage-1 planar-face :class:`SubshapeRef` the
-    ``on_face`` datum / shell openings resolve, so it materialises into
+    ``on_face`` datum / shell openings resolve, so it materializes into
     ``feature_dependencies`` (deleting that body feature is a 409-with-dependents;
     a reorder re-checks strict-backward).
 
@@ -294,7 +294,7 @@ class HoleParamsV1(BaseModel):
     type: HoleType = Field(
         default_factory=HoleSimple,
         description="Hole type: a plain bore (`simple`, the default when omitted "
-        "— slice-1 behaviour) or a bore plus a coaxial counterbore / countersink "
+        "— slice-1 behavior) or a bore plus a coaxial counterbore / countersink "
         "recess at the face (:data:`HoleType`)",
     )
     thread: IsoMetricThread | None = Field(

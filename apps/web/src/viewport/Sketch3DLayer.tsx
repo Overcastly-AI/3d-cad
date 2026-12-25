@@ -105,7 +105,7 @@ export function Sketch3DSceneLayer({ layers, targets }: Sketch3DLayerProps) {
                 shape={target.snap.kind === "vertex" ? "vertex" : "center"}
                 recede
                 data-testid={`sketch3d-snap-${target.key}`}
-                aria-label={`Snap to ${target.label} at ${formatVec3Mm(target.position)} millimetres`}
+                aria-label={`Snap to ${target.label} at ${formatVec3Mm(target.position)} millimeters`}
                 onClick={() => snap(target.position, target.snap)}
               />
             </PickMark>
@@ -120,7 +120,7 @@ export function Sketch3DSceneLayer({ layers, targets }: Sketch3DLayerProps) {
                 shape="vertex"
                 selected={form.chainFrom === p.id}
                 data-testid={`sketch3d-own-${p.id}`}
-                aria-label={`Continue from ${p.id} at ${formatVec3Mm(p.position)} millimetres`}
+                aria-label={`Continue from ${p.id} at ${formatVec3Mm(p.position)} millimeters`}
                 onClick={() => continueAt(p.id)}
               />
             </PickMark>

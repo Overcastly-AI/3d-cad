@@ -156,11 +156,11 @@ export async function pickHoleCentres(page: Page, idA: string, idB: string) {
   await expect(page.getByTestId("mate-hud")).toBeVisible();
   await pickDispatch(
     page,
-    `[data-testid^="joint-origin-${idA}-circle-"][aria-label$="at 20, 12.5, 10 millimetres"]`,
+    `[data-testid^="joint-origin-${idA}-circle-"][aria-label$="at 20, 12.5, 10 millimeters"]`,
   );
   await pickDispatch(
     page,
-    `[data-testid^="joint-origin-${idB}-circle-"][aria-label$="at 20, 12.5, 0 millimetres"]`,
+    `[data-testid^="joint-origin-${idB}-circle-"][aria-label$="at 20, 12.5, 0 millimeters"]`,
   );
   await expect(page.getByTestId("joint-dialog")).toBeVisible();
 }

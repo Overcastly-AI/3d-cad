@@ -24,19 +24,48 @@ export interface CommandEntry {
   run: () => void;
 }
 
+/**
+ * American -> British. The interface reads American, and a user who types
+ * "colour" or "centre" still finds the tool: every name is searched in both
+ * spellings, so a half-typed word matches too.
+ */
+const BRITISH: readonly (readonly [RegExp, string])[] = [
+  [/color/g, "colour"],
+  [/center/g, "centre"],
+  [/aluminum/g, "aluminium"],
+  [/gray/g, "grey"],
+  [/mold/g, "mould"],
+  [/miter/g, "mitre"],
+  [/fiber/g, "fibre"],
+  [/millimeter/g, "millimetre"],
+  [/modeling/g, "modelling"],
+  [/\bstory/g, "storey"],
+  [/catalog/g, "catalogue"],
+];
+
+/** `name` in lower case, then in British spelling where that differs. */
+function spellings(name: string): string[] {
+  const american = name.toLowerCase();
+  const british = BRITISH.reduce(
+    (text, [from, to]) => text.replace(from, to),
+    american,
+  );
+  return british === american ? [american] : [american, british];
+}
+
 /** How well `query` matches `entry`: 0 = no match, higher = better. */
 export function commandScore(entry: CommandEntry, query: string): number {
   const q = query.trim().toLowerCase();
   if (q === "") return 1;
-  const label = entry.label.toLowerCase();
-  if (label === q) return 100;
-  const names = (entry.keywords ?? []).map((k) => k.toLowerCase());
+  const labels = spellings(entry.label);
+  if (labels.includes(q)) return 100;
+  const names = (entry.keywords ?? []).flatMap(spellings);
   // Another tool's exact name for it ("boss") beats a label that only starts
   // the same way ("cut" is Extrude's cut before it is "Cut list").
   if (names.includes(q)) return 90;
-  if (label.startsWith(q)) return 80;
+  if (labels.some((label) => label.startsWith(q))) return 80;
   // Every word of a multi-word name counts, so "wizard hole" still finds it.
-  const words = [label, ...names]
+  const words = [...labels, ...names]
     .flatMap((name) => name.split(/[^a-z0-9]+/))
     .filter((w) => w !== "");
   const tokens = q.split(/\s+/);
@@ -44,7 +73,7 @@ export function commandScore(entry: CommandEntry, query: string): number {
     // A whole name that starts with the query beats words picked from several.
     return names.some((name) => name.startsWith(q)) ? 60 : 50;
   }
-  return label.includes(q) || names.some((name) => name.includes(q)) ? 20 : 0;
+  return [...labels, ...names].some((name) => name.includes(q)) ? 20 : 0;
 }
 
 /**

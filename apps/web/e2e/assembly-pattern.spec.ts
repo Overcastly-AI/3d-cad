@@ -94,11 +94,11 @@ test.describe("Assemblies — component patterns", () => {
     await page.keyboard.press("j");
     await pickDispatch(
       page,
-      `[data-testid^="joint-origin-${rail1}-circle-"][aria-label$="at 20, 10, 8 millimetres"]`,
+      `[data-testid^="joint-origin-${rail1}-circle-"][aria-label$="at 20, 10, 8 millimeters"]`,
     );
     await pickDispatch(
       page,
-      `[data-testid^="joint-origin-${pin1}-circle-"][aria-label$="at 0, 0, 0 millimetres"]`,
+      `[data-testid^="joint-origin-${pin1}-circle-"][aria-label$="at 0, 0, 0 millimeters"]`,
     );
     await page.getByTestId("joint-motion-rigid").click();
     await page.getByTestId("joint-ok").click();

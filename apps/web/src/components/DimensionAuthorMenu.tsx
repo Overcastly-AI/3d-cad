@@ -83,17 +83,17 @@ const CHOICES: Record<DimensionAction, Choice> = {
   // Hole positions (QA-DRAWING-CENTRE-MARKS): measured square to the edge, or
   // between centres horizontally / vertically as the dimension is placed.
   start_edge_to_centre: {
-    label: "Distance to centre",
-    hint: "pick a centre",
+    label: "Distance to center",
+    hint: "pick a center",
     icon: <DistanceIcon size={14} />,
   },
   edge_to_centre: {
-    label: "Edge to centre",
+    label: "Edge to center",
     hint: "⟂ ⊕",
     icon: <DistanceIcon size={14} />,
   },
   centre_to_centre: {
-    label: "Centre to centre",
+    label: "Center to center",
     hint: "⊕ ↔ ⊕",
     icon: <DistanceIcon size={14} />,
   },

@@ -360,9 +360,9 @@ export function pickHint(state: AuthoringState): string | null {
     case "one-endpoint":
       return "Pick the second point";
     case "one-centre":
-      return "Pick a second centre, or an edge";
+      return "Pick a second center, or an edge";
     case "arming-centre":
-      return "Pick the hole centre";
+      return "Pick the hole center";
     case "placing":
       // The pick is done; the sentence changes to the next thing to DO, in the
       // same chip, so the flow reads as one continued gesture rather than a new

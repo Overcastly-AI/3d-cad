@@ -79,7 +79,7 @@ class PickedEdgesSelector(BaseModel):
     body — nearest-within-tolerance, exactly one or an honest error. At least
     one ref (an empty pick is a request-validation 422, never a silent no-op).
 
-    ``tangent_chain`` extends every resolved pick along its tangent neighbours
+    ``tangent_chain`` extends every resolved pick along its tangent neighbors
     (edges that continue it with no kink at a shared vertex) on EVERY rebuild,
     so the chain is a rule: if an edit adds a tangent arc to the loop, the
     fillet follows it. OCCT's blend propagates along a tangent chain whatever
@@ -99,7 +99,7 @@ class PickedEdgesSelector(BaseModel):
     )
     tangent_chain: bool = Field(
         default=False,
-        description="Extend each picked edge along its tangent neighbours on "
+        description="Extend each picked edge along its tangent neighbors on "
         "every rebuild (SolidWorks' Tangent propagation, Fusion's Tangent "
         "chain). Absent reads false: the picked edges alone, as before.",
         json_schema_extra=_drop_schema_default,

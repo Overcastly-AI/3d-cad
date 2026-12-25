@@ -159,7 +159,7 @@ class SketchCornerResult(BaseModel):
     straight line (chamfer) — is **appended at the end** with a fresh
     deterministic id ``f"{a}.{n}"`` (lowest ``n`` >= 2 not already in use, seeded
     from the whole input set) inheriting the first curve's construction flag. A
-    fillet arc is emitted CCW-from-start (the minor corner arc), honouring the
+    fillet arc is emitted CCW-from-start (the minor corner arc), honoring the
     :class:`SketchArc` invariant. Deterministic: identical input yields identical
     output entities, coordinates included (RESEARCH §9).
     """

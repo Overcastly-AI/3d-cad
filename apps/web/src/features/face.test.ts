@@ -296,7 +296,7 @@ const SIGNATURE_B: PlanarFaceSignature = {
 describe("faceLabel", () => {
   it("names a face from its 1-based index + rounded centroid", () => {
     expect(faceLabel(0, SIGNATURE)).toBe(
-      "Planar face 1, centred at 10, 10, 10 millimetres",
+      "Planar face 1, centered at 10, 10, 10 millimeters",
     );
   });
 });

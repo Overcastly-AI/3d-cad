@@ -43,7 +43,7 @@ class CylindricalFaceSignature(BaseModel):
     ``Field(discriminator="surface")`` union. v1 keeps the shared planar
     ``SubshapeRef``/``Selector`` machinery unchanged (no feature persists a
     cylindrical SubshapeRef yet — the signature is geometry-internal unfold
-    provenance), so this schema is a pure additive sibling: it destabilises no
+    provenance), so this schema is a pure additive sibling: it destabilizes no
     persisted planar face reference (DRY — extract the union member on the second
     real consumer, not the first imagined one).
     """
@@ -178,7 +178,7 @@ class SheetMetalEdgeFlangeParamsV1(BaseModel):
     ``edge`` is an :class:`EdgeSubshapeRef` naming the base-flange edge to fold off
     — the SAME stage-1 :class:`EdgeSignature` machinery a fillet/chamfer pick uses
     (topological-naming §10), resolved against the current sheet body; its
-    ``feature_id`` materialises the dependency on the base-flange feature exactly
+    ``feature_id`` materializes the dependency on the base-flange feature exactly
     like a picked fillet edge. The flange extends outward from that edge in the
     plane of its adjacent flat (plate) face and folds by ``bend_angle_deg`` about a
     bend of ``bend_radius_mm`` (inner radius), producing ONE fused sheet body (the
@@ -427,7 +427,7 @@ class SheetMetalHemParamsV1(BaseModel):
 
     ``edge`` is an :class:`EdgeSubshapeRef` naming the base-flange edge to hem — the
     SAME stage-1 :class:`EdgeSignature` machinery a fillet/chamfer or edge-flange
-    pick uses (topological-naming §10); its ``feature_id`` materialises the
+    pick uses (topological-naming §10); its ``feature_id`` materializes the
     dependency on the base-flange feature. ``length_mm`` is the developed flat
     length of the folded-back return (to the bend tangent line, §9 golden #1's
     convention).
@@ -488,7 +488,7 @@ class SheetMetalHemParamsV1(BaseModel):
         "bend, and inheriting it put a 6 mm gap inside a 'closed' hem on 2 mm "
         "sheet — HEM-1). A value overrides the derived radius, but one that "
         "describes the OTHER hem type is REFUSED (`hem_type_radius_conflict`) "
-        "rather than silently building a mislabelled hem: at most 0.125 x gauge for "
+        "rather than silently building a mislabeled hem: at most 0.125 x gauge for "
         "'closed', at least 0.125 x gauge for 'open'. A zero radius (zero-gap "
         "degenerate fold) is rejected by the `gt=0` bound.",
     )

@@ -142,7 +142,7 @@ class HouseLayout(BaseModel):
         **ADDITIVE,
         description="The drawn document's unit. 'in' or 'ft' prints every length "
         "as architectural feet-inch to 1/16 in (8'-1 1/8\"); null or metric "
-        "keeps millimetres to 3 places.",
+        "keeps millimeters to 3 places.",
     )
 
 
