@@ -467,6 +467,8 @@ def test_a_copy_and_an_import_rename_members_named_after_the_door(
         )
         bodies = {e.id for e in request.features if e.feature.type == "extrude"}
         assert new_king in bodies
+        # Its faces are named as the source's king's are.
+        assert {e.naming_id for e in request.features if e.id == new_king} == {king}
         # Saving the copy's wall unchanged re-expands it to the same members.
         copy = Part(client, "unused")
         copy.id, copy.version = part_id, int(rows.json()["tree_version"])

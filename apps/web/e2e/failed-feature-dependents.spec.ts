@@ -105,24 +105,26 @@ test("the tree marks what failed, what waits for it, and builds the rest", async
   const rows = page.getByTestId("feature-row");
   await expect(rows).toHaveCount(7);
   await expect(page.getByTestId("feature-error-3")).toBeVisible();
-  await expect(page.getByTestId("feature-dependents-note")).toHaveText(
-    "1 feature waits for this one. Features that do not need it were built.",
+  await expect(page.getByTestId("partial-body-notice")).toContainText(
+    / waits for it\. The part is shown and exported without them\./,
   );
   // The slot does not need the boss.
-  await expect(rows.nth(5).getByLabel("evaluation ok")).toBeVisible();
+  await expect(page.getByTestId("feature-select-5")).not.toHaveAccessibleName(
+    /failed|waiting/,
+  );
   await expect(page.getByTestId("feature-waiting-5")).toHaveCount(0);
   // The corner rounds do, and name it.
   await expect(page.getByTestId("feature-waiting-6")).toHaveText(
     "Waiting for Boss",
   );
-  await expect(
-    rows.nth(6).getByLabel("not built: Waiting for Boss"),
-  ).toHaveText("WAIT");
+  await expect(page.getByTestId("feature-select-6")).toHaveAccessibleName(
+    /, waiting for Boss$/,
+  );
 
   // Nothing calls the body the whole part.
   await expect(page.getByTestId("body-status")).toHaveText("Partial");
   await expect(page.getByTestId("partial-body-notice")).toContainText(
-    "Showing the part without 2 features (Boss failed, 1 waits for it)",
+    "Boss failed.",
   );
   await expect(page.getByTestId("part-export-notice")).toContainText(
     "The file leaves out 2 features (Boss failed, 1 waits for it)",

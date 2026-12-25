@@ -249,7 +249,10 @@ def _copy(
         [entry.model_dump(mode="json") for entry in entries], mapping
     )
     assert moved is not None
-    return json.loads(text), [FaceAppearance.model_validate(e) for e in moved]
+    twin = json.loads(text)
+    for one, two in zip(features, twin, strict=True):
+        two["naming_id"] = one.get("naming_id", one["id"])
+    return twin, [FaceAppearance.model_validate(e) for e in moved]
 
 
 def test_a_copy_colours_the_same_faces_also_when_the_part_moved_since() -> None:
@@ -272,11 +275,10 @@ def test_a_copy_colours_the_same_faces_also_when_the_part_moved_since() -> None:
     # And a copy of the copy.
     again, entries = _copy(twin, *entries)
     assert _shown(evaluate(again), *entries) == {(-30.0, 15.0, 0.0): RED}
-    # A digest nothing is known about: kept, not shown, never another face.
+    # What a digest stands for need not be known.
     blank = left.model_copy(update={"digests": {}})
     twin, entries = _copy(moved, blank)
-    assert entries == [blank]
-    assert _shown(evaluate(twin), *entries) == {}
+    assert _shown(evaluate(twin), *entries) == {(-30.0, 15.0, 0.0): RED}
 
 
 def test_every_face_keeps_its_colour_through_a_copy() -> None:
@@ -508,3 +510,35 @@ def test_two_bodies_keep_their_own_colours(count: int) -> None:
     placed = place(evaluation, bodies, [])
     assert placed.shown == [RED] * 6 + [BLUE] * 6 + [None] * 6
     assert placed.solids == [RED, BLUE, None]
+
+
+def test_each_face_names_its_body_and_what_that_is_made_of() -> None:
+    """Two bodies that touch, as a stud on its plate does: no mesh can tell them
+    apart, so geometry says which face is whose."""
+    features = [
+        *block(),
+        rect(3, 40, 0, 20, 30),
+        extrude(4, 3, 10, merge=False),
+    ]
+    made = resolve_appearances(
+        ResolveAppearancesRequest.model_validate(
+            {
+                "tree": {
+                    **tree(features),
+                    "materials": {
+                        "default_material": "steel_1018",
+                        "bodies": [
+                            {"base_feature_id": fid(4), "material": "white_oak"}
+                        ],
+                    },
+                },
+                "with_bodies": True,
+            }
+        )
+    )
+    assert [(str(b.base_feature_id), b.material) for b in made.bodies] == [
+        (fid(2), "steel_1018"),
+        (fid(4), "white_oak"),
+    ]
+    assert made.face_bodies == [0] * 6 + [1] * 6
+    assert _resolve(features).face_bodies == []

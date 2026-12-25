@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature, toggleSuppressed } from "./partBrowser";
 
 /**
  * PICK-2 — a pick mode is never armed with nothing to pick.
@@ -169,7 +170,7 @@ test.describe("pick modes refuse to arm with nothing to pick (PICK-2)", () => {
     });
 
     // ── Healthy arm: with a built body the pick arms exactly as it always did.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("hole-editor")).toBeVisible();
     const facePick = page.getByTestId("hole-face-pick");
     await expect(facePick).not.toHaveAttribute("aria-disabled", "true");
@@ -186,7 +187,7 @@ test.describe("pick modes refuse to arm with nothing to pick (PICK-2)", () => {
 
     // ── Take the body away: suppressing Extrude1 leaves the evaluation with no
     // body at all (`mesh_glb_id: null`), so no overlay can populate.
-    await page.getByTestId("feature-suppress-1").click();
+    await toggleSuppressed(page, 1);
     await expect(page.getByTestId("eval-status")).toHaveText("Failed", {
       timeout: 30_000,
     });
@@ -197,7 +198,7 @@ test.describe("pick modes refuse to arm with nothing to pick (PICK-2)", () => {
 
     // The hole is still inspectable — the editor opens on a failed feature, and
     // that is exactly where the refusal has to be legible.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     await expect(page.getByTestId("hole-editor")).toBeVisible();
 
     // THE FIX. The control is still there (a vanished affordance teaches

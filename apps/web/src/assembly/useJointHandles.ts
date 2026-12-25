@@ -32,6 +32,7 @@ export function useJointHandles({
 }: UseJointHandlesOptions) {
   const { targetFor, arm, armed, release } = drive;
   const pressRef = useRef<JointPress | null>(null);
+  const cancelRef = useRef<(() => void) | null>(null);
 
   const target = idle ? targetFor(armed ?? selectedInstanceId) : null;
 
@@ -59,5 +60,5 @@ export function useJointHandles({
     if (armed !== null && (!idle || targetFor(armed) === null)) arm(null);
   }, [armed, idle, targetFor, arm]);
 
-  return { target, pressRef, onBodyPress, onRelease };
+  return { target, pressRef, cancelRef, onBodyPress, onRelease };
 }

@@ -8,6 +8,7 @@ import {
 import { expect, test } from "./fixtures";
 import { createFeature } from "./partSeed";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * FLOOR-JOIST-SPAN: a Floor on an outline bears on its long walls by
@@ -141,7 +142,7 @@ test.describe("Floor — Joists bear on", () => {
     });
 
     // Front and back: the joists turn to run front to back.
-    await page.getByTestId("feature-select-1").dblclick();
+    await (await showFeature(page, 1)).dblclick();
     await expect(editor).toContainText("Edit Floor");
     await bearing.selectOption({ label: "Front and back" });
     await page.getByTestId("plugin-submit").click();

@@ -98,7 +98,6 @@ from loft_wire.plugins import (
     FeatureReferenceInput,
     PluginCatalog,
     ProfileInput,
-    member_id,
 )
 from loft_wire.tree_edits import MAX_UPDATE_ADDS
 from loft_wire.tree_edits import PluginUpdate as PluginUpdateOffer
@@ -113,6 +112,7 @@ from documents.earlier import (
     stored_members,
 )
 from documents.feature_expressions import load_feature
+from documents.id_remap import naming_id
 from documents.offer_cache import cached_effect
 from documents.parts import Principal
 
@@ -921,6 +921,7 @@ def evaluation_entries(
                     id=row.id,
                     feature=feature,
                     input_error=None if row.suppressed else (error or resolve_error),
+                    naming_id=naming_id(part, row.id),
                 )
             )
             continue
@@ -941,6 +942,7 @@ def evaluation_entries(
                         update={"suppressed": row.suppressed}
                     ),
                     input_error=None if row.suppressed else error,
+                    naming_id=naming_id(part, member.id),
                 )
             )
     return entries
@@ -1008,41 +1010,6 @@ def retabled(
         return _expanded(plugin, row.id, envelope, parameters, earlier, hosted)
     except (PluginError, FeatureExpressionError):
         return None
-
-
-def remap_member_name(name: str, mapping: Mapping[str, str]) -> str:
-    """A member's name on a copy that re-mints ids: every segment that is an
-    old id becomes its new one (a 1.1.0 wall names an opening's members
-    after the opening, ``opening/<door-id>/0``), so the copy's names are the
-    ones its own re-expansion gives (WALL-MEMBER-RENUMBER)."""
-    return "/".join(mapping.get(segment, segment) for segment in name.split("/"))
-
-
-def member_id_mapping(
-    features: Iterable[tuple[uuid.UUID, str, Mapping[str, Any]]],
-    mapping: Mapping[str, str],
-) -> dict[str, str]:
-    """old member id -> new member id, for a copy or import that re-mints the
-    ids in *mapping*: a member's id derives from its custom feature's, and a
-    reference to a generated member must follow it. *features* is
-    ``(id, type, params)`` per stored feature."""
-    out: dict[str, str] = {}
-    for old, kind, params in features:
-        new = mapping.get(str(old))
-        if kind != "custom" or new is None:
-            continue
-        for member in stored_members(params):
-            role, index = str(member["role"]), int(member["index"])
-            name = member.get("name")
-            out[str(member["id"])] = str(
-                member_id(
-                    uuid.UUID(new),
-                    role,
-                    index,
-                    None if name is None else remap_member_name(str(name), mapping),
-                )
-            )
-    return out
 
 
 def check_stored_custom(
@@ -1446,7 +1413,6 @@ __all__ = [
     "expanded_size",
     "host_id",
     "is_body_affecting",
-    "member_id_mapping",
     "member_targets",
     "picked_ids",
     "pickers_of",
@@ -1457,7 +1423,6 @@ __all__ = [
     "reexpand_pickers",
     "reexpand_reordered",
     "refresh_expansions",
-    "remap_member_name",
     "router",
     "stored_host_id",
     "updated_envelope",

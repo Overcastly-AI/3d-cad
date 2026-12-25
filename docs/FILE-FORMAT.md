@@ -85,7 +85,10 @@ param_version, suppressed, params}` plus, in 1.2, `expressions` and
 `dimension_expressions` when the feature has formulas. Params are written at
 the current `param_version`, through the feature registry, and always hold
 numbers: every formula's resolved value is in place. There is no
-`order_index`, no dependency edges, no timestamps and no undo history. An
+`order_index`, no dependency edges, no timestamps and no undo history. A part
+that is a copy also has `naming_ids`, `{feature id: the id it had when its faces
+were first named}` (left out otherwise; an older Loft ignores it, and may then
+lose a picked edge at the next edit). An
 import feature's `params.data` reads `"loft-blob:sha256:<hex>"`; the reader puts
 the STEP text back.
 
@@ -188,6 +191,10 @@ to skip them).
   parametric. Had a parameter formula stayed in a dimension's `expression`,
   1.1 would have read it as a sketch formula and failed the sketch (`unknown
   dimension name 'W'`); that is why 1.2 moves it out.
+- An appearance may carry `look` (a name in the look library) and `turned`
+  (the grain runs across the body), beside `finish` and `color`. Both are left
+  out when unset. A Loft without them ignores them and draws the finish and the
+  color; one that does not know a `look` does the same.
 - **1.0 and 1.1 files** import unchanged: they have no parameters and no
   formulas, and their trees are written by 1.2 to the same bytes.
 - `param_version`: an older version is upcast through the registry chain. A
@@ -203,8 +210,9 @@ to skip them).
    references, in tree order. Dependency edges are derived again.
 3. **Ids.** The file's part and feature ids are kept, unless any of them already
    exists in this install; then all are re-minted. A re-mint rewrites the
-   feature uuids inside each picked subshape's `topo_name` and drops hashed
-   names (their digest covers the old ids), and remaps per-body materials.
+   feature uuids inside each picked subshape's `topo_name`, remaps per-body
+   materials, and stores the old ids as the part's `naming_ids`, because the
+   digests inside those names are made of them.
 4. **Name.** A taken name becomes "<name> copy" ("copy 2", ...), so importing
    the same file twice gives a copy.
 5. Writes the part, its features and edges, and its versions (each `seq`

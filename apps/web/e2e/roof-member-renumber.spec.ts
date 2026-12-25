@@ -2,6 +2,7 @@ import { expectSolved } from "./buildFlow";
 import { expect, test, type Page } from "./fixtures";
 import { createFeature } from "./partSeed";
 import { seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * ROOF-MEMBER-RENUMBER: a hole in B3's front ridge-end common (X 59.25 ..
@@ -165,7 +166,7 @@ async function seedRoof(
 
 /** Open the roof's editor and type its length; the caller saves. */
 async function lengthen(page: Page, length: string): Promise<void> {
-  await page.getByTestId("feature-select-0").dblclick();
+  await (await showFeature(page, 0)).dblclick();
   const editor = page.getByTestId("plugin-editor");
   await expect(editor).toContainText("Edit Roof");
   const field = page.getByTestId("plugin-input-length_mm");

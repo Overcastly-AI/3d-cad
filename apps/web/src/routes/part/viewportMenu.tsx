@@ -11,6 +11,7 @@ import {
   type ContextMenuItem,
   type ContextMenuSection,
   EyeIcon,
+  MaterialIcon,
   MoreIcon,
   SketchIcon,
   VerbGlyph,
@@ -23,6 +24,7 @@ import {
 } from "@loft/design";
 import type { ReactNode } from "react";
 
+import type { PickerActions } from "./pickerMenus";
 import { commandRow, moreRow } from "../../shortcuts/commandRow";
 import type { CommandEntry } from "../../shortcuts/commandSearch";
 import type { PartCommandId, ViewCommandId } from "../../shortcuts/commands";
@@ -41,7 +43,7 @@ const GLYPH_VERB: Partial<Record<PartCommandId, string>> = {
   "corner-relief": "sheet_metal_corner_relief",
 };
 
-const partIcon = (id: string): ReactNode => (
+export const partIcon = (id: string): ReactNode => (
   <VerbGlyph
     verb={
       id.startsWith("plugin-")
@@ -83,6 +85,8 @@ export interface ViewportMenuInput {
   sectioning: boolean;
   /** Null when no body is hidden, so the row would have nothing to do. */
   showAll: (() => void) | null;
+  /** The material picker, on what was right-clicked; null without a body. */
+  picker: PickerActions | null;
 }
 
 /** Look a command up and make its row; nothing when it is not offered here. */
@@ -114,6 +118,30 @@ function rows(commands: readonly CommandEntry[]) {
   };
   return { entry, row, view };
 }
+
+/** What it is made of, and what it looks like. */
+export const pickerRows = (
+  picker: PickerActions | null,
+  testId = "ctx",
+): ContextMenuItem[] =>
+  picker === null
+    ? []
+    : [
+        {
+          key: "material",
+          label: "Material",
+          icon: <MaterialIcon />,
+          onSelect: picker.openMaterial,
+          "data-testid": `${testId}-material`,
+        },
+        {
+          key: "appearance",
+          label: "Appearance",
+          icon: partIcon("appearance"),
+          onSelect: picker.openAppearance,
+          "data-testid": `${testId}-appearance`,
+        },
+      ];
 
 /** "Repeat Hole", when that command can start now. */
 function repeatRow(
@@ -156,6 +184,7 @@ export function emptySpaceMenu({
   projection,
   sectioning,
   showAll,
+  picker,
 }: ViewportMenuInput): PartMenu {
   const { row, view } = rows(commands);
   const repeat =
@@ -176,6 +205,7 @@ export function emptySpaceMenu({
           ...unlessRepeated("plane", row("plane")),
         ],
       },
+      { key: "picker", items: pickerRows(picker) },
       {
         key: "view",
         items: [
@@ -222,7 +252,7 @@ export function emptySpaceMenu({
  * the commands that already take the face under the pointer, plus the view.
  */
 export function faceMenu(
-  { commands, last, projection }: ViewportMenuInput,
+  { commands, last, projection, picker }: ViewportMenuInput,
   face: {
     /** Null when the face is round: a sketch needs a flat one. */
     sketchHere: (() => void) | null;
@@ -260,7 +290,7 @@ export function faceMenu(
             onSelect: face.colorFace,
             "data-testid": "ctx-face-appearance",
           },
-          ...row("appearance"),
+          ...pickerRows(picker),
         ],
       },
       {

@@ -31,6 +31,7 @@ from pydantic import (
 
 from loft_wire import extrude_extent as extents
 from loft_wire import face_appearances as faces
+from loft_wire import topo_names
 from loft_wire.appearances import BodyAppearance, BodyAppearanceList
 from loft_wire.body_names import BodyName, BodyNameList
 from loft_wire.body_types import (
@@ -2584,6 +2585,7 @@ class FeatureResponse(BaseModel):
     formula_warnings: FormulaWarnings = FORMULA_WARNINGS_FIELD
     plugin_warnings: PluginWarnings = PLUGIN_WARNINGS_FIELD
     plugin_update: PluginUpdate | None = PLUGIN_UPDATE_FIELD
+    naming_ids: topo_names.NamingIds = topo_names.NAMING_IDS_FIELD
 
 
 class FeatureTreeResponse(BaseModel):
@@ -2712,22 +2714,20 @@ class EvaluatedFeatureInput(BaseModel):
     id: uuid.UUID = Field(description="Feature identity for refs + result keying")
     feature: Annotated[Feature, STRIP_EXPRESSIONS]
     input_error: Annotated["FeatureError | None", INPUT_ERROR_CHECK] = INPUT_ERROR_FIELD
+    naming_id: topo_names.NamingId = topo_names.NAMING_ID_FIELD
 
 
 class EvaluateTreeRequest(BaseModel):
     """Evaluate an ordered, validated, current-version feature list (§4.2).
 
-    Documents applies the rollback bar BEFORE sending: geometry receives
-    exactly the prefix to evaluate and never needs to know rollback exists.
+    Documents applies the rollback bar BEFORE sending.
     """
 
     part_id: uuid.UUID
     tree_version: int = Field(
         ge=0,
         description="The part tree_version documents composed this request from. "
-        "Echoed back verbatim on the result, where it is the PROVENANCE stamp of "
-        "the returned body (EvaluateTreeResult.tree_version) as well as a "
-        "cache/correlation key.",
+        "Echoed back on the result as the PROVENANCE stamp of the returned body.",
     )
     features: list[EvaluatedFeatureInput] = Field(
         max_length=MAX_TREE_FEATURES,

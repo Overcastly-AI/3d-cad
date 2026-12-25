@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { calibratePlane, enterSketch } from "./planeMap";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { lastFeatureRow } from "./partBrowser";
 
 /**
  * LINE-LENGTH-TAB (docs/reference-parts/bike.md finding 3). Editing the
@@ -161,7 +162,7 @@ test("on an angled datum, a typed start and a typed length and angle place the l
     expected_tree_version: datum.tree_version,
   });
   await page.goto(`/parts/${part.id}`);
-  await page.getByTestId("feature-row").last().click({ button: "right" });
+  await lastFeatureRow(page).click({ button: "right" });
   await page.getByTestId("tree-ctx-edit").click();
   await expect(page.getByTestId("sketch-dro")).toBeVisible();
 

@@ -21,6 +21,8 @@ import { EDGE_CLEARANCE } from "./edgeClearance";
 import { colouredSurface } from "./faceColours";
 import { faceCount } from "./glbGeometry";
 import { InstanceInk } from "./InstanceInk";
+import type { MeshLooks } from "./looks/faceLooks";
+import { useInstanceLooks } from "./looks/instanceLooks";
 import { studioMatcap } from "./studioMatcap";
 import type { InstanceGeometry } from "./useInstanceGeometries";
 
@@ -57,7 +59,14 @@ export interface InstanceMeshProps {
   tint?: string | null;
   /** The part's coloured faces; over `tint`, which such a part has none of. */
   faceTints?: InstanceFaceTints | null;
+  /** What the part is drawn as in the realistic display style. */
+  looks?: MeshLooks | null;
   reducedMotion: boolean;
+  /**
+   * The component it belongs to, for the right-click menu's hit test. Absent
+   * on a preview, which is not in the assembly yet.
+   */
+  componentId?: string;
   /** A press on the body; the event carries the ray (a joint drag reads it). */
   onSelect?: (event: ThreeEvent<PointerEvent>) => void;
 }
@@ -74,7 +83,9 @@ export function InstanceMesh({
   ghost = false,
   tint: appearanceTint = null,
   faceTints = null,
+  looks = null,
   reducedMotion,
+  componentId,
   onSelect,
 }: InstanceMeshProps) {
   const groupRef = useRef<Group>(null);
@@ -101,6 +112,20 @@ export function InstanceMesh({
         : geometry.surface,
     [geometry, faceTints],
   );
+
+  const realistic = useInstanceLooks(
+    geometry.surface,
+    looks,
+    selected
+      ? "selected"
+      : clashing
+        ? "clashing"
+        : unverified
+          ? "unverified"
+          : "rest",
+    ghost,
+  );
+  useEffect(() => invalidate(), [realistic, invalidate]);
 
   // The part workspace's edge ink (`EdgeInk`): dark at rest and when selected,
   // so the gold body still reads by its edges.
@@ -193,13 +218,19 @@ export function InstanceMesh({
       onPointerDown={
         onSelect
           ? (event) => {
+              // The right button pans or opens the menu; it never selects.
+              if (event.button !== 0) return;
               event.stopPropagation();
               onSelect(event);
             }
           : undefined
       }
     >
-      <mesh geometry={surface} material={surfaceMaterial} />
+      <mesh
+        geometry={realistic?.geometry ?? surface}
+        material={realistic?.material ?? surfaceMaterial}
+        userData={{ componentId }}
+      />
       <InstanceInk
         geometry={geometry}
         color={edgeInk}

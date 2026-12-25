@@ -26,15 +26,15 @@ import {
   type SkippedPluginUpdate,
   updatePluginFeatures,
 } from "../../api/plugins";
-import { type FeatureOrderRefusal } from "../../components/FeatureTreePanel";
+import type { MenuPlace } from "../../components/useMenuPress";
+import type { FeatureMoves } from "../../components/partBrowser/PartBrowser";
+import type { FeatureOrderRefusal } from "../../components/partBrowser/useRowReorder";
 import type { PartDocument } from "./usePartDocument";
-import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { EditorSeat } from "./useEditorSeat";
 import type { TreeWrites } from "./useTreeWrites";
 import type { EditorRepick } from "./useEditorRepick";
 
 type TreeActionsParams = Pick<PartDocument, "partId" | "queryClient"> &
-  Pick<FeatureCatalog, "features"> &
   Pick<EditorSeat, "selectedFeatureId" | "setSelectedFeatureId"> &
   Pick<
     TreeWrites,
@@ -44,14 +44,11 @@ type TreeActionsParams = Pick<PartDocument, "partId" | "queryClient"> &
     | "endTreeWrite"
     | "noteWrittenTreeVersion"
   > &
-  Pick<EditorRepick, "closeEditor"> & {
-    selectFeature: (feature: FeatureResponse) => void;
-  };
+  Pick<EditorRepick, "closeEditor">;
 
 export function useTreeActions({
   partId,
   queryClient,
-  features,
   selectedFeatureId,
   setSelectedFeatureId,
   freshTreeVersion,
@@ -59,7 +56,6 @@ export function useTreeActions({
   beginTreeWrite,
   endTreeWrite,
   noteWrittenTreeVersion,
-  selectFeature,
   closeEditor,
 }: TreeActionsParams) {
   // Guided recovery for a `boolean_disjoint` rebuild error (MB-4c): re-run the
@@ -170,27 +166,16 @@ export function useTreeActions({
     ],
   );
 
-  // Select a body from the Bodies panel: select its base feature — lights the
-  // brass rule in both panels and opens that feature's editor (the same select
-  // a tree row does). Per-body viewport highlight is MB-4.
-  const selectBody = useCallback(
-    (baseFeatureId: string) => {
-      const feature = features.find((f) => f.id === baseFeatureId);
-      if (feature !== undefined) selectFeature(feature);
-    },
-    [features, selectFeature],
-  );
-
   // ---------------------------------------------------------------------
-  // Right-click context menus (UI-REVIEW 2026-07-24 #10). Two surfaces, one
-  // reusable primitive: the viewport menu (view snaps, tools, selection) and
-  // the feature-tree row menu (edit / suppress / rename / delete). Both hold
-  // only WIRED actions — a decorative menu row is a defect (mandate 3a).
+  // The menu of a feature's row and of its timeline mark (`FeatureMenu`).
   // ---------------------------------------------------------------------
   const [treeMenu, setTreeMenu] = useState<{
     x: number;
     y: number;
-    feature: FeatureResponse;
+    touch?: boolean;
+    featureId: string;
+    /** One place up or down, offered only from the browser. */
+    moves: FeatureMoves | undefined;
   } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -511,8 +496,8 @@ export function useTreeActions({
 
   // Feature-row right-click: open the row menu at the pointer.
   const openTreeMenu = useCallback(
-    (feature: FeatureResponse, x: number, y: number) => {
-      setTreeMenu({ x, y, feature });
+    (feature: FeatureResponse, at: MenuPlace, moves?: FeatureMoves) => {
+      setTreeMenu({ ...at, featureId: feature.id, moves });
     },
     [],
   );
@@ -525,7 +510,6 @@ export function useTreeActions({
     updatePlugins,
     skippedUpdates,
     setSkippedUpdates,
-    selectBody,
     treeMenu,
     setTreeMenu,
     renamingId,

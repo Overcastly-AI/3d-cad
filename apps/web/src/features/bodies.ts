@@ -111,11 +111,6 @@ export function bodyPickLabel(body: BodyInfo): string {
   return body.named ? body.label : `${body.label} · ${body.name}`;
 }
 
-/** A body as the material list names it: its own name, or its feature's. */
-export function bodyRowName(body: BodyInfo): string {
-  return body.named ? body.label : body.name;
-}
-
 /**
  * The renames a part stores after renaming *body* to *name* (BODY-NAMES). A
  * blank name, or the name the body has without a rename (*unrenamed*), clears

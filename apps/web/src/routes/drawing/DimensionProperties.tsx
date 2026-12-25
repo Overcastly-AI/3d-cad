@@ -51,6 +51,7 @@ export function DimensionProperties({
   printed,
   sheetUnit,
   busy,
+  startWith,
   onSave,
   onMove,
   onClose,
@@ -60,14 +61,17 @@ export function DimensionProperties({
   printed: components["schemas"]["ComposedDimText"] | undefined;
   sheetUnit: DrawingUnit;
   busy: boolean;
+  /** The tolerance chosen on the right-click menu, waiting for its value. */
+  startWith?: DimensionDraft["type"] | undefined;
   onSave: (dimension: DimensionResponse["dimension"]) => void;
   onMove: () => void;
   onClose: () => void;
 }) {
   const params = dimension.dimension;
-  const [draft, setDraft] = useState<DimensionDraft>(() =>
-    draftOf(params, sheetUnit),
-  );
+  const [draft, setDraft] = useState<DimensionDraft>(() => {
+    const stored = draftOf(params, sheetUnit);
+    return startWith === undefined ? stored : { ...stored, type: startWith };
+  });
   const [error, setError] = useState<{
     field: DraftField;
     message: string;
