@@ -179,6 +179,25 @@ In flight, specified in the tenth pass:
 
 ## Next
 
+Founder's top three, 2026-12-25 ("Add recommendation to the backlog"), ahead
+of the rest of this section. They answer "how far are we from Fusion?":
+
+1. [ ] **BENCH-3** (qa-tester): rerun the mechanical benchmark from scratch
+       on the bracket, shaft and enclosure, plus two harder parts and an
+       assembly of 50 or more parts. _Accept:_ gestures, time and gaps beside
+       `benchmark-2026-12b.md` (~380 gestures, ~28 min; Fusion estimated at
+       ~240 and ~22), and the scorecard in `docs/VISION.md` re-graded.
+2. [ ] **PERF-BIG-PARTS** (kernel-architect): the next big project, taking in
+       PERF-REBUILD-LOCAL below: first re-measure cold rebuild, single edit
+       and orbit at 100, 200 and 500 features and on a 120-part assembly,
+       then fix the largest cost. _Accept:_ PERF-REBUILD-LOCAL's bounds (200
+       features cold in under 10 s, 100 in under 3 s) and growth close to
+       linear up to 500, goldens unchanged.
+3. [ ] **REAL-USERS** (founder finds the people; product-manager runs it):
+       two or three working engineers each model a real part of their own.
+       _Accept:_ what stopped or slowed each one is written down, with their
+       consent, and ranked here above guesses.
+
 Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 
 - [ ] **FILLET-PARTIAL-RESOLVE**: when some of a fillet's picked edges no
