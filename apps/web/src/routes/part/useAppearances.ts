@@ -17,6 +17,7 @@ import { fetchEvaluationRequest } from "../../api/measure";
 import type { FeatureTreeResponse } from "../../api/parts";
 import {
   type AppearanceChoice,
+  type GrainTurn,
   sameAppearances,
   withAppearance,
 } from "../../features/appearances";
@@ -254,7 +255,7 @@ export function useAppearances({
   );
 
   const apply = useCallback(
-    (bodyIds: readonly string[], choice: AppearanceChoice | null) =>
+    (bodyIds: readonly string[], choice: AppearanceChoice | GrainTurn | null) =>
       write((now) => {
         const stored = now.appearances ?? [];
         const next = withAppearance(stored, bodyIds, choice);

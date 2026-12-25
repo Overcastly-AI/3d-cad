@@ -15,6 +15,7 @@ import { type PointerEvent, useEffect, useRef, useState } from "react";
 import type { MaterialAssignment, MaterialKey } from "../api/materials";
 import {
   type AppearanceChoice,
+  type GrainTurn,
   appearanceLabel,
   appearanceOf,
   customChoice,
@@ -32,7 +33,6 @@ import {
   materialItems,
   materialsUnder,
   type PickKind,
-  turnedChoice,
 } from "../features/materialPick";
 import { useGlobalKeys } from "../lib/modalGate";
 import type { Appearances } from "../routes/part/useAppearances";
@@ -209,13 +209,15 @@ export function MaterialPicker({
   const grained = usePartLookStore((state) => state.bodies).filter(
     (body) => ids.includes(body.id) && hasGrain(body.look),
   );
-  const [first] = grained;
-  // Bodies of different woods are turned one at a time: one look is stored.
-  const oneLook = grained.every(
-    ({ look }) =>
-      look.look === first?.look.look && look.color === first.look.color,
-  );
   const turned = grained.length > 0 && grained.every((one) => one.look.turned);
+  const turnGrain = () => {
+    const bodyIds = grained.map((one) => one.id);
+    const choice: GrainTurn = { grain: turned ? "along" : "across" };
+    void hold(
+      { kind: "bodies", bodyIds, choice },
+      appearances.apply(bodyIds, choice),
+    );
+  };
 
   const dressed = rows.filter(
     (row) => appearanceOf(appearances.appearances, row.baseFeatureId) !== null,
@@ -471,18 +473,13 @@ export function MaterialPicker({
             >
               {onFaces ? "Use the body’s look" : "Use the material’s look"}
             </button>
-            {onFaces || first === undefined || !oneLook ? null : (
+            {onFaces || grained.length === 0 ? null : (
               <button
                 type="button"
                 data-testid="appearance-turn-grain"
                 aria-pressed={turned}
                 disabled={busy}
-                onClick={() =>
-                  dress(
-                    turnedChoice({ ...first.look, turned }),
-                    grained.map((one) => one.id),
-                  )
-                }
+                onClick={turnGrain}
                 className={cx(LINK, turned && "text-brass")}
               >
                 Turn grain 90°

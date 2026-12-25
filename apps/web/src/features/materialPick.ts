@@ -18,7 +18,6 @@ import {
   lookOf,
   materialLook,
 } from "../viewport/looks/lookTypes";
-import { type AppearanceChoice, lookChoice } from "./appearances";
 import {
   type BodyMaterialRow,
   noOverrideLabel,
@@ -195,9 +194,3 @@ export const hasGrain = (drawn: DrawnLook): boolean =>
   ["wood", "plies", "glued", "brushed"].includes(
     surfaces[lookOf(drawn).surface].kind,
   );
-
-/** *drawn* with its grain turned a quarter, as something to store. */
-export const turnedChoice = (drawn: DrawnLook): AppearanceChoice => ({
-  ...lookChoice(drawn.look, drawn.color),
-  ...(drawn.turned ? {} : { turned: true }),
-});

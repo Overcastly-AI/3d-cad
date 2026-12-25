@@ -24,6 +24,8 @@ export interface StoredLook {
   color: string;
   look?: string | null | undefined;
   turned?: boolean | null | undefined;
+  /** Only `turned` is its own; the rest is its material's. */
+  material_look?: boolean | null | undefined;
 }
 
 // Both fail the typecheck when a material or a finish has no look.
@@ -55,4 +57,9 @@ export function storedLook(stored: StoredLook): DrawnLook {
 export const bodyLook = (
   stored: StoredLook | null | undefined,
   material: MaterialKey | null,
-): DrawnLook => (stored == null ? materialLook(material) : storedLook(stored));
+): DrawnLook => {
+  if (stored == null) return materialLook(material);
+  return stored.material_look === true
+    ? { ...materialLook(material), turned: stored.turned === true }
+    : storedLook(stored);
+};

@@ -2,6 +2,7 @@ import { appearance, viewport } from "@loft/design/tokens";
 import { describe, expect, it } from "vitest";
 
 import type { BodyAppearance } from "../api/parts";
+import { bodyLook } from "../viewport/looks/lookTypes";
 import {
   appearanceLabel,
   appearanceOf,
@@ -85,6 +86,45 @@ describe("withAppearance", () => {
     });
     expect(appearanceOf([steel], A)).toBeNull();
     expect(appearanceOf(undefined, A)).toBeNull();
+  });
+});
+
+describe("turning the grain", () => {
+  const across = { grain: "across" } as const;
+  const along = { grain: "along" } as const;
+  const red: BodyAppearance = {
+    base_feature_id: B,
+    finish: "custom",
+    color: "#c00000",
+    look: "wood_oak",
+  };
+
+  it("gives a body with only a material no color of its own", () => {
+    const turned = withAppearance([], [A], across);
+    expect(turned).toMatchObject([
+      { base_feature_id: A, turned: true, material_look: true },
+    ]);
+    expect(appearanceOf(turned, A)).toBeNull();
+    expect(bodyTints(turned).size).toBe(0);
+    expect(withAppearance(turned, [A], along)).toEqual([]);
+  });
+
+  it("keeps the look of a body that has one", () => {
+    const turned = withAppearance([red], [A, B], across);
+    expect(turned[1]).toEqual({ ...red, turned: true });
+    expect(turned[0]?.material_look).toBe(true);
+    expect(sameAppearances(turned, [red])).toBe(false);
+    expect(withAppearance(turned, [A, B], along)).toEqual([red]);
+  });
+
+  it("follows the material when that is changed later", () => {
+    const [stored] = withAppearance([], [A], across);
+    for (const material of ["spf_lumber", "plywood"] as const) {
+      expect(bodyLook(stored, material)).toEqual({
+        ...bodyLook(null, material),
+        turned: true,
+      });
+    }
   });
 });
 

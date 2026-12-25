@@ -18,6 +18,7 @@ import { storedLook } from "../viewport/looks/lookTypes";
 import {
   type AppearanceChoice,
   appearanceTint,
+  type GrainTurn,
   withAppearance,
 } from "./appearances";
 import { placedTints, winningEntries } from "./faceAppearances";
@@ -29,7 +30,7 @@ export type LookPreview =
   | {
       kind: "bodies";
       bodyIds: readonly string[];
-      choice: AppearanceChoice | null;
+      choice: AppearanceChoice | GrainTurn | null;
     }
   /** Faces of one mesh in another look; null is their body's. */
   | {
@@ -156,10 +157,9 @@ export function previewTints(
   const out = new Map(tints);
   const ids = (whose.bodies ?? []).map((body) => body.base_feature_id);
   const colors = new Map(
-    previewAppearances(stored, preview).map((one) => [
-      one.base_feature_id,
-      one.color,
-    ]),
+    previewAppearances(stored, preview)
+      .filter((one) => one.material_look !== true)
+      .map((one) => [one.base_feature_id, one.color]),
   );
   const faceBodies = whose.face_bodies ?? [];
   const put = (face: number, color: string | undefined) => {

@@ -133,7 +133,12 @@ def test_a_look_and_a_turn_are_left_out_while_unset() -> None:
     Loft does not have still opens (it is drawn by its finish and color)."""
     plain = {"base_feature_id": str(A), "finish": "steel", "color": "#6e7680"}
     assert BodyAppearance.model_validate(plain).model_dump(mode="json") == plain
-    own = {**plain, "look": "a_look_from_later", "turned": True}
+    own = {
+        **plain,
+        "look": "a_look_from_later",
+        "turned": True,
+        "material_look": True,
+    }
     assert BodyAppearance.model_validate(own).model_dump(mode="json") == own
     with pytest.raises(ValidationError):
         BodyAppearance.model_validate({**plain, "look": "Not a key"})

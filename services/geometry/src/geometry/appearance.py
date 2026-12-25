@@ -148,7 +148,11 @@ def place(
     the later one.
     """
     faces = _faces(evaluation)
-    of_body = {entry.base_feature_id: entry.color for entry in appearances}
+    of_body = {
+        entry.base_feature_id: entry.color
+        for entry in appearances
+        if not entry.material_look
+    }
     entries: list[ResolvedFaceAppearance] = []
     own: list[str | None] = [None] * len(faces)
     if face_appearances:

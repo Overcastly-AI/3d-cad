@@ -84,8 +84,9 @@ export function plainColours(
   const own = stored.appearances.find(
     (entry) => entry.base_feature_id === bodies[0]?.baseFeatureId,
   );
-  return own === undefined
-    ? null
+  if (own === undefined) return null;
+  return own.material_look === true
+    ? UNCOLOURED
     : { tint: appearanceTint(own.color), faces: null };
 }
 

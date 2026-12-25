@@ -211,7 +211,10 @@ test("a hovered and a picked body stay plain to see, and grain turns", async ({
       headers: { Authorization: `Bearer ${token}` },
     })
   ).json()) as { appearances?: unknown[] };
-  expect(row.appearances).toMatchObject([{ look: "wood_oak", turned: true }]);
+  // The turn alone is stored: the body still has only its material's look.
+  expect(row.appearances).toMatchObject([
+    { turned: true, material_look: true },
+  ]);
 });
 
 test.describe("pictures", () => {

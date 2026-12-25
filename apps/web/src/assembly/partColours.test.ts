@@ -41,6 +41,14 @@ describe("plainColours", () => {
         tree("sketch", "extrude", "hole"),
       ),
     ).toEqual({ tint: RED, faces: null });
+    // A turned grain alone is no color.
+    const turned = { ...body("f1"), turned: true, material_look: true };
+    expect(
+      plainColours(
+        { appearances: [turned], faceAppearances: [] },
+        tree("sketch", "extrude"),
+      ),
+    ).toEqual({ tint: null, faces: null });
   });
 
   it("leaves several bodies, coloured faces and copied bodies to geometry", () => {

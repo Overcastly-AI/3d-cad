@@ -79,6 +79,13 @@ class BodyAppearance(BaseModel):
         exclude_if=lambda turned: not turned,
         description="The grain runs across the body instead of along its length",
     )
+    material_look: bool | None = Field(
+        default=None,
+        exclude_if=lambda material_look: not material_look,
+        description="The body has its material's look, and only 'turned' is its "
+        "own: 'finish', 'color' and 'look' are not drawn and not exported. They "
+        "are what a Loft from before this field draws.",
+    )
 
 
 def _one_per_body(entries: list[BodyAppearance]) -> list[BodyAppearance]:

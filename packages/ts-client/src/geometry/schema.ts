@@ -1619,6 +1619,11 @@ export interface components {
              */
             look?: string | null;
             /**
+             * Material Look
+             * @description The body has its material's look, and only 'turned' is its own: 'finish', 'color' and 'look' are not drawn and not exported. They are what a Loft from before this field draws.
+             */
+            material_look?: boolean | null;
+            /**
              * Turned
              * @description The grain runs across the body instead of along its length
              */

@@ -34,6 +34,12 @@ export interface AppearanceChoice {
   turned?: boolean | undefined;
 }
 
+/** Turning a body's grain. It changes nothing else about the body's look, so a
+ * body with only a material still has only its material. */
+export interface GrainTurn {
+  grain: "across" | "along";
+}
+
 /** What tells two choices apart. */
 export function sameChoice(a: AppearanceChoice, b: AppearanceChoice): boolean {
   return (
@@ -88,14 +94,17 @@ export function appearanceLabel(look: AppearanceChoice | null): string {
 
 /**
  * The part's appearances with *bodyIds* set to *choice* (null clears them back
- * to the default grey). Wholesale, as the PATCH is: the result is the full
+ * to their material's look, a turn keeps the look they have). Wholesale, as the PATCH is: the result is the full
  * intended list, in a stable order, so a request states the whole state.
  */
 export function withAppearance(
   current: readonly BodyAppearance[],
   bodyIds: readonly string[],
-  choice: AppearanceChoice | null,
+  choice: AppearanceChoice | GrainTurn | null,
 ): BodyAppearance[] {
+  if (choice !== null && "grain" in choice) {
+    return withGrain(current, bodyIds, choice.grain === "across");
+  }
   const targets = new Set(bodyIds);
   const kept = current.filter((entry) => !targets.has(entry.base_feature_id));
   if (choice === null) return kept;
@@ -105,6 +114,41 @@ export function withAppearance(
       base_feature_id: id,
       ...choice,
     })),
+  ].sort((a, b) => a.base_feature_id.localeCompare(b.base_feature_id));
+}
+
+function withGrain(
+  current: readonly BodyAppearance[],
+  bodyIds: readonly string[],
+  across: boolean,
+): BodyAppearance[] {
+  const targets = new Set(bodyIds);
+  const dressed = new Map(
+    current
+      .filter((entry) => entry.material_look !== true)
+      .map((entry) => [entry.base_feature_id, entry]),
+  );
+  const turned = bodyIds.flatMap((id): BodyAppearance[] => {
+    const own = dressed.get(id);
+    if (own !== undefined) {
+      const { turned: _, ...rest } = own;
+      return [across ? { ...rest, turned: true } : rest];
+    }
+    return across
+      ? [
+          {
+            base_feature_id: id,
+            finish: "custom",
+            color: viewport.matcap.body.toLowerCase(),
+            turned: true,
+            material_look: true,
+          },
+        ]
+      : [];
+  });
+  return [
+    ...current.filter((entry) => !targets.has(entry.base_feature_id)),
+    ...turned,
   ].sort((a, b) => a.base_feature_id.localeCompare(b.base_feature_id));
 }
 
@@ -118,18 +162,21 @@ export function sameAppearances(
     b.some(
       (other) =>
         other.base_feature_id === entry.base_feature_id &&
+        (other.material_look ?? false) === (entry.material_look ?? false) &&
         sameChoice(choiceOf(other), choiceOf(entry)),
     ),
   );
 }
 
-/** One body's appearance, or null for the default grey. */
+/** One body's appearance, or null when it has its material's look. */
 export function appearanceOf(
   appearances: readonly BodyAppearance[] | undefined,
   bodyId: string,
 ): AppearanceChoice | null {
   const entry = appearances?.find((a) => a.base_feature_id === bodyId);
-  return entry === undefined ? null : choiceOf(entry);
+  return entry === undefined || entry.material_look === true
+    ? null
+    : choiceOf(entry);
 }
 
 function channels(hex: string): [number, number, number] {
@@ -171,6 +218,7 @@ export function bodyTints(
 ): ReadonlyMap<string, string> {
   const out = new Map<string, string>();
   for (const entry of appearances ?? []) {
+    if (entry.material_look === true) continue;
     out.set(`body:${entry.base_feature_id}`, appearanceTint(entry.color));
   }
   return out;
