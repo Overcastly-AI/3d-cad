@@ -462,6 +462,8 @@ export function AssemblyPage() {
     active: overlayActive,
     assemblyId,
     docVersion,
+    partStamp,
+    solved: !evalQuery.isPlaceholderData,
     partTrees,
     instances,
     nested,

@@ -158,7 +158,8 @@ export function useInContext({
     queryKey: [
       "in-context-overlays",
       assemblyId,
-      [...partKey.keys()].sort().join("|"),
+      // The meshes on screen: their edge numbers are what is picked.
+      [...partKey.values()].map((c) => `${c.partId}:${c.meshId}`).join("|"),
       treeVersion,
     ],
     enabled: active && projecting && partKey.size > 0,

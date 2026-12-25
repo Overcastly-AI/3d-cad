@@ -227,3 +227,47 @@ test("a fillet's lost edge is picked again at its full length", async ({
     3,
   );
 });
+
+test("a click the moment a re-pick opens again takes the face under it", async ({
+  page,
+}) => {
+  await seed(page, "Hole1", lostFace);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  const repick = page.getByTestId(`feature-repick-face-${SUBJECT}`);
+  await repick.click();
+  const top = page.locator(
+    '[data-testid^="plane-pick-face-"][aria-label*="centred at 40, 30, 10"]',
+  );
+  await expect(top).toHaveCount(1, { timeout: 60_000 });
+  await waitForCameraStill(page);
+  // Between the top's mark and the right side's: a point of the plate's top
+  // the boss never covers, so both bodies have a face under it.
+  const side = page.locator(
+    '[data-testid^="plane-pick-face-"][aria-label*="centred at 80, 30, 5"]',
+  );
+  const [a, b] = [await top.boundingBox(), await side.boundingBox()];
+  if (a === null || b === null) throw new Error("the marks are not drawn");
+  const at = {
+    x: (a.x + b.x + a.width) / 2,
+    y: (a.y + b.y + a.height) / 2,
+  };
+
+  // All of it is cached now, so the marks could be up before the mesh has
+  // parsed, while the finished part is still drawn. The pointer does not wait:
+  // it clicks from the first frame, and the first face taken must be the top.
+  // Nothing else is asked of the page first: that alone would wait it out.
+  for (let round = 0; round < 5; round += 1) {
+    await page.getByTestId("hole-cancel").click();
+    await expectWholePart(page);
+    await waitForCameraStill(page);
+    await page.mouse.move(at.x, at.y);
+    await repick.evaluate((button: HTMLElement) => button.click());
+    const face = page.getByTestId("hole-face");
+    for (let tries = 0; tries < 200; tries += 1) {
+      await page.mouse.click(at.x, at.y);
+      if (!/500, 500, 500/.test((await face.textContent()) ?? "")) break;
+    }
+    await expect(face, `round ${round + 1}`).toContainText("40, 30, 10");
+  }
+});
