@@ -29,6 +29,7 @@
  * the join, so a clause the solver hands over unpunctuated cannot fuse with the
  * next one. `diagnosis.test.ts` asserts that over every branch.
  */
+import { listPhrase } from "../lib/listPhrase";
 import type { AssemblySolveDiagnosis } from "../api/assemblies";
 import type { MateIdentity } from "./mates";
 
@@ -61,13 +62,6 @@ function sentence(...clauses: readonly (string | null)[]): string {
     .filter((clause) => clause !== "")
     .map((clause) => (/[.!?]$/.test(clause) ? clause : `${clause}.`))
     .join(" ");
-}
-
-/** "A" / "A and B" / "A, B and C" — the reader's list, not an array's. */
-function listPhrase(items: readonly string[]): string {
-  if (items.length <= 1) return items[0] ?? "";
-  const head = items.slice(0, -1).join(", ");
-  return `${head} and ${items[items.length - 1]}`;
 }
 
 interface Subjects {

@@ -196,3 +196,67 @@ test("a part with a wall opens, edits, lists cuts and exports with the add-on of
   await openCutList(page);
   await expect(page.getByTestId("cut-list-total")).toHaveText("10");
 });
+
+test("House set says it is in Construction, and Turn on brings it to the sheet", async ({
+  page,
+}) => {
+  const { token } = await seedSession(page);
+  const part = await createPartViaApi(page, token, "Hand-modeled house");
+  await page.goto(`/parts/${part.id}`);
+  await expect(page.getByTestId("new-sketch")).toBeEnabled();
+  await search(page, "house set");
+  await expect(page.getByTestId("command-search-addon")).toContainText(
+    "House set is in the Construction add-on.",
+  );
+  await page.keyboard.press("Escape");
+
+  const created = await page.request.post("/api/v1/drawings", {
+    data: { name: "House sheets" },
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const drawing = (await created.json()) as { id: string };
+  await page.goto(`/drawings/${drawing.id}`);
+  await page.getByTestId("drawing-part-select").selectOption(part.id);
+  await expect(page.getByTestId("drawing-house-set")).toHaveCount(0);
+
+  // The first save is refused: the row is back, and the page says why.
+  await page.route("**/api/v1/addons/construction", (route) => route.abort());
+  await page.getByTestId("drawing-sheet-more").click();
+  await page
+    .getByRole("menuitem", { name: "House set is in Construction. Turn on" })
+    .click();
+  await expect(page.getByTestId("drawing-action-error")).toContainText(
+    "Construction could not be turned on. Try again.",
+  );
+  await page.unroute("**/api/v1/addons/construction");
+  await page.getByTestId("drawing-sheet-more").click();
+  await page.getByTestId("drawing-house-set-elsewhere").click();
+  await expect(page.getByTestId("drawing-house-set")).toBeFocused();
+  await expect(page.getByTestId("drawing-action-error")).toHaveCount(0);
+  await expect(page.getByTestId("drawing-sheet-more")).toHaveCount(0);
+});
+
+test("add-ons that cannot be loaded are said, and Try again brings the tools", async ({
+  page,
+}) => {
+  const { token } = await seedSession(page);
+  await turnOnAddons(page, token, "construction");
+  const part = await createPartViaApi(page, token, "Shed");
+  await page.route("**/api/v1/addons", (route) => route.abort());
+  await page.goto(`/parts/${part.id}`);
+  const failed = page.getByTestId("addons-load-failed");
+  await expect(failed).toContainText("Add-ons couldn't be loaded.", {
+    timeout: 30_000,
+  });
+  await search(page, "wall");
+  await expect(page.getByTestId("command-search-addon")).toContainText(
+    "Add-ons couldn't be loaded.",
+  );
+  await page.keyboard.press("Escape");
+  await page.unroute("**/api/v1/addons");
+  await failed.getByRole("button", { name: "Try again" }).press("Enter");
+  await expect(page.getByTestId("plugin-tool-loft.wall")).toBeEnabled();
+  await expect(failed).toHaveCount(0);
+  await expect(page.locator('[role="treeitem"]:focus')).toHaveCount(1);
+});

@@ -58,7 +58,7 @@ import { useDrawingHistory } from "./drawing/useDrawingHistory";
 import { useDrawingMenus } from "./drawing/useDrawingMenus";
 import { useDrawingNotes } from "./drawing/useDrawingNotes";
 import { useDrawingWrites } from "./drawing/useDrawingWrites";
-import { useHouseSetOffered } from "./drawing/useHouseSetOffered";
+import { useHouseSet } from "./drawing/useHouseSet";
 import { useLayoutActions } from "./drawing/useLayoutActions";
 import { usePartsListStructure } from "./drawing/usePartsListStructure";
 import { useSectionLine } from "./drawing/useSectionLine";
@@ -155,7 +155,7 @@ export function DrawingPage() {
     handleToggleSection,
     handleHouseSet,
   } = useLayoutActions(data, ctx);
-  const houseSetOffered = useHouseSetOffered(
+  const houseSet = useHouseSet(
     !hasLayout && effectiveSourceKind === "part" ? selectedSourceId : null,
   );
 
@@ -410,7 +410,7 @@ export function DrawingPage() {
       // only, mirroring the command band's House set action.
       if (event.key.toLowerCase() === "h" && !hasLayout) {
         event.preventDefault();
-        if (houseSetOffered) handleHouseSet();
+        if (houseSet.offered) handleHouseSet();
       }
       // E exports the laid-out sheet to a .svg (keyboard-first, mirrors the
       // command band's Export SVG action). No-op before layout.
@@ -442,7 +442,7 @@ export function DrawingPage() {
     setSectionLineArmed,
     setFitOpen,
     handleHouseSet,
-    houseSetOffered,
+    houseSet.offered,
     handleReproject,
     handleExportSvg,
     handleExportPdf,
@@ -493,6 +493,10 @@ export function DrawingPage() {
       />
     ) : null;
 
+  const alerts =
+    houseSet.saveError === null
+      ? actionErrors
+      : [...actionErrors, houseSet.saveError];
   const projecting =
     evalQuery.isFetching || partTreeQuery.isFetching || sheetQuery.isFetching;
 
@@ -537,7 +541,8 @@ export function DrawingPage() {
               enabled: canSectionLine && !sectionLineBusy,
               onToggle: toggleSectionLine,
             }}
-            onHouseSet={houseSetOffered ? handleHouseSet : undefined}
+            onHouseSet={houseSet.offered ? handleHouseSet : undefined}
+            houseSetElsewhere={houseSet.elsewhere}
             onReproject={handleReproject}
             busy={busy || projecting}
             history={history}
@@ -811,7 +816,7 @@ export function DrawingPage() {
           error={historyError}
           onDismiss={dismissHistoryError}
         />
-        {actionErrors.length > 0 ? (
+        {alerts.length > 0 ? (
           <div
             role="alert"
             data-testid="drawing-action-error"
@@ -821,11 +826,14 @@ export function DrawingPage() {
               Not done
             </span>
             <span className="mt-1 block whitespace-pre-line font-body text-xs text-mist">
-              {actionErrors.join("\n")}
+              {alerts.join("\n")}
             </span>
             <button
               type="button"
-              onClick={() => setActionError(null)}
+              onClick={() => {
+                setActionError(null);
+                houseSet.dismissSaveError();
+              }}
               className="mt-2 font-display text-2xs uppercase tracking-[0.14em] text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
             >
               Dismiss

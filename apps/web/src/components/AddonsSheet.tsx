@@ -4,11 +4,23 @@
  * the server's, so an add-on added there appears here by itself.
  */
 import { Switch } from "@loft/design";
+import { useEffect } from "react";
 
 import { useAddons } from "../settings/useAddons";
+import { AddonLoadLine } from "./AddonLoadLine";
 
 export function AddonsSheet() {
-  const { addons, loadError, set, saveError } = useAddons();
+  const {
+    addons,
+    loadFailed,
+    loading,
+    retry,
+    set,
+    saveError,
+    dismissSaveError,
+  } = useAddons();
+  // Said here, so not again in the next part that is opened.
+  useEffect(() => dismissSaveError, []);
   return (
     <section
       className="min-w-0 grow border border-hairline bg-anvil text-mist"
@@ -33,10 +45,14 @@ export function AddonsSheet() {
       {addons === undefined ? (
         <p
           className="p-4 font-body text-sm text-gauge"
-          role={loadError === null ? "status" : "alert"}
+          role={loadFailed ? undefined : "status"}
           data-testid="addons-status"
         >
-          {loadError === null ? "Loading add-ons…" : loadError.message}
+          {loadFailed ? (
+            <AddonLoadLine loading={loading} retry={retry} />
+          ) : (
+            "Loading add-ons…"
+          )}
         </p>
       ) : (
         <ul className="px-4 pb-2">
@@ -60,7 +76,7 @@ export function AddonsSheet() {
               <Switch
                 label={addon.title}
                 checked={addon.enabled}
-                onChange={(enabled) => set(addon.id, enabled)}
+                onChange={(enabled) => set([addon.id], enabled)}
                 aria-describedby={`addon-${addon.id}-about`}
                 data-testid={`addon-switch-${addon.id}`}
               />
@@ -74,7 +90,7 @@ export function AddonsSheet() {
           role="alert"
           data-testid="addons-save-error"
         >
-          {saveError.message}
+          {saveError}
         </p>
       )}
     </section>

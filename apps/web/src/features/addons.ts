@@ -61,19 +61,51 @@ export function addonsToOffer(
   );
 }
 
+/** House set is no plugin: it is a button on a drawing's empty sheet. */
+const HOUSE_SET = "House set";
+
+/** The words of a name typed in the search, or null while they are too few. */
+function asksFor(query: string): ((title: string) => boolean) | null {
+  const asked = query.trim().toLowerCase();
+  if (asked.length < 3) return null;
+  return (title) => title.toLowerCase().startsWith(asked);
+}
+
+export function namesHouseSet(query: string): boolean {
+  return asksFor(query)?.(HOUSE_SET) ?? false;
+}
+
+/** Does this name a tool that comes with some add-on, on or off? */
+export function namesAddonTool(
+  query: string,
+  catalog: readonly PluginManifest[] | undefined,
+): boolean {
+  const named = asksFor(query);
+  if (named === null) return false;
+  return (
+    named(HOUSE_SET) ||
+    buildTools(catalog).some(({ title, addon }) => addon && named(title))
+  );
+}
+
 /** A tool the search was asked for by name whose add-on is off. */
 export function toolBehindAddon(
   query: string,
   catalog: readonly PluginManifest[] | undefined,
   addons: readonly AddonSetting[] | undefined,
 ): { tool: string; addon: AddonSetting } | null {
-  const asked = query.trim().toLowerCase();
-  if (asked.length < 3) return null;
-  for (const { title, addon } of buildTools(catalog)) {
-    const off = addons?.find((a) => a.id === addon?.id && !a.enabled);
-    if (off !== undefined && title.toLowerCase().startsWith(asked)) {
-      return { tool: title, addon: off };
-    }
+  const named = asksFor(query);
+  if (named === null) return null;
+  const tools = [
+    ...buildTools(catalog).map(({ title, addon }) => ({
+      title,
+      id: addon?.id,
+    })),
+    { title: HOUSE_SET, id: CONSTRUCTION_ADDON },
+  ];
+  for (const { title, id } of tools) {
+    const off = addons?.find((addon) => addon.id === id && !addon.enabled);
+    if (off !== undefined && named(title)) return { tool: title, addon: off };
   }
   return null;
 }

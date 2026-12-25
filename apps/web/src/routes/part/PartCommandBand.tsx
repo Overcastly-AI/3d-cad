@@ -171,8 +171,8 @@ export function PartCommandBand({
 }) {
   const { mode, tree } = partDocument;
   // The tools of the add-ons that are on. Saved features read the whole catalog.
-  const { addons, set: setAddon } = useAddons();
-  const offered = offeredPlugins(pluginCatalog, addons);
+  const addons = useAddons();
+  const offered = offeredPlugins(pluginCatalog, addons.addons);
   const { canUndo, canRedo, historyStep, triggerUndo, triggerRedo } =
     timelineHistory;
   const { rollbackBusy, scopeSubject, setSelectedFeatureId } = editorSeat;
@@ -334,7 +334,6 @@ export function PartCommandBand({
                 query={query}
                 plugins={pluginCatalog}
                 addons={addons}
-                onTurnOn={(id) => setAddon(id, true)}
               />
             )}
           />

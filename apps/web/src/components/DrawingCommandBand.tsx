@@ -17,6 +17,7 @@ import {
   ToolButton,
   ToolGroup,
 } from "@loft/design";
+import { useEffect, useRef } from "react";
 
 import {
   AUTO_SCALE,
@@ -104,6 +105,8 @@ export interface DrawingCommandBandProps {
    * the materials list, each on its own sheet. A part verb, like Flat pattern.
    */
   onHouseSet?: (() => void) | undefined;
+  /** Where House set is while it is hidden, as a row in the Sheet menu. */
+  houseSetElsewhere?: { label: string; onSelect: () => void } | null;
   onReproject: () => void;
   busy: boolean;
   /** Undo / redo, as in the part and assembly bands (`useDrawingHistory`). */
@@ -131,10 +134,21 @@ export function DrawingCommandBand({
   sectionOpen,
   sectionLine,
   onHouseSet,
+  houseSetElsewhere = null,
   onReproject,
   busy,
   history,
 }: DrawingCommandBandProps) {
+  // The menu goes once House set is back, so its button takes the keyboard.
+  const askedForHouseSet = useRef(false);
+  const houseSetShown = onHouseSet !== undefined;
+  useEffect(() => {
+    if (!houseSetShown || !askedForHouseSet.current) return;
+    askedForHouseSet.current = false;
+    document
+      .querySelector<HTMLElement>('[data-testid="drawing-house-set"]')
+      ?.focus();
+  }, [houseSetShown]);
   const noSources = sources.length === 0;
   // Grouped so the cell says WHICH REGISTER a name comes from — two documents
   // can share a name across the parts and assemblies registers, and "Gearbox"
@@ -241,7 +255,26 @@ export function DrawingCommandBand({
           ) : null}
         </div>
       </div>
-      <ToolGroup eyebrow="Sheet">
+      <ToolGroup
+        eyebrow="Sheet"
+        moreTestId="drawing-sheet-more"
+        more={
+          hasLayout || houseSetElsewhere === null
+            ? []
+            : [
+                {
+                  key: "house-set-elsewhere",
+                  icon: <HouseSetIcon />,
+                  label: houseSetElsewhere.label,
+                  "data-testid": "drawing-house-set-elsewhere",
+                  onSelect: () => {
+                    askedForHouseSet.current = true;
+                    houseSetElsewhere.onSelect();
+                  },
+                },
+              ]
+        }
+      >
         {hasLayout ? (
           <ToolButton
             icon={<RectIcon />}

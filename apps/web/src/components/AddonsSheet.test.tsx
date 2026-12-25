@@ -11,7 +11,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api/addons";
 import type { FeatureResponse } from "../api/parts";
 import { TWISTED_PRISM } from "../test/pluginFixture";
+import { useAddonFailure, useAddons } from "../settings/useAddons";
 import { AddonOffer } from "./AddonOffer";
+import { AddonSearchLine } from "./AddonSearchLine";
 import { AddonsSheet } from "./AddonsSheet";
 
 vi.mock("../api/addons", () => ({ fetchAddons: vi.fn(), setAddon: vi.fn() }));
@@ -35,6 +37,7 @@ function show(node: ReactNode) {
 }
 
 beforeEach(() => {
+  useAddonFailure.setState({ text: null });
   fetchAddons.mockReset().mockResolvedValue([CABINETS, PRISM]);
   setAddon.mockReset().mockResolvedValue([]);
 });
@@ -61,19 +64,21 @@ describe("AddonsSheet", () => {
     const cabinets = await screen.findByRole("switch", { name: "Cabinets" });
     fireEvent.click(cabinets);
     expect(await screen.findByTestId("addons-save-error")).toHaveTextContent(
-      "The add-on could not be changed.",
+      "Cabinets could not be turned on. Try again.",
     );
     expect(cabinets).toHaveAttribute("aria-checked", "false");
   });
 
-  it("says so when the list cannot be loaded", async () => {
-    fetchAddons.mockRejectedValue(
-      new Error("The add-ons could not be loaded."),
-    );
+  it("says so when the list cannot be loaded, and loads it on Try again", async () => {
+    fetchAddons.mockRejectedValueOnce(new Error("down"));
     show(<AddonsSheet />);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The add-ons could not be loaded.",
+      "Add-ons couldn't be loaded.",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("switch", { name: "Cabinets" }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -106,5 +111,128 @@ describe("AddonOffer", () => {
     await waitFor(() => expect(fetchAddons).toHaveBeenCalled());
     await Promise.resolve();
     expect(screen.queryByTestId("addon-offer")).not.toBeInTheDocument();
+  });
+
+  const using = (plugin_id: string) =>
+    ({
+      id: plugin_id,
+      feature: { type: "custom", version: 1, params: { plugin_id } },
+    }) as unknown as FeatureResponse;
+  const WALL = {
+    ...TWISTED_PRISM,
+    id: "loft.wall",
+    title: "Wall",
+    addon: { id: "construction", title: "Construction", description: "" },
+  };
+  const CABINET = { ...WALL, id: "loft.cabinets", addon: CABINETS };
+  const CONSTRUCTION = { ...PRISM, id: "construction", title: "Construction" };
+  const three = (
+    <>
+      <AddonOffer
+        features={[WALL, CABINET, TWISTED_PRISM].map((p) => using(p.id))}
+        plugins={[WALL, CABINET, TWISTED_PRISM]}
+      />
+      <div role="tree">
+        <div role="treeitem" tabIndex={0}>
+          Origin
+        </div>
+      </div>
+    </>
+  );
+
+  it("names three add-ons as a list, and hands the keyboard to the tree", async () => {
+    fetchAddons.mockResolvedValue([CABINETS, CONSTRUCTION, PRISM]);
+    show(three);
+    const turnOn = await screen.findByRole("button", {
+      name: "Turn on Cabinets, Construction and Twisted prism",
+    });
+    turnOn.focus();
+    fireEvent.click(turnOn);
+    await waitFor(() => expect(setAddon).toHaveBeenCalledTimes(3));
+    expect(screen.queryByTestId("addon-offer")).toBeNull();
+    expect(screen.getByRole("treeitem")).toHaveFocus();
+  });
+
+  it("says which one was not saved, and offers that one again", async () => {
+    fetchAddons.mockResolvedValue([CABINETS, CONSTRUCTION, PRISM]);
+    setAddon.mockImplementation(async (id) => {
+      if (id === "construction") throw new Error("down");
+      return [];
+    });
+    show(three);
+    fireEvent.click(await screen.findByTestId("addon-offer-accept"));
+    expect(await screen.findByTestId("addon-save-failed")).toHaveTextContent(
+      "Construction could not be turned on. Try again.",
+    );
+    expect(screen.getByTestId("addon-offer")).toHaveTextContent(
+      "This part uses Construction tools.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByTestId("addon-save-failed")).toBeNull();
+  });
+
+  it("says the add-ons did not load, and brings them on Try again", async () => {
+    fetchAddons.mockRejectedValueOnce(new Error("down"));
+    show(offer);
+    expect(await screen.findByTestId("addons-load-failed")).toHaveTextContent(
+      "Add-ons couldn't be loaded.",
+    );
+    fireEvent.click(screen.getByTestId("addons-retry"));
+    expect(await screen.findByTestId("addon-offer")).toBeInTheDocument();
+    expect(screen.queryByTestId("addons-load-failed")).toBeNull();
+  });
+});
+
+describe("AddonSearchLine", () => {
+  const CONSTRUCTION = { ...PRISM, id: "construction", title: "Construction" };
+  function Search({ query }: { query: string }) {
+    return (
+      <div role="dialog">
+        <input aria-label="Search commands" />
+        <AddonSearchLine
+          query={query}
+          plugins={[TWISTED_PRISM]}
+          addons={useAddons()}
+        />
+      </div>
+    );
+  }
+
+  it("finds House set, turns it on, and says where it is", async () => {
+    fetchAddons.mockResolvedValue([CONSTRUCTION]);
+    show(<Search query="house" />);
+    const turnOn = await screen.findByRole("button", { name: "Turn on" });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "House set is in the Construction add-on.",
+    );
+    fireEvent.click(turnOn);
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "House set is on the empty sheet of a part's drawing.",
+      ),
+    );
+  });
+
+  it("puts the switch back and says why when the save fails", async () => {
+    setAddon.mockRejectedValue(new Error("down"));
+    show(<Search query="twisted" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Twisted prism could not be turned on. Try again.",
+    );
+    expect(screen.getByRole("button", { name: "Turn on" })).toBeEnabled();
+  });
+
+  it("does not stay silent when the add-ons did not load", async () => {
+    fetchAddons.mockRejectedValueOnce(new Error("down"));
+    show(<Search query="twisted" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Add-ons couldn't be loaded.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("button", { name: "Turn on" }),
+    ).toBeInTheDocument();
   });
 });
