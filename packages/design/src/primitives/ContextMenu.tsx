@@ -310,23 +310,27 @@ function OpenMenu({
   // Focus return (FINDINGS burn-down 2026-07-25 #9): remember what held focus
   // when the menu opened and hand it back when the menu closes, so a keyboard
   // user who presses Escape lands back on the feature row they came from
-  // instead of on <body>. Declared BEFORE the open-focus effect so it captures
-  // the trigger before the first row takes focus.
+  // instead of on <body>. Read while rendering, once: an effect runs twice under
+  // StrictMode, and the second time the first row already has focus.
   //
   // It defers to a DELIBERATE focus move: an item whose action focuses
   // something (Rename → the inline field) has already placed the caret, and
   // the menu's own row is gone by cleanup time, so we only restore when focus
   // fell back to the document body.
-  useEffect(() => {
-    const active = document.activeElement;
-    const trigger = active instanceof HTMLElement ? active : null;
-    return () => {
+  const [trigger] = useState(() =>
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
+  useEffect(
+    () => () => {
       if (trigger === null || !trigger.isConnected) return;
       const now = document.activeElement;
       if (now !== null && now !== document.body) return;
       trigger.focus();
-    };
-  }, []);
+    },
+    [trigger],
+  );
 
   const focusRow = useCallback((index: number | null) => {
     if (index !== null) {
