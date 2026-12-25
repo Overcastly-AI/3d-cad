@@ -72,6 +72,7 @@ import {
 } from "../viewport/instanceVisibility";
 import type { SubFaultNote } from "../assembly/subFaults";
 import { FailedPartNotes } from "./FailedPartNote";
+import { MenuRow, type RowMenuRequest } from "./MenuRow";
 import { ShortScrewNote } from "./ShortScrewNote";
 import { SubFaultNotes } from "./SubFaultNote";
 
@@ -111,12 +112,12 @@ export interface AssemblyTreePanelProps {
   onToggleVisibility: (instanceId: string) => void;
   /** The three-stop control: write one instance's opacity stop. */
   onSetVisibility: (instanceId: string, mode: VisibilityMode) => void;
-  /** Right-click a component row → the view + edit verbs at the pointer. */
-  onInstanceContextMenu?: (
-    instance: InstanceResponse,
-    x: number,
-    y: number,
-  ) => void;
+  /** A component row's right-click menu was asked for. */
+  onInstanceMenu?: (instance: InstanceResponse, at: RowMenuRequest) => void;
+  /** A joint or mate row's right-click menu was asked for. */
+  onMateMenu?: (mate: MateResponse, at: RowMenuRequest) => void;
+  /** The row an open right-click menu is about, tinted while it is. */
+  menuRowId?: string | null;
   onSelectInstance: (instanceId: string) => void;
   onToggleGrounded: (instance: InstanceResponse) => void;
   /** Library fasteners offer Edit: their size, length, type and washers. */
@@ -195,7 +196,9 @@ export function AssemblyTreePanel({
   visibility,
   onToggleVisibility,
   onSetVisibility,
-  onInstanceContextMenu,
+  onInstanceMenu,
+  onMateMenu,
+  menuRowId = null,
   onSelectInstance,
   onToggleGrounded,
   fastenerEditable,
@@ -265,27 +268,20 @@ export function AssemblyTreePanel({
                 const mode = visibilityModeOf(visibility, instance.id);
                 const EyeGlyph = EYE_GLYPH[mode];
                 return (
-                  <li
+                  <MenuRow
                     key={instance.id}
                     data-testid="instance-row"
                     data-instance-id={instance.id}
                     data-visibility={mode}
-                    onContextMenu={
-                      onInstanceContextMenu
-                        ? (event) => {
-                            event.preventDefault();
-                            onInstanceContextMenu(
-                              instance,
-                              event.clientX,
-                              event.clientY,
-                            );
-                          }
-                        : undefined
+                    onMenu={
+                      onInstanceMenu && ((at) => onInstanceMenu(instance, at))
                     }
                     className={`border-l-2 ${
                       selected
                         ? "border-brass bg-carbide"
-                        : "border-transparent"
+                        : menuRowId === instance.id
+                          ? "border-transparent bg-carbide"
+                          : "border-transparent"
                     }`}
                   >
                     <div className="flex items-center gap-2 px-2 py-1">
@@ -437,7 +433,7 @@ export function AssemblyTreePanel({
                         />
                       </div>
                     ) : null}
-                  </li>
+                  </MenuRow>
                 );
               })}
             </ul>
@@ -477,8 +473,9 @@ export function AssemblyTreePanel({
                 const editable =
                   jointName !== undefined && onEditJoint !== undefined;
                 return (
-                  <li
+                  <MenuRow
                     key={mate.id}
+                    onMenu={onMateMenu && ((at) => onMateMenu(mate, at))}
                     data-testid="mate-row"
                     data-mate-id={mate.id}
                     data-mate-tag={tag}
@@ -510,6 +507,8 @@ export function AssemblyTreePanel({
                         : undefined
                     }
                     className={`flex items-center gap-2 px-2 py-1 ${
+                      menuRowId === mate.id ? "bg-carbide" : ""
+                    } ${
                       editable
                         ? "cursor-default outline-none hover:bg-carbide focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass"
                         : ""
@@ -588,7 +587,7 @@ export function AssemblyTreePanel({
                     >
                       Remove
                     </button>
-                  </li>
+                  </MenuRow>
                 );
               })}
             </ul>

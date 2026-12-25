@@ -77,6 +77,8 @@ export interface FloatingPanelProps {
    * inspector was squeezed to a scrolling sliver of itself.
    */
   holds?: boolean;
+  /** Counts the times something asked to see this panel: each unfolds it. */
+  asked?: number;
 }
 
 const WIDTH = {
@@ -143,8 +145,12 @@ export function FloatingPanel({
   holds = false,
   yields = false,
   resizable = false,
+  asked = 0,
 }: FloatingPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    if (asked > 0) setCollapsed(false);
+  }, [asked]);
   /** A resized panel's width (px); null keeps the token's. */
   const [dragged, setDragged] = useState<number | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);

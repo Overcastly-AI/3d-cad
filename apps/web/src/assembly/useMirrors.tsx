@@ -25,6 +25,7 @@ import {
 } from "../api/mirrors";
 import { MirrorPanel } from "../components/MirrorPanel";
 import { MirrorTreeSection } from "../components/MirrorTreeSection";
+import { useLastCommandStore } from "../shortcuts/lastCommand";
 import type { AssemblyCommand } from "./assemblyCommands";
 import {
   buildMirror,
@@ -51,6 +52,8 @@ export interface Mirrors {
   writing: boolean;
   /** The band's Mirror button. */
   band: { active: boolean; blocker: string | null; onToggle: () => void };
+  /** Open it on this component, whatever is selected. */
+  createFrom: (instanceId: string) => void;
   hud: ReactNode;
   treeSection: ReactNode;
 }
@@ -91,15 +94,14 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
     clearPick();
   }, [clearPick]);
 
-  const openCreate = useCallback(() => {
+  const openCreate = useCallback((seed: string | null) => {
     setError(null);
+    useLastCommandStore.getState().note("assembly", "mirror");
     setDialog({
       mirrorId: null,
-      form: newMirrorForm(
-        selectedInstanceId === null ? [] : [selectedInstanceId],
-      ),
+      form: newMirrorForm(seed === null ? [] : [seed]),
     });
-  }, [selectedInstanceId]);
+  }, []);
 
   const openEdit = useCallback((mirror: MirrorResponse) => {
     setError(null);
@@ -186,8 +188,11 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
     band: {
       active: dialog !== null,
       blocker,
-      onToggle: () => (dialog !== null ? close() : openCreate()),
+      onToggle: () =>
+        dialog !== null ? close() : openCreate(selectedInstanceId),
     },
+    createFrom: openCreate,
+
     hud:
       dialog === null ? null : (
         <MirrorPanel
