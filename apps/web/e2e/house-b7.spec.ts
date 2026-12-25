@@ -565,10 +565,12 @@ test.describe("B7 house — built, priced and edited from Build features", () =>
     await expectPrice(page, PRICE_28);
     await shoot(page, "b7-edit-length", "iso");
 
-    // A reload keeps it, the ridge's rename included.
+    // A reload keeps it, the ridge's rename included. So many bodies start
+    // folded away.
     await page.reload();
     await expect(rows).toHaveCount(12);
     await expectSolved(page);
+    await openGroup(page, "bodies");
     await expect(
       page
         .locator('[data-testid^="body-name-"]')
