@@ -265,8 +265,9 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 - [ ] **RIGHT-CLICK** (frontend-builder; founder, 2026-12-25: "embrace the right
       click more"): a right-click menu on everything that can be selected, in
       parts, sketches, assemblies and drawings, with the likeliest commands
-      first and Repeat last command. Slices R1 to R3 are done (CTXMENU-SELECT-STICKS
-      fixed). _Accept:_ the
+      first and Repeat last command. Slices R1 to R4 are done, with the
+      drawing's sheet and parts list from R5 and R6 (CTXMENU-SELECT-STICKS
+      fixed); left: drawing edges and sheet tabs, several components at once. _Accept:_ the
       map in `docs/design/workspace-redesign/right-click.md` is live, right-drag
       still pans, and each menu also opens by keyboard and long press.
 - [x] **ADDONS** (frontend-builder; slice 2): Construction, Cabinets and Twisted
@@ -479,6 +480,7 @@ One line each. The founder triages weekly; most are closed without work.
 - DUPLICATE-STALE-NAMES: a part duplicated or re-imported before DUPLICATE-NESTED-UUIDS still holds its source's ids in some picks; duplicate the source again or re-pick them. An operator command could clear only the names that hold an id the part does not have and let the backfill rename picks that still match exactly; not automatic, because on an edited copy a cleared name can resolve to another face.
 - PLUGIN-BOUND-ROUNDING: in a mm part, a plugin field refuses its own printed maximum (a wall's Stud spacing says "Must be 203.2 mm to 609.6 mm" and refuses 609.6).
 - ADDONS-MATERIALS: building products in the material picker (OSB, gypsum, shingles) do not follow the Construction switch yet; they can once the picker lands.
+- VIEW-ROWS-TWICE: the part page's right-click view rows (`routes/part/viewportMenu.tsx`) repeat `shortcuts/viewRows.tsx`; the part page can use the shared one.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
 - LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.
@@ -1148,6 +1150,7 @@ One line each. The founder triages weekly; most are closed without work.
   more, a driven dimension sharing a parameter's name) still shows the browser's
   value beside the error; apply both rules in `sketch/liveReadouts.ts`.
 - DRAW-VIEW-HOME: a hand-placed view stopped by a smaller sheet's border does not return to its exact place on the larger sheet; notes and dimension texts do.
+- DRAW-NOTE-EDIT: a note on a drawing can only be deleted; it needs edit text and move, like a dimension, in its right-click menu and by double-click.
 - DRAW-FIT-UNASKED: the drawing page asks for Fit offers on every version of a sheet with an issue; on a large assembly, ask only when Fit is opened.
 - SEARCH-DRAWING: the `/` command search works in the part, sketch and assembly workspaces but not on the drawing page yet.
 - ASM-MANY-COPIES: an assembly of 490 copies still draws every component, ground shadow and edge set one by one; instancing them would cut the frame further (about 1,500 draws now).

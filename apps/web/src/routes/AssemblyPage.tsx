@@ -1,9 +1,4 @@
-import {
-  ContextMenu,
-  DrawingSheetIcon,
-  ToolButton,
-  ToolGroup,
-} from "@loft/design";
+import { DrawingSheetIcon, ToolButton, ToolGroup } from "@loft/design";
 import {
   keepPreviousData,
   useQuery,
@@ -122,17 +117,19 @@ import { executeHistoryStep, signedInUserId } from "../lib/historyStep";
 import { isTypingTarget } from "../lib/isTypingTarget";
 import { type HistoryStep, undoRedoStep } from "../lib/undoRedoShortcut";
 import { useReducedMotion } from "../lib/useReducedMotion";
+import { useLastCommandStore } from "../shortcuts/lastCommand";
 import { KEY_COPY_INSTANCE, KEY_MOVE_INSTANCE } from "../shortcuts/registry";
-import { instanceMenuSections, moveBlocker } from "../components/instanceMenu";
-import { InContextIssues, useEditInPlace } from "../assembly/InContextIssues";
+import { moveBlocker } from "../assembly/assemblyMenus";
+import { useAssemblyPageMenus } from "../assembly/useAssemblyPageMenus";
+import { InContextIssues } from "../assembly/InContextIssues";
 import { PickGeometryStatus } from "../components/PickGeometryStatus";
 import { assemblyRoute } from "../router";
+import { AssemblyMenuProbe } from "../viewport/AssemblyMenuProbe";
 import {
   assemblyBounds,
   AssemblyScene,
   type SceneInstance,
 } from "../viewport/AssemblyScene";
-import { visibilityModeOf } from "../viewport/instanceVisibility";
 import { useInstanceVisibility } from "../viewport/useInstanceVisibility";
 import { useInstanceGeometries } from "../viewport/useInstanceGeometries";
 import { MoveTriad } from "../viewport/MoveTriad";
@@ -175,6 +172,7 @@ export function AssemblyPage() {
     queryFn: () => fetchAssemblyBom(assemblyId),
   });
   const [inspectorView, setInspectorView] = useState<InspectorView>("solve");
+  const [inspectorAsked, setInspectorAsked] = useState(0);
 
   const partDocIds = useMemo(
     () => (graph ? uniquePartDocumentIds(graph) : []),
@@ -293,15 +291,9 @@ export function AssemblyPage() {
   // (`SceneInstance.visibility`), the tree writes it, and the ISOLATED stamp
   // derives its claim from it.
   // ---------------------------------------------------------------------
-  const {
-    visibility,
-    hiddenCount,
-    isolatedName,
-    toggleVisibility,
-    setVisibilityMode,
-    isolate,
-    showAll,
-  } = useInstanceVisibility(instances);
+  const { visibility, hiddenCount, isolatedName, ...viewVerbs } =
+    useInstanceVisibility(instances);
+  const { toggleVisibility, setVisibilityMode, isolate, showAll } = viewVerbs;
 
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -790,9 +782,11 @@ export function AssemblyPage() {
   const startSession = move.start;
   const cancelJoint = jointDialog.cancel;
   const { targetFor: driveTargetFor, arm: armDrive } = drive;
+  const noteLast = useLastCommandStore((s) => s.note);
   const startMove = useCallback(
     (instance: InstanceResponse) => {
       if (instance.grounded) return;
+      noteLast("assembly", "move");
       setTool(null);
       cancelJoint();
       setSelectedInstanceId(instance.id);
@@ -801,7 +795,7 @@ export function AssemblyPage() {
       if (driveTargetFor(instance.id) !== null) armDrive(instance.id);
       else startSession(instance.id);
     },
-    [setTool, cancelJoint, startSession, driveTargetFor, armDrive],
+    [setTool, cancelJoint, startSession, driveTargetFor, armDrive, noteLast],
   );
   const movingId = move.session?.instanceId ?? null;
   // The joint the selected (or Move-armed) part can be dragged along.
@@ -834,9 +828,12 @@ export function AssemblyPage() {
       setTool(null);
       setAddOpen(false);
       cancelMove();
-      void copy(instance.id).then((created) => created && startMove(created));
+      void copy(instance.id).then((created) => {
+        if (created) startMove(created);
+        noteLast("assembly", "copy");
+      });
     },
-    [copyWriting, setTool, cancelMove, copy, startMove],
+    [copyWriting, setTool, cancelMove, copy, startMove, noteLast],
   );
   // A session ends when its part is grounded or removed.
   useEffect(() => {
@@ -1007,38 +1004,34 @@ export function AssemblyPage() {
       const instance = instances.find((i) => i.id === id);
       if (instance !== undefined) void act(instance);
     };
-  const editInPlace = useEditInPlace(assemblyId);
-  // The component row's right-click menu (`components/instanceMenu`).
-  const [instanceMenu, setInstanceMenu] = useState<{
-    instance: InstanceResponse;
-    x: number;
-    y: number;
-  } | null>(null);
-  const buildInstanceSections = (instance: InstanceResponse) =>
-    instanceMenuSections(
-      instance,
-      {
-        hidden: visibilityModeOf(visibility, instance.id) === "hidden",
-        canIsolate: instances.length >= 2,
-        hiddenCount,
-        moveBlocker: moveBlocker(instance),
-        copyBlocker: copyBlocker(instance, copyWriting),
-        busy,
-      },
-      {
-        toggleVisibility: () => toggleVisibility(instance.id),
-        isolate: () => isolate(instance.id),
-        showAll,
-        move: () => startMove(instance),
-        copy: () => copyComponent(instance),
-        toggleGrounded: () => void handleToggleGrounded(instance),
-        remove: () => void handleDeleteInstance(instance),
-        editInPlace: () => editInPlace(instance.ref_document_id, instance.id),
-        ...(fasteners.editable(instance)
-          ? { editFastener: () => fasteners.openEdit(instance) }
-          : {}),
-      },
-    );
+  const menus = useAssemblyPageMenus({
+    assemblyId,
+    instances,
+    mates,
+    selectedInstanceId,
+    setSelected: setSelectedInstanceId,
+    command,
+    moving: movingInstance,
+    writing: copyWriting,
+    view: { visibility, hiddenCount, ...viewVerbs },
+    jointDialog,
+    drive,
+    fasteners,
+    patterns,
+    mirrors,
+    dropPress: () => handles.cancelRef.current?.(),
+    startMove,
+    copyComponent,
+    toggleGrounded: handleToggleGrounded,
+    remove: handleDeleteInstance,
+    removeMate: handleDeleteMate,
+    partsList: () => {
+      setInspectorView("bom");
+      setInspectorAsked((times) => times + 1);
+    },
+    adding: addOpen,
+    checking: clashBusy,
+  });
 
   // ---------------------------------------------------------------------
   // WHAT MAY BE CLAIMED ABOUT THE SOLVE ON SCREEN (`features/assemblySolve`).
@@ -1247,11 +1240,13 @@ export function AssemblyPage() {
           data-testid="assembly-workspace"
           data-eval-stale={solve.stale ? "true" : "false"}
           data-doc-version={docVersion}
+          onPointerDownCapture={menus.notePress}
         >
           <Viewport
             worldBounds={sceneBounds}
             fitKey={sceneFitKey}
             groundShadow={false}
+            onContextMenu={menus.openViewMenu}
             hud={
               <>
                 <MateHud
@@ -1351,10 +1346,11 @@ export function AssemblyPage() {
               </>
             }
           >
+            <AssemblyMenuProbe probeRef={menus.probeRef} />
             <AssemblyScene
               instances={drawnInstances}
               reducedMotion={reducedMotion}
-              selectedInstanceId={selectedInstanceId}
+              selectedInstanceId={menus.menuInstanceId ?? selectedInstanceId}
               onSelectInstance={selectInstance}
               overlaysByInstance={overlaysByInstance}
               clashingInstanceIds={clashIds.measured}
@@ -1375,6 +1371,7 @@ export function AssemblyPage() {
               target={driveTarget}
               showHandle={drive.armed !== null}
               pressRef={handles.pressRef}
+              cancelRef={handles.cancelRef}
               onPreview={drive.preview}
               onRelease={handles.onRelease}
             />
@@ -1399,9 +1396,9 @@ export function AssemblyPage() {
               visibility={visibility}
               onToggleVisibility={toggleVisibility}
               onSetVisibility={setVisibilityMode}
-              onInstanceContextMenu={(instance, x, y) =>
-                setInstanceMenu({ instance, x, y })
-              }
+              onInstanceMenu={menus.openInstanceMenu}
+              onMateMenu={menus.openMateMenu}
+              menuRowId={menus.menuRowId}
               onSelectInstance={selectInstance}
               onToggleGrounded={handleToggleGrounded}
               fastenerEditable={fasteners.editable}
@@ -1425,7 +1422,10 @@ export function AssemblyPage() {
               subFaults={subFaults}
             />
           </FloatingPanel>
-          <FloatingPanel {...inspectorPanelProps(inspectorView)}>
+          <FloatingPanel
+            {...inspectorPanelProps(inspectorView)}
+            asked={inspectorAsked}
+          >
             <AssemblyInspectorPanel
               view={inspectorView}
               onViewChange={setInspectorView}
@@ -1458,17 +1458,7 @@ export function AssemblyPage() {
           </FloatingPanel>
         </main>
       </div>
-      {instanceMenu !== null ? (
-        <ContextMenu
-          open
-          x={instanceMenu.x}
-          y={instanceMenu.y}
-          aria-label={`Actions for ${instanceMenu.instance.name}`}
-          data-testid="instance-context-menu"
-          sections={buildInstanceSections(instanceMenu.instance)}
-          onClose={() => setInstanceMenu(null)}
-        />
-      ) : null}
+      {menus.menu}
     </DocumentUnitProvider>
   );
 }

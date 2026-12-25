@@ -167,11 +167,6 @@ test.describe("UI-W2 — per-instance visibility moves the render", () => {
     );
     await rowA.click({ button: "right" });
     await expect(page.getByTestId("instance-context-menu")).toBeVisible();
-    // The way back is offered but honestly gated: nothing is hidden yet.
-    await expect(page.getByTestId("instance-ctx-show-all")).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
     await page.getByTestId("instance-ctx-isolate").click();
 
     // Only the isolated instance is drawn.

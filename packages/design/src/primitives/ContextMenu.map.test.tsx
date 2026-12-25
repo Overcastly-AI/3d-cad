@@ -3,6 +3,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import {
+  configure,
   act,
   cleanup,
   fireEvent,
@@ -15,6 +16,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { createHold, HOLD_MS } from "./holdToOpen";
 import { matchesShortcut } from "./menuKeys";
+
+// As the app runs: every effect starts twice.
+configure({ reactStrictMode: true });
 
 afterEach(cleanup);
 

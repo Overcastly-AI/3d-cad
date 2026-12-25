@@ -41,6 +41,7 @@ from geometry.kernel import measure_shape
 from geometry.kernel.export import STEP_MAGIC
 from geometry.main import app
 from geometry.schemas import ExportFormat, ShapeProperties
+from geometry.warm import warm_scheduler
 from loft_wire.assemblies import AssemblySolveDiagnosis
 from loft_wire.drawings import (
     ComposeDrawingRequest,
@@ -126,7 +127,11 @@ def _cold_rebuild_cache() -> None:
     So the cache is per-test cold. Tests that WANT a hit warm it themselves
     inside the test (``tests/test_rebuild_cache.py``), which also keeps every
     other gate — goldens, determinism, timings — measuring a real rebuild.
+
+    A warm the last test declared may still be running on its own thread, and it
+    would store into this test's cache; so let it finish first.
     """
+    assert warm_scheduler().wait_idle(120.0), "the last test's warm never ended"
     reset_rebuild_cache()
 
 

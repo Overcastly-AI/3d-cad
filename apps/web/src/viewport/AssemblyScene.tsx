@@ -323,6 +323,9 @@ function Balloon({
         onClick={onSelect}
         data-testid={`assembly-balloon-${instance.id}`}
         data-group-id={instance.groupId}
+        data-component-id={componentId(instance)}
+        // A press that closes the menu does not also select this.
+        data-menu-surface
         data-pattern-copy={instance.patternCopy ? "true" : undefined}
         tabIndex={instance.patternCopy ? -1 : undefined}
         style={
@@ -719,6 +722,7 @@ export function AssemblyScene({
             tint={inst.tint ?? null}
             faceTints={inst.faceTints ?? null}
             reducedMotion={reducedMotion}
+            componentId={componentId(inst)}
             onSelect={
               bodiesPickable
                 ? (event) => {

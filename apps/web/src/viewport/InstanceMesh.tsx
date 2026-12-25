@@ -58,6 +58,11 @@ export interface InstanceMeshProps {
   /** The part's coloured faces; over `tint`, which such a part has none of. */
   faceTints?: InstanceFaceTints | null;
   reducedMotion: boolean;
+  /**
+   * The component it belongs to, for the right-click menu's hit test. Absent
+   * on a preview, which is not in the assembly yet.
+   */
+  componentId?: string;
   /** A press on the body; the event carries the ray (a joint drag reads it). */
   onSelect?: (event: ThreeEvent<PointerEvent>) => void;
 }
@@ -75,6 +80,7 @@ export function InstanceMesh({
   tint: appearanceTint = null,
   faceTints = null,
   reducedMotion,
+  componentId,
   onSelect,
 }: InstanceMeshProps) {
   const groupRef = useRef<Group>(null);
@@ -193,13 +199,19 @@ export function InstanceMesh({
       onPointerDown={
         onSelect
           ? (event) => {
+              // The right button pans or opens the menu; it never selects.
+              if (event.button !== 0) return;
               event.stopPropagation();
               onSelect(event);
             }
           : undefined
       }
     >
-      <mesh geometry={surface} material={surfaceMaterial} />
+      <mesh
+        geometry={surface}
+        material={surfaceMaterial}
+        userData={{ componentId }}
+      />
       <InstanceInk
         geometry={geometry}
         color={edgeInk}

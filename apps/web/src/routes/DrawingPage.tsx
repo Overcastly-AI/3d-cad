@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Notice, NumberField } from "@loft/design";
 
@@ -56,6 +56,7 @@ import { useDimensionAuthoring } from "./drawing/useDimensionAuthoring";
 import { useDrawingData } from "./drawing/useDrawingData";
 import { useDrawingExport } from "./drawing/useDrawingExport";
 import { useDrawingHistory } from "./drawing/useDrawingHistory";
+import { useDrawingMenus } from "./drawing/useDrawingMenus";
 import { useDrawingNotes } from "./drawing/useDrawingNotes";
 import { useDrawingWrites } from "./drawing/useDrawingWrites";
 import { useHouseSetOffered } from "./drawing/useHouseSetOffered";
@@ -188,6 +189,7 @@ export function DrawingPage() {
     [navigate],
   );
 
+  const exportTools = useDrawingExport(data, ctx);
   const {
     sheetSvgRef,
     exporting,
@@ -196,8 +198,9 @@ export function DrawingPage() {
     handleExportPdf,
     handleExportDxf,
     handleExportCsv,
-  } = useDrawingExport(data, ctx);
+  } = exportTools;
 
+  const release = useSheetRelease(data, ctx);
   const {
     releaseBusy,
     handleSheetEdit,
@@ -213,10 +216,11 @@ export function DrawingPage() {
     editingDimension,
     setEditingDimension,
     handleSaveDimension,
-  } = useSheetRelease(data, ctx);
+  } = release;
   const setup = useSheetSetup(data, drawingId, handleSheetEdit);
   const { setFitOpen } = setup;
 
+  const management = useSheetManagement(data, ctx, setup.handleSheetHeading);
   const {
     addingSheet,
     handleAddSheet,
@@ -224,10 +228,11 @@ export function DrawingPage() {
     handleFlipOrientation,
     handleFlipPaper,
     handleReproject,
-  } = useSheetManagement(data, ctx, setup.handleSheetHeading);
+  } = management;
   const propertiesOf =
     dimensions.find((dim) => dim.id === editingDimension) ?? null;
 
+  const dims = useDimensionAuthoring(data, ctx, setEditingDimension);
   const {
     authoring,
     setAuthoring,
@@ -261,8 +266,9 @@ export function DrawingPage() {
     commitPlacementRef,
     handleDeleteDimension,
     handleHealDimension,
-  } = useDimensionAuthoring(data, ctx, setEditingDimension);
+  } = dims;
 
+  const section = useSectionLine(data, ctx);
   const {
     sectionLineArmed,
     setSectionLineArmed,
@@ -271,14 +277,27 @@ export function DrawingPage() {
     toggleSectionLine,
     handleDrawSection,
     handleDeleteSection,
-  } = useSectionLine(data, ctx);
+  } = section;
 
-  const { noteBusy, handleAddNote, handleDeleteNote } = useDrawingNotes(
-    data,
-    ctx,
-  );
+  const notes = useDrawingNotes(data, ctx);
+  const { noteBusy, handleAddNote, handleDeleteNote } = notes;
+  const partsList = usePartsListStructure(data, ctx);
   const { partsListStructure, partsListBusy, setPartsListStructure } =
-    usePartsListStructure(data, ctx);
+    partsList;
+  const mainRef = useRef<HTMLElement>(null);
+  const menus = useDrawingMenus({
+    data,
+    mainRef,
+    dims,
+    release,
+    setup,
+    management,
+    section,
+    notes,
+    exporting: exportTools,
+    partsList,
+    openLine: handleOpenBomLine,
+  });
 
   const { history, historyError, dismissHistoryError } = useDrawingHistory(
     data,
@@ -567,7 +586,11 @@ export function DrawingPage() {
         ) : null}
       </TopToolbar>
 
-      <main className="relative min-h-0 grow overflow-hidden bg-carbide">
+      <main
+        ref={mainRef}
+        className="relative min-h-0 grow overflow-hidden bg-carbide"
+        {...menus.gesture}
+      >
         {/* The bench under the sheet — same grid the viewport + registers use. */}
         <div
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,theme(colors.anvil),theme(colors.carbide)_72%)]"
@@ -688,7 +711,11 @@ export function DrawingPage() {
                   onPick: handlePickCentre,
                 }}
                 onPlaceView={setup.handlePlaceView}
-                onPlacePointer={handlePlacePointer}
+                onPlacePointer={
+                  menus.lit === null ? handlePlacePointer : undefined
+                }
+                menu={menus.lit}
+                noteIds={menus.printedNoteIds}
                 onPlaceCommit={handlePlaceClick}
                 onPlaceRelease={handlePlaceRelease}
                 onGrabDimension={handleGrabFromSheet}
@@ -823,12 +850,14 @@ export function DrawingPage() {
             side="right"
             title="Views"
             id="drawing-views"
+            asked={menus.panelAsked}
             maxHeightClassName="max-h-[calc(100%-4.5rem)]"
           >
             <div className="flex flex-col gap-3">
               {propertiesOf !== null ? (
                 <DimensionProperties
-                  key={propertiesOf.id}
+                  key={`${propertiesOf.id} ${menus.startTolerance(propertiesOf.id) ?? ""}`}
+                  startWith={menus.startTolerance(propertiesOf.id)}
                   dimension={propertiesOf}
                   printed={printedById.get(propertiesOf.id)}
                   sheetUnit={sheet?.dimension_unit ?? "mm"}
@@ -853,6 +882,7 @@ export function DrawingPage() {
                 onScaleView={setup.handleViewScale}
                 onAlignView={setup.handleAlignView}
                 onDeleteSection={handleDeleteSection}
+                onMenu={menus.openViewMenu}
                 resultByProjection={resultByProjection}
                 composedByProjection={composedByProjection}
               />
@@ -869,6 +899,7 @@ export function DrawingPage() {
                 onMove={handleMoveFromPanel}
                 onDelete={handleDeleteDimension}
                 onHeal={handleHealDimension}
+                onMenu={menus.openDimensionMenu}
               />
               {sheet !== null ? (
                 <ReleasePanel
@@ -880,8 +911,11 @@ export function DrawingPage() {
               <NotesPanel
                 annotations={annotations}
                 busy={noteBusy}
+                asked={notes.noteAsked}
+                onForget={notes.forgetNote}
                 onAdd={handleAddNote}
                 onDelete={handleDeleteNote}
+                onMenu={menus.openNoteMenu}
               />
               <PartsListPanel
                 sourceKind={effectiveSourceKind}
@@ -897,6 +931,7 @@ export function DrawingPage() {
                 loading={bomQuery.isLoading}
                 error={bomQuery.error}
                 onOpen={handleOpenBomLine}
+                onMenu={menus.openLineMenu}
               />
               {/* The cut list of the drafted document, beside its parts list
                   (SolidWorks places a weldment cut list table on the sheet). */}
@@ -1019,6 +1054,7 @@ export function DrawingPage() {
           </>
         ) : null}
       </main>
+      {menus.menu}
     </div>
   );
 }

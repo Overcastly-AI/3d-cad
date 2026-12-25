@@ -94,6 +94,7 @@ export function SectionLineTool({
   };
 
   const onClick = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
     const at = sheetPoint(event);
     if (at === null) return;
     if (first === null) {
@@ -142,6 +143,7 @@ export function SectionLineTool({
   return (
     <div
       data-testid="section-line-tool"
+      data-menu-surface
       data-stage={first === null ? "start" : "end"}
       className="absolute inset-0 z-overlay cursor-crosshair"
       onPointerMove={(event) => setPointer(sheetPoint(event))}

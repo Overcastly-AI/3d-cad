@@ -70,6 +70,8 @@ export interface JointDragLayerProps {
   showHandle: boolean;
   /** Filled with the press handler, for the body press `AssemblyScene` routes. */
   pressRef: MutableRefObject<JointPress | null>;
+  /** Filled with the way to drop a press: nothing is written or selected. */
+  cancelRef: MutableRefObject<(() => void) | null>;
   onPreview: (target: DriveTarget, gesture: DriveGesture) => void;
   /**
    * The pointer came up: at `gesture`, or null when it never moved (a body
@@ -114,6 +116,7 @@ export function JointDragLayer({
   target,
   showHandle,
   pressRef,
+  cancelRef,
   onPreview,
   onRelease,
 }: JointDragLayerProps) {
@@ -230,10 +233,17 @@ export function JointDragLayer({
 
   useEffect(() => {
     pressRef.current = press;
+    cancelRef.current = () => {
+      const session = active.current;
+      if (session === null) return;
+      session.cleanup();
+      onRelease(session.target, null, false);
+    };
     return () => {
       pressRef.current = null;
+      cancelRef.current = null;
     };
-  }, [press, pressRef]);
+  }, [press, pressRef, cancelRef, onRelease]);
   // Unmounting mid-drag hands the camera back and writes nothing.
   useEffect(() => () => active.current?.cleanup(), []);
 
