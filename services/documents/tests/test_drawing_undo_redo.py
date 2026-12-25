@@ -446,8 +446,13 @@ def test_a_moved_note_does_not_go_back_when_the_sheet_grows(drawing: Drawing) ->
     assert _the_note(drawing)["annotation"]["home"] is not None
     at = {"x_mm": 50.0, "y_mm": 60.0}
     drawing.send("PATCH", f"/annotations/{note}", {"position": at})
+    # It moves with the paper as a note that was always there does.
+    there = _note("STILL FAR")
+    there["annotation"]["position"] = at
+    drawing.send("POST", f"/sheets/{ids['sheet']}/annotations", there)
     drawing.sheet_edit(ids, size="A3")
-    assert _the_note(drawing)["annotation"]["position"] == at
+    moved, always = drawing.tree()["sheets"][0]["annotations"]
+    assert moved["annotation"] == always["annotation"]
 
 
 @pytest.mark.parametrize("change", [{}, {"text": "  "}])
