@@ -29,6 +29,7 @@ import hashlib
 import json
 import re
 import threading
+import uuid
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -107,6 +108,14 @@ def as_first_named(name: str) -> str:
     a digest is made of."""
     first_ids = _FIRST_IDS.get()
     return rename_topo_name(name, first_ids) if first_ids else name
+
+
+def first_id(feature_id: uuid.UUID) -> uuid.UUID:
+    """*feature_id* as the part this one is a copy of has it. EVERY id geometry
+    derives from a feature's must be derived from this one: documents stores
+    such ids (a material, a name, a color), and a copy cannot rewrite them."""
+    found = _FIRST_IDS.get().get(str(feature_id))
+    return feature_id if found is None else uuid.UUID(found)
 
 
 #: A digest that covers feature ids: a shortened label, or the neighbours of a

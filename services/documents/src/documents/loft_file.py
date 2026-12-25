@@ -65,7 +65,7 @@ from loft_wire.versions import MAX_PART_VERSIONS_TOTAL_BYTES
 from loft_wire.workspace import copy_name
 from py_kit import ConflictError, ValidationApiError, get_logger
 from py_kit.db import SessionDep
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -78,6 +78,7 @@ from documents.custom_features import (
     refresh_expansions,
 )
 from documents.duplicate import taken_names
+from documents.earlier import stored_members
 from documents.expansion import off_loop
 from documents.features import (
     part_appearances,
@@ -332,6 +333,27 @@ def validated_rows(
     return rows, edges
 
 
+class _MemberId(BaseModel):
+    """What the id remap reads of a stored member, before the full check."""
+
+    id: uuid.UUID
+    role: str
+    index: int
+    name: str | None = None
+
+
+def _check_members(feature: LoftTreeFeature) -> None:
+    """Refuse a custom feature whose stored members do not even name themselves:
+    their ids are read before its params are validated in full."""
+    if feature.type != "custom":
+        return
+    try:
+        for member in stored_members(feature.params):
+            _MemberId.model_validate(member)
+    except ValidationError:
+        _refuse(feature, "its generated members are invalid.", "loft_feature_invalid")
+
+
 def check_tree(tree: LoftTree) -> list[tuple[int, JsonObject]]:
     """The tree-level checks, then every feature's params at the current version.
 
@@ -352,6 +374,9 @@ def check_tree(tree: LoftTree) -> list[tuple[int, JsonObject]]:
             "The .loft tree's rollback bar names a feature it does not hold.",
             code="loft_rollback_invalid",
         )
+    current = [_current_params(feature) for feature in tree.features]
+    for feature in tree.features:
+        _check_members(feature)
     entries, first = _entries(tree.features), _naming_ids(tree)
     if len({first.get(entry, entry) for entry in entries}) != len(entries):
         # Two features whose faces would share names.
@@ -359,7 +384,7 @@ def check_tree(tree: LoftTree) -> list[tuple[int, JsonObject]]:
             "The .loft tree's naming_ids give two features one id.",
             code="loft_naming_ids_invalid",
         )
-    return [_current_params(feature) for feature in tree.features]
+    return current
 
 
 def remap_tree(tree: LoftTree, mapping: dict[str, str]) -> LoftTree:
