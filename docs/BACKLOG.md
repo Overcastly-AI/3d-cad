@@ -1136,6 +1136,7 @@ One line each. The founder triages weekly; most are closed without work.
   more, a driven dimension sharing a parameter's name) still shows the browser's
   value beside the error; apply both rules in `sketch/liveReadouts.ts`.
 - DRAW-VIEW-HOME: a hand-placed view stopped by a smaller sheet's border does not return to its exact place on the larger sheet; notes and dimension texts do.
+- DRAW-NOTE-EDIT: a note on a drawing can only be deleted; it needs edit text and move, like a dimension, in its right-click menu and by double-click.
 - DRAW-FIT-UNASKED: the drawing page asks for Fit offers on every version of a sheet with an issue; on a large assembly, ask only when Fit is opened.
 - SEARCH-DRAWING: the `/` command search works in the part, sketch and assembly workspaces but not on the drawing page yet.
 - ASM-MANY-COPIES: an assembly of 490 copies still draws every component, ground shadow and edge set one by one; instancing them would cut the frame further (about 1,500 draws now).
