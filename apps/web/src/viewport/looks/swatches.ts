@@ -43,10 +43,10 @@ function ball(): SphereGeometry {
 function backdrop(): Mesh[] {
   return ["#c9ced4", "#3a424c", "#c9ced4", "#3a424c"].map((color, i) => {
     const bar = new Mesh(
-      new PlaneGeometry(18, 80),
+      new PlaneGeometry(22, 110),
       new MeshBasicMaterial({ color: new Color(color), toneMapped: false }),
     );
-    bar.position.set(-27 + i * 18, 0, -RADIUS - 6);
+    bar.position.set(-33 + i * 22, 0, -RADIUS - 6);
     return bar;
   });
 }

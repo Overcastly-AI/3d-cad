@@ -1,5 +1,5 @@
 import { ContextMenu } from "@loft/design";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useMeasureStore } from "../measure/store";
 import { MeasureReadout } from "../components/MeasureReadout";
@@ -894,6 +894,7 @@ export function PartPage() {
     preselected: preselectedFaceIndices,
     idle: mode === "off" && editor === null && !measureActive,
   });
+  const [menuFace, setMenuFace] = useState<number | null>(null);
   const partParameters = usePartParameters({
     partId,
     queryClient,
@@ -1045,7 +1046,7 @@ export function PartPage() {
           toggleMeasure,
           sectionActive: sectionView.active,
           toggleSection: sectionView.toggle,
-          ...pickerMenuActions(appearancePanel, hoveredFaceOrdinal),
+          ...pickerMenuActions(appearancePanel, menuFace),
           toggleSuppress,
           requestDeleteFeature,
         });
@@ -1145,7 +1146,11 @@ export function PartPage() {
                   ? undefined
                   : solved
               }
-              onContextMenu={openViewportMenu}
+              onContextMenu={(event) => {
+                // The menu takes the pointer off the face it was opened on.
+                setMenuFace(hoveredFaceOrdinal);
+                openViewportMenu(event);
+              }}
               rotateEnabled={mode !== "draw"}
               groundGrid={mode !== "draw"}
               viewNav={mode === "off"}

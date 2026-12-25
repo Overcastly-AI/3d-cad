@@ -95,7 +95,7 @@ export function AppearanceColors({
           onClick={() => pick(custom)}
           className="min-h-target-dense rounded-sm px-1.5 font-body text-xs text-mist outline-none hover:text-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-40"
         >
-          Apply {custom}
+          Apply
         </button>
       </div>
     </section>

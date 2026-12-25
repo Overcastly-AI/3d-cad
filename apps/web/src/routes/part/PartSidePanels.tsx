@@ -28,7 +28,7 @@ import { useBodyRenames } from "./useBodyRenames";
 import type { CutListToggle } from "./useCutListToggle";
 import { MaterialPicker } from "../../components/MaterialPicker";
 import { SectionPanel } from "../../components/SectionPanel";
-import type { BodyInfo } from "../../features/bodies";
+import { type BodyInfo, bodyRowName } from "../../features/bodies";
 import type { DatumPlaneOption } from "../../sketch/plane";
 import type { SectionView } from "./useSectionView";
 import type { Appearances } from "./useAppearances";
@@ -207,7 +207,7 @@ export function InspectorRail({
         <MaterialPicker
           bodies={bodies.map((body) => ({
             id: body.baseFeatureId,
-            label: body.label,
+            label: bodyRowName(body),
           }))}
           appearances={appearances}
           material={materialControls}

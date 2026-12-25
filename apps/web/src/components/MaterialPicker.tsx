@@ -275,7 +275,7 @@ export function MaterialPicker({
         />
         <p className={TEXT} data-testid="picker-effect">
           {kind === "material"
-            ? "Sets the mass, and the look that comes with it."
+            ? "Sets the mass and the look. Densities are in kg/m³."
             : "Changes only how it looks. The mass stays as it is."}
         </p>
         {kind === "appearance" ? (
@@ -412,7 +412,9 @@ export function MaterialPicker({
               onClick={() => assign(null)}
               className={cx(LINK, "self-start")}
             >
-              {targets === null ? "Remove the material" : "Use the part’s"}
+              {targets === null
+                ? "Remove the material"
+                : "Use the part’s material"}
             </button>
           </>
         ) : (

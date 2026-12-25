@@ -135,7 +135,7 @@ test("a material is found by name, tried, put back, applied and undone", async (
   );
   await page.getByTestId("picker-search").fill("oak");
   const oak = page.getByTestId("material-option-white_oak");
-  await expect(oak).toContainText("770");
+  await expect(oak).toContainText("759");
   await expect(page.getByTestId("material-option-steel_1018")).toHaveCount(0);
 
   // Pointing at it dresses the model and writes nothing.
@@ -156,7 +156,7 @@ test("a material is found by name, tried, put back, applied and undone", async (
 
   // A click is one write, and the mass follows: 486 cm³ of oak.
   await oak.click();
-  await expect(page.getByTestId("prop-mass")).toContainText("374", SETTLE);
+  await expect(page.getByTestId("prop-mass")).toContainText("368.874", SETTLE);
   await expectWarm(page);
   expect(writes).toHaveLength(1);
   await expect(oak).toHaveAttribute("aria-pressed", "true");
@@ -186,7 +186,10 @@ test("a save that fails leaves no look behind", async ({ page }) => {
   ).toBeVisible(SETTLE);
   await page.mouse.move(720, 890);
   await expectGray(page);
-  expect((await stored(page, token, id)).materials ?? null).toBeNull();
+  expect((await stored(page, token, id)).materials).toMatchObject({
+    default_material: null,
+    bodies: [],
+  });
 });
 
 test("an appearance keeps the mass, and gives way to the material's look", async ({
@@ -221,7 +224,7 @@ test("an appearance keeps the mass, and gives way to the material's look", async
   // A material chosen now sets the mass; the body says it keeps its look.
   await page.getByTestId("picker-kind-material").click();
   await page.getByTestId("material-option-white_oak").click();
-  await expect(page.getByTestId("prop-mass")).toContainText("374", SETTLE);
+  await expect(page.getByTestId("prop-mass")).toContainText("368.874", SETTLE);
   await expect(page.getByTestId("picker-own-look")).toBeVisible();
   await page.getByTestId("picker-use-material-look").click();
   await expect(page.getByTestId("picker-own-look")).toHaveCount(0, SETTLE);

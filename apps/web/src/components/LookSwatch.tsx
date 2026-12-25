@@ -26,7 +26,7 @@ export function LookSwatch({
       alt=""
       draggable={false}
       data-swatch={look}
-      className={cx("block shrink-0", SIZE[size])}
+      className={cx("block shrink-0 rounded-full", SIZE[size])}
     />
   );
 }

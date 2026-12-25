@@ -156,7 +156,7 @@ export function LookGrid<K extends string>({
       )}
     >
       <LookSwatch look={item.look} size="tile" />
-      <span className="line-clamp-2 font-body text-2xs leading-tight text-mist">
+      <span className="line-clamp-3 font-body text-2xs leading-tight text-mist">
         {item.name}
       </span>
       {item.density === null ? null : (
