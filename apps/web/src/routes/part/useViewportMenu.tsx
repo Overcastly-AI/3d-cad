@@ -18,12 +18,14 @@ import {
   type SketchSubject,
 } from "../../sketch/menuSubject";
 import { pickAnchor } from "../../sketch/pick";
+import { sketchCommands } from "../../sketch/sketchCommands";
 import { type SketchMode, useSketchStore } from "../../sketch/store";
 import { hiddenBodyCount, usePartViewStore } from "../../viewport/partView";
 import { sketchProbe } from "../../viewport/SketchMenuProbe";
 import type { MenuRequest } from "../../viewport/useMenuGesture";
+import { sketchFit } from "../../viewport/useSketchFraming";
 import { useViewCommandStore } from "../../viewport/viewCommands";
-import { sketchMenuSections } from "./sketchMenu";
+import { KEEPS_SELECTION, sketchMenu } from "./sketchMenu";
 import {
   emptySpaceMenu,
   faceMenu,
@@ -37,6 +39,7 @@ interface ViewportMenuParams {
   mode: SketchMode;
   /** The workspace's commands as the search lists them (`PartCommandBand`). */
   commandsRef: RefObject<readonly CommandEntry[]>;
+  finishSketch: () => void;
   sectioning: boolean;
   /** Faces answer the pointer: no command is open and nothing is measuring. */
   facesLive: boolean;
@@ -72,15 +75,16 @@ function sketchAsk(request: MenuRequest): SketchAsk {
   return at === null ? { from: "keyboard" } : { from: "pointer", ...at };
 }
 
+/** A constraint's mark on the sheet. */
+const markOf = (index: number): Element | null =>
+  document.querySelector(`[data-glyph-index="${index}"]`);
+
 /** Where a menu opened from the keyboard goes: beside the thing it is about. */
 function besideSubject(
   subject: SketchSubject,
 ): { x: number; y: number } | null {
   if (subject.kind === "constraint") {
-    const mark = document.querySelector(
-      `[data-glyph-index="${subject.index}"]`,
-    );
-    const rect = mark?.getBoundingClientRect();
+    const rect = markOf(subject.index)?.getBoundingClientRect();
     return rect === undefined ? null : { x: rect.right, y: rect.bottom };
   }
   const [first] = subject.kind === "picks" ? subject.picks : [];
@@ -96,7 +100,7 @@ function besideSubject(
     : (sketchProbe.current?.clientAt(anchor) ?? null);
 }
 
-/** Every row reports that it was chosen before it runs. */
+/** Every row that takes the thing reports that it was chosen, then runs. */
 function reporting(
   sections: readonly ContextMenuSection[],
   chosen: () => void,
@@ -104,7 +108,7 @@ function reporting(
   const row = (item: ContextMenuItem): ContextMenuItem => ({
     ...item,
     onSelect: () => {
-      chosen();
+      if (!KEEPS_SELECTION.has(item.key)) chosen();
       item.onSelect();
     },
     ...(item.submenu === undefined ? {} : { submenu: item.submenu.map(row) }),
@@ -141,10 +145,24 @@ export function useViewportMenu(params: ViewportMenuParams) {
         sketchAsk(request),
         useSketchStore.getState(),
       );
+      const mark = subject.kind === "constraint" ? markOf(subject.index) : null;
       const restore = lendSelection(subject);
+      const state = useSketchStore.getState();
       show({
         ...place(request.from === "keyboard" ? besideSubject(subject) : null),
-        sections: sketchMenuSections(),
+        ...sketchMenu({
+          subject,
+          state,
+          commands: sketchCommands({
+            hasSelection: state.selection.length > 0,
+            canUndo: state.past.length > 0,
+            canRedo: state.future.length > 0,
+            finish: params.finishSketch,
+          }),
+          last: useLastCommandStore.getState().sketch,
+          markText: mark?.textContent ?? null,
+          fit: sketchFit.current,
+        }),
         face: null,
         restore,
       });

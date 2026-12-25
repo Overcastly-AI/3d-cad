@@ -100,6 +100,7 @@ import { originIdentity } from "./origin";
 import { typedJoin, withNamedPointAt } from "./pointEntry";
 import type { DatumPlaneName, Point2D, SketchPlaneSpec } from "./plane";
 import { nextRequestNonce } from "./requestNonce";
+import { withLastCommand } from "./lastSketchCommand";
 import { chainAfterResize, chainAngleReference, chainStep } from "./lineChain";
 import {
   applyPick,
@@ -1978,8 +1979,7 @@ const createSketchState = (
 });
 
 export const useSketchStore = create<SketchState>()(
-  // Inner to outer: actions → the armed-prompt invariant → the history
-  // recorder. The invariant's own repair is a hint-only write, so it bumps no
-  // revision and can never become an undo step.
-  withSketchHistory(withArmedPrompt(createSketchState)),
+  // Inner to outer: actions → last command → armed prompt → history. The prompt's
+  // repair is a hint-only write: no revision, so never an undo step.
+  withSketchHistory(withArmedPrompt(withLastCommand(createSketchState))),
 );

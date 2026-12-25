@@ -1021,6 +1021,7 @@ export function PartPage() {
   const { openViewportMenu, menuFace, viewportMenu } = useViewportMenu({
     mode,
     commandsRef,
+    finishSketch: sketchPersistence.finishSketch,
     sectioning: sectionView.active,
     facesLive: editor === null && !measureActive && !appearancePanel.picking,
     hoveredFace: hoveredFaceOrdinal,

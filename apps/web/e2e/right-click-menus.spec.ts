@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from "./fixtures";
 
 import { createFeature, seedCube } from "./partSeed";
-import { createPartViaApi, seedSession } from "./support";
+import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
 
 /**
  * Right-click menus in the 3D view and in a sketch, by the rules of
@@ -42,11 +42,20 @@ const ON_E2 = { x: 15, y: 20.75 };
 const ON_E3 = { x: 65, y: 17 };
 const EMPTY = { x: 30, y: 32 };
 
+// Committed pictures are taken at twice the size (docs/screenshots).
+test.use({
+  deviceScaleFactor: process.env["UPDATE_SCREENSHOTS"] === undefined ? 1 : 2,
+});
+
 const menuOf = (page: Page): Locator =>
   page.getByTestId("viewport-context-menu");
 const headingOf = (page: Page): Locator =>
   page.getByTestId("viewport-context-menu-heading");
 const rowsOf = (page: Page): Locator => menuOf(page).getByRole("menuitem");
+
+/** The real menu, for docs (kept only on a deliberate refresh: `fixtures`). */
+const shoot = (page: Page, name: string) =>
+  page.screenshot({ path: `${SCREENSHOT_DIR}/right-click/${name}.png` });
 
 async function openPart(
   page: Page,
@@ -159,6 +168,7 @@ test.describe("the part's empty-space menu", () => {
     const section = page.getByTestId("ctx-section");
     await expect(section).toHaveAttribute("aria-disabled", "true");
     await expect(section).toContainText("Needs a body");
+    await shoot(page, "part-empty-space");
     await expect(page.getByTestId("ctx-show-all")).toHaveCount(0);
 
     await page.getByTestId("ctx-new-sketch").click();
@@ -228,6 +238,7 @@ test.describe("the part's empty-space menu", () => {
     await expect(page.getByTestId("sketch-proposal")).toBeVisible();
     await rightClick(page, middle);
     await expect(headingOf(page)).toHaveText("Face");
+    await shoot(page, "part-face");
     await page.getByTestId("ctx-sketch-here").click();
     await expect(page.getByTestId("sketch-step")).toContainText("Face", {
       timeout: 30_000,
@@ -265,6 +276,83 @@ test.describe("closing a sketch menu changes nothing", () => {
     await expect(menuOf(page)).toHaveCount(0);
     await expect(selection(page)).toContainText("2 ent");
     await page.mouse.click(empty.x, empty.y);
+    await expect(selection(page)).toContainText("nothing selected");
+  });
+});
+
+test.describe("the sketch's menus", () => {
+  test("two lines: names them, offers what fits, and one row does it", async ({
+    page,
+  }) => {
+    const at = await openSketch(page, "Right-click: two lines");
+    await select(page, [at(ON_E1), at(ON_E2)]);
+    await rightClick(page, at(ON_E2));
+    await expect(headingOf(page)).toHaveText("2 lines");
+    await expect(page.getByTestId("ctx-constrain-parallel")).toBeVisible();
+    await expect(page.getByTestId("ctx-constrain-tangent")).toHaveCount(0);
+    await shoot(page, "sketch-two-lines");
+    await page.getByTestId("ctx-constrain-parallel").click();
+    await expect(page.locator('[data-kind="parallel"]')).not.toHaveCount(0);
+
+    // The next pair repeats it from the top row, with Enter.
+    await select(page, [at(ON_E1), at(ON_E3)]);
+    await rightClick(page, at(ON_E3));
+    await expect(rowsOf(page).first()).toHaveAccessibleName("Repeat Parallel");
+    await page.keyboard.press("Escape");
+    await expect(selection(page)).toContainText("2 ent");
+  });
+
+  test("a line, a point, a dimension, a mark and empty space each get their own", async ({
+    page,
+  }) => {
+    const at = await openSketch(page, "Right-click: each thing");
+    const seen = async (heading: string, row: string, shot: string) => {
+      await expect(headingOf(page)).toContainText(heading);
+      await expect(page.getByTestId(row)).toBeVisible();
+      await shoot(page, shot);
+      await page.keyboard.press("Escape");
+      await expect(menuOf(page)).toHaveCount(0);
+    };
+    await rightClick(page, at(ON_E1));
+    // The seeded line is already horizontal: gray, and it says so.
+    await expect(page.getByTestId("ctx-constrain-horizontal")).toContainText(
+      "Already horizontal",
+    );
+    await seen("Line", "ctx-tool-trim", "sketch-line");
+    await rightClick(page, at({ x: 5, y: 20 }));
+    await seen("Endpoint", "ctx-line-from-here", "sketch-point");
+    await page.getByTestId("glyph-1").click({ button: "right" });
+    await seen("40", "ctx-dimension-driving", "sketch-dimension");
+    await page.getByTestId("glyph-0").click({ button: "right" });
+    await seen("Horizontal", "ctx-constraint-delete", "sketch-mark");
+
+    await rightClick(page, at(EMPTY));
+    await expect(headingOf(page)).toHaveCount(0);
+    await shoot(page, "sketch-empty");
+    await page.getByTestId("ctx-tool-circle").click();
+    await expect(page.getByTestId("tool-circle")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("Shift+F10 opens it on the selection, beside it", async ({ page }) => {
+    const at = await openSketch(page, "Right-click: sketch keyboard");
+    await select(page, [at(ON_E3)]);
+    await page.keyboard.press("Shift+F10");
+    await expect(headingOf(page)).toHaveText("Line");
+    const box = await menuOf(page).boundingBox();
+    const near = at({ x: 55, y: 8 });
+    expect(Math.abs((box?.x ?? 0) - near.x)).toBeLessThan(40);
+    await page.keyboard.press("v");
+    await expect(page.locator('[data-kind="vertical"]')).toHaveCount(1);
+  });
+
+  test("a held finger opens the menu of what is under it", async ({ page }) => {
+    const at = await openSketch(page, "Right-click: sketch touch");
+    await hold(page, at(ON_E3), 800);
+    await expect(headingOf(page)).toHaveText("Line");
+    await page.keyboard.press("Escape");
     await expect(selection(page)).toContainText("nothing selected");
   });
 });
