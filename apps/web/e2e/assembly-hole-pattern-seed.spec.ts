@@ -22,7 +22,7 @@ import { SCREENSHOT_DIR, seedSession } from "./support";
  * patterned by clicking ANOTHER hole, and then the hole under its own head.
  * Either way the three copies land in the three free holes, they are on screen
  * before OK. A bolt in no hole is an offset pattern: placed, with a warning in
- * the dialog, on its row and on the export strip. The STEP holds every copy,
+ * the dialog, on its row and on the Export button. The STEP holds every copy,
  * and undo takes the pattern back out.
  */
 

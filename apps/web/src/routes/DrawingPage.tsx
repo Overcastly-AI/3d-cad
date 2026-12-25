@@ -646,7 +646,7 @@ export function DrawingPage() {
             }`}
           >
             {/* The assembly's mates did not all solve, so the views draw its
-                parts where the solve left them — the export strip's "Partial",
+                parts where the solve left them — the Export button's "partial",
                 carried onto the paper (QA 2026-10-10). */}
             {assemblyPartial !== null && draftedSourceId !== null ? (
               <Notice

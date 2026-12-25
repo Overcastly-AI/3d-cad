@@ -106,15 +106,9 @@ async function appScroll(page: Page) {
   }));
 }
 
-// Measured on the part band (empty part, 2026-10-16, after Pipe + Plane along
-// path went into CREATE ▾ and Draft + Combine into MODIFY ▾; 2026-12 Draft
-// came back onto the Modify row and Corner relief went into SHEET METAL ▾,
-// a like-for-like swap of one icon seat). The icon row is
-// 1073.4px, so at the 1280 floor Export's format codes (+160) fit again —
-// 1233.4px — and Build's title (+97) is the first that does not. At 1440 and
-// 1600 the tier settles on Export + Build + Inspect labeled (1367.6px), the
-// three big verb families in icons. A new low-frequency verb goes into its
-// group's ▾ menu (`ToolGroup.more`), not onto the row.
+// At all three widths the band keeps some groups' words and shows the rest as
+// icons. A new low-frequency verb goes into its group's ▾ menu
+// (`ToolGroup.more`), not onto the row.
 for (const { width, height, tier } of [
   { width: 1280, height: 800, tier: "mixed" },
   { width: 1440, height: 900, tier: "mixed" },
@@ -203,12 +197,8 @@ test.describe("the band buys labels back as it widens (2000)", () => {
   }) => {
     await openEmptyPart(page);
 
-    // At 2000 the band affords Export, Build, Inspect and Create labeled
-    // (1774.9px); Modify's words would take it to 2219.1, so Modify and Sheet
-    // metal — the widest labels on the band, for a family inert on every part
-    // that is not sheet metal — are in icons (measured 2026-10-16). So the
-    // step-back-up this spec was written to prove is live, and it is the
-    // CREATE group (the audit's own example) that demonstrates it.
+    // At 2000 Create has its words back, and Modify and Sheet metal (the widest
+    // labels, for a family inert on most parts) are still icons.
     await expect(page.getByTestId("top-toolbar")).toHaveAttribute(
       "data-band-tier",
       "mixed",
@@ -233,12 +223,8 @@ test.describe("the fully labeled tier returns when it genuinely fits (3000)", ()
   }) => {
     await openEmptyPart(page);
 
-    // 3000 is not a magic number: the fully labeled row measured 2743.1px
-    // once the low-frequency verbs moved into the groups' ▾ menus (it had
-    // grown past 3000 with Pipe on the row), and 2931.6px after Cut list
-    // joined Inspect and Deck joined Build (measured 2026-10-17), so this is
-    // the first round width above it. It is the top of the ramp — the guard that the probe really
-    // is measuring and not latched to a tier.
+    // The top of the ramp: the guard that the probe really is measuring and not
+    // latched to a tier.
     await expect(page.getByTestId("top-toolbar")).toHaveAttribute(
       "data-band-tier",
       "labeled",

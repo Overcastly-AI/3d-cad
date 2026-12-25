@@ -2,7 +2,7 @@
  * WHAT THE ASSEMBLY WORKSPACE EXPORTS — the assembly twin of `partExport.ts`.
  *
  * QA 2026-10-10 (blocking): after a part edit left a hinge's joints
- * unresolved, the assembly's export strip still read "Ready" and the STEP held
+ * unresolved, the assembly's Export button still read "Ready" and the STEP held
  * every component at its seed pose. A solve that drops or cannot satisfy a mate
  * still places every instance it can (design §4), so the file is WRITABLE — it
  * is just not the assembly the user built. That is the part workspace's

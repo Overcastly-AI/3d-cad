@@ -7,7 +7,7 @@ import { showFeature } from "./partBrowser";
 
 /**
  * NAMED VERSIONS in the part workspace (LOFT-VERSIONS, docs/FILE-FORMAT.md):
- * save "v1" from the export strip, change the extrude depth, save "v2", then
+ * save "v1" from the name's menu, change the extrude depth, save "v2", then
  * restore v1 from the Versions panel and see the depth and the body come
  * back; Ctrl+Z undoes the restore, because a restore is one undoable edit.
  *

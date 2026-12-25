@@ -448,7 +448,7 @@ function leftOutCount(count: number): string {
 
 /**
  * What the body on screen, and any file of it, is missing: one name where one
- * is enough, else the count and why. The viewport notice and the export strip
+ * is enough, else the count and why. The viewport notice and the Export menu
  * both say this, so they cannot disagree (J2).
  */
 function leftOut(build: PartBuild): string {

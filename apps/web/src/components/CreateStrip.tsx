@@ -207,7 +207,7 @@ export interface CreateStripProps {
   /**
    * Download the flat pattern as a profile-only DXF cut path — the file a
    * laser/turret vendor asks for by name (AUDIT-PRODUCT F-2a). Sits beside
-   * "Flat pattern" rather than in the Export group because it is a SHEET-METAL
+   * "Flat pattern" rather than in the Export menu because it is a SHEET-METAL
    * deliverable and shares that verb's gate: both need a sheet body, and the
    * next thing a user wants after seeing the blank is to send it out.
    */
@@ -556,8 +556,7 @@ export function CreateStrip({
    * `aria-describedby` already routes to screen readers.
    *
    * Deliberately NOT fixed by promoting Modify's `labelPriority`: that scale is
-   * a measured information-per-pixel ordering, and the group it would demote is
-   * EXPORT, whose format codes EXPORT-1 exists to keep findable.
+   * a measured information-per-pixel ordering.
    */
   const scopeCaptionFor = (
     ready: boolean,
@@ -699,8 +698,8 @@ export function CreateStrip({
    * CREATE ▾ — the group's low-frequency verbs, behind its eyebrow the way
    * Fusion's Create menu holds Pipe and the Construct planes. A band cell is
    * paid for by every session; these are reached in a few, so they cost the
-   * band a caret instead, and that is what lets the band afford its labels
-   * (EXPORT's format codes at 1280, every label by 2800). A row that cannot
+   * band a caret instead, and that is what lets the band afford its labels.
+   * A row that cannot
    * act yet says what it needs, in the menu, in place of the tooltip a band
    * cell would carry.
    */
@@ -855,7 +854,7 @@ export function CreateStrip({
       onSelect: () => onNewCornerRelief?.(),
     },
     // Hem and the flat DXF follow Corner relief into the menu so the Inspect
-    // group's Section view fits ahead of Export (36 Tab stops) at 1280. Hem is
+    // group's Section view fits at 1280. Hem is
     // a finishing fold, reached once a part; Flat pattern keeps its button.
     {
       key: "hem",

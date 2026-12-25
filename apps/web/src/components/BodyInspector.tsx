@@ -176,11 +176,7 @@ export function BodyInspector({
             built to, and whether the tree has moved since.
 
             The qualifier shares the value's LINE (a title block's `Ø10.000
-            ±0.05`, not a paragraph) because that is how a title block reads —
-            NOT, any more, to buy vertical space: the export strip is now pinned
-            by the panel (`FloatingPanel.footer`) instead of trailing this
-            column, so nothing here can push it under the fold. Trimming copy to
-            protect the strip failed twice; the layout protects it now. */}
+            ±0.05`, not a paragraph) because that is how a title block reads. */}
         <div
           className="border-t border-hairline px-3 py-2"
           data-testid="body-titleblock-footer"

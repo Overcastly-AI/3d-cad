@@ -9,7 +9,7 @@ import { createPartViaApi, seedSession } from "./support";
 
 /**
  * THE .LOFT ROUND TRIP, in the browser (docs/FILE-FORMAT.md): Export .loft from
- * the part's export strip, Open .loft from the parts register, and land on a NEW
+ * the menu on the part's name, Open .loft from the parts register, and land on a NEW
  * part whose tree.json is identical to the one that was written and whose
  * rebuilt volume matches the volume the file recorded.
  *

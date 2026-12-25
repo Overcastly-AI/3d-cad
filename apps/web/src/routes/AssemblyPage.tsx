@@ -249,7 +249,7 @@ export function AssemblyPage() {
   });
 
   // Export the WHOLE solved assembly as one STEP/STL file. Bound to the shared
-  // ExportRow (the same strip the part page exports from). Disabled until a
+  // Export menu (the same one the part page uses). Disabled until a
   // request exists and at least one instance produced a body.
   //
   // The assembly's NAME rides the export request (audit N4): it becomes the
