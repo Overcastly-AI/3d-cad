@@ -980,6 +980,12 @@ of a copy too. The alternative, a rebuild of the source on every copy to spell
 the digests out, costs one rebuild per stored version in a `.loft` and fails
 when geometry is down. A part that is not a copy sends nothing new.
 
+Geometry makes one more kind of id from a feature's: the body id of each region
+after the first of an extrude or revolve (`region_body_id`). It too is made from
+the first id, so a copy's bodies have the original's ids, and the materials,
+names and colors stored by them need no rewriting. Such an id is unique within
+its part only; an assembly tells parts apart by instance.
+
 **Backfill (DESIGN-INTENT-BACKFILL, 2026-10-08).** Picks stored before names
 existed (parts saved before 2026-10-01, Hole rims picked before HOLE-NAMES,
 old `.loft` imports) still lost the QA edits. Fusion 360 and SolidWorks have

@@ -466,6 +466,8 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- BODY-NAMES-REGION-EXPORT: a renamed second region of an extrude or revolve keeps its name in the Bodies list, but a STEP export writes the default one (`GET /parts/{id}/body-names` drops ids that are not a feature's or member's), on originals and copies alike.
+- COPY-DORMANT-MEMBERS: a material or color set on a generated member that the plugin does not make right now (a stud, after the wall was shortened) comes back on the original when the member does, but not on a copy.
 - DUPLICATE-STALE-NAMES: a part duplicated or re-imported before DUPLICATE-NESTED-UUIDS still holds its source's ids in some picks; duplicate the source again or re-pick them. An operator command could clear only the names that hold an id the part does not have and let the backfill rename picks that still match exactly; not automatic, because on an edited copy a cleared name can resolve to another face.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.

@@ -168,6 +168,7 @@ such a face before the heal, so the outcome no longer depends on the layout.
 import math
 import time
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 from build123d import Compound, Face, Kind, Solid, Vector
@@ -196,7 +197,11 @@ from OCP.TopoDS import (
 from OCP.TopTools import TopTools_IndexedMapOfShape
 
 from geometry.kernel.clock import ClockFailure
-from geometry.kernel.degenerate import find_zero_width_slits
+from geometry.kernel.degenerate import (
+    ZeroWidthSlit,
+    find_walls_of,
+    find_zero_width_slits,
+)
 from geometry.kernel.failures import log_kernel_failure
 from geometry.kernel.fillet_isolation import BlendTimedOut, CpuMeter, run_isolated
 from geometry.kernel.healing import HealingError, clean_shape, conform_solid
@@ -425,13 +430,7 @@ def _shell_one_lump(
     # float arithmetic, and on a sound body no pair ever reaches the boolean.
     slits = find_zero_width_slits(cleaned)
     if slits:
-        worst = slits[0]
-        raise ShellThicknessError(
-            f"A {thickness_mm:g} mm wall is exactly half of a {2 * thickness_mm:g} "
-            f"mm thick part of this body, at (x {worst.at[0]:.6g}, y "
-            f"{worst.at[1]:.6g}, z {worst.at[2]:.6g}), so the cavity closes to a "
-            "zero-width slit there. Make the wall slightly thinner or thicker."
-        )
+        raise _refusal(definition, body, "a slit was left in it", slit=slits[0])
 
     # conform_solid() returns a VALID result untouched and heals the non-conformal
     # T-junction case (CM-4, module docstring) — never a silent reshape: it raises
@@ -473,7 +472,11 @@ def _shell_one_lump(
 
 
 def _refusal(
-    definition: ShellDefinition, body: Solid, what: str, split: bool = False
+    definition: ShellDefinition,
+    body: Solid,
+    what: str,
+    split: bool = False,
+    slit: ZeroWidthSlit | None = None,
 ) -> ShellError | ShellThicknessError:
     """The error for a shell the kernel did not build right. When the thickness
     leaves no cavity at all, that is the cause whatever the kernel did, and the
@@ -493,6 +496,17 @@ def _refusal(
         return ShellThicknessError(
             f"A {thickness:g} mm wall is too thick for this body: the walls meet, "
             f"and no cavity is left. {advice}"
+        )
+    # Asked of the body, not of the result: at exactly half a wall OCCT leaves a
+    # slit or raises, by its hash order (SHELL-REFUSAL-FLIP).
+    walls = find_walls_of(body, 2 * thickness, definition.opened)
+    if walls or slit is not None:
+        at = (walls[0] if walls else cast(ZeroWidthSlit, slit)).at
+        return ShellThicknessError(
+            f"A {thickness:g} mm wall is exactly half of a {2 * thickness:g} "
+            f"mm thick part of this body, at (x {at[0]:.6g}, y "
+            f"{at[1]:.6g}, z {at[2]:.6g}), so the cavity closes to a "
+            "zero-width slit there. Make the wall slightly thinner or thicker."
         )
     radii = sorted({_convex_radius(face) or 0.0 for face in body.faces()} - {0.0})
     near = [r for r in radii if abs(r - thickness) <= _ROUND_NEAR_REL * thickness]
