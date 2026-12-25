@@ -504,7 +504,7 @@
             "type": "string"
           },
           "digests": {
-            "description": "What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over",
+            "description": "What each digest in topo_name stands for, as geometry reports it. Kept for a Loft older than `naming_ids`, which reads it when the part is copied; empty when the name has none",
             "maxProperties": 64,
             "patternProperties": {
               "^[0-9a-f]{32}$": {
@@ -8357,7 +8357,7 @@
         "type": "object"
       },
       "EvaluateTreeRequest": {
-        "description": "Evaluate an ordered, validated, current-version feature list (\u00a74.2).\n\nDocuments applies the rollback bar BEFORE sending: geometry receives\nexactly the prefix to evaluate and never needs to know rollback exists.",
+        "description": "Evaluate an ordered, validated, current-version feature list (\u00a74.2).\n\nDocuments applies the rollback bar BEFORE sending.",
         "properties": {
           "features": {
             "description": "Ordered prefix (rollback already applied), bounded by MAX_TREE_FEATURES (work bound, audit G2)",
@@ -8392,7 +8392,7 @@
             "type": "string"
           },
           "tree_version": {
-            "description": "The part tree_version documents composed this request from. Echoed back verbatim on the result, where it is the PROVENANCE stamp of the returned body (EvaluateTreeResult.tree_version) as well as a cache/correlation key.",
+            "description": "The part tree_version documents composed this request from. Echoed back on the result as the PROVENANCE stamp of the returned body.",
             "minimum": 0.0,
             "title": "Tree Version",
             "type": "integer"
@@ -8601,6 +8601,19 @@
               }
             ],
             "description": "Set by documents when this feature's inputs could not be resolved (`parameter_value_invalid`, `parameter_unresolved`). Geometry does not build the feature: its result is this error, and later features build against the body before it. Null (omitted) for a buildable feature."
+          },
+          "naming_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The id this feature had in the part it was copied from, when its faces were first named. Digests inside face names are computed from it, so a copy's stored picks still match. Null (omitted): its own id.",
+            "title": "Naming Id"
           }
         },
         "required": [
@@ -9468,7 +9481,7 @@
             "type": "string"
           },
           "digests": {
-            "description": "What each digest in topo_name stands for, as geometry reports it. Read only when the part is copied; empty when the name has none, or when a copy cannot carry it over",
+            "description": "What each digest in topo_name stands for, as geometry reports it. Kept for a Loft older than `naming_ids`, which reads it when the part is copied; empty when the name has none",
             "maxProperties": 64,
             "patternProperties": {
               "^[0-9a-f]{32}$": {
@@ -10938,6 +10951,18 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "naming_ids": {
+            "additionalProperties": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "description": "`naming_id` for each evaluation entry this feature gives (its own id, or its generated members'), by that entry's id. Omitted unless the part is a copy.",
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Naming Ids",
+            "type": "object"
           },
           "order_index": {
             "description": "Dense 0..n-1 evaluation order; only relative position is meaningful to clients (design \u00a71.2)",

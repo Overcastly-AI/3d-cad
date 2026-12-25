@@ -13,6 +13,7 @@ import {
   seedSession,
   waitForFrames,
 } from "./support";
+import { openGroup, setBodyDrawn, showFeature } from "./partBrowser";
 
 /**
  * UI-W2 — the PART half: Origin / Sketches / Bodies view control (founder:
@@ -241,6 +242,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
 
     // Fusion's default, and ours: origin geometry starts OFF, so a part that
     // needs no datum work is not permanently cluttered.
+    await openGroup(page, "origin");
     const xy = page.getByTestId("origin-plane-XY");
     await expect(xy).toHaveAttribute("aria-pressed", "false");
     const before = await settled(page, () => datumEdgePixels(page));
@@ -280,6 +282,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
 
     // The default, unchanged: the body is the hero and the profile that made it
     // recedes. What is NEW is that this is now a stop the modeler can answer.
+    await showFeature(page, 0);
     const row = page.getByTestId(/^sketch-visibility-/).first();
     await expect(row).toHaveAttribute("aria-pressed", "false");
     const inkBefore = await settled(page, () => scribeInkPixels(page));
@@ -318,9 +321,6 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     expect(solid.bright).toBeGreaterThan(0);
 
     // --- HIDE (the eye) ------------------------------------------------
-    // Driving the EYE (not the row's name) is the point: touching the eye
-    // addresses the row and discloses its stops WITHOUT opening the base
-    // feature's editor.
     const eye = page.getByTestId("body-visibility-0");
     await eye.click();
     await expect(eye).toHaveAttribute("aria-pressed", "false");
@@ -337,7 +337,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     await expect(stamp).toHaveAttribute("data-hidden-count", "1");
 
     // --- GHOST ---------------------------------------------------------
-    await page.getByTestId("body-opacity-ghost").click();
+    await setBodyDrawn(page, 0, "Ghost");
     const ghosted = await settled(page, () => canvasBands(page));
     // Translucent, not dim: lit pixels drop OUT of the BRIGHT band and land in
     // MID, which is what tells ghost apart from hide (hide drops both). The
@@ -347,7 +347,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     expect(ghosted.mid).toBeGreaterThan(hidden.mid);
     await expect(viewport).toHaveAttribute("data-ghost-faces", /[1-9]/);
 
-    await page.getByTestId("body-opacity-solid").click();
+    await setBodyDrawn(page, 0, "Solid");
     const restored = await settled(page, () => canvasBands(page));
     expect(restored.bright).toBeGreaterThan(solid.bright * 0.8);
     await expect(stamp).toHaveCount(0);
@@ -383,23 +383,13 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     const viewport = page.getByTestId("viewport");
     const bodyRow = page.getByTestId("body-row");
 
-    // ADDRESS the row without touching its stop, so the opacity control is
-    // disclosed later when the pixel A/B needs it. Right-click addresses and
-    // opens the menu; Escape closes the menu and leaves the row addressed. The
-    // eye would address it too, and would also hide the body, which is exactly
-    // the explicit stop this case must not have.
-    await bodyRow.click({ button: "right" });
-    await expect(page.getByTestId("body-context-menu")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByTestId("body-opacity-0")).toBeVisible();
-
     // --- BEFORE: solid, and the row says so ----------------------------
     await expect(viewport).toHaveAttribute("data-drawn-faces", "6");
     await expect(viewport).toHaveAttribute("data-ghost-faces", "0");
     await expect(bodyRow).toHaveAttribute("data-visibility", "solid");
 
     // --- ENTER the sketch, the way a modeler does ----------------------
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await clickForReal(page, "tree-ctx-edit");
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
 
@@ -432,7 +422,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     await expect(bodyRow).toHaveAttribute("data-visibility", "solid");
 
     // --- AND IT IS A LIVE DERIVATION, not a one-shot on first entry ----
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await clickForReal(page, "tree-ctx-edit");
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
     await expect(viewport).toHaveAttribute("data-ghost-faces", "6");
@@ -457,7 +447,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     // flake whether or not anyone has tripped it.
     await waitForCameraRest(page, { epsilonDeg: 0.3, timeoutMs: 40_000 });
     const ghosted = await settled(page, () => solidLitPixels(page));
-    await clickForReal(page, "body-opacity-solid");
+    await setBodyDrawn(page, 0, "Solid");
     await expect(viewport).toHaveAttribute("data-ghost-faces", "0");
     const opaque = await settled(page, () => solidLitPixels(page));
     // Translucent, and provably so: the face is about 138 px square.
@@ -472,15 +462,15 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     const viewport = page.getByTestId("viewport");
     const bodyRow = page.getByTestId("body-row");
 
-    // Address the row (the eye, which does not open the base feature's editor)
-    // and state SOLID deliberately. This is the case the ticket warned about:
+    // State SOLID deliberately: hidden with the eye, then shown again. This is the case the ticket warned about:
     // a stop the modeler chose must not be silently overridden on the way in
     // and silently restored on the way out.
     await clickForReal(page, "body-visibility-0");
-    await clickForReal(page, "body-opacity-solid");
+    await expect(bodyRow).toHaveAttribute("data-visibility", "hidden");
+    await clickForReal(page, "body-visibility-0");
     await expect(bodyRow).toHaveAttribute("data-visibility", "solid");
 
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await clickForReal(page, "tree-ctx-edit");
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
 
@@ -494,7 +484,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     // default is a default, not a lock. Setting GHOST here is the modeler's
     // word, so it also survives the sketch closing rather than being quietly
     // reverted, which is the other half of "never silently restored".
-    await clickForReal(page, "body-opacity-ghost");
+    await setBodyDrawn(page, 0, "Ghost");
     await expect(viewport).toHaveAttribute("data-ghost-faces", "6");
     await page.getByTestId("sketch-save").click();
     await expect(page.getByTestId("sketch-strip")).toHaveCount(0, {
@@ -602,13 +592,6 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     });
     await expect(page.getByTestId("body-row")).toHaveCount(2);
 
-    // Address the NEIGHBOUR's row (Body 2) so its opacity stops are disclosed
-    // in the frame: with two bodies the panel is the only place a reader can
-    // see that BOTH went see-through, and one visible control says it.
-    await page.getByTestId("body-row").nth(1).click({ button: "right" });
-    await expect(page.getByTestId("body-context-menu")).toBeVisible();
-    await page.keyboard.press("Escape");
-
     await expect(viewport).toHaveAttribute("data-drawn-faces", "12");
     await expect(viewport).toHaveAttribute("data-ghost-faces", "0");
     for (const index of [0, 1]) {
@@ -621,7 +604,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     // Open the HOST's sketch. The neighbour is not this sketch's body and has
     // no stop of its own — it ghosts because it is in the way, which is the
     // whole argument for the scope `bodyView` chose.
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await clickForReal(page, "tree-ctx-edit");
     await expect(page.getByTestId("sketch-strip")).toBeVisible();
 
@@ -715,6 +698,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
     const volume = await page.getByTestId("prop-volume").textContent();
 
     await page.getByTestId("body-visibility-0").click();
+    await openGroup(page, "origin");
     await page.getByTestId("origin-plane-XZ").click();
 
     // The solve, the tree and the export gate are untouched: this is VIEW
@@ -739,9 +723,11 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
 
       // XZ + YZ read against a solid far better than XY, which lies in the
       // base face of anything sitting on the bench.
+      await openGroup(page, "origin");
       await page.getByTestId("origin-plane-XZ").click();
       await page.getByTestId("origin-plane-YZ").click();
       await page.getByTestId("origin-axis-Z").click();
+      await showFeature(page, 0);
       await page
         .getByTestId(/^sketch-visibility-/)
         .first()
@@ -757,7 +743,7 @@ test.describe("UI-W2 part half — the browser controls what is drawn", () => {
         path: `${SCREENSHOT_DIR}/uiw2-part-hidden-after-${width}.png`,
       });
 
-      await page.getByTestId("body-opacity-ghost").click();
+      await setBodyDrawn(page, 0, "Ghost");
       await page.waitForTimeout(600);
       await page.screenshot({
         path: `${SCREENSHOT_DIR}/uiw2-part-ghost-after-${width}.png`,

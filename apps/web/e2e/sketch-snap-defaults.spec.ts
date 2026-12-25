@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createPartViaApi, distinctCanvasColors, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * SNAP-1 — the founder's "snap points do not work" (2026-08-14), pinned.
@@ -349,7 +350,7 @@ test.describe("SNAP-1 — snapping in the configurations no spec covered", () =>
       timeout: 30_000,
     });
 
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-dro")).toBeVisible({
       timeout: 30_000,

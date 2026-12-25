@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { expectFeatureSays } from "./partBrowser";
 
 /**
  * Sheet-metal AUTHORING UI — the honest gap made click-through. The sheet-metal
@@ -189,16 +190,12 @@ test("model an L-bracket by clicking: base flange → edge flange → flat patte
   // 1) Base flange from the sketch.
   await authorBaseFlange(page);
   await expect(page.getByTestId("feature-row")).toHaveCount(2);
-  await expect(page.getByTestId("feature-row").nth(1)).toContainText(
-    "base flange",
-  );
+  await expectFeatureSays(page, 1, /, base flange/);
 
   // 2) One edge flange folded off the right edge → the L-bracket.
   await authorEdgeFlange(page, "right", 30);
   await expect(page.getByTestId("feature-row")).toHaveCount(3);
-  await expect(page.getByTestId("feature-row").nth(2)).toContainText(
-    "edge flange",
-  );
+  await expectFeatureSays(page, 2, /, edge flange/);
   // The fold adds material + faces beyond the flat plate's six.
   await expect
     .poll(() => faceCount(page), { timeout: 30_000 })

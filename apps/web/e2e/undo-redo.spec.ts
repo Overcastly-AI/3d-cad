@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { expectFeatureSays } from "./partBrowser";
 
 /**
  * Undo/redo UR2 (docs/design/undo-redo.md) — the frontend controls, driven
@@ -213,12 +214,8 @@ test.describe("undo/redo", () => {
     await expect(page.getByTestId("feature-row")).toHaveCount(3, {
       timeout: 30_000,
     });
-    await expect(page.getByTestId("feature-row").nth(1)).toContainText(
-      "extrude",
-    );
-    await expect(page.getByTestId("feature-row").nth(2)).toContainText(
-      "fillet",
-    );
+    await expectFeatureSays(page, 1, /, extrude/);
+    await expectFeatureSays(page, 2, /, fillet/);
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });

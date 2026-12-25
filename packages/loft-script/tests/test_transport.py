@@ -120,6 +120,42 @@ def test_a_body_the_contract_does_not_declare_is_refused() -> None:
     assert seen == [], "nothing may reach the network once the check refuses"
 
 
+def _posting(request_model: str) -> Operation:
+    return ops.POST_PARTS._replace(request_model=request_model)
+
+
+def test_a_class_the_contract_splits_by_direction_is_accepted() -> None:
+    """A class that is read and written differently is two components,
+    ``X-Input`` and ``X-Output``; a request body is the first."""
+    seen, transport = _transport(200, {})
+    transport.call_none(_posting("PartCreate-Input"), body=PartCreate(name="x"))
+    assert len(seen) == 1
+    split = {
+        operation.request_model: operation.request_class
+        for operation in ops.OPERATIONS.values()
+        if operation.request_model != operation.request_class
+    }
+    assert split["EvaluateAssemblyRequest-Input"] == "EvaluateAssemblyRequest"
+    assert all(str(name).endswith("-Input") for name in split)
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        "PartUpdate-Input",  # another class
+        "PartCreate-Output",  # what the class looks like in a response
+        "PartCreateInput",
+        "PartCreate-Input-Input",
+    ],
+)
+def test_the_split_hides_no_mismatch(declared: str) -> None:
+    seen, transport = _transport(200, {})
+    with pytest.raises(ContractMismatch) as caught:
+        transport.call_none(_posting(declared), body=PartCreate(name="x"))
+    assert caught.value.details["declared"] == declared
+    assert seen == []
+
+
 def test_a_body_on_a_bodyless_operation_is_refused() -> None:
     """Evaluate declares no JSON body; sending one is a programming error."""
     _, transport = _transport(200, {})

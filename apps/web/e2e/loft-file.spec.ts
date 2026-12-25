@@ -83,7 +83,10 @@ async function exportLoft(
   };
 }
 
-type Tree = { features: { id?: string; params: Record<string, unknown> }[] };
+type Tree = {
+  features: { id?: string; params: Record<string, unknown> }[];
+  naming_ids?: Record<string, string>;
+};
 
 /** tree.json without the ids an import into the same install re-mints. */
 function withoutIds(tree: Tree, name: string): unknown {
@@ -157,6 +160,16 @@ test.describe(".loft export and import", () => {
     // And its tree.json is the same tree, ids and the "copy" name aside.
     const original = JSON.parse(members.get("tree.json")!.toString()) as Tree;
     const again = JSON.parse(copy.get("tree.json")!.toString()) as Tree;
-    expect(withoutIds(again, "")).toEqual(withoutIds(original, ""));
+    // The copy also records which original feature each of its own came from.
+    const { naming_ids: namingIds, ...copied } = again;
+    expect(namingIds).toEqual(
+      Object.fromEntries(
+        again.features.map((feature, index) => [
+          feature.id,
+          original.features[index]!.id,
+        ]),
+      ),
+    );
+    expect(withoutIds(copied, "")).toEqual(withoutIds(original, ""));
   });
 });

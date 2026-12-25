@@ -129,12 +129,14 @@ class Op:
         return out
 
 
-def _tree(ops: list[Op]) -> dict[str, Any]:
-    return B.tree([f for op in ops if not op.suppressed for f in op.features()])
+def _tree(ops: list[Op], first: dict[str, str]) -> dict[str, Any]:
+    """*first*: for a copy, the ids its features had in the part it is of."""
+    features = [f for op in ops if not op.suppressed for f in op.features()]
+    return B.tree([{**f, "naming_id": first.get(str(f["id"]))} for f in features])
 
 
-def _evaluate(ops: list[Op]) -> TreeEvaluation | None:
-    made = evaluate_tree(EvaluateTreeRequest.model_validate(_tree(ops)))
+def _evaluate(ops: list[Op], first: dict[str, str]) -> TreeEvaluation | None:
+    made = evaluate_tree(EvaluateTreeRequest.model_validate(_tree(ops, first)))
     whole = made.body is not None and all(
         feature.status == "ok" for feature in made.result.features
     )
@@ -184,6 +186,7 @@ class _Part:
             Op(self.new_id(), "block", 0, 0, 80, 40),
             Op(self.new_id(), "block", 0, 60, 80, 40),
         ]
+        self.first: dict[str, str] = {}
         #: Each stored colour, and what made the face it was put on.
         self.stored: list[tuple[FaceAppearance, set[Maker]]] = []
 
@@ -238,7 +241,7 @@ class _Part:
         """Colour one face, as the panel does."""
         faces = resolve_appearances(
             ResolveAppearancesRequest.model_validate(
-                {"tree": _tree(self.ops), "with_faces": True}
+                {"tree": _tree(self.ops, self.first), "with_faces": True}
             )
         ).faces
         index = self.rng.randrange(len(faces))
@@ -262,12 +265,13 @@ class _Part:
         ids = {op.id: self.new_id() for op in self.ops}
         blocks = (ids[self.ops[0].id], ids[self.ops[1].id])
         ops = [replace(op, id=ids[op.id], blocks=blocks) for op in self.ops]
-        mapping = {
+        mapping: dict[str, str] = {
             a["id"]: b["id"]
             for one, two in zip(self.ops, ops, strict=True)
             for a, b in zip(one.features(), two.features(), strict=True)
         }
         assert set(mapping) == old
+        self.first = {new: self.first.get(o, o) for o, new in mapping.items()}
         moved = remap_face_appearances(
             [entry.model_dump(mode="json") for entry, _ in self.stored], mapping
         )
@@ -304,7 +308,7 @@ def test_no_edit_puts_a_colour_on_a_face_its_feature_did_not_make(seed: int) -> 
     part = _Part(seed)
     for _ in range(4):
         part.ops.append(part.new_op())
-    while (evaluation := _evaluate(part.ops)) is None:
+    while (evaluation := _evaluate(part.ops, part.first)) is None:
         part.ops = [*part.ops[:2], *(part.new_op() for _ in range(4))]
     shown = hidden = joined = 0
     for step in range(16):
@@ -312,14 +316,14 @@ def test_no_edit_puts_a_colour_on_a_face_its_feature_did_not_make(seed: int) -> 
             part.paint(evaluation)
         before = part.ops
         part.ops = part.edited()
-        after = _evaluate(part.ops)
+        after = _evaluate(part.ops, part.first)
         if after is None:
             part.ops = before
             continue
         if step % 5 == 4:
             counts = part.check(after)
             part.copy()
-            copied = _evaluate(part.ops)
+            copied = _evaluate(part.ops, part.first)
             assert copied is not None
             # The copy shows exactly what the part did.
             assert part.check(copied) == counts

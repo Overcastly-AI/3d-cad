@@ -14,10 +14,18 @@ import {
   conflictMessage,
   featureReferenceIds,
   firstOrderConflict,
-  movedOrder,
-  nearestLegalIndex,
-  repairLabel,
 } from "./featureOrder";
+
+/** The list with one feature lifted out and put back at another place. */
+function movedOrder(
+  features: readonly FeatureResponse[],
+  from: number,
+  to: number,
+): FeatureResponse[] {
+  const next = [...features];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}
 
 function row(
   id: string,
@@ -152,44 +160,5 @@ describe("firstOrderConflict", () => {
     expect(conflictMessage(conflict!)).toBe(
       "Hole1 is built on Extrude1, so Extrude1 has to stay above it.",
     );
-  });
-});
-
-describe("movedOrder", () => {
-  it("lifts and re-seats without dropping or duplicating a row", () => {
-    const next = movedOrder(tree, 3, 0);
-    expect(next.map((f) => f.id)).toEqual(["f4", "f1", "f2", "f3"]);
-    expect(next).toHaveLength(tree.length);
-  });
-
-  it("leaves the source list untouched", () => {
-    movedOrder(tree, 0, 3);
-    expect(tree.map((f) => f.id)).toEqual(["f1", "f2", "f3", "f4"]);
-  });
-});
-
-describe("nearestLegalIndex / repairLabel", () => {
-  it("walks back to the first seat the tree would take", () => {
-    // Hole (index 2) aimed at the very top: seats 0 and 1 are both above its
-    // extrude, so the nearest legal seat is 2 — i.e. it never moved.
-    expect(nearestLegalIndex(tree, 2, 0)).toBe(2);
-  });
-
-  it("offers the seat just under the reference when there is room", () => {
-    // Order: Sketch, Extrude, Fillet, Hole — Hole aimed at 1 (above Extrude)
-    // is refused, and the nearest legal seat is 2, right under the extrude.
-    const swapped = movedOrder(tree, 3, 2);
-    expect(swapped.map((f) => f.name)).toEqual([
-      "Sketch1",
-      "Extrude1",
-      "Fillet1",
-      "Hole1",
-    ]);
-    expect(nearestLegalIndex(swapped, 3, 1)).toBe(2);
-    expect(repairLabel(swapped, 3, 2)).toBe("Move Hole1 after Extrude1");
-  });
-
-  it("names the top rather than a row number when the seat is 0", () => {
-    expect(repairLabel(tree, 3, 0)).toBe("Move Fillet1 to the top");
   });
 });

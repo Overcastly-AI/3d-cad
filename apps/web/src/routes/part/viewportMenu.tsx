@@ -41,7 +41,7 @@ const GLYPH_VERB: Partial<Record<PartCommandId, string>> = {
   "corner-relief": "sheet_metal_corner_relief",
 };
 
-const partIcon = (id: string): ReactNode => (
+export const partIcon = (id: string): ReactNode => (
   <VerbGlyph
     verb={
       id.startsWith("plugin-")

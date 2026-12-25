@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures";
 
 import { seedCube } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showRow } from "./partBrowser";
 
 /**
  * DELETING A FEATURE SAYS WHO BREAKS (UI-REVIEW 2026-07-30 F3) — through a real
@@ -42,7 +43,8 @@ test.describe("feature delete", () => {
     await expect(extrudeRow).toHaveCount(1);
 
     // --- THE CONSUMED FEATURE --------------------------------------------
-    await sketchRow.click({ button: "right" });
+    // It sits under the one feature that uses it.
+    await (await showRow(page, sketchRow)).click({ button: "right" });
     await page.getByTestId("tree-ctx-delete").click();
 
     const confirm = page.getByTestId("feature-delete-confirm");

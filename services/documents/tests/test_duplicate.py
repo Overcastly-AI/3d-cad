@@ -21,7 +21,6 @@ from typing import Any
 
 import pytest
 from documents.db import Base
-from documents.duplicate import remap_ids, remap_topo_name
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
 from loft_wire.features import EvaluateTreeRequest
@@ -530,30 +529,3 @@ def test_duplicate_part_remaps_per_body_material_overrides(client: TestClient) -
         e.material for e in source_mats.bodies
     ]
     assert str(copy_mats.bodies[0].base_feature_id) == copy_extrude
-
-
-def test_remap_ids_rewrites_the_uuid_prefix_of_a_topo_name() -> None:
-    old, new = str(uuid.uuid4()), str(uuid.uuid4())
-    other = str(uuid.uuid4())
-    mapping = {old: new}
-
-    assert remap_topo_name(f"{old}:side:e2", mapping) == f"{new}:side:e2"
-    # An id outside the mapping (another document's feature) is left alone.
-    assert remap_topo_name(f"{other}:end", mapping) == f"{other}:end"
-    # Hashed names are dropped, so the geometric tiers take over.
-    assert remap_topo_name(f"{old}:#0123456789abcdef", mapping) is None
-    # An edge name is the sorted JSON pair of face names.
-    edge = f'["{old}:end","{other}:start"]'
-    assert remap_topo_name(edge, mapping) == (
-        '["' + '","'.join(sorted([f"{new}:end", f"{other}:start"])) + '"]'
-    )
-    assert remap_topo_name(f'["{old}:#abc","{other}:start"]', mapping) is None
-
-    params = {
-        "ref": {"feature_id": old, "topo_name": f"{old}:side:e2"},
-        "hashed": {"topo_name": f"{old}:#abc", "end_a_topo_name": f"{old}:end"},
-    }
-    assert remap_ids(params, mapping) == {
-        "ref": {"feature_id": new, "topo_name": f"{new}:side:e2"},
-        "hashed": {"topo_name": None, "end_a_topo_name": f"{new}:end"},
-    }

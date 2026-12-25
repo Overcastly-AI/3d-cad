@@ -342,6 +342,13 @@ class LoftTree(BaseModel):
     )
     #: The coloured faces (APPEARANCE-PER-FACE), left out while empty.
     face_appearances: FaceAppearanceList = OPTIONAL_FACE_APPEARANCES
+    #: For a copy: the id each feature (or generated member) had when its faces
+    #: were first named (:mod:`loft_wire.topo_names`). Left out while empty.
+    naming_ids: dict[uuid.UUID, uuid.UUID] = Field(
+        default_factory=dict[uuid.UUID, uuid.UUID],
+        max_length=10 * MAX_TREE_FEATURES,  # features and their members
+        exclude_if=lambda ids: not ids,
+    )
 
 
 def _utc(value: datetime) -> datetime:

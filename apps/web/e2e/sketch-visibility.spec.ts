@@ -16,6 +16,7 @@ import {
   seedSession,
   waitForFrames,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * FOUNDER DEFECT, 2026-08-01: *"sketches should be more visible. I had an
@@ -534,6 +535,7 @@ test.describe("a sketch on a model face is visible while you draw it", () => {
     // So the control's non-vacuity is proven where it is actually visible —
     // with the body out of the way — instead of by an artefact of a bug.
     await openCubePart(page);
+    await showFeature(page, 0);
     const row = page.getByTestId(/^sketch-visibility-/).first();
     await row.click();
     await expect(row).toHaveAttribute("aria-pressed", "true");
