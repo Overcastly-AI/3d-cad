@@ -520,7 +520,7 @@ function OpenMenu({
         <div
           role="presentation"
           data-testid={testid === undefined ? undefined : `${testid}-heading`}
-          className="mb-1 flex min-h-7 items-center gap-2.5 border-b border-hairline px-3 pb-1.5 pt-0.5 font-body text-xs font-semibold text-mist"
+          className="mb-1 flex min-h-[1.75rem] items-center gap-2.5 border-b border-hairline px-3 pb-1.5 pt-0.5 font-body text-xs font-semibold text-mist"
         >
           {heading.icon === undefined ? null : (
             <span
