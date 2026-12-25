@@ -228,6 +228,17 @@ def test_a_build_slower_than_the_time_limit_goes_on_until_a_newer_version(
 
 
 @pytest.mark.parametrize("stack", [0.3], indirect=True)
+def test_late_calls_cannot_fill_the_connection_pool(
+    stack: tuple[_Services, _Browser], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A geometry server that is stuck never ends them."""
+    monkeypatch.setattr(droppable, "LATE_CALLS_MAX", 0)
+    services, browser = stack
+    assert browser.ask("POST", "/evaluate").getresponse().status == 504
+    assert services.dropped.wait(20)
+
+
+@pytest.mark.parametrize("stack", [0.3], indirect=True)
 def test_a_page_closed_before_the_time_limit_does_not_stop_the_build(
     stack: tuple[_Services, _Browser],
 ) -> None:

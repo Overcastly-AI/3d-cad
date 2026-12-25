@@ -30,6 +30,11 @@ UNWANTED_POLL_S: Final = 2.0
 #: The longest a call goes on after its request was answered with a timeout.
 LATE_CALL_MAX_S: Final = 3600.0
 
+#: The most calls that go on at once. A geometry server refuses all but 9 jobs, so
+#: only one that is stuck gets here, and the clients' pools (100 connections) must
+#: outlast it. Past this a call is closed with its 504.
+LATE_CALLS_MAX: Final = 32
+
 #: Calls that go on after their request was answered. The event loop holds only
 #: weak references to its tasks.
 _late: set[asyncio.Task[None]] = set()
@@ -56,6 +61,9 @@ async def answer_within[T](
         raise
     if done:
         return running.result()
+    if len(_late) >= LATE_CALLS_MAX:
+        running.cancel()
+        raise too_late()
     late = asyncio.create_task(_see_out(running, unwanted, unwanted_poll_s))
     _late.add(late)
     late.add_done_callback(_late.discard)
