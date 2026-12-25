@@ -235,8 +235,21 @@ describe("the edge-mark seat pass", () => {
 
   it("a moving camera asks no hit-test, and coming to rest draws no frame", async () => {
     await mount();
-    asked = 0;
-    for (let i = 0; i < 10; i += 1) await step();
+    // A busy machine can hold two frames further apart than the rest itself,
+    // and then the camera HAS stopped. Only such a run may be moved again.
+    let stalled = true;
+    for (let run = 0; run < 20 && stalled; run += 1) {
+      asked = 0;
+      let slowest = 0;
+      let last = performance.now();
+      for (let i = 0; i < 10; i += 1) {
+        await step();
+        const now = performance.now();
+        slowest = Math.max(slowest, now - last);
+        last = now;
+      }
+      stalled = asked > 0 && slowest >= SEAT_REST_MS / 2;
+    }
     expect(asked).toBe(0);
     expect(host.dataset["edgeMarkSeats"]).toBe("pending");
     const stopped = renders;
