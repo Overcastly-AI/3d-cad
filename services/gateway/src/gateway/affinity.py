@@ -222,6 +222,7 @@ async def forward_geometry(
     service: str,
     json_content: str | None = None,
     params: dict[str, str] | None = None,
+    read_limit: bool = True,
 ) -> httpx.Response:
     """Forward to the geometry worker this modeler is pinned to.
 
@@ -230,8 +231,12 @@ async def forward_geometry(
     a sweep: a fleet-wide retry loop turns a slow upstream into an amplified
     load spike, and the second-choice worker is already a different process on
     (in the shipped topology) a different core.
+
+    Without *read_limit* the caller decides how long to wait: a read timeout here
+    closes the connection, which geometry takes as nobody wanting the answer.
     """
     pool = geometry_pool(http_request)
+    timeout = None if read_limit else httpx.Timeout(pool.timeout_s, read=None)
     target = pool.pick(affinity_key)
     try:
         response = await send_upstream(
@@ -241,6 +246,7 @@ async def forward_geometry(
             path,
             json_content=json_content,
             params=params,
+            timeout=timeout,
         )
     except httpx.HTTPError as exc:
         failover = isinstance(exc, _WORKER_DOWN) and pool.size > 1
@@ -259,6 +265,7 @@ async def forward_geometry(
                 path,
                 json_content=json_content,
                 params=params,
+                timeout=timeout,
             )
         except httpx.HTTPError as retry_exc:
             pool.mark_down(standby, type(retry_exc).__name__)

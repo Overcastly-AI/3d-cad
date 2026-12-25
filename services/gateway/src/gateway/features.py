@@ -27,6 +27,7 @@ neither delay nor fail the evaluate.
 import uuid
 from typing import Annotated, Any
 
+import httpx2 as httpx
 from fastapi import APIRouter, BackgroundTasks, Query, Request, Response, status
 from loft_wire.body_names import PartBodyNames
 from loft_wire.drawings import (
@@ -65,15 +66,17 @@ from loft_wire.parts import (
 )
 from loft_wire.plugin_update import PluginUpdateResponse
 from py_kit import get_logger
+from py_kit.errors import ApiError
 
-from gateway.affinity import forward_geometry
+from gateway.affinity import forward_geometry, geometry_pool
 from gateway.auth import CurrentUser
 from gateway.db import User
 from gateway.disposition import relayed_incomplete
+from gateway.droppable import answer_within, unless_gone
 from gateway.parts import forward_documents
 from gateway.ratelimit import COMPUTE_RATE_LIMIT
 from gateway.ref_backfill import backfill_on_open, needs_backfill
-from gateway.upstream import raise_upstream_error
+from gateway.upstream import raise_upstream_error, transport_failure
 
 _logger = get_logger("gateway.features")
 
@@ -366,6 +369,55 @@ async def get_part_evaluation_request(
     return EvaluateTreeRequest.model_validate_json(upstream.content)
 
 
+async def _is_superseded(
+    http_request: Request, user: User, part_id: uuid.UUID, tree_version: int
+) -> bool:
+    """Whether *tree_version* is no longer what the part is (or the part is
+    gone). When documents cannot say, it still is: building once too often costs
+    time, dropping the current version loses its verdict."""
+    try:
+        upstream = await forward_documents(
+            http_request, user, "GET", f"/api/v1/parts/{part_id}"
+        )
+    except ApiError:
+        return False
+    if upstream.status_code == status.HTTP_404_NOT_FOUND:
+        return True
+    if upstream.status_code != status.HTTP_200_OK:
+        return False
+    part = PartResponse.model_validate_json(upstream.content)
+    return part.tree_version != tree_version
+
+
+async def forward_evaluate(
+    http_request: Request, user: User, part_id: uuid.UUID, request: EvaluateTreeRequest
+) -> httpx.Response:
+    """Geometry's answer to *request*, or a 504 after the pool's time limit.
+
+    The build then goes on until it is done or a newer version is saved, so that
+    a part slower than the limit opens at a later try.
+    """
+    budget_s = geometry_pool(http_request).timeout_s
+    return await answer_within(
+        lambda: forward_geometry(
+            http_request,
+            str(user.id),
+            "POST",
+            "/api/v1/evaluate",
+            service=_GEOMETRY,
+            json_content=request.model_dump_json(),
+            read_limit=False,
+        ),
+        budget_s,
+        too_late=lambda: transport_failure(
+            httpx.ReadTimeout("no answer yet"), service=_GEOMETRY, budget_s=budget_s
+        ),
+        unwanted=lambda: _is_superseded(
+            http_request, user, part_id, request.tree_version
+        ),
+    )
+
+
 @router.post("/{part_id}/evaluate", dependencies=[COMPUTE_RATE_LIMIT])
 async def evaluate_part(
     part_id: uuid.UUID,
@@ -397,6 +449,10 @@ async def evaluate_part(
     reload or crash mid-edit leaves the part exactly as it was. The body comes
     back the same way (``mesh_glb_id``, fetched from the mesh route).
     """
+    # Everything here outlives the browser EXCEPT a build nobody needs
+    # (EVALUATE-STALE-RUNS): a preview once its editor has gone, and a version
+    # once a newer one is saved. A page that is closed on the CURRENT version
+    # still gets it built and its verdict recorded: the registers read that.
     upstream = await forward_documents(
         http_request,
         user,
@@ -408,13 +464,15 @@ async def evaluate_part(
         raise_upstream_error(upstream, service=_SERVICE)
     evaluation_request = EvaluateTreeRequest.model_validate_json(upstream.content)
 
-    evaluated = await forward_geometry(
+    async def superseded() -> bool:
+        return await _is_superseded(
+            http_request, user, part_id, evaluation_request.tree_version
+        )
+
+    evaluated = await unless_gone(
         http_request,
-        str(user.id),
-        "POST",
-        "/api/v1/evaluate",
-        service=_GEOMETRY,
-        json_content=evaluation_request.model_dump_json(),
+        lambda: forward_evaluate(http_request, user, part_id, evaluation_request),
+        unwanted=superseded if before is None else None,
     )
     if evaluated.status_code != status.HTTP_200_OK:
         raise_upstream_error(evaluated, service=_GEOMETRY)

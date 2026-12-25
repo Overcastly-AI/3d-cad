@@ -25,6 +25,7 @@ error. Raw stacks never reach the client.
 """
 
 import math
+import socket
 from collections.abc import Mapping, Sequence
 from typing import Any, Final, NoReturn
 
@@ -87,6 +88,29 @@ UPSTREAM_LIMITS: Final = httpx.Limits(
     keepalive_expiry=UPSTREAM_KEEPALIVE_EXPIRY_S,
 )
 
+#: How long a host may be silent before its connections count as dead. Below the
+#: 90 s a geometry call is waited for, so a call to a host that vanished fails
+#: instead of being held open past its 504 (:mod:`gateway.droppable`).
+PEER_SILENT_MAX_S: Final = 60
+
+
+def _keepalive_options() -> list[tuple[int, int, int]]:
+    """Ask a silent peer's kernel every 10 s whether it is still there. A process
+    that is only busy answers these. The names differ outside Linux, where the
+    system's own timing applies."""
+    options = [(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)]
+    for name, value in (
+        ("TCP_KEEPIDLE", 10),
+        ("TCP_KEEPINTVL", 10),
+        ("TCP_KEEPCNT", PEER_SILENT_MAX_S // 10 - 1),
+        # The same limit while a request itself is still unacknowledged.
+        ("TCP_USER_TIMEOUT", PEER_SILENT_MAX_S * 1000),
+    ):
+        option: int | None = getattr(socket, name, None)
+        if option is not None:
+            options.append((socket.IPPROTO_TCP, option, value))
+    return options
+
 
 def create_upstream_client(
     base_url: str,
@@ -97,7 +121,7 @@ def create_upstream_client(
     """Build an upstream client (owned by the gateway app's lifespan).
 
     ``transport`` exists so tests can inject an ``httpx.MockTransport``;
-    ``None`` (production) selects the default network transport.
+    ``None`` (production) selects the network, with TCP keepalive.
 
     **Asks upstreams for ``identity``** (httpx would otherwise advertise
     ``gzip, deflate``). The gateway BUFFERS every upstream body and re-emits
@@ -121,8 +145,10 @@ def create_upstream_client(
     return httpx.AsyncClient(
         base_url=base_url,
         timeout=timeout_s,
-        transport=transport,
-        limits=UPSTREAM_LIMITS,
+        transport=transport
+        or httpx.AsyncHTTPTransport(
+            limits=UPSTREAM_LIMITS, socket_options=_keepalive_options()
+        ),
         headers={"accept-encoding": "identity"},
     )
 
@@ -143,11 +169,11 @@ def transport_failure(
     the client hears the difference, because the two have opposite remedies
     (retry vs. go find out what is down). The 504 also says the thing that is
     operationally useful and was previously invisible: **the upstream did not
-    stop working.** Nothing here cancels it, on purpose — geometry banks the
-    abandoned rebuild's checkpoint in its per-process rebuild cache as it
-    completes, and the measured consequence is that the retry is served from
-    that checkpoint (40.3 s cold → 22.7 s on the retry, docs/PERF.md §5). Free
-    progress; cancelling would throw it away.
+    stop working.** Nothing here cancels it, on purpose: geometry finishes the
+    rebuild and keeps it in its per-process cache, so the retry is served from
+    there (40.3 s cold → 22.7 s on the retry, docs/PERF.md §5). An evaluate would
+    stop if its connection closed, so it is held open past this answer
+    (:func:`gateway.droppable.answer_within`).
     """
     if isinstance(exc, httpx.TimeoutException):
         budget = f"within {budget_s:.0f} s" if budget_s is not None else "in time"
@@ -179,6 +205,7 @@ async def send_upstream(
     json_content: str | None = None,
     headers: dict[str, str] | None = None,
     params: QueryParams = None,
+    timeout: httpx.Timeout | None = None,
 ) -> httpx.Response:
     """Forward to an upstream, letting ``httpx.HTTPError`` propagate RAW.
 
@@ -186,6 +213,7 @@ async def send_upstream(
     modeler to a different geometry worker requires knowing *which* transport
     failure happened, and that information is destroyed the moment the failure
     becomes an envelope. Callers that do not route use :func:`forward`.
+    *timeout* replaces the client's own.
     """
     request_headers: dict[str, str] = {
         REQUEST_ID_HEADER: http_request.state.request_id,
@@ -199,6 +227,7 @@ async def send_upstream(
         content=json_content,
         headers=request_headers,
         params=params,
+        timeout=client.timeout if timeout is None else timeout,
     )
 
 
