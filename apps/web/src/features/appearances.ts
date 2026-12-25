@@ -131,8 +131,10 @@ function withGrain(
   const turned = bodyIds.flatMap((id): BodyAppearance[] => {
     const own = dressed.get(id);
     if (own !== undefined) {
-      const { turned: _, ...rest } = own;
-      return [across ? { ...rest, turned: true } : rest];
+      const next = { ...own };
+      if (across) next.turned = true;
+      else delete next.turned;
+      return [next];
     }
     return across
       ? [
