@@ -227,14 +227,16 @@ export function useAppearances({
       (!placing || settled || placed.isError),
   });
 
+  /** Resolves to whether anything was stored. */
   const write = useCallback(
     async (plan: AppearancePlan): Promise<boolean> => {
       setBusy(true);
       setError(null);
       setNotice(null);
       try {
-        setNotice(await saveAppearances(partId, plan));
-        return true;
+        const saved = await saveAppearances(partId, plan);
+        setNotice(saved?.notice ?? null);
+        return saved !== null;
       } catch (failure) {
         setError(
           failure instanceof Error

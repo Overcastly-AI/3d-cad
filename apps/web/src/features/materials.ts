@@ -194,6 +194,19 @@ export function withBodyMaterial(
   return { default_material: assignment?.default_material ?? null, bodies };
 }
 
+/** The same materials, whatever order the bodies are listed in. */
+export function sameAssignment(
+  a: MaterialAssignment,
+  b: MaterialAssignment,
+): boolean {
+  const said = ({ default_material, bodies }: MaterialAssignment) =>
+    JSON.stringify([
+      default_material ?? null,
+      (bodies ?? []).map((one) => [one.base_feature_id, one.material]).sort(),
+    ]);
+  return said(a) === said(b);
+}
+
 /** True when the part has no material anywhere — the honest empty state. */
 export function isUnassigned(
   assignment: MaterialAssignment | null | undefined,

@@ -153,6 +153,7 @@ export function LookGrid<K extends string>({
       className={cx(
         "flex min-w-0 flex-col items-center gap-1 rounded-sm border px-1 py-1.5 text-center outline-none transition-colors duration-fast hover:bg-carbide focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass disabled:opacity-40",
         current === item.key ? "border-brass bg-carbide" : "border-transparent",
+        busy && "cursor-progress opacity-50",
       )}
     >
       <LookSwatch look={item.look} size="tile" />

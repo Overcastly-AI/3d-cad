@@ -54,7 +54,8 @@ interface LookPreviewState {
   tryOn: (preview: LookPreview, version: number | undefined) => void;
   /** Take back what is only being tried. Says whether there was anything. */
   putBack: () => boolean;
-  /** Hold what is applied on screen until *save* has settled. */
+  /** Hold what is applied on screen until *save* has settled: true when it
+   * stored something, which is then drawn. False puts the model back. */
   apply: (
     preview: LookPreview,
     version: number | undefined,

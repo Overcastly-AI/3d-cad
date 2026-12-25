@@ -84,9 +84,9 @@ export function groupItems<K extends string>(
   items: readonly PickItem<K>[],
   query: string,
 ): { family: string; items: PickItem<K>[] }[] {
-  // Either spelling of aluminum finds it.
+  // Either spelling of aluminum finds it, from its first letters on.
   const plain = (text: string) =>
-    text.toLowerCase().replace(/alumini?um/g, "aluminum");
+    text.toLowerCase().replace(/alumini/g, "alumin");
   const words = plain(query).split(/\s+/).filter(Boolean);
   const found = items.filter((item) => {
     const text = plain(`${item.name} ${item.family} ${looks[item.look].label}`);

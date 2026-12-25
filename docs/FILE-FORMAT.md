@@ -48,9 +48,9 @@ sends `{expected_tree_version}` and answers with the restored tree.
 - **Saving** is not an edit: `tree_version` and the undo ring do not move.
 - **Restoring** is one edit through the history ring: undo walks back to the
   tree before it, and no version is deleted. It writes back the features (with
-  their ids), their order and suppression, and the rollback bar, which is the
-  state undo covers. The part's name, display unit and materials are left as
-  they are. The tree is validated with the import's `POST /features` rules first
+  their ids), their order and suppression, the rollback bar, the parameters,
+  the materials and the appearances. The part's name, display unit and body
+  names are left as they are. The tree is validated with the import's `POST /features` rules first
   (params are upcast), and a restore that would remove a drawing section view's
   cutting plane is refused like an undo (`409 part_restore_conflict`).
 - Caps: 100 versions a part and 128 MiB of version trees (canonical JSON, STEP

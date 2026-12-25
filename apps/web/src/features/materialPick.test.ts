@@ -38,6 +38,9 @@ describe("finding", () => {
 
   it("matches every word, by name or family, in either spelling", () => {
     expect(found("aluminum 60")).toEqual([["Aluminum", ["aluminium_6061"]]]);
+    for (const typed of ["alu", "alumini", "aluminiu"]) {
+      expect(found(typed)).toEqual([["Aluminum", ["aluminium_6061"]]]);
+    }
     expect(found("aluminium")).toEqual([["Aluminum", ["aluminium_6061"]]]);
     expect(found("wood")).toEqual([["Wood", ["white_oak"]]]);
     expect(found("oak steel")).toEqual([]);

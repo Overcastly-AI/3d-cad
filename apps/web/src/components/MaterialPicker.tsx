@@ -12,7 +12,7 @@ import { finishLooks, isLookKey, looks as library } from "@loft/design/looks";
 import { appearance as palette } from "@loft/design/tokens";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 
-import type { MaterialAssignment, MaterialKey } from "../api/materials";
+import type { MaterialKey } from "../api/materials";
 import {
   type AppearanceChoice,
   type GrainTurn,
@@ -33,10 +33,14 @@ import {
   materialItems,
   materialsUnder,
   type PickKind,
+  type PickTargets,
 } from "../features/materialPick";
 import { useGlobalKeys } from "../lib/modalGate";
 import type { Appearances } from "../routes/part/useAppearances";
-import type { MaterialControls as Controls } from "../routes/part/useMaterialControls";
+import type {
+  MaterialChange,
+  MaterialControls as Controls,
+} from "../routes/part/useMaterialControls";
 import { usePartLookStore } from "../viewport/looks/lookStore";
 import { drawSwatches } from "../viewport/looks/swatches";
 import { AppearanceColors } from "./AppearanceColors";
@@ -147,16 +151,20 @@ export function MaterialPicker({
         ? ([...made][0] ?? null)
         : null;
   const kept = targets === null ? keptOwn(rows, material.assignment) : [];
-  const assigned = (key: MaterialKey | null) =>
-    assignTo(material.assignment, targets, key);
-  const materialPreview = (next: MaterialAssignment): LookPreview => ({
+  const changeTo =
+    (key: MaterialKey | null, on: PickTargets = targets): MaterialChange =>
+    (now) =>
+      assignTo(now, on, key);
+  const materialPreview = (change: MaterialChange): LookPreview => ({
     kind: "material",
-    bodies: materialsUnder(material.rows, material.assignment, next),
+    bodies: materialsUnder(
+      material.rows,
+      material.assignment,
+      change(material.assignment),
+    ),
   });
-  const assign = (next: MaterialAssignment) => {
-    putBack();
-    if (JSON.stringify(next) === JSON.stringify(material.assignment)) return;
-    void hold(materialPreview(next), material.assign(next));
+  const assign = (change: MaterialChange) => {
+    void hold(materialPreview(change), material.assign(change));
   };
 
   // What the targets show now: the picked faces' own looks, or the bodies'.
@@ -284,10 +292,12 @@ export function MaterialPicker({
             appearances.setKind(value);
           }}
         />
-        <p className={TEXT} data-testid="picker-effect">
-          {kind === "material"
-            ? "Sets the mass and the look. Densities are in kg/m³."
-            : "Changes only how it looks. The mass stays as it is."}
+        <p className={TEXT} data-testid="picker-effect" role="status">
+          {busy
+            ? "Applying your choice…"
+            : kind === "material"
+              ? "Sets the mass and the look. Densities are in kg/m³."
+              : "Changes only how it looks. The mass stays as it is."}
         </p>
         {kind === "appearance" ? (
           <div
@@ -337,10 +347,10 @@ export function MaterialPicker({
           current={materialNow}
           disabled={ids.length === 0}
           busy={busy}
-          onTry={(item) => tryOn(materialPreview(assigned(item.key)))}
+          onTry={(item) => tryOn(materialPreview(changeTo(item.key)))}
           onPutBack={putBack}
           onEscape={back}
-          onPick={(item) => assign(assigned(item.key))}
+          onPick={(item) => assign(changeTo(item.key))}
           empty={material.libraryError ?? "Reading the materials…"}
         />
       ) : (
@@ -423,10 +433,9 @@ export function MaterialPicker({
                       // Set on each: a framing member with no material of its
                       // own would go back to its lumber.
                       assign(
-                        assignTo(
-                          material.assignment,
-                          kept.map((row) => row.baseFeatureId),
+                        changeTo(
                           partMaterial,
+                          kept.map((row) => row.baseFeatureId),
                         ),
                       )
                     }
@@ -453,7 +462,7 @@ export function MaterialPicker({
                   ? partMaterial === null
                   : rows.every((row) => row.override === null))
               }
-              onClick={() => assign(assigned(null))}
+              onClick={() => assign(changeTo(null))}
               className={cx(LINK, "self-start")}
             >
               {targets === null

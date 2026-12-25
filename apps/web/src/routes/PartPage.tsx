@@ -1,5 +1,5 @@
 import { ContextMenu } from "@loft/design";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import { useMeasureStore } from "../measure/store";
 import { MeasureReadout } from "../components/MeasureReadout";
@@ -47,12 +47,7 @@ import { Sketch3DSceneLayer } from "../viewport/Sketch3DLayer";
 import { FeatureEditorSeat } from "./part/FeatureEditorSeat";
 import { PartCommandBand } from "./part/PartCommandBand";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
-import {
-  sketchMenuSections,
-  treeMenuSections,
-  viewportMenuSections,
-} from "./part/contextMenus";
-import { pickerMenuActions } from "./part/pickerMenus";
+import { treeMenuSections } from "./part/contextMenus";
 import { usePartDocument } from "./part/usePartDocument";
 import { usePartBody } from "./part/usePartBody";
 import { usePickState } from "./part/usePickState";
@@ -99,6 +94,8 @@ import { useInContext } from "./part/useInContext";
 import { InContextBanner } from "./part/InContextBanner";
 import { InContextLayer } from "../viewport/InContextLayer";
 import { FacePickOverlay } from "../viewport/FacePickOverlay";
+import { useNoteLastPartCommand } from "./part/lastPartCommand";
+import { useViewportMenu } from "./part/useViewportMenu";
 import { useSectionView } from "./part/useSectionView";
 import { useAppearances } from "./part/useAppearances";
 import { AppearanceFaces } from "./part/AppearanceFaces";
@@ -399,7 +396,6 @@ export function PartPage() {
     datumPickRefusal,
     facePickRefusal,
     noteFaceHover,
-    hoveredFaceOrdinal,
     proposalContext,
     proposedFace,
     pickAnchorFeatureId,
@@ -407,6 +403,7 @@ export function PartPage() {
     highlightFeatureIds,
     selectedFaceIndices,
     preselectedFaceIndices,
+    preselectedSketchFace,
   } = pickOverlays;
   const sketch3dScene = useSketch3DScene({
     features,
@@ -453,7 +450,6 @@ export function PartPage() {
     part,
     evaluation,
     bodies,
-    freshTreeVersion,
   });
 
   const workspaceActions = useWorkspaceActions({
@@ -472,7 +468,7 @@ export function PartPage() {
     endTreeWrite,
     noteWrittenTreeVersion,
   });
-  const { handleNewSketch, toggleMeasure } = workspaceActions;
+  const { handleNewSketch } = workspaceActions;
 
   // Measure keyboard path (mode off): M toggles the tool; Escape clears the
   // picks, then exits — the same cascade grammar the sketcher uses. Locked while
@@ -719,7 +715,6 @@ export function PartPage() {
   const treeActions = useTreeActions({
     partId,
     queryClient,
-    mode,
     features,
     selectedFeatureId,
     setSelectedFeatureId,
@@ -733,8 +728,6 @@ export function PartPage() {
   });
   const {
     toggleSuppress,
-    viewportMenu,
-    setViewportMenu,
     treeMenu,
     setTreeMenu,
     setRenamingId,
@@ -745,7 +738,6 @@ export function PartPage() {
     requestDeleteFeature,
     deleteFeatureAction,
     deleteFeatureFromKey,
-    openViewportMenu,
     openTreeMenu,
   } = treeActions;
   useDeleteFeatureKey({
@@ -772,12 +764,8 @@ export function PartPage() {
     handleNewSketch,
     openCreateExtrude,
   });
-  const {
-    startSketchOnFace,
-    startSketch,
-    acceptSketchProposal,
-    acceptExtrudeProposal,
-  } = sketchEntry;
+  const { startSketch, acceptSketchProposal, acceptExtrudeProposal } =
+    sketchEntry;
   const patternPicking = usePatternPicking({
     mode,
     tree,
@@ -894,7 +882,6 @@ export function PartPage() {
     preselected: preselectedFaceIndices,
     idle: mode === "off" && editor === null && !measureActive,
   });
-  const [menuFace, setMenuFace] = useState<number | null>(null);
   const partParameters = usePartParameters({
     partId,
     queryClient,
@@ -1031,25 +1018,35 @@ export function PartPage() {
   });
   const { showExtrudeGhost, isEmptyPart, activeCommand } = viewportState;
 
-  // Context-menu section builders (UI-REVIEW #10): `part/contextMenus`.
-  const buildViewportSections = () =>
-    mode === "draw"
-      ? sketchMenuSections()
-      : viewportMenuSections({
-          selectedFeatureId,
-          features,
-          hasBody,
-          measureActive,
-          deletingId,
-          startSketch,
-          startSketchOnFace,
-          toggleMeasure,
-          sectionActive: sectionView.active,
-          toggleSection: sectionView.toggle,
-          ...pickerMenuActions(appearancePanel, menuFace),
-          toggleSuppress,
-          requestDeleteFeature,
-        });
+  const { openViewportMenu, menuFace, viewportMenu } = useViewportMenu({
+    mode,
+    finishSketch: sketchPersistence.finishSketch,
+    command: activeCommand,
+    cancelCommand: closeEditor,
+    escapeTaken: holePick !== null || datumFacePick !== null || facePicking,
+    cancelPlanePick: () => {
+      setFacePicking(false);
+      setFacePlaneError(null);
+      useSketchStore.getState().exit();
+    },
+    measuring: measureActive,
+    sectioning: sectionView.active,
+    onScreen: pickOverlays.onScreen,
+    hasBody,
+    sketchableFace: pickOverlays.sketchableFace,
+    onMenuFace: pickOverlays.noteMenuFace,
+    sketchOnFace: acceptSketchProposal,
+    selectedFace: preselectedSketchFace,
+    colorFace: (face) =>
+      appearancePanel.openOn("appearance", { faces: [face] }),
+    picker: appearancePanel,
+  });
+  useNoteLastPartCommand({
+    mode,
+    editor,
+    measuring: measureActive,
+    sectioning: sectionView.active,
+  });
 
   const buildTreeSections = (feature: FeatureResponse) =>
     treeMenuSections(feature, {
@@ -1146,11 +1143,7 @@ export function PartPage() {
                   ? undefined
                   : solved
               }
-              onContextMenu={(event) => {
-                // The menu takes the pointer off the face it was opened on.
-                setMenuFace(hoveredFaceOrdinal);
-                openViewportMenu(event);
-              }}
+              onContextMenu={openViewportMenu}
               rotateEnabled={mode !== "draw"}
               groundGrid={mode !== "draw"}
               viewNav={mode === "off"}
@@ -1166,10 +1159,15 @@ export function PartPage() {
                 mode === "off" &&
                 !measureActive &&
                 !appearancePanel.picking &&
-                (highlightFeatureIds.length > 0 ||
+                (menuFace !== null ||
+                  highlightFeatureIds.length > 0 ||
                   preselectedFaceIndices !== null)
               }
-              bodySelectedFaces={selectedFaceIndices ?? preselectedFaceIndices}
+              bodySelectedFaces={
+                menuFace !== null
+                  ? [menuFace]
+                  : (selectedFaceIndices ?? preselectedFaceIndices)
+              }
               hud={
                 <>
                   {/* CRAFT-6 — the reference cube PERSISTS through plane pick
@@ -1420,17 +1418,7 @@ export function PartPage() {
         />
       </div>
       {/* Right-click menus (UI-REVIEW #10) — one primitive, two surfaces. */}
-      {viewportMenu !== null ? (
-        <ContextMenu
-          open
-          x={viewportMenu.x}
-          y={viewportMenu.y}
-          aria-label="Viewport actions"
-          data-testid="viewport-context-menu"
-          sections={buildViewportSections()}
-          onClose={() => setViewportMenu(null)}
-        />
-      ) : null}
+      {viewportMenu}
       {treeMenu !== null ? (
         <ContextMenu
           open
