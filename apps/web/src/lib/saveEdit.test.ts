@@ -18,11 +18,10 @@ const doc = (version: number, name: string | null, size = 1): Doc => ({
   name,
   size,
 });
-const rename = (to: string, ours?: EditOf<Doc>["ours"]): EditOf<Doc> => ({
+const rename = (to: string): EditOf<Doc> => ({
   what: "This name",
   of: (now) => now.name,
   done: (now) => now.name === to,
-  ...(ours === undefined ? {} : { ours }),
 });
 
 /** Edit *shown* on a server that holds *stored*. */
@@ -99,9 +98,13 @@ describe("saveEdit", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
-  it("replaces an earlier edit made here", async () => {
-    const edit = rename("C", (now) => now.name === "B");
-    await expect(run(edit, doc(1, "A"), doc(2, "B")).result).resolves.toBe(3);
+  it("is not sent again over an undo of it", async () => {
+    // Lost at version 1, stored as 2, undone as 3: back to what was shown.
+    const { result, send } = run(rename("C"), doc(1, "A"), doc(3, "A"), {
+      lose: true,
+    });
+    await expect(result).rejects.toThrow("was changed in another window");
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -99,6 +99,7 @@ export async function writeOverFeature(
   send: (version: number) => Promise<FeatureMutationResponse>,
   /** The version of this window's own last write, which left the basis behind. */
   ownVersion = 0,
+  noted?: () => void,
 ): Promise<FeatureMutationResponse> {
   const id = basis.opened?.id;
   const at = (tree: FeatureTreeResponse) => ({
@@ -128,6 +129,7 @@ export async function writeOverFeature(
       tree_version: version,
     }),
     refusal: (now) => new FeatureChangedError(now),
+    ...(noted === undefined ? {} : { noted }),
   });
   basis.opened = reply.feature;
   // A form opened again before the tree is re-read shows, and saves over, this.

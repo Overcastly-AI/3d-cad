@@ -41,10 +41,12 @@ async function openCube(page: Page) {
       sizes((await get("/features")).features[0].feature.params).map(
         (row) => row.value_mm,
       ),
-    theirs: async (value: number) => {
+    theirs: async (value: number, width?: number) => {
       const tree = await get("/features");
       const [sketch] = tree.features;
-      sizes(sketch.feature.params)[1]!.value_mm = value;
+      const [first, second] = sizes(sketch.feature.params);
+      second!.value_mm = value;
+      if (width !== undefined) first!.value_mm = width;
       await send("PATCH", `/features/${sketch.id}`, {
         expected_tree_version: tree.tree_version,
         feature: sketch.feature,
@@ -116,13 +118,16 @@ for (const older of [false, true]) {
     await page.unroute("**/features/*");
     if (older) {
       await page.addInitScript((id) => {
-        const key = `loft.sketch-draft.v1.${id}`;
-        const draft = JSON.parse(localStorage.getItem(key) ?? "null");
-        if (draft === null || sessionStorage.getItem("stripped")) return;
+        const old = `loft.sketch-draft.v1.${id}`;
+        const key = Object.keys(localStorage).find((k) => k.startsWith(old));
+        if (key === undefined || sessionStorage.getItem("stripped")) return;
         sessionStorage.setItem("stripped", "yes");
+        const draft = JSON.parse(localStorage.getItem(key)!);
         delete draft.base;
         delete draft.sent;
-        localStorage.setItem(key, JSON.stringify(draft));
+        delete draft.sentAt;
+        localStorage.removeItem(key);
+        localStorage.setItem(old, JSON.stringify(draft));
       }, partId);
     }
     await page.reload();
@@ -159,6 +164,113 @@ test("a feature save whose reply was lost is saved once", async ({ page }) => {
   expect(state.lost).toBe(1);
   expect(await depth()).toBe(33);
   expect((await tree()).tree_version).toBe(before + 1);
+});
+
+/** Saves are stored, their replies lost, and nothing can be read back. */
+async function cutOff(page: Page) {
+  const state = { lost: 0 };
+  await page.route("**/api/v1/parts/*/features**", async (route) => {
+    if (route.request().method() === "PATCH") {
+      await route.fetch();
+      state.lost += 1;
+    }
+    await route.abort();
+  });
+  return state;
+}
+
+for (const then of ["reloads", "draws on"]) {
+  test(`their undo of a save whose reply was lost stays, when this window ${then}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const { dims, tree, send } = await openCube(page);
+    await openSketch(page);
+    const state = await cutOff(page);
+    await widen(page, "28");
+    await expect.poll(dims, SLOW).toContain(28);
+    await expect(refusal(page)).toBeVisible(SLOW);
+    expect(state.lost).toBe(1);
+    const undo = { expected_tree_version: (await tree()).tree_version };
+    await send("POST", "/undo", undo);
+    expect(await dims()).toEqual([20, 20]);
+    await page.unrouteAll();
+    if (then === "reloads") await page.reload();
+    else await widen(page, "31");
+    await expect(refusal(page)).toContainText(
+      "changed in another window",
+      SLOW,
+    );
+    expect(await dims()).toEqual([20, 20]);
+    // Asked once; the click saves it.
+    await page.getByTestId("sketch-save").click();
+    await expect(page.getByTestId("sketch-strip")).toHaveCount(0, SLOW);
+    expect(await dims()).toContain(then === "reloads" ? 28 : 31);
+  });
+}
+
+test("the same for a feature's OK", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { depth, tree, send } = await openCube(page);
+  await page.getByTestId("feature-select-1").dblclick();
+  await cutOff(page);
+  await page.getByTestId("extrude-distance").fill("33");
+  await page.getByTestId("extrude-submit").click();
+  await expect(page.getByTestId("extrude-error")).toBeVisible(SLOW);
+  expect(await depth()).toBe(33);
+  const undo = { expected_tree_version: (await tree()).tree_version };
+  await send("POST", "/undo", undo);
+  await page.unrouteAll();
+  await page.getByTestId("extrude-submit").click();
+  await expect(page.getByTestId("extrude-error")).toContainText(CHANGED, SLOW);
+  expect(await depth()).toBe(20);
+  await page.getByTestId("extrude-submit").click();
+  await expect(page.getByTestId("extrude-editor")).toBeHidden(SLOW);
+  expect(await depth()).toBe(33);
+});
+
+test("a value refused here and then stored by them is theirs", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { dims, theirs } = await openCube(page);
+  await openSketch(page);
+  await theirs(44);
+  await widen(page, "28");
+  await expect(refusal(page)).toContainText("changed in another window", SLOW);
+  await theirs(20, 28);
+  await widen(page, "31");
+  await page.waitForTimeout(3000);
+  await expect(refusal(page)).toContainText("changed in another window", SLOW);
+  expect(await dims()).toEqual([28, 20]);
+});
+
+test("two windows of one browser each keep their own drawing", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(150_000);
+  const { dims, partId } = await openCube(page);
+  await openSketch(page);
+  const two = await context.newPage();
+  await two.goto(`/parts/${partId}`);
+  await expect(two.getByTestId("eval-status")).toHaveText("Solved", {
+    timeout: 60_000,
+  });
+  await openSketch(two);
+  await widen(two, "24");
+  await expect.poll(dims, SLOW).toContain(24);
+  await widen(page, "28");
+  await expect(refusal(page)).toContainText("changed in another window", SLOW);
+  // Their next save is stored, and leaves this window's drawing.
+  await widen(two, "25");
+  await expect.poll(dims, SLOW).toContain(25);
+  await two.waitForLoadState("networkidle");
+  const stored = (await dims()) as number[];
+  await page.goBack();
+  await page.getByTestId("leave-sketch-leave").click();
+  await page.getByTestId("part-open").first().click();
+  await saveRestored(page, dims, stored);
 });
 
 test("quick edits on a slow server are never taken for another window's", async ({

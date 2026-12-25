@@ -26,7 +26,7 @@ import {
 } from "../api/fasteners";
 import { FastenerPanel } from "../components/FastenerPanel";
 import { movedOn } from "../lib/saveEdit";
-import { ChangedElsewhereError } from "../lib/saveOver";
+import { acknowledge, basisOf, ChangedElsewhereError } from "../lib/saveOver";
 import { useSettled } from "../lib/useSettled";
 import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
 import type { AssemblyCommand } from "./assemblyCommands";
@@ -200,7 +200,7 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
   const showing = solve.previewed.length > 0 && request !== null;
 
   // The assembly as the dialog was opened on it.
-  const basis = useRef<GraphPart | null>(null);
+  const basis = useRef(basisOf<GraphPart>(null));
   const close = useCallback(() => {
     setEditing(null);
     setError(null);
@@ -209,11 +209,11 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
     (instance: InstanceResponse) => {
       const found = placedFastener(instance.id, instances, mates, partTrees);
       if (found === null) return;
-      basis.current = {
+      basis.current = basisOf<GraphPart>({
         doc_version: docVersion,
         instances: [...instances],
         mates: [...mates],
-      };
+      });
       setForm(formOf(found));
       setScope("this");
       setError(null);
@@ -248,7 +248,7 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
           assemblyId,
           placed,
           form,
-          shown: basis.current ?? current,
+          basis: basis.current,
           current,
           partTrees,
           send: (version) =>
@@ -262,7 +262,7 @@ export function useFastenerEdit(input: FastenerToolInput): FastenerEditApi {
       } catch (failure) {
         // The next OK is from a user who knows.
         if (failure instanceof ChangedElsewhereError) {
-          basis.current = failure.now as GraphPart;
+          acknowledge(basis.current, failure.now as GraphPart);
         }
         if (movedOn(failure)) void refreshGraph();
         setError(

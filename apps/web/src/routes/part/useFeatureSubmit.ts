@@ -95,7 +95,7 @@ import type { PartBody } from "./usePartBody";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { EditorSeat } from "./useEditorSeat";
 import type { TreeWrites } from "./useTreeWrites";
-import { basisOf } from "../../lib/saveOver";
+import { acknowledge, basisOf } from "../../lib/saveOver";
 import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
 
 /**
@@ -227,7 +227,7 @@ export function useFeatureSubmit({
         } catch (error) {
           if (error instanceof FeatureChangedError) {
             // The next OK is from a user who knows.
-            base.current.opened = error.now;
+            acknowledge(base.current, error.now);
             setEditorError(error.message);
             await refreshTreeAndBody();
             return;

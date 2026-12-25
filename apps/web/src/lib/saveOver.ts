@@ -1,25 +1,21 @@
 /**
  * Saving a whole object over the one a form was opened from.
  *
- * One rule for every form that does it: what is stored must still be what the
- * form was opened from, or something this window sent itself. A reply can be
- * lost after the server saved, so a write counts as this window's own until a
- * reply, or a stored object that matches it, settles the matter.
+ * One rule for every form that does it (`saveRule.ts`): what is stored must still
+ * be what the user was shown, or what this window sent itself.
  */
+import { isRefusal } from "../api/envelope";
 import { changedElsewhereMessage } from "./changedElsewhere";
+import {
+  type Basis,
+  basisOf,
+  judge,
+  sending,
+  settled,
+  type StoredAt,
+} from "./saveRule";
 
-/** What a form knows about the object it saves over. */
-export interface Basis<T> {
-  /** The object the form was opened from; null for a new one. */
-  opened: T | null;
-  /** What was sent since and never confirmed, oldest first. */
-  sent: unknown[];
-}
-
-export const basisOf = <T>(opened: T | null | undefined): Basis<T> => ({
-  opened: opened ?? null,
-  sent: [],
-});
+export { type Basis, basisOf, type StoredAt } from "./saveRule";
 
 /** Another window changed the object; `now` is what it holds. */
 export class ChangedElsewhereError<T = unknown> extends Error {
@@ -31,12 +27,6 @@ export class ChangedElsewhereError<T = unknown> extends Error {
     super(message);
     this.name = "ChangedElsewhereError";
   }
-}
-
-/** The document at one version, and the object in it (null once it is gone). */
-export interface StoredAt<T> {
-  version: number;
-  now: T | null;
 }
 
 export interface SaveOver<T, P, R> {
@@ -55,6 +45,14 @@ export interface SaveOver<T, P, R> {
   refusal: (now: T) => ChangedElsewhereError<T>;
   /** Whether a failed write is worth one more try from a fresh read. */
   retry?: (error: unknown) => boolean;
+  /** The basis changed: called before a save is sent, as the tab may die waiting
+   * for the reply, and when it is refused. */
+  noted?: () => void;
+}
+
+/** The user was told, and saves all the same: *now* is what they save over. */
+export function acknowledge<T>(basis: Basis<T>, now: T): void {
+  Object.assign(basis, basisOf(now));
 }
 
 /**
@@ -72,33 +70,48 @@ export async function saveOver<T, P, R>({
   landed,
   refusal,
   retry = () => true,
+  noted,
 }: SaveOver<T, P, R>): Promise<R> {
+  const set = (next: Basis<T>) => {
+    Object.assign(basis, next);
+  };
   const attempt = async (at: StoredAt<T>): Promise<R> => {
     const body = payload(at.now);
     const { opened } = basis;
-    if (opened !== null && at.now !== null && changed(opened, at.now)) {
-      const { now } = at;
-      if (holds(body, now, opened)) {
-        basis.opened = now;
-        basis.sent = [];
-        return landed(at);
-      }
-      if (!basis.sent.some((sent) => holds(sent as P, now, opened))) {
-        throw refusal(now);
-      }
-      basis.opened = now;
+    const { now } = at;
+    const verdict = judge(basis, at, changed, (sent, stored, was) =>
+      holds(sent as P, stored, was),
+    );
+    // Already stored as it is to be: nothing is replaced, whoever stored it.
+    if (
+      now !== null &&
+      opened !== null &&
+      (verdict === "ours" || changed(opened, now)) &&
+      holds(body, now, opened)
+    ) {
+      set(basisOf(now));
+      return landed(at);
     }
-    // Noted before it is sent: the tab may die waiting for the reply.
-    const text = JSON.stringify(body);
-    if (!basis.sent.some((sent) => JSON.stringify(sent) === text)) {
-      basis.sent = [...basis.sent, body];
+    if (verdict === "theirs") throw refusal(now as T);
+    set(settled(basis, at, verdict));
+    const before = { ...basis };
+    set(sending(basis, at.version, body));
+    noted?.();
+    let reply: R;
+    try {
+      reply = await send(at.version, body);
+    } catch (error) {
+      if (isRefusal(error)) {
+        set(before);
+        noted?.();
+      }
+      throw error;
     }
-    const reply = await send(at.version, body);
-    basis.sent = [];
+    set({ ...basis, sent: [], sentAt: null });
     return reply;
   };
-  // With a write unaccounted for, only the server knows what is stored.
-  const known = basis.sent.length === 0 ? cached : undefined;
+  // With a save unanswered, only the server knows what is stored.
+  const known = basis.sentAt === null ? cached : undefined;
   try {
     return await attempt(known ?? (await fetch()));
   } catch (error) {

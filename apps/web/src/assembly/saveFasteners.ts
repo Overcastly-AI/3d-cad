@@ -8,6 +8,7 @@ import type { FastenerEditResponse } from "../api/fasteners";
 import { type FeatureTreeResponse, fetchFeatureTree } from "../api/parts";
 import { changedElsewhereMessage } from "../lib/changedElsewhere";
 import { saveEdit } from "../lib/saveEdit";
+import type { Basis } from "../lib/saveOver";
 import { formOf, type PlacedFastener, placedFastener } from "./fastenerEdits";
 import type { FastenerForm } from "./fasteners";
 import { fastenersIn, type GraphPart } from "./saveGraphEdit";
@@ -18,7 +19,7 @@ export async function saveFasteners({
   assemblyId,
   placed,
   form,
-  shown,
+  basis,
   current,
   partTrees,
   send,
@@ -27,7 +28,8 @@ export async function saveFasteners({
   /** The fasteners the edit is of. */
   placed: readonly PlacedFastener[];
   form: FastenerForm;
-  shown: GraphPart;
+  /** The assembly as the dialog was opened on it. */
+  basis: Basis<GraphPart>;
   current: GraphPart;
   partTrees: Trees | undefined;
   send: (version: number) => Promise<FastenerEditResponse>;
@@ -52,7 +54,8 @@ export async function saveFasteners({
           );
         }),
     },
-    shown,
+    shown: basis.opened ?? current,
+    basis,
     current,
     version: current.doc_version,
     versionOf: (graph) => graph.doc_version,

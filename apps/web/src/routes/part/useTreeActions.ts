@@ -13,6 +13,7 @@ import {
   renameFeature,
   type FeatureResponse,
   type FeatureDependent,
+  type FeatureTreeResponse,
   fetchFeatureDependents,
   fetchFeatureTree,
   FeatureHasDependentsError,
@@ -405,23 +406,27 @@ export function useTreeActions({
   // Commit an inline rename: a no-op when unchanged/blank (the field just
   // closes); otherwise a minimal name-only PATCH (never touches params).
   // *shown* is the name the field opened on.
-  const givenNames = useRef(new Map<string, string[]>());
+  // The tree shows it at once, so a second rename starts from this one's name.
+  const renames = useRef<Promise<void>>(Promise.resolve());
   const commitRename = useCallback(
     (feature: FeatureResponse, nextName: string, shown: string) => {
       const name = nextName.trim();
       setRenamingId(null);
       if (name === "" || name === shown) return;
       setTreeActionError(null);
-      const given = givenNames.current.get(feature.id) ?? [];
-      givenNames.current.set(feature.id, [...given, name]);
-      void (async () => {
+      queryClient.setQueryData<FeatureTreeResponse>(
+        ["features", partId],
+        (tree) => tree && withFeature({ ...feature, name })(tree),
+      );
+      renames.current = renames.current.then(async () => {
         try {
           await saveTreeEdit(
             partId,
             queryClient,
-            featureRename(feature, name, given),
+            featureRename(feature, name),
             (at) => renameFeature(partId, feature.id, name, at),
             withFeature({ ...feature, name: shown }),
+            true,
           );
         } catch (error) {
           setTreeActionError(
@@ -431,7 +436,7 @@ export function useTreeActions({
           );
         }
         await queryClient.invalidateQueries({ queryKey: ["features", partId] });
-      })();
+      });
     },
     [partId, queryClient],
   );

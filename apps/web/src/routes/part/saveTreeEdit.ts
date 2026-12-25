@@ -17,16 +17,13 @@ export type TreeEdit = EditOf<FeatureTreeResponse>;
 const featureIn = (tree: FeatureTreeResponse, id: string) =>
   tree.features.find((row) => row.id === id);
 
-/** *ours*: names already given to it here. */
 export const featureRename = (
   { id }: FeatureResponse,
   name: string,
-  ours: readonly string[],
 ): TreeEdit => ({
   what: "This name",
   of: (tree) => featureIn(tree, id)?.name,
   done: (tree) => featureIn(tree, id)?.name === name,
-  ours: (tree) => ours.includes(featureIn(tree, id)?.name ?? ""),
 });
 
 export const featureSuppression = (
@@ -71,6 +68,7 @@ export async function saveTreeEdit(
   edit: TreeEdit,
   send: (version: number) => Promise<{ tree_version: number }>,
   shownIn: (tree: FeatureTreeResponse) => FeatureTreeResponse = (tree) => tree,
+  readFirst = false,
 ): Promise<number> {
   const current =
     queryClient.getQueryData<FeatureTreeResponse>(["features", partId]) ??
@@ -79,6 +77,7 @@ export async function saveTreeEdit(
     edit,
     shown: shownIn(current),
     current,
+    readFirst,
     version: current.tree_version,
     versionOf: (tree) => tree.tree_version,
     fetch: () => fetchFeatureTree(partId),

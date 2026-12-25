@@ -10,13 +10,17 @@ import {
   saveOver,
 } from "./saveOver";
 
+class StaleTreeVersionError extends Error {
+  override name = "StaleTreeVersionError";
+}
+
 /** A server holding one number, and a form opened at 20. */
 function setup() {
   const server = { version: 1, now: 20 };
   const basis = basisOf<number>(20);
   let lose = 0;
   const send = vi.fn(async (version: number, value: number) => {
-    if (version !== server.version) throw new Error("stale");
+    if (version !== server.version) throw new StaleTreeVersionError("stale");
     server.now = value;
     server.version += 1;
     if (lose > 0) {
@@ -53,7 +57,7 @@ describe("saveOver", () => {
     await expect(save(28)).resolves.toBe("landed");
     expect(send).toHaveBeenCalledTimes(1);
     expect(server).toEqual({ version: 2, now: 28 });
-    expect(basis).toEqual({ opened: 28, sent: [] });
+    expect(basis).toEqual(basisOf(28));
   });
 
   it("goes on from an older unconfirmed save, not only the newest", async () => {
@@ -62,6 +66,7 @@ describe("saveOver", () => {
     server.now = 28;
     server.version = 2;
     basis.sent = [28, 29];
+    basis.sentAt = 1;
     await expect(save(31)).resolves.toBe("saved");
     expect(server.now).toBe(31);
   });
@@ -69,6 +74,7 @@ describe("saveOver", () => {
   it("still refuses another window's change after a lost reply", async () => {
     const { save, server, basis, send } = setup();
     basis.sent = [28];
+    basis.sentAt = 1;
     server.now = 44;
     server.version = 3;
     await expect(save(31)).rejects.toMatchObject({ now: 44 });

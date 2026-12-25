@@ -32,6 +32,34 @@ export function envelopeMessage(body: unknown, fallback: string): string {
   return parseErrorEnvelope(body)?.message ?? fallback;
 }
 
+/** Codes that say no answer came from the service that stores: the write may
+ * have been stored all the same. */
+const UNANSWERED = new Set([
+  "internal_error",
+  "upstream_error",
+  "upstream_unavailable",
+  "upstream_timeout",
+  "client_gone",
+]);
+
+const refusals = new WeakSet<Error>();
+
+/** *error*, noted as the server's refusal if *body* is one. */
+export function asRefusal<E extends Error>(body: unknown, error: E): E {
+  const code = envelopeCode(body);
+  if (code !== null && !UNANSWERED.has(code)) refusals.add(error);
+  return error;
+}
+
+/** A write refused because the document moved on. */
+export const isStale = (error: unknown): boolean =>
+  error instanceof Error && /^Stale\w+VersionError$/.test(error.name);
+
+/** Whether the server answered that it did not store a write. Anything else, a
+ * lost reply or a gateway's timeout, leaves that open. */
+export const isRefusal = (error: unknown): boolean =>
+  isStale(error) || (error instanceof Error && refusals.has(error));
+
 /** The envelope's `details` object, narrowed; `{}` when there is none. */
 export function envelopeDetails(body: unknown): Record<string, unknown> {
   if (typeof body !== "object" || body === null) return {};
@@ -73,9 +101,12 @@ export function featureWriteError(
       : typeof details.input === "string"
         ? `/inputs/${details.input}`
         : null;
-  return new FeatureWriteError(
-    envelopeMessage(body, fallback),
-    envelopeCode(body),
-    pointer,
+  return asRefusal(
+    body,
+    new FeatureWriteError(
+      envelopeMessage(body, fallback),
+      envelopeCode(body),
+      pointer,
+    ),
   );
 }

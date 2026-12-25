@@ -26,7 +26,12 @@ import {
   changedElsewhereMessage,
   sameStored,
 } from "../../lib/changedElsewhere";
-import { type Basis, basisOf, ChangedElsewhereError } from "../../lib/saveOver";
+import {
+  acknowledge,
+  type Basis,
+  basisOf,
+  ChangedElsewhereError,
+} from "../../lib/saveOver";
 
 const PLACES = [
   { value: "auto", label: "Automatic" },
@@ -136,7 +141,7 @@ export function DimensionProperties({
             !sameStored(draftOf(opened, sheetUnit), draftOf(now, sheetUnit)),
         ).catch((failure: unknown) => {
           if (!(failure instanceof ChangedElsewhereError)) throw failure;
-          basis.current.opened = failure.now as DimensionParams;
+          acknowledge(basis.current, failure.now as DimensionParams);
           setChanged(true);
         });
       }}

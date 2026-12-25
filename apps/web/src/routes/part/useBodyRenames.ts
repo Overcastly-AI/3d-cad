@@ -1,67 +1,68 @@
 /**
  * Renaming a body in the Bodies panel (BODY-NAMES), as Fusion renames one in
  * its browser. The write replaces the part's whole rename set, so it is planned
- * from the names the part has now: another window's stay.
+ * from the names the part has by then: another window's stay, and a name it gave
+ * to this same body is not replaced unseen.
  */
 import { useCallback, useRef, useState } from "react";
 
 import { updatePartBodyNames } from "../../api/bodyNames";
+import { fetchPart, type PartResponse } from "../../api/parts";
 import { type BodyInfo, withBodyRename } from "../../features/bodies";
-import { changedMeanwhile } from "../../lib/saveEdit";
-import { ChangedElsewhereError } from "../../lib/saveOver";
+import { saveEdit } from "../../lib/saveEdit";
 import type { PartDocument } from "./usePartDocument";
-import { writeFromFreshPart } from "./writeFromFresh";
 
 type BodyRenamesParams = Pick<PartDocument, "partId" | "queryClient">;
 
 export function useBodyRenames({ partId, queryClient }: BodyRenamesParams) {
   const [error, setError] = useState<string | null>(null);
-  // Names given here: the row shows one only once the part is read again.
-  const given = useRef(new Map<string, string[]>());
+  // Sent in turn. The browser shows a name at once, so a second rename starts
+  // from this one's.
+  const chain = useRef<Promise<void>>(Promise.resolve());
   const renameBody = useCallback(
     (body: BodyInfo, name: string, shown: string) => {
       setError(null);
       const id = body.baseFeatureId;
-      const ours = given.current.get(id) ?? [];
-      given.current.set(id, [...ours, name.trim()]);
-      void (async () => {
+      const named = (part: PartResponse, to: string): PartResponse => ({
+        ...part,
+        body_names: withBodyRename(
+          part.body_names ?? [],
+          id,
+          to,
+          body.unrenamed,
+        ),
+      });
+      const nameIn = (part: PartResponse) =>
+        part.body_names?.find((entry) => entry.base_feature_id === id)?.name ??
+        body.unrenamed;
+      // Blank gives a body its own name back.
+      const wanted = name.trim() || body.unrenamed;
+      queryClient.setQueryData<PartResponse>(
+        ["part", partId],
+        (part) => part && named(part, wanted),
+      );
+      chain.current = chain.current.then(async () => {
         try {
-          await writeFromFreshPart(
-            partId,
-            (fresh) => {
-              const current = fresh.body_names ?? [];
-              const next = withBodyRename(
-                current,
-                body.baseFeatureId,
-                name,
-                body.unrenamed,
-              );
-              const same =
-                next.length === current.length &&
-                next.every((entry) =>
-                  current.some(
-                    (old) =>
-                      old.base_feature_id === entry.base_feature_id &&
-                      old.name === entry.name,
-                  ),
-                );
-              if (same) return null;
-              const stored =
-                current.find((entry) => entry.base_feature_id === id)?.name ??
-                body.unrenamed;
-              // Blank gives a body its own name back.
-              const known = [shown, ...ours.map((n) => n || body.unrenamed)];
-              if (!known.includes(stored)) {
-                throw new ChangedElsewhereError(
-                  "This name",
-                  stored,
-                  changedMeanwhile("This name"),
-                );
-              }
-              return next;
+          let now = await fetchPart(partId);
+          await saveEdit<PartResponse, unknown>({
+            edit: {
+              what: "This name",
+              of: nameIn,
+              done: (part) => nameIn(part) === wanted,
             },
-            (next, version) => updatePartBodyNames(partId, next, version),
-          );
+            shown: named(now, shown),
+            current: now,
+            version: now.tree_version,
+            versionOf: (part) => part.tree_version,
+            fetch: async () => (now = await fetchPart(partId)),
+            send: (version) =>
+              updatePartBodyNames(
+                partId,
+                named(now, wanted).body_names ?? [],
+                version,
+              ),
+            landed: () => null,
+          });
         } catch (failure) {
           setError(
             failure instanceof Error
@@ -71,7 +72,7 @@ export function useBodyRenames({ partId, queryClient }: BodyRenamesParams) {
         }
         await queryClient.invalidateQueries({ queryKey: ["part", partId] });
         await queryClient.invalidateQueries({ queryKey: ["features", partId] });
-      })();
+      });
     },
     [partId, queryClient],
   );

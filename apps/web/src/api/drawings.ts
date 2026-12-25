@@ -8,7 +8,7 @@
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
-import { envelopeCode, envelopeMessage } from "./envelope";
+import { asRefusal, envelopeCode, envelopeMessage } from "./envelope";
 
 export type DrawingResponse = components["schemas"]["DrawingResponse"];
 export type DrawingTreeResponse = components["schemas"]["DrawingTreeResponse"];
@@ -156,7 +156,7 @@ function drawingWriteError(error: unknown, fallback: string): Error {
   const message = envelopeMessage(error, fallback);
   return envelopeCode(error) === "stale_drawing_version"
     ? new StaleDrawingVersionError(message)
-    : new Error(message);
+    : asRefusal(error, new Error(message));
 }
 
 /**

@@ -35,7 +35,12 @@ import {
   newMirrorForm,
 } from "./mirrors";
 import { usePatternPickStore } from "./patternStore";
-import { type Basis, basisOf, ChangedElsewhereError } from "../lib/saveOver";
+import {
+  acknowledge,
+  type Basis,
+  basisOf,
+  ChangedElsewhereError,
+} from "../lib/saveOver";
 import { movedOn } from "../lib/saveEdit";
 import { mirrorRemoval, saveGraphEdit } from "./saveGraphEdit";
 import { saveOverGraph } from "./saveOverGraph";
@@ -150,7 +155,7 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
       } catch (failure) {
         if (failure instanceof ChangedElsewhereError) {
           // The next OK is from a user who knows.
-          dialog.basis.opened = failure.now as ComponentMirror;
+          acknowledge(dialog.basis, failure.now as ComponentMirror);
         }
         if (movedOn(failure)) void refreshGraph();
         setError(

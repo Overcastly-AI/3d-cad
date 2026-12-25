@@ -16,6 +16,7 @@ import {
   type RevisionTable,
   followCell,
 } from "../../drawing/revisionRows";
+import { isStale } from "../../api/envelope";
 import { isStaleOrLost, sameValue } from "../../lib/saveEdit";
 import { holdsSent } from "../../lib/saveOver";
 import {
@@ -91,6 +92,11 @@ async function editSheet(
       )
     ) {
       return { doc_version: now.version, sheet: state };
+    }
+    // Sent and never answered, and more than one edit later: it may have been
+    // stored and undone since (`lib/saveRule.ts`, rule 4).
+    if (!isStale(error) && now.version > first.version + 1) {
+      throw new Error(RETYPED);
     }
     return attempt(now);
   }
@@ -193,7 +199,11 @@ export function useCellEditing({
             const known = [
               was,
               ...on.saves
-                .filter((entry) => entry.key === key && entry.save !== own)
+                .filter(
+                  // Not one that was refused.
+                  ({ key: at, save }) =>
+                    at === key && save !== own && save.version > 0,
+                )
                 .map((entry) => entry.save.text),
             ];
             if (change !== null && !known.some((t) => sameValue(t, says))) {

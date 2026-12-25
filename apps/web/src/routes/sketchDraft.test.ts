@@ -10,6 +10,7 @@ import {
   DRAFT_SWEEP_INTERVAL_MS,
   draftAge,
   draftBase,
+  draftBasis,
   draftKey,
   MAX_SKETCH_DRAFT_BYTES,
   MAX_SKETCH_DRAFTS,
@@ -466,5 +467,104 @@ describe("what a draft was drawn on", () => {
       id: "f",
       updated_at: "",
     });
+  });
+});
+
+describe("two windows on one part", () => {
+  const tab = () => ({ tab: fakeStorage() });
+  const page = (id: string, over = tab()) => ({ id, ...over });
+  const named = (revision: number): SketchDraftInput => ({
+    ...input(),
+    revision,
+  });
+  const held = (storage: ReturnType<typeof fakeStorage>) => storage.map.size;
+
+  it("a save in one leaves the other's drawing", () => {
+    const storage = fakeStorage();
+    const [one, two] = [page("one"), page("two")];
+    writeSketchDraft("p", named(1), storage, 1, one);
+    writeSketchDraft("p", named(2), storage, 2, two);
+    clearSketchDraft("p", storage, two);
+    expect(readSketchDraft("p", storage, 3, one)?.revision).toBe(1);
+  });
+
+  it("a reload goes on with this tab's own, not the newest", () => {
+    const storage = fakeStorage();
+    const over = tab();
+    writeSketchDraft("p", named(1), storage, 1, page("one", over));
+    writeSketchDraft("p", named(2), storage, 2, page("two"));
+    const again = page("one-reloaded", over);
+    expect(readSketchDraft("p", storage, 3, again)?.revision).toBe(1);
+    // It moves with the next write, and is not offered a second time.
+    writeSketchDraft("p", named(1), storage, 4, again);
+    expect(held(storage)).toBe(2);
+    clearSketchDraft("p", storage, again);
+    expect(readSketchDraft("p", storage, 5, again)?.revision).toBe(2);
+  });
+
+  it("a new window is offered the newest, then the ones before it", () => {
+    const storage = fakeStorage();
+    storage.map.set(
+      `${SKETCH_DRAFT_KEY_PREFIX}p`,
+      JSON.stringify({ ...named(1), version: 1, savedAt: 1 }),
+    );
+    writeSketchDraft("p", named(2), storage, 2, page("gone"));
+    writeSketchDraft("p", named(3), storage, 3, page("gone too"));
+    writeSketchDraft("other", named(9), storage, 4, page("gone"));
+    for (const [visit, revision] of [3, 2, 1].entries()) {
+      const now = page(`visit ${visit}`);
+      expect(readSketchDraft("p", storage, 5, now)?.revision).toBe(revision);
+      writeSketchDraft("p", named(revision), storage, 5, now);
+      clearSketchDraft("p", storage, now);
+    }
+    expect(readSketchDraft("p", storage, 6, page("last"))).toBeNull();
+    expect(held(storage)).toBe(1);
+  });
+
+  it("a duplicated tab's drawing and its original's both stay", () => {
+    const storage = fakeStorage();
+    const over = tab();
+    const original = page("original", over);
+    writeSketchDraft("p", named(1), storage, 1, original);
+    const twin = page("twin", { tab: fakeStorage() });
+    for (const [key, value] of over.tab.map) twin.tab.setItem(key, value);
+    expect(readSketchDraft("p", storage, 2, twin)?.revision).toBe(1);
+    writeSketchDraft("p", named(5), storage, 2, twin);
+    writeSketchDraft("p", named(2), storage, 3, original);
+    clearSketchDraft("p", storage, twin);
+    expect(readSketchDraft("p", storage, 4, original)?.revision).toBe(2);
+  });
+
+  it("keeps a draft it took when the other window wrote on meanwhile", () => {
+    const storage = fakeStorage();
+    const live = page("live");
+    writeSketchDraft("p", named(1), storage, 1, live);
+    const late = page("late");
+    readSketchDraft("p", storage, 2, late);
+    writeSketchDraft("p", named(2), storage, 3, live);
+    writeSketchDraft("p", named(1), storage, 4, late);
+    expect(readSketchDraft("p", storage, 5, live)?.revision).toBe(2);
+  });
+});
+
+describe("a full storage", () => {
+  it("gives up the unanswered saves before another part's drawing", () => {
+    const measure = fakeStorage();
+    writeSketchDraft("other", input(), measure);
+    writeSketchDraft("p", { ...input(), sentAt: 7 }, measure);
+    const size = [...measure.map].reduce(
+      (sum, [key, value]) => sum + key.length + value.length,
+      0,
+    );
+    const storage = fakeStorage(size + 40);
+    expect(writeSketchDraft("other", input(), storage)).toBe(true);
+    const sent = ["x".repeat(400)];
+    expect(
+      writeSketchDraft("p", { ...input(), sent, sentAt: 7 }, storage),
+    ).toBe(true);
+    expect(readSketchDraft("other", storage)).not.toBeNull();
+    // That there was one is kept: its next save asks.
+    const kept = readSketchDraft("p", storage);
+    expect(kept && draftBasis(kept)).toMatchObject({ sent: [], sentAt: 7 });
   });
 });

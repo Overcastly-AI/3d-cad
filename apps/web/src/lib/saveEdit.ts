@@ -5,7 +5,13 @@
  * The rule is `saveOver`'s; here "the object" is the part of the document the
  * edit replaces, and "ours" is a document in which the edit is already done.
  */
-import { basisOf, ChangedElsewhereError, saveOver } from "./saveOver";
+import { isStale } from "../api/envelope";
+import {
+  type Basis,
+  basisOf,
+  ChangedElsewhereError,
+  saveOver,
+} from "./saveOver";
 
 export interface EditOf<D> {
   /** The thing in the refusal: "This component". */
@@ -14,8 +20,6 @@ export interface EditOf<D> {
   of: (doc: D) => unknown;
   /** Whether the edit is already in a document. */
   done: (doc: D) => boolean;
-  /** Whether what is stored is an earlier edit made here. */
-  ours?: (doc: D) => boolean;
   /** Said instead of {@link changedMeanwhile}. */
   message?: string;
 }
@@ -28,11 +32,7 @@ export function changedMeanwhile(what: string): string {
 export const sameValue = (a: unknown, b: unknown): boolean =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** A write refused because the document moved on. */
-export const isStale = (error: unknown): boolean =>
-  error instanceof Error && /^Stale\w+VersionError$/.test(error.name);
-
-/** Or one whose reply never came (fetch's TypeError): it may be stored. */
+/** A write refused because the document moved on, or one whose reply never came (fetch's TypeError): it may be stored. */
 export const isStaleOrLost = (error: unknown): boolean =>
   isStale(error) || error instanceof TypeError;
 
@@ -49,6 +49,8 @@ export function saveEdit<D, R>({
   edit,
   shown,
   current = shown,
+  basis = basisOf(shown),
+  readFirst = false,
   version,
   versionOf,
   fetch,
@@ -60,6 +62,10 @@ export function saveEdit<D, R>({
   shown: D;
   /** The document as this window has it now, when that may be newer. */
   current?: D;
+  /** What a dialog that can save again knows; it holds what was shown. */
+  basis?: Basis<D>;
+  /** Ask the server first: *current* is not all it says. */
+  readFirst?: boolean;
   /** The version to write at first: this window's newest. */
   version: number;
   versionOf: (doc: D) => number;
@@ -69,14 +75,13 @@ export function saveEdit<D, R>({
   landed: (doc: D) => R;
 }): Promise<R> {
   return saveOver<D, null, R>({
-    basis: basisOf(shown),
-    cached: { version, now: current },
+    basis,
+    cached: readFirst ? undefined : { version, now: current },
     fetch: async () => {
       const doc = await fetch();
       return { version: versionOf(doc), now: doc };
     },
-    changed: (opened, now) =>
-      !sameValue(edit.of(opened), edit.of(now)) && !(edit.ours?.(now) ?? false),
+    changed: (opened, now) => !sameValue(edit.of(opened), edit.of(now)),
     holds: (_, now) => edit.done(now),
     payload: () => null,
     send,

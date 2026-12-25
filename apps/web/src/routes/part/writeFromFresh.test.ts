@@ -37,13 +37,16 @@ const saved = {
   tree_version: 9,
 } as FeatureMutationResponse;
 
+const stale = () =>
+  Object.assign(new Error("stale"), { name: "StaleTreeVersionError" });
+
 /** A server at *now*; the window has *cached*. */
 function serve(now: FeatureTreeResponse, cached: FeatureTreeResponse) {
   const client = new QueryClient();
   client.setQueryData(["features", "p"], cached);
   vi.mocked(fetchFeatureTree).mockResolvedValue(now);
   const send = vi.fn(async (version: number) => {
-    if (version !== now.tree_version) throw new Error("stale");
+    if (version !== now.tree_version) throw stale();
     return saved;
   });
   return { client, send };

@@ -12,7 +12,7 @@ import {
   MESH_ANGULAR_DEFLECTION_RAD,
   MESH_LINEAR_DEFLECTION_MM,
 } from "./client";
-import { envelopeCode, envelopeMessage } from "./envelope";
+import { asRefusal, envelopeCode, envelopeMessage } from "./envelope";
 import {
   type ExportedFile,
   ExportRefusedError,
@@ -524,7 +524,7 @@ export function graphWriteError(error: unknown, fallback: string): Error {
   const message = envelopeMessage(error, fallback);
   return envelopeCode(error) === "stale_assembly_version"
     ? new StaleAssemblyVersionError(message)
-    : new Error(message);
+    : asRefusal(error, new Error(message));
 }
 
 /**

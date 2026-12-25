@@ -28,11 +28,11 @@ import { isProjected } from "../../sketch/project";
 import { useSketchStore } from "../../sketch/store";
 import {
   clearSketchDraft,
-  draftBase,
+  draftBasis,
   readSketchDraft,
   writeSketchDraft,
 } from "../sketchDraft";
-import { basisOf } from "../../lib/saveOver";
+import { acknowledge, basisOf } from "../../lib/saveOver";
 import { SYNC_DEBOUNCE_MS } from "./openEditor";
 import type { PartDocument } from "./usePartDocument";
 import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
@@ -50,6 +50,28 @@ type SketchPersistenceParams = Pick<
   | "treeVersion"
   | "evaluation"
 >;
+
+/** The live sketch, if it holds work that is not in the part. */
+function unsavedBuffer(lastSynced: number) {
+  const state = useSketchStore.getState();
+  if (
+    state.mode !== "draw" ||
+    state.plane === null ||
+    state.entities.length === 0 ||
+    (state.featureId !== null && state.revision <= lastSynced)
+  ) {
+    return null;
+  }
+  return {
+    plane: state.plane,
+    entities: [...state.entities],
+    constraints: [...state.constraints],
+    featureId: state.featureId,
+    nextIdIndex: state.nextIdIndex,
+    revision: state.revision,
+    userConstrained: state.userConstrained,
+  };
+}
 
 export function useSketchPersistence({
   partId,
@@ -100,6 +122,25 @@ export function useSketchPersistence({
     );
   }, [featureId, partId, queryClient]);
 
+  /**
+   * Is the browser actually holding the draft? `writeSketchDraft` reports it
+   * rather than swallowing it, because the middle rung of the exit prompt
+   * PROMISES the entities come back — and a promise storage quietly declined to
+   * keep (quota, private mode) would be a new ambiguous exit inside the fix for
+   * ambiguous exits. When this is false the prompt says so instead.
+   */
+  const [draftHeld, setDraftHeld] = useState(true);
+  /** Write the live buffer to disk while it is not in the part. */
+  const keepDraft = useCallback(() => {
+    const draft = unsavedBuffer(lastSynced.current);
+    // Only the mirror below may tell "saved" from "left".
+    if (draft === null) return;
+    const { opened, sent, sentAt } = base.current;
+    setDraftHeld(
+      writeSketchDraft(partId, { ...draft, base: opened, sent, sentAt }),
+    );
+  }, [partId]);
+
   const persistBuffer = useCallback(
     (exitAfter: boolean) => {
       const state = useSketchStore.getState();
@@ -125,7 +166,7 @@ export function useSketchPersistence({
       if (isCreate) creatingRef.current = true;
       if (exitAfter && replaces.current !== null) {
         // Told, and finishing anyway: this sketch replaces the other change.
-        base.current.opened = replaces.current;
+        acknowledge(base.current, replaces.current);
         replaces.current = null;
       }
       inFlight.current += 1;
@@ -184,6 +225,8 @@ export function useSketchPersistence({
                 ).feature,
                 runUpdate,
                 treeVersionRef.current,
+                // On disk too, before it is sent: the tab may die waiting.
+                keepDraft,
               );
             }
             base.current = basisOf(response.feature);
@@ -252,7 +295,7 @@ export function useSketchPersistence({
           pendingExitRef.current = false;
         });
     },
-    [partId, queryClient],
+    [partId, queryClient, keepDraft],
   );
 
   /** Strip action: first save persists + closes; bound = finish (flush). */
@@ -294,14 +337,6 @@ export function useSketchPersistence({
    * unsaved work.
    */
   const unsavedSketchRef = useRef(false);
-  /**
-   * Is the browser actually holding the draft? `writeSketchDraft` reports it
-   * rather than swallowing it, because the middle rung of the exit prompt
-   * PROMISES the entities come back — and a promise storage quietly declined to
-   * keep (quota, private mode) would be a new ambiguous exit inside the fix for
-   * ambiguous exits. When this is false the prompt says so instead.
-   */
-  const [draftHeld, setDraftHeld] = useState(true);
   const [restoredDraft, setRestoredDraft] = useState<{
     entities: number;
     savedAt: number;
@@ -359,23 +394,11 @@ export function useSketchPersistence({
     }
     restoreCheckedFor.current = partId;
     setRestoredDraft(null);
+    if (useSketchStore.getState().mode !== "off") return;
     const draft = readSketchDraft(partId);
     if (draft === null) return;
-    if (useSketchStore.getState().mode !== "off") return;
-    // Saved over what it was drawn on, not over whatever is stored by now. The
-    // drawing itself may have been on its way when the tab died.
-    base.current = {
-      opened: draft.featureId === null ? null : draftBase(draft),
-      sent: [
-        ...(draft.sent ?? []),
-        sketchFeatureUpdate(
-          planeRefFromSpec(draft.plane),
-          draft.entities,
-          draft.constraints,
-          0,
-        ).feature,
-      ],
-    };
+    // Saved over what it was drawn on, not over whatever is stored by now.
+    base.current = draftBasis(draft);
     replaces.current = null;
     useSketchStore.setState({
       mode: "draw",
@@ -403,15 +426,8 @@ export function useSketchPersistence({
     // reshuffle of these effects fails loudly rather than silently eating
     // everybody's in-progress sketches.
     if (restoreCheckedFor.current !== partId) return;
-    const state = useSketchStore.getState();
-    const plane = state.plane;
-    const unsaved =
-      state.mode === "draw" &&
-      plane !== null &&
-      state.entities.length > 0 &&
-      (state.featureId === null || state.revision > lastSynced.current);
-    unsavedSketchRef.current = unsaved;
-    if (!unsaved || plane === null) {
+    unsavedSketchRef.current = unsavedBuffer(lastSynced.current) !== null;
+    if (!unsavedSketchRef.current) {
       // Nothing to keep: either the buffer is in the part now (saved) or the
       // user threw it away (the strip's discard). Both are deliberate ends to
       // the session, so the draft goes with them.
@@ -425,21 +441,7 @@ export function useSketchPersistence({
       setDraftHeld(true);
       return;
     }
-    const draft = {
-      base: base.current.opened,
-      plane,
-      entities: [...state.entities],
-      constraints: [...state.constraints],
-      featureId: state.featureId,
-      nextIdIndex: state.nextIdIndex,
-      revision: state.revision,
-      userConstrained: state.userConstrained,
-    };
-    // A long run of refused saves can outgrow the storage; the drawing cannot.
-    setDraftHeld(
-      writeSketchDraft(partId, { ...draft, sent: base.current.sent }) ||
-        writeSketchDraft(partId, draft),
-    );
+    keepDraft();
   }, [
     partId,
     mode,
@@ -450,6 +452,7 @@ export function useSketchPersistence({
     // Not read directly — it is the render that a completed save produces, and
     // therefore the only reactive signal that `lastSynced` has moved.
     syncPending,
+    keepDraft,
   ]);
 
   /** Stable by construction — the router registers the blocker exactly once. */

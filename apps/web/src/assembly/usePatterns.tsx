@@ -46,7 +46,12 @@ import {
 import { usePatternPickStore } from "./patternStore";
 import type { PreviewedPart } from "../viewport/PlacementPreviewLayer";
 import type { InstanceGeometry } from "../viewport/useInstanceGeometries";
-import { type Basis, basisOf, ChangedElsewhereError } from "../lib/saveOver";
+import {
+  acknowledge,
+  type Basis,
+  basisOf,
+  ChangedElsewhereError,
+} from "../lib/saveOver";
 import { movedOn } from "../lib/saveEdit";
 import { patternRemoval, saveGraphEdit } from "./saveGraphEdit";
 import { saveOverGraph } from "./saveOverGraph";
@@ -228,7 +233,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
       } catch (failure) {
         if (failure instanceof ChangedElsewhereError) {
           // The next OK is from a user who knows.
-          dialog.basis.opened = failure.now as ComponentPattern;
+          acknowledge(dialog.basis, failure.now as ComponentPattern);
         }
         if (movedOn(failure)) void refreshGraph();
         setError(
