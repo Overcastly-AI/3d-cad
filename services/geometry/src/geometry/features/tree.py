@@ -17,7 +17,8 @@ import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import cast
+from functools import wraps
+from typing import Concatenate, cast
 
 from build123d import Compound, Plane
 from loft_wire.features import (
@@ -71,6 +72,7 @@ from geometry.kernel import (
     tessellate_glb,
 )
 from geometry.kernel.clock import clock_failures
+from geometry.kernel.face_lineage import digests_named_by
 from geometry.kernel.fork import weigh_shapes
 from geometry.kernel.healing import body_is_valid
 from geometry.kernel.lumps import lump_count
@@ -610,6 +612,28 @@ class _Pass:
     position: int
 
 
+def _named_as_first_made[**P](
+    dispatch: Callable[Concatenate[Sequence[EvaluatedFeatureInput], P], _Pass],
+) -> Callable[Concatenate[Sequence[EvaluatedFeatureInput], P], _Pass]:
+    """Run *dispatch* so that a copy of a part names its faces as the original
+    does (:func:`~geometry.kernel.face_lineage.digests_named_by`)."""
+
+    @wraps(dispatch)
+    def run(
+        features: Sequence[EvaluatedFeatureInput], *args: P.args, **kwargs: P.kwargs
+    ) -> _Pass:
+        first_ids = {
+            str(item.id): str(item.naming_id)
+            for item in features
+            if item.naming_id is not None
+        }
+        with digests_named_by(first_ids):
+            return dispatch(features, *args, **kwargs)
+
+    return run
+
+
+@_named_as_first_made
 def _dispatch_prefix(
     features: Sequence[EvaluatedFeatureInput],
     state: EvaluationState,

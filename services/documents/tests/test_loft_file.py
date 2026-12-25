@@ -7,12 +7,14 @@ The import contract (docs/FILE-FORMAT.md, :mod:`documents.loft_file`):
 * the POST /features validation runs on every feature, a newer
   ``param_version`` or an unknown type is refused naming the feature;
 * dependency edges are DERIVED again (the file carries none);
-* a re-mint rewrites the uuid inside each ``topo_name`` and drops hashed names.
+* a re-mint rewrites the uuids inside each ``topo_name`` and keeps its digests,
+  whose ids the copy remembers (``naming_ids``).
 
 Same SQLite file-per-test posture as the sibling suites.
 """
 
 import asyncio
+import copy
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -292,10 +294,15 @@ def test_import_twice_gives_a_detached_copy(client: TestClient) -> None:
     assert plane["params"]["face"]["feature_id"] == extrude["id"]
     assert copied["rollback_feature_id"] == plane["id"]
     assert copied["materials"]["bodies"][0]["base_feature_id"] == extrude["id"]
-    # The named tier survives the re-mint; a hashed name cannot, so it is dropped.
+    # The named tier survives the re-mint, a digest included: the copy says which
+    # ids it was made of.
     signature = plane["params"]["face"]["selector"]["signature"]
     assert signature["topo_name"] == f"{extrude['id']}:cap_end"
-    assert hashed["params"]["face"]["selector"]["signature"]["topo_name"] is None
+    signature = hashed["params"]["face"]["selector"]["signature"]
+    assert signature["topo_name"] == f"{extrude['id']}:#{'a' * 32}"
+    originals = [f["id"] for f in tree["features"]]
+    assert copied["naming_ids"] == dict(zip(new_ids, originals, strict=True))
+    assert "naming_ids" not in tree
     # The original is untouched.
     assert _loft_tree(client, ids["part"]) == tree
 
@@ -362,6 +369,54 @@ def test_invalid_params_are_refused(client: TestClient) -> None:
     response = _import(client, str(uuid.uuid4()), tree)
     assert response.status_code == 422, response.text
     assert response.json()["error"]["code"] == "loft_feature_invalid"
+
+
+@pytest.mark.parametrize(
+    "expansion",
+    [
+        [{}],
+        [1],
+        [None],
+        [{"id": "x", "role": "stud", "index": 0}],
+        [{"id": str(uuid.uuid4()), "role": "stud", "index": "many"}],
+        [{"id": str(uuid.uuid4()), "role": "stud", "index": 0, "name": 4}],
+        {"id": 1},
+        "text",
+    ],
+)
+@pytest.mark.parametrize("in_version", [False, True])
+def test_damaged_generated_members_are_refused(
+    client: TestClient, expansion: Any, in_version: bool
+) -> None:
+    good = _loft_tree(client, _seeded(client)["part"])
+    bad = copy.deepcopy(good)
+    bad["features"].append(
+        {
+            "id": str(uuid.uuid4()),
+            "name": "Wall",
+            "type": "custom",
+            "param_version": 1,
+            "params": {
+                "plugin_id": "loft.wall",
+                "plugin_version": "1.1.0",
+                "inputs": {},
+                "expansion": expansion,
+            },
+            "suppressed": False,
+        }
+    )
+    body: dict[str, Any] = {"document_id": str(uuid.uuid4()), "tree": bad}
+    if in_version:
+        version = {
+            "seq": 1,
+            "name": "Old",
+            "created_at": "2026-01-01T00:00:00Z",
+            "tree": bad,
+        }
+        body = {**body, "tree": good, "versions": [version]}
+    response = client.post("/api/v1/parts/import-loft", json=body, headers=_headers())
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "loft_feature_invalid", response.text
 
 
 def test_duplicate_feature_ids_and_a_dangling_travel_stop_are_refused(

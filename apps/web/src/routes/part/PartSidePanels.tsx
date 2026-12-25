@@ -1,30 +1,21 @@
 /**
- * The part workspace's side rails. Split out of `PartPage.tsx`
+ * The part workspace's right rail (the left one is `PartBrowserRail`). Split out of `PartPage.tsx`
  * (SPLIT-PARTPAGE); behaviour unchanged.
  */
 import { Panel } from "@loft/design";
 
-import { type FeatureResponse } from "../../api/parts";
 import { BodyInspector } from "../../components/BodyInspector";
-import { BodiesPanel } from "../../components/BodiesPanel";
 import { ChromeRail } from "../../components/ChromeRail";
 import { CutListPanel } from "../../components/CutListPanel";
 import { FloatingPanel } from "../../components/FloatingPanel";
-import { FeatureTreePanel } from "../../components/FeatureTreePanel";
 import { ParametersPanel } from "../../components/ParametersPanel";
 import { PartExportControls } from "../../components/PartExportControls";
 import type { PartDocument } from "./usePartDocument";
 import type { ViewportState } from "./useViewportState";
-import type { EditorSeat } from "./useEditorSeat";
-import type { TreeActions } from "./useTreeActions";
-import type { EditorRepick } from "./useEditorRepick";
-import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { PartBody } from "./usePartBody";
 import type { MaterialControls } from "./useMaterialControls";
 import type { PartVersions } from "./usePartVersions";
 import type { PartParameters } from "./usePartParameters";
-import { usePluginCatalog } from "./usePluginCatalog";
-import { useBodyRenames } from "./useBodyRenames";
 import type { CutListToggle } from "./useCutListToggle";
 import { AppearancePanel } from "../../components/AppearancePanel";
 import { SectionPanel } from "../../components/SectionPanel";
@@ -32,124 +23,6 @@ import type { BodyInfo } from "../../features/bodies";
 import type { DatumPlaneOption } from "../../sketch/plane";
 import type { SectionView } from "./useSectionView";
 import type { Appearances } from "./useAppearances";
-
-/** The left rail: the feature tree and the bodies panel. */
-export function FeatureTreeRail({
-  partDocument,
-  viewportState,
-  editorSeat,
-  treeActions,
-  editorRepick,
-  featureCatalog,
-  selectFeature,
-  pickFeature,
-}: {
-  partDocument: Pick<
-    PartDocument,
-    "tree" | "evaluation" | "partId" | "part" | "queryClient"
-  >;
-  viewportState: Pick<ViewportState, "build">;
-  editorSeat: Pick<EditorSeat, "selectedFeatureId" | "scopedFeatureIds">;
-  treeActions: Pick<
-    TreeActions,
-    | "keepAsOneBody"
-    | "disjointRecovering"
-    | "toggleSuppress"
-    | "suppressingId"
-    | "openTreeMenu"
-    | "renamingId"
-    | "commitRename"
-    | "setRenamingId"
-    | "reorderTree"
-    | "selectBody"
-    | "updatePlugins"
-    | "updatingPlugins"
-    | "skippedUpdates"
-    | "setSkippedUpdates"
-  >;
-  editorRepick: Pick<
-    EditorRepick,
-    "repickFace" | "repickEdges" | "dismissedMovedEdges" | "dismissMovedEdge"
-  >;
-  featureCatalog: Pick<FeatureCatalog, "bodies" | "lumpsByFeature">;
-  selectFeature: (feature: FeatureResponse) => void;
-  /** A single click on a tree row: select only (double-click edits). */
-  pickFeature: (feature: FeatureResponse) => void;
-}) {
-  const { tree, evaluation } = partDocument;
-  const { build } = viewportState;
-  const { selectedFeatureId, scopedFeatureIds } = editorSeat;
-  const {
-    keepAsOneBody,
-    disjointRecovering,
-    toggleSuppress,
-    suppressingId,
-    openTreeMenu,
-    renamingId,
-    commitRename,
-    setRenamingId,
-    reorderTree,
-    selectBody,
-    updatePlugins,
-    updatingPlugins,
-    skippedUpdates,
-    setSkippedUpdates,
-  } = treeActions;
-  const { repickFace, repickEdges, dismissedMovedEdges, dismissMovedEdge } =
-    editorRepick;
-  const { bodies, lumpsByFeature } = featureCatalog;
-  // The installed plugins: a custom feature's title, members, read-only.
-  const { catalog: plugins } = usePluginCatalog();
-  const { renameBody, renameError } = useBodyRenames(partDocument);
-  return (
-    <>
-      <ChromeRail side="left">
-        <FloatingPanel side="left" title="Feature tree" id="tree">
-          <div className="flex flex-col gap-3">
-            <FeatureTreePanel
-              tree={tree.data}
-              treeError={tree.error}
-              evaluation={evaluation.data}
-              build={build}
-              selectedFeatureId={selectedFeatureId}
-              scopedFeatureIds={scopedFeatureIds ?? undefined}
-              onSelectFeature={pickFeature}
-              onEditFeature={selectFeature}
-              onKeepAsOneBody={keepAsOneBody}
-              recoveringDisjoint={disjointRecovering}
-              onRepickFace={repickFace}
-              onRepickEdges={repickEdges}
-              dismissedWarnings={dismissedMovedEdges}
-              onDismissWarning={dismissMovedEdge}
-              onToggleSuppress={toggleSuppress}
-              suppressingId={suppressingId}
-              onRowContextMenu={openTreeMenu}
-              renamingId={renamingId}
-              onCommitRename={commitRename}
-              onCancelRename={() => setRenamingId(null)}
-              onReorder={reorderTree}
-              plugins={plugins}
-              onUpdatePlugins={updatePlugins}
-              updatingPlugins={updatingPlugins}
-              skippedUpdates={skippedUpdates}
-              onDismissSkippedUpdates={() => setSkippedUpdates([])}
-            />
-            {bodies.length > 0 ? (
-              <BodiesPanel
-                bodies={bodies}
-                lumpsByFeature={lumpsByFeature}
-                selectedFeatureId={selectedFeatureId}
-                onSelectBody={selectBody}
-                onRenameBody={renameBody}
-                renameError={renameError}
-              />
-            ) : null}
-          </div>
-        </FloatingPanel>
-      </ChromeRail>
-    </>
-  );
-}
 
 /**
  * The right rail: the Parameters panel when it is open, over the inspector

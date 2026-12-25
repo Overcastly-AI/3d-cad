@@ -9,6 +9,7 @@ import {
   type PlaneMapper,
 } from "./planeMap";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * SKETCH-OVERDEFINE: a dimension that would over-define the sketch is met with
@@ -188,7 +189,7 @@ test.describe("over-defined sketches", () => {
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 60_000,
     });
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-dro")).toBeVisible();
     // Said on opening, without interrupting.

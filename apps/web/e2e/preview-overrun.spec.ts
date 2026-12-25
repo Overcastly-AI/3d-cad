@@ -136,7 +136,9 @@ async function openSmallBodyExtrude(page: Page): Promise<void> {
   await page.getByTestId("new-extrude").click();
   await expect(page.getByTestId("extrude-editor")).toBeVisible();
   await page.getByTestId("view-iso").click();
-  await waitForCameraRest(page);
+  // Still, not merely at rest: the re-fit that follows the snap is a dolly, and
+  // a direction-only settle would hand back a grip that is about to move.
+  await waitForCameraStill(page);
 }
 
 /**
@@ -307,6 +309,26 @@ test.describe("CRAFT-12 — the preview re-fit", () => {
         `be running off the frame; if it is not, the positive case above is ` +
         `passing for free`,
     ).toBeLessThan(8);
+  });
+
+  test("a named view keeps the proposal in frame, however late it is asked for", async ({
+    page,
+  }) => {
+    await installSceneProbe(page);
+    await openSmallBodyExtrude(page);
+    // The proposal is up and framed. A named view frames the BODY, which here
+    // is only the flat sketch, so it used to leave the arrow under the toolbar
+    // whenever the proposal's own re-fit was already spent (CI job
+    // 160199738832).
+    for (const view of ["view-front", "view-iso"]) {
+      await page.getByTestId(view).click();
+      await waitForCameraStill(page);
+      await waitForFrames(page, 3);
+      const seen = await expectProjected(page, "command-layer");
+      expect(seen.cornersInFrame, `${view}: corners in frame`).toBe(8);
+    }
+    const grip = await measureTarget(page, "extrude-depth-handle");
+    expect(grip.reaches, "the arrow is not under the toolbar").toBe(true);
   });
 
   test("the camera does not move while a hand is on the instrument", async ({

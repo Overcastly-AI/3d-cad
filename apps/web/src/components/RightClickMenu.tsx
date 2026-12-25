@@ -15,12 +15,14 @@ import { useModalLayer } from "../lib/modalGate";
 
 /**
  * A press on the scene that closes the menu does only that: it does not also
- * pick, deselect or place a point (rule 2, "closing it changes nothing").
+ * pick, deselect or place a point (rule 2, "closing it changes nothing"). The
+ * scene is a canvas, and what is marked `data-menu-surface`.
  */
 function swallowScenePress(event: PointerEvent): boolean {
-  if (event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) {
-    return false;
-  }
+  const onScene =
+    event.target instanceof Element &&
+    event.target.closest("canvas, [data-menu-surface]") !== null;
+  if (event.button !== 0 || !onScene) return false;
   const rest = ["mousedown", "pointerup", "mouseup", "click"] as const;
   const stop = (next: Event) => {
     next.stopPropagation();

@@ -76,6 +76,11 @@ export interface ScrollRegionProps extends Omit<
    * a material assignment added two rows.
    */
   contentClassName?: string;
+  /**
+   * The content has a keyboard seat of its own that scrolls it (a tree or a
+   * grid with one roving Tab stop), so the region adds no second Tab stop.
+   */
+  contentScrollsItself?: boolean;
 }
 
 /** Sub-pixel slack: a 0.4 px rounding must not light the break rule. */
@@ -113,6 +118,7 @@ export function ScrollRegion({
   children,
   className,
   contentClassName,
+  contentScrollsItself = false,
   ...rest
 }: ScrollRegionProps) {
   const viewport = useRef<HTMLDivElement | null>(null);
@@ -154,6 +160,7 @@ export function ScrollRegion({
     return () => observer.disconnect();
   }, [measure]);
 
+  const seat = scrollable && !contentScrollsItself;
   const showTop = edges === "top" || edges === "both";
   const showBottom = edges === "bottom" || edges === "both";
 
@@ -168,9 +175,10 @@ export function ScrollRegion({
         onScroll={measure}
         // A focusable region ONLY while there is something to reach — see the
         // module header. `undefined` (not `-1`) so nothing is added otherwise.
-        tabIndex={scrollable ? 0 : undefined}
-        role={scrollable ? "region" : undefined}
-        aria-label={scrollable ? label : undefined}
+        // -1 also stops Chromium from making a bare scroller a Tab stop.
+        tabIndex={seat ? 0 : scrollable ? -1 : undefined}
+        role={seat ? "region" : undefined}
+        aria-label={seat ? label : undefined}
         className={cx(
           "scrollbar-instrument min-h-0 overflow-y-auto",
           "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass",

@@ -1,4 +1,3 @@
-import { ContextMenu } from "@loft/design";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { useMeasureStore } from "../measure/store";
@@ -14,6 +13,7 @@ import { defaultCombineForm } from "../features/boolean";
 import { pickFromTree } from "../features/outlinePickStore";
 import { SketchDro } from "../components/SketchDro";
 import { SolveDiagnostic } from "../components/SolveDiagnostic";
+import type { SketchPlaneSpec } from "../sketch/plane";
 import { TimelineStrip } from "../components/TimelineStrip";
 import { TopBar } from "../components/TopBar";
 import { SaveVersionDialog } from "../components/SaveVersionDialog";
@@ -38,7 +38,9 @@ import {
   ActionNotices,
   LoftImportNotice,
 } from "./part/WorkspaceNotices";
-import { InspectorRail, FeatureTreeRail } from "./part/PartSidePanels";
+import { FeatureMenu } from "./part/FeatureMenu";
+import { PartBrowserRail } from "./part/PartBrowserRail";
+import { InspectorRail } from "./part/PartSidePanels";
 import { PartViewportLayers } from "./part/PartViewportLayers";
 import { useSketch3DScene } from "./part/useSketch3DScene";
 import { layersBefore } from "../features/editCatalog";
@@ -47,7 +49,6 @@ import { Sketch3DSceneLayer } from "../viewport/Sketch3DLayer";
 import { FeatureEditorSeat } from "./part/FeatureEditorSeat";
 import { PartCommandBand } from "./part/PartCommandBand";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
-import { treeMenuSections } from "./part/contextMenus";
 import { usePartDocument } from "./part/usePartDocument";
 import { usePartBody } from "./part/usePartBody";
 import { usePickState } from "./part/usePickState";
@@ -99,6 +100,7 @@ import { useViewportMenu } from "./part/useViewportMenu";
 import { useSectionView } from "./part/useSectionView";
 import { useAppearances } from "./part/useAppearances";
 import { AppearanceFaces } from "./part/AppearanceFaces";
+import { usePartBrowserStore } from "../features/partBrowserStore";
 
 /**
  * The part workspace: feature tree left, viewport hero, sketch mode inside
@@ -335,10 +337,6 @@ export function PartPage() {
     scopedFeatureIds,
     setEditorSaving,
     setEditorError,
-    lastSavedFeatureId,
-    setLastSavedFeatureId,
-    rebuildNoticeDismissed,
-    setRebuildNoticeDismissed,
     rollbackBusy,
     setRollbackBusy,
     extrudePreview,
@@ -471,6 +469,14 @@ export function PartPage() {
     noteWrittenTreeVersion,
   });
   const { handleNewSketch } = workspaceActions;
+  /** A new sketch on a plane that is already known (a browser row's menu). */
+  const startSketchOn = useCallback(
+    (plane: SketchPlaneSpec) => {
+      handleNewSketch();
+      useSketchStore.getState().choosePlaneSpec(plane);
+    },
+    [handleNewSketch],
+  );
 
   // Measure keyboard path (mode off): M toggles the tool; Escape clears the
   // picks, then exits — the same cascade grammar the sketcher uses. Locked while
@@ -534,7 +540,6 @@ export function PartPage() {
     openCreateDraft,
     openCreateHole,
     openCreateMirror,
-    openScopedVerb,
   } = featureOpeners;
   const flatPatternExport = useFlatPatternExport({
     partId,
@@ -626,6 +631,8 @@ export function PartPage() {
   const pickFeature = useCallback(
     (feature: FeatureResponse) => {
       if (pickFromTree(feature)) return;
+      // A chip or row names the feature, so its body is no longer the pick.
+      usePartBrowserStore.getState().pickBody(null);
       setSelectedFeatureId(feature.id);
     },
     [setSelectedFeatureId],
@@ -694,8 +701,6 @@ export function PartPage() {
     setSelectedFeatureId,
     setEditorSaving,
     setEditorError,
-    setLastSavedFeatureId,
-    setRebuildNoticeDismissed,
     setEditor,
     refreshTreeAndBody,
     beginTreeWrite,
@@ -716,7 +721,6 @@ export function PartPage() {
   const treeActions = useTreeActions({
     partId,
     queryClient,
-    features,
     selectedFeatureId,
     setSelectedFeatureId,
     freshTreeVersion,
@@ -724,19 +728,15 @@ export function PartPage() {
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
-    selectFeature,
     closeEditor,
   });
   const {
     toggleSuppress,
-    treeMenu,
-    setTreeMenu,
     setRenamingId,
     deletingId,
     setTreeActionError,
     deleteIntent,
     setDeleteIntent,
-    requestDeleteFeature,
     deleteFeatureAction,
     deleteFeatureFromKey,
     openTreeMenu,
@@ -896,8 +896,6 @@ export function PartPage() {
     evaluation,
     editor,
     sketchProfiles,
-    lastSavedFeatureId,
-    rebuildNoticeDismissed,
   });
   // The verbs' gates hold still while a write settles, so a shortcut pressed
   // right after a create opens its command (benchmark item 13).
@@ -1042,19 +1040,6 @@ export function PartPage() {
     measuring: measureActive,
     sectioning: sectionView.active,
   });
-
-  const buildTreeSections = (feature: FeatureResponse) =>
-    treeMenuSections(feature, {
-      hasBody,
-      deletingId,
-      selectFeature,
-      setSelectedFeatureId,
-      setRenamingId,
-      toggleSuppress,
-      requestDeleteFeature,
-      openScopedVerb,
-      updatePlugins: treeActions.updatePlugins,
-    });
 
   // The breadcrumb's mode leaf: sketch step / measure / open command / model.
   const workspaceMode =
@@ -1258,22 +1243,13 @@ export function PartPage() {
                     session={inContext}
                     features={tree.data?.features ?? []}
                   />
-                  {/* The regeneration / rebuild / partial-body notices take the
-                    SAME seat the feature editors do, so they dock the same way
-                    — otherwise FB-7 would have been fixed for one surface and
-                    left standing on four. */}
+                  {/* The regeneration notices take the SAME seat the feature
+                    editors do, so they dock the same way (FB-7). */}
                   <LaterFeaturesNote
                     tree={displayTree}
                     editedFeatureId={drawnBeforeId}
                   />
-                  <BodyNotices
-                    partBody={partBody}
-                    rebuildNotices={rebuildNotices}
-                    editorSeat={editorSeat}
-                    viewportState={viewportState}
-                    featureCatalog={featureCatalog}
-                    selectFeature={selectFeature}
-                  />
+                  <BodyNotices partBody={partBody} />
                 </>
               }
             >
@@ -1314,15 +1290,21 @@ export function PartPage() {
                 patternPicking={patternPicking}
               />
             </Viewport>
-            <FeatureTreeRail
+            <PartBrowserRail
               partDocument={partDocument}
               viewportState={viewportState}
               editorSeat={editorSeat}
+              editorOpen={editor !== null}
               treeActions={treeActions}
               editorRepick={editorRepick}
               featureCatalog={featureCatalog}
               selectFeature={selectFeature}
               pickFeature={pickFeature}
+              startSketchOn={startSketchOn}
+              openCombine={openCreateCombine}
+              openAppearance={
+                appearancePanel.open ? undefined : appearancePanel.toggle
+              }
             />
             <InspectorRail
               viewportState={viewportState}
@@ -1413,17 +1395,17 @@ export function PartPage() {
       </div>
       {/* Right-click menus (UI-REVIEW #10) — one primitive, two surfaces. */}
       {viewportMenu}
-      {treeMenu !== null ? (
-        <ContextMenu
-          open
-          x={treeMenu.x}
-          y={treeMenu.y}
-          aria-label={`Actions for ${treeMenu.feature.name}`}
-          data-testid="tree-context-menu"
-          sections={buildTreeSections(treeMenu.feature)}
-          onClose={() => setTreeMenu(null)}
-        />
-      ) : null}
+      <FeatureMenu
+        partDocument={partDocument}
+        treeActions={treeActions}
+        editorSeat={editorSeat}
+        featureCatalog={featureCatalog}
+        featureOpeners={featureOpeners}
+        timelineHistory={timelineHistory}
+        hasBody={hasBody}
+        selectFeature={selectFeature}
+        startSketchOn={startSketchOn}
+      />
       {/* FLOW-A2 — the exit ticket. Rendered only while the router is actually
           holding a navigation, so it cannot appear for any other reason.
           No belt-and-braces draft write here: the SAME effect that raised

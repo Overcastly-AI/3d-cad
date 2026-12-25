@@ -2,6 +2,7 @@ import { expectSolved, openBuildTool, openCutList } from "./buildFlow";
 import { expect, type Page, test } from "./fixtures";
 import { createFeature } from "./partSeed";
 import { SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * CRAWL-SPACE: B9 (docs/reference-parts/buildings.md) in the real app, as
@@ -185,14 +186,14 @@ test.describe("Crawl space — B9 under B7's floor", () => {
     });
 
     // A 17.5 in crawl: under R317.1's 18 in, it warns and still builds.
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     const editor = page.getByTestId("plugin-editor");
     await expect(editor).toContainText("Edit Foundation");
     await expect(page.getByTestId("plugin-warning")).toHaveCount(0);
     await page.getByTestId("plugin-input-crawl_height_mm").fill("17.5");
     await submit(page);
     await expectSolved(page);
-    await page.getByTestId("feature-select-2").dblclick();
+    await (await showFeature(page, 2)).dblclick();
     const warning = page.getByTestId("plugin-warning");
     await expect(warning).toContainText("Crawl height");
     await expect(warning).toContainText("17.5 in");

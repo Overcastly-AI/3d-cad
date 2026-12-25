@@ -1,25 +1,21 @@
 /**
- * FeatureTreePanel — the rebuild-error copy a modeler actually reads, and the
- * guided recovery offered beside it.
- *
- * `friendlyFeatureError` is unit-tested as a pure lookup, but the thing that
- * fails a user is the panel WIRING: the row must pass the feature's own type
- * (FINDINGS #13 — an open-profile EXTRUDE was shown revolve-centerline advice)
- * and must keep the raw code visible as an honest technical tag. It must also
- * only offer a repair the error can actually be repaired by. Those are
- * render-time decisions, invisible to a pure test and expensive to reach in a
- * browser, so they live here.
+ * PartBrowser: what each row says, its menu, its keys, and moving a feature.
+ * The rows are read by their accessible names, as a screen reader reads them.
  */
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   EvaluateTreeResult,
   FeatureResponse,
   FeatureTreeResponse,
-} from "../api/parts";
-import { makeBuild } from "../test/partBuildFixture";
-import { FeatureTreePanel } from "./FeatureTreePanel";
+} from "../../api/parts";
+import { makeBuild } from "../../test/partBuildFixture";
+import { computeBodies } from "../../features/bodies";
+import { usePartBrowserStore } from "../../features/partBrowserStore";
+import { randomTree, seeded } from "../../test/randomTree";
+import { usePartViewStore } from "../../viewport/partView";
+import { PartBrowser, type PartBrowserProps } from "./PartBrowser";
 
 function sketch(id: string, name: string): FeatureResponse {
   return {
@@ -182,35 +178,67 @@ function failing(
   };
 }
 
+type Extra = Partial<PartBrowserProps>;
+
+/** The browser over the REAL build derivation, so facts and rows agree. */
 function renderPanel(
   features: FeatureResponse[],
   evaluation: EvaluateTreeResult | undefined,
-  extra: Partial<Parameters<typeof FeatureTreePanel>[0]> = {},
+  extra: Extra = {},
+  rollbackId: string | null = null,
 ) {
-  const onRepickFace = vi.fn();
-  const onKeepAsOneBody = vi.fn();
-  // The panel is handed the REAL derivation over the same fixture it renders —
-  // a hand-written `PartBuild` literal here would let the panel and the facts
-  // drift, which is the defect this plumbing exists to prevent (J2).
-  const built = tree(features);
-  const view = render(
-    <FeatureTreePanel
-      tree={built}
-      treeError={null}
-      evaluation={evaluation}
-      build={makeBuild({ tree: built, evaluation })}
-      selectedFeatureId={null}
-      onSelectFeature={vi.fn()}
-      onToggleSuppress={vi.fn()}
-      onRepickFace={onRepickFace}
-      onKeepAsOneBody={onKeepAsOneBody}
-      {...extra}
-    />,
-  );
-  return { ...view, onRepickFace, onKeepAsOneBody };
+  const built = { ...tree(features), rollback_feature_id: rollbackId };
+  const props: PartBrowserProps = {
+    partName: "Bracket",
+    tree: built,
+    treeError: null,
+    evaluation,
+    build: makeBuild({ tree: built, evaluation }),
+    bodies: computeBodies(features),
+    selectedFeatureId: null,
+    renamingKey: null,
+    onSelectFeature: vi.fn(),
+    onEditFeature: vi.fn(),
+    onDeleteFeature: vi.fn(),
+    onSelectBody: vi.fn(),
+    onEditBody: vi.fn(),
+    onFeatureMenu: vi.fn(),
+    onBodyMenu: vi.fn(),
+    onOriginMenu: vi.fn(),
+    onGroupMenu: vi.fn(),
+    onRename: vi.fn(),
+    onCancelRename: vi.fn(),
+    onRenameFeature: vi.fn(),
+    onRenameBody: vi.fn(),
+    ...extra,
+  };
+  const view = render(<PartBrowser {...props} />);
+  return {
+    ...view,
+    props,
+    update: (next: Extra) =>
+      view.rerender(<PartBrowser {...props} {...next} />),
+  };
 }
 
-describe("FeatureTreePanel rebuild errors", () => {
+const row = (name: RegExp | string) => screen.getByRole("treeitem", { name });
+
+beforeEach(() => {
+  usePartBrowserStore.setState({
+    partId: null,
+    open: new Map(),
+    query: "",
+    filter: "all",
+    usersOf: null,
+    pickedBody: null,
+    focusRequest: null,
+  });
+  usePartViewStore.getState().setSubject("other");
+  usePartViewStore.getState().setSubject("p1");
+  usePartViewStore.getState().setPartitioned(true);
+});
+
+describe("PartBrowser rebuild errors", () => {
   it("gives an extrude EXTRUDE advice for an open profile, not revolve advice", () => {
     renderPanel(
       [sketch("f1", "Sketch 1"), extrude("f2", "Extrude 1")],
@@ -264,9 +292,11 @@ describe("FeatureTreePanel rebuild errors", () => {
   });
 
   it("offers the re-pick repair for a hole whose face reference is lost", () => {
-    const { onRepickFace, unmount } = renderPanel(
+    const onRepickFace = vi.fn();
+    const { unmount } = renderPanel(
       [sketch("f1", "Sketch 1"), hole("f3", "Hole 1")],
       failing("f3", "subshape_unresolved", "Pick the face again."),
+      { repairs: { onRepickFace } },
     );
     expect(screen.getByTestId("feature-error-1")).toHaveTextContent(
       "Pick the face again.",
@@ -280,6 +310,7 @@ describe("FeatureTreePanel rebuild errors", () => {
     renderPanel(
       [sketch("f1", "Sketch 1"), hole("f3", "Hole 1")],
       failing("f3", "hole_too_deep"),
+      { repairs: { onRepickFace } },
     );
     expect(
       screen.queryByTestId("feature-repick-face-1"),
@@ -335,25 +366,307 @@ describe("FeatureTreePanel rebuild errors", () => {
     expect(row).not.toHaveTextContent("cannot be tapped in a 20mm bore");
   });
 
-  it("lists features in build order — the row number IS the build order", () => {
-    renderPanel(
+  it("offers the sketch when that is where the cure is", () => {
+    const { props } = renderPanel(
       [sketch("f1", "Sketch 1"), extrude("f2", "Extrude 1")],
-      undefined,
+      failing("f2", "profile_not_closed"),
     );
-    const rows = screen.getAllByTestId("feature-row");
-    expect(within(rows[0]!).getByText("Sketch 1")).toBeInTheDocument();
-    expect(within(rows[1]!).getByText("Extrude 1")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("feature-edit-sketch-1"));
+    expect(props.onEditFeature).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "f1" }),
+    );
+  });
+});
+
+describe("PartBrowser rows", () => {
+  const solved = (...ids: string[]): EvaluateTreeResult => ({
+    part_id: "p1",
+    tree_version: 1,
+    last_good_feature_id: ids.at(-1) ?? null,
+    mesh_glb_id: "sha256:abc",
+    properties: null,
+    features: ids.map((id) => ({ feature_id: id, status: "ok" as const })),
+  });
+  const part = () => [
+    sketch("f1", "Base sketch"),
+    extrude("f2", "Base"),
+    fillet("f4", "Rounds"),
+  ];
+
+  it("starts with Origin closed, Bodies and Features open, sketches folded", () => {
+    renderPanel(part(), solved("f1", "f2", "f4"));
+    expect(row("Origin")).toHaveAttribute("aria-expanded", "false");
+    expect(row("Bodies, 1")).toHaveAttribute("aria-expanded", "true");
+    expect(row("Features, 2")).toHaveAttribute("aria-expanded", "true");
+    expect(row("Base, extrude")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("treeitem", { name: /Base sketch/ })).toBeNull();
+    fireEvent.click(screen.getByTestId("feature-unfold-1"));
+    expect(row(/^Base sketch, sketch/)).toHaveAttribute("aria-level", "3");
+  });
+
+  it("says nothing about a feature that built", () => {
+    renderPanel(part(), solved("f1", "f2", "f4"));
+    expect(screen.getByTestId("feature-select-1").textContent).toBe("Base");
+  });
+
+  it("keeps a sketch used twice on its own row, with the count", () => {
+    renderPanel(
+      [sketch("f1", "Layout"), extrude("f2", "Boss"), extrude("f3", "Pocket")],
+      solved("f1", "f2", "f3"),
+    );
+    expect(row(/^Layout, sketch, 2 features use it/)).toHaveAttribute(
+      "aria-level",
+      "2",
+    );
+    expect(screen.getByTestId("feature-users-0")).toHaveTextContent("2");
+    expect(row("Boss, extrude")).not.toHaveAttribute("aria-expanded");
+  });
+
+  it("marks an unused sketch", () => {
+    renderPanel([sketch("f1", "Spare")], solved("f1"));
+    expect(row(/^Spare, sketch, nothing uses it/)).toBeVisible();
+    expect(screen.getByTestId("feature-users-0")).toHaveTextContent("0");
+  });
+
+  it("reads rolled back and suppressed", () => {
+    const features = part();
+    features[1]!.feature.suppressed = true;
+    renderPanel(features, solved("f1"), {}, "f2");
+    expect(row("Base, extrude, suppressed")).toHaveTextContent("Suppressed");
+    expect(row("Rounds, fillet, rolled back")).toBeVisible();
+    expect(screen.getByTestId("browser-rolled-back")).toHaveTextContent(
+      "Rolled back",
+    );
+  });
+
+  it("opens a feature whose own sketch failed, so the reason is on screen", () => {
+    renderPanel(part(), failing("f1", "sketch_over_constrained", "Too many."));
+    expect(row(/^Base sketch, sketch.*failed$/)).toBeVisible();
+    expect(screen.getByTestId("feature-error-0")).toHaveTextContent(
+      "Too many.",
+    );
+  });
+
+  it("selects on a click and edits on a double-click, Enter or a tap", () => {
+    const { props } = renderPanel(part(), solved("f1", "f2", "f4"));
+    const base = row("Base, extrude");
+    fireEvent.click(base, { detail: 1 });
+    expect(props.onSelectFeature).toHaveBeenCalledTimes(1);
+    expect(props.onEditFeature).not.toHaveBeenCalled();
+    fireEvent.doubleClick(base);
+    fireEvent.keyDown(base, { key: "Enter" });
+    expect(props.onEditFeature).toHaveBeenCalledTimes(2);
+  });
+
+  it("selects a body without opening the feature that made it", () => {
+    const { props } = renderPanel(part(), solved("f1", "f2", "f4"));
+    fireEvent.click(screen.getByTestId("body-select-0"), { detail: 1 });
+    expect(props.onSelectBody).toHaveBeenCalledTimes(1);
+    expect(props.onEditBody).not.toHaveBeenCalled();
+  });
+
+  it("marks what the open command changes without calling it selected", () => {
+    renderPanel(part(), solved("f1", "f2", "f4"), {
+      scopedFeatureIds: ["f2"],
+    });
+    expect(row("Base, extrude, in this command")).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+  });
+
+  it("lights the picked body and not also its feature", () => {
+    usePartBrowserStore.setState({
+      pickedBody: { key: "body:f2", featureId: "f2" },
+    });
+    renderPanel(part(), solved("f1", "f2", "f4"), { selectedFeatureId: "f2" });
+    expect(row(/^Body 1/)).toHaveAttribute("aria-selected", "true");
+    expect(row("Base, extrude")).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("opens a row's menu under a finger held for half a second", () => {
+    vi.useFakeTimers();
+    try {
+      const { props } = renderPanel(part(), solved("f1", "f2", "f4"));
+      const finger = { pointerId: 1, pointerType: "touch", isPrimary: true };
+      const press = (ms: number) => {
+        fireEvent.pointerDown(row("Base, extrude"), finger);
+        act(() => void vi.advanceTimersByTime(ms));
+        fireEvent.pointerUp(row("Base, extrude"), finger);
+        fireEvent.click(row("Base, extrude"), { detail: 1 });
+      };
+      press(400);
+      expect(props.onFeatureMenu).not.toHaveBeenCalled();
+      expect(props.onSelectFeature).toHaveBeenCalledTimes(1);
+      press(600);
+      // The click of lifting that finger is not a press on the row.
+      expect(props.onSelectFeature).toHaveBeenCalledTimes(1);
+      expect(props.onFeatureMenu).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(props.onFeatureMenu).mock.lastCall?.[1].touch).toBe(
+        true,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens each kind of row's menu on a right-click and from its button", () => {
+    const { props } = renderPanel(part(), solved("f1", "f2", "f4"));
+    fireEvent.contextMenu(row("Base, extrude"), { clientX: 40, clientY: 50 });
+    expect(props.onFeatureMenu).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "f2" }),
+      { x: 40, y: 50 },
+      { up: undefined, down: undefined },
+    );
+    fireEvent.click(within(row("Base, extrude")).getByTestId("row-menu"));
+    expect(props.onFeatureMenu).toHaveBeenCalledTimes(2);
+    fireEvent.contextMenu(row(/^Body 1/));
+    fireEvent.contextMenu(row("Features, 2"));
+    expect(props.onBodyMenu).toHaveBeenCalledTimes(1);
+    expect(props.onGroupMenu).toHaveBeenCalledWith("features", {
+      x: 0,
+      y: 0,
+    });
+    // A right-click selects nothing.
+    expect(props.onSelectFeature).not.toHaveBeenCalled();
+  });
+
+  it("keeps the eye of a hidden body in view and hides on a click", () => {
+    renderPanel(part(), solved("f1", "f2", "f4"));
+    const eye = screen.getByTestId("body-visibility-0");
+    expect(eye).toHaveAccessibleName("Hide Body 1");
+    fireEvent.click(eye);
+    expect(eye).toHaveAccessibleName("Show Body 1");
+    expect(row(/^Body 1.*hidden$/)).toBeVisible();
+  });
+
+  it("renames in place: Enter keeps it once, Escape drops it", () => {
+    const { props } = renderPanel(part(), solved("f1", "f2", "f4"), {
+      renamingKey: "feature:f2",
+    });
+    const field = screen.getByTestId("feature-rename-1");
+    fireEvent.change(field, { target: { value: "Plate" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(props.onRenameFeature).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "f2" }),
+      "Plate",
+    );
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(props.onRenameFeature).toHaveBeenCalledTimes(1);
+    expect(props.onCancelRename).toHaveBeenCalled();
+  });
+
+  it("finds by name or kind, and shows where a sketch found is", () => {
+    renderPanel(part(), solved("f1", "f2", "f4"));
+    act(() => usePartBrowserStore.getState().setQuery("fillet"));
+    expect(row("Rounds, fillet")).toBeVisible();
+    expect(screen.queryByRole("treeitem", { name: /^Base/ })).toBeNull();
+    act(() => usePartBrowserStore.getState().setQuery("base sk"));
+    expect(row("Base, extrude")).toBeVisible();
+    expect(row(/^Base sketch/)).toBeVisible();
+    act(() => usePartBrowserStore.getState().setQuery("zzz"));
+    expect(screen.getByTestId("browser-nothing-found")).toHaveTextContent(
+      "Nothing matches “zzz”.",
+    );
+  });
+
+  it("filters to what did not build", () => {
+    renderPanel(part(), failing("f4", "fillet_failed", "Too big."));
+    act(() => usePartBrowserStore.getState().setFilter("wrong"));
+    expect(screen.getAllByRole("treeitem").map((r) => r.ariaLabel)).toEqual([
+      "Features, 2",
+      "Rounds, fillet, failed",
+    ]);
+  });
+});
+
+describe("PartBrowser keyboard", () => {
+  const features = () => [
+    sketch("f1", "Base sketch"),
+    extrude("f2", "Base"),
+    fillet("f4", "Rounds"),
+  ];
+  const at = () => document.activeElement?.getAttribute("aria-label");
+  const press = (key: string, init: object = {}) =>
+    fireEvent.keyDown(document.activeElement!, { key, ...init });
+
+  it("is one Tab stop, on the selected row", () => {
+    renderPanel(features(), undefined, { selectedFeatureId: "f4" });
+    const stops = screen
+      .getAllByRole("treeitem")
+      .filter((item) => item.tabIndex === 0);
+    expect(stops.map((item) => item.ariaLabel)).toEqual(["Rounds, fillet"]);
+    expect(
+      within(screen.getByRole("tree"))
+        .getAllByRole("button", { hidden: true })
+        .every((button) => button.tabIndex === -1),
+    ).toBe(true);
+  });
+
+  it("walks, opens and closes with the arrows", () => {
+    renderPanel(features(), undefined);
+    act(() => row("Origin").focus());
+    press("ArrowDown");
+    expect(at()).toBe("Bodies, 1");
+    press("ArrowLeft");
+    expect(row("Bodies, 1")).toHaveAttribute("aria-expanded", "false");
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(at()).toBe("Base, extrude");
+    press("ArrowRight");
+    press("ArrowRight");
+    expect(at()).toMatch(/^Base sketch/);
+    press("ArrowLeft");
+    expect(at()).toBe("Base, extrude");
+    press("End");
+    expect(at()).toBe("Rounds, fillet");
+    press("Home");
+    expect(at()).toBe("Origin");
+  });
+
+  it("jumps to a typed name, but only once the keyboard came here", () => {
+    renderPanel(features(), undefined);
+    act(() => row("Origin").focus());
+    // After a click a letter is a command: it must reach the window.
+    const heard = vi.fn();
+    window.addEventListener("keydown", heard);
+    press("r");
+    expect(at()).toBe("Origin");
+    expect(heard).toHaveBeenCalledTimes(1);
+    press("ArrowDown");
+    press("r");
+    expect(at()).toBe("Rounds, fillet");
+    expect(heard).toHaveBeenCalledTimes(1);
+    window.removeEventListener("keydown", heard);
+  });
+
+  it("renames, deletes, hides and opens the menu", () => {
+    const { props } = renderPanel(features(), undefined);
+    act(() => row("Rounds, fillet").focus());
+    press("F2");
+    expect(props.onRename).toHaveBeenCalledWith("feature:f4");
+    press("Delete");
+    expect(props.onDeleteFeature).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "f4" }),
+    );
+    press("F10", { shiftKey: true });
+    expect(props.onFeatureMenu).toHaveBeenCalledTimes(1);
+    press("Home");
+    press("ArrowDown");
+    press("ArrowDown");
+    press("v");
+    expect(row(/^Body 1.*hidden$/)).toBeVisible();
+    // Delete on a body must not reach the selected feature.
+    press("Delete");
+    expect(props.onDeleteFeature).toHaveBeenCalledTimes(1);
   });
 });
 
 /**
- * AUDIT-PRODUCT N3: the strict-prefix rule drops every feature after the first
- * failure, so one bad hole pick also strands a datum plane, a far-corner dowel
- * hole and a corner fillet. Those rows used to render the bare badge "SKIP" whose
- * only accessible text was "evaluation skipped" — no reason, no link to the
- * blocker — so an independent fillet vanishing looked like a fillet bug.
+ * A row that was not built says which failed feature it waits for (AUDIT-PRODUCT
+ * N3), and a row that did not need that one says nothing.
  */
-describe("FeatureTreePanel skipped rows", () => {
+describe("PartBrowser skipped rows", () => {
   const bracket = () => [
     sketch("f1", "Base profile"),
     extrude("f2", "Base extrude"),
@@ -396,23 +709,12 @@ describe("FeatureTreePanel skipped rows", () => {
     renderPanel(bracket(), stranded());
     const rows = screen.getAllByTestId("feature-row");
     expect(rows[4]).toHaveAttribute("data-blocked-by", "f3");
-    expect(
-      within(rows[4]!).getByLabelText("not built: Waiting for Hole 1"),
-    ).toHaveTextContent("WAIT");
-    expect(screen.getByTestId("feature-waiting-4")).toHaveTextContent(
-      "Waiting for Hole 1",
+    expect(row(/^Corner fillets R8.*waiting for Hole 1$/)).toHaveTextContent(
+      "Waiting",
     );
-    // The independent one built, and says so.
+    // The independent one built, and says nothing.
     expect(rows[3]).not.toHaveAttribute("data-blocked-by");
-    expect(within(rows[3]!).getByLabelText("evaluation ok")).toBeVisible();
     expect(screen.queryByTestId("feature-waiting-3")).toBeNull();
-  });
-
-  it("says on the failed row how many features wait for it", () => {
-    renderPanel(bracket(), stranded());
-    expect(screen.getByTestId("feature-dependents-note")).toHaveTextContent(
-      "1 feature waits for this one. Features that do not need it were built.",
-    );
   });
 
   it("names an earlier failure that may be why a feature failed itself", () => {
@@ -426,9 +728,22 @@ describe("FeatureTreePanel skipped rows", () => {
         upstream_feature_id: "f3",
       },
     };
+    // Two failures: the pinned notice cannot say who waits for which.
+    evaluation.features[3] = {
+      feature_id: "f4",
+      status: "skipped",
+      error: {
+        code: "waiting_for_feature",
+        message: "This feature uses a feature that failed.",
+        upstream_feature_id: "f3",
+      },
+    };
     renderPanel(bracket(), evaluation);
     expect(screen.getByTestId("feature-suspect-4")).toHaveTextContent(
       "It may be because Hole 1 failed. Fix that one first.",
+    );
+    expect(screen.getByTestId("feature-dependents-note")).toHaveTextContent(
+      "1 feature waits for this one. Features that do not need it were built.",
     );
   });
 
@@ -444,35 +759,14 @@ describe("FeatureTreePanel skipped rows", () => {
         { feature_id: "f2", status: "suppressed" },
       ],
     });
-    const row = screen.getAllByTestId("feature-row")[1]!;
-    expect(row).not.toHaveAttribute("data-blocked-by");
-    expect(
-      within(row).getByLabelText("evaluation suppressed"),
-    ).toBeInTheDocument();
-  });
-
-  it("keeps the SOLVE cell's verdict, now from the shared derivation", () => {
-    const { unmount } = renderPanel(bracket(), stranded());
-    expect(screen.getByTestId("eval-status")).toHaveTextContent("Failed");
-    unmount();
-
-    renderPanel([sketch("f1", "Sketch 1"), extrude("f2", "Extrude 1")], {
-      part_id: "p1",
-      tree_version: 1,
-      last_good_feature_id: "f2",
-      mesh_glb_id: "sha256:abc",
-      properties: null,
-      features: [
-        { feature_id: "f1", status: "ok" },
-        { feature_id: "f2", status: "ok" },
-      ],
-    });
-    expect(screen.getByTestId("eval-status")).toHaveTextContent("Solved");
-    expect(screen.queryByTestId("feature-dependents-note")).toBeNull();
+    expect(screen.getAllByTestId("feature-row").at(0)).not.toHaveAttribute(
+      "data-blocked-by",
+    );
+    expect(row("Extrude 1, extrude, suppressed")).toBeVisible();
   });
 });
 
-describe("FeatureTreePanel row badge", () => {
+describe("PartBrowser row badge", () => {
   it("carries the designation for a TAPPED hole — the only place it is visible", () => {
     renderPanel(
       [sketch("f1", "Sketch 1"), tappedHole("f2", "Hole1")],
@@ -484,18 +778,12 @@ describe("FeatureTreePanel row badge", () => {
 
   it("says only 'hole' for an untapped one (no phantom callout)", () => {
     renderPanel([sketch("f1", "Sketch 1"), hole("f2", "Hole1")], undefined);
-    const row = screen.getAllByTestId("feature-row")[1]!;
-    expect(within(row).getByText("hole")).toBeInTheDocument();
-    expect(within(row).queryByText(/M\d/)).not.toBeInTheDocument();
+    expect(row("Hole1, hole")).toBeVisible();
+    expect(screen.queryByText(/M\d/)).toBeNull();
   });
 });
 
-// FB-19 — the origin set was six full-width rows saying "XY, XZ, YZ, X, Y, Z".
-// It is a 3x2 datum table now. What must survive the compaction: the six
-// toggles, their test hooks, their pressed state, and — the thing a smaller
-// control is most likely to lose — a name that says WHICH KIND of datum it is,
-// since the visible label no longer carries "plane"/"axis".
-describe("FeatureTreePanel origin datum table", () => {
+describe("PartBrowser origin", () => {
   const ORIGIN = [
     ["origin-plane-XY", "Show XY plane"],
     ["origin-plane-XZ", "Show XZ plane"],
@@ -505,6 +793,10 @@ describe("FeatureTreePanel origin datum table", () => {
     ["origin-axis-Z", "Show Z axis"],
   ] as const;
 
+  beforeEach(() =>
+    usePartBrowserStore.getState().setOpen("group:origin", true),
+  );
+
   it("keeps all six datums as named, pressable toggles", () => {
     renderPanel([sketch("f1", "Sketch 1")], undefined);
     for (const [testId, name] of ORIGIN) {
@@ -512,9 +804,8 @@ describe("FeatureTreePanel origin datum table", () => {
       expect(cell).toHaveAttribute("aria-pressed", "false");
       expect(cell).toHaveAccessibleName(name);
     }
-    // Six cells, one list — the shape the grid is laid out on.
     expect(
-      within(screen.getByTestId("origin-list")).getAllByRole("button"),
+      within(screen.getByTestId("origin-list")).getAllByRole("treeitem"),
     ).toHaveLength(6);
   });
 
@@ -529,18 +820,58 @@ describe("FeatureTreePanel origin datum table", () => {
   });
 });
 
-/**
- * REORDER (REACH-ORDER) — the grip, the keyboard, and the refusal.
- *
- * These are wiring decisions the pure `featureOrder` tests cannot see: that the
- * grip appears on the SELECTED row and nowhere else, that Alt+Up sends the
- * whole permutation (the shape the route takes — a partial payload is an
- * `order_not_permutation` 422, so the SEND is the thing to assert), and that a
- * refusal states its reason in the DOM rather than in a `title`.
- */
-describe("FeatureTreePanel reorder", () => {
+describe("PartBrowser, what a search leaves out", () => {
+  const base = () => [
+    sketch("f1", "Sketch1"),
+    extrude("f2", "Extrude1"),
+    fillet("f4", "Fillet1"),
+  ];
+
+  it("lists everything again when the feature it was about is gone", () => {
+    const { update } = renderPanel(base(), undefined);
+    act(() => usePartBrowserStore.getState().showUsersOf("f4"));
+    expect(screen.queryByRole("treeitem", { name: /^Extrude1/ })).toBeNull();
+    update({ tree: tree(base().slice(0, 2)) });
+    expect(usePartBrowserStore.getState().usersOf).toBeNull();
+    expect(row(/^Extrude1/)).toBeInTheDocument();
+  });
+
+  it("brings a row back before it is renamed", () => {
+    const { update } = renderPanel(base(), undefined, {
+      selectedFeatureId: "f4",
+    });
+    act(() => usePartBrowserStore.getState().setQuery("extrude"));
+    expect(screen.queryByRole("treeitem", { name: /^Fillet1/ })).toBeNull();
+    update({ selectedFeatureId: "f4", renamingKey: "feature:f4" });
+    expect(usePartBrowserStore.getState().query).toBe("");
+    expect(screen.getByTestId("feature-rename-2")).toBeVisible();
+    expect(screen.getByTestId("feature-rename-2")).toHaveFocus();
+  });
+
+  it("keeps the search when it lists the row being renamed", () => {
+    const { update } = renderPanel(base(), undefined, {
+      selectedFeatureId: "f4",
+    });
+    act(() => usePartBrowserStore.getState().setQuery("fillet"));
+    update({ selectedFeatureId: "f4", renamingKey: "feature:f4" });
+    expect(usePartBrowserStore.getState().query).toBe("fillet");
+    expect(screen.getByTestId("feature-rename-2")).toHaveFocus();
+  });
+
+  it("opens the feature a sketch is folded under before renaming it", () => {
+    const { update } = renderPanel(base(), undefined, {
+      selectedFeatureId: "f1",
+    });
+    act(() => usePartBrowserStore.getState().setOpen("feature:f2", false));
+    update({ selectedFeatureId: "f1", renamingKey: "feature:f1" });
+    expect(screen.getByTestId("feature-rename-0")).toBeVisible();
+    expect(screen.getByTestId("feature-rename-0")).toHaveFocus();
+  });
+});
+
+describe("PartBrowser reorder", () => {
   // jsdom implements pointer EVENTS but not pointer CAPTURE, which the drag
-  // relies on so the gesture survives the pointer leaving the 24px grip. It is
+  // relies on so the gesture survives the pointer leaving the row. It is
   // an environment gap, not an app branch — stubbed here rather than guarded in
   // the component, where the guard would exist only for the test.
   beforeAll(() => {
@@ -555,29 +886,6 @@ describe("FeatureTreePanel reorder", () => {
     fillet("f4", "Fillet1"),
   ];
 
-  it("shows the ordinal as a plain readout until the row is selected", () => {
-    renderPanel(rows(), undefined, { onReorder: vi.fn() });
-    expect(screen.getByTestId("feature-ordinal-3")).toHaveTextContent("04");
-    expect(screen.queryByTestId("feature-grip-3")).toBeNull();
-  });
-
-  it("turns the SELECTED row's ordinal into the grip, and only that row's", () => {
-    renderPanel(rows(), undefined, {
-      onReorder: vi.fn(),
-      selectedFeatureId: "f4",
-    });
-    const grip = screen.getByTestId("feature-grip-3");
-    expect(grip).toHaveTextContent("04");
-    expect(grip).toHaveAccessibleName(/Reorder Fillet1 — build step 4 of 4/);
-    expect(screen.queryByTestId("feature-grip-2")).toBeNull();
-    expect(screen.getByTestId("feature-ordinal-2")).toHaveTextContent("03");
-  });
-
-  it("offers no grip at all when the tree cannot be reordered", () => {
-    renderPanel(rows(), undefined, { selectedFeatureId: "f4" });
-    expect(screen.queryByTestId("feature-grip-3")).toBeNull();
-  });
-
   it("Alt+ArrowUp sends the FULL permutation with the row moved up one", () => {
     const onReorder = vi.fn().mockResolvedValue(null);
     renderPanel(rows(), undefined, { onReorder, selectedFeatureId: "f4" });
@@ -585,11 +893,12 @@ describe("FeatureTreePanel reorder", () => {
     expect(onReorder).toHaveBeenCalledWith(["f1", "f2", "f4", "f3"]);
   });
 
-  it("ArrowDown on the focused grip does what the drag does", () => {
+  it("Alt+ArrowDown moves the row that has the keyboard", () => {
     const onReorder = vi.fn().mockResolvedValue(null);
-    renderPanel(rows(), undefined, { onReorder, selectedFeatureId: "f3" });
-    fireEvent.keyDown(screen.getByTestId("feature-grip-2"), {
+    renderPanel(rows(), undefined, { onReorder, selectedFeatureId: null });
+    fireEvent.keyDown(screen.getByTestId("feature-select-2"), {
       key: "ArrowDown",
+      altKey: true,
     });
     expect(onReorder).toHaveBeenCalledWith(["f1", "f2", "f4", "f3"]);
   });
@@ -625,7 +934,8 @@ describe("FeatureTreePanel reorder", () => {
    */
   const ROW_HEIGHT = 26;
   function layOutRows(): void {
-    for (const [index, row] of screen.getAllByTestId("feature-row").entries()) {
+    for (const row of screen.getAllByTestId(/^feature-select-/)) {
+      const index = Number(row.dataset["testid"]?.split("-").at(-1));
       const top = index * ROW_HEIGHT;
       vi.spyOn(row, "getBoundingClientRect").mockReturnValue({
         top,
@@ -647,7 +957,7 @@ describe("FeatureTreePanel reorder", () => {
     const onReorder = vi.fn().mockResolvedValue(null);
     renderPanel(rows(), undefined, { onReorder, selectedFeatureId: "f4" });
     layOutRows();
-    const grip = screen.getByTestId("feature-grip-3");
+    const grip = screen.getByTestId("feature-select-3");
     fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientY: midOf(3) });
     fireEvent.pointerMove(grip, { pointerId: 1, clientY: midOf(2) });
     const seat = screen.getByTestId("reorder-seat");
@@ -661,9 +971,9 @@ describe("FeatureTreePanel reorder", () => {
     const onReorder = vi.fn().mockResolvedValue(null);
     renderPanel(rows(), undefined, { onReorder, selectedFeatureId: "f3" });
     layOutRows();
-    const grip = screen.getByTestId("feature-grip-2");
+    const grip = screen.getByTestId("feature-select-2");
     fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientY: midOf(2) });
-    fireEvent.pointerMove(grip, { pointerId: 1, clientY: midOf(0) });
+    fireEvent.pointerMove(grip, { pointerId: 1, clientY: midOf(1) });
     const seat = screen.getByTestId("reorder-seat");
     expect(seat).not.toHaveAttribute("data-legal");
     expect(seat).toHaveTextContent(
@@ -677,7 +987,7 @@ describe("FeatureTreePanel reorder", () => {
     const onReorder = vi.fn().mockResolvedValue(null);
     renderPanel(rows(), undefined, { onReorder, selectedFeatureId: "f4" });
     layOutRows();
-    const grip = screen.getByTestId("feature-grip-3");
+    const grip = screen.getByTestId("feature-select-3");
     fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientY: midOf(3) });
     fireEvent.pointerMove(grip, { pointerId: 1, clientY: midOf(1) });
     expect(screen.getByTestId("reorder-seat")).toBeInTheDocument();
@@ -685,10 +995,6 @@ describe("FeatureTreePanel reorder", () => {
     expect(screen.queryByTestId("reorder-seat")).toBeNull();
     fireEvent.pointerUp(grip, { pointerId: 1 });
     expect(onReorder).not.toHaveBeenCalled();
-    // The rows never moved, so the original order is still the one on screen.
-    expect(
-      screen.getAllByTestId("feature-row").map((r) => r.textContent),
-    ).toHaveLength(4);
   });
 
   it("turns a refused DROP into a one-click move to the legal seat", () => {
@@ -703,7 +1009,7 @@ describe("FeatureTreePanel reorder", () => {
     const onReorder = vi.fn().mockResolvedValue(null);
     renderPanel(order, undefined, { onReorder, selectedFeatureId: "f3" });
     layOutRows();
-    const grip = screen.getByTestId("feature-grip-3");
+    const grip = screen.getByTestId("feature-select-3");
     fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientY: midOf(3) });
     fireEvent.pointerMove(grip, { pointerId: 1, clientY: midOf(1) });
     fireEvent.pointerUp(grip, { pointerId: 1 });
@@ -712,6 +1018,148 @@ describe("FeatureTreePanel reorder", () => {
     expect(repair).toHaveTextContent("Move Hole1 after Extrude1");
     fireEvent.click(repair);
     expect(onReorder).toHaveBeenCalledWith(["f1", "f2", "f3", "f4"]);
+  });
+
+  it("takes the sketch under a feature along with it", () => {
+    const order = [
+      sketch("f1", "Sketch1"),
+      extrude("f2", "Extrude1"),
+      sketch("f5", "Pocket sketch"),
+      {
+        ...extrude("f6", "Pocket"),
+        feature: {
+          ...extrude("f6", "Pocket").feature,
+          params: {
+            profile: { kind: "feature", feature_id: "f5" },
+            distance_mm: 5,
+            operation: "cut",
+            direction: "normal",
+          },
+        },
+      } as FeatureResponse,
+      fillet("f4", "Fillet1"),
+    ];
+    const onReorder = vi.fn().mockResolvedValue(null);
+    renderPanel(order, undefined, { onReorder, selectedFeatureId: "f6" });
+    fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
+    expect(onReorder).toHaveBeenCalledWith(["f1", "f2", "f4", "f5", "f6"]);
+  });
+
+  it.each(["key", "menu", "drag"] as const)(
+    "moves a row one place and back by %s, in any tree",
+    (by) => {
+      /** The rows as listed: each feature, then the sketches under it. */
+      const listed = () =>
+        screen
+          .getAllByTestId("feature-row")
+          .map((item) =>
+            within(item)
+              .getByRole("treeitem", { hidden: true })
+              .dataset["rowKey"]!.replace("feature:", ""),
+          );
+      let legal = 0;
+      for (let seed = 1; seed <= 4; seed += 1) {
+        const features = randomTree(seeded(seed), 7);
+        const byId = new Map(features.map((f) => [f.id, f]));
+        const onReorder = vi.fn().mockResolvedValue(null);
+        /** Ask for the move on a list in this order; what was sent, if legal. */
+        const ask = (
+          order: readonly string[],
+          id: string,
+          delta: -1 | 1,
+        ): { before: string[]; sent: string[] | null } => {
+          onReorder.mockClear();
+          const { props, unmount } = renderPanel(
+            order.map((one) => byId.get(one)!),
+            undefined,
+            { onReorder, selectedFeatureId: id },
+          );
+          const before = listed();
+          const own = before.filter((one) => !nestedIn(one));
+          const item = screen.getByTestId(
+            `feature-select-${order.indexOf(id)}`,
+          );
+          if (by === "key") {
+            fireEvent.keyDown(window, {
+              key: delta === -1 ? "ArrowUp" : "ArrowDown",
+              altKey: true,
+            });
+          } else if (by === "menu") {
+            fireEvent.contextMenu(item);
+            const moves = vi.mocked(props.onFeatureMenu).mock.lastCall?.[2];
+            act(() => (delta === -1 ? moves?.up : moves?.down)?.());
+          } else {
+            layOutRows();
+            const target = own[own.indexOf(id) + delta];
+            const at = midOf(order.indexOf(target ?? id));
+            fireEvent.pointerDown(item, {
+              button: 0,
+              pointerId: 1,
+              clientY: midOf(order.indexOf(id)),
+            });
+            fireEvent.pointerMove(item, { pointerId: 1, clientY: at });
+            fireEvent.pointerUp(item, { pointerId: 1 });
+          }
+          unmount();
+          const sent = onReorder.mock.lastCall?.[0] as string[] | undefined;
+          return { before, sent: sent ?? null };
+        };
+        const nestedIn = (id: string) =>
+          screen
+            .getAllByTestId("feature-row")
+            .some(
+              (item) =>
+                item.hasAttribute("data-under") &&
+                item.querySelector(`[data-row-key="feature:${id}"]`) !== null,
+            );
+        /** The listed rows as blocks: a feature with the sketches under it. */
+        const start = features.map((f) => f.id);
+        const view = renderPanel(features, undefined);
+        const own = listed().filter((id) => !nestedIn(id));
+        const all = listed();
+        view.unmount();
+        const blocks = own.map((id, i) =>
+          all.slice(
+            all.indexOf(id),
+            own[i + 1] === undefined ? undefined : all.indexOf(own[i + 1]!),
+          ),
+        );
+        own.forEach((id, from) => {
+          for (const delta of [-1, 1] as const) {
+            const { sent } = ask(start, id, delta);
+            if (sent === null) continue;
+            legal += 1;
+            const swapped = [...blocks];
+            swapped[from] = blocks[from + delta]!;
+            swapped[from + delta] = blocks[from]!;
+            const back = ask(sent, id, delta === -1 ? 1 : -1);
+            expect(back.before).toEqual(swapped.flat());
+            expect(back.sent).not.toBeNull();
+            const restored = renderPanel(
+              back.sent!.map((one) => byId.get(one)!),
+              undefined,
+            );
+            expect(listed()).toEqual(all);
+            restored.unmount();
+          }
+        });
+      }
+      expect(legal).toBeGreaterThan(8);
+    },
+    30_000,
+  );
+
+  it("does not take the click that ends a drag for a selection", () => {
+    const { props } = renderPanel(rows(), undefined, {
+      onReorder: vi.fn().mockResolvedValue(null),
+    });
+    layOutRows();
+    const item = screen.getByTestId("feature-select-3");
+    fireEvent.pointerDown(item, { button: 0, pointerId: 1, clientY: midOf(3) });
+    fireEvent.pointerMove(item, { pointerId: 1, clientY: midOf(2) });
+    fireEvent.pointerUp(item, { pointerId: 1 });
+    fireEvent.click(item, { detail: 1 });
+    expect(props.onSelectFeature).not.toHaveBeenCalled();
   });
 
   it("states a SERVER refusal in the same words as its own", async () => {
@@ -730,7 +1178,7 @@ describe("FeatureTreePanel reorder", () => {
     renderPanel(rows(), undefined, {
       onReorder,
       selectedFeatureId: "f4",
-      renamingId: "f4",
+      renamingKey: "feature:f4",
     });
     const field = screen.getByTestId("feature-rename-3");
     fireEvent.keyDown(field, { key: "ArrowUp", altKey: true });
@@ -738,7 +1186,7 @@ describe("FeatureTreePanel reorder", () => {
   });
 });
 
-describe("FeatureTreePanel out-of-date Build features (OPENING-UPDATE)", () => {
+describe("PartBrowser out-of-date Build features (OPENING-UPDATE)", () => {
   function custom(
     id: string,
     name: string,

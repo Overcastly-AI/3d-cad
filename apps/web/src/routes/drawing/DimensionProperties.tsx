@@ -56,6 +56,7 @@ export function DimensionProperties({
   printed,
   sheetUnit,
   busy,
+  startWith,
   onSave,
   onMove,
   onClose,
@@ -65,6 +66,8 @@ export function DimensionProperties({
   printed: components["schemas"]["ComposedDimText"] | undefined;
   sheetUnit: DrawingUnit;
   busy: boolean;
+  /** The tolerance chosen on the right-click menu, waiting for its value. */
+  startWith?: DimensionDraft["type"] | undefined;
   /** Save the form over the dimension it was opened from; rejects with
    * `ChangedElsewhereError` when another window changed that one. */
   onSave: (
@@ -76,9 +79,10 @@ export function DimensionProperties({
   onClose: () => void;
 }) {
   const params = dimension.dimension;
-  const [draft, setDraft] = useState<DimensionDraft>(() =>
-    draftOf(params, sheetUnit),
-  );
+  const [draft, setDraft] = useState<DimensionDraft>(() => {
+    const stored = draftOf(params, sheetUnit);
+    return startWith === undefined ? stored : { ...stored, type: startWith };
+  });
   // What the form was opened from: a save writes all of it.
   const basis = useRef(basisOf(params));
   const [changed, setChanged] = useState(false);

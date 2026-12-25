@@ -99,6 +99,7 @@ from documents.feature_expressions import (
     resolve_for_write,
 )
 from documents.hole_points import with_point_ids
+from documents.id_remap import naming_ids_of
 from documents.in_context import check_links
 from documents.offer_cache import publish_effects, staged_effects
 from documents.parts import Principal, get_owned_part, section_view_feature_refs
@@ -368,6 +369,7 @@ def _to_response(
         formula_warnings=formula_warnings(part, envelope),
         plugin_warnings=plugin_warnings(part, feature, rows),
         plugin_update=plugin_update_of(part, feature, rows),
+        naming_ids=naming_ids_of(part, feature),
     )
 
 

@@ -27,7 +27,7 @@ import {
   ToolButton,
   ToolGroup,
 } from "@loft/design";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import type { ExportedFile, ExportFormat } from "../api/exportPart";
 import type { AssemblyExportGate } from "../features/assemblyExport";
@@ -36,7 +36,14 @@ import {
   type AssemblySearchExtras,
 } from "../assembly/assemblyCommandSearch";
 import type { MateTool } from "../assembly/mateStore";
+import {
+  ASSEMBLY_COMMANDS,
+  commandEntries,
+  viewActions,
+} from "../shortcuts/commands";
+import { lastFirst, useLastCommandStore } from "../shortcuts/lastCommand";
 import { CHORD_COPY_INSTANCE } from "../shortcuts/registry";
+import { publishCommands } from "../shortcuts/workspaceCommands";
 import type { HistoryStep } from "../lib/undoRedoShortcut";
 import { CommandSearchHost } from "./CommandSearch";
 import { ExportToolGroup } from "./ExportToolGroup";
@@ -170,15 +177,23 @@ export function AssemblyCommandBand(props: AssemblyCommandBandProps) {
     search,
   } = props;
   const mateReason = canMate ? undefined : "Add two parts first";
+  // Locked with the history tools, while a command is open.
+  const commands =
+    search === undefined || historyLockReason !== undefined
+      ? null
+      : assemblyCommands(props, search);
+  // For the right-click menu: only the views while a command is open.
+  useEffect(() => {
+    publishCommands(
+      commands ?? commandEntries(ASSEMBLY_COMMANDS, viewActions()),
+    );
+  });
+  useEffect(() => () => publishCommands([]), []);
+  const last = useLastCommandStore((state) => state.assembly);
   return (
     <div className="flex items-stretch divide-x divide-hairline">
-      {/* Locked with the history tools, while a command is open. */}
       <CommandSearchHost
-        commands={
-          search === undefined || historyLockReason !== undefined
-            ? null
-            : assemblyCommands(props, search)
-        }
+        commands={commands === null ? null : lastFirst(commands, last)}
       />
       <HistoryGroup
         ready={historyReady}

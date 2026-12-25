@@ -249,7 +249,10 @@ def _copy(
         [entry.model_dump(mode="json") for entry in entries], mapping
     )
     assert moved is not None
-    return json.loads(text), [FaceAppearance.model_validate(e) for e in moved]
+    twin = json.loads(text)
+    for one, two in zip(features, twin, strict=True):
+        two["naming_id"] = one.get("naming_id", one["id"])
+    return twin, [FaceAppearance.model_validate(e) for e in moved]
 
 
 def test_a_copy_colours_the_same_faces_also_when_the_part_moved_since() -> None:
@@ -272,11 +275,10 @@ def test_a_copy_colours_the_same_faces_also_when_the_part_moved_since() -> None:
     # And a copy of the copy.
     again, entries = _copy(twin, *entries)
     assert _shown(evaluate(again), *entries) == {(-30.0, 15.0, 0.0): RED}
-    # A digest nothing is known about: kept, not shown, never another face.
+    # What a digest stands for need not be known.
     blank = left.model_copy(update={"digests": {}})
     twin, entries = _copy(moved, blank)
-    assert entries == [blank]
-    assert _shown(evaluate(twin), *entries) == {}
+    assert _shown(evaluate(twin), *entries) == {(-30.0, 15.0, 0.0): RED}
 
 
 def test_every_face_keeps_its_colour_through_a_copy() -> None:

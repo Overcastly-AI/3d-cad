@@ -15,9 +15,11 @@ moved to where another was has that one's place. All of them in the same places
 are the same faces, and when any has moved, no mark matches and the colour is
 dropped rather than put on a face that merely took another's place.
 
-A digest inside a name covers feature ids, which a copy of the part renames.
-:func:`digest_of` remembers what each one stands for, and :func:`spelled_out`
-tells, so that the copy can rename that too (``loft_wire.face_appearances``).
+A digest inside a name covers feature ids, and a copy of the part has new ones.
+So digests are made of the ids the features had when their faces were first named
+(:func:`digests_named_by`, :func:`as_first_named`), and the copy's names hold the
+digests the original's do (``loft_wire.topo_names``). :func:`digest_of` remembers
+what each stands for, and :func:`spelled_out` tells.
 """
 # pyright: reportMissingTypeStubs=false, reportUnknownMemberType=false
 # pyright: reportUnknownVariableType=false, reportUnknownArgumentType=false
@@ -27,8 +29,13 @@ import hashlib
 import json
 import re
 import threading
-from collections.abc import Sequence
+import uuid
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
+from types import MappingProxyType
 
+from loft_wire.topo_names import rename_topo_name
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepTools import BRepTools
@@ -78,6 +85,38 @@ def place_mark(own: str, group: Sequence[str]) -> str:
 _TEXTS: dict[str, str] = {}
 _TEXTS_LOCK = threading.Lock()
 _MAX_TEXTS = 50_000
+
+#: The present id of each copied feature -> the id its faces were first named
+#: with, for the rebuild running now. Empty for a part that is not a copy.
+_FIRST_IDS: ContextVar[Mapping[str, str]] = ContextVar(
+    "loft_first_ids", default=MappingProxyType({})
+)
+
+
+@contextmanager
+def digests_named_by(first_ids: Mapping[str, str]) -> Generator[None]:
+    """Make the digests in names given in this block of *first_ids*."""
+    token = _FIRST_IDS.set(first_ids)
+    try:
+        yield
+    finally:
+        _FIRST_IDS.reset(token)
+
+
+def as_first_named(name: str) -> str:
+    """*name* (or a label) as the part this one is a copy of spells it: the text
+    a digest is made of."""
+    first_ids = _FIRST_IDS.get()
+    return rename_topo_name(name, first_ids) if first_ids else name
+
+
+def first_id(feature_id: uuid.UUID) -> uuid.UUID:
+    """*feature_id* as the part this one is a copy of has it. EVERY id geometry
+    derives from a feature's must be derived from this one: documents stores
+    such ids (a material, a name, a color), and a copy cannot rewrite them."""
+    found = _FIRST_IDS.get().get(str(feature_id))
+    return feature_id if found is None else uuid.UUID(found)
+
 
 #: A digest that covers feature ids: a shortened label, or the neighbours of a
 #: split face's piece (:mod:`geometry.kernel.naming`).

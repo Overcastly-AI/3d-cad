@@ -967,6 +967,19 @@ name, a counterbore retyped to a pocket has no `cbore_floor` and refuses, and
 every unnamed control refuses. Names are metadata: all goldens' GLB and
 metadata are byte-identical.
 
+**Copies (DUPLICATE-NESTED-UUIDS, 2026-12-25).** A name is made of feature
+ids, and a copy has new ones. The ids that can be read, at any depth, are
+rewritten (`loft_wire.topo_names.rename_topo_name`, the one implementation).
+The digests cannot be: only the kernel knows what they stand for, and dropping
+them lost every pick on a split face at the next edit, or at once when the part
+had been edited since the pick. So a copy stores the id each feature had when
+its faces were first named (`parts.naming_ids`, migration 0038), sends it with
+each feature (`naming_id`), and geometry makes the digests from those ids. The
+copy's names are then the original's with the readable ids replaced, for a copy
+of a copy too. The alternative, a rebuild of the source on every copy to spell
+the digests out, costs one rebuild per stored version in a `.loft` and fails
+when geometry is down. A part that is not a copy sends nothing new.
+
 **Backfill (DESIGN-INTENT-BACKFILL, 2026-10-08).** Picks stored before names
 existed (parts saved before 2026-10-01, Hole rims picked before HOLE-NAMES,
 old `.loft` imports) still lost the QA edits. Fusion 360 and SolidWorks have

@@ -35,6 +35,7 @@ import {
 } from "../api/patterns";
 import { PatternPanel } from "../components/PatternPanel";
 import { PatternTreeSection } from "../components/PatternTreeSection";
+import { useLastCommandStore } from "../shortcuts/lastCommand";
 import type { AssemblyCommand } from "./assemblyCommands";
 import { withWholeStacks } from "./fastenerStacks";
 import {
@@ -94,6 +95,8 @@ export interface Patterns {
   picking: boolean;
   /** The band's Pattern button. */
   band: { active: boolean; blocker: string | null; onToggle: () => void };
+  /** Open it on this component, whatever is selected. */
+  createFrom: (instanceId: string) => void;
   hud: ReactNode;
   treeSection: ReactNode;
   /** The copies the open dialog would make. */
@@ -153,19 +156,21 @@ export function usePatterns(input: UsePatternsInput): Patterns {
     clearPick();
   }, [clearPick]);
 
-  const openCreate = useCallback(() => {
-    setError(null);
-    setDialog({
-      mode: "create",
-      patternId: null,
-      form: newPatternForm(
-        selectedInstanceId === null
-          ? []
-          : withWholeStacks(mates, [selectedInstanceId]),
-      ),
-      basis: basisOf<ComponentPattern>(null),
-    });
-  }, [selectedInstanceId, mates]);
+  const openCreate = useCallback(
+    (seed: string | null) => {
+      setError(null);
+      useLastCommandStore.getState().note("assembly", "pattern");
+      setDialog({
+        mode: "create",
+        patternId: null,
+        form: newPatternForm(
+          seed === null ? [] : withWholeStacks(mates, [seed]),
+        ),
+        basis: basisOf<ComponentPattern>(null),
+      });
+    },
+    [mates],
+  );
 
   const openEdit = useCallback((pattern: PatternResponse) => {
     setError(null);
@@ -302,8 +307,11 @@ export function usePatterns(input: UsePatternsInput): Patterns {
     band: {
       active: dialog !== null,
       blocker,
-      onToggle: () => (dialog !== null ? close() : openCreate()),
+      onToggle: () =>
+        dialog !== null ? close() : openCreate(selectedInstanceId),
     },
+    createFrom: openCreate,
+
     hud:
       dialog === null ? null : (
         <PatternPanel

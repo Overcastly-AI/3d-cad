@@ -83,7 +83,12 @@ from OCP.TopTools import (
 )
 
 from geometry.kernel.clean_history import MergedFaces
-from geometry.kernel.face_lineage import digest_of, face_spot, place_mark
+from geometry.kernel.face_lineage import (
+    as_first_named,
+    digest_of,
+    face_spot,
+    place_mark,
+)
 from geometry.kernel.provenance import SurfaceKey, explore_faces, surface_key
 from geometry.kernel.tolerances import KERNEL_LINEAR_TOL_MM
 from geometry.kernel.types import BodyShape
@@ -99,7 +104,7 @@ def face_name(feature_id: uuid.UUID, label: str) -> str:
     name = f"{feature_id}:{label}"
     if len(name) <= _MAX_NAME_CHARS:
         return name
-    return f"{feature_id}:#{digest_of(label)}"
+    return f"{feature_id}:#{digest_of(as_first_named(label))}"
 
 
 def edge_name(a: str, b: str) -> str:
@@ -826,7 +831,8 @@ def _split_name(base: str, around: Sequence[str | None]) -> str | None:
     others = sorted({name for name in around if name is not None and name != base})
     if not others:
         return None
-    return f"{base}/{digest_of(json.dumps(others))}"
+    first = sorted(as_first_named(name) for name in others)
+    return f"{base}/{digest_of(json.dumps(first))}"
 
 
 def face_neighbours(body: BodyShape, count: int) -> list[list[int]]:

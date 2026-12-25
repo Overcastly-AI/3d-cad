@@ -10,6 +10,7 @@ import {
   seedSession,
   waitForFrames,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * THE OTHER HALF OF THE FOUNDER'S SENTENCE — "I still cannot click dimension
@@ -365,7 +366,7 @@ test.describe("FOUNDER: a typed dimension reaches the solver", () => {
     await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
       timeout: 30_000,
     });
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
     await expect(page.getByTestId("sketch-step")).toHaveText("On XY");
     await expect(

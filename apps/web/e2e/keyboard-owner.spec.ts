@@ -98,7 +98,7 @@ test("one click on a tree row selects it; a double-click opens its editor", asyn
 
   const row = page.getByTestId("feature-select-1");
   await row.click();
-  await expect(row).toHaveAttribute("aria-pressed", "true");
+  await expect(row).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("extrude-editor")).toHaveCount(0);
   // The next letter is a shortcut, not a character in a form: P opens Pattern.
   await page.keyboard.press("p");
@@ -108,6 +108,8 @@ test("one click on a tree row selects it; a double-click opens its editor", asyn
 
   await row.dblclick();
   await expect(page.getByTestId("extrude-editor")).toBeVisible();
+  // The editor takes room from the list, and its feature's row stays in view.
+  await expect(row).toBeInViewport({ ratio: 1 });
 });
 
 test("/ searches and runs any command, and lists the key card (benchmark item 14)", async ({

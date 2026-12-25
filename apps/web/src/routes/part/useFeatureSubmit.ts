@@ -122,12 +122,7 @@ type FeatureSubmitParams = Pick<PartDocument, "partId"> &
   Pick<FeatureCatalog, "features"> &
   Pick<
     EditorSeat,
-    | "setSelectedFeatureId"
-    | "setEditorSaving"
-    | "setEditorError"
-    | "setLastSavedFeatureId"
-    | "setRebuildNoticeDismissed"
-    | "setEditor"
+    "setSelectedFeatureId" | "setEditorSaving" | "setEditorError" | "setEditor"
   > &
   Pick<
     TreeWrites,
@@ -145,8 +140,6 @@ export function useFeatureSubmit({
   setSelectedFeatureId,
   setEditorSaving,
   setEditorError,
-  setLastSavedFeatureId,
-  setRebuildNoticeDismissed,
   setEditor,
   refreshTreeAndBody,
   beginTreeWrite,
@@ -223,8 +216,6 @@ export function useFeatureSubmit({
           noteWrittenTreeVersion(response.tree_version);
           onSaved?.();
           setSelectedFeatureId(response.feature.id);
-          setLastSavedFeatureId(response.feature.id);
-          setRebuildNoticeDismissed(false);
           // The command saved: its picks are a real selection now (preselect
           // rule 3), so the close below must not drop them.
           usePreselectStore.getState().settle();
