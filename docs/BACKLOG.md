@@ -263,8 +263,9 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 - [ ] **RIGHT-CLICK** (frontend-builder; founder, 2026-12-25: "embrace the right
       click more"): a right-click menu on everything that can be selected, in
       parts, sketches, assemblies and drawings, with the likeliest commands
-      first and Repeat last command. Slices R1 to R3 are done (CTXMENU-SELECT-STICKS
-      fixed). _Accept:_ the
+      first and Repeat last command. Slices R1 to R4 are done, with the
+      drawing's sheet and parts list from R5 and R6 (CTXMENU-SELECT-STICKS
+      fixed); left: drawing edges and sheet tabs, several components at once. _Accept:_ the
       map in `docs/design/workspace-redesign/right-click.md` is live, right-drag
       still pans, and each menu also opens by keyboard and long press.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
@@ -466,6 +467,7 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- VIEW-ROWS-TWICE: the part page's right-click view rows (`routes/part/viewportMenu.tsx`) repeat `shortcuts/viewRows.tsx`; the part page can use the shared one.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
 - LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.
