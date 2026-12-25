@@ -11,7 +11,8 @@ import {
   fetchDrawing,
   type SheetResponse,
 } from "../../api/drawings";
-import { addAtNewest, type EditOf, saveEdit } from "../../lib/saveEdit";
+import { addNew, type EditOf, type NewOf, saveEdit } from "../../lib/saveEdit";
+import type { Basis } from "../../lib/saveOver";
 
 /** The drawing as it stands when an edit's turn comes. */
 export interface DrawingNow {
@@ -35,14 +36,18 @@ interface Saved {
   sheet?: SheetResponse;
 }
 
+/** Something a drawing does not have yet. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each has its own kind
+export type NewInDrawing = NewOf<DrawingTreeResponse, any>;
+
 /** Queue an edit. `send` answers null when there is nothing to change. Resolves to
  * the version the edit made, or null when none was made. `edit` says what it
- * replaces, so that another window's change to that is never written over; "new"
- * is for what replaces nothing. Without it, the edit is sent once as it is. */
+ * replaces, so that another window's change to that is never written over, or what
+ * it adds, so that it is not added twice when only the reply was lost. Without it, the edit is sent once as it is. */
 export type DrawingWrite = (
   send: (now: DrawingNow) => Promise<Saved | null | void>,
   failure: string,
-  edit?: EditOf<DrawingTreeResponse> | "new",
+  edit?: EditOf<DrawingTreeResponse> | NewInDrawing,
 ) => Promise<number | null>;
 
 /** Do something once every edit made so far has been saved or refused. */
@@ -58,6 +63,7 @@ export function useDrawingWrites(
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   // The answer to our last write, for as long as the read of it is on its way.
   const last = useRef<(Saved & { drawingId: string }) | null>(null);
+  const lastAdd = useRef<Basis<unknown> | null>(null);
 
   const read = useCallback(
     () => queryClient.getQueryData<DrawingTreeResponse>(["drawing", drawingId]),
@@ -105,12 +111,24 @@ export function useDrawingWrites(
           const saved =
             edit === undefined || now.tree === undefined
               ? await send(now)
-              : edit === "new"
-                ? await addAtNewest(
-                    now.version,
-                    async () => (await newest()).doc_version,
-                    () => send(at),
-                  )
+              : "rows" in edit
+                ? await addNew<
+                    DrawingTreeResponse,
+                    unknown,
+                    Awaited<ReturnType<typeof send>>
+                  >({
+                    last: lastAdd,
+                    add: edit,
+                    // Behind our own last write, it does not say what is there.
+                    shown:
+                      now.version === now.tree.doc_version
+                        ? now.tree
+                        : undefined,
+                    versionOf: (tree) => tree.doc_version,
+                    fetch: newest,
+                    send: () => send(at),
+                    landed: (_, tree) => ({ doc_version: tree.doc_version }),
+                  })
                 : await saveEdit<
                     DrawingTreeResponse,
                     Awaited<ReturnType<typeof send>>

@@ -21,7 +21,8 @@ import {
 import type { ExportFormat } from "../api/exportPart";
 import { fetchAssemblyBom } from "../api/bom";
 import type { FeatureTreeResponse } from "../api/parts";
-import { addToGraph } from "../assembly/saveGraphEdit";
+import { addToGraph, componentRows, mateRows } from "../assembly/saveGraphEdit";
+import { type Basis, holdsSent } from "../lib/saveOver";
 import { useGraphVerbs } from "../assembly/useGraphVerbs";
 import { AddInstancePanel } from "../components/AddInstancePanel";
 import { AssemblyCommandBand } from "../components/AssemblyCommandBand";
@@ -316,6 +317,7 @@ export function AssemblyPage() {
   const { copying, copy } = useCopyComponent({
     assemblyId,
     docVersion,
+    instances,
     refreshGraph,
     onError: setActionError,
   });
@@ -496,6 +498,9 @@ export function AssemblyPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [addingPartId, setAddingPartId] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
+  // Sent and perhaps not answered: a second press must not add it twice.
+  const lastPart = useRef<Basis<unknown> | null>(null);
+  const lastMate = useRef<Basis<unknown> | null>(null);
 
   const handleAddPart = useCallback(
     (
@@ -507,18 +512,31 @@ export function AssemblyPage() {
       setAddError(null);
       void (async () => {
         try {
-          await addToGraph(assemblyId, docVersion, (expected_version) =>
-            createInstance(assemblyId, {
-              name: `${part.name} <${index + 1}>`,
-              ref_document_id: part.id,
-              ref_document_kind: kind,
-              grounded: index === 0,
-              placement: {
-                position: { x: index * 80, y: 0, z: 0 },
-                orientation: IDENTITY_QUAT,
-              },
-              expected_version,
-            }),
+          const body = {
+            name: `${part.name} <${index + 1}>`,
+            ref_document_id: part.id,
+            ref_document_kind: kind,
+            grounded: index === 0,
+            placement: {
+              position: { x: index * 80, y: 0, z: 0 },
+              orientation: IDENTITY_QUAT,
+            },
+          };
+          await addToGraph<InstanceResponse, unknown>(
+            assemblyId,
+            lastPart,
+            {
+              rows: componentRows,
+              body,
+              is: (row) =>
+                row.name === body.name &&
+                row.ref_document_id === part.id &&
+                holdsSent(body.placement, row.placement),
+            },
+            { doc_version: docVersion, instances },
+            (expected_version) =>
+              createInstance(assemblyId, { ...body, expected_version }),
+            () => null,
           );
           await refreshGraph();
         } catch (error) {
@@ -533,7 +551,7 @@ export function AssemblyPage() {
         }
       })();
     },
-    [assemblyId, instances.length, docVersion, refreshGraph],
+    [assemblyId, instances, docVersion, refreshGraph],
   );
 
   const handleDeleteInstance = useCallback(
@@ -558,8 +576,18 @@ export function AssemblyPage() {
       setSubmitError(null);
       void (async () => {
         try {
-          await addToGraph(assemblyId, docVersion, (expected_version) =>
-            createMate(assemblyId, { expected_version, mate }),
+          await addToGraph<Mate, unknown>(
+            assemblyId,
+            lastMate,
+            {
+              rows: mateRows,
+              body: mate,
+              is: (row) => holdsSent(mate, row, row),
+            },
+            { doc_version: docVersion, mates },
+            (expected_version) =>
+              createMate(assemblyId, { expected_version, mate }),
+            () => null,
           );
           resetPicks();
           await refreshGraph();
@@ -576,7 +604,7 @@ export function AssemblyPage() {
         }
       })();
     },
-    [submitting, assemblyId, docVersion, resetPicks, refreshGraph],
+    [submitting, assemblyId, docVersion, mates, resetPicks, refreshGraph],
   );
 
   // Complete-pair watcher for the value-free mates (coincident / concentric /

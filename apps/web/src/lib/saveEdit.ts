@@ -5,13 +5,16 @@
  * The rule is `saveOver`'s; here "the object" is the part of the document the
  * edit replaces, and "ours" is a document in which the edit is already done.
  */
-import { isStale } from "../api/envelope";
+import { isRefusal, isStale } from "../api/envelope";
 import {
   type Basis,
   basisOf,
   ChangedElsewhereError,
+  type Row,
   saveOver,
+  type StoredAt,
 } from "./saveOver";
+import { pressedAgain } from "./saveRule";
 
 export interface EditOf<D> {
   /** The thing in the refusal: "This component". */
@@ -70,10 +73,12 @@ export function saveEdit<D, R>({
   version: number;
   versionOf: (doc: D) => number;
   fetch: () => Promise<D>;
-  send: (version: number) => Promise<R>;
+  /** Send it, to be made on *doc*, which has that version. */
+  send: (version: number, doc: D) => Promise<R>;
   /** The answer when the edit turns out to be stored already. */
   landed: (doc: D) => R;
 }): Promise<R> {
+  let made = current;
   return saveOver<D, null, R>({
     basis,
     cached: readFirst ? undefined : { version, now: current },
@@ -83,8 +88,11 @@ export function saveEdit<D, R>({
     },
     changed: (opened, now) => !sameValue(edit.of(opened), edit.of(now)),
     holds: (_, now) => edit.done(now),
-    payload: () => null,
-    send,
+    payload: (now) => {
+      made = now ?? made;
+      return null;
+    },
+    send: (version) => send(version, made),
     landed: ({ now }) => landed(now as D),
     refusal: (now) =>
       new ChangedElsewhereError(
@@ -95,17 +103,71 @@ export function saveEdit<D, R>({
   });
 }
 
-/** Add something new, which replaces nothing: at the newest version if this
- * window was behind. A lost reply is not sent again, or it could be added twice. */
-export async function addAtNewest<R>(
-  version: number,
-  newest: () => Promise<number>,
-  send: (version: number) => Promise<R>,
-): Promise<R> {
-  try {
-    return await send(version);
-  } catch (error) {
-    if (!isStale(error)) throw error;
-    return send(await newest());
-  }
+/** Something new to add with one press, which replaces nothing. */
+export interface NewOf<D, T> {
+  /** All of its kind in a document. */
+  rows: (doc: D) => readonly Row<T>[];
+  /** What is added, to tell it from other presses. */
+  body: unknown;
+  /** Whether *row* is it, as the server stores it. */
+  is: (row: T) => boolean;
+}
+
+/** Where a caller keeps its last add, in case it was never answered. */
+export interface LastAdd {
+  current: Basis<unknown> | null;
+}
+
+/** Add something, at the newest version if this window was behind, and never
+ * twice when only the reply was lost. */
+export function addNew<D, T, R>({
+  last,
+  add,
+  shown,
+  versionOf,
+  fetch,
+  send,
+  landed,
+}: {
+  last: LastAdd;
+  add: NewOf<D, T>;
+  /** The document as this window has it, or undefined for "read it first". */
+  shown: D | undefined;
+  versionOf: (doc: D) => number;
+  fetch: () => Promise<D>;
+  /** Add it to *doc*, which has that version. */
+  send: (version: number, doc: D) => Promise<R>;
+  /** The answer when it turns out to be there already. */
+  landed: (row: Row<T>, doc: D) => R;
+}): Promise<R> {
+  const before = last.current as Basis<T> | null;
+  const again =
+    before !== null && before.sent.some((sent) => sameValue(sent, add.body));
+  const basis = !again
+    ? basisOf<T>(null)
+    : shown === undefined
+      ? before
+      : pressedAgain(before, null, versionOf(shown));
+  last.current = basis;
+  let doc: D;
+  const at = (read: D): StoredAt<T> => {
+    doc = read;
+    return { version: versionOf(read), now: null, rows: add.rows(read) };
+  };
+  return saveOver<T, unknown, R>({
+    basis,
+    cached: shown === undefined ? undefined : at(shown),
+    fetch: async () => at(await fetch()),
+    changed: () => false,
+    holds: (_, row) => add.is(row),
+    payload: () => add.body,
+    send: (version) => send(version, doc),
+    landed: ({ now }) => landed({ id: basis.id ?? "", object: now as T }, doc),
+    refusal: (now) => new ChangedElsewhereError("This", now),
+    retry: (error) => isStale(error) || !isRefusal(error),
+  }).catch((error: unknown) => {
+    // Told, so the next press is from a user who has looked.
+    if (error instanceof ChangedElsewhereError) last.current = null;
+    throw error;
+  });
 }

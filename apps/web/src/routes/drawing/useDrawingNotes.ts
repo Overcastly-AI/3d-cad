@@ -3,6 +3,7 @@
  * delete. Split out of `DrawingPage.tsx` (SPLIT-DRAWINGPAGE); behaviour
  * unchanged.
  */
+import { newAnnotation } from "../../drawing/newIn";
 import { useCallback, useState } from "react";
 
 import { drawing } from "@loft/design";
@@ -51,18 +52,19 @@ export function useDrawingNotes(
         x: margin + 6,
         y: margin + 12 + annotations.length * (drawing.noteTextMm + 3),
       };
+      const annotation = {
+        type: "note" as const,
+        text: trimmed,
+        position: { x_mm: x, y_mm: y },
+      };
       void write(
         ({ version }) =>
           createAnnotation(drawingId, sheet.id, {
-            annotation: {
-              type: "note",
-              text: trimmed,
-              position: { x_mm: x, y_mm: y },
-            },
+            annotation,
             expected_version: version,
           }),
         "The note could not be added.",
-        "new",
+        newAnnotation(sheet.id, annotation),
       ).then(() => setNoteBusy(false));
       setAsked(null);
     },

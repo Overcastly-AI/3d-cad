@@ -10,12 +10,13 @@ import {
   type Basis,
   basisOf,
   judge,
+  judgeNew,
   sending,
   settled,
   type StoredAt,
 } from "./saveRule";
 
-export { type Basis, basisOf, type StoredAt } from "./saveRule";
+export { type Basis, basisOf, type Row, type StoredAt } from "./saveRule";
 
 /** Another window changed the object; `now` is what it holds. */
 export class ChangedElsewhereError<T = unknown> extends Error {
@@ -29,6 +30,19 @@ export class ChangedElsewhereError<T = unknown> extends Error {
   }
 }
 
+/** A new object was sent, no answer came, and the document has moved on: it may
+ * be there, or have been there and been undone. */
+export class MaybeAddedError extends ChangedElsewhereError<null> {
+  constructor() {
+    super(
+      "",
+      null,
+      "The last try got no answer, and there have been other changes since, so this may have been added already. Look before you try again.",
+    );
+    this.name = "MaybeAddedError";
+  }
+}
+
 export interface SaveOver<T, P, R> {
   basis: Basis<T>;
   /** What this window has read, or undefined for "read it first". */
@@ -37,7 +51,8 @@ export interface SaveOver<T, P, R> {
   changed: (opened: T, now: T) => boolean;
   /** Whether the stored object is one this window sent. */
   holds: (sent: P, now: T, opened: T) => boolean;
-  /** What to store, built on the object as it is now. */
+  /** What to store, built on the object as it is now. A new object found stored
+   * after all is one to change from then on: `basis.id` names it. */
   payload: (now: T | null) => P;
   send: (version: number, payload: P) => Promise<R>;
   /** The answer when the payload turns out to be stored already. */
@@ -51,7 +66,7 @@ export interface SaveOver<T, P, R> {
 }
 
 /** The user was told, and saves all the same: *now* is what they save over. */
-export function acknowledge<T>(basis: Basis<T>, now: T): void {
+export function acknowledge<T>(basis: Basis<T>, now: T | null): void {
   Object.assign(basis, basisOf(now));
 }
 
@@ -75,7 +90,22 @@ export async function saveOver<T, P, R>({
   const set = (next: Basis<T>) => {
     Object.assign(basis, next);
   };
-  const attempt = async (at: StoredAt<T>): Promise<R> => {
+  const attempt = async (found: StoredAt<T>): Promise<R> => {
+    let at = found;
+    let added = false;
+    if (basis.opened === null) {
+      const row = judgeNew(basis, at, (sent, now, was) =>
+        holds(sent as P, now, was),
+      );
+      if (row === "unsure") throw new MaybeAddedError();
+      if (row !== "add") {
+        set({ ...basisOf(row.object), id: row.id });
+        at = { version: at.version, now: row.object };
+        added = true;
+      } else if (basis.sentAt !== null && at.version > basis.sentAt) {
+        set(basisOf<T>(null));
+      }
+    }
     const body = payload(at.now);
     const { opened } = basis;
     const { now } = at;
@@ -86,7 +116,7 @@ export async function saveOver<T, P, R>({
     if (
       now !== null &&
       opened !== null &&
-      (verdict === "ours" || changed(opened, now)) &&
+      (added || verdict === "ours" || changed(opened, now)) &&
       holds(body, now, opened)
     ) {
       set(basisOf(now));
@@ -95,7 +125,7 @@ export async function saveOver<T, P, R>({
     if (verdict === "theirs") throw refusal(now as T);
     set(settled(basis, at, verdict));
     const before = { ...basis };
-    set(sending(basis, at.version, body));
+    set(sending(basis, at, body));
     noted?.();
     let reply: R;
     try {
@@ -111,7 +141,9 @@ export async function saveOver<T, P, R>({
     return reply;
   };
   // With a save unanswered, only the server knows what is stored.
-  const known = basis.sentAt === null ? cached : undefined;
+  // A new object is told from the ones that were there, so those are read too.
+  const enough = basis.opened !== null || cached?.rows !== undefined;
+  const known = basis.sentAt === null && enough ? cached : undefined;
   try {
     return await attempt(known ?? (await fetch()));
   } catch (error) {

@@ -759,7 +759,6 @@ export function PartPage() {
     setOffsetPlaneError,
     bodyFeatureId,
     facePickRefusal,
-    freshTreeVersion,
     handleNewSketch,
     openCreateExtrude,
   });

@@ -8,7 +8,13 @@ import {
   type InstanceResponse,
   type MateResponse,
 } from "../api/assemblies";
-import { addAtNewest, type EditOf, saveEdit } from "../lib/saveEdit";
+import {
+  addNew,
+  type EditOf,
+  type LastAdd,
+  type NewOf,
+  saveEdit,
+} from "../lib/saveEdit";
 import { holdsSent } from "../lib/saveOver";
 
 /** What the edits read of an assembly. */
@@ -129,14 +135,29 @@ export function saveGraphEdit<R extends { doc_version: number }>(
   });
 }
 
-/** Add something new to an assembly, wherever its version has got to. */
-export const addToGraph = <R>(
+/** Add something new to an assembly, wherever its version has got to. *shown*
+ * is the assembly on screen, with the list it is added to. */
+export const addToGraph = <T, R>(
   assemblyId: string,
-  version: number,
+  last: LastAdd,
+  add: NewOf<GraphPart, T>,
+  shown: GraphPart | undefined,
   send: (version: number) => Promise<R>,
+  landed: (row: T) => R,
 ): Promise<R> =>
-  addAtNewest(
-    version,
-    async () => (await fetchAssemblyGraph(assemblyId)).doc_version,
+  addNew<GraphPart, T, R>({
+    last,
+    add,
+    shown,
+    versionOf: (graph) => graph.doc_version,
+    fetch: () => fetchAssemblyGraph(assemblyId),
     send,
-  );
+    landed: (row) => landed(row.object),
+  });
+
+/** The components of an assembly, as things one can be added to. */
+export const componentRows = (graph: GraphPart) =>
+  (graph.instances ?? []).map((row) => ({ id: row.id, object: row }));
+
+export const mateRows = (graph: GraphPart) =>
+  (graph.mates ?? []).map((row) => ({ id: row.id, object: row.mate }));
