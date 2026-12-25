@@ -364,38 +364,36 @@ test.describe("the sketch's menus", () => {
 
 test.describe("while a command is open", () => {
   test("drawing a line: take a point back, then end it", async ({ page }) => {
-    const at = await openSketch(page, "Right-click: drawing");
-    await expectSketchEntities(page, 4);
+    await openPart(page, "Right-click: drawing");
+    await page.getByTestId("new-sketch").click();
+    await page.getByTestId("plane-XY").click();
+    await expect(page.getByTestId("sketch-step")).toHaveText("On XY");
     await page.keyboard.press("l");
-    for (const point of [
-      { x: 10, y: -30 },
-      { x: 40, y: -30 },
-      { x: 60, y: -12 },
-    ]) {
-      const { x, y } = at(point);
+    const click = async (x: number, y: number) => {
       await page.mouse.move(x, y);
       await page.mouse.click(x, y);
-    }
-    await expectSketchEntities(page, 6);
-    await rightClick(page, at({ x: 70, y: -20 }));
+    };
+    await click(650, 640);
+    await click(900, 640);
+    await click(1020, 520);
+    await expectSketchEntities(page, 2);
+    const aside = { x: 1100, y: 420 };
+    await rightClick(page, aside);
     await expect(headingOf(page)).toHaveText("Line");
     await shoot(page, "drawing-a-line");
     await page.getByTestId("ctx-command-undo-point").click();
-    await expectSketchEntities(page, 5);
+    await expectSketchEntities(page, 1);
 
     // Still drawing, from the point before.
-    const next = at({ x: 40, y: -10 });
-    await page.mouse.move(next.x, next.y);
-    await page.mouse.click(next.x, next.y);
-    await expectSketchEntities(page, 6);
-
-    await rightClick(page, at({ x: 70, y: -20 }));
+    await click(860, 430);
+    await expectSketchEntities(page, 2);
+    await rightClick(page, aside);
     await page.getByTestId("ctx-command-end-line").click();
     await expect(page.getByTestId("tool-line")).toHaveAttribute(
       "aria-pressed",
       "false",
     );
-    await expectSketchEntities(page, 6);
+    await expectSketchEntities(page, 2);
   });
 
   test("a feature: OK, Cancel and Clear picks", async ({ page }) => {
