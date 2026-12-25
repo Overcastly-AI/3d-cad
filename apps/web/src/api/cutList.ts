@@ -8,6 +8,7 @@ import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
 import { envelopeMessage } from "./envelope";
+import { geometryBusy } from "./geometryBusy";
 import {
   type ExportedFile,
   parseContentDispositionFilename,
@@ -18,7 +19,13 @@ export type CutListLine = components["schemas"]["CutListLine"];
 export type CutListSource = "part" | "assembly";
 
 const LOAD_FAILED = "The cut list could not be loaded.";
+const BUSY =
+  "The server is busy, so the cut list could not be measured. Try again in a moment.";
 const CSV_FAILED = "The cut list CSV could not be written.";
+
+/** A refused read, in words for the user: busy (503) is nobody's mistake. */
+const loadError = (response: Response, body: unknown): Error =>
+  geometryBusy(response, BUSY) ?? new Error(envelopeMessage(body, LOAD_FAILED));
 
 /** The cut list of a part or an assembly (all levels, times quantity). */
 export async function fetchCutList(
@@ -27,20 +34,20 @@ export async function fetchCutList(
   client: GatewayClient = gatewayClient,
 ): Promise<CutListResponse> {
   if (kind === "part") {
-    const { data, error } = await client.GET(
+    const { data, error, response } = await client.GET(
       "/api/v1/parts/{part_id}/cut-list",
       { params: { path: { part_id: documentId } } },
     );
     if (error !== undefined) {
-      throw new Error(envelopeMessage(error, LOAD_FAILED));
+      throw loadError(response, error);
     }
     return data;
   }
-  const { data, error } = await client.GET(
+  const { data, error, response } = await client.GET(
     "/api/v1/assemblies/{assembly_id}/cut-list",
     { params: { path: { assembly_id: documentId } } },
   );
-  if (error !== undefined) throw new Error(envelopeMessage(error, LOAD_FAILED));
+  if (error !== undefined) throw loadError(response, error);
   return data;
 }
 

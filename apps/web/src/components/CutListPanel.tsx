@@ -78,6 +78,7 @@ import {
   fetchCutList,
 } from "../api/cutList";
 import { downloadBlob } from "../api/exportPart";
+import { geometryRetry, geometryRetryDelay } from "../api/geometryBusy";
 import { fetchMaterials } from "../api/materials";
 import { PRICE_UNIT_LABEL } from "../api/priceBook";
 import { formatArea, formatCount, formatLength } from "../lib/format";
@@ -507,6 +508,9 @@ export function CutListPanel({
     queryKey: ["cut-list", kind, documentId, revision],
     queryFn: () => fetchCutList(kind, documentId),
     enabled: revision !== undefined,
+    // A busy server is asked again for a while before the user is told.
+    retry: geometryRetry,
+    retryDelay: geometryRetryDelay,
     // Keep the last list on screen while an edit re-measures (same document).
     placeholderData: (previous, query) =>
       query?.queryKey[2] === documentId ? previous : undefined,
@@ -570,13 +574,23 @@ export function CutListPanel({
   const table = (seat: "panel" | "expanded") => {
     const expandedSeat = seat === "expanded";
     return cutList.error ? (
-      <p
-        role="alert"
-        data-testid="cut-list-error"
-        className="px-3 py-3 font-body text-xs text-flag"
-      >
-        {cutList.error.message}
-      </p>
+      <div className="flex flex-col items-start gap-2 px-3 py-3">
+        <p
+          role="alert"
+          data-testid="cut-list-error"
+          className="font-body text-xs text-flag"
+        >
+          {cutList.error.message}
+        </p>
+        <Button
+          size="dense"
+          data-testid="cut-list-retry"
+          disabled={cutList.isFetching}
+          onClick={() => void cutList.refetch()}
+        >
+          {cutList.isFetching ? "Trying again…" : "Retry"}
+        </Button>
+      </div>
     ) : data === undefined ? (
       <p
         data-testid="cut-list-loading"
