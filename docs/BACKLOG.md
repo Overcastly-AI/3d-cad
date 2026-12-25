@@ -268,7 +268,7 @@ An agent built and changed real parts in Loft: one model family, six briefs.
       caught all three, with 1 false alarm in 3 good edits. _Accept:_ those
       three edits each return a named warning through loft-script with the
       feature and the size in mm, and the three good edits return none.
-- [ ] **SCRIPT-ASSEMBLY-CALLS** (backend-builder): loft-script refuses assembly
+- [x] **SCRIPT-ASSEMBLY-CALLS** (backend-builder): loft-script refuses assembly
       evaluate and interference with `ContractMismatch`, because the contract
       says `EvaluateAssemblyRequest-Input`. _Accept:_ a loft-script test
       evaluates a bolted plate and block and gets 0 clashes with M6x25 and 2

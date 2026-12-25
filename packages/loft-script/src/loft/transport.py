@@ -260,7 +260,7 @@ def _check_request_model(operation: Operation, body: BaseModel | None) -> None:
     """Refuse a body whose class is not the one the contract declares here."""
     declared = operation.request_model
     supplied = type(body).__name__ if body is not None else None
-    if declared == supplied:
+    if operation.request_class == supplied:
         return
     from loft.errors import ContractMismatch
 
