@@ -177,6 +177,18 @@ interface PartViewState {
    */
   pickGeometry: BufferGeometry | null;
   /**
+   * The `mesh_glb_id` `pickGeometry` was parsed from: what is ON SCREEN, which
+   * after a change of body is the old one until the new mesh has parsed. Pick
+   * data is used only when it describes this mesh (`routes/part/bodyOverlay`).
+   */
+  pickMeshId: string | null;
+  /**
+   * The bodies in each recent mesh, by its id, in the mesh's own order. The
+   * browser lists the finished part's bodies; an edit draws an earlier body,
+   * which may hold others, so an eye or a colour finds its body by key here.
+   */
+  meshBodies: ReadonlyMap<string, readonly PartBodyView[]>;
+  /**
    * B-rep face ordinals of `pickGeometry` that are NOT drawn, because the body
    * owning them is hidden. Published together with the geometry and by the same
    * component, because they are one fact: *what a raycast against this mesh is
@@ -214,7 +226,11 @@ interface PartViewState {
   setBodyPresent: (present: boolean) => void;
   setSketchOpen: (open: boolean) => void;
   setPartitioned: (partitioned: boolean) => void;
-  setPickGeometry: (geometry: BufferGeometry | null) => void;
+  setPickGeometry: (
+    geometry: BufferGeometry | null,
+    meshId?: string | null,
+  ) => void;
+  setMeshBodies: (meshId: string, bodies: readonly PartBodyView[]) => void;
   setPickHiddenFaces: (ordinals: ReadonlySet<number>) => void;
   setPickUncappedFaces: (ordinals: ReadonlySet<number>) => void;
   /**
@@ -235,6 +251,8 @@ interface PartViewState {
   showAll: () => void;
 }
 
+const MESH_BODIES_KEPT = 8;
+
 export const usePartViewStore = create<PartViewState>((set, get) => ({
   subjectId: null,
   view: seededOriginState(),
@@ -244,6 +262,8 @@ export const usePartViewStore = create<PartViewState>((set, get) => ({
   partitioned: false,
   addressedKey: null,
   pickGeometry: null,
+  pickMeshId: null,
+  meshBodies: new Map(),
   pickHiddenFaces: NO_HIDDEN_FACES,
   pickUncappedFaces: NO_HIDDEN_FACES,
 
@@ -258,6 +278,8 @@ export const usePartViewStore = create<PartViewState>((set, get) => ({
       partitioned: false,
       addressedKey: null,
       pickGeometry: null,
+      pickMeshId: null,
+      meshBodies: new Map(),
       pickHiddenFaces: NO_HIDDEN_FACES,
       pickUncappedFaces: NO_HIDDEN_FACES,
     });
@@ -279,9 +301,24 @@ export const usePartViewStore = create<PartViewState>((set, get) => ({
     if (get().partitioned === partitioned) return;
     set({ partitioned });
   },
-  setPickGeometry: (pickGeometry) => {
-    if (get().pickGeometry === pickGeometry) return;
-    set({ pickGeometry });
+  setPickGeometry: (pickGeometry, meshId = null) => {
+    if (get().pickGeometry === pickGeometry && get().pickMeshId === meshId)
+      return;
+    set({ pickGeometry, pickMeshId: pickGeometry === null ? null : meshId });
+  },
+  setMeshBodies: (meshId, bodies) => {
+    const known = get().meshBodies;
+    if (sameBodies(known.get(meshId) ?? [], bodies) && known.has(meshId))
+      return;
+    const next = new Map(known);
+    next.delete(meshId);
+    next.set(meshId, bodies);
+    // The mesh on screen and the one replacing it, with room to spare.
+    for (const id of next.keys()) {
+      if (next.size <= MESH_BODIES_KEPT) break;
+      if (id !== get().pickMeshId) next.delete(id);
+    }
+    set({ meshBodies: next });
   },
   setPickHiddenFaces: (pickHiddenFaces) => {
     if (sameOrdinals(get().pickHiddenFaces, pickHiddenFaces)) return;
@@ -301,6 +338,7 @@ export const usePartViewStore = create<PartViewState>((set, get) => ({
       return;
     set({
       pickGeometry: null,
+      pickMeshId: null,
       pickHiddenFaces: NO_HIDDEN_FACES,
       pickUncappedFaces: NO_HIDDEN_FACES,
     });
@@ -336,6 +374,20 @@ export const usePartViewStore = create<PartViewState>((set, get) => ({
       ),
     }),
 }));
+
+/**
+ * The bodies a mesh holds, in its own order: those of that mesh when they are
+ * known, else the browser's list. Matching the finished part's list to an
+ * earlier body by position hid the wrong one.
+ */
+export function bodiesOfMesh(
+  state: Pick<PartViewState, "meshBodies" | "bodies">,
+  meshId: string | null,
+): readonly PartBodyView[] {
+  return (
+    (meshId === null ? undefined : state.meshBodies.get(meshId)) ?? state.bodies
+  );
+}
 
 /** Identity check that avoids a store write (and a scene re-render) per poll. */
 function sameBodies(

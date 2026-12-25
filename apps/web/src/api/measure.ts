@@ -94,12 +94,14 @@ export async function fetchEvaluationRequest(
   return { ...data, linear_deflection: MESH_LINEAR_DEFLECTION_MM };
 }
 
-/** The overlay of the part as evaluated ({@link fetchEvaluationRequest}). */
+/** The overlay of the part as evaluated ({@link fetchEvaluationRequest}), and
+ * the tree version it was built from. */
 export async function fetchPartOverlay(
   partId: string,
   beforeFeatureId?: string,
-): Promise<OverlayResult> {
-  return fetchOverlay(await fetchEvaluationRequest(partId, beforeFeatureId));
+): Promise<{ overlay: OverlayResult; treeVersion: number }> {
+  const tree = await fetchEvaluationRequest(partId, beforeFeatureId);
+  return { overlay: await fetchOverlay(tree), treeVersion: tree.tree_version };
 }
 
 /**

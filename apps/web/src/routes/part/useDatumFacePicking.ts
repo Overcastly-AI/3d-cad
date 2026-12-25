@@ -84,10 +84,10 @@ export function useDatumFacePicking({
         slot,
         face: { signature: face.signature, anchorId },
       });
-      // Remembered for the next command (UI-W3) against the body it was picked
-      // FROM — always the tip's overlay — not the reference anchor above.
-      // Provisional until the datum saves (preselect rule 3).
-      if (bodyFeatureId !== null) {
+      // Remembered for the next command (UI-W3) only when it was picked on the
+      // TIP: an edit's pick is on the body before the datum. Provisional until
+      // the datum saves (preselect rule 3).
+      if (anchorId === bodyFeatureId) {
         usePreselectStore
           .getState()
           .rememberFaces(

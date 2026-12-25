@@ -179,6 +179,25 @@ In flight, specified in the tenth pass:
 
 ## Next
 
+Founder's top three, 2026-12-25 ("Add recommendation to the backlog"), ahead
+of the rest of this section. They answer "how far are we from Fusion?":
+
+1. [ ] **BENCH-3** (qa-tester): rerun the mechanical benchmark from scratch
+       on the bracket, shaft and enclosure, plus two harder parts and an
+       assembly of 50 or more parts. _Accept:_ gestures, time and gaps beside
+       `benchmark-2026-12b.md` (~380 gestures, ~28 min; Fusion estimated at
+       ~240 and ~22), and the scorecard in `docs/VISION.md` re-graded.
+2. [ ] **PERF-BIG-PARTS** (kernel-architect): the next big project, taking in
+       PERF-REBUILD-LOCAL below: first re-measure cold rebuild, single edit
+       and orbit at 100, 200 and 500 features and on a 120-part assembly,
+       then fix the largest cost. _Accept:_ PERF-REBUILD-LOCAL's bounds (200
+       features cold in under 10 s, 100 in under 3 s) and growth close to
+       linear up to 500, goldens unchanged.
+3. [ ] **REAL-USERS** (founder finds the people; product-manager runs it):
+       two or three working engineers each model a real part of their own.
+       _Accept:_ what stopped or slowed each one is written down, with their
+       consent, and ranked here above guesses.
+
 Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 
 - [ ] **FILLET-PARTIAL-RESOLVE**: when some of a fillet's picked edges no
@@ -232,6 +251,26 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       under 10 s and 100 in under 3 s (measured: see §15b).
 - [ ] **MCP-SERVER**: an MCP server over `loft-script`. _Accept:_ an agent
       creates a sketch, extrudes it, reads mass properties and exports STEP.
+
+### Agents (founder, 2026-12-25; ranked when the trials report, `docs/design/agents/`)
+
+Ideas to test, not yet evidence. An agent is building and changing real parts
+in Loft to find what goes wrong; its findings replace or drop these.
+
+- [ ] **AGENT-INTENT-NAMES**: refer to geometry by meaning ("top face of the
+      base", "holes in Pattern1"), not by index or coordinates.
+- [ ] **AGENT-SEE-MEASURE**: labeled pictures from set views, sections and
+      exact measurements, so an agent checks its own work.
+- [ ] **AGENT-ERRORS**: a failed feature says what would work ("largest radius
+      here is 2.1 mm"), for people and agents alike.
+- [ ] **DESIGN-RULES**: rules stored on a part (mass, clearance, minimum wall,
+      fits) and checked after every change, whoever made it.
+- [ ] **AGENT-PROPOSE**: an agent works on a copy and shows a geometric diff
+      to accept or reject.
+- [ ] **AGENT-POINTING**: the user's selection reaches the agent, and the agent
+      can highlight what it means.
+- [ ] **AGENT-KEYS**: scoped, revocable access keys, and a version saved before
+      an agent's changes.
 
 ### Assemblies (ranked by what stops A1, then A2, then A3 in `docs/reference-parts/assemblies.md`)
 
@@ -1018,6 +1057,7 @@ One line each. The founder triages weekly; most are closed without work.
 - WRONG-CAUSE-SPLIT: a cut that leaves the body in pieces is blamed on its profile when a corner of it also touches its own edge off the body (whats_wrong.py `boolean_failed`); keep the "in N pieces" message there.
 - SECTION-GHOST-SEATS: ghosting a body with a section on changes the cut face but not the offered edges, so edge marks may keep old seats until the camera moves (`EdgeBandLayer.tsx:197`).
 - DRAWING-EXPORT-NOTES: a second export pressed while one runs is dropped silently (P then D gives only the PDF); Ctrl+Z right after Enter, while that save is in flight, is ignored; the refused-save message doesn't say that the PDF issued beside it lacks the edit.
+- ADDONS-BUILD (founder, 2026-12-25): an Add-ons page switches plugin groups on per user; Building is off by default, on for users who already have parts with building features. The toolbar, search, shortcuts, building materials and house drawing sets follow the switch; stored parts never do.
 - FASTENER-LENGTH-FOLLOW: a placed screw's length stays when its plates get thicker; one that no longer reaches through its nut is flagged in the component list and parts list, but a screw in a tapped hole that loses engagement or bottoms out is not, nor is a stack inside a sub-assembly. Without a shared stack, a nut more than 3 thread diameters past a screw's tip is taken to be something else's and not flagged; nor is a screw or nut placed by hand with no mate. Two opposed joints on one line whose nuts were inserted separately are not flagged either: position can't say whose nut it is. A recessed hole made wider leaves a countersunk head at its old height until it is edited.
 - FASTENER-EDIT-UNEVEN: "Every hole like it" warns of holes whose parts differ when inserting; editing a stack that a pattern repeats does not check the copies' holes.
 - FASTENER-EDIT-MATES: changing a fastener's type can break a mate the user made to its head; the preview shows the fastener but names the broken mate only after OK.
@@ -1051,3 +1091,5 @@ One line each. The founder triages weekly; most are closed without work.
 - REVISION-ID: revision table rows have no stable id, so an open cell follows its row by what the row says and refuses when two rows read the same; an `id` on `Revision` (loft-wire, filled in for stored rows) would make that exact.
 - DRAW-GRAB-UNDER-FRAME: a dimension value between a part and its caption, or beside the next view, lies under a view's drag frame and cannot be picked up on the sheet; the panel's Move works.
 - DRAW-GHOST-INSIDE: a new edge-to-edge dimension's ghost opens inside the part, though it prints outside it when it is put down without being moved.
+- EDIT-FIRST-BODY: editing the feature that makes the first body (or anything before it) still draws the finished part, since no body comes before it; nothing on it can be picked. Fusion shows an empty scene with the preview.
+- SKETCH-REPLANE: a saved sketch cannot be moved to another plane or face; its plane is set when it is made.

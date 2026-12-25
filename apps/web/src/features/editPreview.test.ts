@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FeatureResponse, FeatureTreeResponse } from "../api/parts";
-import {
-  editPreviewStop,
-  PREVIEW_BEFORE_KINDS,
-  previewTree,
-} from "./editPreview";
+import { editedFeatureId, editPreviewStop, previewTree } from "./editPreview";
 
 function feature(id: string, rolledBack = false): FeatureResponse {
   return {
@@ -52,15 +48,31 @@ describe("editPreviewStop", () => {
     expect(editPreviewStop(features, "s")).toBeUndefined();
     expect(editPreviewStop(features, "nope")).toBeUndefined();
   });
+});
 
-  it("covers the editors that work on the input body", () => {
-    expect([...PREVIEW_BEFORE_KINDS].sort()).toEqual([
-      "chamfer",
-      "draft",
-      "fillet",
-      "rib",
-      "shell",
-    ]);
+describe("editedFeatureId", () => {
+  const features = tree(["s", "e", "h", "s2", "e2"]).features;
+
+  it("asks for the input body of ANY feature being edited", () => {
+    for (const kind of ["hole", "fillet", "extrude", "combine", "datum"]) {
+      expect(
+        editedFeatureId(features, { kind, mode: "edit", featureId: "h" }),
+      ).toBe("h");
+    }
+  });
+
+  it("asks for none while creating or with nothing open", () => {
+    expect(editedFeatureId(features, null)).toBeNull();
+    expect(
+      editedFeatureId(features, { kind: "hole", mode: "create" }),
+    ).toBeNull();
+  });
+
+  it("asks for a sketch's only when something comes after the sketch", () => {
+    const sketch = (featureId: string) =>
+      ({ kind: "sketch", mode: "edit", featureId }) as const;
+    expect(editedFeatureId(features, sketch("s2"))).toBe("s2");
+    expect(editedFeatureId(features.slice(0, 4), sketch("s2"))).toBeNull();
   });
 });
 

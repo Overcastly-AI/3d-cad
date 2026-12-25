@@ -116,6 +116,8 @@ export function usePickOverlays({
   active,
   assemblyId,
   docVersion,
+  partStamp,
+  solved,
   partTrees,
   instances,
   nested,
@@ -124,6 +126,13 @@ export function usePickOverlays({
   active: boolean;
   assemblyId: string;
   docVersion: number | undefined;
+  /** Changes with any part's tree: an edited part's faces are read again. */
+  partStamp: string;
+  /**
+   * The meshes on screen are of these trees, not the solve before them. Face
+   * and edge numbers index one mesh, so nothing is offered until then.
+   */
+  solved: boolean;
   partTrees: ReadonlyMap<string, FeatureTreeResponse> | undefined;
   instances: readonly InstanceResponse[];
   nested: ReadonlyMap<string, NestedPart>;
@@ -143,7 +152,7 @@ export function usePickOverlays({
   }, [instances]);
   const topKey = [...topLevel.keys()].sort().join("|");
   const top = useQuery({
-    queryKey: ["assembly-overlays", assemblyId, docVersion, topKey],
+    queryKey: ["assembly-overlays", assemblyId, docVersion, partStamp, topKey],
     enabled: active && partTrees !== undefined && topLevel.size > 0,
     queryFn: () =>
       fetchOverlaysSettled(
@@ -191,6 +200,7 @@ export function usePickOverlays({
   return useMemo(() => {
     const byInstance = new Map<string, OverlayResult>();
     if (!active) return { byInstance, loading: false, failures: [] };
+    if (!solved) return { byInstance, loading: true, failures: [] };
     const topData = top.data ?? EMPTY;
     const subData = sub.data ?? EMPTY;
     for (const part of nested.values()) {
@@ -225,6 +235,7 @@ export function usePickOverlays({
     };
   }, [
     active,
+    solved,
     top.data,
     top.isFetching,
     sub.data,

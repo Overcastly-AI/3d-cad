@@ -37,7 +37,7 @@ import type { PartBody } from "./usePartBody";
 import type { PartDocument } from "./usePartDocument";
 
 type AppearanceParams = Pick<PartDocument, "partId" | "part" | "queryClient"> &
-  Pick<PartBody, "viewMeshGlbId" | "meshGlbId" | "body" | "editor"> & {
+  Pick<PartBody, "viewMeshGlbId" | "drawnBeforeId" | "body"> & {
     /** The tree's rows: faces are named from them, not from the mesh alone. */
     features: FeatureTreeResponse["features"] | undefined;
     bodyCount: number;
@@ -72,9 +72,8 @@ export function useAppearances({
   part,
   queryClient,
   viewMeshGlbId,
-  meshGlbId,
+  drawnBeforeId,
   body,
-  editor,
   features,
   bodyCount,
   preselected,
@@ -106,10 +105,7 @@ export function useAppearances({
   );
 
   // While an edit shows its input body, the colours are placed on that body.
-  const before =
-    viewMeshGlbId !== meshGlbId && editor?.mode === "edit"
-      ? editor.featureId
-      : undefined;
+  const before = drawnBeforeId ?? undefined;
   const revision = revisionOf(features);
   const coloured = appearances.length > 0 || faceAppearances.length > 0;
   const placed = useQuery({

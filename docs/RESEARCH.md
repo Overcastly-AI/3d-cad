@@ -5327,6 +5327,15 @@ missing, the JSON and the panel carry it, and each CSV ends with a row that says
 they do not select anything by searching. The naming backfill (§14) still stops
 at the first failure: a name read off an incomplete body is not evidence.
 
+**Repairing it.** The features after a failure are now built, so the whole
+part's faces are no longer the failed feature's to pick. Editing ANY feature,
+failed or not, shows and offers the body just before it, as SolidWorks and
+Fusion 360 roll the model back (`apps/web/src/features/editPreview.ts`; a view,
+never a stored move). Pick lists hold only what comes before it. Face and edge
+numbers index one mesh, so pick data is stamped with its mesh id and is used
+only while that mesh is the one parsed and drawn
+(`apps/web/src/routes/part/bodyOverlay.ts`).
+
 **Proof.** `tests/test_failed_feature_dependents.py` breaks one feature at a
 time in the goldens and in random trees. Every later feature must build
 exactly as with the broken one suppressed, or name it as the cause. It must

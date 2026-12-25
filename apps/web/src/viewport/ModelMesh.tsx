@@ -13,6 +13,8 @@ import {
   MeshMatcapMaterial,
   Vector3,
 } from "three";
+
+import { meshIdOf } from "../api/mesh";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 
 import { bodyFaceSets, faceLumps } from "./bodyPartition";
@@ -27,7 +29,12 @@ import {
 import { EDGE_CLEARANCE } from "./edgeClearance";
 import { EdgeInk } from "./EdgeInk";
 import { FaceTrace } from "./faceTrace";
-import { bodyView, litFeatureFaces, usePartViewStore } from "./partView";
+import {
+  bodiesOfMesh,
+  bodyView,
+  litFeatureFaces,
+  usePartViewStore,
+} from "./partView";
 import { drawnSurfaceRaycast, hiddenTriangleTest } from "./pickRaycast";
 import { studioMatcap } from "./studioMatcap";
 import { useBodyTintStore } from "./bodyTints";
@@ -150,7 +157,13 @@ export function ModelMesh({
   const [hovered, setHovered] = useState(false);
   /** The B-rep face ordinal under the cursor, or null when none is addressed. */
   const [hoveredFace, setHoveredFace] = useState<number | null>(null);
-  const partBodies = usePartViewStore((state) => state.bodies);
+  // The bodies of the mesh ON SCREEN, which while a feature is edited, or until
+  // a new mesh has parsed, need not be the browser's list.
+  const meshId = useMemo(() => {
+    const source = geometry?.userData[SOURCE] as ArrayBuffer | undefined;
+    return source === undefined ? null : meshIdOf(source);
+  }, [geometry]);
+  const partBodies = usePartViewStore((state) => bodiesOfMesh(state, meshId));
   const partView = usePartViewStore((state) => state.view);
   // GHOST-1: a body with no stop of its own ghosts while a sketch is open, so
   // the solid stops standing in front of the work. Read through `bodyView`, the
@@ -815,9 +828,9 @@ export function ModelMesh({
    */
   useEffect(() => {
     if (preview) return;
-    setPickGeometry(geometry);
+    setPickGeometry(geometry, meshId);
     return () => setPickGeometry(null);
-  }, [geometry, preview, setPickGeometry]);
+  }, [geometry, meshId, preview, setPickGeometry]);
   /**
    * …and, with it, which of that mesh's face ordinals are switched off — the
    * FOURTH copy of the reason SEL-6 corrected, missed when the other three were

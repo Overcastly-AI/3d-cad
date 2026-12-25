@@ -3,10 +3,9 @@
  * sketch editor (SKETCH-3D). Runs outside the r3f Canvas (it queries the
  * body's overlay for model vertices); `Sketch3DSceneLayer` draws the result.
  */
-import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { fetchPartOverlay } from "../../api/measure";
+import { type DrawnBody, useDrawnOverlay } from "./bodyOverlay";
 import type { FeatureResponse } from "../../api/parts";
 import { sketch3DLayers, solvedSketch3DMap } from "../../features/sketch3d";
 import {
@@ -17,23 +16,23 @@ import type { SolvedSketchLayer } from "../../viewport/SketchScene";
 import type { OpenEditor } from "./openEditor";
 
 export function useSketch3DScene({
-  partId,
   features,
   results,
   editor,
   solved,
-  treeVersion,
-  meshGlbId,
-  bodyFeatureId,
+  drawnBody,
+  picksReady,
+  anchorFeatureId,
 }: {
-  partId: string;
   features: readonly FeatureResponse[];
   results: readonly { feature_id: string; data?: unknown }[] | undefined;
   editor: OpenEditor | null;
   solved: readonly SolvedSketchLayer[];
-  treeVersion: number | undefined;
-  meshGlbId: string | null;
-  bodyFeatureId: string | null;
+  drawnBody: DrawnBody;
+  /** The body picks come from is the one drawn (`usePickOverlays`). */
+  picksReady: boolean;
+  /** The last body-affecting feature before the sketch: a vertex's anchor. */
+  anchorFeatureId: string | null;
 }) {
   const editing = editor?.kind === "sketch3d";
   const solved3d = useMemo(() => solvedSketch3DMap(results), [results]);
@@ -41,14 +40,8 @@ export function useSketch3DScene({
     () => sketch3DLayers(features, solved3d),
     [features, solved3d],
   );
-  const overlay = useQuery({
-    queryKey: ["overlay", partId, treeVersion, meshGlbId],
-    queryFn: () => fetchPartOverlay(partId),
-    enabled: editing && meshGlbId !== null,
-    staleTime: Infinity,
-    retry: false,
-  });
-  const edges = overlay.data?.edges ?? null;
+  const overlay = useDrawnOverlay(drawnBody, editing && picksReady);
+  const edges = picksReady ? (overlay.overlay?.edges ?? null) : null;
   const targets = useMemo(() => {
     if (!editing) return [];
     // Only what comes BEFORE the sketch can be referenced (a later feature
@@ -70,9 +63,9 @@ export function useSketch3DScene({
     return snapTargets({
       flat,
       sketches3d: layers.filter((layer) => names.has(layer.featureId)),
-      edges: editor.featureId === undefined ? edges : null,
-      anchorId: bodyFeatureId,
+      edges,
+      anchorId: anchorFeatureId,
     });
-  }, [editing, editor, features, solved, layers, edges, bodyFeatureId]);
+  }, [editing, editor, features, solved, layers, edges, anchorFeatureId]);
   return { layers, targets };
 }
