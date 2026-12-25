@@ -6,7 +6,12 @@
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
-import { envelopeCode, envelopeMessage, featureWriteError } from "./envelope";
+import {
+  asRefusal,
+  envelopeCode,
+  envelopeMessage,
+  featureWriteError,
+} from "./envelope";
 import { geometryBusy } from "./geometryBusy";
 
 import type {
@@ -88,6 +93,13 @@ export class StaleTreeVersionError extends Error {
     super(message);
     this.name = "StaleTreeVersionError";
   }
+}
+
+function treeWriteError(error: unknown, fallback: string): Error {
+  const message = envelopeMessage(error, fallback);
+  return envelopeCode(error) === "stale_tree_version"
+    ? new StaleTreeVersionError(message)
+    : asRefusal(error, new Error(message));
 }
 
 /**
@@ -1060,9 +1072,7 @@ export async function moveRollbackBar(
     },
   });
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The rollback bar could not be moved."),
-    );
+    throw treeWriteError(error, "The rollback bar could not be moved.");
   }
   return data;
 }
@@ -1136,9 +1146,6 @@ export async function reorderFeatures(
       error,
       "The feature order could not be changed.",
     );
-    if (envelopeCode(error) === "stale_tree_version") {
-      throw new StaleTreeVersionError(message);
-    }
     const refusal = parseOrderRefusal(error);
     if (envelopeCode(error) === "reference_not_earlier" && refusal !== null) {
       throw new FeatureOrderRefusedError(
@@ -1147,7 +1154,7 @@ export async function reorderFeatures(
         message,
       );
     }
-    throw new Error(message);
+    throw treeWriteError(error, message);
   }
   return data;
 }
@@ -1249,13 +1256,10 @@ export async function suppressFeature(
     },
   );
   if (error !== undefined) {
-    const message = envelopeMessage(
+    throw treeWriteError(
       error,
       "The feature could not be suppressed — reload and try again.",
     );
-    throw envelopeCode(error) === "stale_tree_version"
-      ? new StaleTreeVersionError(message)
-      : new Error(message);
   }
   return data;
 }
@@ -1364,16 +1368,13 @@ export async function deleteFeature(
       error,
       "The feature could not be deleted — reload and try again.",
     );
-    if (envelopeCode(error) === "stale_tree_version") {
-      throw new StaleTreeVersionError(message);
-    }
     // The refusal NAMES what breaks (F3). Thrown typed so the tree renders the
     // list the server sent rather than the message's prose.
     const dependents = parseFeatureDependents(error);
     if (dependents !== null) {
       throw new FeatureHasDependentsError(dependents, message);
     }
-    throw new Error(message);
+    throw treeWriteError(error, message);
   }
   return data;
 }
@@ -1399,13 +1400,10 @@ export async function renameFeature(
     },
   );
   if (error !== undefined) {
-    const message = envelopeMessage(
+    throw treeWriteError(
       error,
       "The feature could not be renamed — reload and try again.",
     );
-    throw envelopeCode(error) === "stale_tree_version"
-      ? new StaleTreeVersionError(message)
-      : new Error(message);
   }
   return data;
 }

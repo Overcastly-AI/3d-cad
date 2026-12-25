@@ -9,6 +9,9 @@ import {
 import { copyBlocker, useCopyComponent } from "./useCopyComponent";
 
 const copyMock = vi.spyOn(api, "copyInstance");
+vi.spyOn(api, "fetchAssemblyGraph").mockResolvedValue({
+  doc_version: 9,
+} as api.AssemblyGraphResponse);
 
 const source = {
   id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
@@ -68,7 +71,21 @@ describe("useCopyComponent", () => {
     expect(hook.result.current.copying).toBe(false);
   });
 
-  it("a stale version resyncs the graph and says so", async () => {
+  it("goes on from the newest version when another window was first", async () => {
+    copyMock
+      .mockRejectedValueOnce(new StaleAssemblyVersionError("graph moved on"))
+      .mockResolvedValueOnce({ doc_version: 10, instance: copied });
+    const { hook, onError } = setup();
+    await act(async () => {
+      expect(await hook.result.current.copy(source.id)).toEqual(copied);
+    });
+    expect(
+      copyMock.mock.calls.map(([, , body]) => body.expected_version),
+    ).toEqual([7, 9]);
+    expect(onError).toHaveBeenLastCalledWith(null);
+  });
+
+  it("refused again, it resyncs the graph and says so", async () => {
     copyMock.mockImplementation(() =>
       Promise.reject(new StaleAssemblyVersionError("graph moved on")),
     );

@@ -97,14 +97,15 @@ PEER_SILENT_MAX_S: Final = 60
 def _keepalive_options() -> list[tuple[int, int, int]]:
     """Ask a silent peer's kernel every 10 s whether it is still there. A process
     that is only busy answers these. The names differ outside Linux, where the
-    system's own timing applies."""
+    system's own timing applies.
+
+    Not ``TCP_USER_TIMEOUT``: it also ends a request that a busy process has not
+    read yet, such as a big part sent while a long feature holds the GIL."""
     options = [(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)]
     for name, value in (
         ("TCP_KEEPIDLE", 10),
         ("TCP_KEEPINTVL", 10),
         ("TCP_KEEPCNT", PEER_SILENT_MAX_S // 10 - 1),
-        # The same limit while a request itself is still unacknowledged.
-        ("TCP_USER_TIMEOUT", PEER_SILENT_MAX_S * 1000),
     ):
         option: int | None = getattr(socket, name, None)
         if option is not None:

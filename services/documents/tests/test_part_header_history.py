@@ -341,3 +341,59 @@ def test_a_version_that_says_nothing_about_materials_keeps_them(
         part.patch(materials=STEEL)
         part.send("POST", "/versions/1/restore", {})
         assert part.get()["materials"] == STEEL
+
+
+def test_a_write_that_changes_nothing_is_no_step_and_keeps_redo(
+    client: TestClient,
+) -> None:
+    part = _Part(client)
+    other = str(uuid.uuid4())
+    bodies = [
+        {"base_feature_id": part.sketch, "material": "steel_1018"},
+        {"base_feature_id": other, "material": "aluminium_6061"},
+    ]
+    look = {"base_feature_id": part.sketch, "finish": "plastic", "color": "#2e6db4"}
+    face = {**look, "topo_name": f"{part.sketch}:end"}
+    same: dict[str, Any] = {
+        "materials": {"default_material": None, "bodies": bodies},
+        "body_names": [{"base_feature_id": part.sketch, "name": "Rib"}],
+        "appearances": [look],
+        "face_appearances": [face],
+        "length_unit": "in",
+    }
+    part.patch(**same)
+    part.add("Sketch2")
+    part.undo()
+    before = part.get()
+    for field, value in same.items():
+        part.patch(**{field: value})
+    part.patch(name=before["name"])
+    part.patch(materials={"default_material": None, "bodies": bodies[::-1]})
+    assert part.get() == before
+    assert part.redo()["can_redo"] is False
+    assert part.names() == ["Sketch1", "Sketch2"]
+    part.undo()
+    part.undo()
+    assert part.get()["materials"] == NONE
+    # Clearing what was never set is no step either.
+    part.patch(materials=NONE, body_names=[], appearances=[], face_appearances=[])
+    assert part.redo()["can_redo"] is True
+    assert part.get()["materials"]["bodies"] == bodies
+
+
+def test_a_stale_evaluate_stays_stale_through_edits_that_only_change_the_look(
+    client: TestClient,
+) -> None:
+    part = _Part(client)
+    part.record_evaluate()
+    part.add("Sketch2")
+    assert part.get()["eval_state"] == "stale"
+    part.patch(length_unit="in")
+    assert part.get()["eval_state"] == "stale"
+    part.patch(name=f"Renamed {uuid.uuid4()}")
+    assert part.get()["eval_state"] == "stale"
+    part.undo()
+    assert part.get()["eval_state"] == "stale"
+    part.record_evaluate()
+    part.redo()
+    assert part.get()["eval_state"] == "ok"

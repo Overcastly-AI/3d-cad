@@ -1,0 +1,142 @@
+/**
+ * One-click edits of an assembly: its menus' verbs, a move, a drag of a joint.
+ * Never over what another window did to the same thing (`lib/saveEdit.ts`).
+ */
+import {
+  type AssemblyGraphResponse,
+  fetchAssemblyGraph,
+  type InstanceResponse,
+  type MateResponse,
+} from "../api/assemblies";
+import { addAtNewest, type EditOf, saveEdit } from "../lib/saveEdit";
+import { holdsSent } from "../lib/saveOver";
+
+/** What the edits read of an assembly. */
+export type GraphPart = Partial<
+  Pick<AssemblyGraphResponse, "instances" | "mates" | "patterns" | "mirrors">
+> & { doc_version: number };
+
+export type GraphEdit = EditOf<GraphPart>;
+
+const instanceIn = (graph: GraphPart, id: string) =>
+  graph.instances?.find((row) => row.id === id);
+
+/** What makes up a component, without its row number, which others' edits move. */
+const componentIn = (graph: GraphPart, id: string) => {
+  const row = instanceIn(graph, id);
+  return row === undefined
+    ? null
+    : [row.name, row.grounded, row.placement, row.ref_document_id];
+};
+
+/** Rows of a list that name one of *ids*. */
+const naming = <T extends { id: string }>(
+  rows: readonly T[] | undefined,
+  ids: readonly string[],
+  content: (row: T) => unknown,
+) =>
+  (rows ?? []).flatMap((row) => {
+    const said = content(row);
+    const text = JSON.stringify(said);
+    return ids.some((id) => text.includes(id)) ? [[row.id, said]] : [];
+  });
+
+const usesOf = (graph: GraphPart, ids: readonly string[]) => [
+  naming(graph.mates, ids, (row) => row.mate),
+  naming(graph.patterns, ids, (row) => row.pattern),
+  naming(graph.mirrors, ids, (row) => row.mirror),
+];
+
+/** A component goes with its joints and its place in patterns and mirrors. */
+export const instanceRemoval = (id: string): GraphEdit => ({
+  what: "This component",
+  of: (graph) => {
+    const row = componentIn(graph, id);
+    return row === null ? null : [row, usesOf(graph, [id])];
+  },
+  done: (graph) => instanceIn(graph, id) === undefined,
+});
+
+/** Fasteners, as an edit of them replaces them: their parts and their joints. */
+export const fastenersIn = (graph: GraphPart, ids: readonly string[]) => [
+  ids.map((id) => instanceIn(graph, id)?.ref_document_id),
+  naming(graph.mates, ids, (row) => row.mate),
+];
+
+export const groundedEdit = (id: string, grounded: boolean): GraphEdit => ({
+  what: "This component",
+  of: (graph) => instanceIn(graph, id)?.grounded,
+  done: (graph) => instanceIn(graph, id)?.grounded === grounded,
+});
+
+export const placementEdit = (
+  id: string,
+  placement: InstanceResponse["placement"],
+): GraphEdit => ({
+  what: "This component",
+  of: (graph) => instanceIn(graph, id)?.placement,
+  done: (graph) => holdsSent(placement, instanceIn(graph, id)?.placement),
+});
+
+export const mateRemoval = (id: string): GraphEdit => ({
+  what: "This joint",
+  of: (graph) => graph.mates?.find((row) => row.id === id)?.mate,
+  done: (graph) => !graph.mates?.some((row) => row.id === id),
+});
+
+const valueIn = (graph: GraphPart, id: string) => {
+  const mate: MateResponse["mate"] | undefined = graph.mates?.find(
+    (row) => row.id === id,
+  )?.mate;
+  return mate !== undefined && "value" in mate ? mate.value : null;
+};
+
+export const jointValueEdit = (id: string, value: object): GraphEdit => ({
+  what: "This joint",
+  of: (graph) => valueIn(graph, id),
+  done: (graph) => holdsSent(value, valueIn(graph, id)),
+});
+
+export const patternRemoval = (id: string): GraphEdit => ({
+  what: "This pattern",
+  of: (graph) => graph.patterns?.find((row) => row.id === id)?.pattern,
+  done: (graph) => !graph.patterns?.some((row) => row.id === id),
+});
+
+export const mirrorRemoval = (id: string): GraphEdit => ({
+  what: "This mirror",
+  of: (graph) => graph.mirrors?.find((row) => row.id === id)?.mirror,
+  done: (graph) => !graph.mirrors?.some((row) => row.id === id),
+});
+
+/** Send *edit*, made on *shown*; *current* is the graph this window has now. */
+export function saveGraphEdit<R extends { doc_version: number }>(
+  assemblyId: string,
+  edit: GraphEdit,
+  shown: GraphPart,
+  send: (version: number) => Promise<R>,
+  current: GraphPart = shown,
+): Promise<{ doc_version: number }> {
+  return saveEdit<GraphPart, { doc_version: number }>({
+    edit,
+    shown,
+    current,
+    version: current.doc_version,
+    versionOf: (graph) => graph.doc_version,
+    fetch: () => fetchAssemblyGraph(assemblyId),
+    send,
+    landed: (graph) => ({ doc_version: graph.doc_version }),
+  });
+}
+
+/** Add something new to an assembly, wherever its version has got to. */
+export const addToGraph = <R>(
+  assemblyId: string,
+  version: number,
+  send: (version: number) => Promise<R>,
+): Promise<R> =>
+  addAtNewest(
+    version,
+    async () => (await fetchAssemblyGraph(assemblyId)).doc_version,
+    send,
+  );

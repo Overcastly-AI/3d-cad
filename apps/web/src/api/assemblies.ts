@@ -12,7 +12,7 @@ import {
   MESH_ANGULAR_DEFLECTION_RAD,
   MESH_LINEAR_DEFLECTION_MM,
 } from "./client";
-import { envelopeCode, envelopeMessage } from "./envelope";
+import { asRefusal, envelopeCode, envelopeMessage } from "./envelope";
 import {
   type ExportedFile,
   ExportRefusedError,
@@ -337,8 +337,9 @@ export async function createInstance(
     { params: { path: { assembly_id: assemblyId } }, body },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The part could not be added to the assembly."),
+    throw graphWriteError(
+      error,
+      "The part could not be added to the assembly.",
     );
   }
   return data;
@@ -359,9 +360,7 @@ export async function updateInstance(
     },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The instance could not be updated."),
-    );
+    throw graphWriteError(error, "The instance could not be updated.");
   }
   return data;
 }
@@ -388,7 +387,7 @@ export async function copyInstance(
     },
   );
   if (error !== undefined) {
-    throw historyStepError(error, "The component could not be copied.");
+    throw graphWriteError(error, "The component could not be copied.");
   }
   return data;
 }
@@ -410,9 +409,7 @@ export async function deleteInstance(
     },
   );
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The instance could not be removed."),
-    );
+    throw graphWriteError(error, "The instance could not be removed.");
   }
   return data;
 }
@@ -428,7 +425,7 @@ export async function createMate(
     { params: { path: { assembly_id: assemblyId } }, body },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The mate could not be added."));
+    throw graphWriteError(error, "The mate could not be added.");
   }
   return data;
 }
@@ -450,7 +447,7 @@ export async function updateMate(
     { params: { path: { assembly_id: assemblyId, mate_id: mateId } }, body },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The joint could not be updated."));
+    throw graphWriteError(error, "The joint could not be updated.");
   }
   return data;
 }
@@ -472,7 +469,7 @@ export async function deleteMate(
     },
   );
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The mate could not be removed."));
+    throw graphWriteError(error, "The mate could not be removed.");
   }
   return data;
 }
@@ -498,7 +495,7 @@ export async function undoAssembly(
     },
   );
   if (error !== undefined) {
-    throw historyStepError(error, "The last edit could not be undone.");
+    throw graphWriteError(error, "The last edit could not be undone.");
   }
   return data;
 }
@@ -517,17 +514,17 @@ export async function redoAssembly(
     },
   );
   if (error !== undefined) {
-    throw historyStepError(error, "The edit could not be redone.");
+    throw graphWriteError(error, "The edit could not be redone.");
   }
   return data;
 }
 
 /** Shared graph-write failure mapping: stale → typed, everything else verbatim. */
-function historyStepError(error: unknown, fallback: string): Error {
+export function graphWriteError(error: unknown, fallback: string): Error {
   const message = envelopeMessage(error, fallback);
   return envelopeCode(error) === "stale_assembly_version"
     ? new StaleAssemblyVersionError(message)
-    : new Error(message);
+    : asRefusal(error, new Error(message));
 }
 
 /**

@@ -113,6 +113,28 @@ async function trackGesture(
   };
 }
 
+/**
+ * The field once a drag has reached it, or `before` if it never does.
+ *
+ * Read the moment the finger lifts, a slow runner still shows the old value:
+ * the outward drag then counted as inert, and the inward one took the value
+ * back to where it began (CI job 160306820972: "3 -> 3" on a live gauge).
+ */
+async function valueAfterDrag(
+  page: Page,
+  mount: Mount,
+  before: string,
+): Promise<string> {
+  let value = before;
+  await expect
+    .poll(async () => (value = await fieldValue(page, mount)), {
+      timeout: 2_000,
+    })
+    .not.toBe(before)
+    .catch(() => undefined);
+  return value;
+}
+
 // --- THE CENSUS --------------------------------------------------------------
 
 for (const mount of MOUNTS) {
@@ -262,11 +284,11 @@ for (const mount of MOUNTS) {
       // handle and is in fact a correctly-clamped one. A control that refuses
       // to move in EITHER direction is the defect; one that refuses in one is
       // a bound.
-      let after = await fieldValue(page, mount);
+      let after = await valueAfterDrag(page, mount, before);
       let direction = "outward";
       if (after === before) {
         await finger.drag(from, { x: from.x - dx, y: from.y - dy });
-        after = await fieldValue(page, mount);
+        after = await valueAfterDrag(page, mount, before);
         direction = "inward (outward was clamped or inert)";
       }
       await finger.detach();
@@ -327,7 +349,7 @@ for (const mount of MOUNTS) {
 
       const finger = await Finger.open(page);
       await finger.drag(gesture.from, gesture.to);
-      let after = await fieldValue(page, mount);
+      let after = await valueAfterDrag(page, mount, before);
       // Same both-directions rule as the grip case: a bound is not a dead
       // control, and telling them apart needs the second gesture.
       let direction = "outward";
@@ -336,7 +358,7 @@ for (const mount of MOUNTS) {
           x: 2 * gesture.from.x - gesture.to.x,
           y: 2 * gesture.from.y - gesture.to.y,
         });
-        after = await fieldValue(page, mount);
+        after = await valueAfterDrag(page, mount, before);
         direction = "inward (outward was clamped or inert)";
       }
       await finger.detach();

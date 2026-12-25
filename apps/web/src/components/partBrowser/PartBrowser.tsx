@@ -126,8 +126,12 @@ export interface PartBrowserProps {
   renamingKey: string | null;
   onRename: (key: string) => void;
   onCancelRename: () => void;
-  onRenameFeature: (feature: FeatureResponse, name: string) => void;
-  onRenameBody: (body: BodyInfo, name: string) => void;
+  onRenameFeature: (
+    feature: FeatureResponse,
+    name: string,
+    shown: string,
+  ) => void;
+  onRenameBody: (body: BodyInfo, name: string, shown: string) => void;
   renameError?: string | null;
   onReorder?:
     ((order: string[]) => Promise<FeatureOrderRefusal | null>) | undefined;
@@ -696,14 +700,15 @@ export function PartBrowser(props: PartBrowserProps) {
     toggleView,
     openMenu,
     focused: setFocusKey,
-    commitRename: (key, name, leave) => {
+    commitRename: (key, name, shown, leave) => {
       // Enter closes the field, and closing it is also a blur.
       if (renamingKey !== key) return;
       if (leave === undefined) requestFocus(key);
       props.onCancelRename();
       const thing = things.get(key);
-      if (thing?.is === "body") props.onRenameBody(thing.body, name);
-      if (thing?.is === "feature") props.onRenameFeature(thing.feature, name);
+      if (thing?.is === "body") props.onRenameBody(thing.body, name, shown);
+      if (thing?.is === "feature")
+        props.onRenameFeature(thing.feature, name, shown);
     },
     cancelRename: (key) => {
       requestFocus(key);
