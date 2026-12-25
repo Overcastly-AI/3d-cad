@@ -1,7 +1,12 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, rectangleSketch, seedCube } from "./partSeed";
-import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import {
+  createPartViaApi,
+  expectHistoryGates,
+  SCREENSHOT_DIR,
+  seedSession,
+} from "./support";
 
 /**
  * MATERIALS — the UI half (#57b, docs/design/materials.md §6), driven through
@@ -150,6 +155,21 @@ test.describe("materials — mass is claimed only once a material exists", () =>
     await expect(page.getByTestId("prop-mass")).toContainText(String(STEEL_G), {
       timeout: 30_000,
     });
+
+    // Undo takes back the material, not the cube, and the mass follows it.
+    await page.getByTestId("undo-button").click();
+    await expect(picker).toHaveValue("aluminium_6061");
+    await expect(page.getByTestId("prop-mass")).toContainText(
+      String(ALUMINIUM_G),
+      { timeout: 30_000 },
+    );
+    await expectHistoryGates(page, { undo: true, redo: true });
+    await page.getByTestId("redo-button").click();
+    await expect(picker).toHaveValue("steel_1018");
+    await expect(page.getByTestId("prop-mass")).toContainText(String(STEEL_G), {
+      timeout: 30_000,
+    });
+    await expectHistoryGates(page, { undo: true, redo: false });
 
     // Clear it: mass becomes UNKNOWN again — absent, never zero.
     await picker.selectOption("");

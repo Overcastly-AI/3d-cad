@@ -335,7 +335,7 @@ function VersionRow({
           data-testid="version-confirm"
         >
           <p className="min-w-0 grow font-body text-xs text-mist">
-            Replace the current tree and its colors with{" "}
+            Replace the current tree, its materials and its colors with{" "}
             <span className="font-data text-brass">{label}</span>? Later
             versions are kept, and Undo (
             <Kbd aria-hidden="true">{undoChord}</Kbd>
