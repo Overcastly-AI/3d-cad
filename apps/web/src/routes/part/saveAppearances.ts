@@ -90,7 +90,7 @@ export function faceColourPlan(
         await fetchEvaluationRequest(shown.partId, shown.before),
         [],
         stored,
-        true,
+        { references: true },
       );
       if (now.mesh_glb_id !== shown.meshGlbId) {
         throw new AppearanceRefusedError(
@@ -138,7 +138,9 @@ function replacedNewer(
 ): number {
   const [then, now] = [winningEntries(shown.entries), winningEntries(entries)];
   const said = (look: AppearanceChoice | null) =>
-    look === null ? "" : `${look.finish} ${look.color.toLowerCase()}`;
+    look === null
+      ? ""
+      : `${look.finish} ${look.color.toLowerCase()} ${look.look ?? ""}`;
   return shown.picked.filter((face) => {
     const newer = said(faceAppearanceOf(stored, now, face));
     return (

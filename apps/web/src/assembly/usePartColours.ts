@@ -7,6 +7,7 @@
  * faces its colours are on, however many times the part is used; every
  * occurrence then draws one shared set of vertex colours.
  */
+import type { MaterialAssignment } from "../api/materials";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 
@@ -30,6 +31,8 @@ import type { NestedPart } from "./subAssemblies";
 export interface StoredColours {
   appearances: readonly BodyAppearance[];
   faceAppearances: readonly FaceAppearance[];
+  /** What its bodies are made of (the realistic display style draws it). */
+  materials?: MaterialAssignment | null;
 }
 
 /** How a part's occurrences are drawn: one tint, or a tint per face. */
@@ -46,7 +49,7 @@ export interface PartColours {
 const UNCOLOURED: PartColours = { tint: null, faces: null };
 
 /** Features that leave the part's bodies as `computeBodies` counts them. */
-const COUNTED: ReadonlySet<string> = new Set([
+export const COUNTED: ReadonlySet<string> = new Set([
   "sketch",
   "datum",
   "extrude",
@@ -115,7 +118,7 @@ export function occurrenceTints(
   return oppositeHand || faces.meshGlbId === meshGlbId ? faces : null;
 }
 
-interface PartColourInputs {
+export interface PartColourInputs {
   assemblyId: string;
   /** The stored colours and trees of the parts instanced directly. */
   colours: ReadonlyMap<string, StoredColours> | undefined;
@@ -126,12 +129,13 @@ interface PartColourInputs {
 
 const NONE: ReadonlyMap<string, StoredColours> = new Map();
 
-export function usePartColours({
+/** The parts inside sub-assemblies, one row per part document, and what every
+ * part of the assembly stores. */
+export function useStoredColours({
   assemblyId,
   colours: direct,
-  trees,
   nested,
-}: PartColourInputs): ReadonlyMap<string, PartColours> {
+}: Pick<PartColourInputs, "assemblyId" | "colours" | "nested">) {
   const inner = useMemo(() => {
     const docs = new Map<string, NestedPart>();
     for (const part of nested.values()) {
@@ -162,6 +166,16 @@ export function usePartColours({
     () => new Map([...(rows.data ?? NONE), ...(direct ?? NONE)]),
     [rows.data, direct],
   );
+  return { inner, stored };
+}
+
+export function usePartColours({
+  assemblyId,
+  colours,
+  trees,
+  nested,
+}: PartColourInputs): ReadonlyMap<string, PartColours> {
+  const { inner, stored } = useStoredColours({ assemblyId, colours, nested });
 
   const { plain, jobs } = useMemo(() => {
     const plain = new Map<string, PartColours>();
@@ -213,7 +227,11 @@ export function usePartColours({
       queryKey: [
         "part-colours",
         job.id,
-        JSON.stringify([job.tree.features, job.stored]),
+        JSON.stringify([
+          job.tree.features,
+          job.stored.appearances,
+          job.stored.faceAppearances,
+        ]),
       ],
       queryFn: async () =>
         placedColours(
@@ -234,9 +252,11 @@ export function usePartColours({
 export function storedColours(part: {
   appearances?: BodyAppearance[];
   face_appearances?: FaceAppearance[];
+  materials?: MaterialAssignment | null;
 }): StoredColours {
   return {
     appearances: part.appearances ?? [],
     faceAppearances: part.face_appearances ?? [],
+    materials: part.materials ?? null,
   };
 }

@@ -21,6 +21,8 @@ import { EDGE_CLEARANCE } from "./edgeClearance";
 import { colouredSurface } from "./faceColours";
 import { faceCount } from "./glbGeometry";
 import { InstanceInk } from "./InstanceInk";
+import type { MeshLooks } from "./looks/faceLooks";
+import { useInstanceLooks } from "./looks/instanceLooks";
 import { studioMatcap } from "./studioMatcap";
 import type { InstanceGeometry } from "./useInstanceGeometries";
 
@@ -57,6 +59,8 @@ export interface InstanceMeshProps {
   tint?: string | null;
   /** The part's coloured faces; over `tint`, which such a part has none of. */
   faceTints?: InstanceFaceTints | null;
+  /** What the part is drawn as in the realistic display style. */
+  looks?: MeshLooks | null;
   reducedMotion: boolean;
   /** A press on the body; the event carries the ray (a joint drag reads it). */
   onSelect?: (event: ThreeEvent<PointerEvent>) => void;
@@ -74,6 +78,7 @@ export function InstanceMesh({
   ghost = false,
   tint: appearanceTint = null,
   faceTints = null,
+  looks = null,
   reducedMotion,
   onSelect,
 }: InstanceMeshProps) {
@@ -101,6 +106,20 @@ export function InstanceMesh({
         : geometry.surface,
     [geometry, faceTints],
   );
+
+  const realistic = useInstanceLooks(
+    geometry.surface,
+    looks,
+    selected
+      ? "selected"
+      : clashing
+        ? "clashing"
+        : unverified
+          ? "unverified"
+          : "rest",
+    ghost,
+  );
+  useEffect(() => invalidate(), [realistic, invalidate]);
 
   // The part workspace's edge ink (`EdgeInk`): dark at rest and when selected,
   // so the gold body still reads by its edges.
@@ -199,7 +218,10 @@ export function InstanceMesh({
           : undefined
       }
     >
-      <mesh geometry={surface} material={surfaceMaterial} />
+      <mesh
+        geometry={realistic?.geometry ?? surface}
+        material={realistic?.material ?? surfaceMaterial}
+      />
       <InstanceInk
         geometry={geometry}
         color={edgeInk}

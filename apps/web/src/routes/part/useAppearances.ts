@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { placeAppearances } from "../../api/appearances";
+import type { BodyLumpInfo } from "../../api/materials";
 import { fetchEvaluationRequest } from "../../api/measure";
 import type { FeatureTreeResponse } from "../../api/parts";
 import {
@@ -27,6 +28,12 @@ import {
 } from "../../features/faceAppearances";
 import { useGlobalKeys } from "../../lib/modalGate";
 import { useBodyTintStore } from "../../viewport/bodyTints";
+import { useDisplayStyle } from "../../viewport/looks/displayStyle";
+import { bodyLooks, placedLooks } from "../../viewport/looks/faceLooks";
+import {
+  NO_PART_LOOKS,
+  usePartLookStore,
+} from "../../viewport/looks/lookStore";
 import {
   type AppearancePlan,
   dropFaceColoursPlan,
@@ -41,6 +48,8 @@ type AppearanceParams = Pick<PartDocument, "partId" | "part" | "queryClient"> &
     /** The tree's rows: faces are named from them, not from the mesh alone. */
     features: FeatureTreeResponse["features"] | undefined;
     bodyCount: number;
+    /** The evaluated bodies, with what each is made of. */
+    evaluatedBodies: readonly BodyLumpInfo[] | undefined;
     /** Faces picked before the panel was opened, by number in the mesh. */
     preselected: readonly number[] | null;
     /** Nothing else holds the viewport (no sketch, command or measurement). */
@@ -52,6 +61,7 @@ export type AppearanceScope = "bodies" | "faces";
 
 const NO_TINTS: ReadonlyMap<string, string> = new Map();
 const NO_FACES: readonly number[] = [];
+const NO_BODIES: readonly BodyLumpInfo[] = [];
 
 const revisions = new WeakMap<object, number>();
 let lastRevision = 0;
@@ -76,6 +86,7 @@ export function useAppearances({
   body,
   features,
   bodyCount,
+  evaluatedBodies,
   preselected,
   idle,
 }: AppearanceParams) {
@@ -108,13 +119,26 @@ export function useAppearances({
   const before = drawnBeforeId ?? undefined;
   const revision = revisionOf(features);
   const coloured = appearances.length > 0 || faceAppearances.length > 0;
+  // The realistic display style also draws what the bodies are made of, and in a
+  // part of several bodies only geometry knows for certain which face is whose.
+  const realistic = useDisplayStyle() === "realistic";
+  const made = useMemo(
+    () =>
+      realistic
+        ? (evaluatedBodies ?? NO_BODIES).map(
+            (one) => `${one.base_feature_id} ${one.material ?? ""}`,
+          )
+        : null,
+    [realistic, evaluatedBodies],
+  );
+  const mixed = made !== null && bodyCount > 1;
   const placed = useQuery({
     queryKey: [
       "appearance",
       partId,
       viewMeshGlbId,
       revision,
-      JSON.stringify([appearances, faceAppearances]),
+      JSON.stringify([appearances, faceAppearances, made]),
     ],
     queryFn: async () => ({
       mesh: viewMeshGlbId,
@@ -122,22 +146,24 @@ export function useAppearances({
         await fetchEvaluationRequest(partId, before),
         appearances,
         faceAppearances,
+        { bodies: realistic },
       ),
+      appearances,
+      faceAppearances,
     }),
     enabled:
       viewMeshGlbId !== null &&
-      coloured &&
-      (faceAppearances.length > 0 || bodyCount > 1),
+      (mixed || (coloured && (faceAppearances.length > 0 || bodyCount > 1))),
     staleTime: Infinity,
     retry: false,
     // The colours before a change stay on screen until the new ones are here.
     placeholderData: (last) =>
-      last?.mesh === viewMeshGlbId && coloured ? last : undefined,
+      last?.mesh === viewMeshGlbId && (coloured || mixed) ? last : undefined,
   });
   // The tree can move between the two requests: an answer for another mesh
   // numbers other faces and is never drawn.
   const answer =
-    placed.data?.answer.mesh_glb_id === viewMeshGlbId && coloured
+    placed.data?.answer.mesh_glb_id === viewMeshGlbId && (coloured || mixed)
       ? placed.data.answer
       : null;
   const settled = answer !== null && !placed.isPlaceholderData;
@@ -146,12 +172,9 @@ export function useAppearances({
   const references = useQuery({
     queryKey: ["appearance-faces", partId, viewMeshGlbId, revision],
     queryFn: async () =>
-      placeAppearances(
-        await fetchEvaluationRequest(partId, before),
-        [],
-        [],
-        true,
-      ),
+      placeAppearances(await fetchEvaluationRequest(partId, before), [], [], {
+        references: true,
+      }),
     enabled: open && scope === "faces" && viewMeshGlbId !== null,
     staleTime: Infinity,
     retry: false,
@@ -175,8 +198,32 @@ export function useAppearances({
           : { glb, tints: placedTints(answer) },
       );
   }, [answer, glb]);
+  useEffect(() => {
+    usePartLookStore.setState({
+      bodies: bodyLooks(evaluatedBodies ?? NO_BODIES, appearances),
+    });
+  }, [evaluatedBodies, appearances]);
+  const placedData = answer === null ? undefined : placed.data;
+  useEffect(() => {
+    usePartLookStore.setState({
+      placed:
+        placedData === undefined ||
+        glb === undefined ||
+        (placedData.answer.bodies ?? []).length === 0
+          ? null
+          : {
+              glb,
+              looks: placedLooks(
+                placedData.answer,
+                placedData.appearances,
+                placedData.faceAppearances,
+              ),
+            },
+    });
+  }, [placedData, glb]);
   useEffect(
     () => () => {
+      usePartLookStore.setState(NO_PART_LOOKS);
       useBodyTintStore.getState().setTints(NO_TINTS);
       useBodyTintStore.getState().setFaces(null);
     },

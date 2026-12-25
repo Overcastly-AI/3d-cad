@@ -887,6 +887,7 @@ export function PartPage() {
     body,
     features: tree.data?.features,
     bodyCount: partBody.drawnBodyCount,
+    evaluatedBodies: evaluation.data?.bodies,
     preselected: preselectedFaceIndices,
     idle: mode === "off" && editor === null && !measureActive,
   });

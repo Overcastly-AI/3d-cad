@@ -11,6 +11,7 @@
  * stored colour is what the body reads as, and `appearanceTint` works out the
  * matcap multiply that lands there.
  */
+import { isLookKey, type LookKey, looks } from "@loft/design/looks";
 import { appearance, viewport } from "@loft/design/tokens";
 
 import type { AppearanceFinish, BodyAppearance } from "../api/parts";
@@ -27,6 +28,41 @@ export const NAMED_FINISHES = Object.keys(
 export interface AppearanceChoice {
   finish: AppearanceFinish;
   color: string;
+  /** Its look in the library; none is drawn by the finish. */
+  look?: string | undefined;
+  /** The grain runs across the body (bodies only). */
+  turned?: boolean | undefined;
+}
+
+/** What tells two choices apart. */
+export function sameChoice(a: AppearanceChoice, b: AppearanceChoice): boolean {
+  return (
+    a.finish === b.finish &&
+    a.color.toLowerCase() === b.color.toLowerCase() &&
+    (a.look ?? null) === (b.look ?? null) &&
+    (a.turned ?? false) === (b.turned ?? false)
+  );
+}
+
+/** A stored entry as a choice. */
+export function choiceOf(entry: {
+  finish: AppearanceFinish;
+  color: string;
+  look?: string | null | undefined;
+  turned?: boolean | null | undefined;
+}): AppearanceChoice {
+  return {
+    finish: entry.finish,
+    color: entry.color.toLowerCase(),
+    ...(entry.look == null ? {} : { look: entry.look }),
+    ...(entry.turned === true ? { turned: true } : {}),
+  };
+}
+
+/** The choice a look of the library stands for. A Loft without it draws the
+ * color alone, which is what "custom" says. */
+export function lookChoice(look: LookKey, color?: string): AppearanceChoice {
+  return { finish: "custom", color: color ?? looks[look].color, look };
 }
 
 /** The choice a named finish stands for (its token colour). */
@@ -45,6 +81,7 @@ export function customChoice(color: string): AppearanceChoice | null {
 /** How the dialog names a stored appearance ("Aluminium", "Custom #c2552e"). */
 export function appearanceLabel(look: AppearanceChoice | null): string {
   if (look === null) return "Default";
+  if (isLookKey(look.look)) return looks[look.look].label;
   if (look.finish === "custom") return `Custom ${look.color}`;
   return appearance.finishes[look.finish].label;
 }
@@ -66,8 +103,7 @@ export function withAppearance(
     ...kept,
     ...bodyIds.map((id) => ({
       base_feature_id: id,
-      finish: choice.finish,
-      color: choice.color,
+      ...choice,
     })),
   ].sort((a, b) => a.base_feature_id.localeCompare(b.base_feature_id));
 }
@@ -82,8 +118,7 @@ export function sameAppearances(
     b.some(
       (other) =>
         other.base_feature_id === entry.base_feature_id &&
-        other.finish === entry.finish &&
-        other.color.toLowerCase() === entry.color.toLowerCase(),
+        sameChoice(choiceOf(other), choiceOf(entry)),
     ),
   );
 }
@@ -94,9 +129,7 @@ export function appearanceOf(
   bodyId: string,
 ): AppearanceChoice | null {
   const entry = appearances?.find((a) => a.base_feature_id === bodyId);
-  return entry === undefined
-    ? null
-    : { finish: entry.finish, color: entry.color.toLowerCase() };
+  return entry === undefined ? null : choiceOf(entry);
 }
 
 function channels(hex: string): [number, number, number] {

@@ -42,12 +42,12 @@ export async function updatePartAppearances(
 }
 
 /** Which faces of *tree*'s mesh the appearances colour; with *references*, also
- * what to store for each face. */
+ * what to store for each face; with *bodies*, the body each face is on. */
 export async function placeAppearances(
   tree: EvaluateTreeRequest,
   appearances: readonly BodyAppearance[],
   faceAppearances: readonly FaceAppearance[],
-  references = false,
+  { references = false, bodies = false } = {},
   client: GatewayClient = gatewayClient,
 ): Promise<ResolvedAppearances> {
   const { data, error } = await client.POST("/api/v1/geometry/appearance", {
@@ -56,6 +56,7 @@ export async function placeAppearances(
       appearances: [...appearances],
       face_appearances: [...faceAppearances],
       with_faces: references,
+      with_bodies: bodies,
     },
   });
   if (error !== undefined) {

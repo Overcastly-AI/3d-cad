@@ -11,7 +11,7 @@ import type {
   FaceAppearance,
   ResolvedAppearances,
 } from "../api/parts";
-import { type AppearanceChoice, appearanceTint } from "./appearances";
+import { type AppearanceChoice, appearanceTint, choiceOf } from "./appearances";
 
 type Entries = ResolvedAppearances["entries"];
 
@@ -49,9 +49,7 @@ export function faceAppearanceOf(
 ): AppearanceChoice | null {
   const index = winners.get(face);
   const entry = index === undefined ? undefined : stored[index];
-  return entry === undefined
-    ? null
-    : { finish: entry.finish, color: entry.color.toLowerCase() };
+  return entry === undefined ? null : choiceOf(entry);
 }
 
 /** What makes two references the same face: a cut through two bodies names a
@@ -77,13 +75,17 @@ export function withFaceAppearance(
   const winners = winningEntries(entries);
   const kept: FaceAppearance[] = [];
   const written = new Map<string, FaceAppearance>();
-  const write = (face: number, look: AppearanceChoice) => {
+  const write = (
+    face: number,
+    look: Pick<FaceAppearance, "finish" | "color" | "look">,
+  ) => {
     const reference = references[face];
     if (reference === undefined || reference === null) return;
     written.set(faceKeyOf(reference), {
       ...reference,
       finish: look.finish,
       color: look.color,
+      ...(look.look == null ? {} : { look: look.look }),
     });
   };
   stored.forEach((entry, index) => {
@@ -123,7 +125,7 @@ export function sameFaceAppearances(
   b: readonly FaceAppearance[],
 ): boolean {
   const said = (entry: FaceAppearance) =>
-    `${faceKeyOf(entry)} ${entry.finish} ${entry.color.toLowerCase()}`;
+    `${faceKeyOf(entry)} ${entry.finish} ${entry.color.toLowerCase()} ${entry.look ?? ""}`;
   const theirs = new Set(b.map(said));
   return a.length === b.length && a.every((entry) => theirs.has(said(entry)));
 }

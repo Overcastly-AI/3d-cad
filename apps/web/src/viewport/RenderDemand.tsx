@@ -1,3 +1,4 @@
+import { DisplayStyleWatch } from "./looks/displayStyle";
 import { RenderProbe } from "./RenderProbe";
 import { SteadySize } from "./SteadySize";
 
@@ -10,6 +11,7 @@ export function RenderDemand() {
     <>
       <SteadySize />
       <RenderProbe />
+      <DisplayStyleWatch />
     </>
   );
 }

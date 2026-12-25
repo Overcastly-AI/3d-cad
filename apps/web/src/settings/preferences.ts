@@ -52,6 +52,18 @@ export const SENSITIVITY_FACTOR: Readonly<Record<NavSensitivity, number>> = {
   fast: 2,
 };
 
+/**
+ * How the viewport draws bodies: as what they are made of, or plain shaded.
+ * `auto` lets the graphics card decide (`viewport/looks/displayStyle.ts`).
+ */
+export type DisplayStylePreference = "auto" | "realistic" | "shaded";
+
+export const DISPLAY_STYLES: readonly DisplayStylePreference[] = [
+  "auto",
+  "realistic",
+  "shaded",
+];
+
 export interface Preferences {
   /**
    * The `length_unit` stamped on documents you CREATE. Existing documents keep
@@ -67,6 +79,7 @@ export interface Preferences {
   readonly orbitSensitivity: NavSensitivity;
   readonly panSensitivity: NavSensitivity;
   readonly zoomSensitivity: NavSensitivity;
+  readonly displayStyle: DisplayStylePreference;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -75,6 +88,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   orbitSensitivity: "standard",
   panSensitivity: "standard",
   zoomSensitivity: "standard",
+  displayStyle: "auto",
 };
 
 /**
@@ -149,6 +163,9 @@ export function parsePreferences(raw: string | null): Preferences {
     zoomSensitivity: isSensitivity(o.zoomSensitivity)
       ? o.zoomSensitivity
       : DEFAULT_PREFERENCES.zoomSensitivity,
+    displayStyle:
+      DISPLAY_STYLES.find((style) => style === o.displayStyle) ??
+      DEFAULT_PREFERENCES.displayStyle,
   };
 }
 
@@ -218,6 +235,7 @@ export function preferencesOf(state: PreferencesState): Preferences {
     orbitSensitivity: state.orbitSensitivity,
     panSensitivity: state.panSensitivity,
     zoomSensitivity: state.zoomSensitivity,
+    displayStyle: state.displayStyle,
   };
 }
 

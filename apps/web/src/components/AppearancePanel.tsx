@@ -8,6 +8,7 @@
  * part (display metadata: no rebuild, no mass change), and written into STEP,
  * 3MF and GLB exports.
  */
+import { isLookKey, looks as library } from "@loft/design/looks";
 import { appearance, viewport } from "@loft/design/tokens";
 import { cx, Panel, PanelSection } from "@loft/design";
 import { useEffect, useState } from "react";
@@ -21,8 +22,11 @@ import {
   customChoice,
   finishChoice,
   NAMED_FINISHES,
+  sameChoice,
 } from "../features/appearances";
 import { faceAppearanceOf, winningEntries } from "../features/faceAppearances";
+import { usePartLookStore } from "../viewport/looks/lookStore";
+import { AppearanceLooks, hasGrain, turnedChoice } from "./AppearanceLooks";
 import { AppearanceFaceTarget, FaceColourNotes } from "./AppearanceFaces";
 
 /** One body the panel can colour. */
@@ -64,9 +68,7 @@ export interface AppearancePanelProps {
 }
 
 const sameLook = (a: AppearanceChoice | null, b: AppearanceChoice | null) =>
-  a === null || b === null
-    ? a === b
-    : a.finish === b.finish && a.color === b.color;
+  a === null || b === null ? a === b : sameChoice(a, b);
 
 export function AppearancePanel({
   bodies,
@@ -105,6 +107,38 @@ export function AppearancePanel({
   };
   const isCurrent = (choice: AppearanceChoice | null) =>
     uniform && sameLook(current, choice);
+
+  // The grain is turned on what is drawn, which may be the material's own look.
+  const drawn = usePartLookStore((state) => state.bodies);
+  const grained = drawn.filter(
+    (body) => targetIds.includes(body.id) && hasGrain(body.look),
+  );
+  // Bodies of different woods are turned one at a time: one look is stored.
+  const oneLook = grained.every(
+    ({ look }) =>
+      look.look === grained[0]?.look.look &&
+      look.color === grained[0]?.look.color,
+  );
+  const turned = grained.length > 0 && grained.every((b) => b.look.turned);
+  const turnGrain = () => {
+    if (disabled) return;
+    const first = grained[0];
+    if (first === undefined) return;
+    onApply(
+      grained.map((body) => body.id),
+      turnedChoice({ ...first.look, turned }),
+    );
+  };
+  // A coating or a plastic comes in any color; a color alone replaces a metal.
+  const recolored = (color: string): AppearanceChoice | null => {
+    const choice = customChoice(color);
+    const look = uniform ? current?.look : undefined;
+    return choice !== null &&
+      isLookKey(look) &&
+      library[look].any_color === true
+      ? { ...choice, look }
+      : choice;
+  };
 
   return (
     <Panel
@@ -244,6 +278,16 @@ export function AppearancePanel({
           })}
         </div>
       </PanelSection>
+      <AppearanceLooks
+        current={uniform ? (current?.look ?? null) : null}
+        disabled={disabled}
+        onApply={apply}
+        grain={
+          onFaces || grained.length === 0 || !oneLook
+            ? null
+            : { turned, onTurn: turnGrain }
+        }
+      />
       <PanelSection eyebrow="Custom colour">
         <div className="flex flex-col gap-1.5 px-3 py-1.5">
           <div
@@ -252,7 +296,7 @@ export function AppearancePanel({
             aria-label="Quick colours"
           >
             {appearance.swatches.map((hex) => {
-              const choice = customChoice(hex);
+              const choice = recolored(hex);
               if (choice === null) return null;
               return (
                 <button
@@ -292,7 +336,7 @@ export function AppearancePanel({
               data-testid="appearance-custom-apply"
               disabled={disabled}
               onClick={() => {
-                const choice = customChoice(custom);
+                const choice = recolored(custom);
                 if (choice !== null) apply(choice);
               }}
               className={cx(CHIP, "ml-auto disabled:opacity-50")}
