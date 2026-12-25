@@ -94,6 +94,7 @@ from prometheus_client import (
     Gauge,
     Histogram,
     Info,
+    Summary,
     generate_latest,
 )
 from prometheus_client.gc_collector import GCCollector
@@ -109,6 +110,7 @@ __all__ = [
     "ADMISSION_IN_FLIGHT",
     "ADMISSION_QUEUED",
     "ADMISSION_REJECTED",
+    "ADMISSION_SERVICE",
     "ADMISSION_WAIT",
     "MAX_DISTINCT_CODES",
     "METRICS_PATH",
@@ -411,6 +413,17 @@ ADMISSION_WAIT: Final = Histogram(
     registry=REGISTRY,
 )
 
+#: A count and a sum, not a histogram: with a kind per route and part size, buckets
+#: would multiply the series, and a rate of the two answers "where does the time
+#: go" and "what does one cost". The gate caps the kinds.
+ADMISSION_SERVICE: Final = Summary(
+    "loft_admission_service_seconds",
+    "Time spent INSIDE the bounded CPU section, by kind of job (the route, and "
+    "for a part its size band). The averages behind predicted_wait.",
+    ("kind",),
+    registry=REGISTRY,
+)
+
 ADMISSION_REJECTED: Final = Counter(
     "loft_admission_rejected",
     "Requests refused (503 service_overloaded) before any work started, by "
@@ -580,7 +593,8 @@ def note_rebuild(*, features: int, resumed: int) -> None:
         profile.note(features=features, resumed=resumed)
 
 
-def _tree_size_label(features: int) -> str:
+def tree_size_label(features: int) -> str:
+    """The size band *features* falls in (``loft_rebuild_duration_seconds``)."""
     for upper, label in _TREE_SIZE_BANDS:
         if features <= upper:
             return label
@@ -655,7 +669,7 @@ class MetricsMiddleware:
             if profile.rebuilds:
                 REBUILD_DURATION.labels(
                     cache=profile.cache_label,
-                    tree_size=_tree_size_label(profile.largest_tree),
+                    tree_size=tree_size_label(profile.largest_tree),
                 ).observe(elapsed)
 
 

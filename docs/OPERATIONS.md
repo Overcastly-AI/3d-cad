@@ -274,7 +274,10 @@ edit near the start of the tree costs as much as a first open.
 
 **Overload behavior.** Each geometry worker admits `ADMISSION_CONCURRENCY`
 (1) request at a time, queues up to `ADMISSION_QUEUE_DEPTH` (8), and waits at
-most `ADMISSION_MAX_WAIT_S` (20 s). Past that, it answers
+most `ADMISSION_MAX_WAIT_S` (20 s). The expected wait is the sum over the jobs
+running and queued, each at the measured average of its kind (route and part
+size). Sketch checks and sketch-only parts go ahead of queued rebuilds, and hold
+one back by 2 s at most. Past the bound, it answers
 **503 `service_overloaded`** with `Retry-After`. The gateway waits
 `GEOMETRY_TIMEOUT_S` (90 s) and then answers **504 `upstream_timeout`**; the
 work is not canceled, so a retry is cheaper. A **502** means something really
@@ -338,7 +341,9 @@ scrape_configs:
   falling hit rate means too few workers, or no affinity.
 - `loft_admission_queued` and `loft_admission_in_flight`: a queue that stays
   above zero, or in-flight pinned at the bound, means you need more workers.
-  `loft_admission_rejected_total{reason}` counts the 503s.
+  `loft_admission_rejected_total{reason}` counts the 503s, and
+  `loft_admission_service_seconds_sum{kind}` over `_count{kind}` shows which
+  jobs take the time.
 - `loft_feature_errors_total{code}` counts modeling failures by error code.
 - `loft_step_import_duration_seconds{outcome}` and
   `loft_step_import_refusals_total{reason}`: a refusal means a resource
