@@ -250,6 +250,24 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
       admission, fillet, publish). _Accept:_ 200 features rebuild cold in
       under 10 s and 100 in under 3 s (measured: see §15b).
 
+### Workspace redesign (founder approved the mock-ups 2026-12-25)
+
+Plan, pictures and the ten slices: `docs/design/workspace-redesign/README.md`.
+The timeline stays (with a switch to hide it), identical components group, and
+Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
+
+- [ ] **UI-PART-BROWSER** (frontend-builder; slice 4, first): one browser with
+      sketches under their features, icons, status only when wrong, the failure
+      pinned, search. _Accept:_ matches `shots/1` and `shots/3`; every action
+      now on a row is in its right-click menu and on the keyboard.
+- [ ] **RIGHT-CLICK** (frontend-builder; founder, 2026-12-25: "embrace the right
+      click more"): a right-click menu on everything that can be selected, in
+      parts, sketches, assemblies and drawings, with the likeliest commands
+      first and Repeat last command. Fixes CTXMENU-SELECT-STICKS. _Accept:_ the
+      map in `docs/design/workspace-redesign/right-click.md` is live, right-drag
+      still pans, and each menu also opens by keyboard and long press.
+- [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
+
 ### Agents (founder, 2026-12-25; ranked by measured trials, `docs/design/agents/`)
 
 An agent built and changed real parts in Loft: one model family, six briefs.
