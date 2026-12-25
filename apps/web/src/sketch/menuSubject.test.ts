@@ -64,6 +64,35 @@ describe("what a right-click in a sketch is about", () => {
     });
   });
 
+  describe("among things on top of each other, is the one clicked through to", () => {
+    const upright = {
+      ...line("e2", 10),
+      start: { x: 50, y: 10 },
+      end: { x: 50, y: 40 },
+    };
+    const long = { ...line("e2", 10), start: { x: 20, y: 10 } };
+    it.each([
+      ["two lines in one place", line("e2", 10), 30, 10],
+      ["partly overlapping lines", long, 33, 10.4],
+      ["two ends at a corner", upright, 50, 10],
+    ])("%s", (_name, second, x, y) => {
+      useSketchStore.setState({
+        entities: [line("e1", 10), second],
+        selection: [],
+        tool: "select",
+      });
+      const click = () => {
+        useSketchStore.getState().selectAt({ x, y }, 2);
+        return useSketchStore.getState().selection;
+      };
+      const once = click();
+      expect(ask(at(x, y))).toMatchObject({ picks: once });
+      const twice = click();
+      expect(twice).not.toEqual(once);
+      expect(ask(at(x, y))).toMatchObject({ picks: twice });
+    });
+  });
+
   it("is empty space away from the ink, and on an axis nobody selected", () => {
     expect(ask(at(90, 90))).toEqual({ kind: "empty" });
     expect(ask(at(30, 0))).toEqual({ kind: "empty" });

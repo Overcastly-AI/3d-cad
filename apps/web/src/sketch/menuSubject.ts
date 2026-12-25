@@ -4,7 +4,7 @@
  * selection. From the keyboard there is no pointer, so it is the selection.
  */
 import { datumFrame, datumPickCandidates, withoutDatums } from "./datum";
-import { pickCandidates, type SketchPick, samePick } from "./pick";
+import { pickAnchor, pickCandidates, type SketchPick, samePick } from "./pick";
 import type { Point2D } from "./plane";
 import type { SketchState } from "./store";
 
@@ -18,6 +18,9 @@ export type SketchAsk =
   | { from: "mark"; index: number }
   | { from: "pointer"; point: Point2D; toleranceMm: number }
   | { from: "keyboard" };
+
+/** Distances this close, as a part of the pick tolerance (8 px), are equal. */
+const SAME_PLACE = 0.01;
 
 type SubjectState = Pick<
   SketchState,
@@ -61,10 +64,19 @@ export function sketchSubject(
       toleranceMm,
       datumFrame(state.datumFrameHalfMm),
     )[0];
-  if (
+  const awayBy = (pick: SketchPick): number => {
+    const at = pickAnchor(pick, state.entities, point);
+    return at === null ? Infinity : Math.hypot(at.x - point.x, at.y - point.y);
+  };
+  // Things on top of each other are equally near, and clicking again walks
+  // through them, so the one the user stopped at is the one meant.
+  const isNearest = (pick: SketchPick): boolean =>
     nearest !== undefined &&
-    selection.some((held) => samePick(held, nearest))
-  ) {
+    (samePick(pick, nearest) ||
+      (drawn.some((other) => samePick(pick, other)) &&
+        pick.kind === nearest.kind &&
+        awayBy(pick) - awayBy(nearest) <= toleranceMm * SAME_PLACE));
+  if (selection.some(isNearest)) {
     return { kind: "picks", picks: [...selection], at: point };
   }
   // The origin and the axes run across the whole view, so a right-click that
