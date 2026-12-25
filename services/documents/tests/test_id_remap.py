@@ -5,10 +5,17 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from documents.id_remap import naming_ids_of_copy, remap_ids
+from documents import db
+from documents.id_remap import (
+    naming_ids_of_copy,
+    portable_overrides,
+    remap_ids,
+    welcome_members,
+)
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
 from loft_wire.parts import PRINCIPAL_HEADER
+from loft_wire.plugins import member_id
 
 HEADERS = {PRINCIPAL_HEADER: str(uuid.uuid4())}
 DIGEST = "0123456789abcdef0123456789abcdef"
@@ -75,6 +82,63 @@ def test_a_copy_of_a_copy_names_the_first_original() -> None:
     assert second == {"c": "a", "y": "x"}
     # An import that keeps the ids keeps what the file says.
     assert naming_ids_of_copy(second, {}, ["c", "y", "z"]) == second
+
+
+def test_what_a_member_left_behind_waits_under_its_first_id() -> None:
+    """COPY-DORMANT-MEMBERS, without the service."""
+    wall, copied = uuid.UUID(int=21), uuid.UUID(int=22)
+    was, now = (str(member_id(w, "stud", 3)) for w in (wall, copied))
+
+    def look(body: str, color: str) -> dict[str, Any]:
+        return {"base_feature_id": body, "finish": "custom", "color": color}
+
+    part = db.Part(
+        naming_ids={str(copied): str(wall)},
+        materials={
+            "default_material": "steel_1018",
+            "bodies": [{"base_feature_id": was, "material": "abs"}],
+        },
+        body_names=[{"base_feature_id": was, "name": "Corner"}],
+        appearances=[look(was, "#112233")],
+        face_appearances=[{**look(was, "#445566"), "topo_name": f"{was}:end"}],
+    )
+    stud = {"id": now, "role": "stud", "index": 3}
+    rows = [(copied, "custom", {"expansion": [stud]})]
+    welcome_members(part, rows)
+    assert part.naming_ids == {str(copied): str(wall), now: was}
+    assert part.materials is not None
+    assert part.materials["bodies"] == [{"base_feature_id": now, "material": "abs"}]
+    assert part.body_names == [{"base_feature_id": now, "name": "Corner"}]
+    assert part.appearances == [look(now, "#112233")]
+    assert part.face_appearances == [
+        {**look(now, "#445566"), "topo_name": f"{now}:end"}
+    ]
+    # Away again: the next copy takes the entries under the first id ...
+    away = portable_overrides(part, {str(copied)})
+    assert away.appearances == [look(was, "#112233")]
+    # ... and while the member is there, under its own.
+    held = portable_overrides(part, {str(copied), now})
+    assert held.appearances == part.appearances
+
+
+def test_an_entry_of_its_own_is_never_overwritten_by_one_that_waited() -> None:
+    wall, copied = uuid.UUID(int=21), uuid.UUID(int=22)
+    was, now = (str(member_id(w, "stud", 3)) for w in (wall, copied))
+    names = [
+        {"base_feature_id": now, "name": "Newer"},
+        {"base_feature_id": was, "name": "Older"},
+    ]
+    part = db.Part(naming_ids={str(copied): str(wall)}, body_names=names)
+    stud = {"id": now, "role": "stud", "index": 3}
+    welcome_members(part, [(copied, "custom", {"expansion": [stud]})])
+    assert part.body_names == names
+
+
+def test_a_part_that_is_not_a_copy_is_left_alone() -> None:
+    names = [{"base_feature_id": OLD, "name": "A"}]
+    part = db.Part(naming_ids=None, body_names=names)
+    welcome_members(part, [(uuid.UUID(NEW), "custom", {"expansion": [{"id": OLD}]})])
+    assert (part.naming_ids, part.body_names) == (None, names)
 
 
 # --- through the service ------------------------------------------------------------

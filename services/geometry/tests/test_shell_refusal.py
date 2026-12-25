@@ -11,7 +11,6 @@ from collections.abc import Callable
 import pytest
 from build123d import Box, Cylinder, Face, Pos, Rot, Solid
 from geometry.kernel import shell
-from geometry.kernel.degenerate import find_half_wall
 from geometry.kernel.shell import ShellThicknessError, shell_body
 from geometry.kernel.shell_walls import ShellDefinition
 
@@ -42,8 +41,7 @@ def _post(side_mm: float) -> Solid:
 
 def _closed(body: Solid, opened: list[Face] | None = None) -> Point | None:
     opened = opened or []
-    definition = ShellDefinition(body, opened, T)
-    return find_half_wall(body, opened, T, definition.clearance)
+    return ShellDefinition(body, opened, T).half_wall
 
 
 CLOSES: list[Callable[[], Solid]] = [
@@ -109,3 +107,14 @@ def test_an_opened_side_does_not_close() -> None:
 
 def test_the_search_is_the_same_on_every_run() -> None:
     assert len({_closed(_lug(3)) for _ in range(20)}) == 1
+
+
+def test_a_sharp_shell_ends_its_cavity_under_a_rib_that_closes() -> None:
+    """The box under the plate, 54 x 34 x 4, and nothing in the rib."""
+    body = _lug()
+    for _ in range(3):
+        built = shell_body(_lug(), [], T, sharp=True)
+        assert built.volume == pytest.approx(body.volume - 54 * 34 * 4, abs=1e-6)
+    # One it does not build says the same as a rounded one.
+    with pytest.raises(ShellThicknessError, match="exactly half"):
+        shell_body(_pad(1.5), [], T, sharp=True)

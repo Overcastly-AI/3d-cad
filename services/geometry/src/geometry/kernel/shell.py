@@ -197,7 +197,6 @@ from OCP.TopTools import TopTools_IndexedMapOfShape
 
 from geometry.kernel.clock import ClockFailure
 from geometry.kernel.degenerate import (
-    find_half_wall,
     find_zero_width_slits,
 )
 from geometry.kernel.failures import log_kernel_failure
@@ -400,12 +399,10 @@ def _shell_one_lump(
     original_volume = body.volume
     definition = ShellDefinition(body, faces_to_remove, thickness_mm, sharp=sharp)
     # Before the kernel is asked, because its answer there changes from run to run
-    # (SHELL-REFUSAL-FLIP).
-    half_wall = find_half_wall(
-        body, faces_to_remove, thickness_mm, definition.clearance
-    )
-    if half_wall is not None:
-        raise _refusal(definition, body, "a wall closes on itself", half_wall)
+    # (SHELL-REFUSAL-FLIP). A sharp shell's does not, and it builds a rib that
+    # closes: the cavity just ends under it.
+    if not sharp and definition.half_wall is not None:
+        raise _refusal(definition, body, "a wall closes on itself")
     try:
         solids, canonicalise, built_on = _hollow(
             body, faces_to_remove, thickness_mm, budget, sharp
@@ -502,8 +499,8 @@ def _refusal(
             f"A {thickness:g} mm wall is too thick for this body: the walls meet, "
             f"and no cavity is left. {advice}"
         )
-    if slit is not None:
-        at = slit
+    at = definition.half_wall or slit
+    if at is not None:
         return ShellThicknessError(
             f"A {thickness:g} mm wall is exactly half of a {2 * thickness:g} "
             f"mm thick part of this body, at (x {at[0]:.6g}, y "

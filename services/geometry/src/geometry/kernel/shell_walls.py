@@ -133,6 +133,8 @@ from OCP.TopTools import (
     TopTools_IndexedMapOfShape,
 )
 
+from geometry.kernel.degenerate import find_half_wall
+
 Points = NDArray[np.float64]
 
 #: Samples are about ``t`` apart, in each parameter direction of each kept face
@@ -927,6 +929,7 @@ class ShellDefinition:
         kept = [not any(face.IsSame(o.wrapped) for o in opened) for face in faces]
         self._kept = [face for face, keep in zip(faces, kept, strict=True) if keep]
         self._open = bool(opened)
+        self._opened = opened
         self._faces = faces
         self._near = _Nearest(faces, 2 * thickness_mm, kept)
         # The opened faces' edges and vertices: the rim, where OCCT extends the
@@ -940,6 +943,13 @@ class ShellDefinition:
     def clearance(self, points: Points) -> Points:
         """Each point's distance to the kept faces, capped at the thickness."""
         return self._near.many(points, self.thickness_mm, True)
+
+    @cached_property
+    def half_wall(self) -> tuple[float, float, float] | None:
+        """Where a wall of twice the thickness closes the cavity to a slit."""
+        return find_half_wall(
+            self._body, self._opened, self.thickness_mm, self.clearance
+        )
 
     # --- the true cavity -----------------------------------------------------
 
