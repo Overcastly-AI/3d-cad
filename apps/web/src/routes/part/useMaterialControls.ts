@@ -22,7 +22,6 @@ import {
 import type { PartDocument } from "./usePartDocument";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import { notSaved } from "../../lib/notSaved";
-import { ChangedElsewhereError } from "../../lib/saveOver";
 import { type LastSave, savePart, setsUnseen } from "./savePart";
 
 /** An edit to whatever the part's materials are when it is made. */
@@ -125,11 +124,7 @@ export function useMaterialControls({
         });
         return stored;
       } catch (error) {
-        setMaterialError(
-          error instanceof ChangedElsewhereError
-            ? error.message
-            : notSaved("The material", error),
-        );
+        setMaterialError(notSaved("The material", error));
         // The part as it is now, which the user is asked to look at.
         await queryClient.invalidateQueries({ queryKey: ["part", partId] });
         return false;

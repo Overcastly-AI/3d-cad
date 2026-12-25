@@ -486,7 +486,7 @@ export function AssemblyPage() {
     setActionError,
   );
 
-  const { unitBusy, changeUnit } = useAssemblyUnit(
+  const unit = useAssemblyUnit(
     assemblyId,
     lengthUnit,
     docVersion,
@@ -686,7 +686,7 @@ export function AssemblyPage() {
     fasteners.writing ||
     copying ||
     submitting ||
-    unitBusy ||
+    unit.busy ||
     addingPartId !== null ||
     move.committing ||
     jointDialog.submitting ||
@@ -1135,9 +1135,10 @@ export function AssemblyPage() {
             }
           />
           <DocumentUnitSelect
-            value={lengthUnit}
-            onChange={changeUnit}
-            busy={unitBusy}
+            value={unit.value}
+            onChange={unit.choose}
+            busy={unit.busy}
+            error={unit.error}
           />
         </TopBar>
         <TopToolbar>

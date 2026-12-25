@@ -26,7 +26,6 @@ import { type LookPreview, useLookPreview } from "../../features/lookPreview";
 import type { PickKind, PickTargets } from "../../features/materialPick";
 import { useDisplayStyle } from "../../viewport/looks/displayStyle";
 import { notSaved } from "../../lib/notSaved";
-import { ChangedElsewhereError } from "../../lib/saveOver";
 import {
   type AppearancePlan,
   bodyColourPlan,
@@ -239,8 +238,7 @@ export function useAppearances({
         return await saveAppearances(partId, plan, shownPart, last);
       } catch (failure) {
         setError(
-          failure instanceof EditRefusedError ||
-            failure instanceof ChangedElsewhereError
+          failure instanceof EditRefusedError
             ? failure.message
             : notSaved("The appearance", failure),
         );

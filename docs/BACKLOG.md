@@ -756,7 +756,6 @@ One line each. The founder triages weekly; most are closed without work.
 - UNDO-ROLLBACK-BAR: moving the rollback bar is not an undo step, so Ctrl+Z after it takes back the last edit (redo returns it); documented as deliberate in `documents.history`.
 - BODY-DBLCLICK-RENAME: one click on a body in the Bodies panel opens its feature's editor, which moves the panel, so a double-click cannot reach the rename field; the right-click Rename works.
 - CREATE-LOST-REPLY: a new DOCUMENT (part, assembly, drawing, folder, duplicate) whose reply is lost is created twice when sent again; it has no version to guard it. Within a document this is settled (`lib/saveRule.ts`), except that an identical object another window adds as the very next version is taken for ours; only an id made by the client would tell them apart.
-- UNIT-STALE-SILENT: changing a part's or an assembly's unit beside another window's edit does nothing and says nothing (`useTreeWrites.ts` and `useAssemblyUnit.ts` swallow the refusal); send it through `lib/saveEdit.ts`.
 - VERSIONS-SAVE-NULL-VERSION: usePartVersions.ts:118 sends `expected_tree_version: null` when the tree hasn't loaded, so the server skips the version check.
 - CTRL-S-OTHER-MODALS: Ctrl+S inside other modals (delete confirm, shortcut sheet) still opens the browser's Save page.
 - An aligned `point_distance` between two points drawn coincident reads `conflicting`: planegcs P2PDistance has no gradient at zero, so the solve cannot pull them apart (review of 564aa68).

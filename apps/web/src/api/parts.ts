@@ -1429,9 +1429,11 @@ export async function updatePartUnit(
     },
   });
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The document unit could not be changed."),
+    const why = envelopeMessage(
+      error,
+      "The document unit could not be changed.",
     );
+    throw asRefusal(error, new Error(why));
   }
   return data;
 }
