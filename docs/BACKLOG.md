@@ -252,6 +252,26 @@ Bike gaps first (rounds 2 and 3), then the hard-parts blockers, then speed.
 - [ ] **MCP-SERVER**: an MCP server over `loft-script`. _Accept:_ an agent
       creates a sketch, extrudes it, reads mass properties and exports STEP.
 
+### Agents (founder, 2026-12-25; ranked when the trials report, `docs/design/agents/`)
+
+Ideas to test, not yet evidence. An agent is building and changing real parts
+in Loft to find what goes wrong; its findings replace or drop these.
+
+- [ ] **AGENT-INTENT-NAMES**: refer to geometry by meaning ("top face of the
+      base", "holes in Pattern1"), not by index or coordinates.
+- [ ] **AGENT-SEE-MEASURE**: labeled pictures from set views, sections and
+      exact measurements, so an agent checks its own work.
+- [ ] **AGENT-ERRORS**: a failed feature says what would work ("largest radius
+      here is 2.1 mm"), for people and agents alike.
+- [ ] **DESIGN-RULES**: rules stored on a part (mass, clearance, minimum wall,
+      fits) and checked after every change, whoever made it.
+- [ ] **AGENT-PROPOSE**: an agent works on a copy and shows a geometric diff
+      to accept or reject.
+- [ ] **AGENT-POINTING**: the user's selection reaches the agent, and the agent
+      can highlight what it means.
+- [ ] **AGENT-KEYS**: scoped, revocable access keys, and a version saved before
+      an agent's changes.
+
 ### Assemblies (ranked by what stops A1, then A2, then A3 in `docs/reference-parts/assemblies.md`)
 
 - [x] **ASM-CYL-FACE-ORIGIN** (A2, RESEARCH §35): an axis came only from a
