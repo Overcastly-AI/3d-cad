@@ -470,6 +470,8 @@ One line each. The founder triages weekly; most are closed without work.
 - DIM-TOL-DIGITS: adding a tolerance at automatic precision prints extra digits (116.62 becomes 116.61904 ±0.1).
 - ADMISSION-ONE-USER-FILLS: one user's heavy jobs can take all 8 places in a geometry worker's queue, and everyone else on that worker is refused; cap the places per user.
 - ADMISSION-CACHED-COLD: cached and cold rebuilds of one size share an average (0.5 s against 30 s at 760 features), so after repeats the next cold burst looks cheap, is let in and times out.
+- SKETCH-OVERDEFINED-SLOW: checking an over-defined 60-line chain of equal and parallel lines took 7 to 8 s (0.3 to 0.5 s when it is not over-defined), and it counts as a small, quick job.
+- REBUILD-TIME-LIMIT-REPEAT: a feature that fails on a time limit is not cached, so a part that takes over 90 s because of one is built again from the last ladder rung at every open.
 - STALE-OVERLAY: the page does not abort a superseded overlay, measure or drawing request (only evaluates and previews pass a `signal`), so those still run for nobody.
 - ASM-CONE-FACE-ORIGIN: a conical face (countersink, taper) offers no axis yet; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's direction and axis still need an edge, not a cylindrical face.

@@ -100,7 +100,7 @@ def test_a_slow_geometry_is_a_504_that_does_not_claim_an_outage(
     assert error["code"] == "upstream_timeout"
     # The whole point: the message must not accuse the service of being down.
     assert "unreachable" not in error["message"].lower()
-    assert "progress is kept" in error["message"]
+    assert "still working" in error["message"]
     # And it must tell the client the retry is worth making — the abandoned
     # rebuild's checkpoint reaches the cache, so the retry is cheaper.
     assert int(response.headers["Retry-After"]) >= 1

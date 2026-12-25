@@ -142,11 +142,12 @@ def transport_failure(
     gateway's patience, not about the upstream's health — and it matters that
     the client hears the difference, because the two have opposite remedies
     (retry vs. go find out what is down). The 504 also says the thing that is
-    operationally useful and was previously invisible: **the work is not lost.**
-    Geometry keeps what it has built in its per-process rebuild cache: an
-    evaluate stops at the next feature and leaves that prefix, anything else runs
-    to its end. Either way the retry starts from there (40.3 s cold → 22.7 s on
-    the retry, docs/PERF.md §5).
+    operationally useful and was previously invisible: **the upstream did not
+    stop working.** Nothing here cancels it, on purpose: geometry finishes the
+    rebuild and keeps it in its per-process cache, so the retry is served from
+    there (40.3 s cold → 22.7 s on the retry, docs/PERF.md §5). An evaluate would
+    stop if its connection closed, so it is held open past this answer
+    (:func:`gateway.droppable.answer_within`).
     """
     if isinstance(exc, httpx.TimeoutException):
         budget = f"within {budget_s:.0f} s" if budget_s is not None else "in time"
@@ -156,9 +157,9 @@ def transport_failure(
             else DEFAULT_TIMEOUT_RETRY_AFTER_S
         )
         return UpstreamTimeoutError(
-            f"{service} did not answer {budget}. This is a large part, not an "
-            "outage, and its progress is kept, so retrying costs less than the "
-            "first attempt.",
+            f"{service} did not answer {budget}. It is still working on this "
+            "request — this is a large part, not an outage — and its progress "
+            "is cached, so retrying costs less than the first attempt.",
             retry_after_s=retry_after_s,
             details={"reason": type(exc).__name__, "budget_s": budget_s},
         )
@@ -178,6 +179,7 @@ async def send_upstream(
     json_content: str | None = None,
     headers: dict[str, str] | None = None,
     params: QueryParams = None,
+    timeout: httpx.Timeout | None = None,
 ) -> httpx.Response:
     """Forward to an upstream, letting ``httpx.HTTPError`` propagate RAW.
 
@@ -185,6 +187,7 @@ async def send_upstream(
     modeler to a different geometry worker requires knowing *which* transport
     failure happened, and that information is destroyed the moment the failure
     becomes an envelope. Callers that do not route use :func:`forward`.
+    *timeout* replaces the client's own.
     """
     request_headers: dict[str, str] = {
         REQUEST_ID_HEADER: http_request.state.request_id,
@@ -198,6 +201,7 @@ async def send_upstream(
         content=json_content,
         headers=request_headers,
         params=params,
+        timeout=client.timeout if timeout is None else timeout,
     )
 
 

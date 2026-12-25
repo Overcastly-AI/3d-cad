@@ -2,7 +2,9 @@
 
 Closing the call is what tells geometry: its admission gate forgets a job still
 queued, and an evaluate already running stops at the next feature
-(:mod:`geometry.callers`).
+(:mod:`geometry.callers`). So running out of patience must NOT close it
+(:func:`answer_within`): the part is still wanted, and a part slower than the
+limit would otherwise be stopped at every try.
 
 Only for a call whose answer is the whole point. One that saves, exports or
 records something is never made through here: it finishes whether or not the
@@ -12,8 +14,8 @@ browser stays.
 import asyncio
 import math
 import time
-from collections.abc import Awaitable, Callable
-from typing import Final
+from collections.abc import Awaitable, Callable, Coroutine
+from typing import Any, Final
 
 from fastapi import Request
 from py_kit.errors import ClientGoneError
@@ -24,6 +26,56 @@ GONE_POLL_S: Final = 0.2
 #: How often one whose browser has left asks again whether it is still worth
 #: finishing.
 UNWANTED_POLL_S: Final = 2.0
+
+#: The longest a call goes on after its request was answered with a timeout.
+LATE_CALL_MAX_S: Final = 3600.0
+
+#: Calls that go on after their request was answered. The event loop holds only
+#: weak references to its tasks.
+_late: set[asyncio.Task[None]] = set()
+
+
+async def answer_within[T](
+    call: Callable[[], Coroutine[Any, Any, T]],
+    limit_s: float,
+    *,
+    too_late: Callable[[], Exception],
+    unwanted: Callable[[], Awaitable[bool]],
+    unwanted_poll_s: float = UNWANTED_POLL_S,
+) -> T:
+    """``await call()``, or raise *too_late* after *limit_s* and let it go on.
+
+    What it finishes is then in geometry's cache for the next try. It is given up
+    once *unwanted* says so. Cancelling this cancels the call.
+    """
+    running = asyncio.create_task(call())
+    try:
+        done, _ = await asyncio.wait({running}, timeout=limit_s)
+    except asyncio.CancelledError:
+        running.cancel()
+        raise
+    if done:
+        return running.result()
+    late = asyncio.create_task(_see_out(running, unwanted, unwanted_poll_s))
+    _late.add(late)
+    late.add_done_callback(_late.discard)
+    raise too_late()
+
+
+async def _see_out(
+    running: asyncio.Task[Any],
+    unwanted: Callable[[], Awaitable[bool]],
+    poll_s: float,
+) -> None:
+    until = time.monotonic() + LATE_CALL_MAX_S
+    try:
+        while not (await asyncio.wait({running}, timeout=poll_s))[0]:
+            if time.monotonic() >= until or await unwanted():
+                break
+    finally:
+        running.cancel()
+        # Its request is long answered, so nobody is left to tell of a failure.
+        await asyncio.gather(running, return_exceptions=True)
 
 
 async def unless_gone[T](

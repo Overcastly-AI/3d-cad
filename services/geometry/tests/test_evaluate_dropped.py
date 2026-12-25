@@ -28,7 +28,7 @@ from geometry.features.evaluate import (
     reset_rebuild_cache,
 )
 from geometry.main import GeometrySettings, build_app
-from geometry.rebuild_cache import RUNG_SPACING
+from geometry.rebuild_cache import REBUILD_CACHE_CAPACITY, RUNG_SPACING, PrefixCache
 from loft_wire.features import EvaluateTreeRequest
 from py_kit.loopback import LoopbackServer
 
@@ -128,6 +128,133 @@ def test_dropped_while_it_replays_after_a_failure(polls: int) -> None:
         evaluate_tree(EvaluateTreeRequest.model_validate(broken), dropped=_after(polls))
     except EvaluationDroppedError:
         assert _answer(broken) == clean
+
+
+def _tries_until_it_opens(payload: dict[str, Any], per_try: int, most: int) -> int:
+    """How many tries a part needs when each one is stopped after *per_try* more
+    features. The answer must be the clean one."""
+    request = EvaluateTreeRequest.model_validate(payload)
+    for tried in range(1, most + 1):
+        try:
+            evaluation = evaluate_tree(request, dropped=_after(1 + per_try))
+        except EvaluationDroppedError:
+            continue
+        got = evaluation.result, evaluation.glb, evaluation.face_provenance
+        reset_rebuild_cache()
+        assert got == _answer(payload)
+        return tried
+    pytest.fail(f"still not open after {most} tries")
+
+
+def _fill_the_cache() -> None:
+    """Other people's parts in every slot, all of them live work."""
+    other = _payload(5)
+    for step in range(REBUILD_CACHE_CAPACITY):
+        _answer({**other, "linear_deflection": 0.05 + step * 0.001})
+
+
+def test_a_slow_part_opens_though_the_cache_is_full(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fewer features per try than a rung is apart, and no free slot: every try
+    must still go on where the last one stopped."""
+    monkeypatch.setattr(tree_module, "_WORTH_KEEPING_S", 0.0)
+    _fill_the_cache()
+    # 7 features at 2 a try, and the last try measures and meshes.
+    assert _tries_until_it_opens(_payload(7), per_try=2, most=6) == 4
+
+
+def test_a_slow_part_heavier_than_the_whole_cache_opens(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tree_module, "_WORTH_KEEPING_S", 0.0)
+    cache: PrefixCache[Any] = PrefixCache(4, byte_budget=1)
+    monkeypatch.setattr(tree_module, "_REBUILD_CACHE", cache)
+    assert _tries_until_it_opens(_payload(7), per_try=2, most=6) == 4
+
+
+class _Weight:
+    """A checkpoint that is only its weight."""
+
+    def __init__(self, nbytes: int) -> None:
+        self.nbytes = nbytes
+
+    def detach(self) -> None: ...
+
+    def weigh(self) -> int:
+        return self.nbytes
+
+    def fork(self) -> _Weight:
+        return self
+
+
+def test_an_unfinished_oversize_checkpoint_evicts_nobody_elses_part() -> None:
+    """What a stopped evaluation of a huge part had built is kept, so its next
+    try goes on, but BESIDE the budget: nobody is looking at that part yet. One
+    oversize entry of either sort at a time bounds the memory."""
+    cache: PrefixCache[_Weight] = PrefixCache(4, byte_budget=100)
+    cache.store("small-a", _Weight(50))
+    cache.store("small-b", _Weight(50))
+
+    assert cache.store("huge", _Weight(900), unfinished=True)
+    assert cache.stats.evictions == 0 and cache.stats.entry_bytes == 1000
+    assert cache.store("huge-2", _Weight(800), unfinished=True)
+    assert cache.stats.evictions == 1 and cache.stats.entry_bytes == 900
+    assert cache.take(["root", "huge"]) is None, "the newer one replaced it"
+
+    taken = cache.take(["root", "small-a"])
+    assert taken is not None and cache.store("small-a", taken.checkpoint)
+    assert cache.stats.evictions == 1, "ordinary work fits as if it were not there"
+    kept = cache.take(["root", "huge-2"])
+    assert kept is not None and not kept.speculative
+    assert cache.stats.entry_bytes == 100
+
+    cache.store("huge-2", kept.checkpoint, unfinished=True)
+    assert cache.store("done", _Weight(300))
+    assert cache.stats.entry_bytes == 300, "a finished oversize part is held alone"
+    assert cache.store("huge", _Weight(900), unfinished=True)
+    assert cache.stats.entry_bytes == 900, "and is the one an unfinished one evicts"
+
+
+def test_a_cheap_dropped_build_takes_nobodys_slot() -> None:
+    """A drag leaves one of these behind at every step."""
+    _fill_the_cache()
+    held = rebuild_cache_stats()
+    with pytest.raises(EvaluationDroppedError):
+        evaluate_tree(
+            EvaluateTreeRequest.model_validate(_payload(7)), dropped=_after(4)
+        )
+    after = rebuild_cache_stats()
+    assert after.evictions == held.evictions
+    assert after.speculative_refused == held.speculative_refused + 1
+
+
+def test_a_slow_feature_that_fails_is_tried_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its caller gives up while it runs. The replay after the failure must not
+    stop before the failure is on record, or every try would spend it again."""
+    broken = _broken(_payload())
+    slow = next(
+        str(f["id"]) for f in broken["features"] if f["feature"]["type"] == "fillet"
+    )
+    tries: list[str] = []
+    dispatch = tree_module._dispatch_one  # pyright: ignore[reportPrivateUsage]
+
+    def noted(item: Any, *rest: Any) -> bool:
+        if str(item.id) == slow:
+            tries.append(slow)
+        return dispatch(item, *rest)
+
+    monkeypatch.setattr(tree_module, "_dispatch_one", noted)
+    with pytest.raises(EvaluationDroppedError):
+        evaluate_tree(
+            EvaluateTreeRequest.model_validate(broken), dropped=lambda: bool(tries)
+        )
+    resumed = _answer(broken)
+    assert len(tries) == 1
+    reset_rebuild_cache()
+    assert resumed == _answer(broken)
 
 
 def test_dropped_before_it_starts_it_leaves_the_cache_alone() -> None:

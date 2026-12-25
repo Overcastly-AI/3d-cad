@@ -123,16 +123,20 @@ class _Browser:
 
 @pytest.fixture
 def stack(
-    db_url: str, monkeypatch: pytest.MonkeyPatch
+    db_url: str, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> Iterator[tuple[_Services, _Browser]]:
     defaults = droppable.unless_gone.__kwdefaults__
     assert defaults is not None
     monkeypatch.setitem(defaults, "poll_s", 0.02)
     monkeypatch.setitem(defaults, "unwanted_poll_s", 0.05)
+    patience = droppable.answer_within.__kwdefaults__
+    assert patience is not None
+    monkeypatch.setitem(patience, "unwanted_poll_s", 0.05)
     services = _Services()
     geometry = LoopbackServer(services.geometry())
     documents = LoopbackServer(services.documents())
     settings = GatewaySettings(
+        geometry_timeout_s=getattr(request, "param", 20.0),
         geometry_url=geometry.url,
         documents_url=documents.url,
         postgres_url=db_url,
@@ -203,6 +207,36 @@ def test_an_edit_preview_is_dropped_with_its_editor(
     page.close()
     assert services.dropped.wait(20)
     assert services.version_reads == 0
+
+
+@pytest.mark.parametrize("stack", [0.3], indirect=True)
+@pytest.mark.parametrize("path", ["/evaluate", f"/evaluate?before={FEATURE}"])
+def test_a_build_slower_than_the_time_limit_goes_on_until_a_newer_version(
+    stack: tuple[_Services, _Browser], path: str
+) -> None:
+    """Only the gateway lost patience: closing the call would stop the build, and
+    a part slower than the limit would be stopped at every try."""
+    services, browser = stack
+    response = browser.ask("POST", path).getresponse()
+    assert response.status == 504
+    assert "still working" in json.loads(response.read())["error"]["message"]
+    reads = services.version_reads
+    _until(lambda: services.version_reads >= reads + 3)
+    assert not services.dropped.is_set()
+    services.version = 6
+    assert services.dropped.wait(20)
+
+
+@pytest.mark.parametrize("stack", [0.3], indirect=True)
+def test_a_page_closed_before_the_time_limit_does_not_stop_the_build(
+    stack: tuple[_Services, _Browser],
+) -> None:
+    services, browser = stack
+    browser.ask("POST", "/evaluate").close()
+    time.sleep(0.6)
+    assert not services.dropped.is_set()
+    services.version = 6
+    assert services.dropped.wait(20)
 
 
 def test_an_evaluate_somebody_waits_for_is_answered(

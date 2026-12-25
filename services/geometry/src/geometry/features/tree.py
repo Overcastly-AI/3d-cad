@@ -17,7 +17,7 @@ import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import cast
+from typing import Final, cast
 
 from build123d import Compound, Plane
 from loft_wire.features import (
@@ -595,6 +595,9 @@ def _climb_rung(
     return rung
 
 
+#: A stopped evaluation that ran this long keeps what it built as live work.
+_WORTH_KEEPING_S: Final = 10.0
+
 #: A READ-ONLY look at each feature and the state it is about to be dispatched
 #: on, i.e. the body its picks resolve against (DESIGN-INTENT-BACKFILL,
 #: :mod:`geometry.features.ref_backfill`).
@@ -626,13 +629,13 @@ def _dispatch_prefix(
 
     Evaluates ``features[start:]`` of the prefix *features*, mutating *state*,
     *results* and *suppressed_ids* (which cover ``features[:start]``) in place.
-    *stop* is polled BEFORE each feature: a warm that is cancelled or out of
-    budget, or an evaluation nobody waits for, stops cleanly on a feature
-    boundary, having produced a genuine (shorter) prefix — there is no way to
-    interrupt one OCCT call, and pretending otherwise would be a lie about the
-    bound. ONE implementation on purpose: a speculative warm that dispatched
-    features differently from a real evaluation would eventually cache a state a
-    real evaluation would not have produced.
+    *stop* is polled BEFORE each feature, except while an evaluation replays after a
+    failure (below): a warm that is cancelled or out of budget, or an evaluation
+    nobody waits for, stops cleanly on a feature boundary, having produced a genuine
+    (shorter) prefix — there is no way to interrupt one OCCT call, and pretending
+    otherwise would be a lie about the bound. ONE implementation on purpose: a
+    speculative warm that dispatched features differently from a real evaluation
+    would eventually cache a state a real evaluation would not have produced.
 
     A FAILED FEATURE stops only what depends on it (RESEARCH §39,
     :mod:`geometry.features.failures`), and the features after it must build on
@@ -651,10 +654,15 @@ def _dispatch_prefix(
     """
     position = start
     known: dict[int, FeatureResult] = {}
+    failed_at = -1
     unrepeatable = False
     rung: tuple[int, _Checkpoint] | None = None
     while position < len(features):
-        if stop is not None and stop():
+        # Not during an evaluation's replay: a stop there forgets the failure, and
+        # one slower than its caller's patience would be tried again every time.
+        # A warm does stop there: nobody waits for it, and somebody may for its turn.
+        replaying = position <= failed_at and not (ladder and ladder.speculative)
+        if stop is not None and not replaying and stop():
             break
         item = features[position]
         clean = True
@@ -664,6 +672,7 @@ def _dispatch_prefix(
             clean = _dispatch_one(item, state, results, suppressed_ids, observer)
             if results[-1].error is not None:
                 known[position] = results[-1]
+                failed_at = position
                 unrepeatable = (
                     unrepeatable
                     or state.failure_may_not_repeat
@@ -1244,6 +1253,7 @@ def _evaluate_tree(
         last_good_feature_id = checkpoint.last_good_feature_id
         suppressed_ids = set(checkpoint.suppressed_ids)
 
+    began = time.monotonic()
     done = _dispatch_prefix(
         request.features,
         state,
@@ -1258,8 +1268,11 @@ def _evaluate_tree(
     if done.position < len(request.features) or (dropped is not None and dropped()):
         # The state is a genuine shorter prefix, as a stopped warm's is, and no
         # caller has seen it, so it goes straight into the cache. Its claim on a
-        # slot is a guess's, unless it was live work this evaluation took out: an
-        # abandoned drag must not push out the parts of people who are waiting.
+        # slot is a guess's, unless it was live work this evaluation took out, or
+        # cost real time: an abandoned drag must not push out the parts of people
+        # who are waiting, but a slow part whose tries were all refused a slot
+        # would start over every time and never open.
+        cheap = time.monotonic() - began < _WORTH_KEEPING_S
         if done.position > 0 and not state.failure_may_not_repeat:
             _REBUILD_CACHE.store(
                 keys[done.position],
@@ -1270,7 +1283,9 @@ def _evaluate_tree(
                     suppressed_ids=frozenset(suppressed_ids),
                     artifacts=None,
                 ),
-                speculative=resume is None or resume.rung or resume.speculative,
+                speculative=cheap
+                and (resume is None or resume.rung or resume.speculative),
+                unfinished=True,
             )
         raise EvaluationDroppedError(
             f"Nobody waits for this evaluation: stopped after {done.position} of "
