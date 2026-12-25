@@ -3,7 +3,7 @@
  * schedule, the parts list, notes and dimensions. Split out of
  * `DrawingPage.tsx` (SPLIT-DRAWINGPAGE); behaviour unchanged.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   Button,
@@ -14,6 +14,7 @@ import {
   drawing,
 } from "@loft/design";
 
+import { MenuRow, type RowMenuRequest } from "../../components/MenuRow";
 import type {
   AnnotationResponse,
   BendTableRow,
@@ -114,12 +115,15 @@ export function ViewsPanel({
   views = [],
   onScaleView,
   onAlignView,
+  onMenu,
 }: {
   projecting: boolean;
   /** The stored views, whose scale and alignment can be changed here. */
   views?: readonly ViewResponse[];
   onScaleView?: (viewId: string, scale: Scale) => void;
   onAlignView?: (viewId: string, aligned: boolean) => void;
+  /** A view's right-click menu was asked for on its row. */
+  onMenu?: (viewId: string, at: RowMenuRequest) => void;
   busy: boolean;
   /** The sheet's dimensions: those on a section are deleted with it. */
   dimensions: readonly DimensionResponse[];
@@ -215,8 +219,9 @@ export function ViewsPanel({
             );
           }
           return (
-            <li
+            <MenuRow
               key={key}
+              onMenu={row && onMenu && ((at) => onMenu(row.id, at))}
               className="flex flex-col gap-1 px-3 py-1.5"
               data-testid="drawing-view-row"
               data-view={projection}
@@ -269,7 +274,7 @@ export function ViewsPanel({
                   onAlign={onAlignView}
                 />
               ) : null}
-            </li>
+            </MenuRow>
           );
         })}
       </ul>
@@ -512,6 +517,7 @@ export function PartsListPanel({
   loading,
   error,
   onOpen,
+  onMenu,
 }: {
   sourceKind: RefDocumentKind;
   lines: readonly DrawingBomLine[];
@@ -523,6 +529,8 @@ export function PartsListPanel({
   loading: boolean;
   error: unknown;
   onOpen: (line: DrawingBomLine) => void;
+  /** A line's right-click menu was asked for. */
+  onMenu?: (line: DrawingBomLine, at: RowMenuRequest) => void;
 }) {
   const unavailable = sourceKind !== "assembly";
   const indented = structure === "indented";
@@ -644,8 +652,10 @@ export function PartsListPanel({
           </thead>
           <tbody className="divide-y divide-hairline">
             {lines.map((line) => (
-              <tr
+              <MenuRow
+                as="tr"
                 key={`${line.item}:${line.ref_document_id}`}
+                onMenu={onMenu && ((at) => onMenu(line, at))}
                 data-testid="parts-list-row"
                 data-item-number={line.item}
                 data-level={line.level}
@@ -706,7 +716,7 @@ export function PartsListPanel({
                     {line.total_quantity}
                   </td>
                 ) : null}
-              </tr>
+              </MenuRow>
             ))}
           </tbody>
         </table>
@@ -725,15 +735,31 @@ export function PartsListPanel({
 export function NotesPanel({
   annotations,
   busy,
+  asked = null,
   onAdd,
+  onForget,
   onDelete,
+  onMenu,
 }: {
   annotations: readonly AnnotationResponse[];
   busy: boolean;
+  /** "Add a note" was chosen on the sheet: the field takes the keyboard. */
+  asked?: { at: { x: number; y: number } | null } | null;
+  /** The note asked for is not wanted after all. */
+  onForget?: () => void;
+  /** A note's right-click menu was asked for on its row. */
+  onMenu?: (annotationId: string, at: RowMenuRequest) => void;
   onAdd: (text: string) => void;
   onDelete: (annotationId: string) => void;
 }) {
   const [text, setText] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (asked === null) return;
+    field.current?.scrollIntoView({ block: "nearest" });
+    field.current?.focus();
+  }, [asked]);
+  const placed = asked !== null && asked.at !== null;
   const canAdd = text.trim().length > 0 && !busy;
   const submit = () => {
     if (!canAdd) return;
@@ -759,8 +785,12 @@ export function NotesPanel({
         }}
       >
         <TextField
+          ref={field}
           label="Add a note"
           value={text}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") onForget?.();
+          }}
           onChange={(event) => setText(event.target.value)}
           placeholder="e.g. Break all sharp edges"
           className="grow"
@@ -776,6 +806,14 @@ export function NotesPanel({
           Add
         </Button>
       </form>
+      {placed ? (
+        <p
+          data-testid="note-place-hint"
+          className="border-b border-hairline px-3 py-2 font-body text-2xs text-brass"
+        >
+          It goes where you right-clicked.
+        </p>
+      ) : null}
       {annotations.length === 0 ? (
         <p className="px-3 py-2.5 font-body text-2xs text-gauge">
           Notes print on the sheet at the top-left — material callouts, finish,
@@ -784,8 +822,9 @@ export function NotesPanel({
       ) : (
         <ul className="divide-y divide-hairline">
           {annotations.map((entry) => (
-            <li
+            <MenuRow
               key={entry.id}
+              onMenu={onMenu && ((at) => onMenu(entry.id, at))}
               className="flex items-center gap-2 px-3 py-1.5"
               data-testid="note-row"
             >
@@ -806,7 +845,7 @@ export function NotesPanel({
               >
                 Delete
               </button>
-            </li>
+            </MenuRow>
           ))}
         </ul>
       )}
@@ -840,6 +879,7 @@ export function DimensionsPanel({
   onMove,
   onDelete,
   onHeal,
+  onMenu,
 }: {
   dimensions: readonly DimensionResponse[];
   measuredById: Map<string, MeasuredDimension>;
@@ -855,6 +895,8 @@ export function DimensionsPanel({
   onDelete: (dimensionId: string) => void;
   /** Store the re-anchored signature for this dimension (the "confirm" write). */
   onHeal: (dimensionId: string) => void;
+  /** A dimension's right-click menu was asked for on its row. */
+  onMenu?: (dimensionId: string, at: RowMenuRequest) => void;
 }) {
   return (
     <div
@@ -911,8 +953,9 @@ export function DimensionsPanel({
                 anchor !== null &&
                 healDimensionParams(dim.dimension, anchor) !== null;
               return (
-                <li
+                <MenuRow
                   key={dim.id}
+                  onMenu={onMenu && ((at) => onMenu(dim.id, at))}
                   className="px-3 py-1.5"
                   data-testid="dimension-row"
                   data-dimension-type={dim.dimension.type}
@@ -1009,7 +1052,7 @@ export function DimensionsPanel({
                       ) : null}
                     </div>
                   ) : null}
-                </li>
+                </MenuRow>
               );
             })}
           </ul>

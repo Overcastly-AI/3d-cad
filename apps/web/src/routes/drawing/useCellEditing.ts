@@ -139,7 +139,29 @@ export function useCellEditing({
     [drawingId, editing, save],
   );
 
+  /** Take out the revision this cell is in, wherever its row is by then. */
+  const handleRemoveRevision = useCallback(
+    (key: string) => {
+      const on = table.current;
+      if (on === null) return;
+      void save(async (now) => {
+        const state = now.sheet(on.sheetId);
+        const at = state && followCell(key, on, state.revisions ?? []);
+        const target = at === null ? null : cellTarget(at);
+        if (state === null || target?.kind !== "revision") {
+          throw new Error(GONE);
+        }
+        return updateSheet(drawingId, on.sheetId, {
+          revisions: (state.revisions ?? []).filter((_, i) => i !== target.row),
+          expected_version: now.version,
+        });
+      }, GONE);
+    },
+    [drawingId, save],
+  );
+
   return {
+    handleRemoveRevision,
     /** The open cell's name on the sheet on screen; its old one when it is gone. */
     editingCell: open === null ? null : (found ?? open.key),
     /** One per opening, whatever the cell is called meanwhile. */
