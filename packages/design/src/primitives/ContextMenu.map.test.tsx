@@ -240,3 +240,82 @@ describe("holding a finger down", () => {
     document.body.removeEventListener("click", clicked);
   });
 });
+
+describe("a pinch", () => {
+  it("never opens the menu, even once the first finger has moved", () => {
+    vi.useFakeTimers();
+    try {
+      const opened = vi.fn();
+      const hold = createHold(opened);
+      const finger = (pointerId: number, clientX: number) => ({
+        pointerId,
+        pointerType: "touch",
+        clientX,
+        clientY: 0,
+        target: null,
+      });
+      hold.down(finger(1, 0));
+      hold.move(finger(1, 30));
+      hold.down(finger(2, 200));
+      vi.advanceTimersByTime(HOLD_MS * 2);
+      expect(opened).not.toHaveBeenCalled();
+
+      // Both lifted: the next lone finger opens it again.
+      hold.end(finger(1, 30));
+      hold.end(finger(2, 200));
+      hold.down(finger(3, 50));
+      vi.advanceTimersByTime(HOLD_MS);
+      expect(opened).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a lift that was never reported does not block later holds", () => {
+    vi.useFakeTimers();
+    try {
+      const opened = vi.fn();
+      const hold = createHold(opened);
+      const finger = (pointerId: number) => ({
+        pointerId,
+        pointerType: "touch",
+        clientX: 0,
+        clientY: 0,
+        target: null,
+        isPrimary: true,
+      });
+      hold.down(finger(1));
+      hold.cancel();
+      hold.down(finger(2));
+      vi.advanceTimersByTime(HOLD_MS);
+      expect(opened).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+it("a shortcut printed with modifier signs matches its keys", () => {
+  const none = {
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    altKey: false,
+  };
+  expect(matchesShortcut("⇧V", { ...none, key: "V", shiftKey: true })).toBe(
+    true,
+  );
+  expect(matchesShortcut("⇧V", { ...none, key: "v" })).toBe(false);
+  expect(matchesShortcut("⌘D", { ...none, key: "d", metaKey: true })).toBe(
+    true,
+  );
+  expect(
+    matchesShortcut("⌥⇧⌘K", {
+      ...none,
+      key: "K",
+      metaKey: true,
+      shiftKey: true,
+      altKey: true,
+    }),
+  ).toBe(true);
+});

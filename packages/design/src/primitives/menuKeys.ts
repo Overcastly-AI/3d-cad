@@ -16,6 +16,14 @@ export interface MenuKeyPress {
 
 const NAMED: Readonly<Record<string, string>> = { del: "delete" };
 
+/** Some rows print the modifier as its sign: "⇧V", or "⌘D" on a Mac. */
+const SIGNS: Readonly<Record<string, string>> = {
+  "⇧": "shift",
+  "⌘": "cmd",
+  "⌃": "ctrl",
+  "⌥": "alt",
+};
+
 /** Keys the menu itself answers to; a row can print one but not take it. */
 const MENU_KEYS = new Set(["enter", "esc", "escape", "home", "end", "tab"]);
 
@@ -23,7 +31,10 @@ export function matchesShortcut(
   shortcut: string,
   press: MenuKeyPress,
 ): boolean {
-  const parts = shortcut.split("+").map((part) => part.trim().toLowerCase());
+  const parts = shortcut
+    .replace(/[⇧⌘⌃⌥]/g, (sign) => `${SIGNS[sign] ?? ""}+`)
+    .split("+")
+    .map((part) => part.trim().toLowerCase());
   const last = parts[parts.length - 1] ?? "";
   const key = NAMED[last] ?? last;
   if (key === "" || MENU_KEYS.has(key)) return false;

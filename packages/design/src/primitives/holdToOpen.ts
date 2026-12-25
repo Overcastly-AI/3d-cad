@@ -27,6 +27,8 @@ interface HoldPointer {
   clientX: number;
   clientY: number;
   target: EventTarget | null;
+  /** The browser's own word that no other finger is down. */
+  isPrimary?: boolean;
 }
 
 export interface Hold {
@@ -66,6 +68,8 @@ export function createHold(onHold: (point: HoldPoint) => void): Hold {
   let press: (HoldPoint & { pointerId: number }) | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let openedBy: number | null = null;
+  /** Every finger on the glass, resting or not. */
+  const fingers = new Set<number>();
   const cancel = () => {
     clearTimeout(timer);
     press = null;
@@ -73,7 +77,12 @@ export function createHold(onHold: (point: HoldPoint) => void): Hold {
   return {
     down: (event) => {
       if (event.pointerType !== "touch") return;
-      const second = press !== null;
+      // A lift that never reached us must not block every later hold.
+      if (event.isPrimary === true) fingers.clear();
+      // The first finger may have moved already, so no press is waiting; with it
+      // still down this is a pinch all the same.
+      const second = fingers.size > 0 || event.isPrimary === false;
+      fingers.add(event.pointerId);
       cancel();
       openedBy = null;
       if (second) return;
@@ -101,6 +110,7 @@ export function createHold(onHold: (point: HoldPoint) => void): Hold {
       if (travel > HOLD_SLOP_PX) cancel();
     },
     end: (event) => {
+      fingers.delete(event.pointerId);
       if (event.pointerId === press?.pointerId) cancel();
       if (event.pointerId === openedBy) openedBy = null;
     },
