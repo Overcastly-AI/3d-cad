@@ -6,6 +6,7 @@ import {
   SCREENSHOT_DIR,
   seedSession,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * DATUM-PLANE-ANGLE: Fusion 360's Plane at Angle, through the real stack (no
@@ -216,7 +217,7 @@ test.describe("datum plane at an angle", () => {
     // it resolves to, through the apex, square to the raked head (the
     // founder's shot). Then edit the angle to 30: the plane, the sketch on it
     // and the tube follow.
-    await page.getByTestId("feature-select-4").dblclick();
+    await (await showFeature(page, 4)).dblclick();
     await expect(page.getByTestId("datum-editor")).toBeVisible();
     await expect(page.getByTestId("datum-angle")).toHaveValue("25");
     await expect(page.getByTestId("datum-angle-line")).toHaveValue(

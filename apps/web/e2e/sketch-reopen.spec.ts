@@ -7,6 +7,7 @@ import {
   seedSession,
   waitForFrames,
 } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * SKETCH-1 — A SAVED SKETCH RE-OPENS, AND THE RE-SAVE IS AN UPDATE.
@@ -121,7 +122,7 @@ test.describe("SKETCH-1 — re-opening a saved sketch", () => {
     });
 
     // ---- (1) Re-open through the tree row's right-click Edit --------------
-    await page.getByTestId("feature-row").first().click({ button: "right" });
+    await (await showFeature(page, 0)).click({ button: "right" });
     await page.getByTestId("tree-ctx-edit").click();
 
     // Straight to the DRAW step on the saved plane: there is no plane to pick,
@@ -238,7 +239,7 @@ async function reopenFirstSketch(page: Page, partId: string): Promise<void> {
   await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
     timeout: 30_000,
   });
-  await page.getByTestId("feature-row").first().click({ button: "right" });
+  await (await showFeature(page, 0)).click({ button: "right" });
   await page.getByTestId("tree-ctx-edit").click();
   await expect(page.getByTestId("sketch-step")).toHaveText("On XY");
 }

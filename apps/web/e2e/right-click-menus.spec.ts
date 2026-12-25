@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "./fixtures";
 
+import { showFeature } from "./partBrowser";
 import { createFeature, seedCube } from "./partSeed";
 import {
   createPartViaApi,
@@ -282,6 +283,109 @@ test.describe("the part's empty-space menu", () => {
     await expect(page.getByTestId("sketch-step")).toContainText("Face", {
       timeout: 30_000,
     });
+  });
+});
+
+test.describe("the browser's rows and the timeline", () => {
+  const seeded = async (page: Page, name: string) => {
+    await openPart(page, name, (token, partId) =>
+      seedCube(page, token, partId),
+    );
+    await expect(page.getByTestId("eval-status")).toHaveText("Solved", {
+      timeout: 40_000,
+    });
+  };
+
+  test("a feature, a body and a nested sketch each get the one menu", async ({
+    page,
+  }) => {
+    await seeded(page, "Right-click: rows");
+    const cube = await showFeature(page, 1);
+    await cube.click({ button: "right" });
+    const menu = page.getByTestId("tree-context-menu");
+    await expect(page.getByTestId("tree-context-menu-heading")).toHaveText(
+      "Extrude1",
+    );
+    // Delete is last, with More above it, and closing it selects nothing.
+    await expect(menu.getByRole("menuitem").last()).toHaveAccessibleName(
+      "Delete",
+    );
+    await page.getByTestId("ctx-more").click();
+    await expect(page.getByTestId("tree-ctx-users")).toContainText(
+      "Nothing uses it",
+    );
+    await shoot(page, "tree-feature");
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(cube).toHaveAttribute("aria-selected", "false");
+
+    await page.getByTestId("body-select-0").click({ button: "right" });
+    await expect(page.getByTestId("body-context-menu-heading")).toHaveText(
+      "Body 1",
+    );
+    await expect(page.getByTestId("body-ctx-isolate")).toContainText(
+      "This part has only one body",
+    );
+    await shoot(page, "tree-body");
+    // The key a row prints runs it.
+    await page.keyboard.press("v");
+    await expect(page.getByTestId("body-context-menu")).toHaveCount(0);
+    await expect(page.getByTestId("body-row")).toHaveAttribute(
+      "data-visibility",
+      "hidden",
+    );
+    await page.getByTestId("body-select-0").click({ button: "right" });
+    await page.getByTestId("body-ctx-show-all").click();
+    await expect(page.getByTestId("body-row")).toHaveAttribute(
+      "data-visibility",
+      "solid",
+    );
+
+    await (await showFeature(page, 0)).click({ button: "right" });
+    await expect(page.getByTestId("tree-context-menu-heading")).toHaveText(
+      "Sketch1",
+    );
+    await page.getByTestId("ctx-more").click();
+    await expect(page.getByTestId("tree-ctx-view")).toBeVisible();
+    await shoot(page, "tree-sketch");
+    await page.getByTestId("tree-ctx-view").click();
+    await expect(menu).toHaveCount(0);
+  });
+
+  test("Shift+F10 and a held finger open it, on a row and on the timeline", async ({
+    page,
+  }) => {
+    await seeded(page, "Right-click: rows by key and touch");
+    const menu = page.getByTestId("tree-context-menu");
+    const chip = page.getByTestId("timeline-chip-1");
+    const item = page.getByTestId("feature-select-1");
+    for (const thing of [item, chip]) {
+      await thing.focus();
+      await page.keyboard.press("Shift+F10");
+      await expect(menu).toBeVisible();
+      await expect(menuOf(page)).toHaveCount(0);
+      await page.keyboard.press("End");
+      await expect(page.getByTestId("tree-ctx-delete")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      await expect(thing).toBeFocused();
+    }
+    for (const thing of [item, chip]) {
+      const box = await thing.boundingBox();
+      const middle = {
+        x: (box?.x ?? 0) + (box?.width ?? 0) / 2,
+        y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+      };
+      await hold(page, middle, 800);
+      await expect(menu).toBeVisible();
+      const row = await page.getByTestId("tree-ctx-edit").boundingBox();
+      expect(row?.height ?? 0).toBeGreaterThanOrEqual(40);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      // Lifting the finger did not press what was under it.
+      await expect(page.getByTestId("extrude-editor")).toHaveCount(0);
+      await expect(item).toHaveAttribute("aria-selected", "false");
+    }
   });
 });
 

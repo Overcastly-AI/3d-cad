@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { openGroup } from "./partBrowser";
 
 /**
  * FB-21 — the origin axis glyphs are labelled in KERNEL space but were drawn in
@@ -195,6 +196,7 @@ test.describe("origin axis glyphs agree with the model and the ViewCube", () => 
     // it so the screenshots answer the ticket's open question about whether the
     // plane glyphs mislead the same way (they do not: `OriginPlane` builds from
     // `sceneOriginBasis`, and in FRONT the sheet reads edge-on under the cube).
+    await openGroup(page, "origin");
     await page.getByTestId("origin-plane-XY").click();
     for (const axis of ["X", "Y", "Z"] as const) {
       await page.getByTestId(`origin-axis-${axis}`).click();

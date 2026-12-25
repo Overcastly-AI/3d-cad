@@ -256,10 +256,12 @@ Plan, pictures and the ten slices: `docs/design/workspace-redesign/README.md`.
 The timeline stays (with a switch to hide it), identical components group, and
 Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
 
-- [ ] **UI-PART-BROWSER** (frontend-builder; slice 4, first): one browser with
+- [x] **UI-PART-BROWSER** (frontend-builder; slice 4, first): one browser with
       sketches under their features, icons, status only when wrong, the failure
       pinned, search. _Accept:_ matches `shots/1` and `shots/3`; every action
-      now on a row is in its right-click menu and on the keyboard.
+      now on a row is in its right-click menu and on the keyboard. The rows, the
+      timeline and the 3D view open one menu (`RightClickMenu`), and an action has
+      one name, icon and key in all of them.
 - [ ] **RIGHT-CLICK** (frontend-builder; founder, 2026-12-25: "embrace the right
       click more"): a right-click menu on everything that can be selected, in
       parts, sketches, assemblies and drawings, with the likeliest commands
@@ -466,6 +468,9 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- ROLLBACK-MOVE-MARKER: while rolled back, the marker follows its feature, so moving that feature down also builds the row it passed.
+- ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and then cannot be moved back by itself (undo works).
+- ROLLBACK-MOVE-UNDO: while rolled back, undoing a move sends the marker to the end.
 - DIM-AUTO-PLACE: no control puts a moved dimension back to automatic placement (typing 0 used to).
 - DIM-DIRECTION-IMPOSSIBLE: Direction offers choices that cannot work (Vertical on two level centers prints "cannot be placed"); hide or disable them.
 - LINE-LOOP-BY-POSITION: closing a line loop compares positions, so if a save moves the chain's first point, clicking it joins the lines but leaves the Line tool drawing.
@@ -1152,3 +1157,5 @@ One line each. The founder triages weekly; most are closed without work.
 - DRAW-GHOST-INSIDE: a new edge-to-edge dimension's ghost opens inside the part, though it prints outside it when it is put down without being moved.
 - EDIT-FIRST-BODY: editing the feature that makes the first body (or anything before it) still draws the finished part, since no body comes before it; nothing on it can be picked. Fusion shows an empty scene with the preview.
 - SKETCH-REPLANE: a saved sketch cannot be moved to another plane or face; its plane is set when it is made.
+- BROWSER-WIDTH: the part browser is 320 px wide, not the mock-up's 280, because it shares its column with the feature editors.
+- BROWSER-NESTED-MOVE: a sketch under its feature moves only with that feature; nothing on screen moves it alone in the build order.

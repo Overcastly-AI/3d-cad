@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import { createFeature, rectangleSketch } from "./partSeed";
 import { createPartViaApi, SCREENSHOT_DIR, seedSession } from "./support";
+import { showFeature } from "./partBrowser";
 
 /**
  * HOLE-POSITION-FORMULA (docs/RESEARCH.md §20): a hole's X takes a formula,
@@ -123,7 +124,7 @@ test("a hole's X typed as W - 20 follows W", async ({ page }) => {
   });
 
   // X = W - 20: marked fx, read as 80, and the hole drills there.
-  await page.getByTestId("feature-select-2").dblclick();
+  await (await showFeature(page, 2)).dblclick();
   await expect(page.getByTestId("hole-editor")).toBeVisible();
   const x = page.getByTestId("hole-position-x");
   await expect(x).toHaveValue("60");
@@ -177,7 +178,7 @@ test("a hole's X typed as W - 20 follows W", async ({ page }) => {
   await page.getByTestId("parameters-close").click();
 
   // Re-opened, X shows the formula, and its value is the new 60.
-  await page.getByTestId("feature-select-2").dblclick();
+  await (await showFeature(page, 2)).dblclick();
   await expect(page.getByTestId("hole-position-x")).toHaveValue("W - 20");
   await expect(page.getByTestId("hole-position-x-hint")).toHaveText("= 60 mm");
 });
