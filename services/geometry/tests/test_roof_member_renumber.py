@@ -224,7 +224,7 @@ def derived(name: str) -> dict[str, Any]:
         total.mm[0] = total.mass * 84 * IN
         x_max += 24 * IN
         faces, edges, shells = faces + 18, edges + 42, shells + 2
-    # 3. The hole.
+    # 3. The hole: one wall and its two rims (its seam is no edge, SEAM-EDGES).
     bore = math.pi * RADIUS**2 * T
     total.add(
         -bore,
@@ -246,7 +246,7 @@ def derived(name: str) -> dict[str, Any]:
                 "max": {**box["max"], "x": x_max},
             },
         },
-        "topology": {"faces": faces + 1, "edges": edges + 3, "shells": shells},
+        "topology": {"faces": faces + 1, "edges": edges + 2, "shells": shells},
     }
 
 
