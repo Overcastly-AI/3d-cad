@@ -136,6 +136,48 @@ describe("in a sketch", () => {
     expect(store().pending).toEqual([]);
   });
 
+  it("Undo last point keeps the joint after a solve moved the segment", () => {
+    store().toggleSnap();
+    store().setTool("line");
+    click(10, 34);
+    click(40, 35.2);
+    click(52, 27);
+    // The save's answer: the first line is level now, and the joint moved.
+    store().adoptSolved(
+      store().entities.map((e, i) =>
+        e.kind !== "line"
+          ? e
+          : i === 0
+            ? { ...e, end: { x: 40, y: 34.6 } }
+            : { ...e, start: { x: 40, y: 34.6 } },
+      ),
+      null,
+    );
+    find(sketching(), "Undo last point")?.onSelect();
+    const [first] = store().entities;
+    if (first?.kind !== "line") throw new Error("the first line is gone");
+    expect(store().pending).toEqual([first.end]);
+
+    click(56, 40);
+    const next = store().entities.at(-1)?.id;
+    expect(store().constraints).toContainEqual({
+      kind: "coincident",
+      a: { entity: next, point: "start" },
+      b: { entity: first.id, point: "end" },
+    });
+  });
+
+  it("offers no Undo last point on a line just started from an older one", () => {
+    store().setTool("line");
+    click(10, 10);
+    click(30, 14);
+    store().setTool("select");
+    store().setTool("line");
+    click(30, 14);
+    expect(sketching()?.heading?.label).toBe("Line");
+    expect(labels(sketching())).not.toContain("Undo last point");
+  });
+
   it("Undo back to the first point starts again from it", () => {
     store().setTool("line");
     click(10, 10);
