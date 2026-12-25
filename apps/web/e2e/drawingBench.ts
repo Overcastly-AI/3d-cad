@@ -84,6 +84,26 @@ export async function createPlate(page: Page, token: string) {
   return { id: partId, sketchId: sk.feature.id, treeVersion: ex.tree_version };
 }
 
+/** A new drawing of the bracket plate, laid out and up to date. */
+export async function layOutPlate(page: Page, token: string) {
+  const part = await createPlate(page, token);
+  await page.goto("/drawings");
+  await page.getByTestId("create-drawing-name").fill("Bracket plate");
+  await page.getByTestId("create-drawing-submit").click();
+  await page
+    .getByTestId("drawing-row")
+    .first()
+    .getByTestId("drawing-open")
+    .click();
+  await page.getByTestId("drawing-part-select").selectOption(part.id);
+  await page.getByTestId("drawing-autolayout").click();
+  await expect(page.getByTestId("drawing-sheet")).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.waitForLoadState("networkidle");
+  return part;
+}
+
 /** The top view's left-most / right-most vertical line pick. */
 export async function sideEdge(page: Page, side: "left" | "right") {
   const edges = page.locator(

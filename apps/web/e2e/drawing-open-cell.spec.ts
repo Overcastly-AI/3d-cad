@@ -1,4 +1,4 @@
-import { cell, createPlate } from "./drawingBench";
+import { cell, layOutPlate } from "./drawingBench";
 import { expect, test, type Page } from "./fixtures";
 import { seedSession } from "./support";
 
@@ -22,20 +22,7 @@ async function add(page: Page, text: string, count: number) {
 /** A sheet with these revisions, and the next one's picks held until released. */
 async function sheetWith(page: Page, revisions: string[]) {
   const account = await seedSession(page);
-  const part = await createPlate(page, account.token);
-  await page.goto("/drawings");
-  await page.getByTestId("create-drawing-name").fill("Bracket plate");
-  await page.getByTestId("create-drawing-submit").click();
-  await page
-    .getByTestId("drawing-row")
-    .first()
-    .getByTestId("drawing-open")
-    .click();
-  await page.getByTestId("drawing-part-select").selectOption(part.id);
-  await page.getByTestId("drawing-autolayout").click();
-  await expect(page.getByTestId("drawing-sheet")).toBeVisible({
-    timeout: 30_000,
-  });
+  await layOutPlate(page, account.token);
   for (const [i, text] of revisions.entries()) {
     await add(page, text, i + 1);
     await expect(cell(page, `revision:${i}:description`)).toHaveCount(1, {

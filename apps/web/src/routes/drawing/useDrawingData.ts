@@ -456,6 +456,9 @@ export function useDrawingData(drawingId: string) {
       (!evalQuery.isFetching || evalQuery.failureCount > 0),
     failed: sheetQuery.isError && sheetQuery.data === undefined,
   });
+  // Read again and not got: what is on screen may be the drawing as it was.
+  const sheetOutdated =
+    behind || partTreeQuery.isRefetchError || sheetQuery.isRefetchError;
   const composed = shown?.composed;
   const evaluation = shown === null ? evalQuery.data : shown.evaluation;
 
@@ -663,6 +666,7 @@ export function useDrawingData(drawingId: string) {
     shownViews: shown?.views ?? views,
     /** The sheet on screen is waiting for a newer one, or for its views to move. */
     sheetBehind: behind,
+    sheetOutdated,
     sheetRearranged: rearranged,
     composedByProjection,
     printedById,

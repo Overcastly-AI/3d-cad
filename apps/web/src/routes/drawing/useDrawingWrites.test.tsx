@@ -42,13 +42,20 @@ const treeOf = (version: number, sheet: unknown) =>
     sheets: [{ sheet }],
   }) as never;
 
+interface Shown {
+  sheet: never;
+  shownSheet: never;
+  shownVersion: number;
+  sheetOutdated?: boolean;
+}
+
 function setup(letters = "") {
   const client = new QueryClient();
   const first = sheetOf(letters);
   client.setQueryData(["drawing", "d"], treeOf(1, first));
   const setActionError = vi.fn();
   const { result, rerender } = renderHook(
-    (at: { sheet: never; shownSheet: never; shownVersion: number }) => {
+    (at: Shown) => {
       const writes = useDrawingWrites("d", client, setActionError);
       const ctx = {
         drawingId: "d",
@@ -72,13 +79,18 @@ function setup(letters = "") {
             activeSheetId: "sheet",
             composed: undefined,
             shownVersion: at.shownVersion,
+            sheetOutdated: at.sheetOutdated ?? false,
           },
           ctx,
         ),
       };
     },
     {
-      initialProps: { sheet: first, shownSheet: first, shownVersion: 1 },
+      initialProps: {
+        sheet: first,
+        shownSheet: first,
+        shownVersion: 1,
+      } as Shown,
     },
   );
   const type = (key: string, text: string) => {
@@ -227,4 +239,36 @@ describe("edits of a drawing", () => {
       );
     },
   );
+
+  it("does not write out a sheet whose part has changed", async () => {
+    const { result, rerender } = setup();
+    vi.mocked(exportDrawing).mockResolvedValue({} as never);
+    const first = sheetOf("");
+    rerender({
+      sheet: first,
+      shownSheet: first,
+      shownVersion: 1,
+      sheetOutdated: true,
+    });
+    act(() => result.current.exports.handleExportSvg());
+    await waitFor(() =>
+      expect(vi.mocked(exportDrawing).mock.lastCall?.[1]).toBe("svg"),
+    );
+  });
+
+  it("keeps a refused edit's message through what was queued behind it", async () => {
+    const { result, setActionError } = setup();
+    vi.mocked(exportDrawing).mockResolvedValue({} as never);
+    act(() => {
+      void result.current.write(
+        () => Promise.reject(new Error("refused")),
+        "not saved",
+      );
+      void result.current.write(async () => null, "not saved");
+      result.current.exports.handleExportPdf();
+    });
+    await waitFor(() => expect(exportDrawing).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.exports.exporting).toBe(false));
+    expect(setActionError).toHaveBeenLastCalledWith("refused");
+  });
 });

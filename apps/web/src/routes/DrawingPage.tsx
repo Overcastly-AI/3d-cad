@@ -82,7 +82,15 @@ export function DrawingPage() {
   // the reads, then each family of writes, in the order they were declared
   // when this was one function, so every effect still runs in that order.
   // The single error banner every write reports into stays here.
-  const [actionError, setActionError] = useState<string | null>(null);
+  // More than one while an export and a refused edit both have something to say.
+  const [actionErrors, setActionErrors] = useState<readonly string[]>([]);
+  const setActionError = useCallback(
+    (message: string | null) =>
+      setActionErrors((all) =>
+        message === null ? [] : all.includes(message) ? all : [...all, message],
+      ),
+    [],
+  );
   const { write, inTurn } = useDrawingWrites(
     drawingId,
     queryClient,
@@ -781,17 +789,17 @@ export function DrawingPage() {
           error={historyError}
           onDismiss={dismissHistoryError}
         />
-        {actionError ? (
+        {actionErrors.length > 0 ? (
           <div
             role="alert"
             data-testid="drawing-action-error"
             className="absolute bottom-3 left-3 max-w-sm border border-flag bg-anvil px-3 py-2"
           >
             <span className="block font-display text-2xs uppercase tracking-[0.18em] text-flag">
-              Layout failed
+              Not done
             </span>
-            <span className="mt-1 block font-body text-xs text-mist">
-              {actionError}
+            <span className="mt-1 block whitespace-pre-line font-body text-xs text-mist">
+              {actionErrors.join("\n")}
             </span>
             <button
               type="button"

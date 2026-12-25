@@ -71,9 +71,11 @@ export function useDrawingWrites(
     [drawingId, read],
   );
   const write = useCallback<DrawingWrite>(
-    (send, failure) =>
-      inTurn(async (now) => {
-        setActionError(null);
+    (send, failure) => {
+      // Cleared by the edit, not by its turn: by then the message may be about
+      // another edit that was refused just now.
+      setActionError(null);
+      return inTurn(async (now) => {
         try {
           const saved = await send(now);
           if (saved === null) return null;
@@ -86,7 +88,8 @@ export function useDrawingWrites(
           setActionError(error instanceof Error ? error.message : failure);
           return null;
         }
-      }),
+      });
+    },
     [drawingId, queryClient, setActionError, inTurn, read],
   );
   return { write, inTurn };
