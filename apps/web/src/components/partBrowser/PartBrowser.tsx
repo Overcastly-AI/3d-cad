@@ -511,6 +511,41 @@ export function PartBrowser(props: PartBrowserProps) {
     };
   }, [revealId, known, selectedFailed, renamingFeature, elementOf]);
 
+  // The feature "Show what uses it" was about can be undone or deleted. With
+  // nothing left to show, the list goes back to everything.
+  const clearSearch = usePartBrowserStore((state) => state.clearSearch);
+  const usersOfGone =
+    usersOf !== null &&
+    tree !== undefined &&
+    !features.some((feature) => feature.id === usersOf);
+  useEffect(() => {
+    if (usersOfGone) clearSearch();
+  }, [usersOfGone, clearSearch]);
+
+  // F2 also comes from the 3D view and the timeline, where nobody can tell
+  // that the row is folded away or left out by a search. It is brought back
+  // first; `renamingHere` keeps the field from mounting before it can be seen.
+  const renamingShown = renamingKey === null || things.has(renamingKey);
+  const renamingHere = renamingShown ? renamingKey : null;
+  useLayoutEffect(() => {
+    if (renamingKey === null || renamingShown) return;
+    const feature = rows.find(
+      (row) => featureKey(row.feature.id) === renamingKey,
+    );
+    const isBody = bodies.some(
+      (body) => bodyKey(body.baseFeatureId) === renamingKey,
+    );
+    if (feature === undefined && !isBody) return;
+    const leftOut =
+      feature !== undefined
+        ? kept?.ids.has(feature.feature.id) === false
+        : searching;
+    if (leftOut) clearSearch();
+    if (feature !== undefined) reveal(feature.ownerId);
+    else setOpen(groupKey("bodies"), true);
+    // Once for each rename: a search typed later is the user's own.
+  }, [renamingKey]);
+
   // "Go to it", and the row that takes over from a deleted one.
   useLayoutEffect(() => {
     if (focusRequest === null || elementOf(focusRequest) === null) return;
@@ -792,7 +827,7 @@ export function PartBrowser(props: PartBrowserProps) {
           selected={selectedKey === key}
           tabStop={tabKey === key}
           lit={menuKey === key}
-          renaming={renamingKey === key}
+          renaming={renamingHere === key}
           dragging={reorder.draggingId === feature.id}
           plugins={plugins}
           on={on}
@@ -975,7 +1010,7 @@ export function PartBrowser(props: PartBrowserProps) {
                         selected={selectedKey === key}
                         tabStop={tabKey === key}
                         lit={menuKey === key}
-                        renaming={renamingKey === key}
+                        renaming={renamingHere === key}
                         on={on}
                       />
                     );

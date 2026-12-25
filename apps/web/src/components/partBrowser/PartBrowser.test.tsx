@@ -13,6 +13,7 @@ import type {
 import { makeBuild } from "../../test/partBuildFixture";
 import { computeBodies } from "../../features/bodies";
 import { usePartBrowserStore } from "../../features/partBrowserStore";
+import { randomTree, seeded } from "../../test/randomTree";
 import { usePartViewStore } from "../../viewport/partView";
 import { PartBrowser, type PartBrowserProps } from "./PartBrowser";
 
@@ -791,6 +792,55 @@ describe("PartBrowser origin", () => {
   });
 });
 
+describe("PartBrowser, what a search leaves out", () => {
+  const base = () => [
+    sketch("f1", "Sketch1"),
+    extrude("f2", "Extrude1"),
+    fillet("f4", "Fillet1"),
+  ];
+
+  it("lists everything again when the feature it was about is gone", () => {
+    const { update } = renderPanel(base(), undefined);
+    act(() => usePartBrowserStore.getState().showUsersOf("f4"));
+    expect(screen.queryByRole("treeitem", { name: /^Extrude1/ })).toBeNull();
+    update({ tree: tree(base().slice(0, 2)) });
+    expect(usePartBrowserStore.getState().usersOf).toBeNull();
+    expect(row(/^Extrude1/)).toBeInTheDocument();
+  });
+
+  it("brings a row back before it is renamed", () => {
+    const { update } = renderPanel(base(), undefined, {
+      selectedFeatureId: "f4",
+    });
+    act(() => usePartBrowserStore.getState().setQuery("extrude"));
+    expect(screen.queryByRole("treeitem", { name: /^Fillet1/ })).toBeNull();
+    update({ selectedFeatureId: "f4", renamingKey: "feature:f4" });
+    expect(usePartBrowserStore.getState().query).toBe("");
+    expect(screen.getByTestId("feature-rename-2")).toBeVisible();
+    expect(screen.getByTestId("feature-rename-2")).toHaveFocus();
+  });
+
+  it("keeps the search when it lists the row being renamed", () => {
+    const { update } = renderPanel(base(), undefined, {
+      selectedFeatureId: "f4",
+    });
+    act(() => usePartBrowserStore.getState().setQuery("fillet"));
+    update({ selectedFeatureId: "f4", renamingKey: "feature:f4" });
+    expect(usePartBrowserStore.getState().query).toBe("fillet");
+    expect(screen.getByTestId("feature-rename-2")).toHaveFocus();
+  });
+
+  it("opens the feature a sketch is folded under before renaming it", () => {
+    const { update } = renderPanel(base(), undefined, {
+      selectedFeatureId: "f1",
+    });
+    act(() => usePartBrowserStore.getState().setOpen("feature:f2", false));
+    update({ selectedFeatureId: "f1", renamingKey: "feature:f1" });
+    expect(screen.getByTestId("feature-rename-0")).toBeVisible();
+    expect(screen.getByTestId("feature-rename-0")).toHaveFocus();
+  });
+});
+
 describe("PartBrowser reorder", () => {
   // jsdom implements pointer EVENTS but not pointer CAPTURE, which the drag
   // relies on so the gesture survives the pointer leaving the row. It is
@@ -966,6 +1016,110 @@ describe("PartBrowser reorder", () => {
     fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
     expect(onReorder).toHaveBeenCalledWith(["f1", "f2", "f4", "f5", "f6"]);
   });
+
+  it.each(["key", "menu", "drag"] as const)(
+    "moves a row one place and back by %s, in any tree",
+    (by) => {
+      /** The rows as listed: each feature, then the sketches under it. */
+      const listed = () =>
+        screen
+          .getAllByTestId("feature-row")
+          .map((item) =>
+            within(item)
+              .getByRole("treeitem", { hidden: true })
+              .dataset["rowKey"]!.replace("feature:", ""),
+          );
+      let legal = 0;
+      for (let seed = 1; seed <= 4; seed += 1) {
+        const features = randomTree(seeded(seed), 7);
+        const byId = new Map(features.map((f) => [f.id, f]));
+        const onReorder = vi.fn().mockResolvedValue(null);
+        /** Ask for the move on a list in this order; what was sent, if legal. */
+        const ask = (
+          order: readonly string[],
+          id: string,
+          delta: -1 | 1,
+        ): { before: string[]; sent: string[] | null } => {
+          onReorder.mockClear();
+          const { props, unmount } = renderPanel(
+            order.map((one) => byId.get(one)!),
+            undefined,
+            { onReorder, selectedFeatureId: id },
+          );
+          const before = listed();
+          const own = before.filter((one) => !nestedIn(one));
+          const item = screen.getByTestId(
+            `feature-select-${order.indexOf(id)}`,
+          );
+          if (by === "key") {
+            fireEvent.keyDown(window, {
+              key: delta === -1 ? "ArrowUp" : "ArrowDown",
+              altKey: true,
+            });
+          } else if (by === "menu") {
+            fireEvent.contextMenu(item);
+            const moves = vi.mocked(props.onFeatureMenu).mock.lastCall?.[3];
+            act(() => (delta === -1 ? moves?.up : moves?.down)?.());
+          } else {
+            layOutRows();
+            const target = own[own.indexOf(id) + delta];
+            const at = midOf(order.indexOf(target ?? id));
+            fireEvent.pointerDown(item, {
+              button: 0,
+              pointerId: 1,
+              clientY: midOf(order.indexOf(id)),
+            });
+            fireEvent.pointerMove(item, { pointerId: 1, clientY: at });
+            fireEvent.pointerUp(item, { pointerId: 1 });
+          }
+          unmount();
+          const sent = onReorder.mock.lastCall?.[0] as string[] | undefined;
+          return { before, sent: sent ?? null };
+        };
+        const nestedIn = (id: string) =>
+          screen
+            .getAllByTestId("feature-row")
+            .some(
+              (item) =>
+                item.hasAttribute("data-under") &&
+                item.querySelector(`[data-row-key="feature:${id}"]`) !== null,
+            );
+        /** The listed rows as blocks: a feature with the sketches under it. */
+        const start = features.map((f) => f.id);
+        const view = renderPanel(features, undefined);
+        const own = listed().filter((id) => !nestedIn(id));
+        const all = listed();
+        view.unmount();
+        const blocks = own.map((id, i) =>
+          all.slice(
+            all.indexOf(id),
+            own[i + 1] === undefined ? undefined : all.indexOf(own[i + 1]!),
+          ),
+        );
+        own.forEach((id, from) => {
+          for (const delta of [-1, 1] as const) {
+            const { sent } = ask(start, id, delta);
+            if (sent === null) continue;
+            legal += 1;
+            const swapped = [...blocks];
+            swapped[from] = blocks[from + delta]!;
+            swapped[from + delta] = blocks[from]!;
+            const back = ask(sent, id, delta === -1 ? 1 : -1);
+            expect(back.before).toEqual(swapped.flat());
+            expect(back.sent).not.toBeNull();
+            const restored = renderPanel(
+              back.sent!.map((one) => byId.get(one)!),
+              undefined,
+            );
+            expect(listed()).toEqual(all);
+            restored.unmount();
+          }
+        });
+      }
+      expect(legal).toBeGreaterThan(8);
+    },
+    30_000,
+  );
 
   it("does not take the click that ends a drag for a selection", () => {
     const { props } = renderPanel(rows(), undefined, {

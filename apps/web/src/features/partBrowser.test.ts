@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { FeatureResponse } from "../api/parts";
+import { firstOrderConflict } from "../components/featureOrder";
+import { randomTree, seeded } from "../test/randomTree";
 import {
   featureRows,
   keptRows,
@@ -89,12 +91,81 @@ describe("movedRowOrder", () => {
   const move = (from: number, to: number) =>
     movedRowOrder(features, seats, from, to).map((f) => f.id);
 
-  it("moves a feature with its sketch, and lands clear of the target's", () => {
+  it("moves a feature with its sketch, and lands beside the target itself", () => {
     expect(seats.map((row) => row.feature.id)).toEqual(["e1", "f1", "e2"]);
-    expect(move(2, 0)).toEqual(["s2", "e2", "s1", "e1", "f1"]);
+    expect(move(2, 0)).toEqual(["s1", "s2", "e2", "e1", "f1"]);
     expect(move(0, 1)).toEqual(["s2", "f1", "s1", "e1", "e2"]);
     // The row's own sketch stood above the target; now both follow it.
     expect(move(1, 2)).toEqual(["s1", "e1", "s2", "e2", "f1"]);
+  });
+
+  it("does not jump the rows between a target and its sketch", () => {
+    const tree = [
+      made("sA", "sketch"),
+      made("sB", "sketch"),
+      made("eA", "extrude", ["sA"]),
+      made("eB", "extrude", ["sB"]),
+      made("fC", "fillet", ["eA"]),
+    ];
+    const own = movableRows(featureRows(tree, 4));
+    const order = movedRowOrder(tree, own, 2, 1);
+    expect(order.map((f) => f.id)).toEqual(["sA", "sB", "eA", "fC", "eB"]);
+    expect(firstOrderConflict(order)).toBeNull();
+  });
+
+  it("changes one place among the rows, and back, for any tree", () => {
+    let legal = 0;
+    let nested = 0;
+    let shared = 0;
+    let alone = 0;
+    for (let seed = 1; seed <= 400; seed += 1) {
+      const random = seeded(seed);
+      const tree = randomTree(random, 3 + Math.floor(random() * 10));
+      const last = tree.length - 1;
+      const before = featureRows(tree, last);
+      const own = movableRows(before);
+      nested += before.length - own.length;
+      for (const row of own) {
+        if (!row.feature.id.startsWith("S")) continue;
+        if (row.users.length > 1) shared += 1;
+        else alone += 1;
+      }
+      own.forEach((row, from) => {
+        for (const to of [from - 1, from + 1]) {
+          const target = own[to];
+          if (target === undefined) continue;
+          const order = movedRowOrder(tree, own, from, to);
+          // Refused only for a reason between these two rows.
+          const conflict = firstOrderConflict(order);
+          if (conflict !== null) {
+            const pair = [row, target].flatMap((r) => [
+              r.feature.id,
+              ...r.sketches.map((s) => s.id),
+            ]);
+            expect(pair).toContain(conflict.dependentId);
+            expect(pair).toContain(conflict.referenceId);
+            continue;
+          }
+          legal += 1;
+          const swapped = own.map((r) => r.feature.id);
+          swapped[from] = target.feature.id;
+          swapped[to] = row.feature.id;
+          const after = featureRows(order, last);
+          const ownAfter = movableRows(after);
+          expect(ownAfter.map((r) => r.feature.id)).toEqual(swapped);
+          // Every row keeps the sketches under it.
+          const under = (rows: typeof own) =>
+            new Map(rows.map((r) => [r.feature.id, r.sketches]));
+          expect(under(ownAfter)).toEqual(under(own));
+          expect(shape(movedRowOrder(order, ownAfter, to, from))).toEqual(
+            shape(tree),
+          );
+        }
+      });
+    }
+    // The trees really held every kind of sketch.
+    for (const count of [legal, nested, shared, alone])
+      expect(count).toBeGreaterThan(100);
   });
 
   it("never drops or repeats a feature", () => {

@@ -153,9 +153,10 @@ export function movableRows(
 
 /**
  * The build order with row `from` moved to where row `to` is. A feature takes
- * the sketches under it along, so they still sit under it afterwards, and
- * nothing else changes its order. Moving up lands before everything in the
- * target row; moving down lands after it.
+ * the sketches under it along, so they still sit under it afterwards, and no
+ * other row changes its place. It lands directly before or after the target
+ * feature itself, never beside the target's sketch: that sketch can be built
+ * far above, with other rows between the two.
  */
 export function movedRowOrder(
   features: readonly FeatureResponse[],
@@ -168,18 +169,31 @@ export function movedRowOrder(
   if (moved === undefined || target === undefined || from === to) {
     return [...features];
   }
-  const idsOf = (row: FeatureRowPlace) =>
-    new Set([row.feature.id, ...row.sketches.map((sketch) => sketch.id)]);
-  const block = idsOf(moved);
-  const rest = features.filter((feature) => !block.has(feature.id));
-  const seat = idsOf(target);
-  const at =
-    to < from
-      ? rest.findIndex((feature) => seat.has(feature.id))
-      : rest.findIndex((feature) => feature.id === target.feature.id) + 1;
+  const block = new Set([
+    moved.feature.id,
+    ...moved.sketches.map((sketch) => sketch.id),
+  ]);
+  // Going down, a sketch listed further down still can be built in between and
+  // drawn on what moves. Its row is below either way, so it stays behind it.
+  const behind = new Set(
+    rows
+      .slice(Math.max(from, to) + 1)
+      .flatMap((row) => row.sketches)
+      .filter((sketch) =>
+        featureReferenceIds(sketch).some((id) => block.has(id)),
+      )
+      .map((sketch) => sketch.id),
+  );
+  const seat = features.findIndex(
+    (feature) => feature.id === target.feature.id,
+  );
+  const at = to < from ? seat : seat + 1;
+  const stays = (feature: FeatureResponse, index: number) =>
+    !block.has(feature.id) && !(index < at && behind.has(feature.id));
   return [
-    ...rest.slice(0, at),
+    ...features.filter((feature, i) => i < at && stays(feature, i)),
     ...features.filter((feature) => block.has(feature.id)),
-    ...rest.slice(at),
+    ...features.filter((feature, i) => i < at && behind.has(feature.id)),
+    ...features.filter((feature, i) => i >= at && stays(feature, i)),
   ];
 }

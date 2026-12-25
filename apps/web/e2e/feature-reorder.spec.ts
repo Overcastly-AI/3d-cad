@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 
-import { createFeature, SQUARE_20 } from "./partSeed";
+import { createFeature, rectangleSketch, SQUARE_20 } from "./partSeed";
 import { createPartViaApi, seedSession } from "./support";
 import { featureRow, showFeature } from "./partBrowser";
 
@@ -261,6 +261,63 @@ test.describe("feature tree reorder", () => {
     await expect
       .poll(() => bodyVolume(page), { timeout: 40_000 })
       .not.toBeCloseTo(before, 2);
+  });
+
+  test("Alt+Up moves one row even when the sketches were all drawn first", async ({
+    page,
+  }) => {
+    // Both sketches come before both extrudes, so the second extrude's sketch
+    // is built above the first extrude although its row is below it.
+    const account = await seedSession(page);
+    const part = await createPartViaApi(page, account.token, "Sketches first");
+    let version = 0;
+    const add = async (name: string, type: string, params: object) => {
+      const made = await createFeature(page, account.token, part.id, {
+        name,
+        feature: { type, version: 1, params },
+        expected_tree_version: version,
+      });
+      version = made.tree_version;
+      return made.feature.id;
+    };
+    const extrusion = (feature_id: string, distance_mm: number) => ({
+      profile: { kind: "feature", feature_id },
+      distance_mm,
+      operation: "add",
+      direction: "normal",
+    });
+    const a = await add("SketchA", "sketch", rectangleSketch(0, 0, 40, 40));
+    const b = await add("SketchB", "sketch", rectangleSketch(10, 10, 20, 20));
+    await add("ExtrudeA", "extrude", extrusion(a, 20));
+    await add("ExtrudeB", "extrude", extrusion(b, 30));
+    await add("FilletC", "fillet", {
+      edges: { kind: "all_edges" },
+      radius_mm: 1,
+    });
+
+    await page.goto(`/parts/${part.id}`);
+    await expect(page.getByTestId("feature-row")).toHaveCount(5);
+    await waitForSolved(page);
+    const first = ["SketchA", "ExtrudeA", "SketchB", "ExtrudeB", "FilletC"];
+    expect(await rowNames(page)).toEqual(first);
+    const before = await bodyVolume(page);
+
+    await (await showFeature(page, 4)).click();
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect
+      .poll(() => rowNames(page), { timeout: 40_000 })
+      .toEqual(["SketchA", "ExtrudeA", "FilletC", "SketchB", "ExtrudeB"]);
+    await expect
+      .poll(() => bodyVolume(page), { timeout: 40_000 })
+      .not.toBeCloseTo(before, 2);
+    await waitForSolved(page);
+
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect.poll(() => rowNames(page), { timeout: 40_000 }).toEqual(first);
+    await expect
+      .poll(() => bodyVolume(page), { timeout: 40_000 })
+      .toBeCloseTo(before, 2);
+    await waitForSolved(page);
   });
 
   test("dragging the row reorders, and Escape mid-drag restores the order", async ({
