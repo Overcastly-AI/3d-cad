@@ -1,16 +1,14 @@
 /** The viewport's right-click ways into the material picker. */
 import type { Appearances } from "./useAppearances";
 
-/** On the face under the pointer, and the body it is on where that is known. */
+/** On the face under the pointer or the body it is on; else the whole part. */
 export function pickerMenuActions(
-  { openOn, bodyOfFace }: Pick<Appearances, "openOn" | "bodyOfFace">,
+  { openOn }: Pick<Appearances, "openOn">,
   face: number | null,
 ) {
-  const body = face === null ? null : bodyOfFace(face);
-  const bodies = body === null ? null : [body];
   return {
-    openMaterial: () => openOn("material", { bodies }),
-    openAppearance: () => openOn("appearance", { bodies }),
+    openMaterial: () => openOn("material", { under: face }),
+    openAppearance: () => openOn("appearance", { under: face }),
     openFaceAppearance:
       face === null ? undefined : () => openOn("appearance", { faces: [face] }),
   };

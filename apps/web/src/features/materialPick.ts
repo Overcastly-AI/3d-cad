@@ -23,6 +23,7 @@ import {
   type BodyMaterialRow,
   noOverrideLabel,
   withBodyMaterial,
+  withDefaultMaterial,
 } from "./materials";
 
 /** One thing to pick: a material, or a look. */
@@ -98,22 +99,35 @@ export function groupItems<K extends string>(
   });
 }
 
-/** Bodies to change; null is the whole part. */
+/** Bodies to change (none yet when empty); null is the whole part. */
 export type PickTargets = readonly string[] | null;
 
 /** The part's assignment with *material* on the targets. The whole part takes
- * it as its default, over any body's own; null takes a body back to that. */
+ * it as its default and leaves every body's own; null takes a body back to the
+ * default. */
 export function assignTo(
   assignment: MaterialAssignment,
   targets: PickTargets,
   material: MaterialKey | null,
 ): MaterialAssignment {
-  if (targets === null) return { default_material: material, bodies: [] };
+  if (targets === null) return withDefaultMaterial(assignment, material);
   return targets.reduce<MaterialAssignment>(
     (next, id) => withBodyMaterial(next, id, material),
     assignment,
   );
 }
+
+/** The bodies the part's material does not reach: they have another of their
+ * own. */
+export const keptOwn = (
+  rows: readonly BodyMaterialRow[],
+  assignment: MaterialAssignment,
+): BodyMaterialRow[] =>
+  rows.filter(
+    (row) =>
+      row.override !== null &&
+      row.override !== (assignment.default_material ?? null),
+  );
 
 /** A body cut from its Build member's material, whatever the part's is. */
 export const fromMember = (

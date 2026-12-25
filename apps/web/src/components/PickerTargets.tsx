@@ -27,10 +27,13 @@ function Tick({ on }: { on: boolean }) {
 export function PickerTargets({
   bodies,
   targets,
+  finding,
   onTargets,
 }: {
   bodies: readonly PickerBody[];
   targets: PickTargets;
+  /** The body to change is still being asked for. */
+  finding: boolean;
   onTargets: (targets: PickTargets) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -42,9 +45,13 @@ export function PickerTargets({
         ? bodies.length === 1
           ? "Whole part"
           : `Whole part, ${bodies.length} bodies`
-        : targets.length === 1
-          ? (label(targets[0] ?? "") ?? "1 body")
-          : `${targets.length} bodies`;
+        : targets.length === 0
+          ? finding
+            ? "the body under the pointer…"
+            : "no body yet"
+          : targets.length === 1
+            ? (label(targets[0] ?? "") ?? "1 body")
+            : `${targets.length} bodies`;
   const toggle = (id: string) => {
     const next =
       targets === null
@@ -52,7 +59,7 @@ export function PickerTargets({
         : targets.includes(id)
           ? targets.filter((other) => other !== id)
           : [...targets, id];
-    onTargets(next.length === 0 ? null : next);
+    onTargets(next);
   };
   return (
     <div className="min-w-0 grow">

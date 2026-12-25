@@ -231,11 +231,7 @@ test("an appearance keeps the mass, and gives way to the material's look", async
   expect((await stored(page, token, id)).appearances ?? []).toEqual([]);
 });
 
-test("several bodies take a material in one step, by keyboard", async ({
-  page,
-}) => {
-  const { token } = await seedSession(page);
-  await prefer(page, "realistic");
+async function threeBlocks(page: Page, token: string) {
   const { id } = await createPartViaApi(page, token, "Three blocks");
   const part = new PartWriter(page, token, id);
   const ids: string[] = [];
@@ -249,6 +245,102 @@ test("several bodies take a material in one step, by keyboard", async ({
       ),
     );
   }
+  return { id, part, ids };
+}
+
+/** The right-click menu of whatever is in the middle of the canvas. */
+async function openMenuAtMiddle(page: Page): Promise<void> {
+  const canvas = page.locator("canvas").first();
+  const box = await canvas.boundingBox();
+  if (box === null) throw new Error("no canvas");
+  const at = { x: box.width * 0.5, y: box.height * 0.5 };
+  await canvas.hover({ position: at });
+  // The item is there once the face under the pointer is known.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await canvas.hover({ position: { x: at.x + 2, y: at.y } });
+    await canvas.hover({ position: at });
+    await page.waitForTimeout(500);
+    await canvas.click({ button: "right", position: at });
+    await expect(page.getByTestId("ctx-face-appearance")).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass(SETTLE);
+}
+
+test("a whole-part material keeps the bodies' own until told otherwise", async ({
+  page,
+}) => {
+  const { token } = await seedSession(page);
+  await prefer(page, "realistic");
+  const { id, part, ids } = await threeBlocks(page, token);
+  const middle = { base_feature_id: ids[1], material: "white_oak" };
+  await part.dress({
+    materials: { default_material: null, bodies: [middle] },
+  });
+  await openPart(page, id);
+  await expectWarm(page);
+  const writes = watchWrites(page);
+
+  // Trying steel on the part leaves the oak body oak, and so does a click.
+  await page.getByTestId("material-pick").click();
+  const steel = page.getByTestId("material-option-steel_1018");
+  await steel.hover();
+  await page.waitForTimeout(3_000);
+  await expectWarm(page);
+  await steel.click();
+  await expect(page.getByTestId("prop-mass")).toBeVisible(SETTLE);
+  await expectWarm(page);
+  expect((await stored(page, token, id)).materials).toEqual({
+    default_material: "steel_1018",
+    bodies: [middle],
+  });
+  await expect(page.getByTestId("picker-kept-material")).toHaveText(
+    "Middle keeps its own material.",
+  );
+
+  // One button takes it too, in one step that one undo takes back.
+  await page.getByTestId("picker-cover-kept").click();
+  await expectGray(page);
+  await expect(page.getByTestId("picker-kept-material")).toHaveCount(0, SETTLE);
+  expect(writes).toHaveLength(2);
+  await expect(page.getByTestId("undo-button")).toBeEnabled(SETTLE);
+  await page.getByTestId("undo-button").click();
+  await expectWarm(page);
+  expect((await stored(page, token, id)).materials).toEqual({
+    default_material: "steel_1018",
+    bodies: [middle],
+  });
+});
+
+test("right-click opens on the body under the pointer, shaded too", async ({
+  page,
+}) => {
+  const { token } = await seedSession(page);
+  await prefer(page, "shaded");
+  const { id, ids } = await threeBlocks(page, token);
+  await openPart(page, id);
+  await openMenuAtMiddle(page);
+  await page.getByTestId("ctx-material").click();
+  await expect(page.getByTestId("picker-targets")).toContainText(
+    "Middle",
+    SETTLE,
+  );
+  await page.getByTestId("material-option-white_oak").click();
+  await expect
+    .poll(async () => (await stored(page, token, id)).materials, SETTLE)
+    .toEqual({
+      default_material: null,
+      bodies: [{ base_feature_id: ids[1], material: "white_oak" }],
+    });
+});
+
+test("several bodies take a material in one step, by keyboard", async ({
+  page,
+}) => {
+  const { token } = await seedSession(page);
+  await prefer(page, "realistic");
+  const { id, part, ids } = await threeBlocks(page, token);
   await part.dress({
     materials: { default_material: "steel_1018", bodies: [] },
   });

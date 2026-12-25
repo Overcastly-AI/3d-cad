@@ -58,6 +58,7 @@ type AppearanceParams = Pick<PartDocument, "partId" | "part" | "queryClient"> &
 export type AppearanceScope = "bodies" | "faces";
 
 const NO_FACES: readonly number[] = [];
+const NO_TARGETS: PickTargets = [];
 const NO_BODIES: readonly BodyLumpInfo[] = [];
 
 const revisions = new WeakMap<object, number>();
@@ -99,6 +100,11 @@ export function useAppearances({
   /** What the picker is changing: what bodies are made of, or only their look. */
   const [kind, setKind] = useState<PickKind>("appearance");
   const [targets, setTargets] = useState<PickTargets>(null);
+  /** The face the picker was opened on, until it is known whose it is. */
+  const [under, setUnder] = useState<{
+    mesh: string | null;
+    face: number;
+  } | null>(null);
   const [scope, setScope] = useState<AppearanceScope>("bodies");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -195,13 +201,25 @@ export function useAppearances({
       ? (references.data.faces ?? null)
       : null;
 
+  const whose =
+    references.data?.mesh_glb_id === viewMeshGlbId ? references.data : null;
+  if (under !== null && under.mesh === viewMeshGlbId) {
+    // The first answer that says whose each face is; both number this mesh.
+    const known = [answer, whose].find((one) => one?.face_bodies?.length);
+    const at = known?.face_bodies?.[under.face];
+    const id = at == null ? undefined : known?.bodies?.[at]?.base_feature_id;
+    if (id !== undefined) {
+      setTargets([id]);
+      setUnder(null);
+    }
+  }
+
   usePublishedLooks({
     glb: body.data,
     appearances,
     evaluatedBodies: evaluatedBodies ?? NO_BODIES,
     placed: answer === null ? null : (placed.data ?? null),
-    whose:
-      references.data?.mesh_glb_id === viewMeshGlbId ? references.data : null,
+    whose,
     treeVersion: shownVersion,
     caughtUp:
       (evaluated !== undefined || evaluationFailed) &&
@@ -296,18 +314,27 @@ export function useAppearances({
   const openOn = useCallback(
     (
       next: PickKind,
-      on: { bodies?: PickTargets; faces?: readonly number[] | null } = {},
+      on: {
+        bodies?: PickTargets;
+        faces?: readonly number[] | null;
+        /** The body this face is on. */
+        under?: number | null;
+      } = {},
     ) => {
       const faces = on.faces ?? NO_FACES;
       setKind(next);
-      setTargets(on.bodies ?? null);
+      // Never the whole part in place of a body that is not known yet.
+      setTargets(on.under == null ? (on.bodies ?? null) : NO_TARGETS);
+      setUnder(
+        on.under == null ? null : { mesh: viewMeshGlbId, face: on.under },
+      );
       setScope(faces.length > 0 ? "faces" : "bodies");
       setPicked(faces);
       setError(null);
       setNotice(null);
       setOpen(true);
     },
-    [setPicked],
+    [setPicked, viewMeshGlbId],
   );
   const close = useCallback(() => {
     useLookPreview.getState().putBack();
@@ -348,19 +375,18 @@ export function useAppearances({
     kind,
     setKind,
     targets,
-    setTargets,
+    setTargets: useCallback((next: PickTargets) => {
+      setUnder(null);
+      setTargets(next);
+    }, []),
+    /** Whose face the picker was opened on is still being asked. */
+    finding:
+      under !== null && under.mesh === viewMeshGlbId && references.isFetching,
     /** Show a look on the model without storing it. */
     tryOn,
     /** Keep an applied look on screen until the saved part is drawn. */
     hold,
     mesh: viewMeshGlbId,
-    /** The body a face of the drawn mesh is on, where that is known. */
-    bodyOfFace: (face: number): string | null => {
-      const at = answer?.face_bodies?.[face];
-      return at == null
-        ? null
-        : (answer?.bodies?.[at]?.base_feature_id ?? null);
-    },
     appearances,
     busy,
     error,

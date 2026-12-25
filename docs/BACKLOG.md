@@ -467,7 +467,6 @@ One line each. The founder triages weekly; most are closed without work.
 
 - Material picker: a swatch cannot be dragged onto a body or face yet; pick the target, then click.
 - Material picker: clicking a body in the viewport does not change the target while the picker is open.
-- Material picker: in the shaded style, right-click > Material on a part of several plain bodies opens on the whole part, not the body under the pointer (which body a face is on is only asked for in the realistic style).
 - Material picker: building products are always listed; they should follow the Building add-on switch once it exists.
 - ASM-CONE-FACE-ORIGIN: a conical face (countersink, taper) offers no axis yet; its rims do.
 - ASM-PATTERN-CYL-AXIS: a component pattern's direction and axis still need an edge, not a cylindrical face.

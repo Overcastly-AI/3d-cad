@@ -6,6 +6,7 @@ import type { Material, MaterialAssignment } from "../api/materials";
 import {
   assignTo,
   groupItems,
+  keptOwn,
   LOOK_ITEMS,
   materialItems,
   materialsUnder,
@@ -72,15 +73,27 @@ describe("assigning", () => {
     });
   });
 
-  it("covers the whole part, bodies with their own included", () => {
+  const rows = [row("a", "steel_1018"), row("b", "white_oak")];
+
+  it("gives the whole part a default and keeps the bodies' own", () => {
     const next = assignTo(now, null, "aluminium_6061");
-    expect(next).toEqual({ default_material: "aluminium_6061", bodies: [] });
-    const under = materialsUnder(
-      [row("a", "steel_1018"), row("b", "white_oak")],
-      now,
-      next,
-    );
-    expect([...under.values()]).toEqual(["aluminium_6061", "aluminium_6061"]);
+    expect(next).toEqual({
+      default_material: "aluminium_6061",
+      bodies: now.bodies,
+    });
+    // What a hover shows is what the click gives.
+    expect([...materialsUnder(rows, now, next).values()]).toEqual([
+      "aluminium_6061",
+      "white_oak",
+    ]);
+  });
+
+  it("knows the bodies the part's material does not reach", () => {
+    const names = (assignment: MaterialAssignment) =>
+      keptOwn(rows, assignment).map((one) => one.baseFeatureId);
+    expect(names(now)).toEqual(["b"]);
+    expect(names({ ...now, default_material: null })).toEqual(["b"]);
+    expect(names({ ...now, default_material: "white_oak" })).toEqual([]);
   });
 
   it("shows a framing member keeping what it is cut from", () => {

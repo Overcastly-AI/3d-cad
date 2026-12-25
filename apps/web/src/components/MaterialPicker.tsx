@@ -27,6 +27,7 @@ import {
   assignTo,
   fromMember,
   hasGrain,
+  keptOwn,
   LOOK_ITEMS,
   materialItems,
   materialsUnder,
@@ -113,11 +114,13 @@ export function MaterialPicker({
   const { panel, seat, handle } = useDrag();
 
   const onFaces = kind === "appearance" && faces.scope === "faces";
-  // A body can go (an undo) while it is a target.
-  const kept = appearances.targets?.filter((id) =>
-    bodies.some((body) => body.id === id),
-  );
-  const targets = kept === undefined || kept.length === 0 ? null : kept;
+  // A body can go (an undo) while it is a target. One body is the whole part.
+  const targets =
+    bodies.length < 2
+      ? null
+      : (appearances.targets?.filter((id) =>
+          bodies.some((body) => body.id === id),
+        ) ?? null);
   const ids = targets ?? bodies.map((body) => body.id);
   const busy = appearances.busy || material.busy;
 
@@ -136,15 +139,21 @@ export function MaterialPicker({
 
   const rows = material.rows.filter((row) => ids.includes(row.baseFeatureId));
   const made = new Set(rows.map((row) => row.material));
-  const materialNow = made.size === 1 ? ([...made][0] ?? null) : null;
+  const partMaterial = material.assignment.default_material ?? null;
+  const materialNow =
+    targets === null
+      ? partMaterial
+      : made.size === 1
+        ? ([...made][0] ?? null)
+        : null;
+  const kept = targets === null ? keptOwn(rows, material.assignment) : [];
   const assigned = (key: MaterialKey | null) =>
     assignTo(material.assignment, targets, key);
   const materialPreview = (next: MaterialAssignment): LookPreview => ({
     kind: "material",
     bodies: materialsUnder(material.rows, material.assignment, next),
   });
-  const assign = (key: MaterialKey | null) => {
-    const next = assigned(key);
+  const assign = (next: MaterialAssignment) => {
     putBack();
     if (JSON.stringify(next) === JSON.stringify(material.assignment)) return;
     void hold(materialPreview(next), material.assign(next));
@@ -309,6 +318,7 @@ export function MaterialPicker({
           <PickerTargets
             bodies={bodies}
             targets={targets}
+            finding={appearances.finding}
             onTargets={(next) => {
               putBack();
               appearances.setTargets(next);
@@ -328,7 +338,7 @@ export function MaterialPicker({
           onTry={(item) => tryOn(materialPreview(assigned(item.key)))}
           onPutBack={putBack}
           onEscape={back}
-          onPick={(item) => assign(item.key)}
+          onPick={(item) => assign(assigned(item.key))}
           empty={material.libraryError ?? "Reading the materials…"}
         />
       ) : (
@@ -395,6 +405,38 @@ export function MaterialPicker({
                 </button>
               </div>
             ) : null}
+            {kept.length > 0 ? (
+              <div className="flex items-center gap-2">
+                <p className={TEXT} data-testid="picker-kept-material">
+                  {kept.length === 1
+                    ? `${kept[0]?.name} keeps its own material.`
+                    : `${kept.length} bodies keep their own material.`}
+                </p>
+                {partMaterial === null ? null : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    data-testid="picker-cover-kept"
+                    onClick={() =>
+                      // Set on each: a framing member with no material of its
+                      // own would go back to its lumber.
+                      assign(
+                        assignTo(
+                          material.assignment,
+                          kept.map((row) => row.baseFeatureId),
+                          partMaterial,
+                        ),
+                      )
+                    }
+                    className={cx(LINK, "ml-auto")}
+                  >
+                    {kept.length === 1
+                      ? "Use it here too"
+                      : "Use it on them too"}
+                  </button>
+                )}
+              </div>
+            ) : null}
             {members ? (
               <p className={TEXT}>
                 Framing members keep the material they are cut from.
@@ -406,10 +448,10 @@ export function MaterialPicker({
               disabled={
                 busy ||
                 (targets === null
-                  ? materialNow === null && made.size < 2
+                  ? partMaterial === null
                   : rows.every((row) => row.override === null))
               }
-              onClick={() => assign(null)}
+              onClick={() => assign(assigned(null))}
               className={cx(LINK, "self-start")}
             >
               {targets === null
