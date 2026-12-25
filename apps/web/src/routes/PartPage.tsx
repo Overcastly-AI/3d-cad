@@ -52,6 +52,7 @@ import {
   treeMenuSections,
   viewportMenuSections,
 } from "./part/contextMenus";
+import { pickerMenuActions } from "./part/pickerMenus";
 import { usePartDocument } from "./part/usePartDocument";
 import { usePartBody } from "./part/usePartBody";
 import { usePickState } from "./part/usePickState";
@@ -888,6 +889,8 @@ export function PartPage() {
     features: tree.data?.features,
     bodyCount: partBody.drawnBodyCount,
     evaluatedBodies: evaluation.data?.bodies,
+    evaluationFailed: evaluation.isError,
+    treeVersion: tree.data?.tree_version,
     preselected: preselectedFaceIndices,
     idle: mode === "off" && editor === null && !measureActive,
   });
@@ -1042,11 +1045,7 @@ export function PartPage() {
           toggleMeasure,
           sectionActive: sectionView.active,
           toggleSection: sectionView.toggle,
-          openAppearance: appearancePanel.toggle,
-          openFaceAppearance:
-            hoveredFaceOrdinal === null
-              ? undefined
-              : () => appearancePanel.openOnFace(hoveredFaceOrdinal),
+          ...pickerMenuActions(appearancePanel, hoveredFaceOrdinal),
           toggleSuppress,
           requestDeleteFeature,
         });
@@ -1326,6 +1325,7 @@ export function PartPage() {
               featureCatalog={featureCatalog}
               selectFeature={selectFeature}
               pickFeature={pickFeature}
+              openPicker={appearancePanel.openOn}
             />
             <InspectorRail
               viewportState={viewportState}

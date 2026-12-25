@@ -19,6 +19,8 @@ import type {
   MaterialAssignment,
   MaterialKey,
 } from "../api/materials";
+import { materialLook } from "../viewport/looks/lookTypes";
+import { LookSwatch } from "./LookSwatch";
 import {
   type BodyMaterialRow,
   isUnassigned,
@@ -46,6 +48,8 @@ export interface MaterialControls {
   onAssignDefault: (material: MaterialKey | null) => void;
   /** Set ONE body's override (null falls back to the document default). */
   onAssignBody: (baseFeatureId: string, material: MaterialKey | null) => void;
+  /** Open the picker, by eye, on a body or on the whole part (null). */
+  onOpenPicker?: (baseFeatureId: string | null) => void;
 }
 
 export interface MaterialSectionProps extends MaterialControls {
@@ -70,6 +74,31 @@ function shortName(name: string): string {
   return name.length > 48 ? `${name.slice(0, 47)}…` : name;
 }
 
+/** The row's material as a swatch, which opens the picker. */
+function PickerButton({
+  material,
+  label,
+  ...rest
+}: {
+  material: MaterialKey | null;
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  "data-testid": string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...rest}
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full outline-none hover:ring-1 hover:ring-brass focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:opacity-40"
+    >
+      <LookSwatch look={materialLook(material).look} size="row" />
+    </button>
+  );
+}
+
 /** Section body only — the caller wraps it in the panel's ruled section. */
 export function MaterialSection({
   library,
@@ -82,6 +111,7 @@ export function MaterialSection({
   formatBodyMass,
   onAssignDefault,
   onAssignBody,
+  onOpenPicker,
 }: MaterialSectionProps) {
   const unavailable = libraryError !== null || library.length === 0;
   const defaultMaterial = assignment.default_material ?? null;
@@ -141,6 +171,17 @@ export function MaterialSection({
         value={defaultMaterial ?? NONE}
         disabled={busy || unavailable}
         options={options}
+        trailing={
+          onOpenPicker === undefined ? undefined : (
+            <PickerButton
+              material={sole}
+              label="Choose the part's material by eye"
+              disabled={unavailable}
+              data-testid="material-pick"
+              onClick={() => onOpenPicker(null)}
+            />
+          )
+        }
         error={error}
         onChange={(event) =>
           onAssignDefault(
@@ -177,8 +218,19 @@ export function MaterialSection({
               disabled={busy || unavailable}
               options={bodyOptions(row)}
               trailing={
-                <span data-testid={`material-body-mass-${row.ordinal}`}>
-                  {row.massG !== null ? formatBodyMass(row.massG) : "—"}
+                <span className="flex items-center gap-1.5">
+                  <span data-testid={`material-body-mass-${row.ordinal}`}>
+                    {row.massG !== null ? formatBodyMass(row.massG) : "—"}
+                  </span>
+                  {onOpenPicker === undefined ? null : (
+                    <PickerButton
+                      material={row.material}
+                      label={`Choose the material of ${row.name} by eye`}
+                      disabled={unavailable}
+                      data-testid={`material-pick-${row.ordinal}`}
+                      onClick={() => onOpenPicker(row.baseFeatureId)}
+                    />
+                  )}
                 </span>
               }
               onChange={(event) =>

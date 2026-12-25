@@ -66,6 +66,8 @@ export const useLookTextures = create<LookTextureState>(() => ({ layers: [] }));
 
 const pixels: Uint8ClampedArray[] = [];
 const asked = new Set<LookTexture>();
+/** Every load asked for so far. */
+let latest: Promise<void> = Promise.resolve();
 
 async function read(url: string): Promise<Uint8ClampedArray> {
   const image = new Image();
@@ -80,11 +82,12 @@ async function read(url: string): Promise<Uint8ClampedArray> {
   return context.getImageData(0, 0, SIZE, SIZE).data;
 }
 
-export function loadLookTextures(names: readonly LookTexture[]): void {
+/** Load what is not here yet; settles when these are, or have failed. */
+export function loadLookTextures(names: readonly LookTexture[]): Promise<void> {
   const wanted = [...new Set(names)].filter((name) => !asked.has(name));
-  if (wanted.length === 0) return;
+  if (wanted.length === 0) return latest;
   for (const name of wanted) asked.add(name);
-  void (async () => {
+  const loading = (async () => {
     const got: { name: LookTexture; data: Uint8ClampedArray }[] = [];
     await Promise.all(
       wanted.map(async (name) => {
@@ -105,4 +108,6 @@ export function loadLookTextures(names: readonly LookTexture[]): void {
       layers: [...layers, ...got.map((one) => one.name)],
     }));
   })();
+  latest = Promise.all([latest, loading]).then(() => undefined);
+  return latest;
 }

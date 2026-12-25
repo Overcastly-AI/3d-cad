@@ -799,6 +799,14 @@ export const AppearanceIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Material = the shaded ball every material library shows a sample on. */
+export const MaterialIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx={12} cy={12} r={8} />
+    <path d="M12 4 A8 8 0 0 1 12 20 A11 11 0 0 0 12 4 Z" fill="currentColor" />
+  </Icon>
+);
+
 // --- DRO --------------------------------------------------------------------
 
 /** Grid snap = a ruled grid with one punched intersection (the snapped node). */

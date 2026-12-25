@@ -62,7 +62,7 @@
 
     "steel_machined": {
       "label": "Machined steel",
-      "group": "Metal",
+      "group": "Steel and iron",
       "color": "#a3a6aa",
       "metalness": 1,
       "roughness": 0.36,
@@ -70,7 +70,7 @@
     },
     "steel_brushed": {
       "label": "Brushed steel",
-      "group": "Metal",
+      "group": "Steel and iron",
       "color": "#a6a8ab",
       "metalness": 1,
       "roughness": 0.4,
@@ -78,7 +78,7 @@
     },
     "steel_polished": {
       "label": "Polished steel",
-      "group": "Metal",
+      "group": "Steel and iron",
       "color": "#b4b6b9",
       "metalness": 1,
       "roughness": 0.12,
@@ -86,7 +86,7 @@
     },
     "steel_hot_rolled": {
       "label": "Hot-rolled steel",
-      "group": "Metal",
+      "group": "Steel and iron",
       "color": "#5a5c60",
       "metalness": 0.65,
       "roughness": 0.55,
@@ -94,7 +94,7 @@
     },
     "steel_zinc": {
       "label": "Zinc-plated steel",
-      "group": "Metal",
+      "group": "Steel and iron",
       "color": "#b9bdc0",
       "metalness": 1,
       "roughness": 0.3,
@@ -102,7 +102,7 @@
     },
     "steel_black_oxide": {
       "label": "Black oxide steel",
-      "group": "Metal",
+      "group": "Steel and iron",
       "color": "#36383b",
       "metalness": 0.7,
       "roughness": 0.42,
@@ -110,7 +110,7 @@
     },
     "stainless_brushed": {
       "label": "Brushed stainless steel",
-      "group": "Metal",
+      "group": "Steel and iron",
       "color": "#b8b6b1",
       "metalness": 1,
       "roughness": 0.34,
@@ -118,7 +118,7 @@
     },
     "stainless_polished": {
       "label": "Polished stainless steel",
-      "group": "Metal",
+      "group": "Steel and iron",
       "color": "#c4c3bf",
       "metalness": 1,
       "roughness": 0.1,
@@ -126,7 +126,7 @@
     },
     "aluminum_machined": {
       "label": "Machined aluminum",
-      "group": "Metal",
+      "group": "Aluminum",
       "color": "#cfd2d5",
       "metalness": 1,
       "roughness": 0.36,
@@ -134,7 +134,7 @@
     },
     "aluminum_brushed": {
       "label": "Brushed aluminum",
-      "group": "Metal",
+      "group": "Aluminum",
       "color": "#cdd0d3",
       "metalness": 1,
       "roughness": 0.4,
@@ -142,7 +142,7 @@
     },
     "aluminum_polished": {
       "label": "Polished aluminum",
-      "group": "Metal",
+      "group": "Aluminum",
       "color": "#dcdee0",
       "metalness": 1,
       "roughness": 0.1,
@@ -150,7 +150,7 @@
     },
     "aluminum_cast": {
       "label": "Cast aluminum",
-      "group": "Metal",
+      "group": "Aluminum",
       "color": "#a9acaf",
       "metalness": 0.85,
       "roughness": 0.56,
@@ -158,7 +158,7 @@
     },
     "iron_cast": {
       "label": "Cast iron",
-      "group": "Metal",
+      "group": "Steel and iron",
       "color": "#606264",
       "metalness": 0.7,
       "roughness": 0.62,
@@ -166,7 +166,7 @@
     },
     "brass_machined": {
       "label": "Machined brass",
-      "group": "Metal",
+      "group": "Brass and copper",
       "color": "#d6b465",
       "metalness": 1,
       "roughness": 0.32,
@@ -174,7 +174,7 @@
     },
     "brass_polished": {
       "label": "Polished brass",
-      "group": "Metal",
+      "group": "Brass and copper",
       "color": "#e0bc62",
       "metalness": 1,
       "roughness": 0.1,
@@ -182,7 +182,7 @@
     },
     "copper_polished": {
       "label": "Polished copper",
-      "group": "Metal",
+      "group": "Brass and copper",
       "color": "#dc9471",
       "metalness": 1,
       "roughness": 0.14,
@@ -191,7 +191,7 @@
 
     "aluminum_anodized": {
       "label": "Anodized aluminum",
-      "group": "Coating",
+      "group": "Aluminum",
       "color": "#2c5fa3",
       "metalness": 0.8,
       "roughness": 0.36,
@@ -200,7 +200,7 @@
     },
     "paint_gloss": {
       "label": "Gloss paint",
-      "group": "Coating",
+      "group": "Paint and powder coat",
       "color": "#b3372c",
       "metalness": 0,
       "roughness": 0.14,
@@ -209,7 +209,7 @@
     },
     "paint_matte": {
       "label": "Matte paint",
-      "group": "Coating",
+      "group": "Paint and powder coat",
       "color": "#5f7480",
       "metalness": 0,
       "roughness": 0.75,
@@ -218,7 +218,7 @@
     },
     "powder_coat": {
       "label": "Powder coat",
-      "group": "Coating",
+      "group": "Paint and powder coat",
       "color": "#2f3336",
       "metalness": 0,
       "roughness": 0.48,
@@ -301,7 +301,7 @@
     },
     "rubber": {
       "label": "Rubber",
-      "group": "Plastic",
+      "group": "Rubber",
       "color": "#2a2d31",
       "metalness": 0,
       "roughness": 0.8,
@@ -429,7 +429,7 @@
 
     "concrete": {
       "label": "Concrete",
-      "group": "Building",
+      "group": "Concrete",
       "color": "#a3a19b",
       "metalness": 0,
       "roughness": 0.88,

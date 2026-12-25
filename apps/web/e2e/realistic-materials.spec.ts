@@ -151,7 +151,6 @@ test("a chosen look is stored, keeps the mass, and undoes", async ({
 
   await page.getByTestId("modify-more").click();
   await page.getByTestId("appearance-tool").click();
-  await page.getByTestId("appearance-group-coating").click();
   await page.getByTestId("appearance-look-aluminum_anodized").click();
   await expect
     .poll(async () => warmth(await middle(page)), SETTLE)

@@ -142,7 +142,9 @@ export function applyLooks(geometry: BufferGeometry, looks: MeshLooks): void {
   geometry.setAttribute("lookNormal", new BufferAttribute(facing, 4, true));
   geometry.setAttribute("lookColor", new BufferAttribute(colors, 4, true));
   geometry.setAttribute("lookParams", new BufferAttribute(params, 4, false));
-  loadLookTextures([...used].flatMap((key) => surfaces[key].texture ?? []));
+  void loadLookTextures(
+    [...used].flatMap((key) => surfaces[key].texture ?? []),
+  );
 }
 
 /** Per face, whether it is see-through; null when none is. */

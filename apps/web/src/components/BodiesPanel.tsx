@@ -30,12 +30,14 @@
  * eye that says why it is unavailable.
  */
 import {
+  AppearanceIcon,
   ContextMenu,
   EyeGhostIcon,
   EyeIcon,
   EyeOffIcon,
   FieldRow,
   IsolateIcon,
+  MaterialIcon,
   Panel,
   PanelSection,
   RenameIcon,
@@ -47,6 +49,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 
 import { lumpBadgeLabel, type BodyInfo } from "../features/bodies";
+import type { PickKind } from "../features/materialPick";
 import type { VisibilityMode } from "../viewport/instanceVisibility";
 import {
   bodyKey,
@@ -71,6 +74,8 @@ export interface BodiesPanelProps {
   /** Rename a body (BODY-NAMES); a blank name restores the body's own name.
    * Omitted, the panel offers no rename. */
   onRenameBody?: (body: BodyInfo, name: string) => void;
+  /** Open the material picker on a body: what it is made of, or its look. */
+  onOpenPicker?: (kind: PickKind, baseFeatureId: string) => void;
   /** Why the last rename was not kept, or null. */
   renameError?: string | null;
 }
@@ -100,6 +105,7 @@ export function BodiesPanel({
   selectedFeatureId,
   onSelectBody,
   onRenameBody,
+  onOpenPicker,
   renameError = null,
 }: BodiesPanelProps) {
   const eyebrow = `Bodies · ${bodies.length}`;
@@ -171,6 +177,31 @@ export function BodiesPanel({
               ],
             },
           ];
+    const made: ContextMenuSection[] =
+      onOpenPicker === undefined
+        ? []
+        : [
+            {
+              key: "made",
+              items: [
+                {
+                  key: "material",
+                  label: "Material…",
+                  icon: <MaterialIcon />,
+                  onSelect: () => onOpenPicker("material", info.baseFeatureId),
+                  "data-testid": "body-ctx-material",
+                },
+                {
+                  key: "appearance",
+                  label: "Appearance…",
+                  icon: <AppearanceIcon />,
+                  onSelect: () =>
+                    onOpenPicker("appearance", info.baseFeatureId),
+                  "data-testid": "body-ctx-appearance",
+                },
+              ],
+            },
+          ];
     return [
       {
         key: "view",
@@ -210,6 +241,7 @@ export function BodiesPanel({
           },
         ],
       },
+      ...made,
       ...rename,
     ];
   };

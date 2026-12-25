@@ -523,12 +523,12 @@ test("the enclosure and a bolt keep their appearances into the bracket assembly"
   await openPart(page, enclosure.id);
   expect(await huePixels(page, "blue")).toBeLessThan(200);
 
-  // Plastic on the enclosure, from the Appearance panel.
+  // Blue on the enclosure, from the material picker.
   await page.getByTestId("modify-more").click();
   await page.getByTestId("appearance-tool").click();
   await expect(page.getByTestId("appearance-panel")).toBeVisible();
-  await page.getByTestId("appearance-finish-plastic").click();
-  await expect(page.getByTestId("appearance-finish-plastic")).toHaveAttribute(
+  await page.getByTestId("appearance-swatch-2e6db4").click();
+  await expect(page.getByTestId("appearance-swatch-2e6db4")).toHaveAttribute(
     "aria-pressed",
     "true",
     { timeout: 15_000 },
@@ -547,7 +547,7 @@ test("the enclosure and a bolt keep their appearances into the bracket assembly"
       appearances: { finish: string; color: string }[];
     }
   ).appearances;
-  expect(appearances.map((a) => a.finish)).toEqual(["plastic"]);
+  expect(appearances.map((a) => a.finish)).toEqual(["custom"]);
   const step = await page.request.post(
     `/api/v1/parts/${enclosure.id}/export?format=step`,
     { headers: auth },

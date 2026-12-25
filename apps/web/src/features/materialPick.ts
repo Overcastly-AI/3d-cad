@@ -1,0 +1,189 @@
+/**
+ * What the material picker offers and what a choice does: the pure half.
+ *
+ * A MATERIAL is what a body is made of. It sets the mass, and the look unless
+ * the body has an appearance of its own. An APPEARANCE is only what it looks
+ * like. The two are stored apart, as Fusion's physical material and appearance
+ * are, so changing one never changes the other.
+ */
+import { type LookKey, looks, surfaces } from "@loft/design/looks";
+
+import type {
+  Material,
+  MaterialAssignment,
+  MaterialKey,
+} from "../api/materials";
+import {
+  type DrawnLook,
+  lookOf,
+  materialLook,
+} from "../viewport/looks/lookTypes";
+import { type AppearanceChoice, lookChoice } from "./appearances";
+import {
+  type BodyMaterialRow,
+  noOverrideLabel,
+  withBodyMaterial,
+} from "./materials";
+
+/** One thing to pick: a material, or a look. */
+export interface PickItem<K extends string> {
+  key: K;
+  name: string;
+  family: string;
+  look: LookKey;
+  /** Its density, kg/m³ (materials only). */
+  density: number | null;
+}
+
+/** The families, in the order an engineer meets them. */
+const FAMILIES = [
+  "Steel and iron",
+  "Aluminum",
+  "Brass and copper",
+  "Plastic",
+  "Rubber",
+  "Wood",
+  "Concrete",
+  "Glass",
+  "Paint and powder coat",
+  "Building",
+  "Other",
+] as const;
+
+/** The served materials, each with the look it gives. */
+export function materialItems(
+  library: readonly Material[],
+): PickItem<MaterialKey>[] {
+  return library.map((material) => {
+    const { look } = materialLook(material.key);
+    return {
+      key: material.key,
+      name: material.name,
+      family: looks[look].group,
+      look,
+      density: material.density_kg_m3,
+    };
+  });
+}
+
+/** Every look but the one that stands for no material. */
+export const LOOK_ITEMS: readonly PickItem<LookKey>[] = (
+  Object.keys(looks) as LookKey[]
+)
+  .filter((key) => key !== "unassigned")
+  .map((key) => ({
+    key,
+    name: looks[key].label,
+    family: looks[key].group,
+    look: key,
+    density: null,
+  }));
+
+/** *items* whose name or family has every word of *query*, by family. */
+export function groupItems<K extends string>(
+  items: readonly PickItem<K>[],
+  query: string,
+): { family: string; items: PickItem<K>[] }[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = items.filter((item) => {
+    const text = `${item.name} ${item.family} ${looks[item.look].label}`
+      .toLowerCase()
+      // The library is still being respelled; both spellings find it.
+      .replace(/aluminium/g, "aluminum aluminium");
+    return words.every((word) => text.includes(word));
+  });
+  return FAMILIES.flatMap((family) => {
+    const own = found.filter((item) => item.family === family);
+    return own.length === 0 ? [] : [{ family, items: own }];
+  });
+}
+
+/** Bodies to change; null is the whole part. */
+export type PickTargets = readonly string[] | null;
+
+/** The part's assignment with *material* on the targets. The whole part takes
+ * it as its default, over any body's own; null takes a body back to that. */
+export function assignTo(
+  assignment: MaterialAssignment,
+  targets: PickTargets,
+  material: MaterialKey | null,
+): MaterialAssignment {
+  if (targets === null) return { default_material: material, bodies: [] };
+  return targets.reduce<MaterialAssignment>(
+    (next, id) => withBodyMaterial(next, id, material),
+    assignment,
+  );
+}
+
+/** A body cut from its Build member's material, whatever the part's is. */
+export const fromMember = (
+  row: BodyMaterialRow,
+  assignment: MaterialAssignment,
+): boolean =>
+  noOverrideLabel(row, assignment.default_material ?? null) === "From member";
+
+/** What each body would be made of under *next*. */
+export function materialsUnder(
+  rows: readonly BodyMaterialRow[],
+  assignment: MaterialAssignment,
+  next: MaterialAssignment,
+): ReadonlyMap<string, MaterialKey | null> {
+  const own = new Map(
+    (next.bodies ?? []).map((one) => [one.base_feature_id, one.material]),
+  );
+  return new Map(
+    rows.map((row) => [
+      row.baseFeatureId,
+      own.get(row.baseFeatureId) ??
+        (fromMember(row, assignment)
+          ? row.material
+          : (next.default_material ?? null)),
+    ]),
+  );
+}
+
+const RECENT = "loft.materials.recent.v1";
+const KEPT = 4;
+export type PickKind = "material" | "appearance";
+
+/** What was used last, newest first; empty when storage is not to be had. */
+export function recentPicks(kind: PickKind): readonly string[] {
+  try {
+    const all: unknown = JSON.parse(localStorage.getItem(RECENT) ?? "{}");
+    const list = (all as Record<string, unknown> | null)?.[kind];
+    return Array.isArray(list)
+      ? list.filter((key): key is string => typeof key === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberPick(kind: PickKind, key: string): readonly string[] {
+  const next = [
+    key,
+    ...recentPicks(kind).filter((other) => other !== key),
+  ].slice(0, KEPT);
+  const other = kind === "material" ? "appearance" : "material";
+  try {
+    localStorage.setItem(
+      RECENT,
+      JSON.stringify({ [kind]: next, [other]: recentPicks(other) }),
+    );
+  } catch {
+    // Private browsing, or full: this session goes without.
+  }
+  return next;
+}
+
+/** Whether a look has a direction to turn. */
+export const hasGrain = (drawn: DrawnLook): boolean =>
+  ["wood", "plies", "glued", "brushed"].includes(
+    surfaces[lookOf(drawn).surface].kind,
+  );
+
+/** *drawn* with its grain turned a quarter, as something to store. */
+export const turnedChoice = (drawn: DrawnLook): AppearanceChoice => ({
+  ...lookChoice(drawn.look, drawn.color),
+  ...(drawn.turned ? {} : { turned: true }),
+});

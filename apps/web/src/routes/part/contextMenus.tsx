@@ -11,6 +11,7 @@ import {
   ConstructionIcon,
   type ContextMenuSection,
   DatumIcon,
+  MaterialIcon,
   MeasureIcon,
   SectionIcon,
   SketchIcon,
@@ -97,6 +98,7 @@ export function viewportMenuSections({
   toggleMeasure,
   sectionActive = false,
   toggleSection,
+  openMaterial,
   openAppearance,
   openFaceAppearance,
   toggleSuppress,
@@ -113,6 +115,8 @@ export function viewportMenuSections({
   /** The section view is on (benchmark 2026-12, item 11). */
   sectionActive?: boolean;
   toggleSection?: () => void;
+  /** Open the material picker on the body under the pointer, or the part. */
+  openMaterial?: () => void;
   openAppearance?: () => void;
   /** Colour the face under the pointer; undefined when there is none. */
   openFaceAppearance?: (() => void) | undefined;
@@ -218,6 +222,18 @@ export function viewportMenuSections({
                 "data-testid": "ctx-section",
               },
             ]),
+        ...(openMaterial === undefined
+          ? []
+          : [
+              {
+                key: "material",
+                label: "Material…",
+                icon: <MaterialIcon />,
+                disabled: !hasBody,
+                onSelect: openMaterial,
+                "data-testid": "ctx-material",
+              },
+            ]),
         ...(openAppearance === undefined
           ? []
           : [
@@ -235,7 +251,7 @@ export function viewportMenuSections({
           : [
               {
                 key: "face-appearance",
-                label: "Colour this face…",
+                label: "Color this face…",
                 icon: <AppearanceIcon />,
                 disabled: !hasBody,
                 onSelect: openFaceAppearance,

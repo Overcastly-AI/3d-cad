@@ -70,54 +70,56 @@ export function useMaterialControls({
   // was derived from the material — so the tree refetch bumps `tree_version`,
   // which re-keys the evaluate query and rebuilds with the new density.
   const assignMaterials = useCallback(
-    (next: MaterialAssignment) => {
-      if (materialBusy) return;
+    async (next: MaterialAssignment): Promise<boolean> => {
+      if (materialBusy) return false;
       setMaterialBusy(true);
       setMaterialError(null);
-      void (async () => {
+      try {
+        // Retry ONCE on a stale-version race, the way every other discrete
+        // edit here does: a user who re-units the document and immediately
+        // picks a material would otherwise hit a 422 for a conflict that
+        // isn't one (nobody else edited anything — the cached version simply
+        // hadn't caught up yet).
         try {
-          // Retry ONCE on a stale-version race, the way every other discrete
-          // edit here does: a user who re-units the document and immediately
-          // picks a material would otherwise hit a 422 for a conflict that
-          // isn't one (nobody else edited anything — the cached version simply
-          // hadn't caught up yet).
-          try {
-            await updatePartMaterials(partId, next, await freshTreeVersion());
-          } catch {
-            await updatePartMaterials(
-              partId,
-              next,
-              (await fetchFeatureTree(partId)).tree_version,
-            );
-          }
-          await queryClient.invalidateQueries({ queryKey: ["part", partId] });
-          await queryClient.invalidateQueries({
-            queryKey: ["features", partId],
-          });
-          await queryClient.invalidateQueries({
-            queryKey: ["evaluate", partId],
-          });
-        } catch (error) {
-          setMaterialError(
-            error instanceof Error
-              ? error.message
-              : "The material could not be assigned.",
+          await updatePartMaterials(partId, next, await freshTreeVersion());
+        } catch {
+          await updatePartMaterials(
+            partId,
+            next,
+            (await fetchFeatureTree(partId)).tree_version,
           );
-        } finally {
-          setMaterialBusy(false);
         }
-      })();
+        await queryClient.invalidateQueries({ queryKey: ["part", partId] });
+        await queryClient.invalidateQueries({
+          queryKey: ["features", partId],
+        });
+        await queryClient.invalidateQueries({
+          queryKey: ["evaluate", partId],
+        });
+        return true;
+      } catch (error) {
+        setMaterialError(
+          error instanceof Error
+            ? error.message
+            : "The material could not be assigned.",
+        );
+        return false;
+      } finally {
+        setMaterialBusy(false);
+      }
     },
     [materialBusy, partId, freshTreeVersion, queryClient],
   );
   const assignDefaultMaterial = useCallback(
     (material: MaterialKey | null) =>
-      assignMaterials(withDefaultMaterial(assignment, material)),
+      void assignMaterials(withDefaultMaterial(assignment, material)),
     [assignMaterials, assignment],
   );
   const assignBodyMaterial = useCallback(
     (baseFeatureId: string, material: MaterialKey | null) =>
-      assignMaterials(withBodyMaterial(assignment, baseFeatureId, material)),
+      void assignMaterials(
+        withBodyMaterial(assignment, baseFeatureId, material),
+      ),
     [assignMaterials, assignment],
   );
   const materialControls = useMemo(
@@ -131,6 +133,7 @@ export function useMaterialControls({
       rows: materialRows,
       busy: materialBusy,
       error: materialError,
+      assign: assignMaterials,
       onAssignDefault: assignDefaultMaterial,
       onAssignBody: assignBodyMaterial,
     }),
@@ -141,6 +144,7 @@ export function useMaterialControls({
       materialRows,
       materialBusy,
       materialError,
+      assignMaterials,
       assignDefaultMaterial,
       assignBodyMaterial,
     ],
