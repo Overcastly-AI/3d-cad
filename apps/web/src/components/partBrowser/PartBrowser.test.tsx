@@ -484,13 +484,38 @@ describe("PartBrowser rows", () => {
     expect(row("Base, extrude")).toHaveAttribute("aria-selected", "false");
   });
 
+  it("opens a row's menu under a finger held for half a second", () => {
+    vi.useFakeTimers();
+    try {
+      const { props } = renderPanel(part(), solved("f1", "f2", "f4"));
+      const finger = { pointerId: 1, pointerType: "touch", isPrimary: true };
+      const press = (ms: number) => {
+        fireEvent.pointerDown(row("Base, extrude"), finger);
+        act(() => void vi.advanceTimersByTime(ms));
+        fireEvent.pointerUp(row("Base, extrude"), finger);
+        fireEvent.click(row("Base, extrude"), { detail: 1 });
+      };
+      press(400);
+      expect(props.onFeatureMenu).not.toHaveBeenCalled();
+      expect(props.onSelectFeature).toHaveBeenCalledTimes(1);
+      press(600);
+      // The click of lifting that finger is not a press on the row.
+      expect(props.onSelectFeature).toHaveBeenCalledTimes(1);
+      expect(props.onFeatureMenu).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(props.onFeatureMenu).mock.lastCall?.[1].touch).toBe(
+        true,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("opens each kind of row's menu on a right-click and from its button", () => {
     const { props } = renderPanel(part(), solved("f1", "f2", "f4"));
     fireEvent.contextMenu(row("Base, extrude"), { clientX: 40, clientY: 50 });
     expect(props.onFeatureMenu).toHaveBeenCalledWith(
       expect.objectContaining({ id: "f2" }),
-      40,
-      50,
+      { x: 40, y: 50 },
       { up: undefined, down: undefined },
     );
     fireEvent.click(within(row("Base, extrude")).getByTestId("row-menu"));
@@ -498,7 +523,10 @@ describe("PartBrowser rows", () => {
     fireEvent.contextMenu(row(/^Body 1/));
     fireEvent.contextMenu(row("Features, 2"));
     expect(props.onBodyMenu).toHaveBeenCalledTimes(1);
-    expect(props.onGroupMenu).toHaveBeenCalledWith("features", 0, 0);
+    expect(props.onGroupMenu).toHaveBeenCalledWith("features", {
+      x: 0,
+      y: 0,
+    });
     // A right-click selects nothing.
     expect(props.onSelectFeature).not.toHaveBeenCalled();
   });
@@ -1058,7 +1086,7 @@ describe("PartBrowser reorder", () => {
             });
           } else if (by === "menu") {
             fireEvent.contextMenu(item);
-            const moves = vi.mocked(props.onFeatureMenu).mock.lastCall?.[3];
+            const moves = vi.mocked(props.onFeatureMenu).mock.lastCall?.[2];
             act(() => (delta === -1 ? moves?.up : moves?.down)?.());
           } else {
             layOutRows();

@@ -4,6 +4,8 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
+import { useEffect } from "react";
+
 import { BuildToolGroup } from "../../components/BuildToolGroup";
 import { CommandSearchHost } from "../../components/CommandSearch";
 import {
@@ -14,6 +16,13 @@ import { SketchCommandSearch } from "../../components/SketchCommandSearch";
 import type { PluginManifest } from "../../api/plugins";
 import { useCommandActionStore } from "../../features/commandActions";
 import { SketchStrip } from "../../components/SketchStrip";
+import {
+  commandEntries,
+  PART_COMMANDS,
+  viewActions,
+} from "../../shortcuts/commands";
+import { lastFirst, useLastCommandStore } from "../../shortcuts/lastCommand";
+import { publishCommands } from "../../shortcuts/workspaceCommands";
 import { useSketchStore } from "../../sketch/store";
 import type { PartDocument } from "./usePartDocument";
 import type { TimelineHistory } from "./useTimelineHistory";
@@ -294,12 +303,25 @@ export function PartCommandBand({
       ) : null,
   };
 
+  const commands =
+    search === undefined || mode !== "off" ? null : partCommands(strip, search);
+  // For the right-click menu: only the views while a command is open, and
+  // nothing while a sketch is drawn.
+  useEffect(() => {
+    publishCommands(
+      commands ??
+        (mode === "off" ? commandEntries(PART_COMMANDS, viewActions()) : []),
+    );
+  });
+  useEffect(() => () => publishCommands([]), []);
+  const last = useLastCommandStore((state) => state.part);
+
   return (
     <>
       {mode === "off" ? (
         <>
           <CommandSearchHost
-            commands={search === undefined ? null : partCommands(strip, search)}
+            commands={commands === null ? null : lastFirst(commands, last)}
           />
           <CreateStrip {...strip} />
         </>

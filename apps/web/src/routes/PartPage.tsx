@@ -1,4 +1,3 @@
-import { ContextMenu } from "@loft/design";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { useMeasureStore } from "../measure/store";
@@ -50,7 +49,6 @@ import { Sketch3DSceneLayer } from "../viewport/Sketch3DLayer";
 import { FeatureEditorSeat } from "./part/FeatureEditorSeat";
 import { PartCommandBand } from "./part/PartCommandBand";
 import { useOpenDrawing } from "../assembly/useOpenDrawing";
-import { sketchMenuSections, viewportMenuSections } from "./part/contextMenus";
 import { usePartDocument } from "./part/usePartDocument";
 import { usePartBody } from "./part/usePartBody";
 import { usePickState } from "./part/usePickState";
@@ -97,6 +95,8 @@ import { useInContext } from "./part/useInContext";
 import { InContextBanner } from "./part/InContextBanner";
 import { InContextLayer } from "../viewport/InContextLayer";
 import { FacePickOverlay } from "../viewport/FacePickOverlay";
+import { useNoteLastPartCommand } from "./part/lastPartCommand";
+import { useViewportMenu } from "./part/useViewportMenu";
 import { useSectionView } from "./part/useSectionView";
 import { useAppearances } from "./part/useAppearances";
 import { AppearanceFaces } from "./part/AppearanceFaces";
@@ -402,6 +402,7 @@ export function PartPage() {
     highlightFeatureIds,
     selectedFaceIndices,
     preselectedFaceIndices,
+    preselectedSketchFace,
   } = pickOverlays;
   const sketch3dScene = useSketch3DScene({
     features,
@@ -467,7 +468,7 @@ export function PartPage() {
     endTreeWrite,
     noteWrittenTreeVersion,
   });
-  const { handleNewSketch, toggleMeasure } = workspaceActions;
+  const { handleNewSketch } = workspaceActions;
   /** A new sketch on a plane that is already known (a browser row's menu). */
   const startSketchOn = useCallback(
     (plane: SketchPlaneSpec) => {
@@ -721,7 +722,6 @@ export function PartPage() {
   const treeActions = useTreeActions({
     partId,
     queryClient,
-    mode,
     selectedFeatureId,
     setSelectedFeatureId,
     freshTreeVersion,
@@ -733,17 +733,13 @@ export function PartPage() {
   });
   const {
     toggleSuppress,
-    viewportMenu,
-    setViewportMenu,
     setRenamingId,
     deletingId,
     setTreeActionError,
     deleteIntent,
     setDeleteIntent,
-    requestDeleteFeature,
     deleteFeatureAction,
     deleteFeatureFromKey,
-    openViewportMenu,
     openTreeMenu,
   } = treeActions;
   useDeleteFeatureKey({
@@ -770,12 +766,8 @@ export function PartPage() {
     handleNewSketch,
     openCreateExtrude,
   });
-  const {
-    startSketchOnFace,
-    startSketch,
-    acceptSketchProposal,
-    acceptExtrudeProposal,
-  } = sketchEntry;
+  const { startSketch, acceptSketchProposal, acceptExtrudeProposal } =
+    sketchEntry;
   const patternPicking = usePatternPicking({
     mode,
     tree,
@@ -1023,29 +1015,32 @@ export function PartPage() {
   });
   const { showExtrudeGhost, isEmptyPart, activeCommand } = viewportState;
 
-  // Context-menu section builders (UI-REVIEW #10): `part/contextMenus`.
-  const buildViewportSections = () =>
-    mode === "draw"
-      ? sketchMenuSections()
-      : viewportMenuSections({
-          selectedFeatureId,
-          features,
-          hasBody,
-          measureActive,
-          deletingId,
-          startSketch,
-          startSketchOnFace,
-          toggleMeasure,
-          sectionActive: sectionView.active,
-          toggleSection: sectionView.toggle,
-          openAppearance: appearancePanel.toggle,
-          openFaceAppearance:
-            hoveredFaceOrdinal === null
-              ? undefined
-              : () => appearancePanel.openOnFace(hoveredFaceOrdinal),
-          toggleSuppress,
-          requestDeleteFeature,
-        });
+  const { openViewportMenu, menuFace, viewportMenu } = useViewportMenu({
+    mode,
+    finishSketch: sketchPersistence.finishSketch,
+    command: activeCommand,
+    cancelCommand: closeEditor,
+    escapeTaken: holePick !== null || datumFacePick !== null || facePicking,
+    cancelPlanePick: () => {
+      setFacePicking(false);
+      setFacePlaneError(null);
+      useSketchStore.getState().exit();
+    },
+    measuring: measureActive,
+    sectioning: sectionView.active,
+    facesLive: editor === null && !measureActive && !appearancePanel.picking,
+    hoveredFace: hoveredFaceOrdinal,
+    sketchableFace: proposedFace,
+    sketchOnFace: acceptSketchProposal,
+    selectedFace: preselectedSketchFace,
+    colorFace: appearancePanel.openOnFace,
+  });
+  useNoteLastPartCommand({
+    mode,
+    editor,
+    measuring: measureActive,
+    sectioning: sectionView.active,
+  });
 
   // The breadcrumb's mode leaf: sketch step / measure / open command / model.
   const workspaceMode =
@@ -1145,10 +1140,15 @@ export function PartPage() {
                 mode === "off" &&
                 !measureActive &&
                 !appearancePanel.picking &&
-                (highlightFeatureIds.length > 0 ||
+                (menuFace !== null ||
+                  highlightFeatureIds.length > 0 ||
                   preselectedFaceIndices !== null)
               }
-              bodySelectedFaces={selectedFaceIndices ?? preselectedFaceIndices}
+              bodySelectedFaces={
+                menuFace !== null
+                  ? [menuFace]
+                  : (selectedFaceIndices ?? preselectedFaceIndices)
+              }
               hud={
                 <>
                   {/* CRAFT-6 — the reference cube PERSISTS through plane pick
@@ -1395,17 +1395,7 @@ export function PartPage() {
         />
       </div>
       {/* Right-click menus (UI-REVIEW #10) — one primitive, two surfaces. */}
-      {viewportMenu !== null ? (
-        <ContextMenu
-          open
-          x={viewportMenu.x}
-          y={viewportMenu.y}
-          aria-label="Viewport actions"
-          data-testid="viewport-context-menu"
-          sections={buildViewportSections()}
-          onClose={() => setViewportMenu(null)}
-        />
-      ) : null}
+      {viewportMenu}
       <FeatureMenu
         partDocument={partDocument}
         treeActions={treeActions}

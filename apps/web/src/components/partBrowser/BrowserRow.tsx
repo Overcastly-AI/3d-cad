@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from "react";
 
+import type { MenuPlace } from "../useMenuPress";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
 
 /**
@@ -34,7 +35,7 @@ export interface RowActions {
   edit: (key: string) => void;
   toggle: (key: string) => void;
   toggleView: (key: string) => void;
-  openMenu: (key: string, x: number, y: number) => void;
+  openMenu: (key: string, at: MenuPlace) => void;
   focused: (key: string) => void;
   /** `leave`: the field lost focus, so the keyboard is already elsewhere. */
   commitRename: (key: string, name: string, leave?: "leave") => void;
@@ -149,6 +150,8 @@ export function BrowserRow({
       data-row-key={rowKey}
       data-testid={testId}
       data-lit={lit || undefined}
+      // The tree opens it, on a right-click or a hold (`useMenuPress`).
+      data-menu={(hasMenu && !renaming) || undefined}
       onFocus={(event) => {
         if (event.target === event.currentTarget) on.focused(rowKey);
       }}
@@ -156,11 +159,6 @@ export function BrowserRow({
       onDoubleClick={(event) => {
         if (!(event.target as Element).closest("button, input"))
           on.edit(rowKey);
-      }}
-      onContextMenu={(event) => {
-        if (!hasMenu || renaming) return;
-        event.preventDefault();
-        on.openMenu(rowKey, event.clientX, event.clientY);
       }}
       onPointerDown={(event) => on.dragStart(rowKey, event)}
       onPointerMove={on.dragMove}
@@ -302,7 +300,7 @@ export function BrowserRow({
             onClick={(event) => {
               event.stopPropagation();
               const box = event.currentTarget.getBoundingClientRect();
-              on.openMenu(rowKey, box.left, box.bottom);
+              on.openMenu(rowKey, { x: box.left, y: box.bottom });
             }}
             className={cx(ROW_BUTTON, ON_POINT)}
           >

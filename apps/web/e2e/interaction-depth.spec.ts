@@ -107,6 +107,7 @@ test.describe("viewport context menu (FINDINGS #10)", () => {
     });
 
     // Pick a named view — the camera settles and the viewport stamps it.
+    await page.getByTestId("ctx-more").click();
     await page.getByTestId("ctx-view-front").click();
     await expect(menu).toBeHidden();
     await expect

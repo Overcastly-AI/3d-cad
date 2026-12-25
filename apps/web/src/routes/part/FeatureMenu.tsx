@@ -1,9 +1,11 @@
 /** A feature's right-click menu: one for its browser row and timeline mark. */
-import { ContextMenu } from "@loft/design";
+import { useCallback, useEffect } from "react";
 
 import type { FeatureResponse } from "../../api/parts";
+import { RightClickMenu } from "../../components/RightClickMenu";
 import type { SketchPlaneSpec } from "../../sketch/plane";
-import { featureMenuSections } from "./browserMenus";
+import { usePartViewStore } from "../../viewport/partView";
+import { featureMenu } from "./browserMenus";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { EditorSeat } from "./useEditorSeat";
 import type { FeatureOpeners } from "./useFeatureOpeners";
@@ -43,9 +45,16 @@ export function FeatureMenu({
   startSketchOn: (plane: SketchPlaneSpec) => void;
 }) {
   const { treeMenu, setTreeMenu } = treeActions;
-  if (treeMenu === null) return null;
-  const { feature } = treeMenu;
   const tree = partDocument.tree.data;
+  // The rows follow the part while the menu is open: found by id, never kept.
+  usePartViewStore();
+  const feature = tree?.features.find((f) => f.id === treeMenu?.featureId);
+  const gone = treeMenu !== null && feature === undefined;
+  useEffect(() => {
+    if (gone) setTreeMenu(null);
+  }, [gone, setTreeMenu]);
+  const close = useCallback(() => setTreeMenu(null), [setTreeMenu]);
+  if (treeMenu === null || feature === undefined) return null;
   const plane =
     feature.feature.type === "datum"
       ? featureCatalog.specFromPlaneRef({
@@ -53,42 +62,44 @@ export function FeatureMenu({
           feature_id: feature.id,
         })
       : null;
+  const rows = featureMenu(feature, {
+    features: tree?.features ?? [],
+    rollbackId: tree?.rollback_feature_id ?? null,
+    rollbackBlocked:
+      editorSeat.rollbackBusy || timelineHistory.historyStep !== null
+        ? "The timeline is already moving"
+        : undefined,
+    hasBody,
+    sketching: partDocument.mode !== "off",
+    deletingId: treeActions.deletingId,
+    suppressingId: treeActions.suppressingId,
+    closedProfileIds: new Set(
+      featureCatalog.closedProfiles.map((profile) => profile.id),
+    ),
+    moves: treeMenu.moves,
+    edit: selectFeature,
+    rename: (row) => {
+      editorSeat.setSelectedFeatureId(row.id);
+      treeActions.setRenamingId(row.id);
+    },
+    toggleSuppress: treeActions.toggleSuppress,
+    requestDelete: treeActions.requestDeleteFeature,
+    openScopedVerb: featureOpeners.openScopedVerb,
+    updatePlugins: treeActions.updatePlugins,
+    moveRollback: timelineHistory.moveRollback,
+    extrude: featureOpeners.openCreateExtrude,
+    sketchOn: plane === null ? undefined : () => startSketchOn(plane),
+  });
   return (
-    <ContextMenu
-      open
+    <RightClickMenu
       x={treeMenu.x}
       y={treeMenu.y}
-      aria-label={`Actions for ${feature.name}`}
+      touch={treeMenu.touch}
+      heading={rows.heading}
+      aria-label={feature.name}
       data-testid="tree-context-menu"
-      sections={featureMenuSections(feature, {
-        features: tree?.features ?? [],
-        rollbackId: tree?.rollback_feature_id ?? null,
-        rollbackBlocked:
-          editorSeat.rollbackBusy || timelineHistory.historyStep !== null
-            ? "The timeline is already moving"
-            : undefined,
-        hasBody,
-        sketching: partDocument.mode !== "off",
-        deletingId: treeActions.deletingId,
-        suppressingId: treeActions.suppressingId,
-        closedProfileIds: new Set(
-          featureCatalog.closedProfiles.map((profile) => profile.id),
-        ),
-        moves: treeMenu.moves,
-        edit: selectFeature,
-        rename: (row) => {
-          editorSeat.setSelectedFeatureId(row.id);
-          treeActions.setRenamingId(row.id);
-        },
-        toggleSuppress: treeActions.toggleSuppress,
-        requestDelete: treeActions.requestDeleteFeature,
-        openScopedVerb: featureOpeners.openScopedVerb,
-        updatePlugins: treeActions.updatePlugins,
-        moveRollback: timelineHistory.moveRollback,
-        extrude: featureOpeners.openCreateExtrude,
-        sketchOn: plane === null ? undefined : () => startSketchOn(plane),
-      })}
-      onClose={() => setTreeMenu(null)}
+      sections={rows.sections}
+      onClose={close}
     />
   );
 }

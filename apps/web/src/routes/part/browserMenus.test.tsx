@@ -1,15 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ContextMenuItem } from "@loft/design";
 import type { FeatureResponse } from "../../api/parts";
 import { computeBodies } from "../../features/bodies";
 import { usePartBrowserStore } from "../../features/partBrowserStore";
+import {
+  commandEntries,
+  PART_COMMANDS,
+  viewActions,
+} from "../../shortcuts/commands";
 import { usePartViewStore } from "../../viewport/partView";
 import {
-  bodyMenuSections,
-  featureMenuSections,
-  originMenuSections,
+  bodyMenu,
+  featureMenu,
+  groupMenu,
+  originMenu,
   type FeatureMenuContext,
 } from "./browserMenus";
+import {
+  emptySpaceMenu,
+  faceMenu,
+  type PartMenu,
+  type ViewportMenuInput,
+} from "./viewportMenu";
 
 function made(id: string, name: string, type: string, params: object = {}) {
   return {
@@ -62,8 +75,13 @@ function context(extra: Partial<FeatureMenuContext> = {}): FeatureMenuContext {
   };
 }
 
+/** Every row in reading order: More, then what it opens. */
+const rowsOf = (menu: PartMenu): ContextMenuItem[] =>
+  menu.sections
+    .flatMap((section) => section.items)
+    .flatMap((item) => [item, ...(item.submenu ?? [])]);
 const menuOf = (feature: FeatureResponse, at: FeatureMenuContext) =>
-  featureMenuSections(feature, at).flatMap((section) => [...section.items]);
+  rowsOf(featureMenu(feature, at));
 const labels = (items: readonly { label: string }[]) =>
   items.map((item) => item.label);
 
@@ -83,6 +101,7 @@ describe("a feature's menu", () => {
       "Suppress",
       "Pattern",
       "Mirror",
+      "More",
       "Show what uses it",
       "Move up",
       "Move down",
@@ -151,20 +170,23 @@ describe("the other rows' menus", () => {
       .getState()
       .setBodies([{ key: "body:e1", label: "Body 1", lumps: 1 }]);
     const items = () =>
-      bodyMenuSections(body!, {
-        madeBy: BASE,
-        sketching: false,
-        rename: vi.fn(),
-        edit: vi.fn(),
-        openAppearance: vi.fn(),
-        openCombine: vi.fn(),
-      }).flatMap((section) => [...section.items]);
+      rowsOf(
+        bodyMenu(body!, {
+          madeBy: BASE,
+          sketching: false,
+          rename: vi.fn(),
+          edit: vi.fn(),
+          openAppearance: vi.fn(),
+          openCombine: vi.fn(),
+        }),
+      );
     expect(labels(items())).toEqual([
       "Hide",
       "Isolate",
       "Rename",
-      "Appearance…",
+      "Appearance",
       "Show all",
+      "More",
       "Ghost",
       "Edit Base",
     ]);
@@ -175,17 +197,103 @@ describe("the other rows' menus", () => {
     expect(labels(items())[0]).toBe("Show");
     // Shift+V now brings everything back, so the key moves to that row.
     expect(items()[1]!.shortcut).toBeUndefined();
-    expect(items()[4]).toMatchObject({ shortcut: "⇧V", disabled: false });
+    expect(items()[4]).toMatchObject({ shortcut: "Shift+V", disabled: false });
   });
 
   it("starts a sketch on an origin plane, and only shows an axis", () => {
     const sketchOn = vi.fn();
     const at = { sketching: false, sketchOn };
-    const [plane] = originMenuSections({ kind: "plane", name: "XZ" }, at);
-    expect(labels(plane!.items)).toEqual(["New sketch here", "Show"]);
-    plane!.items[0]!.onSelect();
+    const plane = rowsOf(originMenu({ kind: "plane", name: "XZ" }, at));
+    expect(labels(plane)).toEqual(["New sketch here", "Show"]);
+    plane[0]!.onSelect();
     expect(sketchOn).toHaveBeenCalledWith({ kind: "plane", name: "XZ" });
-    const [axis] = originMenuSections({ kind: "axis", name: "X" }, at);
-    expect(labels(axis!.items)).toEqual(["Show"]);
+    const axis = originMenu({ kind: "axis", name: "X" }, at);
+    expect(labels(rowsOf(axis))).toEqual(["Show"]);
+    expect(axis.heading?.label).toBe("X axis");
+  });
+
+  it("puts Material before Appearance once there is something to open", () => {
+    const openMaterial = vi.fn();
+    const [body] = computeBodies(FEATURES);
+    const items = rowsOf(
+      bodyMenu(body!, {
+        madeBy: BASE,
+        sketching: false,
+        rename: vi.fn(),
+        edit: vi.fn(),
+        openMaterial,
+        openAppearance: vi.fn(),
+        openCombine: vi.fn(),
+      }),
+    );
+    expect(labels(items).slice(2, 5)).toEqual([
+      "Rename",
+      "Material",
+      "Appearance",
+    ]);
+    items[3]!.onSelect();
+    expect(openMaterial).toHaveBeenCalledWith(body);
+  });
+});
+
+describe("one menu system", () => {
+  it("names, draws and keys an action as the 3D view's menu does", () => {
+    const run = vi.fn();
+    const input: ViewportMenuInput = {
+      commands: commandEntries(PART_COMMANDS, {
+        sketch: { run },
+        measure: { run },
+        appearance: { run },
+        ...viewActions(),
+      }),
+      last: null,
+      projection: "orthographic",
+      sectioning: false,
+      showAll: run,
+    };
+    const inView = new Map(
+      [
+        emptySpaceMenu(input),
+        faceMenu(input, { sketchHere: run, colorFace: run }),
+      ]
+        .flatMap(rowsOf)
+        .map((item) => [item.key, item]),
+    );
+    const bodies = computeBodies(FEATURES);
+    usePartViewStore
+      .getState()
+      .setBodies([{ key: "body:e1", label: "Body 1", lumps: 1 }]);
+    usePartViewStore.getState().toggle("body:e1");
+    const inTree = [
+      featureMenu(BASE, context()),
+      featureMenu(ROUNDS, context({ sketchOn: vi.fn() })),
+      bodyMenu(bodies[0]!, {
+        madeBy: BASE,
+        sketching: false,
+        rename: run,
+        edit: run,
+        openAppearance: run,
+        openCombine: run,
+      }),
+      originMenu(
+        { kind: "plane", name: "XY" },
+        { sketching: false, sketchOn: run },
+      ),
+      groupMenu("bodies", []),
+    ].flatMap(rowsOf);
+    const shared = inTree.filter((item) => inView.has(item.key));
+    expect(new Set(shared.map((item) => item.key))).toEqual(
+      new Set(["more", "sketch-here", "appearance", "show-all"]),
+    );
+    for (const item of shared) {
+      const { label, icon, shortcut } = inView.get(item.key)!;
+      expect(item).toMatchObject({ label, icon });
+      expect(item.shortcut).toBe(shortcut);
+    }
+  });
+
+  it("names the row it is about", () => {
+    expect(featureMenu(BASE, context()).heading?.label).toBe("Base");
+    expect(groupMenu("features", []).heading?.label).toBe("Features");
   });
 });

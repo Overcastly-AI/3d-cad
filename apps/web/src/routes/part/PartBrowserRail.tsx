@@ -5,7 +5,6 @@
  * page). Everything a collapsed panel must not lose lives here, not in the
  * tree, which unmounts with it.
  */
-import { ContextMenu, type ContextMenuSection } from "@loft/design";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { FeatureResponse } from "../../api/parts";
@@ -17,7 +16,12 @@ import {
 } from "../../components/partBrowser/BuildFailure";
 import { BrowserSearch } from "../../components/partBrowser/BrowserSearch";
 import { PartBrowser } from "../../components/partBrowser/PartBrowser";
-import type { OriginEntity } from "../../components/partBrowser/rows";
+import {
+  originKey,
+  type OriginEntity,
+} from "../../components/partBrowser/rows";
+import { RightClickMenu } from "../../components/RightClickMenu";
+import type { MenuPlace } from "../../components/useMenuPress";
 import type { BodyInfo } from "../../features/bodies";
 import { customMembers, isCustomRow } from "../../features/customFeature";
 import { solveSummary, type BuildFeatureRef } from "../../features/partBuild";
@@ -37,11 +41,7 @@ import {
   usePartViewStore,
   type PartBodyView,
 } from "../../viewport/partView";
-import {
-  bodyMenuSections,
-  groupMenuSections,
-  originMenuSections,
-} from "./browserMenus";
+import { bodyMenu, groupMenu, originMenu } from "./browserMenus";
 import type { EditorRepick } from "./useEditorRepick";
 import type { EditorSeat } from "./useEditorSeat";
 import type { FeatureCatalog } from "./useFeatureCatalog";
@@ -50,15 +50,17 @@ import type { PartDocument } from "./usePartDocument";
 import { usePluginCatalog } from "./usePluginCatalog";
 import type { TreeActions } from "./useTreeActions";
 import type { ViewportState } from "./useViewportState";
+import type { PartMenu } from "./viewportMenu";
 
 /** An open menu that is not a feature's. */
 interface RowMenu {
+  /** The row it is about, lit while it is open. */
   key: string;
-  name: string;
-  x: number;
-  y: number;
-  testId: string;
-  sections: ContextMenuSection[];
+  about:
+    | { is: "body"; id: string }
+    | { is: "origin"; entity: OriginEntity }
+    | { is: "group"; group: BrowserGroup };
+  at: MenuPlace;
 }
 
 /** The feature whose row stands for *body*: its maker, or that member's owner. */
@@ -245,14 +247,40 @@ export function PartBrowserRail({
     browser.requestFocus(featureKey(failure.id));
   };
 
-  const openBodyMenu = (body: BodyInfo, x: number, y: number) =>
-    setMenu({
-      key: bodyKey(body.baseFeatureId),
-      name: body.label,
-      x,
-      y,
+  const close = useCallback(() => setMenu(null), []);
+  /** The open menu's rows as they are now, or null once its row is gone. */
+  const menuOf = ({
+    about,
+  }: RowMenu): (PartMenu & { testId: string }) | null => {
+    if (about.is === "origin") {
+      return {
+        testId: "origin-context-menu",
+        ...originMenu(about.entity, {
+          sketching,
+          sketchOn: (on) => {
+            if (on.kind === "plane")
+              startSketchOn({ kind: "origin", base: on.name });
+          },
+        }),
+      };
+    }
+    if (about.is === "group") {
+      const folding = rows.filter(
+        (row) => row.sketches.length > 0 || isCustomRow(row.feature),
+      );
+      return {
+        testId: "group-context-menu",
+        ...groupMenu(
+          about.group,
+          folding.map((row) => row.feature),
+        ),
+      };
+    }
+    const body = bodies.find((b) => b.baseFeatureId === about.id);
+    if (body === undefined) return null;
+    return {
       testId: "body-context-menu",
-      sections: bodyMenuSections(body, {
+      ...bodyMenu(body, {
         madeBy: makerOf(body, features),
         sketching,
         rename: (b) => rename(bodyKey(b.baseFeatureId)),
@@ -260,36 +288,8 @@ export function PartBrowserRail({
         openAppearance,
         openCombine,
       }),
-    });
-  const openOriginMenu = (entity: OriginEntity, x: number, y: number) =>
-    setMenu({
-      key: `origin:${entity.kind}:${entity.name}`,
-      name: `${entity.name} ${entity.kind}`,
-      x,
-      y,
-      testId: "origin-context-menu",
-      sections: originMenuSections(entity, {
-        sketching,
-        sketchOn: (on) => {
-          if (on.kind === "plane")
-            startSketchOn({ kind: "origin", base: on.name });
-        },
-      }),
-    });
-  const openGroupMenu = (group: BrowserGroup, x: number, y: number) =>
-    setMenu({
-      key: groupKey(group),
-      name: { origin: "Origin", bodies: "Bodies", features: "Features" }[group],
-      x,
-      y,
-      testId: "group-context-menu",
-      sections: groupMenuSections(
-        group,
-        rows
-          .filter((row) => row.sketches.length > 0 || isCustomRow(row.feature))
-          .map((row) => row.feature),
-      ),
-    });
+    };
+  };
 
   return (
     <>
@@ -351,12 +351,30 @@ export function PartBrowserRail({
             onSelectBody={selectBody}
             onEditBody={editBody}
             onFeatureMenu={treeActions.openTreeMenu}
-            onBodyMenu={openBodyMenu}
-            onOriginMenu={openOriginMenu}
-            onGroupMenu={openGroupMenu}
+            onBodyMenu={(body, at) =>
+              setMenu({
+                key: bodyKey(body.baseFeatureId),
+                about: { is: "body", id: body.baseFeatureId },
+                at,
+              })
+            }
+            onOriginMenu={(entity, at) =>
+              setMenu({
+                key: originKey(entity),
+                about: { is: "origin", entity },
+                at,
+              })
+            }
+            onGroupMenu={(group, at) =>
+              setMenu({
+                key: groupKey(group),
+                about: { is: "group", group },
+                at,
+              })
+            }
             menuKey={
               treeMenu !== null
-                ? featureKey(treeMenu.feature.id)
+                ? featureKey(treeMenu.featureId)
                 : (menu?.key ?? null)
             }
             renamingKey={renamingKey}
@@ -384,16 +402,37 @@ export function PartBrowserRail({
         </span>
       </ChromeRail>
       {menu === null ? null : (
-        <ContextMenu
-          open
-          x={menu.x}
-          y={menu.y}
-          aria-label={`Actions for ${menu.name}`}
-          data-testid={menu.testId}
-          sections={menu.sections}
-          onClose={() => setMenu(null)}
-        />
+        <OpenRowMenu menu={menu} menuOf={menuOf} onClose={close} />
       )}
     </>
+  );
+}
+
+/** Its rows follow what is shown and hidden, and the part, while it is open. */
+function OpenRowMenu({
+  menu,
+  menuOf,
+  onClose,
+}: {
+  menu: RowMenu;
+  menuOf: (menu: RowMenu) => (PartMenu & { testId: string }) | null;
+  onClose: () => void;
+}) {
+  usePartViewStore();
+  const rows = menuOf(menu);
+  const gone = rows === null;
+  useEffect(() => {
+    if (gone) onClose();
+  }, [gone, onClose]);
+  if (rows === null) return null;
+  return (
+    <RightClickMenu
+      {...menu.at}
+      heading={rows.heading}
+      aria-label={rows.heading?.label ?? "Actions"}
+      data-testid={rows.testId}
+      sections={rows.sections}
+      onClose={onClose}
+    />
   );
 }

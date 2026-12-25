@@ -1,14 +1,8 @@
 /** The browser's first row: find by name, and show one kind only. */
-import {
-  CheckIcon,
-  CloseIcon,
-  ContextMenu,
-  cx,
-  FilterIcon,
-  SearchIcon,
-} from "@loft/design";
+import { CheckIcon, CloseIcon, cx, FilterIcon, SearchIcon } from "@loft/design";
 import { useState } from "react";
 
+import { RightClickMenu } from "../RightClickMenu";
 import { FILTER_LABEL, type BrowserFilter } from "../../features/partBrowser";
 import { usePartBrowserStore } from "../../features/partBrowserStore";
 
@@ -103,8 +97,7 @@ export function BrowserSearch({
         </div>
       )}
       {menu === null ? null : (
-        <ContextMenu
-          open
+        <RightClickMenu
           x={menu.x}
           y={menu.y}
           aria-label="Show in the browser"

@@ -63,9 +63,17 @@ export {
   ContextMenu,
   MENU_MIN_WIDTH,
   type ContextMenuProps,
+  type ContextMenuHandle,
+  type ContextMenuHeading,
   type ContextMenuItem,
   type ContextMenuSection,
 } from "./primitives/ContextMenu";
+export {
+  createHold,
+  type Hold,
+  type HoldPoint,
+  useHoldToOpen,
+} from "./primitives/holdToOpen";
 export {
   OverflowMenu,
   type OverflowMenuProps,

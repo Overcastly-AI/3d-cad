@@ -10,8 +10,11 @@
  * React Query's default retry (three tries 1, 2 and 4 s apart) gave up inside
  * 7 s, long before the 10-20 s the worker asked for, and the workspace was
  * left with no body and SOLVE "—" until the next edit. The evaluation now
- * waits out the server's `Retry-After` on a busy answer, a bounded number of
- * times, and keeps the default policy for every other failure. Superseded
+ * keeps asking a busy server, a bounded number of times, and keeps the default
+ * policy for every other failure. It asks again after 2, 4, 8... seconds and
+ * never waits longer than `Retry-After`: that is when the server expects to be
+ * free, but the jobs ahead may be dropped or finish early, and a refusal costs
+ * it nothing. Superseded
  * evaluates are aborted (the query's `signal`), so a refused request is not
  * also queued behind stale ones.
  */
@@ -38,10 +41,10 @@ const DEFAULT_RETRY_AFTER_MS = 5_000;
 
 /**
  * Busy answers waited out per evaluation: at the worker's 10-20 s
- * `Retry-After` this is minutes of patience, and still a bound, so a
+ * `Retry-After` this is about two minutes of patience, and still a bound, so a
  * permanently saturated worker ends in an error the user can read.
  */
-export const MAX_BUSY_RETRIES = 8;
+export const MAX_BUSY_RETRIES = 11;
 
 /** React Query's own default, for every other failure. */
 const DEFAULT_RETRIES = 3;
@@ -112,9 +115,12 @@ export function geometryRetry(failureCount: number, error: Error): boolean {
     : failureCount < DEFAULT_RETRIES;
 }
 
-/** `retryDelay` for a geometry query: the server's `Retry-After` when busy. */
+/** First wait before asking a busy server again; doubles up to `Retry-After`. */
+const BUSY_FIRST_WAIT_MS = 2_000;
+
+/** `retryDelay` for a geometry query: soon, then at most `Retry-After` apart. */
 export function geometryRetryDelay(failureCount: number, error: Error): number {
   return error instanceof GeometryBusyError
-    ? error.retryAfterMs
+    ? Math.min(BUSY_FIRST_WAIT_MS * 2 ** failureCount, error.retryAfterMs)
     : Math.min(1000 * 2 ** failureCount, 30_000);
 }

@@ -11,6 +11,7 @@
  */
 import { useRef, type KeyboardEvent } from "react";
 
+import type { MenuPlace } from "../useMenuPress";
 import { moveDelta } from "./useRowReorder";
 
 /** What a key can do to the row it is pressed on. */
@@ -31,7 +32,7 @@ export interface BrowserKeyActions {
   rename: (key: string) => void;
   remove: (key: string) => void;
   toggleView: (key: string) => void;
-  openMenu: (key: string, x: number, y: number) => void;
+  openMenu: (key: string, at: MenuPlace) => void;
   move: (key: string, delta: -1 | 1) => void;
 }
 
@@ -75,7 +76,7 @@ export function useBrowserKeys(actions: BrowserKeyActions) {
     ) {
       done();
       const box = item.getBoundingClientRect();
-      actions.openMenu(key, box.left + 24, box.bottom);
+      actions.openMenu(key, { x: box.left + 24, y: box.bottom });
       return;
     }
 

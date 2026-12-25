@@ -80,6 +80,7 @@ import {
   type OriginEntity,
   type RowStatus,
 } from "./rows";
+import { type MenuPlace, useMenuPress } from "../useMenuPress";
 import { useBrowserKeys, type KeyRow } from "./useBrowserKeys";
 import { useRowReorder, type FeatureOrderRefusal } from "./useRowReorder";
 
@@ -111,13 +112,12 @@ export interface PartBrowserProps {
   onEditBody: (body: BodyInfo) => void;
   onFeatureMenu: (
     feature: FeatureResponse,
-    x: number,
-    y: number,
+    at: MenuPlace,
     moves: FeatureMoves,
   ) => void;
-  onBodyMenu: (body: BodyInfo, x: number, y: number) => void;
-  onOriginMenu: (entity: OriginEntity, x: number, y: number) => void;
-  onGroupMenu: (group: BrowserGroup, x: number, y: number) => void;
+  onBodyMenu: (body: BodyInfo, at: MenuPlace) => void;
+  onOriginMenu: (entity: OriginEntity, at: MenuPlace) => void;
+  onGroupMenu: (group: BrowserGroup, at: MenuPlace) => void;
   /** The row whose menu is open, by key. */
   menuKey?: string | null;
   /** The row being renamed, by key. */
@@ -594,6 +594,9 @@ export function PartBrowser(props: PartBrowserProps) {
     },
   });
 
+  const reorderNow = useRef(reorder);
+  reorderNow.current = reorder;
+
   // --- WHAT A ROW ASKS FOR -------------------------------------------------
 
   const featureOf = (key: string): FeatureResponse | null => {
@@ -645,21 +648,30 @@ export function PartBrowser(props: PartBrowserProps) {
     view.setAddressed(viewKey);
     view.toggle(viewKey);
   };
-  const openMenu = (key: string, x: number, y: number) => {
+  const openMenu = (key: string, at: MenuPlace) => {
     const thing = things.get(key);
     const viewKey = viewKeyOf(key);
     if (viewKey !== null) usePartViewStore.getState().setAddressed(viewKey);
-    if (thing?.is === "group") return props.onGroupMenu(thing.group, x, y);
-    if (thing?.is === "origin") return props.onOriginMenu(thing.entity, x, y);
-    if (thing?.is === "body") return props.onBodyMenu(thing.body, x, y);
+    if (thing?.is === "group") return props.onGroupMenu(thing.group, at);
+    if (thing?.is === "origin") return props.onOriginMenu(thing.entity, at);
+    if (thing?.is === "body") return props.onBodyMenu(thing.body, at);
     const feature = featureOf(key);
     if (feature === null) return;
     const { id } = feature;
-    props.onFeatureMenu(feature, x, y, {
-      up: reorder.canNudge(id, -1) ? () => reorder.nudge(id, -1) : undefined,
-      down: reorder.canNudge(id, 1) ? () => reorder.nudge(id, 1) : undefined,
-    });
+    // The list may have changed by the time a row of the menu is chosen.
+    const move = (delta: -1 | 1) =>
+      reorder.canNudge(id, delta)
+        ? () => reorderNow.current.nudge(id, delta)
+        : undefined;
+    props.onFeatureMenu(feature, at, { up: move(-1), down: move(1) });
   };
+  const press = useMenuPress((target, at) => {
+    const item = target.closest<HTMLElement>("[data-row-key]");
+    const key = item?.dataset["rowKey"];
+    if (key === undefined || item?.dataset["menu"] === undefined) return false;
+    openMenu(key, at);
+    return true;
+  });
 
   // One object for the tree's life, so a row re-renders for its own facts
   // only; it always calls this render's functions.
@@ -962,7 +974,11 @@ export function PartBrowser(props: PartBrowserProps) {
         className="py-1"
         onKeyDown={keys.onKeyDown}
         onKeyUp={keys.onKeyUp}
-        onPointerDown={keys.onPointerDown}
+        {...press}
+        onPointerDown={(event) => {
+          keys.onPointerDown();
+          press.onPointerDown(event);
+        }}
       >
         <ul role="none">
           {showOrigin ? (

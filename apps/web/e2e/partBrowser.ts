@@ -87,6 +87,7 @@ export async function setBodyDrawn(
   how: "Ghost" | "Solid",
 ): Promise<void> {
   await page.getByTestId(`body-select-${index}`).click({ button: "right" });
+  await page.getByTestId("ctx-more").click();
   const item = page.getByTestId("body-ctx-ghost");
   await expect(item).toHaveText(how);
   await item.click();
