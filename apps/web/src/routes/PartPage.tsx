@@ -394,7 +394,6 @@ export function PartPage() {
     datumPickRefusal,
     facePickRefusal,
     noteFaceHover,
-    hoveredFaceOrdinal,
     proposalContext,
     proposedFace,
     pickAnchorFeatureId,
@@ -440,8 +439,7 @@ export function PartPage() {
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
-    unitBusy,
-    changeUnit,
+    unit,
   } = treeWrites;
   const materialPanel = useMaterialControls({
     partId,
@@ -449,7 +447,6 @@ export function PartPage() {
     part,
     evaluation,
     bodies,
-    freshTreeVersion,
   });
 
   const workspaceActions = useWorkspaceActions({
@@ -702,7 +699,6 @@ export function PartPage() {
     setEditorSaving,
     setEditorError,
     setEditor,
-    freshTreeVersion,
     refreshTreeAndBody,
     beginTreeWrite,
     endTreeWrite,
@@ -762,7 +758,6 @@ export function PartPage() {
     setOffsetPlaneError,
     bodyFeatureId,
     facePickRefusal,
-    freshTreeVersion,
     handleNewSketch,
     openCreateExtrude,
   });
@@ -842,6 +837,7 @@ export function PartPage() {
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
+    setTreeActionError,
   });
   const { historyStep, triggerUndo, triggerRedo, moveRollback } =
     timelineHistory;
@@ -878,6 +874,9 @@ export function PartPage() {
     body,
     features: tree.data?.features,
     bodyCount: partBody.drawnBodyCount,
+    evaluatedBodies: evaluation.data?.bodies,
+    evaluationFailed: evaluation.isError,
+    treeVersion: tree.data?.tree_version,
     preselected: preselectedFaceIndices,
     idle: mode === "off" && editor === null && !measureActive,
   });
@@ -1028,12 +1027,15 @@ export function PartPage() {
     },
     measuring: measureActive,
     sectioning: sectionView.active,
-    facesLive: editor === null && !measureActive && !appearancePanel.picking,
-    hoveredFace: hoveredFaceOrdinal,
-    sketchableFace: proposedFace,
+    onScreen: pickOverlays.onScreen,
+    hasBody,
+    sketchableFace: pickOverlays.sketchableFace,
+    onMenuFace: pickOverlays.noteMenuFace,
     sketchOnFace: acceptSketchProposal,
     selectedFace: preselectedSketchFace,
-    colorFace: appearancePanel.openOnFace,
+    colorFace: (face) =>
+      appearancePanel.openOn("appearance", { faces: [face] }),
+    picker: appearancePanel,
   });
   useNoteLastPartCommand({
     mode,
@@ -1063,9 +1065,10 @@ export function PartPage() {
             mode={workspaceMode}
           />
           <DocumentUnitSelect
-            value={lengthUnit}
-            onChange={changeUnit}
-            busy={unitBusy}
+            value={unit.value}
+            onChange={unit.choose}
+            busy={unit.busy}
+            error={unit.error}
           />
         </TopBar>
         {/* The full-width command band, directly under the brand bar: the
@@ -1303,9 +1306,8 @@ export function PartPage() {
               pickFeature={pickFeature}
               startSketchOn={startSketchOn}
               openCombine={openCreateCombine}
-              openAppearance={
-                appearancePanel.open ? undefined : appearancePanel.toggle
-              }
+              openPicker={appearancePanel.openOn}
+              materialPanel={materialPanel}
             />
             <InspectorRail
               viewportState={viewportState}
@@ -1369,7 +1371,10 @@ export function PartPage() {
                 sketcher's own DRO, which is chrome occluding chrome. */}
             <DraftRestoredNote sketchPersistence={sketchPersistence} />
             {/* Tree-action failure (rename/delete) — honest, dismissible chrome. */}
-            <TreeActionErrorNote treeActions={treeActions} />
+            <TreeActionErrorNote
+              treeActions={treeActions}
+              appearances={appearancePanel}
+            />
           </ChromeRailProvider>
         </main>
         {/* THE TIMELINE — docked along the bottom of the frame, the way the

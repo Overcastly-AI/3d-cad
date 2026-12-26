@@ -21,6 +21,7 @@ import type { Middleware } from "openapi-fetch";
 
 import { envelopeCode } from "../api/envelope";
 import { gatewayClient } from "../api/client";
+import { createOwnWrites } from "../api/ownWrites";
 import { createKeepalive } from "./keepalive";
 import {
   createRefresher,
@@ -190,6 +191,8 @@ export function installAuthTransport(): void {
     currentUserId: () => store.getState().user?.id ?? null,
     onSwitched: () => store.getState().abandon(),
   });
+  // First in, so last to hear: it sees the answer the caller gets.
+  gatewayClient.use(createOwnWrites());
   gatewayClient.use(
     createAuthMiddleware({
       getToken: () => store.getState().token,

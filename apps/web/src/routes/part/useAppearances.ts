@@ -1,46 +1,55 @@
 /**
  * The part's APPEARANCES (APPEARANCE, APPEARANCE-PER-FACE): the Appearance
  * panel's state, what it colours (the part, a body, or picked faces), the
- * wholesale write under the tree-version guard (retried once on a stale
- * version, as body renames are), and the tints the viewport paints.
+ * wholesale write under the tree-version guard (`savePart.ts`), and the tints the viewport paints.
  *
  * Which faces the stored colours are on is geometry's answer, asked for only
  * when it can differ from "each body in its colour": a part with coloured
  * faces, or with several bodies.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { placeAppearances } from "../../api/appearances";
+import type { BodyLumpInfo } from "../../api/materials";
 import { fetchEvaluationRequest } from "../../api/measure";
 import type { FeatureTreeResponse } from "../../api/parts";
 import {
   type AppearanceChoice,
-  bodyTints,
-  sameAppearances,
-  withAppearance,
+  type GrainTurn,
 } from "../../features/appearances";
 import {
   hiddenFaceColours,
-  placedTints,
   togglePicked,
 } from "../../features/faceAppearances";
-import { useGlobalKeys } from "../../lib/modalGate";
-import { useBodyTintStore } from "../../viewport/bodyTints";
+import { type LookPreview, useLookPreview } from "../../features/lookPreview";
+import type { PickKind, PickTargets } from "../../features/materialPick";
+import { useDisplayStyle } from "../../viewport/looks/displayStyle";
+import { notSaved } from "../../lib/notSaved";
 import {
   type AppearancePlan,
+  bodyColourPlan,
   dropFaceColoursPlan,
   faceColourPlan,
+  type LastAppearance,
   saveAppearances,
 } from "./saveAppearances";
+import { EditRefusedError } from "./savePart";
 import type { PartBody } from "./usePartBody";
 import type { PartDocument } from "./usePartDocument";
+import { usePublishedLooks } from "./usePublishedLooks";
 
 type AppearanceParams = Pick<PartDocument, "partId" | "part" | "queryClient"> &
   Pick<PartBody, "viewMeshGlbId" | "drawnBeforeId" | "body"> & {
     /** The tree's rows: faces are named from them, not from the mesh alone. */
     features: FeatureTreeResponse["features"] | undefined;
     bodyCount: number;
+    /** The evaluated bodies, with what each is made of. */
+    evaluatedBodies: readonly BodyLumpInfo[] | undefined;
+    /** The last evaluation failed, so there is no newer one to wait for. */
+    evaluationFailed: boolean;
+    /** The version of the tree on screen; every stored change moves it. */
+    treeVersion: number | undefined;
     /** Faces picked before the panel was opened, by number in the mesh. */
     preselected: readonly number[] | null;
     /** Nothing else holds the viewport (no sketch, command or measurement). */
@@ -50,8 +59,9 @@ type AppearanceParams = Pick<PartDocument, "partId" | "part" | "queryClient"> &
 /** What the panel colours: whole bodies, or the picked faces. */
 export type AppearanceScope = "bodies" | "faces";
 
-const NO_TINTS: ReadonlyMap<string, string> = new Map();
 const NO_FACES: readonly number[] = [];
+const NO_TARGETS: PickTargets = [];
+const NO_BODIES: readonly BodyLumpInfo[] = [];
 
 const revisions = new WeakMap<object, number>();
 let lastRevision = 0;
@@ -76,14 +86,30 @@ export function useAppearances({
   body,
   features,
   bodyCount,
+  evaluatedBodies: evaluated,
+  evaluationFailed,
+  treeVersion: shownVersion,
   preselected,
   idle,
 }: AppearanceParams) {
+  // A stored change asks for a new evaluation; until it is here the bodies are
+  // made of what they were, not of nothing.
+  const [evaluatedBodies, setEvaluatedBodies] = useState(evaluated);
+  if (evaluated !== undefined && evaluated !== evaluatedBodies) {
+    setEvaluatedBodies(evaluated);
+  }
   const [open, setOpen] = useState(false);
+  /** What the picker is changing: what bodies are made of, or only their look. */
+  const [kind, setKind] = useState<PickKind>("appearance");
+  const [targets, setTargets] = useState<PickTargets>(null);
+  /** The face the picker was opened on, until it is known whose it is. */
+  const [under, setUnder] = useState<{
+    mesh: string | null;
+    face: number;
+  } | null>(null);
   const [scope, setScope] = useState<AppearanceScope>("bodies");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   // Face numbers mean nothing on another mesh, so a pick is kept with its own.
   const [picks, setPicks] = useState<{
     mesh: string | null;
@@ -108,13 +134,29 @@ export function useAppearances({
   const before = drawnBeforeId ?? undefined;
   const revision = revisionOf(features);
   const coloured = appearances.length > 0 || faceAppearances.length > 0;
+  // The realistic display style also draws what the bodies are made of, and in a
+  // part of several bodies only geometry knows for certain which face is whose.
+  const realistic = useDisplayStyle() === "realistic";
+  const made = useMemo(
+    () =>
+      realistic
+        ? (evaluatedBodies ?? NO_BODIES).map(
+            (one) => `${one.base_feature_id} ${one.material ?? ""}`,
+          )
+        : null,
+    [realistic, evaluatedBodies],
+  );
+  const mixed = made !== null && bodyCount > 1;
+  const placing =
+    viewMeshGlbId !== null &&
+    (mixed || (coloured && (faceAppearances.length > 0 || bodyCount > 1)));
   const placed = useQuery({
     queryKey: [
       "appearance",
       partId,
       viewMeshGlbId,
       revision,
-      JSON.stringify([appearances, faceAppearances]),
+      JSON.stringify([appearances, faceAppearances, made]),
     ],
     queryFn: async () => ({
       mesh: viewMeshGlbId,
@@ -122,37 +164,36 @@ export function useAppearances({
         await fetchEvaluationRequest(partId, before),
         appearances,
         faceAppearances,
+        { bodies: realistic },
       ),
+      appearances,
+      faceAppearances,
     }),
-    enabled:
-      viewMeshGlbId !== null &&
-      coloured &&
-      (faceAppearances.length > 0 || bodyCount > 1),
+    enabled: placing,
     staleTime: Infinity,
     retry: false,
     // The colours before a change stay on screen until the new ones are here.
     placeholderData: (last) =>
-      last?.mesh === viewMeshGlbId && coloured ? last : undefined,
+      last?.mesh === viewMeshGlbId && (coloured || mixed) ? last : undefined,
   });
   // The tree can move between the two requests: an answer for another mesh
   // numbers other faces and is never drawn.
   const answer =
-    placed.data?.answer.mesh_glb_id === viewMeshGlbId && coloured
+    placed.data?.answer.mesh_glb_id === viewMeshGlbId && (coloured || mixed)
       ? placed.data.answer
       : null;
   const settled = answer !== null && !placed.isPlaceholderData;
 
-  // What to store for each face, while faces are being picked.
+  // What to store for each face, and whose it is: a look tried on some of the
+  // part has to know which faces to go on.
   const references = useQuery({
     queryKey: ["appearance-faces", partId, viewMeshGlbId, revision],
     queryFn: async () =>
-      placeAppearances(
-        await fetchEvaluationRequest(partId, before),
-        [],
-        [],
-        true,
-      ),
-    enabled: open && scope === "faces" && viewMeshGlbId !== null,
+      placeAppearances(await fetchEvaluationRequest(partId, before), [], [], {
+        references: true,
+        bodies: true,
+      }),
+    enabled: open && viewMeshGlbId !== null,
     staleTime: Infinity,
     retry: false,
   });
@@ -161,64 +202,62 @@ export function useAppearances({
       ? (references.data.faces ?? null)
       : null;
 
-  // The viewport paints what the part says; leaving the part clears it.
-  useEffect(() => {
-    useBodyTintStore.getState().setTints(bodyTints(appearances));
-  }, [appearances]);
-  const glb = body.data;
-  useEffect(() => {
-    useBodyTintStore
-      .getState()
-      .setFaces(
-        answer === null || glb === undefined
-          ? null
-          : { glb, tints: placedTints(answer) },
-      );
-  }, [answer, glb]);
-  useEffect(
-    () => () => {
-      useBodyTintStore.getState().setTints(NO_TINTS);
-      useBodyTintStore.getState().setFaces(null);
-    },
-    [],
-  );
+  const whose =
+    references.data?.mesh_glb_id === viewMeshGlbId ? references.data : null;
+  if (under !== null && under.mesh === viewMeshGlbId) {
+    // The first answer that says whose each face is; both number this mesh.
+    const known = [answer, whose].find((one) => one?.face_bodies?.length);
+    const at = known?.face_bodies?.[under.face];
+    const id = at == null ? undefined : known?.bodies?.[at]?.base_feature_id;
+    if (id !== undefined) {
+      setTargets([id]);
+      setUnder(null);
+    }
+  }
 
+  usePublishedLooks({
+    glb: body.data,
+    appearances,
+    evaluatedBodies: evaluatedBodies ?? NO_BODIES,
+    placed: answer === null ? null : (placed.data ?? null),
+    whose,
+    treeVersion: shownVersion,
+    caughtUp:
+      (evaluated !== undefined || evaluationFailed) &&
+      (!placing || settled || placed.isError),
+  });
+
+  const last = useRef<LastAppearance["current"]>(null);
+  const shownPart = part.data;
+  /** Resolves to whether anything was stored. */
   const write = useCallback(
-    (plan: AppearancePlan) => {
+    async (plan: AppearancePlan): Promise<boolean> => {
       setBusy(true);
       setError(null);
-      setNotice(null);
-      void (async () => {
-        try {
-          setNotice(await saveAppearances(partId, plan));
-        } catch (failure) {
-          setError(
-            failure instanceof Error
-              ? failure.message
-              : "The appearance could not be applied.",
-          );
-        } finally {
-          // Also when refused: the window then shows the part as it is now.
-          await queryClient.invalidateQueries({ queryKey: ["part", partId] });
-          await queryClient.invalidateQueries({
-            queryKey: ["features", partId],
-          });
-          setBusy(false);
-        }
-      })();
+      try {
+        return await saveAppearances(partId, plan, shownPart, last);
+      } catch (failure) {
+        setError(
+          failure instanceof EditRefusedError
+            ? failure.message
+            : notSaved("The appearance", failure),
+        );
+        return false;
+      } finally {
+        // Also when refused: the window then shows the part as it is now.
+        await queryClient.invalidateQueries({ queryKey: ["part", partId] });
+        await queryClient.invalidateQueries({
+          queryKey: ["features", partId],
+        });
+        setBusy(false);
+      }
     },
-    [partId, queryClient],
+    [partId, queryClient, shownPart],
   );
 
   const apply = useCallback(
-    (bodyIds: readonly string[], choice: AppearanceChoice | null) =>
-      write((now) => {
-        const stored = now.appearances ?? [];
-        const next = withAppearance(stored, bodyIds, choice);
-        return sameAppearances(next, stored)
-          ? null
-          : { change: { appearances: next } };
-      }),
+    (bodyIds: readonly string[], choice: AppearanceChoice | GrainTurn | null) =>
+      write(bodyColourPlan(bodyIds, choice)),
     [write],
   );
   const entries = useMemo(() => answer?.entries ?? [], [answer]);
@@ -227,9 +266,9 @@ export function useAppearances({
     faceReferences !== null && (settled || faceAppearances.length === 0);
   const treeVersion = part.data?.tree_version;
   const applyToFaces = useCallback(
-    (choice: AppearanceChoice | null) => {
-      if (faceReferences === null || !facesReady) return;
-      write(
+    async (choice: AppearanceChoice | null) => {
+      if (faceReferences === null || !facesReady) return false;
+      return write(
         faceColourPlan(
           {
             partId,
@@ -269,20 +308,37 @@ export function useAppearances({
   );
 
   const openOn = useCallback(
-    (faces: readonly number[] | null) => {
-      const some = faces !== null && faces.length > 0;
-      setScope(some ? "faces" : "bodies");
-      setPicked(some ? faces : NO_FACES);
+    (
+      next: PickKind,
+      on: {
+        bodies?: PickTargets;
+        faces?: readonly number[] | null;
+        /** The body this face is on. */
+        under?: number | null;
+      } = {},
+    ) => {
+      const faces = on.faces ?? NO_FACES;
+      setKind(next);
+      // Never the whole part in place of a body that is not known yet.
+      setTargets(on.under == null ? (on.bodies ?? null) : NO_TARGETS);
+      setUnder(
+        on.under == null ? null : { mesh: viewMeshGlbId, face: on.under },
+      );
+      setScope(faces.length > 0 ? "faces" : "bodies");
+      setPicked(faces);
       setError(null);
-      setNotice(null);
       setOpen(true);
     },
-    [setPicked],
+    [setPicked, viewMeshGlbId],
   );
+  const close = useCallback(() => {
+    useLookPreview.getState().putBack();
+    setOpen(false);
+  }, []);
   const toggle = useCallback(() => {
-    if (open) setOpen(false);
-    else openOn(preselected);
-  }, [open, openOn, preselected]);
+    if (open) close();
+    else openOn("appearance", { faces: preselected });
+  }, [open, close, openOn, preselected]);
 
   const picking = open && scope === "faces" && idle;
   const toggleFace = useCallback(
@@ -290,16 +346,15 @@ export function useAppearances({
     [picked, setPicked],
   );
   const clearPicked = useCallback(() => setPicked(NO_FACES), [setPicked]);
-  // Escape lets go of the picked faces, as it does of any selection.
-  useGlobalKeys(
-    "appearance-faces",
-    picking && picked.length > 0
-      ? (event) => {
-          if (event.key !== "Escape") return;
-          event.preventDefault();
-          clearPicked();
-        }
-      : null,
+  const tryOn = useCallback(
+    (preview: LookPreview) =>
+      useLookPreview.getState().tryOn(preview, shownVersion),
+    [shownVersion],
+  );
+  const hold = useCallback(
+    (preview: LookPreview, save: Promise<boolean>) =>
+      useLookPreview.getState().apply(preview, shownVersion, save),
+    [shownVersion],
   );
 
   const hidden = useMemo(
@@ -309,12 +364,28 @@ export function useAppearances({
   return {
     open,
     toggle,
-    /** Open on one face (its right-click menu). */
-    openOnFace: useCallback((face: number) => openOn([face]), [openOn]),
-    close: () => setOpen(false),
+    /** Open on some bodies (null: the whole part) or faces. */
+    openOn,
+    close,
+    kind,
+    setKind,
+    targets,
+    setTargets: useCallback((next: PickTargets) => {
+      setUnder(null);
+      setTargets(next);
+    }, []),
+    /** Whose face the picker was opened on is still being asked. */
+    finding:
+      under !== null && under.mesh === viewMeshGlbId && references.isFetching,
+    /** Show a look on the model without storing it. */
+    tryOn,
+    /** Keep an applied look on screen until the saved part is drawn. */
+    hold,
+    mesh: viewMeshGlbId,
     appearances,
     busy,
     error,
+    clearError: useCallback(() => setError(null), []),
     apply,
     /** Faces take the clicks in the viewport. */
     picking,
@@ -330,7 +401,6 @@ export function useAppearances({
       apply: applyToFaces,
       hidden,
       drop: dropFaceColours,
-      notice,
       failure:
         faceAppearances.length > 0 && placed.isError
           ? "The face colors could not be placed on this part, so they are not shown."

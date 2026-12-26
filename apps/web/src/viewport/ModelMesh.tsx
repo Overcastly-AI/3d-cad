@@ -39,6 +39,7 @@ import { drawnSurfaceRaycast, hiddenTriangleTest } from "./pickRaycast";
 import { studioMatcap } from "./studioMatcap";
 import { useBodyTintStore } from "./bodyTints";
 import { faceColourAttribute } from "./faceColours";
+import { useBodyLooks } from "./looks/useBodyLooks";
 import { SectionCap } from "./SectionCap";
 import { useSectionClip, useSectionStore } from "./sectionView";
 
@@ -494,6 +495,19 @@ export function ModelMesh({
     invalidate,
   ]);
 
+  // REALISTIC display style: the same slots, drawn as what the bodies are made
+  // of. Null while shaded.
+  const looks = useBodyLooks({
+    geometry,
+    source: geometry?.userData[SOURCE],
+    bodies: partBodies,
+    bodyFaces: perBodyFaces,
+    tints: (geometry?.userData[OWN_TINTS] ?? null) as typeof ownTints,
+    highlight,
+    faceHovered: faceHover !== null,
+    clip,
+  });
+
   // Route each B-rep face to the base (0), selected (1), ghost (2), hidden
   // (3) or hovered (4) material. `setFaceMaterials` lays down the MINIMUM
   // number of draw groups that expresses the assignment (one per run of
@@ -510,7 +524,7 @@ export function ModelMesh({
   // keeps a hover from quietly dimming a selected face as the pointer crosses.
   useLayoutEffect(() => {
     if (geometry === null) return;
-    setFaceMaterials(geometry, (ordinal) =>
+    const stateOf = (ordinal: number) =>
       bodyFaceState.hidden.has(ordinal)
         ? 3
         : bodyFaceState.ghosted.has(ordinal)
@@ -519,10 +533,12 @@ export function ModelMesh({
             ? 1
             : faceHover === ordinal
               ? 4
-              : 0,
+              : 0;
+    setFaceMaterials(geometry, (ordinal) =>
+      looks === null ? stateOf(ordinal) : looks.slot(ordinal, stateOf(ordinal)),
     );
     invalidate();
-  }, [geometry, featureLitFaces, bodyFaceState, faceHover, invalidate]);
+  }, [geometry, featureLitFaces, bodyFaceState, faceHover, looks, invalidate]);
 
   // APPEARANCE: paint each coloured face's tint into a vertex colour, which
   // the matcap materials multiply under every highlight tint, so a coloured
@@ -968,17 +984,24 @@ export function ModelMesh({
           // states happen to be live. The shortest array that still contains
           // every index in play is chosen — a plain resting body stays a
           // single-material mesh and pays no draw-group cost at all.
-          bodyStatesActive || faceHover !== null
-            ? [
-                baseMaterial,
-                featureMaterial,
-                ghostMaterial,
-                hiddenMaterial,
-                faceHoverMaterial,
-              ]
-            : localized
-              ? [baseMaterial, featureMaterial]
-              : baseMaterial
+          looks !== null
+            ? bodyStatesActive ||
+              faceHover !== null ||
+              localized ||
+              looks.layered
+              ? looks.materials
+              : (looks.materials[0] ?? baseMaterial)
+            : bodyStatesActive || faceHover !== null
+              ? [
+                  baseMaterial,
+                  featureMaterial,
+                  ghostMaterial,
+                  hiddenMaterial,
+                  faceHoverMaterial,
+                ]
+              : localized
+                ? [baseMaterial, featureMaterial]
+                : baseMaterial
         }
         raycast={raycast}
         onPointerOver={interactive ? onPointerOver : undefined}
@@ -1013,7 +1036,7 @@ export function ModelMesh({
           geometry={geometry}
           clip={clip}
           plane={sectionPlane}
-          grouped={bodyStatesActive}
+          grouped={bodyStatesActive || looks?.layered === true}
           picks={!preview}
         />
       ) : null}

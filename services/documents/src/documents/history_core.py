@@ -23,7 +23,7 @@ assemblies). The load-bearing rule both share, stated once:
 """
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -34,11 +34,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped
 
 #: Bounded ring size (design §"Model"): at most this many snapshots per
-#: document. You can undo within the window, not before it.
-HISTORY_MAX = 50
+#: document. You can undo within the window, not before it. Every edit has a step
+#: of its own (quick ones are not merged, so each undo takes back one thing), so
+#: the window is long enough for a run of small ones not to push the features
+#: out. Measured on Postgres: a 200-feature part's snapshot is 276 kB of JSON,
+#: 39 kB stored, so a full ring is 8 MB; an edit takes as long as at 20 steps.
+HISTORY_MAX = 200
+#: A document with large snapshots (an imported STEP is held inline, up to 16 MB)
+#: keeps fewer: the newest that fit in this much storage, all of them together,
+#: but never under HISTORY_MIN.
+HISTORY_MAX_BYTES = 64 * 1024 * 1024
+HISTORY_MIN = 50
 
 #: Which adjacent snapshot to restore: undo = ``cursor - 1``, redo = ``cursor + 1``.
 Direction = Literal["undo", "redo"]
+
+
+def steps_kept(sizes: Sequence[int]) -> int:
+    """How many of the snapshots with these stored *sizes*, newest first, stay."""
+    total = 0
+    for count, size in enumerate(sizes[:HISTORY_MAX]):
+        total += size
+        if count >= HISTORY_MIN and total > HISTORY_MAX_BYTES:
+            return count
+    return min(len(sizes), HISTORY_MAX)
 
 
 class HistoryDocument(Protocol):
@@ -94,6 +113,18 @@ class DocumentHistory[DocT: HistoryDocument]:
             return None
         return int(floor), int(top)
 
+    async def _sizes(self, session: AsyncSession, document_id: uuid.UUID) -> list[int]:
+        """The snapshots' stored sizes in bytes, newest first. Postgres answers
+        from the row's header, compressed, without reading the state."""
+        postgres = session.get_bind().dialect.name == "postgresql"
+        measure = sa.func.pg_column_size if postgres else sa.func.length
+        rows = await session.execute(
+            select(measure(self.state, type_=sa.Integer))
+            .where(self.scope_id == document_id)
+            .order_by(self.seq.desc())
+        )
+        return [int(size) for size in rows.scalars()]
+
     async def availability(
         self, session: AsyncSession, document: DocT
     ) -> tuple[bool, bool]:
@@ -131,7 +162,7 @@ class DocumentHistory[DocT: HistoryDocument]:
         recorded mutation, truncate any redo tail (``seq > cursor`` — the
         standard linear-history rule; a fresh edit while undone drops redo),
         append the resulting state at ``cursor + 1``, prune the ring past
-        :data:`HISTORY_MAX`.
+        :func:`steps_kept`.
         """
         if document.history_cursor is None:
             if baseline is None:  # pragma: no cover - programming error, fail loud
@@ -152,11 +183,10 @@ class DocumentHistory[DocT: HistoryDocument]:
         new_cursor = cursor + 1
         session.add(self.make_snapshot(document.id, new_cursor, state))
         document.history_cursor = new_cursor
-        # Bounded ring: keep at most HISTORY_MAX snapshots. Seqs are
-        # contiguous and the cursor is at the top right after an append, so
-        # the floor is a simple threshold. Log the drop — never silently
-        # imply infinite history.
-        floor = new_cursor - (HISTORY_MAX - 1)
+        # Bounded ring (steps_kept). Seqs are contiguous and the cursor is at
+        # the top right after an append, so the floor is a simple threshold.
+        # Log the drop — never silently imply infinite history.
+        floor = new_cursor - (steps_kept(await self._sizes(session, document.id)) - 1)
         pruned = await session.execute(
             delete(self.snapshot_model)
             .where(self.scope_id == document.id, self.seq < floor)

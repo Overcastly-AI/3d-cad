@@ -469,6 +469,9 @@ VISION's delegated log; reverse any there. Open for the founder:
 
 One line each. The founder triages weekly; most are closed without work.
 
+- Material picker: a swatch cannot be dragged onto a body or face yet; pick the target, then click.
+- Material picker: clicking a body in the viewport does not change the target while the picker is open.
+- Material picker: building products are always listed; they should follow the Building add-on switch once it exists.
 - ROLLBACK-MOVE-MARKER: while rolled back, the marker follows its feature, so moving that feature down also builds the row it passed.
 - ROLLBACK-MOVE-FOLD: while rolled back, a sketch moved past the marker can fold under its feature and then cannot be moved back by itself (undo works).
 - ROLLBACK-MOVE-UNDO: while rolled back, undoing a move sends the marker to the end.
@@ -751,7 +754,8 @@ One line each. The founder triages weekly; most are closed without work.
 - On SQLite, racing version saves give a 500 (unique seq) because FOR UPDATE is ignored (LOFT-VERSIONS review).
 - Accounts have no display name, so a version's author is an optional, unverified name the client sends; add an account display name and record that instead (LOFT-VERSIONS).
 - UNDO-ROLLBACK-BAR: moving the rollback bar is not an undo step, so Ctrl+Z after it takes back the last edit (redo returns it); documented as deliberate in `documents.history`.
-- MATERIAL-STALE-RETRY: after a version conflict the material picker re-sends the whole assignment it had on screen, replacing a material another window just set (undo brings it back); plan it from the fresh part, as `saveAppearances` does.
+- BODY-DBLCLICK-RENAME: one click on a body in the Bodies panel opens its feature's editor, which moves the panel, so a double-click cannot reach the rename field; the right-click Rename works.
+- CREATE-LOST-REPLY: a new DOCUMENT (part, assembly, drawing, folder, duplicate) whose reply is lost is created twice when sent again; it has no version to guard it. Within a document this is settled (`lib/saveRule.ts`), except that an identical object another window adds as the very next version is taken for ours; only an id made by the client would tell them apart.
 - VERSIONS-SAVE-NULL-VERSION: usePartVersions.ts:118 sends `expected_tree_version: null` when the tree hasn't loaded, so the server skips the version check.
 - CTRL-S-OTHER-MODALS: Ctrl+S inside other modals (delete confirm, shortcut sheet) still opens the browser's Save page.
 - An aligned `point_distance` between two points drawn coincident reads `conflicting`: planegcs P2PDistance has no gradient at zero, so the solve cannot pull them apart (review of 564aa68).
@@ -1099,7 +1103,9 @@ One line each. The founder triages weekly; most are closed without work.
 - APPEARANCE-PINNED-VIEW: for an occurrence pinned to a saved version the assembly page evaluates the part's present features and draws its present colors (`evaluateRequest.ts:105`), while an export uses the version's colors (nothing in the app can pin yet).
 - APPEARANCE-FACE-KEYBOARD: the Appearance panel's face pick gives flat faces a keyboard mark; curved faces take the pointer only.
 - APPEARANCE-NESTED-TWIN: an opposite-hand twin placed by a mirror INSIDE a sub-assembly draws gray (its row names no part); exports color it.
-- APPEARANCE-SHEEN: a finish changes color only; plastic, aluminum, steel and rubber share the one matcap, so metals read as tinted plastic.
+- LOOK-HOVER-MANY-BODIES: with 60 bodies in realistic view, hovering a swatch blocks the page for up to 0.8 s on a software renderer.
+- LOOK-WEAK-GPU: the realistic style has only been timed on a software renderer here; time an orbit of the largest assembly on an integrated GPU and retune the step-down (18 frames a second) if needed.
+- LOOK-DRAWINGS: a shaded drawing view and exports carry a stored look's color only, never its grain; a body with a material and no appearance exports uncolored, as before.
 - APPEARANCE-ORPHANS: an appearance whose body's creating feature is deleted stays stored (harmless, never drawn); nothing prunes it.
 - E2E-SCREEN-OF-OCCT-ORTHO: in the front ortho view `screenOfOcct` returned a stale screen point right after the view change; section-appearance.spec derives points from lit pixels instead.
 - FACE-SEAT-FRAMES: face marks (`useSurfaceMarkBurial.ts`) still place their seats inside rendered frames, asking for one per slice; edge marks do it between frames.

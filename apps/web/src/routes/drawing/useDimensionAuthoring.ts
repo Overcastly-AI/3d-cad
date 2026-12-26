@@ -12,7 +12,6 @@ import {
   type DimensionParams,
   createDimension,
   deleteDimension,
-  updateDimension,
 } from "../../api/drawings";
 import {
   type DimensionGrabEvent,
@@ -47,6 +46,7 @@ import {
   selectedCentres,
   selectedEndpoints,
   setPlacementOffset,
+  withPlacement,
 } from "../../drawing/authoring";
 import { centrePlacementFromComposed } from "../../drawing/centres";
 import {
@@ -59,6 +59,11 @@ import {
   offsetPlacementFromComposed,
   textPlacementFromComposed,
 } from "../../drawing/placement";
+import { dimensionRemoval } from "../../drawing/editOf";
+import { newDimension } from "../../drawing/newIn";
+import { sameValue } from "../../lib/saveEdit";
+import { basisOf } from "../../lib/saveOver";
+import { changeDimension } from "./saveDimension";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 import type { DrawingWrite } from "./useDrawingWrites";
 
@@ -70,6 +75,22 @@ interface PlacedDimension {
   version: number;
   sheetId: string | null;
 }
+
+/** Where a dimension stands on the paper, and which way it measures. */
+const placeOf = (params: DimensionParams) => [
+  params.placement,
+  params.type === "linear" && "orientation" in params.measurement
+    ? params.measurement.orientation
+    : null,
+];
+
+/** What a dimension measures, without how it is written or where it stands. */
+const measuredOf = (params: DimensionParams) => {
+  const { placement, precision, prefix, suffix, tolerance, ...measured } =
+    params;
+  void [placement, precision, prefix, suffix, tolerance];
+  return measured;
+};
 
 /** A press on a dimension that travels less than this on the paper (mm, about four
  * pixels) is a click: the dimension stays where it is. */
@@ -179,13 +200,9 @@ export function useDimensionAuthoring(
 
   /** Save the dimension the gesture in `from` made, and put the gesture down. */
   const saveDimension = useCallback(
-    (
-      from: AuthoringState,
-      send: Parameters<DrawingWrite>[0],
-      failure: string,
-    ) => {
+    (from: AuthoringState, ...edit: Parameters<DrawingWrite>) => {
       setDimBusy(true);
-      void write(send, failure).then((version) => {
+      void write(...edit).then((version) => {
         setDimBusy(false);
         if (version === null) return;
         const ghost = from.kind === "placing" ? ghostFor(from.target) : null;
@@ -219,6 +236,7 @@ export function useDimensionAuthoring(
             expected_version: version,
           }),
         "The dimension could not be added.",
+        newDimension(viewId, params),
       ),
     [authoring, saveDimension, drawingId],
   );
@@ -357,7 +375,7 @@ export function useDimensionAuthoring(
     if (dimBusy) return;
     const replaces = placementReplaces(authoring);
     const commit = commitParams(authoring);
-    if (commit === null) {
+    if (commit === null || authoring.kind !== "placing") {
       // A re-placement that never moved: nothing to write, and leaving the
       // ghost up would be a dead end. Put the dimension back and stand down.
       if (replaces !== null) setAuthoring(IDLE);
@@ -369,11 +387,12 @@ export function useDimensionAuthoring(
     }
     saveDimension(
       authoring,
-      ({ version }) =>
-        updateDimension(drawingId, replaces, {
-          dimension: commit.params,
-          expected_version: version,
-        }),
+      changeDimension(drawingId, replaces, {
+        basis: basisOf(authoring.stored ?? authoring.base),
+        // Only its place is this gesture's.
+        edit: (now) => withPlacement(now, authoring.target),
+        changed: (opened, now) => !sameValue(placeOf(opened), placeOf(now)),
+      }),
       "The dimension could not be moved.",
     );
   }, [authoring, dimBusy, persistDimension, saveDimension, drawingId]);
@@ -517,6 +536,7 @@ export function useDimensionAuthoring(
       void write(
         ({ version }) => deleteDimension(drawingId, dimensionId, version),
         "The dimension could not be deleted.",
+        dimensionRemoval(dimensionId),
       ).then(() => setDimBusy(false));
     },
     [dimBusy, drawingId, write],
@@ -533,15 +553,15 @@ export function useDimensionAuthoring(
       const dim = dimensions.find((d) => d.id === dimensionId);
       const anchor = reanchoredAnchor(measuredById.get(dimensionId));
       if (dim === undefined || anchor === null) return;
-      const healed = healDimensionParams(dim.dimension, anchor);
-      if (healed === null) return;
+      if (healDimensionParams(dim.dimension, anchor) === null) return;
       setDimBusy(true);
       void write(
-        ({ version }) =>
-          updateDimension(drawingId, dim.id, {
-            dimension: healed,
-            expected_version: version,
-          }),
+        changeDimension(drawingId, dim.id, {
+          basis: basisOf(dim.dimension),
+          edit: (now) => healDimensionParams(now, anchor) ?? now,
+          changed: (opened, now) =>
+            !sameValue(measuredOf(opened), measuredOf(now)),
+        }),
         "The reference could not be confirmed.",
       ).then(() => setDimBusy(false));
     },

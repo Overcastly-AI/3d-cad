@@ -15,8 +15,10 @@ import {
   useEffect,
   useMemo,
   useState,
+  useRef,
 } from "react";
 
+import { movedOn } from "../lib/saveEdit";
 import type { InstancePlacementResult } from "../api/assemblies";
 import {
   type FastenerPreview,
@@ -51,6 +53,10 @@ const isOurs = (row: InstancePlacementResult) =>
   row.instance_id.startsWith(PREVIEW_IDS) ||
   row.pattern?.pattern_id.startsWith(PREVIEW_PATTERNS) === true;
 
+import type { Mate } from "../api/assemblies";
+import { type Basis, ChangedElsewhereError, holdsSent } from "../lib/saveOver";
+import { addToGraph, mateRows } from "./saveGraphEdit";
+
 export interface FastenerInsertApi {
   /** The dialog, as the workspace's one-command rule sees it. */
   command: AssemblyCommand;
@@ -69,6 +75,9 @@ export function useFastenerInsert(input: FastenerToolInput): FastenerInsertApi {
   const [form, setForm] = useState<FastenerForm>(NEW_FASTENER);
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // What an OK with no answer sent, for as long as the dialog is open.
+  const last = useRef<Basis<unknown> | null>(null);
+  const lastChosen = useRef("");
 
   const catalogQuery = useQuery({
     queryKey: ["fastener-catalog"],
@@ -182,6 +191,7 @@ export function useFastenerInsert(input: FastenerToolInput): FastenerInsertApi {
   }, 0);
 
   const close = useCallback(() => {
+    last.current = null;
     setActive(false);
     setError(null);
   }, [setActive]);
@@ -211,27 +221,57 @@ export function useFastenerInsert(input: FastenerToolInput): FastenerInsertApi {
     setError(null);
     void (async () => {
       try {
-        await insertFasteners(
+        const seated = plan.seats.map((seat, i) => ({
+          origin: seatOrigin(seat.near, plan.flip),
+          far: seat.far === null ? null : seatOrigin(seat.far, false),
+          every_hole: form.everyHole,
+          placement: placed(i, "screw") ?? null,
+          stack_placements: Object.fromEntries(
+            plan.members.flatMap(({ role }) => {
+              const pose = role === "screw" ? undefined : placed(i, role);
+              return pose === undefined ? [] : [[role, pose]];
+            }),
+          ),
+        }));
+        const chosen = JSON.stringify([plan.spec, plan.withStack]);
+        const sent = last.current?.sentAt == null ? chosen : lastChosen.current;
+        await addToGraph<Mate, unknown>(
           assemblyId,
-          plan.spec,
-          plan.withStack,
-          plan.seats.map((seat, i) => ({
-            origin: seatOrigin(seat.near, plan.flip),
-            far: seat.far === null ? null : seatOrigin(seat.far, false),
-            every_hole: form.everyHole,
-            placement: placed(i, "screw") ?? null,
-            stack_placements: Object.fromEntries(
-              plan.members.flatMap(({ role }) => {
-                const pose = role === "screw" ? undefined : placed(i, role);
-                return pose === undefined ? [] : [[role, pose]];
-              }),
-            ),
-          })),
-          docVersion,
+          last,
+          {
+            rows: mateRows,
+            // The same holes: another size after a lost reply is not a second
+            // fastener in each.
+            body: seated.map(({ origin, far }) => [origin, far]),
+            is: (mate) =>
+              mate.type === "joint" &&
+              seated.some(({ origin }) => holdsSent(origin, mate.a, mate.a)),
+          },
+          undefined,
+          (version) => {
+            lastChosen.current = chosen;
+            return insertFasteners(
+              assemblyId,
+              plan.spec,
+              plan.withStack,
+              seated,
+              version,
+            );
+          },
+          () => {
+            if (sent === chosen) return null;
+            throw new ChangedElsewhereError(
+              "",
+              null,
+              "The last try did put these fasteners in, as they were chosen then. Close this and edit them to change them.",
+            );
+          },
         );
         await refreshGraph();
         close();
       } catch (failure) {
+        // The holes may have moved: preview them again before a second OK.
+        if (movedOn(failure)) void refreshGraph();
         setError(
           failure instanceof Error
             ? failure.message

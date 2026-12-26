@@ -455,7 +455,19 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
-      - uses: actions/checkout@v4
+      # A checkout normally takes under a minute; one hung for 24 and the shard
+      # was then killed by the job limit. Give up early and try once more.
+      - name: Check out
+        id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          ref: ${{ needs.target.outputs.sha }}
+      - name: Check out again if that failed
+        if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           ref: ${{ needs.target.outputs.sha }}
       - uses: astral-sh/setup-uv@v6

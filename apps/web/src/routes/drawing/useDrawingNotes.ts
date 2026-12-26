@@ -9,7 +9,9 @@ import {
   updateAnnotation,
 } from "../../api/drawings";
 import type { NoteChange } from "../../components/SheetNotes";
+import { noteRemoval } from "../../drawing/editOf";
 import { noteIds } from "../../drawing/menuTarget";
+import { newAnnotation } from "../../drawing/newIn";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
@@ -64,17 +66,19 @@ export function useDrawingNotes(
         x: margin + 6,
         y: margin + 12 + annotations.length * (drawing.noteTextMm + 3),
       };
+      const annotation = {
+        type: "note" as const,
+        text: trimmed,
+        position: { x_mm: x, y_mm: y },
+      };
       void write(
         ({ version }) =>
           createAnnotation(drawingId, sheet.id, {
-            annotation: {
-              type: "note",
-              text: trimmed,
-              position: { x_mm: x, y_mm: y },
-            },
+            annotation,
             expected_version: version,
           }),
         "The note could not be added.",
+        newAnnotation(sheet.id, annotation),
       ).then(() => setNoteBusy(false));
       setAsked(null);
     },
@@ -88,6 +92,7 @@ export function useDrawingNotes(
       void write(
         ({ version }) => deleteAnnotation(drawingId, annotationId, version),
         "The note could not be deleted.",
+        noteRemoval(annotationId),
       ).then(() => setNoteBusy(false));
     },
     [noteBusy, drawingId, write],

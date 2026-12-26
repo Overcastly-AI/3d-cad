@@ -9,7 +9,7 @@
 import type { components, GatewayClient } from "@loft/ts-client/gateway";
 
 import { gatewayClient } from "./client";
-import { envelopeMessage } from "./envelope";
+import { asRefusal, envelopeMessage } from "./envelope";
 import type { PartResponse } from "./parts";
 
 /** One library material: key, display name, density (kg/m³). */
@@ -104,8 +104,9 @@ export async function updatePartMaterials(
     body: { materials, expected_tree_version: expectedTreeVersion },
   });
   if (error !== undefined) {
-    throw new Error(
-      envelopeMessage(error, "The material could not be assigned."),
+    throw asRefusal(
+      error,
+      new Error(envelopeMessage(error, "The material could not be assigned.")),
     );
   }
   return data;

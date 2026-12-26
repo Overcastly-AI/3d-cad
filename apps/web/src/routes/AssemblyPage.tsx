@@ -9,22 +9,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createInstance,
   createMate,
-  deleteInstance,
-  deleteMate,
   evaluateCommittedAssembly,
   exportAssembly,
   fetchAssemblyGraph,
   type InstanceResponse,
   type Mate,
-  type MateResponse,
   redoAssembly,
   StaleAssemblyVersionError,
   undoAssembly,
-  updateInstance,
 } from "../api/assemblies";
 import type { ExportFormat } from "../api/exportPart";
 import { fetchAssemblyBom } from "../api/bom";
 import type { FeatureTreeResponse } from "../api/parts";
+import { addToGraph, componentRows, mateRows } from "../assembly/saveGraphEdit";
+import { type Basis, holdsSent } from "../lib/saveOver";
+import { useGraphVerbs } from "../assembly/useGraphVerbs";
 import { AddInstancePanel } from "../components/AddInstancePanel";
 import { AssemblyCommandBand } from "../components/AssemblyCommandBand";
 import {
@@ -78,6 +77,7 @@ import { componentClashIds, componentName } from "../assembly/subAssemblies";
 import { subFaultNotes } from "../assembly/subFaults";
 import { useNestedSolve, useSubAssemblies } from "../assembly/useSubAssemblies";
 import { usePartColours } from "../assembly/usePartColours";
+import { usePartLooks } from "../assembly/usePartLooks";
 import {
   useJointDialog,
   useReleaseJointHold,
@@ -243,12 +243,14 @@ export function AssemblyPage() {
     [graph, partTrees, partMaterials, subs.ready, subs.requests],
   );
   const { nested, subPoses } = useNestedSolve(evaluation, evaluateRequest);
-  const partColours = usePartColours({
+  const colourInputs = {
     assemblyId,
     colours: partDocsQuery.data?.colours,
     trees: partTrees,
     nested,
-  });
+  };
+  const partColours = usePartColours(colourInputs);
+  const partLooks = usePartLooks(colourInputs);
 
   // Export the WHOLE solved assembly as one STEP/STL file. Bound to the shared
   // ExportRow (the same strip the part page exports from). Disabled until a
@@ -295,7 +297,6 @@ export function AssemblyPage() {
     useInstanceVisibility(instances);
   const { toggleVisibility, setVisibilityMode, isolate, showAll } = viewVerbs;
 
-  const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const refreshGraph = useCallback(
@@ -309,12 +310,14 @@ export function AssemblyPage() {
   const move = useMoveSession({
     assemblyId,
     docVersion,
+    instances,
     refreshGraph,
     onError: setActionError,
   });
   const { copying, copy } = useCopyComponent({
     assemblyId,
     docVersion,
+    instances,
     refreshGraph,
     onError: setActionError,
   });
@@ -394,6 +397,7 @@ export function AssemblyPage() {
         byMeshId,
         visibility,
         colours: partColours,
+        looks: partLooks,
       }),
     [
       instances,
@@ -403,6 +407,7 @@ export function AssemblyPage() {
       byMeshId,
       visibility,
       partColours,
+      partLooks,
       moveOverride,
       driveOverride,
       jointPreview,
@@ -467,21 +472,12 @@ export function AssemblyPage() {
   // Mutations — each reads the freshest doc_version and invalidates the graph
   // (its new version cascades to part-trees + evaluate + meshes).
   // ---------------------------------------------------------------------
-  const runMutation = useCallback(
-    async (fn: () => Promise<unknown>, fallback: string) => {
-      setBusy(true);
-      setActionError(null);
-      try {
-        await fn();
-        await refreshGraph();
-      } catch (error) {
-        setActionError(error instanceof Error ? error.message : fallback);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [refreshGraph],
-  );
+  const { busy, toggleGrounded, removeInstance, removeMate } = useGraphVerbs({
+    assemblyId,
+    graph,
+    refreshGraph,
+    onError: setActionError,
+  });
 
   // Draft this assembly (§7) on a new sheet (`useOpenDrawing`).
   const { drawingBusy, openDrawing } = useOpenDrawing(
@@ -490,7 +486,7 @@ export function AssemblyPage() {
     setActionError,
   );
 
-  const { unitBusy, changeUnit } = useAssemblyUnit(
+  const unit = useAssemblyUnit(
     assemblyId,
     lengthUnit,
     docVersion,
@@ -502,6 +498,9 @@ export function AssemblyPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [addingPartId, setAddingPartId] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
+  // Sent and perhaps not answered: a second press must not add it twice.
+  const lastPart = useRef<Basis<unknown> | null>(null);
+  const lastMate = useRef<Basis<unknown> | null>(null);
 
   const handleAddPart = useCallback(
     (
@@ -513,7 +512,7 @@ export function AssemblyPage() {
       setAddError(null);
       void (async () => {
         try {
-          await createInstance(assemblyId, {
+          const body = {
             name: `${part.name} <${index + 1}>`,
             ref_document_id: part.id,
             ref_document_kind: kind,
@@ -522,10 +521,26 @@ export function AssemblyPage() {
               position: { x: index * 80, y: 0, z: 0 },
               orientation: IDENTITY_QUAT,
             },
-            expected_version: docVersion,
-          });
+          };
+          await addToGraph<InstanceResponse, unknown>(
+            assemblyId,
+            lastPart,
+            {
+              rows: componentRows,
+              body,
+              is: (row) =>
+                row.name === body.name &&
+                row.ref_document_id === part.id &&
+                holdsSent(body.placement, row.placement),
+            },
+            { doc_version: docVersion, instances },
+            (expected_version) =>
+              createInstance(assemblyId, { ...body, expected_version }),
+            () => null,
+          );
           await refreshGraph();
         } catch (error) {
+          void refreshGraph();
           setAddError(
             error instanceof Error
               ? error.message
@@ -536,40 +551,15 @@ export function AssemblyPage() {
         }
       })();
     },
-    [assemblyId, instances.length, docVersion, refreshGraph],
-  );
-
-  const handleToggleGrounded = useCallback(
-    (instance: InstanceResponse) =>
-      runMutation(
-        () =>
-          updateInstance(assemblyId, instance.id, {
-            expected_version: docVersion,
-            grounded: !instance.grounded,
-          }),
-        "The instance could not be updated.",
-      ),
-    [assemblyId, docVersion, runMutation],
+    [assemblyId, instances, docVersion, refreshGraph],
   );
 
   const handleDeleteInstance = useCallback(
     (instance: InstanceResponse) => {
       if (selectedInstanceId === instance.id) setSelectedInstanceId(null);
-      return runMutation(
-        () => deleteInstance(assemblyId, instance.id, docVersion),
-        "The instance could not be removed.",
-      );
+      return removeInstance(instance);
     },
-    [assemblyId, docVersion, runMutation, selectedInstanceId],
-  );
-
-  const handleDeleteMate = useCallback(
-    (mate: MateResponse) =>
-      runMutation(
-        () => deleteMate(assemblyId, mate.id, docVersion),
-        "The mate could not be removed.",
-      ),
-    [assemblyId, docVersion, runMutation],
+    [removeInstance, selectedInstanceId],
   );
 
   // POST a built mate, re-solve (the snap), keep the tool armed to chain
@@ -586,13 +576,23 @@ export function AssemblyPage() {
       setSubmitError(null);
       void (async () => {
         try {
-          await createMate(assemblyId, {
-            expected_version: docVersion,
-            mate,
-          });
+          await addToGraph<Mate, unknown>(
+            assemblyId,
+            lastMate,
+            {
+              rows: mateRows,
+              body: mate,
+              is: (row) => holdsSent(mate, row, row),
+            },
+            { doc_version: docVersion, mates },
+            (expected_version) =>
+              createMate(assemblyId, { expected_version, mate }),
+            () => null,
+          );
           resetPicks();
           await refreshGraph();
         } catch (error) {
+          void refreshGraph();
           setSubmitError(
             error instanceof Error
               ? error.message
@@ -604,7 +604,7 @@ export function AssemblyPage() {
         }
       })();
     },
-    [submitting, assemblyId, docVersion, resetPicks, refreshGraph],
+    [submitting, assemblyId, docVersion, mates, resetPicks, refreshGraph],
   );
 
   // Complete-pair watcher for the value-free mates (coincident / concentric /
@@ -686,7 +686,7 @@ export function AssemblyPage() {
     fasteners.writing ||
     copying ||
     submitting ||
-    unitBusy ||
+    unit.busy ||
     addingPartId !== null ||
     move.committing ||
     jointDialog.submitting ||
@@ -1022,9 +1022,9 @@ export function AssemblyPage() {
     dropPress: () => handles.cancelRef.current?.(),
     startMove,
     copyComponent,
-    toggleGrounded: handleToggleGrounded,
+    toggleGrounded,
     remove: handleDeleteInstance,
-    removeMate: handleDeleteMate,
+    removeMate,
     partsList: () => {
       setInspectorView("bom");
       setInspectorAsked((times) => times + 1);
@@ -1135,9 +1135,10 @@ export function AssemblyPage() {
             }
           />
           <DocumentUnitSelect
-            value={lengthUnit}
-            onChange={changeUnit}
-            busy={unitBusy}
+            value={unit.value}
+            onChange={unit.choose}
+            busy={unit.busy}
+            error={unit.error}
           />
         </TopBar>
         <TopToolbar>
@@ -1190,7 +1191,7 @@ export function AssemblyPage() {
                 toggleVisibility,
                 isolate,
                 showAll,
-                toggleGrounded: onInstance(handleToggleGrounded),
+                toggleGrounded: onInstance(toggleGrounded),
                 remove: onInstance(handleDeleteInstance),
                 drawing: openDrawing,
                 drawingBlocked:
@@ -1400,12 +1401,12 @@ export function AssemblyPage() {
               onMateMenu={menus.openMateMenu}
               menuRowId={menus.menuRowId}
               onSelectInstance={selectInstance}
-              onToggleGrounded={handleToggleGrounded}
+              onToggleGrounded={toggleGrounded}
               fastenerEditable={fasteners.editable}
               onEditFastener={fasteners.openEdit}
               shortScrews={short.byInstance}
               onDeleteInstance={handleDeleteInstance}
-              onDeleteMate={handleDeleteMate}
+              onDeleteMate={removeMate}
               onEditJoint={jointDialog.openEdit}
               jointProbes={drive.probes}
               // The panel's writes also hold while a history step restores
@@ -1436,7 +1437,7 @@ export function AssemblyPage() {
               bomError={bomQuery.error}
               instances={instances}
               mates={mates}
-              onDeleteMate={handleDeleteMate}
+              onDeleteMate={removeMate}
               subFaults={subFaults}
               busy={busy || historyStep !== null}
               clashResult={clashResult}

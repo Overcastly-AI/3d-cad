@@ -1316,16 +1316,15 @@ async def _restore_history_step(
     """
     part = await get_owned_part(session, owner_id, part_id, for_update=True)
     ensure_fresh(part, request.expected_tree_version)
+    evaluated = part.last_eval_tree_version == part.tree_version
     before = await history.PART_HISTORY.serialize(session, part)
     if await history.PART_HISTORY.restore_adjacent(session, part, direction):
         await reject_restore_feature_orphans(session, owner_id, part)
         part.tree_version += 1
         after = await history.PART_HISTORY.serialize(session, part)
-        if part.last_eval_tree_version is not None and history.same_geometry(
-            before, after
-        ):
-            # Only a colour changed: the recorded evaluate still holds, as it
-            # does when the colour is applied (parts.update_part).
+        if evaluated and history.same_geometry(before, after):
+            # Only how the part is shown changed: an evaluate that was current
+            # still is, as it is when the edit is made (parts.update_part).
             part.last_eval_tree_version = part.tree_version
         what = "Undo" if direction == "undo" else "Redo"
         tree = await commit_with_tree(session, part, what)

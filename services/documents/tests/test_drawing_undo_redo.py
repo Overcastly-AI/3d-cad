@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
-from documents.history_core import HISTORY_MAX
+from documents import history_core
 from documents.main import DocumentsSettings, build_app
 from fastapi.testclient import TestClient
 from loft_wire.parts import PRINCIPAL_HEADER
@@ -332,14 +332,19 @@ def test_same_step_after_an_undo_never_rewrites_an_older_step(drawing: Drawing) 
     assert _content(drawing.send("POST", "/undo")) == _content(before)
 
 
-def test_the_history_is_bounded(drawing: Drawing) -> None:
+def test_the_history_is_bounded(
+    drawing: Drawing, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cap = 20
+    monkeypatch.setattr(history_core, "HISTORY_MAX", cap)
+    monkeypatch.setattr(history_core, "HISTORY_MIN", cap)
     sheet = drawing.sheet()
-    for n in range(HISTORY_MAX + 5):
+    for n in range(cap + 5):
         drawing.note(sheet, f"note {n}")
     steps = 0
     while drawing.send("POST", "/undo")["can_undo"]:
         steps += 1
-    assert steps + 1 == HISTORY_MAX - 1
+    assert steps + 1 == cap - 1
 
 
 def test_a_stale_undo_is_refused(drawing: Drawing) -> None:

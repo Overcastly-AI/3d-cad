@@ -98,6 +98,8 @@ export interface PartBrowserProps {
   build: PartBuild;
   bodies: readonly BodyInfo[];
   lumpsByFeature?: ReadonlyMap<string, number> | undefined;
+  /** What each body is made of, by body; none for one with no material. */
+  materialNames?: ReadonlyMap<string, string> | undefined;
   selectedFeatureId: string | null;
   /** What the open command will change (a pattern's or mirror's scope). */
   scopedFeatureIds?: readonly string[] | undefined;
@@ -124,8 +126,12 @@ export interface PartBrowserProps {
   renamingKey: string | null;
   onRename: (key: string) => void;
   onCancelRename: () => void;
-  onRenameFeature: (feature: FeatureResponse, name: string) => void;
-  onRenameBody: (body: BodyInfo, name: string) => void;
+  onRenameFeature: (
+    feature: FeatureResponse,
+    name: string,
+    shown: string,
+  ) => void;
+  onRenameBody: (body: BodyInfo, name: string, shown: string) => void;
   renameError?: string | null;
   onReorder?:
     ((order: string[]) => Promise<FeatureOrderRefusal | null>) | undefined;
@@ -175,6 +181,7 @@ export function PartBrowser(props: PartBrowserProps) {
     build,
     bodies,
     lumpsByFeature,
+    materialNames,
     selectedFeatureId,
     scopedFeatureIds = NO_IDS,
     plugins,
@@ -693,14 +700,15 @@ export function PartBrowser(props: PartBrowserProps) {
     toggleView,
     openMenu,
     focused: setFocusKey,
-    commitRename: (key, name, leave) => {
+    commitRename: (key, name, shown, leave) => {
       // Enter closes the field, and closing it is also a blur.
       if (renamingKey !== key) return;
       if (leave === undefined) requestFocus(key);
       props.onCancelRename();
       const thing = things.get(key);
-      if (thing?.is === "body") props.onRenameBody(thing.body, name);
-      if (thing?.is === "feature") props.onRenameFeature(thing.feature, name);
+      if (thing?.is === "body") props.onRenameBody(thing.body, name, shown);
+      if (thing?.is === "feature")
+        props.onRenameFeature(thing.feature, name, shown);
     },
     cancelRename: (key) => {
       requestFocus(key);
@@ -1023,6 +1031,7 @@ export function PartBrowser(props: PartBrowserProps) {
                         key={key}
                         body={body}
                         lumps={lumpsByFeature?.get(body.baseFeatureId)}
+                        material={materialNames?.get(body.baseFeatureId)}
                         selected={selectedKey === key}
                         tabStop={tabKey === key}
                         lit={menuKey === key}
