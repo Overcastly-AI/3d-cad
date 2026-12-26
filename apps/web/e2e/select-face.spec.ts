@@ -102,10 +102,10 @@ async function topAndWall(page: Page) {
   return { top, wall };
 }
 
-/** A point of the 3D view with nothing under it. */
+/** A point of the 3D view with nothing under it and no strip over it. */
 async function emptySpot(page: Page): Promise<Spot> {
   const box = (await view(page).boundingBox())!;
-  return { x: box.x + box.width / 2, y: box.y + box.height * 0.9 };
+  return { x: box.x + box.width * 0.29, y: box.y + box.height * 0.8 };
 }
 
 test.describe("a face clicked with no command open", () => {
@@ -167,7 +167,7 @@ test.describe("a face clicked with no command open", () => {
     // From the keyboard the menu is about the selected face.
     await page.keyboard.press("Shift+F10");
     await expect(menu).toBeVisible();
-    await expect(menu).toContainText("Sketch");
+    await expect(menu).toContainText("New sketch here");
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(subject(page)).toHaveText("Flat face");
