@@ -280,6 +280,9 @@ Cabinets is its own add-on: the orchestrator's calls, for the founder to change.
       body, feature, face or component selected, with the whole part or
       assembly folded under it and its mass in view; every material row opens
       the picker; Escape selects nothing.
+- [x] **UI-SELECT-FACE** (frontend-builder; slice 6): a click selects a face
+      with no command open: what it is, its size, what made it, and the next
+      command starts from it. A selected feature lights only the faces it made.
 - [ ] **UI-SLICES** (frontend-builder): the other slices, in the README's order.
 
 ### Agents (founder, 2026-12-25; ranked by measured trials, `docs/design/agents/`)
@@ -481,6 +484,12 @@ One line each. The founder triages weekly; most are closed without work.
 
 - BODY-NUMBERS: a selected body shows its mass but not its volume or size,
   because `BodyLumpInfo` carries neither; geometry has to send them.
+- FACE-AREA: a selected curved face shows its diameter or radius but no area;
+  `OverlayFace` sends an area for flat faces only.
+- FACE-SELECT-MANY: Ctrl- or Shift-click does not add a second face to the
+  selection; a command's own picking takes several.
+- FACE-SELECT-KEYS: no key picks a face with no command open; the keyboard
+  reaches faces through a command's marks.
 - COMPONENT-MATERIAL: a component's material is read-only in an assembly; the
   picker writes to an open part.
 - Material picker: a swatch cannot be dragged onto a body or face yet; pick the target, then click.
