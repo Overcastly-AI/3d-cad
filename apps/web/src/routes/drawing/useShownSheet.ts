@@ -9,6 +9,7 @@ import { useRef } from "react";
 import type {
   AnnotationResponse,
   ComposedSheet,
+  DimensionResponse,
   EvaluateDrawingViewsResult,
   SheetResponse,
   ViewResponse,
@@ -21,6 +22,7 @@ export interface DrawnSheet {
   evaluation: EvaluateDrawingViewsResult | undefined;
   sheet: SheetResponse;
   views: readonly ViewResponse[];
+  dimensions: readonly DimensionResponse[];
   annotations: readonly AnnotationResponse[];
   sourceId: string | null;
   version: number;

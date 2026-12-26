@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 
 import {
+  type DrawingTreeResponse,
   type SheetSize,
   type ViewProjection,
   fetchSheetFit,
@@ -26,6 +27,7 @@ import type { DrawingData } from "./useDrawingData";
 
 export function useSheetSetup(
   {
+    tree,
     sheet,
     views,
     dimensions,
@@ -35,6 +37,7 @@ export function useSheetSetup(
     partTree,
   }: Pick<
     DrawingData,
+    | "tree"
     | "sheet"
     | "views"
     | "dimensions"
@@ -44,12 +47,15 @@ export function useSheetSetup(
     | "partTree"
   >,
   drawingId: string,
-  onEdit: (edit: SheetEdit) => void,
+  onEdit: (edit: SheetEdit, seen?: DrawingTreeResponse) => void,
 ) {
   const send = useCallback(
-    (edit: SheetEdit) => {
+    (edit: SheetEdit, seen?: DrawingTreeResponse) => {
       const texts = attachedTexts(dimensions, composed?.views ?? []);
-      onEdit(texts.length === 0 ? edit : { ...edit, dimension_texts: texts });
+      onEdit(
+        texts.length === 0 ? edit : { ...edit, dimension_texts: texts },
+        seen,
+      );
     },
     [dimensions, composed, onEdit],
   );
@@ -90,7 +96,7 @@ export function useSheetSetup(
     ) => {
       // A place on a paper whose views have since moved is no place on the new one.
       if (composed === undefined || sheetRearranged) return;
-      send({ views: placeEdits(viewId, position, views, composed) });
+      send({ views: placeEdits(viewId, position, views, composed) }, tree);
     },
     handleResetView: (viewId: string) =>
       send({ views: resetEdits(viewId, views) }),

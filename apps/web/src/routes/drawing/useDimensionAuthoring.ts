@@ -13,6 +13,7 @@ import {
   createDimension,
   deleteDimension,
 } from "../../api/drawings";
+import { onlyOwnSince } from "../../api/ownWrites";
 import {
   type DimensionGrabEvent,
   type EdgePickEvent,
@@ -101,6 +102,8 @@ export function useDimensionAuthoring(
     activeSheetId,
     shownVersion,
     dimensions,
+    shownDimensions,
+    docVersion,
     composed,
     measuredById,
   }: Pick<
@@ -108,6 +111,8 @@ export function useDimensionAuthoring(
     | "activeSheetId"
     | "shownVersion"
     | "dimensions"
+    | "shownDimensions"
+    | "docVersion"
     | "composed"
     | "measuredById"
   >,
@@ -355,11 +360,21 @@ export function useDimensionAuthoring(
                 event.dim.text_anchor,
               );
       if (target === null) return;
+      // Another window's move may have been read and not be on the paper yet.
+      const seen = onlyOwnSince(drawingId, shownVersion, docVersion)
+        ? row
+        : shownDimensions.find((d) => d.id === row.id);
       setAuthoring(
-        beginReplacement(row.id, row.view_id, row.dimension, target),
+        beginReplacement(
+          row.id,
+          row.view_id,
+          row.dimension,
+          target,
+          seen?.dimension,
+        ),
       );
     },
-    [dimBusy, dimensions],
+    [dimBusy, dimensions, shownDimensions, drawingId, shownVersion, docVersion],
   );
 
   /**

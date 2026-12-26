@@ -2,8 +2,9 @@
  * What each edit of a drawing replaces, so a write can tell another window's
  * change to that from one to anything else (`lib/saveEdit.ts`).
  */
-import type { DrawingTreeResponse } from "../api/drawings";
-import type { EditOf } from "../lib/saveEdit";
+import type { AnnotationResponse, DrawingTreeResponse } from "../api/drawings";
+import { onlyOwnSince } from "../api/ownWrites";
+import { type EditOf, sameValue } from "../lib/saveEdit";
 import { holdsSent } from "../lib/saveOver";
 import type { SheetEdit } from "./release";
 
@@ -27,14 +28,106 @@ function removal(
 export const dimensionRemoval = (id: string): Edit =>
   removal("This dimension", (tree) => dimensionIn(tree, id));
 
-export const noteRemoval = (id: string): Edit =>
-  removal(
-    "This note",
-    (tree) =>
-      tree.sheets
-        .flatMap((entry) => entry.annotations ?? [])
-        .find((row) => row.id === id)?.annotation,
-  );
+/** An edit made on *seen*, which another window's change may have followed into
+ * this window before the edit's turn came. */
+export const madeOn = (
+  edit: Edit,
+  drawingId: string,
+  seen: DrawingTreeResponse,
+): Edit => ({
+  ...edit,
+  was: (now) =>
+    edit.of(
+      onlyOwnSince(drawingId, seen.doc_version, now.doc_version) ? now : seen,
+    ),
+});
+
+/** What a note says and where it stands. */
+type Note = Pick<AnnotationResponse["annotation"], "text" | "position">;
+export type NotePatch = Partial<Note>;
+
+/** A change to a note made here; the version it made, Infinity while it is
+ * being saved, and 0 once it was given up. */
+export interface OwnNoteChange {
+  id: string;
+  patch: NotePatch;
+  version: number;
+  /** The version it was last sent for without an answer: it may be stored. */
+  unansweredAt?: number;
+}
+
+/** A note as the user was shown it. */
+export interface SeenNote {
+  /** As the sheet on screen, drawn from `version`, has it. */
+  drawn: Note | null;
+  version: number;
+  /** The changes made here that this sheet was drawn without. */
+  own: readonly OwnNoteChange[];
+}
+
+function noteIn(tree: DrawingTreeResponse, id: string): Note | null {
+  const note = tree.sheets
+    .flatMap((entry) => entry.annotations ?? [])
+    .find((row) => row.id === id)?.annotation;
+  return note === undefined
+    ? null
+    : { text: note.text, position: note.position };
+}
+
+/** *note* once *change* was made here. One that was never answered counts where
+ * the drawing says it is stored. */
+function after(note: Note, change: OwnNoteChange, now: Note): Note {
+  if (change.version !== 0) return { ...note, ...change.patch };
+  if (change.unansweredAt === undefined) return note;
+  const { text, position } = change.patch;
+  return {
+    text: text === now.text ? text : note.text,
+    position: sameValue(position, now.position) ? now.position : note.position,
+  };
+}
+
+/** Change a note, or delete it (null), as the user was shown it. */
+export function noteEdit(
+  drawingId: string,
+  id: string,
+  patch: NotePatch | null,
+  seen: SeenNote,
+): Edit {
+  /** The parts this edit replaces; all of a note that is deleted. */
+  const parts = (note: Note | null) =>
+    note && [
+      patch === null || patch.text !== undefined ? note.text : null,
+      patch === null || patch.position !== undefined ? note.position : null,
+    ];
+  const of = (tree: DrawingTreeResponse) => parts(noteIn(tree, id));
+  return {
+    what: "This note",
+    of,
+    was: (now) => {
+      const stored = noteIn(now, id);
+      const { drawn, version, own } = seen;
+      const ownVersions = own.map((change) => change.version);
+      // One that is gone is the server's to refuse.
+      return stored === null ||
+        onlyOwnSince(drawingId, version, now.doc_version, ownVersions)
+        ? parts(stored)
+        : parts(
+            own
+              .filter((change) => change.id === id)
+              .reduce<Note | null>(
+                (note, change) => note && after(note, change, stored),
+                drawn,
+              ),
+          );
+    },
+    done: (tree) => {
+      const now = noteIn(tree, id);
+      return patch === null
+        ? now === null
+        : now !== null && holdsSent(patch, now, now);
+    },
+  };
+}
 
 /** A view goes with the dimensions on it. */
 export const viewRemoval = (id: string): Edit =>

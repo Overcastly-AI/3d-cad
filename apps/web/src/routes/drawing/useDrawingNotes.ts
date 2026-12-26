@@ -1,5 +1,5 @@
 /** The sheet's free-text notes: add, edit, move and delete. */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { drawing } from "@loft/design";
 
@@ -8,19 +8,19 @@ import {
   deleteAnnotation,
   updateAnnotation,
 } from "../../api/drawings";
+import { isRefusal } from "../../api/envelope";
 import type { NoteChange } from "../../components/SheetNotes";
-import { noteRemoval } from "../../drawing/editOf";
+import {
+  noteEdit,
+  type NotePatch,
+  type OwnNoteChange,
+  type SeenNote,
+} from "../../drawing/editOf";
 import { noteIds } from "../../drawing/menuTarget";
 import { newAnnotation } from "../../drawing/newIn";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
+import type { UnsavedText } from "./useCellEditing";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
-
-/** An edit the sheet on screen was drawn without. */
-interface MadeChange extends NoteChange {
-  id: string;
-  /** The version it made; Infinity while it is being saved. */
-  version: number;
-}
 
 /** A point of the paper (mm, y down). */
 export interface SheetPlace {
@@ -85,61 +85,70 @@ export function useDrawingNotes(
     [noteBusy, sheet, composed, annotations.length, asked, drawingId, write],
   );
 
-  const handleDeleteNote = useCallback(
-    (annotationId: string) => {
-      if (noteBusy) return;
-      setNoteBusy(true);
-      void write(
-        ({ version }) => deleteAnnotation(drawingId, annotationId, version),
-        "The note could not be deleted.",
-        noteRemoval(annotationId),
-      ).then(() => setNoteBusy(false));
-    },
-    [noteBusy, drawingId, write],
-  );
-
   // --- edit and move ----------------------------------------------------------
-  const [made, setMade] = useState<readonly MadeChange[]>([]);
+  const [made, setMade] = useState<readonly OwnNoteChange[]>([]);
   const [saving, setSaving] = useState(0);
+  const [unsaved, setUnsaved] = useState<readonly UnsavedText[]>([]);
+  /** A note as it is on screen now: what an edit begun here replaces. */
+  const seenNow = (id: string): SeenNote => ({
+    drawn: shownAnnotations.find((row) => row.id === id)?.annotation ?? null,
+    version: shownVersion,
+    own: made.filter(
+      ({ version, unansweredAt = -1 }) =>
+        version > shownVersion || unansweredAt >= shownVersion,
+    ),
+  });
   /** Save a change, shown at once and dropped again if it is refused. */
-  const change = useCallback(
-    (id: string, to: NoteChange, failure: string) => {
-      const own: MadeChange = { id, ...to, version: Infinity };
-      setMade((all) => [...all, own]);
-      setSaving((n) => n + 1);
-      void write(
-        ({ version }) =>
-          updateAnnotation(drawingId, id, {
+  const change = (
+    id: string,
+    patch: NotePatch,
+    seen: SeenNote,
+    failure: string,
+  ) => {
+    const own: OwnNoteChange = { id, patch, version: Infinity };
+    setMade((all) => [...all, own]);
+    setSaving((n) => n + 1);
+    void write(
+      async ({ version }) => {
+        try {
+          return await updateAnnotation(drawingId, id, {
             expected_version: version,
-            ...(to.text === undefined ? {} : { text: to.text }),
-            ...(to.at === undefined
-              ? {}
-              : { position: { x_mm: to.at.x, y_mm: to.at.y } }),
-          }),
-        failure,
-      ).then((version) => {
-        setSaving((n) => n - 1);
-        setMade((all) =>
-          all.flatMap((entry) =>
-            entry !== own
-              ? [entry]
-              : version === null
-                ? []
-                : [{ ...own, version }],
-          ),
-        );
-      });
-    },
-    [drawingId, write],
-  );
+            ...patch,
+          });
+        } catch (error) {
+          if (!isRefusal(error)) own.unansweredAt = version;
+          throw error;
+        }
+      },
+      failure,
+      noteEdit(drawingId, id, patch, seen),
+    ).then((version) => {
+      // An edit made meanwhile holds this one, and asks what became of it.
+      own.version = version ?? 0;
+      setSaving((n) => n - 1);
+      setMade((all) =>
+        all.filter((e) => e.version > 0 || e.unansweredAt !== undefined),
+      );
+      const { text } = patch;
+      if (version === null && text !== undefined) {
+        setUnsaved((all) => [
+          ...all,
+          { label: "Note", text, reason: "This text was not saved." },
+        ]);
+      }
+    });
+  };
   const changed = useMemo(() => {
     const now = new Map<string, NoteChange>();
-    for (const { id, version, text, at } of made) {
+    for (const { id, version, patch } of made) {
       if (version <= shownVersion) continue;
+      const { text, position } = patch;
       now.set(id, {
         ...now.get(id),
         ...(text === undefined ? {} : { text }),
-        ...(at === undefined ? {} : { at }),
+        ...(position === undefined
+          ? {}
+          : { at: { x: position.x_mm, y: position.y_mm } }),
       });
     }
     return now;
@@ -153,20 +162,42 @@ export function useDrawingNotes(
     changed.get(id)?.text ??
     annotations.find((note) => note.id === id)?.annotation.text;
 
-  const [editingId, setEditingId] = useState<string | null>(null);
+  // Each holds the note as it was when the gesture began: a change by another
+  // window that is drawn in the middle of it is not one the user agreed to.
+  const [opened, setOpened] = useState<{
+    id: string;
+    text: string;
+    seen: SeenNote;
+  } | null>(null);
   const [carried, setCarried] = useState<{
     id: string;
     at: SheetPlace | null;
+    seen: SeenNote;
   } | null>(null);
+  const pressed = useRef<{ id: string; seen: SeenNote } | null>(null);
   // One that was deleted meanwhile is let go of.
   const alive = (id: string | undefined) =>
     id !== undefined && ids.includes(id);
   const moving = alive(carried?.id) ? carried : null;
-  const editing = alive(editingId ?? undefined) ? editingId : null;
+  const editing = alive(opened?.id) ? opened : null;
 
   const cancelMove = useCallback(() => setCarried(null), []);
-  const move = (id: string, at: SheetPlace) =>
-    change(id, { at }, "The note could not be moved.");
+  const move = (id: string, at: SheetPlace, seen: SeenNote) =>
+    change(
+      id,
+      { position: { x_mm: at.x, y_mm: at.y } },
+      seen,
+      "The note could not be moved.",
+    );
+  const handleDeleteNote = (id: string) => {
+    if (noteBusy) return;
+    setNoteBusy(true);
+    void write(
+      ({ version }) => deleteAnnotation(drawingId, id, version),
+      "The note could not be deleted.",
+      noteEdit(drawingId, id, null, seenNow(id)),
+    ).then(() => setNoteBusy(false));
+  };
 
   return {
     /** What the sheet needs to edit and move its notes. */
@@ -176,25 +207,38 @@ export function useDrawingNotes(
       moving,
       onEdit: (id: string) => {
         setCarried(null);
-        setEditingId(id);
+        const seen = seenNow(id);
+        const text = changed.get(id)?.text ?? seen.drawn?.text ?? "";
+        setOpened({ id, text, seen });
       },
-      onMove: move,
-      onCarry: (id: string, at: SheetPlace | null) => setCarried({ id, at }),
+      onPress: (id: string) => {
+        pressed.current = { id, seen: seenNow(id) };
+      },
+      onMove: (id: string, at: SheetPlace) => {
+        const press = pressed.current;
+        move(id, at, press?.id === id ? press.seen : seenNow(id));
+      },
+      onCarry: (id: string, at: SheetPlace | null) => {
+        const seen = seenNow(id);
+        setCarried((held) => ({
+          id,
+          at,
+          seen: held?.id === id ? held.seen : seen,
+        }));
+      },
       onPutDown: () => {
-        if (moving?.at != null) move(moving.id, moving.at);
+        if (moving?.at != null) move(moving.id, moving.at, moving.seen);
         setCarried(null);
       },
       onCancelMove: cancelMove,
     },
     /** The note whose text is open, and that text. */
-    editing:
-      editing === null ? null : { id: editing, text: textOf(editing) ?? "" },
-    closeEditor: useCallback(() => setEditingId(null), []),
-    handleEditNote: useCallback(
-      (id: string, text: string) =>
-        change(id, { text }, "The note could not be changed."),
-      [change],
-    ),
+    editing,
+    closeEditor: useCallback(() => setOpened(null), []),
+    handleEditNote: (note: { id: string; seen: SeenNote }, text: string) =>
+      change(note.id, { text }, note.seen, "The note could not be changed."),
+    unsavedNotes: unsaved,
+    dismissUnsavedNotes: useCallback(() => setUnsaved([]), []),
     textOf,
     noteSaving: saving > 0,
     noteBusy,
