@@ -1425,6 +1425,65 @@ within the spread. Neither 10 s at N=200 nor 3 s at N=100 is reached.
   admission and merging scoped to the touched faces, which means re-proving
   that the result equals OCCT's whole-body answer for each one.
 
+### 15c. PERF-TOUCHED-SET: every pass works on what the feature touched (2026-12-25)
+
+**Problem.** A feature changes a handful of faces, and then six passes redo the
+body: at N=200 the admission check is 15.5 % of a cold rebuild (25.7 % at 500),
+the face merge 13.9 %, names 11.0 %, volumes 6.9 %, the shell check 5.5 % and
+classification 4.7 %. The faces near the tool are few. What grows is the ONE big
+face every pocket borders: each pass walks its hole wires, and the admission
+check compares them pair by pair, for every feature.
+
+**The set** (`kernel/touched.py`). `Touched.between(body, previous)` compares the
+faces before and after. OCCT keeps the face object of every face an operation
+leaves alone, so identity (`IsSame`) says what was touched whatever built the
+result, and no operation has to report it. The set holds:
+
+- `made`: faces the body has and the operands had not. `gone`: the reverse. Every
+  other face is the same face, so its wires, edges and vertices are too.
+- For a made face on a plane, its **far wires**: the wires it has, edge for edge,
+  from the one gone face on the same surface object that gave it the most, whose
+  box in the plane is clear of the box of every other wire it has.
+
+A far wire cannot cross or nest with a new wire, and it was checked against the
+other old ones when they were made. The outer wire surrounds the new ones, so it
+is never far. A made face without its far wires is a small face, and OCCT's own
+code runs on it unchanged: no OCCT check is rewritten (founder, 2026-10-15), and
+no verdict is cached by TShape (§15a).
+
+**When it is not trusted, and the full pass runs.** A body with nothing before it
+(a first body, an import), nothing made, or half of the faces made. A made face
+that is not a plane, or whose surface object is new, keeps all its wires.
+
+**How each pass uses it**, in the order they are built:
+
+1. *Validity.* `BRepCheck_Analyzer` over the made faces without their far wires.
+2. *Merge.* `UnifySameDomain` over the made faces and the faces that share an edge
+   with them, with that patch's rim kept (`KeepShape`), then put back. The body
+   was merged when it was admitted, so only a pair with a made face can merge.
+3. *Names.* An identical face keeps its entry. Only made faces run the surface
+   rules, and only names they hold are settled again.
+4. *Volumes.* The volume before, less the `gone` faces' share, plus the `made`
+   faces' (`VolumeProperties` about one fixed point). It feeds the guard and the
+   clean check only. The published volume is still integrated whole.
+5. *Shell check.* Two uses of every edge of a made face, one connected set, and
+   the orientation across those edges. The rest was closed before.
+6. *Classification.* One classifier per body, kept while the body is.
+
+**What it can reach.** The admission prototype, N=200: the made faces of 124
+admissions hold 8098 wires, 744 of them not far, and the check falls from 2.97 s
+to 0.18 s of OCCT plus about 0.5 s of finding the set. The six passes above are
+57 % of the rebuild and the 10 s target needs 55 %, so the target is met only if
+nearly all of them come down as far. Each pass says here what it bought.
+
+**What still runs in full.** The published body is checked whole
+(`body_is_valid`), as today. A pass is a function of the operands alone, never of
+what is cached, so a cold and a warm rebuild cannot differ.
+
+**Proof, for each pass.** `LOFT_TOUCHED_CROSSCHECK=1` runs the full pass beside
+the short one and fails on any difference, over every golden, the bike, the
+bench trays and seeded random edits.
+
 ## 16. Shell corners: sharp by default, rounded where stored
 
 **What mainstream CAD does.** SolidWorks, Onshape and Fusion 360 shell with
