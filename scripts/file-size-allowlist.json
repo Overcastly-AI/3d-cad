@@ -11,7 +11,7 @@
     "apps/web/src/sketch/store.ts": 1985,
     "apps/web/src/viewport/ParametricGauge.tsx": 1512,
     "apps/web/src/viewport/SketchScene.tsx": 2044,
-    "apps/web/src/viewport/Viewport.tsx": 1591,
+    "apps/web/src/viewport/Viewport.tsx": 1559,
     "packages/design/src/gauge.ts": 1538,
     "packages/loft-wire/src/loft_wire/drawings.py": 1829,
     "packages/loft-wire/src/loft_wire/features.py": 3207,
