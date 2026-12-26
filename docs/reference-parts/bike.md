@@ -65,7 +65,7 @@ stack 570, reach 390, chainstay 410, BB drop 70.
 5. **BIKE-FWD-REF-LIST.** Edit Sweep lists sketches that come later in the
    tree as paths. Picking one gives a 422 whose message shows a raw UUID
    ("Referenced feature 4bb1d4a2-... must come strictly earlier",
-   `bike-sweep-forward-ref.png`).
+   `bike-sweep-forward-ref.jpg`).
 6. **BIKE-STOP-AT-FAIL.** The build stops at the first failed feature, even
    for later features that do not depend on it. Fusion keeps building past a
    failed feature and flags it.
@@ -123,13 +123,13 @@ stop at "joint the wheel to the dropout" and would not know what to fix.
 | Crankset: chainring, 2 crank arms (2nd rotated 180°), bolt | workaround | 2nd arm is a second instance; no mirror component; both arms fail to build (my profile error, finding 1) |
 | Chainring bolts by an on-holes pattern | worked only without the failed arms | crankset with the arms: no hole rims in 40 s; "Ring only" assembly: rims in 315 ms, the seed hole picked by a viewport click, 5 bolts, 3.6 s to commit |
 | Bike: frame + fork + 2 wheels + crankset | worked | bike evaluate 103 ms cold / 53 ms warm, 74 occurrences, extents 1,622 × 100 × 911 mm |
-| Indented BOM | worked | 1 Crankset / 1.1–1.3, 2 Fork, 3 Frame, 4 Wheel ×2 / 4.3 Spoke 32 (all 64), correct (`bike2-assembled-bom.png`) |
-| Revolute joints (axles, BB, steerer) | **blocked** | glyphs only on the top-level frame and fork (`bike2-joint-nested.png`) |
+| Indented BOM | worked | 1 Crankset / 1.1–1.3, 2 Fork, 3 Frame, 4 Wheel ×2 / 4.3 Spoke 32 (all 64), correct (`bike2-assembled-bom.jpg`) |
+| Revolute joints (axles, BB, steerer) | **blocked** | glyphs only on the top-level frame and fork (`bike2-joint-nested.jpg`) |
 | Drag a wheel / the crank | not verified | with no joint, a body drag did not move the wheel |
 | Interference check | worked | 83 clashes in 4.9 s (API) / 5.2 s (UI); the 64 spoke-into-rim slivers total 0.1471 mm³, exactly 64 × 2 mm × ∫(y²/580)dy over ±1 mm by hand |
 | STEP export | worked, flat | 99 ms, 159 kB, 72 NAUO |
-| Assembly drawing + parts list | worked, views off the sheet | layout 9 s; the parts list has the 4 top-level items (`bike2-drawing.png`) |
-| Edit in Place on the frame, project the axle edge | **blocked** | 0 neighbor edges after 90 s (`bike2-edit-in-place.png`) |
+| Assembly drawing + parts list | worked, views off the sheet | layout 9 s; the parts list has the 4 top-level items (`bike2-drawing.jpg`) |
+| Edit in Place on the frame, project the axle edge | **blocked** | 0 neighbor edges after 90 s (`bike2-edit-in-place.jpg`) |
 
 ### Findings, ranked
 

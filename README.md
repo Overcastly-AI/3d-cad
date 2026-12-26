@@ -9,15 +9,16 @@
 microservices around the OCCT geometry kernel, a React + react-three-fiber
 frontend, MIT licensed, built to self-host.**
 
-![The Loft modeling viewport showing a mounting bracket: a six-feature tree
-(sketch, extrude, hole, pattern, mirror, fillet) at left, the shaded part in
-the middle, mass properties and topology counts at right, and the feature
-timeline docked along the bottom](./docs/screenshots/part-bracket-1600.png)
+![The Loft modeling viewport showing a steel bracket: a seven-feature tree
+(three sketches, three extrudes and a fillet) at left, the part in brushed
+steel in the middle, mass properties and topology counts at right, and the
+feature timeline docked along the
+bottom](./docs/screenshots/realistic-materials/steel-bracket-after.jpg)
 
-_A 180 × 80 × 10 mm mounting bracket, modeled through the running stack: sketch
-→ extrude → hole → linear pattern → mirror → edge-break fillet. Six features,
-44 faces, **142 020.95 mm³**. Volume, area, centroid, bounding box and topology
-counts are read back from the evaluated B-rep — not estimated from the mesh._
+_An 80 × 50 × 65 mm steel bracket: an extruded profile, two foot holes, a bore
+and a fillet. Seven features, 47 faces, **50 179.54 mm³**, 394.913 g. Volume,
+area, centroid, bounding box and topology counts are read back from the
+evaluated B-rep — not estimated from the mesh._
 
 ## Why another CAD?
 
@@ -131,7 +132,7 @@ of truth for what phase we're in.
 ![B7, a 24 x 16 ft house: the feature tree holds one outline sketch and nine
 Build features (floor, walls, a door, five windows and the roof), and the
 viewport shows the house sided and roofed, 361
-bodies](./docs/screenshots/roofing-iso.png)
+bodies](./docs/screenshots/roofing-iso.jpg)
 
 _B7 from [`docs/BUILDINGS.md`](./docs/BUILDINGS.md): one 288 x 192 in outline
 sketch drives the floor, walls and roof. Roofed in asphalt shingles, it buys
@@ -144,7 +145,7 @@ area against Fusion 360, SolidWorks and Onshape, and
 
 ![The Loft viewport showing a bearing hub: a three-feature tree — sketch,
 revolve, fillet — and a turned flanged part with a through
-bore](./docs/screenshots/part-hub-1600.png)
+bore](./docs/screenshots/part-hub-1600.jpg)
 
 _A turned part, three features: a stepped section revolved 360°, then an edge
 break. Ø90 flange, Ø20 through bore, 40 mm deep — **70 567.77 mm³** across 12
@@ -152,18 +153,19 @@ faces._
 
 ### What does NOT exist yet
 
-No sugar-coating: IGES import/export, multi-solid STEP healing, **detail
-views** (section views ship; detail views do not), **sub-assemblies** (nested
-mate solve), **versioned part references** (assemblies pin to part TIP, not
-history), **real-time collaboration** (there are no WebSocket routes — the
-service kit has no fan-out yet), a queue-backed evaluation runtime (an `arq`
-worker path exists, but the REST API evaluates in-request), and the
-**MCP/scripting surface**. See [`docs/ROADMAP.md`](./docs/ROADMAP.md) for the
-order these land in.
+No sugar-coating: IGES import/export, recovery of a STEP file that holds no
+solids (surfaces or open shells are refused), **detail views** (section views
+ship; detail views do not), **flexible sub-assemblies** (sub-assemblies ship,
+but are rigid), **versioned part references** (assemblies follow a part's latest
+state, not a saved version), **real-time collaboration** (there are no WebSocket
+routes), a queue-backed evaluation runtime (an `arq` worker exists, but the REST
+API evaluates in-request), and the **MCP server** for coding agents (the Python
+scripting API it will sit on, `loft-script`, ships). See
+[`docs/ROADMAP.md`](./docs/ROADMAP.md) for the order these land in.
 
 ![The Loft sketcher: a rectangle and circle on the XY plane with an
 intersection snap marker, constraint and dimension toolbars, and a live
-cursor readout](./docs/screenshots/uiw5-snap-intersection-1440.png)
+cursor readout](./docs/screenshots/uiw5-snap-intersection-1440.jpg)
 
 _The constraint-solved sketcher, snapping to a line/rectangle intersection._
 
