@@ -95,8 +95,12 @@ import type { PartBody } from "./usePartBody";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { EditorSeat } from "./useEditorSeat";
 import type { TreeWrites } from "./useTreeWrites";
-import { acknowledge, basisOf } from "../../lib/saveOver";
-import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
+import {
+  acknowledge,
+  basisOf,
+  ChangedElsewhereError,
+} from "../../lib/saveOver";
+import { writeOverFeature } from "./writeFromFresh";
 
 /**
  * The envelope with the editor's formulas whose fields it carries (none:
@@ -158,6 +162,13 @@ export function useFeatureSubmit({
     if ((base.current.opened?.id ?? null) === editing) return;
     base.current = basisOf(features.find((feature) => feature.id === editing));
   }, [editing, features]);
+  // A new feature is of one opening of its editor: OK pressed again after a lost
+  // reply goes on with the one that was sent.
+  const created = useRef(basisOf<FeatureResponse>(null));
+  const creating = editor?.mode === "create" ? editor.kind : null;
+  useEffect(() => {
+    created.current = basisOf<FeatureResponse>(null);
+  }, [creating]);
   // One write at a time: two commits in one breath (a double Enter, OK and
   // Enter together) must not create the feature twice.
   const inFlight = useRef(false);
@@ -188,23 +199,24 @@ export function useFeatureSubmit({
       // The body on screen is superseded from HERE, not from when the reply
       // lands — see the tree-write block above.
       beginTreeWrite();
+      const basis = isCreate ? created.current : base.current;
       void (async () => {
         try {
           const attempt = async (version: number) =>
-            isCreate
+            isCreate && basis.opened === null
               ? createFeature(
                   partId,
                   withFormulas(createEnvelope(version), formulas),
                 )
               : updateFeature(
                   partId,
-                  featureId as string,
+                  basis.opened?.id ?? (featureId as string),
                   withFormulas(updateEnvelope(version), formulas),
                 );
           const response = await writeOverFeature(
             partId,
             queryClient,
-            isCreate ? basisOf<FeatureResponse>(null) : base.current,
+            basis,
             withFormulas(
               isCreate ? createEnvelope(0) : updateEnvelope(0),
               formulas,
@@ -225,9 +237,9 @@ export function useFeatureSubmit({
           setEditor(null);
           await refreshTreeAndBody();
         } catch (error) {
-          if (error instanceof FeatureChangedError) {
+          if (error instanceof ChangedElsewhereError) {
             // The next OK is from a user who knows.
-            acknowledge(base.current, error.now);
+            acknowledge(basis, error.now as FeatureResponse | null);
             setEditorError(error.message);
             await refreshTreeAndBody();
             return;

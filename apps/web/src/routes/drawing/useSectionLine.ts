@@ -6,6 +6,7 @@
  * the parent's line of sight (`SectionCutLine`), so the cut can sit at any
  * offset, not only on an origin plane.
  */
+import { newSectionLine } from "../../drawing/newIn";
 import { useCallback, useState } from "react";
 
 import {
@@ -67,7 +68,7 @@ export function useSectionLine(
           return saved;
         },
         "The section view could not be added.",
-        "new",
+        newSectionLine(sheet.id, line),
       ).then(() => setBusy(false));
     },
     [busy, sheet, draftedSourceId, views, drawingId, write],

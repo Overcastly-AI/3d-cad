@@ -439,8 +439,7 @@ export function PartPage() {
     beginTreeWrite,
     endTreeWrite,
     noteWrittenTreeVersion,
-    unitBusy,
-    changeUnit,
+    unit,
   } = treeWrites;
   const materialPanel = useMaterialControls({
     partId,
@@ -759,7 +758,6 @@ export function PartPage() {
     setOffsetPlaneError,
     bodyFeatureId,
     facePickRefusal,
-    freshTreeVersion,
     handleNewSketch,
     openCreateExtrude,
   });
@@ -1067,9 +1065,10 @@ export function PartPage() {
             mode={workspaceMode}
           />
           <DocumentUnitSelect
-            value={lengthUnit}
-            onChange={changeUnit}
-            busy={unitBusy}
+            value={unit.value}
+            onChange={unit.choose}
+            busy={unit.busy}
+            error={unit.error}
           />
         </TopBar>
         {/* The full-width command band, directly under the brand bar: the

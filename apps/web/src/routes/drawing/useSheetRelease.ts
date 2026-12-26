@@ -9,6 +9,7 @@ import { useCallback, useState } from "react";
 
 import { updateSheet } from "../../api/drawings";
 import { sheetEditOf } from "../../drawing/editOf";
+import type { DrawingTreeResponse } from "../../api/drawings";
 import { emptyTitleBlock, type SheetEdit } from "../../drawing/release";
 import { ChangedElsewhereError } from "../../lib/saveOver";
 import { changeDimension, type DimensionChange } from "./saveDimension";
@@ -83,7 +84,10 @@ export function useSheetRelease(
         return;
       }
       if (sheet === null) return;
-      // Turned to the full form with what it says by then: nothing is replaced.
+      // Turned to the full form with what it says by then: only the form is new.
+      const formOf = (tree: DrawingTreeResponse) =>
+        tree.sheets.find((entry) => entry.sheet.id === sheet.id)?.sheet
+          .title_block?.format ?? null;
       void save(
         async (now) => {
           const state = now.sheet(sheet.id);
@@ -94,7 +98,11 @@ export function useSheetRelease(
           });
         },
         "The sheet could not be changed.",
-        "new",
+        {
+          what: "The title block",
+          of: formOf,
+          done: (tree) => formOf(tree) === "full",
+        },
       );
       setEditingCell("title");
     },

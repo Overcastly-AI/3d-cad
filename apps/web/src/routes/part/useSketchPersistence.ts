@@ -11,7 +11,6 @@ import {
   createFeature,
   type FeatureResponse,
   type FeatureTreeResponse,
-  fetchFeatureTree,
   sketchFeatureCreate,
   sketchFeatureUpdate,
   updateFeature,
@@ -32,7 +31,7 @@ import {
   readSketchDraft,
   writeSketchDraft,
 } from "../sketchDraft";
-import { acknowledge, basisOf } from "../../lib/saveOver";
+import { acknowledge, basisOf, MaybeAddedError } from "../../lib/saveOver";
 import { SYNC_DEBOUNCE_MS } from "./openEditor";
 import type { PartDocument } from "./usePartDocument";
 import { FeatureChangedError, writeOverFeature } from "./writeFromFresh";
@@ -110,8 +109,15 @@ export function useSketchPersistence({
 
   // The stored sketch this buffer was opened from, or last saved as.
   const base = useRef(basisOf<FeatureResponse>(null));
-  /** What another window made of it, once the user has been told. */
-  const replaces = useRef<FeatureResponse | null>(null);
+  /** What another window made of it (null: ours may be there already), once
+   * the user has been told. */
+  const replaces = useRef<{ now: FeatureResponse | null } | null>(null);
+  // The next sketch is another one, whatever became of this.
+  useEffect(() => {
+    if (mode !== "off" || useSketchStore.getState().mode !== "off") return;
+    replaces.current = null;
+    base.current = basisOf<FeatureResponse>(null);
+  }, [mode]);
   useEffect(() => {
     if ((base.current.opened?.id ?? null) === featureId) return;
     replaces.current = null;
@@ -135,9 +141,15 @@ export function useSketchPersistence({
     const draft = unsavedBuffer(lastSynced.current);
     // Only the mirror below may tell "saved" from "left".
     if (draft === null) return;
-    const { opened, sent, sentAt } = base.current;
+    const { opened, sent, sentAt, known } = base.current;
     setDraftHeld(
-      writeSketchDraft(partId, { ...draft, base: opened, sent, sentAt }),
+      writeSketchDraft(partId, {
+        ...draft,
+        base: draft.featureId === null ? null : opened,
+        sent,
+        sentAt,
+        ...(known === undefined ? {} : { known }),
+      }),
     );
   }, [partId]);
 
@@ -166,11 +178,12 @@ export function useSketchPersistence({
       if (isCreate) creatingRef.current = true;
       if (exitAfter && replaces.current !== null) {
         // Told, and finishing anyway: this sketch replaces the other change.
-        acknowledge(base.current, replaces.current);
+        acknowledge(base.current, replaces.current.now);
         replaces.current = null;
       }
       inFlight.current += 1;
       setSyncPending(true);
+      const basis = base.current;
       chain.current = chain.current
         .then(async () => {
           // Everything that can throw — including plane resolution — lives inside
@@ -180,56 +193,54 @@ export function useSketchPersistence({
           // sync error it replaced).
           try {
             const planeRef = planeRefFromSpec(payload.plane);
-            // Default sketch name numbers off the FRESHEST tree, never a stale
-            // query — first sketch "Sketch1", next "Sketch2", never a dupe.
-            const runCreate = async () => {
-              const fresh = await fetchFeatureTree(partId);
-              const count = fresh.features.filter(
-                (f) => f.feature.type === "sketch",
-              ).length;
-              return createFeature(
-                partId,
-                sketchFeatureCreate(
-                  `Sketch${count + 1}`,
-                  planeRef,
-                  payload.entities,
-                  payload.constraints,
-                  fresh.tree_version,
-                ),
+            const body = (version: number) =>
+              sketchFeatureUpdate(
+                planeRef,
+                payload.entities,
+                payload.constraints,
+                version,
               );
-            };
-            const runUpdate = (version: number) =>
-              updateFeature(
-                partId,
-                payload.featureId as string,
-                sketchFeatureUpdate(
-                  planeRef,
-                  payload.entities,
-                  payload.constraints,
-                  version,
-                ),
-              );
-            let response;
-            if (isCreate) {
-              response = await runCreate();
-            } else {
-              response = await writeOverFeature(
-                partId,
-                queryClient,
-                base.current,
-                sketchFeatureUpdate(
-                  planeRef,
-                  payload.entities,
-                  payload.constraints,
-                  0,
-                ).feature,
-                runUpdate,
-                treeVersionRef.current,
+            const response = await writeOverFeature(
+              partId,
+              queryClient,
+              basis,
+              body(0).feature,
+              (version, tree) => {
+                const id = basis.opened?.id ?? payload.featureId;
+                if (id !== null)
+                  return updateFeature(partId, id, body(version));
+                // The name numbers off the tree it is added to, never an older
+                // one: first sketch "Sketch1", next "Sketch2", never a dupe.
+                const count = (tree?.features ?? []).filter(
+                  (f) => f.feature.type === "sketch",
+                ).length;
+                return createFeature(
+                  partId,
+                  sketchFeatureCreate(
+                    `Sketch${count + 1}`,
+                    planeRef,
+                    payload.entities,
+                    payload.constraints,
+                    version,
+                  ),
+                );
+              },
+              treeVersionRef.current,
+              () => {
+                if (basis !== base.current) return;
+                // Stored after all, when the reply to its creation was lost.
+                const live = useSketchStore.getState();
+                if (
+                  basis.opened !== null &&
+                  live.mode === "draw" &&
+                  live.featureId === null
+                )
+                  live.bind(basis.opened.id);
                 // On disk too, before it is sent: the tab may die waiting.
-                keepDraft,
-              );
-            }
-            base.current = basisOf(response.feature);
+                keepDraft();
+              },
+            );
+            Object.assign(basis, basisOf(response.feature));
             treeVersionRef.current = response.tree_version;
             lastSynced.current = Math.max(lastSynced.current, payload.revision);
             failedRevision.current = null;
@@ -245,8 +256,18 @@ export function useSketchPersistence({
             });
           } catch (error) {
             failedRevision.current = payload.revision;
+            if (error instanceof MaybeAddedError) {
+              replaces.current = { now: null };
+              setSyncError(
+                "The last save got no answer, and the part has changed since, so this sketch may be in it already. Save the sketch to add it, or exit if it is there.",
+              );
+              await queryClient.invalidateQueries({
+                queryKey: ["features", partId],
+              });
+              return;
+            }
             if (error instanceof FeatureChangedError) {
-              replaces.current = error.now;
+              replaces.current = { now: error.now };
               setSyncError(
                 `${error.now.name} was changed in another window, so your changes here are not saved. Save the sketch to replace that change with yours, or exit to keep it.`,
               );

@@ -4,17 +4,18 @@
  * Split out of `PartPage.tsx` (SPLIT-PARTPAGE); behaviour unchanged.
  */
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
 import {
-  createFeature,
   type DatumOffsetParams,
   datumFeatureCreate,
   datumOnFaceFeatureCreate,
-  fetchFeatureTree,
   type OverlayFace,
   type PlanarFaceSignature,
+  type FeatureResponse,
 } from "../../api/parts";
+import { basisOf } from "../../lib/saveOver";
+import { addFeature, type LastFeature } from "./writeFromFresh";
 import { preselectedFace, usePreselectStore } from "../../features/preselect";
 import { faceSpecFromDatum, offsetSpecFromDatum } from "../../sketch/plane";
 import { lastBodyFeatureId, onFaceDatumParams } from "../../features/face";
@@ -24,7 +25,6 @@ import type { PickState } from "./usePickState";
 import type { FeatureCatalog } from "./useFeatureCatalog";
 import type { ActionFlags } from "./useActionFlags";
 import type { PickOverlays } from "./usePickOverlays";
-import type { TreeWrites } from "./useTreeWrites";
 import type { WorkspaceActions } from "./useWorkspaceActions";
 import type { FeatureOpeners } from "./useFeatureOpeners";
 
@@ -40,7 +40,6 @@ type SketchEntryParams = Pick<PartDocument, "partId" | "queryClient" | "tree"> &
   Pick<FeatureCatalog, "features"> &
   Pick<ActionFlags, "setOffsetPlaneBusy" | "setOffsetPlaneError"> &
   Pick<PickOverlays, "bodyFeatureId" | "facePickRefusal"> &
-  Pick<TreeWrites, "freshTreeVersion"> &
   Pick<WorkspaceActions, "handleNewSketch"> &
   Pick<FeatureOpeners, "openCreateExtrude">;
 
@@ -58,10 +57,14 @@ export function useSketchEntry({
   setOffsetPlaneError,
   bodyFeatureId,
   facePickRefusal,
-  freshTreeVersion,
   handleNewSketch,
   openCreateExtrude,
 }: SketchEntryParams) {
+  // A plane whose reply was lost is not added twice by a second press.
+  const lastPlane = useRef<LastFeature>({
+    current: basisOf<FeatureResponse>(null),
+  });
+
   // The inline "sketch at a height" path: author a datum feature, then enter
   // the sketcher on it. One extra field, not a separate multi-step ritual —
   // the datum write returns the feature id the sketch's plane FeatureRef needs.
@@ -73,19 +76,13 @@ export function useSketchEntry({
       setOffsetPlaneError(null);
       void (async () => {
         try {
-          const create = (version: number) =>
-            createFeature(
-              partId,
+          const response = await addFeature(
+            partId,
+            queryClient,
+            lastPlane.current,
+            (version) =>
               datumFeatureCreate(`Plane${nextIndex}`, params, version),
-            );
-          let response;
-          try {
-            response = await create(await freshTreeVersion());
-          } catch {
-            response = await create(
-              (await fetchFeatureTree(partId)).tree_version,
-            );
-          }
+          );
           await queryClient.invalidateQueries({
             queryKey: ["features", partId],
           });
@@ -103,7 +100,7 @@ export function useSketchEntry({
         }
       })();
     },
-    [partId, features, freshTreeVersion, queryClient],
+    [partId, features, queryClient],
   );
 
   // The "Pick a face" path: author an `on_face` datum from the clicked face's
@@ -134,19 +131,13 @@ export function useSketchEntry({
       void (async () => {
         try {
           const params = onFaceDatumParams(anchorId, signature, 0);
-          const create = (version: number) =>
-            createFeature(
-              partId,
+          const response = await addFeature(
+            partId,
+            queryClient,
+            lastPlane.current,
+            (version) =>
               datumOnFaceFeatureCreate(`Plane${nextIndex}`, params, version),
-            );
-          let response;
-          try {
-            response = await create(await freshTreeVersion());
-          } catch {
-            response = await create(
-              (await fetchFeatureTree(partId)).tree_version,
-            );
-          }
+          );
           await queryClient.invalidateQueries({
             queryKey: ["features", partId],
           });
@@ -168,7 +159,7 @@ export function useSketchEntry({
         }
       })();
     },
-    [partId, tree.data, freshTreeVersion, queryClient],
+    [partId, tree.data, queryClient],
   );
 
   /** Arm/disarm the face-pick mode (clears any stale error on toggle). */

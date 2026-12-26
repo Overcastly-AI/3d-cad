@@ -213,17 +213,20 @@ export function usePatterns(input: UsePatternsInput): Patterns {
     setError(null);
     void (async () => {
       try {
-        const id = dialog.patternId;
         await saveOverGraph<ComponentPattern>({
           assemblyId,
           what: "This pattern",
           basis: dialog.basis,
           docVersion,
           shown: { patterns: [...patterns] },
-          find: (graph) =>
-            graph.patterns?.find((row) => row.id === id)?.pattern,
+          id: dialog.patternId,
+          rows: (graph) =>
+            (graph.patterns ?? []).map((row) => ({
+              id: row.id,
+              object: row.pattern,
+            })),
           payload: () => built.pattern,
-          send: (version, pattern) =>
+          send: (version, pattern, id) =>
             id === null
               ? createPattern(assemblyId, pattern, version)
               : updatePattern(assemblyId, id, pattern, version),
@@ -233,7 +236,7 @@ export function usePatterns(input: UsePatternsInput): Patterns {
       } catch (failure) {
         if (failure instanceof ChangedElsewhereError) {
           // The next OK is from a user who knows.
-          acknowledge(dialog.basis, failure.now as ComponentPattern);
+          acknowledge(dialog.basis, failure.now as ComponentPattern | null);
         }
         if (movedOn(failure)) void refreshGraph();
         setError(

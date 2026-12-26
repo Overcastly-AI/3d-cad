@@ -45,6 +45,7 @@ export function useBodyRenames({ partId, queryClient }: BodyRenamesParams) {
         try {
           let now = await fetchPart(partId);
           await saveEdit<PartResponse, unknown>({
+            doc: partId,
             edit: {
               what: "This name",
               of: nameIn,

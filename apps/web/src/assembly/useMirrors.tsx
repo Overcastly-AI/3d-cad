@@ -136,16 +136,20 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
     setError(null);
     void (async () => {
       try {
-        const id = dialog.mirrorId;
         await saveOverGraph<ComponentMirror>({
           assemblyId,
           what: "This mirror",
           basis: dialog.basis,
           docVersion,
           shown: { mirrors: [...mirrors] },
-          find: (graph) => graph.mirrors?.find((row) => row.id === id)?.mirror,
+          id: dialog.mirrorId,
+          rows: (graph) =>
+            (graph.mirrors ?? []).map((row) => ({
+              id: row.id,
+              object: row.mirror,
+            })),
           payload: () => built.mirror,
-          send: (version, mirror) =>
+          send: (version, mirror, id) =>
             id === null
               ? createMirror(assemblyId, mirror, version)
               : updateMirror(assemblyId, id, mirror, version),
@@ -155,7 +159,7 @@ export function useMirrors(input: UseMirrorsInput): Mirrors {
       } catch (failure) {
         if (failure instanceof ChangedElsewhereError) {
           // The next OK is from a user who knows.
-          acknowledge(dialog.basis, failure.now as ComponentMirror);
+          acknowledge(dialog.basis, failure.now as ComponentMirror | null);
         }
         if (movedOn(failure)) void refreshGraph();
         setError(

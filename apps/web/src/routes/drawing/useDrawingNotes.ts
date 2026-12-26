@@ -12,6 +12,7 @@ import type { NoteChange } from "../../components/SheetNotes";
 import { noteIds } from "../../drawing/menuTarget";
 import { useLastCommandStore } from "../../shortcuts/lastCommand";
 import { noteRemoval } from "../../drawing/editOf";
+import { newAnnotation } from "../../drawing/newIn";
 import type { DrawingActionContext, DrawingData } from "./useDrawingData";
 
 /** An edit the sheet on screen was drawn without. */
@@ -65,18 +66,19 @@ export function useDrawingNotes(
         x: margin + 6,
         y: margin + 12 + annotations.length * (drawing.noteTextMm + 3),
       };
+      const annotation = {
+        type: "note" as const,
+        text: trimmed,
+        position: { x_mm: x, y_mm: y },
+      };
       void write(
         ({ version }) =>
           createAnnotation(drawingId, sheet.id, {
-            annotation: {
-              type: "note",
-              text: trimmed,
-              position: { x_mm: x, y_mm: y },
-            },
+            annotation,
             expected_version: version,
           }),
         "The note could not be added.",
-        "new",
+        newAnnotation(sheet.id, annotation),
       ).then(() => setNoteBusy(false));
       setAsked(null);
     },

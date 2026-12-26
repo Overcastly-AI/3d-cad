@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { addAtNewest, type EditOf, saveEdit } from "./saveEdit";
+import { type EditOf, saveEdit } from "./saveEdit";
 import { ChangedElsewhereError } from "./saveOver";
 
 class StaleTreeVersionError extends Error {
@@ -40,6 +40,7 @@ function run(
       : Promise.reject(new StaleTreeVersionError("stale"));
   });
   const result = saveEdit<Doc, number>({
+    doc: "doc",
     edit,
     shown,
     ...(current === undefined ? {} : { current }),
@@ -105,23 +106,5 @@ describe("saveEdit", () => {
     });
     await expect(result).rejects.toThrow("was changed in another window");
     expect(send).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("addAtNewest", () => {
-  it("adds at the newest version, and never twice", async () => {
-    const send = vi.fn((version: number) =>
-      version === 4
-        ? Promise.resolve("added")
-        : Promise.reject(new StaleTreeVersionError("stale")),
-    );
-    await expect(addAtNewest(1, () => Promise.resolve(4), send)).resolves.toBe(
-      "added",
-    );
-    const lost = vi.fn(() => Promise.reject(new TypeError("Failed to fetch")));
-    await expect(
-      addAtNewest(1, () => Promise.resolve(4), lost),
-    ).rejects.toThrow("Failed to fetch");
-    expect(lost).toHaveBeenCalledTimes(1);
   });
 });

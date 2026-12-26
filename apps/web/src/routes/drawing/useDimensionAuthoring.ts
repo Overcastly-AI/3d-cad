@@ -60,6 +60,7 @@ import {
   textPlacementFromComposed,
 } from "../../drawing/placement";
 import { dimensionRemoval } from "../../drawing/editOf";
+import { newDimension } from "../../drawing/newIn";
 import { sameValue } from "../../lib/saveEdit";
 import { basisOf } from "../../lib/saveOver";
 import { changeDimension } from "./saveDimension";
@@ -235,7 +236,7 @@ export function useDimensionAuthoring(
             expected_version: version,
           }),
         "The dimension could not be added.",
-        "new",
+        newDimension(viewId, params),
       ),
     [authoring, saveDimension, drawingId],
   );
