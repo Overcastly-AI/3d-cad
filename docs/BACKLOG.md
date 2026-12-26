@@ -749,6 +749,7 @@ without work.
 - QA-DRAWING-SCALE: auto-layout drew at 1:2 though the setup showed 1:1.
 - QA-DRAWING-OVERALL-DIM: a dimension on a filleted edge is not overall; "Distance to edge" asks for the type twice.
 - DRAWING-AUTOSCALE: a script that adds a standard view to a laid-out sheet moves the arrangement back (decisions: VISION, 2026-10-16).
+- LAYOUT-RESUME: a half-finished layout cannot be resumed once the drawing is re-read; undo it and lay out again.
 - LAYOUTISSUE-AT: `ComposedLayoutIssue.at` has no reader since BIKE2-DRAWING-SCALE; drop it.
 - TWISTED-BODY-DRAWINGS: exact hidden-line removal is slow. _Decided 2026-10-16:_ exact within the budget, then polygonal flagged "approximate".
 - DRAWING-BALLOONS: no balloons yet; they must show the parts list's `item` (DRAWING-PARTS-LIST-LEVEL).
@@ -916,7 +917,7 @@ without work.
 - BODY-CAP-ASSEMBLY-DEDUPE: an assembly request repeats each part's tree per instance, so many copies of an imported part exceed 64 MiB; send each tree once.
 - AUTH-PROXY: OPERATIONS §7 should say that a CDN in front of nginx puts everyone in one bucket; logs must use `client_address()`.
 - REQUEST-ID-500: an unhandled 500 lacks the `X-Request-ID` header.
-- CREATE-LOST-REPLY: a create whose reply is lost is made twice when resent; it needs a client-made id.
+- CREATE-LOST-REPLY: a new part, assembly, drawing or folder whose reply is lost is made twice when resent, and an identical object another window adds as the very next version is taken for ours; both need a client-made id.
 - VERSIONS-SAVE-NULL-VERSION: `usePartVersions.ts` sends a null version before the tree loads, so the check is skipped.
 - LOFT-VERSIONS: ids that exist only in another part's versions pass the import check and fail later; concurrent claims give a 500.
 - LOFT-VERSIONS: accounts have no display name, so a version's author is an unverified name.

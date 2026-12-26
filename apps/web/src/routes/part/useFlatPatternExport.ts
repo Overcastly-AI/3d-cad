@@ -5,6 +5,7 @@
 
 import { useCallback, useRef } from "react";
 
+import { isRefusal, isStale } from "../../api/envelope";
 import { downloadBlob, exportPartFlatPatternDxf } from "../../api/exportPart";
 import {
   createDrawing,
@@ -16,6 +17,7 @@ import {
 } from "../../api/drawings";
 import { sheetDimensions, sheetHeaderForNewSheet } from "../../drawing/layout";
 import { newSheet, newView } from "../../drawing/newIn";
+import { ChangedElsewhereError } from "../../lib/saveOver";
 import { LayoutGesture, sent } from "../drawing/layoutGesture";
 import type { PartDocument } from "./usePartDocument";
 import type { ActionFlags } from "./useActionFlags";
@@ -135,6 +137,14 @@ export function useFlatPatternExport({
           params: { drawingId: drawing.id },
         });
       } catch (error) {
+        // Deleted or undone in another window, it cannot be gone on with: the
+        // next press starts afresh. A lost reply or a newer version can be.
+        if (
+          error instanceof ChangedElsewhereError ||
+          (isRefusal(error) && !isStale(error))
+        ) {
+          broken.current = null;
+        }
         setFlatPatternError(
           error instanceof Error
             ? error.message

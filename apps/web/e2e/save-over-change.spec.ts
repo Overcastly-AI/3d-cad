@@ -14,6 +14,7 @@ import { showFeature } from "./partBrowser";
 import { commitPattern, openPatternDialog } from "./patternFlow";
 import { seedCube } from "./partSeed";
 import { api, loseOneReply } from "./otherWindow";
+import { quiet } from "./quiet";
 import { createPartViaApi, seedSession } from "./support";
 
 const SLOW = { timeout: 30_000 };
@@ -290,7 +291,7 @@ test("two windows of one browser each keep their own drawing", async ({
   // Their next save is stored, and leaves this window's drawing.
   await widen(two, "25");
   await expect.poll(dims, SLOW).toContain(25);
-  await two.waitForLoadState("networkidle");
+  await quiet(two);
   const stored = (await dims()) as number[];
   await page.goBack();
   await page.getByTestId("leave-sketch-leave").click();

@@ -317,7 +317,8 @@ export async function fetchDrawing(
     params: { path: { drawing_id: drawingId } },
   });
   if (error !== undefined) {
-    throw new Error(envelopeMessage(error, "The drawing could not be loaded."));
+    const why = envelopeMessage(error, "The drawing could not be loaded.");
+    throw asRefusal(error, new Error(why));
   }
   return data;
 }
