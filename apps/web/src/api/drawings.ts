@@ -522,6 +522,28 @@ export async function createAnnotation(
   return data;
 }
 
+/** Change a note's text, move it, or both; what is left out stays as it is. */
+export async function updateAnnotation(
+  drawingId: string,
+  annotationId: string,
+  body: components["schemas"]["AnnotationUpdate"],
+  client: GatewayClient = gatewayClient,
+): Promise<components["schemas"]["AnnotationMutationResponse"]> {
+  const { data, error } = await client.PATCH(
+    "/api/v1/drawings/{drawing_id}/annotations/{annotation_id}",
+    {
+      params: {
+        path: { drawing_id: drawingId, annotation_id: annotationId },
+      },
+      body,
+    },
+  );
+  if (error !== undefined) {
+    throw new Error(envelopeMessage(error, "The note could not be changed."));
+  }
+  return data;
+}
+
 /**
  * Delete an annotation (200 with the updated tree; the delete bumps
  * `doc_version`). `expectedVersion` guards the optimistic-concurrency counter.

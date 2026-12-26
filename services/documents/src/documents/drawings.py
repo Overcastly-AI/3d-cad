@@ -22,6 +22,7 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Query, status
 from loft_wire.drawing_bom import PartsListStructure
+from loft_wire.drawing_notes import AnnotationUpdate
 from loft_wire.drawing_section import is_section_cut_edge
 from loft_wire.drawings import (
     MAX_DRAWING_ANNOTATIONS,
@@ -1425,6 +1426,28 @@ async def create_annotation(
     )
     return AnnotationMutationResponse(
         annotation=_annotation_response(annotation), doc_version=drawing.doc_version
+    )
+
+
+@router.patch("/{drawing_id}/annotations/{annotation_id}")
+async def update_annotation(
+    drawing_id: uuid.UUID,
+    annotation_id: uuid.UUID,
+    request: AnnotationUpdate,
+    owner_id: Principal,
+    session: SessionDep,
+) -> AnnotationMutationResponse:
+    """Change a note's text or move it: one undo step, the same id and order."""
+    drawing = await get_owned_drawing(session, owner_id, drawing_id, for_update=True)
+    ensure_fresh(drawing, request.expected_version)
+    await _store_section_letters(session, drawing)
+    baseline = await DRAWING_HISTORY.baseline_state(session, drawing)
+    row, _sheet = await _get_annotation_and_sheet(session, drawing, annotation_id)
+    note = request.apply_to(_ANNOTATION_ADAPTER.validate_python(row.params))
+    row.params = note.model_dump(mode="json")
+    await save_edit(session, drawing, baseline)
+    return AnnotationMutationResponse(
+        annotation=_annotation_response(row), doc_version=drawing.doc_version
     )
 
 

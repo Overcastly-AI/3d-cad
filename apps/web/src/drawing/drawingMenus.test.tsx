@@ -5,6 +5,7 @@ import {
   dimensionMenu,
   type DimensionMenuInput,
   drawingCommandMenu,
+  noteMenu,
   type DrawingMenu,
   sheetMenu,
   type SheetMenuInput,
@@ -107,6 +108,20 @@ describe("a dimension", () => {
       expect(rowOf(menu, key).disabled).toBe(true);
     }
     expect(rowOf(menu, "edit").disabled).not.toBe(true);
+  });
+});
+
+describe("a note", () => {
+  it("is named by its text, with Edit first and Delete last", () => {
+    const menu = noteMenu({
+      text: "DEBURR",
+      edit: vi.fn(),
+      move: vi.fn(),
+      remove: vi.fn(),
+      busy: false,
+    });
+    expect(menu.heading?.label).toBe("DEBURR");
+    expect(keysOf(menu)).toEqual(["edit", "move", "delete"]);
   });
 });
 

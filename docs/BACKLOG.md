@@ -759,7 +759,6 @@ without work.
 - DRAWING-EXPORT-NOTES: a second export during one is dropped; Ctrl+Z during a save is ignored.
 - REVISION-ID: revision rows have no stable id, so two that read the same are refused.
 - DRAW-VIEW-HOME: a view stopped by a smaller sheet's border does not return on the larger one.
-- DRAW-NOTE-EDIT: a note can only be deleted, not edited or moved.
 - DRAW-FIT-UNASKED: Fit offers are asked on every version of a sheet with an issue; ask when Fit opens.
 - DRAW-GRAB-UNDER-FRAME: a value between a part and its caption cannot be picked up; the panel's Move works.
 - DRAW-GHOST-INSIDE: a new edge-to-edge dimension's ghost opens inside the part though it prints outside.

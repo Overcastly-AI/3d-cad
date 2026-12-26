@@ -196,6 +196,14 @@ EDITS: dict[str, Edit] = {
         "DELETE", f"/dimensions/{i['dimension']}"
     ),
     "add a note": lambda d, i: d.note(i["sheet"], "BREAK EDGES"),
+    "reword the note": lambda d, i: d.send(
+        "PATCH", f"/annotations/{i['note']}", {"text": "BREAK EDGES"}
+    ),
+    "move the note": lambda d, i: d.send(
+        "PATCH",
+        f"/annotations/{i['note']}",
+        {"position": {"x_mm": 50.0, "y_mm": 60.0}},
+    ),
     "delete the note": lambda d, i: d.send("DELETE", f"/annotations/{i['note']}"),
     "rename the drawing": lambda d, _: d.send("PATCH", "", {"name": "renamed"}),
 }
@@ -412,3 +420,56 @@ def test_a_diameter_may_name_the_wall_of_a_sectioned_bore(drawing: Drawing) -> N
 
     assert post('["f:side:1","f:cap:start"]') == 422
     assert post('["f:side:1","section:1:abc"]') == 201
+
+
+def _the_note(drawing: Drawing) -> dict[str, Any]:
+    return drawing.tree()["sheets"][0]["annotations"][0]
+
+
+def test_a_note_edit_changes_only_what_it_names(drawing: Drawing) -> None:
+    sheet = drawing.sheet()
+    note = drawing.note(sheet)
+    drawing.send("PATCH", f"/annotations/{note}", {"text": "  BREAK EDGES  "})
+    at = {"x_mm": 50.0, "y_mm": 60.0}
+    drawing.send("PATCH", f"/annotations/{note}", {"position": at})
+    stored = _the_note(drawing)
+    assert stored["id"] == note
+    assert stored["annotation"]["text"] == "BREAK EDGES"
+    assert stored["annotation"]["position"] == at
+
+
+def test_a_moved_note_does_not_go_back_when_the_sheet_grows(drawing: Drawing) -> None:
+    ids = {"sheet": drawing.sheet()}
+    drawing.sheet_edit(ids, size="A3")
+    far = _note("FAR CORNER")
+    far["annotation"]["position"] = {"x_mm": 380.0, "y_mm": 280.0}
+    made = drawing.send("POST", f"/sheets/{ids['sheet']}/annotations", far)
+    note = made["annotation"]["id"]
+    drawing.sheet_edit(ids, size="A4")
+    assert _the_note(drawing)["annotation"]["home"] is not None
+    drawing.send("PATCH", f"/annotations/{note}", {"text": "STILL FAR"})
+    assert _the_note(drawing)["annotation"]["home"] is not None
+    at = {"x_mm": 50.0, "y_mm": 60.0}
+    drawing.send("PATCH", f"/annotations/{note}", {"position": at})
+    # It moves with the paper as a note that was always there does.
+    there = _note("STILL FAR")
+    there["annotation"]["position"] = at
+    drawing.send("POST", f"/sheets/{ids['sheet']}/annotations", there)
+    drawing.sheet_edit(ids, size="A3")
+    moved, always = drawing.tree()["sheets"][0]["annotations"]
+    assert moved["annotation"] == always["annotation"]
+
+
+@pytest.mark.parametrize("change", [{}, {"text": "  "}])
+def test_a_note_edit_must_change_something(
+    drawing: Drawing, change: dict[str, Any]
+) -> None:
+    note = drawing.note(drawing.sheet())
+    before = drawing.tree()
+    refused = drawing.client.patch(
+        f"{API}/{drawing.id}/annotations/{note}",
+        json={"expected_version": drawing.version, **change},
+        headers=HEADERS,
+    )
+    assert refused.status_code == 422, refused.text
+    assert drawing.tree() == before

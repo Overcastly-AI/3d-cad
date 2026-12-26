@@ -23,6 +23,7 @@ from typing import Annotated, Any, NamedTuple
 
 from fastapi import APIRouter, Query, Request, Response, status
 from loft_wire.assemblies import EvaluateAssemblyRequest
+from loft_wire.drawing_notes import AnnotationUpdate
 from loft_wire.drawings import (
     ARTIFACT_MEDIA_TYPES,
     AnnotationCreate,
@@ -519,6 +520,27 @@ async def create_annotation(
         request.model_dump_json(),
     )
     if upstream.status_code != status.HTTP_201_CREATED:
+        raise_upstream_error(upstream, service=_SERVICE)
+    return AnnotationMutationResponse.model_validate_json(upstream.content)
+
+
+@router.patch("/{drawing_id}/annotations/{annotation_id}")
+async def update_annotation(
+    drawing_id: uuid.UUID,
+    annotation_id: uuid.UUID,
+    request: AnnotationUpdate,
+    user: CurrentUser,
+    http_request: Request,
+) -> AnnotationMutationResponse:
+    """Change a note's text or move it; what is left out stays as it is."""
+    upstream = await forward_documents(
+        http_request,
+        user,
+        "PATCH",
+        f"/api/v1/drawings/{drawing_id}/annotations/{annotation_id}",
+        request.model_dump_json(),
+    )
+    if upstream.status_code != status.HTTP_200_OK:
         raise_upstream_error(upstream, service=_SERVICE)
     return AnnotationMutationResponse.model_validate_json(upstream.content)
 

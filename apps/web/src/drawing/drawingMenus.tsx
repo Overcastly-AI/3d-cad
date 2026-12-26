@@ -343,12 +343,21 @@ export function viewMenu(input: ViewMenuInput): DrawingMenu {
 
 export function noteMenu(input: {
   text: string;
+  edit: () => void;
+  move: () => void;
   remove: () => void;
   busy: boolean;
 }): DrawingMenu {
   return {
     heading: { label: input.text, icon: <NoteIcon />, detail: "Note" },
     sections: [
+      {
+        key: "note",
+        items: [
+          row("edit", "Edit", <RenameIcon />, input.edit),
+          row("move", "Move", <MoveIcon />, input.move),
+        ],
+      },
       deleteSection(
         row("delete", "Delete", <CloseIcon />, input.remove, {
           danger: true,
