@@ -24,12 +24,13 @@ import type {
 import { fetchMaterials, type MaterialAssignment } from "../../api/materials";
 import type { ComponentActions } from "../../assembly/assemblyMenus";
 import { componentNumbers } from "../../assembly/componentNumbers";
+import { useMadeOf } from "../../assembly/useMadeOf";
 import { componentPose } from "../../assembly/sceneInstances";
 import { materialName } from "../../features/materials";
 import { formatExtents, formatVec3, formatVolume } from "../../lib/format";
 import { useDocumentLengthUnit } from "../../units/documentUnit";
 import type { VisibilityMode } from "../../viewport/instanceVisibility";
-import { BigNumber, CARD_ACTIONS, PanelHead } from "./pieces";
+import { BigNumber, CARD_ACTIONS, CARD_NOTE, PanelHead } from "./pieces";
 import { SHOW_AS } from "./showAs";
 
 export function ComponentCard({
@@ -59,13 +60,12 @@ export function ComponentCard({
     retry: false,
   });
   const numbers = componentNumbers(instance, evaluation);
-  const made = [
-    ...new Set([
-      ...(materials?.default_material ? [materials.default_material] : []),
-      ...(materials?.bodies ?? []).map((one) => one.material),
-    ]),
-  ];
   const isPart = instance.ref_document_kind === "part";
+  const made = useMadeOf(
+    instance.ref_document_id,
+    numbers.meshGlbId,
+    isPart ? materials : null,
+  );
   return (
     <div
       data-testid="selected-component"
@@ -91,7 +91,12 @@ export function ComponentCard({
           {formatMass(numbers.massG, unit, { unitSuffix: false })}
         </BigNumber>
       )}
-      {!isPart ? null : made.length > 0 ? (
+      {numbers.without === null ? null : (
+        <p className={CARD_NOTE} data-testid="selected-without">
+          {numbers.without}
+        </p>
+      )}
+      {!isPart || made === null ? null : made.length > 0 ? (
         <PanelRow label="Material" data-testid="selected-material">
           {made.map((key) => materialName(library.data ?? [], key)).join(", ")}
         </PanelRow>

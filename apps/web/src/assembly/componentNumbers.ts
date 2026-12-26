@@ -4,6 +4,7 @@ import type {
   InstanceResponse,
 } from "../api/assemblies";
 import type { ShapeProperties } from "../api/tessellate";
+import { withoutNote } from "./unbuilt";
 
 export interface ComponentNumbers {
   /** Null while any part in it has no material: a partial sum would look whole. */
@@ -11,6 +12,10 @@ export interface ComponentNumbers {
   volume: number | null;
   /** A part's own box; a sub-assembly's is not reported. */
   box: ShapeProperties["bounding_box"] | null;
+  /** What did not build, so is not in them. */
+  without: string | null;
+  /** The part's mesh: a new one may have other bodies. */
+  meshGlbId: string | null;
 }
 
 export function componentNumbers(
@@ -28,7 +33,11 @@ export function componentNumbers(
         : row.instance_id === instance.id),
   );
   const built = rows.flatMap((row) => (row.properties ? [row.properties] : []));
-  if (built.length === 0) return { massG: null, volume: null, box: null };
+  const without = withoutNote(rows, { single: !nested });
+  const meshGlbId = nested ? null : (rows[0]?.part_mesh_glb_id ?? null);
+  if (built.length === 0) {
+    return { massG: null, volume: null, box: null, without, meshGlbId };
+  }
   const sum = (values: (number | null | undefined)[]) =>
     values.reduce<number | null>(
       (total, value) =>
@@ -39,5 +48,7 @@ export function componentNumbers(
     massG: sum(built.map((one) => one.mass_g)),
     volume: sum(built.map((one) => one.volume)),
     box: nested ? null : (built[0]?.bounding_box ?? null),
+    without,
+    meshGlbId,
   };
 }

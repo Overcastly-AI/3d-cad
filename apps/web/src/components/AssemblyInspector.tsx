@@ -34,6 +34,7 @@ import { assemblyDiagnosisReadout } from "../assembly/diagnosis";
 import { assemblyMassState, combinedEyebrow } from "../assembly/mass";
 import { positionedBy } from "../assembly/joints";
 import { mateNamesById } from "../assembly/mates";
+import { withoutNote } from "../assembly/unbuilt";
 import type { SubFaultNote } from "../assembly/subFaults";
 import { assemblyReadout } from "../assembly/readout";
 import {
@@ -45,7 +46,7 @@ import { missingMaterialNotice } from "../features/materials";
 import { formatCount, formatVec3 } from "../lib/format";
 import { useDocumentLengthUnit } from "../units/documentUnit";
 import { usePanelFolds } from "../features/panelFolds";
-import { BigNumber, PanelHead } from "./inspector/pieces";
+import { BigNumber, CARD_NOTE, PanelHead } from "./inspector/pieces";
 import { SubFaultNotes } from "./SubFaultNote";
 
 export interface AssemblyInspectorProps {
@@ -150,6 +151,13 @@ export function AssemblyInspector({
         : null;
 
   const { open, setOpen } = usePanelFolds();
+  const without = withoutNote(evaluation?.instances ?? []);
+  const withoutLine =
+    without === null ? null : (
+      <p className={CARD_NOTE} data-testid="assembly-without">
+        {without}
+      </p>
+    );
   const whole = (
     <>
       <div
@@ -170,6 +178,7 @@ export function AssemblyInspector({
             {formatMass(mass.massG, unit, { unitSuffix: false })}
           </BigNumber>
         ) : null}
+        {withoutLine}
         {/* Absence, said out loud and pointed at its cause: never `0 g`. */}
         {massNotice !== null ? (
           <p
@@ -320,20 +329,24 @@ export function AssemblyInspector({
         {selected === null ? (
           whole
         ) : (
-          <Disclosure
-            inset
-            label="Whole assembly"
-            summary={
-              mass.kind === "known"
-                ? formatMass(mass.massG, unit)
-                : `${readout.volume} ${readout.volumeUnit}`
-            }
-            open={open.whole}
-            onOpenChange={(value) => setOpen("whole", value)}
-            data-testid="whole-assembly"
-          >
-            {whole}
-          </Disclosure>
+          <>
+            <Disclosure
+              inset
+              label="Whole assembly"
+              summary={
+                mass.kind === "known"
+                  ? formatMass(mass.massG, unit)
+                  : `${readout.volume} ${readout.volumeUnit}`
+              }
+              open={open.whole}
+              onOpenChange={(value) => setOpen("whole", value)}
+              data-testid="whole-assembly"
+            >
+              {whole}
+            </Disclosure>
+            {/* The closed row gives the number too. */}
+            {open.whole ? null : withoutLine}
+          </>
         )}
       </Panel>
     </aside>

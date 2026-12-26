@@ -279,4 +279,115 @@ test.describe("the right panel of an assembly", () => {
     await expect(page).toHaveURL(/\/parts\/[0-9a-f-]+/);
     await expect(subject(page)).toHaveText("Housing", SETTLE);
   });
+
+  test("says what a mass is without, and lists what bodies are made of", async ({
+    page,
+  }) => {
+    const { token } = await seedSession(page);
+    const send = async (path: string, data: object) => {
+      const response = await page.request.post(`/api/v1/assemblies${path}`, {
+        data,
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(response.ok(), await response.text()).toBe(true);
+      return (await response.json()) as { id: string };
+    };
+    const part = async (name: string) =>
+      new PartWriter(
+        page,
+        token,
+        (await createPartViaApi(page, token, name)).id,
+      );
+    const assembly = async (
+      name: string,
+      placed: { name: string; id: string; kind: "part" | "assembly" }[],
+    ) => {
+      const { id } = await send("", { name });
+      for (const [at, one] of placed.entries()) {
+        await send(`/${id}/instances`, {
+          name: one.name,
+          ref_document_id: one.id,
+          ref_document_kind: one.kind,
+          grounded: true,
+          placement: {
+            position: { x: at * 40, y: 0, z: 0 },
+            orientation: { x: 0, y: 0, z: 0, w: 1 },
+          },
+          expected_version: at,
+        });
+      }
+      return id;
+    };
+
+    // Its one body is steel; the part's own aluminum is used by none.
+    const cube = await part("Cube");
+    const body = await cube.extrude("Block", rectangleSketch(0, 0, 20, 20), 20);
+    await cube.dress({
+      materials: {
+        default_material: "aluminium_6061",
+        bodies: [{ base_feature_id: body, material: "steel_1018" }],
+      },
+    });
+    // Nothing to cut from: no body.
+    const cut = await part("Cut only");
+    await cut.extrude("Cut", rectangleSketch(0, 0, 10, 10), 10, {
+      operation: "cut",
+    });
+    await cut.dress({
+      materials: { default_material: "steel_1018", bodies: [] },
+    });
+    // The kernel cannot round a 20 mm cube by 50 mm.
+    const failed = await part("Failed fillet");
+    await failed.extrude("Block", rectangleSketch(0, 0, 20, 20), 20);
+    await failed.add("Fillet", {
+      type: "fillet",
+      version: 1,
+      params: { edges: { kind: "all_edges" }, radius_mm: 50 },
+    });
+    await failed.dress({
+      materials: { default_material: "steel_1018", bodies: [] },
+    });
+    const pair = await assembly("Pair", [
+      { name: "Cube", id: cube.partId, kind: "part" },
+      { name: "Cut only", id: cut.partId, kind: "part" },
+    ]);
+    const top = await assembly("Top", [
+      { name: "Pair", id: pair, kind: "assembly" },
+      { name: "Failed fillet", id: failed.partId, kind: "part" },
+      { name: "Cube", id: cube.partId, kind: "part" },
+    ]);
+
+    await page.goto(`/assemblies/${top}`);
+    const whole =
+      "Without the part that did not build, or the features that did not build in one part.";
+    await expect(page.getByTestId("assembly-without")).toHaveText(whole, {
+      timeout: 120_000,
+    });
+    const pick = (name: string) =>
+      page
+        .locator('[data-testid^="instance-select-"]')
+        .filter({ hasText: name })
+        .click();
+
+    await pick("Pair");
+    await expect(subject(page)).toContainText("Pair");
+    await expect(card(page, "mass")).toContainText("62.96");
+    await expect(card(page, "without")).toHaveText(
+      "Without the part that did not build.",
+    );
+    // The folded row gives the whole mass, so it says it too.
+    await expect(page.getByTestId("assembly-without")).toHaveText(whole);
+
+    await pick("Failed fillet");
+    await expect(card(page, "mass")).toContainText("62.96");
+    await expect(card(page, "without")).toHaveText(
+      "Without the features that did not build.",
+    );
+
+    await pick("Cube");
+    await expect(card(page, "material")).toHaveText(
+      "MaterialSteel (AISI 1018)",
+    );
+    await expect(card(page, "without")).toHaveCount(0);
+  });
 });

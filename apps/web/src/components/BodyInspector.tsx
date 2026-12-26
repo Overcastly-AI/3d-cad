@@ -77,26 +77,41 @@ export function BodyInspector({
         {selected === null || selectedIsWhole ? (
           whole
         ) : (
-          <Disclosure
-            inset
-            label="Whole part"
-            summary={
-              mass.kind === "known"
-                ? formatMass(mass.massG, unit)
-                : properties === null
-                  ? EM
-                  : `${formatVolume(properties.volume, unit)} ${volumeUnitLabel(unit)}`
-            }
-            open={open.whole}
-            onOpenChange={(value) => setOpen("whole", value)}
-            data-testid="whole-part"
-          >
-            {/* The closed row reads as its title, so it needs air when open. */}
-            <div className="pt-2">{whole}</div>
-          </Disclosure>
+          <>
+            <Disclosure
+              inset
+              label="Whole part"
+              summary={
+                mass.kind === "known"
+                  ? formatMass(mass.massG, unit)
+                  : properties === null
+                    ? EM
+                    : `${formatVolume(properties.volume, unit)} ${volumeUnitLabel(unit)}`
+              }
+              open={open.whole}
+              onOpenChange={(value) => setOpen("whole", value)}
+              data-testid="whole-part"
+            >
+              {/* The closed row reads as its title, so it needs air when open. */}
+              <div className="pt-2">{whole}</div>
+            </Disclosure>
+            {open.whole ? null : <NumbersMissing build={build} />}
+          </>
         )}
       </Panel>
     </aside>
+  );
+}
+
+/** The features the part's numbers are without. */
+function NumbersMissing({ build }: Pick<BodyInspectorProps, "build">) {
+  if (!build.failed) return null;
+  const missing = Math.max(1, build.failures.length) + build.waiting.length;
+  return (
+    <p className={CARD_NOTE} data-testid="numbers-missing">
+      Without the {missing === 1 ? "feature" : `${missing} features`} that did
+      not build.
+    </p>
   );
 }
 
@@ -112,9 +127,6 @@ function WholePart({
   const { open, setOpen } = usePanelFolds();
   const mass = massState(props?.mass_g, material.rows);
   const centerOfMass = props?.center_of_mass ?? null;
-  const missing = build.failed
-    ? Math.max(1, build.failures.length) + build.waiting.length
-    : 0;
   return (
     <>
       <div data-testid="material-controls">
@@ -130,12 +142,7 @@ function WholePart({
             {formatMass(mass.massG, unit, { unitSuffix: false })}
           </BigNumber>
         ) : null}
-        {missing > 0 ? (
-          <p className={CARD_NOTE} data-testid="numbers-missing">
-            Without the {missing === 1 ? "feature" : `${missing} features`} that
-            did not build.
-          </p>
-        ) : null}
+        <NumbersMissing build={build} />
         <PanelRow label="Size" unit={length} data-testid="prop-extents">
           {props
             ? formatExtents(
