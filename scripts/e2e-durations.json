@@ -92,6 +92,7 @@
     "drawing-sheets.spec.ts": 6.0,
     "drawing-short-edge-pick.spec.ts": 7.1,
     "drawing-touch.spec.ts": 119.0,
+    "drawing-two-windows.spec.ts": 49.8,
     "drawing-wall-thickness.spec.ts": 13.0,
     "drawings.spec.ts": 59.8,
     "edge-highlight.spec.ts": 50.8,
